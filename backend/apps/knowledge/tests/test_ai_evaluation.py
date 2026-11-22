@@ -159,7 +159,10 @@ def test_student_daily_quota_prevents_second_request(writing_setup, monkeypatch)
         lambda data: {"supported": [0], "missing": [], "contradicted": [], "uncertain": [],
                       "feedback": "Partly understood."},
     )
-    assert client_for(user).post(f"{base(document)}/attempts/{first}/ai-evaluation").status_code == 200
+    assert (
+        client_for(user).post(f"{base(document)}/attempts/{first}/ai-evaluation").status_code
+        == 200
+    )
     assert (
         client_for(user).post(f"{base(document)}/attempts/{second}/ai-evaluation").status_code
         == 429
