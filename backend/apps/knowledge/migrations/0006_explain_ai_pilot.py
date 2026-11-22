@@ -22,7 +22,15 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="ExplainAIEvaluation",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("status", models.CharField(default="processing", max_length=20)),
                 ("provider", models.CharField(default="cloudflare", max_length=30)),
                 ("model", models.CharField(max_length=120)),
@@ -32,7 +40,14 @@ class Migration(migrations.Migration):
                 ("result", models.JSONField(default=dict)),
                 ("created_at", models.DateTimeField(auto_now_add=True, db_index=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
-                ("attempt", models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name="ai_review", to="knowledge.explainattempt")),
+                (
+                    "attempt",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="ai_review",
+                        to="knowledge.explainattempt",
+                    ),
+                ),
             ],
         ),
     ]
