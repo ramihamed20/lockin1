@@ -15,7 +15,7 @@ Set server-side environment variables (no browser keys):
 - `KNOWLEDGE_AI_ENABLED=true`
 - `KNOWLEDGE_AI_ACCOUNT_ID=<Cloudflare account ID>`
 - `KNOWLEDGE_AI_API_TOKEN=<Workers AI token>`
-- `KNOWLEDGE_AI_MODEL=@cf/qwen/qwen3-30b-a3b-fp8` (default)
+- `KNOWLEDGE_AI_MODEL=@cf/google/gemma-4-26b-a4b-it` (default)
 - `KNOWLEDGE_AI_USER_DAILY_LIMIT=50`
 - `KNOWLEDGE_AI_USER_WEEKLY_LIMIT=200` (rolling 7 days)
 - `KNOWLEDGE_AI_SITE_DAILY_LIMIT=300`
