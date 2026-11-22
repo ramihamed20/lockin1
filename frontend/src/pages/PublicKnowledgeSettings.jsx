@@ -24,13 +24,15 @@ const SUPPORT_LINKS = [
   ["/#/support", "settings.public.contact", "messages"]
 ];
 
-function KnowledgeRows({ items }) {
+function KnowledgeRows({ items, includePresentation = false }) {
   const { t, locale } = useI18n();
+  const rows = items.map(([path, key, icon]) => [publicPagePath(path, locale), t(key), icon]);
+  if (includePresentation) rows.unshift(["/card/", locale === "ar" ? "عرض Lock-in" : "Lock-in presentation", "layers"]);
   return <ul className="ui-group">
-    {items.map(([href, key, icon]) => <li key={href}>
-      <a className="ui-row" href={publicPagePath(href, locale)}>
+    {rows.map(([href, label, icon]) => <li key={href}>
+      <a className="ui-row" href={href}>
         <span className="ui-row-icon settings-public-icon"><Icon name={icon} size={17} /></span>
-        <span className="ui-row-body"><span>{t(key)}</span></span>
+        <span className="ui-row-body"><span>{label}</span></span>
         <Icon className="ui-row-chevron" name="chevron-right" size={17} />
       </a>
     </li>)}
@@ -50,7 +52,7 @@ export default function PublicKnowledgeSettings({ section }) {
           <p className="settings-public-brandline" lang="en" dir="ltr">Everything in sync.</p>
         </div>
         <div className="ui-group-block settings-v2-block">
-          <KnowledgeRows items={ABOUT_LINKS} />
+          <KnowledgeRows items={ABOUT_LINKS} includePresentation />
           <p className="ui-group-footer">{t("settings.public.available")}</p>
         </div>
       </> : <>

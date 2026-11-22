@@ -249,6 +249,8 @@ export default defineConfig(async ({ mode, command }) => {
         globPatterns: [
           "index.html",
           "manifest.webmanifest",
+          // The QR presentation is public and self-contained.
+          "card/*.{html,css,js,webp,svg,woff2}",
           "assets/*.js",
           "assets/*.mjs",
           "assets/*.css"
