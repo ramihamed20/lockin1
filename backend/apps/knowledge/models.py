@@ -13,6 +13,7 @@ class StudyToolSettings(models.Model):
     summary_enabled = models.BooleanField(default=True)
     map_enabled = models.BooleanField(default=True)
     explain_enabled = models.BooleanField(default=True)
+    ai_evaluation_enabled = models.BooleanField(default=False)
 
     def __str__(self) -> str:
         return str(self.sheet_id)
