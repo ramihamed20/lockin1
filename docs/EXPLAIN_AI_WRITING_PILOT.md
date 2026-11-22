@@ -1,6 +1,6 @@
 # Explain Writing — optional AI feedback pilot (not a grading system)
 
-The feature integrates into the existing **Explain** written-answer workflow, not the Starmo/Starsea companion. It is OFF by default, and Explain remains hidden in the normal product until the AI pilot is explicitly enabled. No AI credentials, entitlement grants, or production rollout are included.
+The feature integrates into the existing **Explain** written-answer workflow, not the Starmo/Starsea companion. It is OFF by default and each sheet requires an explicit administrator opt-in (`StudyToolSettings.ai_evaluation_enabled=True`). Explain remains hidden in the normal product until both the provider and the sheet are enabled. No AI credentials, entitlement grants, or production rollout are included.
 
 ## Workflow
 
@@ -10,7 +10,7 @@ Only the **saved immutable attempt snapshot** is sent: question, student answer 
 
 ## Configuration (Staging only)
 
-Set server-side environment variables (no browser keys):
+Set server-side environment variables (no browser keys) **and explicitly enable AI on the pilot sheet** using the `StudyToolSettings.ai_evaluation_enabled` switch (default False):
 
 - `KNOWLEDGE_AI_ENABLED=true`
 - `KNOWLEDGE_AI_ACCOUNT_ID=<Cloudflare account ID>`
