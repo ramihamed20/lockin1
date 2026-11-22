@@ -18,7 +18,7 @@ CONFIG = {
     "KNOWLEDGE_AI_ENABLED": True,
     "KNOWLEDGE_AI_ACCOUNT_ID": "a" * 32,
     "KNOWLEDGE_AI_API_TOKEN": "test-only-not-a-real-key",
-    "KNOWLEDGE_AI_MODEL": "@cf/qwen/qwen3-30b-a3b-fp8",
+    "KNOWLEDGE_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
     "KNOWLEDGE_AI_USER_DAILY_LIMIT": 50,
     "KNOWLEDGE_AI_USER_WEEKLY_LIMIT": 200,
     "KNOWLEDGE_AI_SITE_DAILY_LIMIT": 300,
