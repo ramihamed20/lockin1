@@ -46,11 +46,14 @@ def require_enabled() -> None:
 
 def tool_flags(document: CatalogDocument) -> dict[str, bool]:
     config = StudyToolSettings.objects.filter(sheet_id=document.version.learning_object_id).first()
+    from .ai_evaluation import configured
+
+    explain_enabled = config.explain_enabled if config else True
     return {
         "summary": config.summary_enabled if config else True,
         "map": config.map_enabled if config else True,
-        "explain": config.explain_enabled if config else True,
-        "ai_evaluation": False,
+        "explain": explain_enabled,
+        "ai_evaluation": explain_enabled and configured(),
         "ai_maps": False,
     }
 
@@ -216,7 +219,17 @@ def question_payload(question: ExplainQuestion) -> dict[str, Any]:
 
 
 def attempt_payload(item: ExplainAttempt) -> dict[str, Any]:
+    # The review is optional, separately stored, and never an authoritative mark.
+    review = getattr(item, "ai_review", None)
     return {
+        "ai_evaluation": (
+            {
+                "status": review.status,
+                "result": review.result if review.status == "completed" else None,
+                "created_at": review.created_at.isoformat(),
+            }
+            if review else None
+        ),
         "id": str(item.id),
         "question_id": str(item.question_id),
         "question_revision": item.question_revision,
