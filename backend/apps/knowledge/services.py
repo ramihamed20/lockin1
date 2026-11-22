@@ -53,7 +53,9 @@ def tool_flags(document: CatalogDocument) -> dict[str, bool]:
         "summary": config.summary_enabled if config else True,
         "map": config.map_enabled if config else True,
         "explain": explain_enabled,
-        "ai_evaluation": explain_enabled and bool(config and config.ai_evaluation_enabled) and configured(),
+        "ai_evaluation": (
+            explain_enabled and bool(config and config.ai_evaluation_enabled) and configured()
+        ),
         "ai_maps": False,
     }
 
