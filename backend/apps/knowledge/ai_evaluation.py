@@ -3,7 +3,7 @@
 Never grades MCQs, awards XP, or modifies the immutable self-review snapshot.
 All provider calls are opt-in and disabled until the owner configures the pilot.
 """
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 import json
 import re
