@@ -151,6 +151,9 @@ class ExplainAIDailyBudget(models.Model):
     day = models.DateField(primary_key=True)
     reserved_calls = models.PositiveIntegerField(default=0)
 
+    def __str__(self) -> str:
+        return str(self.day)
+
 
 class ExplainAIEvaluation(models.Model):
     """One optional, non-authoritative AI review per immutable written attempt."""
@@ -166,6 +169,9 @@ class ExplainAIEvaluation(models.Model):
     result = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return str(self.attempt_id)
 
 
 class McqConceptLink(models.Model):
