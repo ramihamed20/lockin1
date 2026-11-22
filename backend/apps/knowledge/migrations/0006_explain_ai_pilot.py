@@ -7,6 +7,11 @@ class Migration(migrations.Migration):
     dependencies = [("knowledge", "0005_explainattempt_confidence_and_more")]
 
     operations = [
+        migrations.AddField(
+            model_name="studytoolsettings",
+            name="ai_evaluation_enabled",
+            field=models.BooleanField(default=False),
+        ),
         migrations.CreateModel(
             name="ExplainAIDailyBudget",
             fields=[
