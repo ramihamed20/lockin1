@@ -14,6 +14,7 @@ from apps.knowledge.models import (
     ExplainAIDailyBudget,
     ExplainAIEvaluation,
     ExplainQuestion,
+    StudyToolSettings,
 )
 from apps.knowledge.tests.test_api import base
 
@@ -42,6 +43,9 @@ def writing_setup():
         source_file=document.managed_file,
         page_start=1,
         page_end=1,
+    )
+    StudyToolSettings.objects.create(
+        sheet=document.version.learning_object, ai_evaluation_enabled=True
     )
     question = ExplainQuestion.objects.create(
         source=source,
