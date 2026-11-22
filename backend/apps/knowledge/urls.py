@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    AIEvaluationView,
     ArtifactView,
     AttemptView,
     BootstrapView,
@@ -38,5 +39,10 @@ urlpatterns = [
         "knowledge/documents/<uuid:document_id>/attempts/<uuid:attempt_id>",
         AttemptView.as_view(),
         name="attempt",
+    ),
+    path(
+        "knowledge/documents/<uuid:document_id>/attempts/<uuid:attempt_id>/ai-evaluation",
+        AIEvaluationView.as_view(),
+        name="ai-evaluation",
     ),
 ]
