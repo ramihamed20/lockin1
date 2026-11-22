@@ -382,7 +382,14 @@ LOGGING = {
 }
 
 KNOWLEDGE_ENABLED = env_bool("KNOWLEDGE_ENABLED", True)
-KNOWLEDGE_AI_ENABLED = False
+# Disabled until the owner enables a privacy-reviewed, source-grounded Explain pilot.
+KNOWLEDGE_AI_ENABLED = env_bool("KNOWLEDGE_AI_ENABLED", False)
+KNOWLEDGE_AI_ACCOUNT_ID = env("KNOWLEDGE_AI_ACCOUNT_ID", "")
+KNOWLEDGE_AI_API_TOKEN = secret_env("KNOWLEDGE_AI_API_TOKEN", "")
+KNOWLEDGE_AI_MODEL = env("KNOWLEDGE_AI_MODEL", "@cf/qwen/qwen3-30b-a3b-fp8")
+KNOWLEDGE_AI_USER_DAILY_LIMIT = env_int("KNOWLEDGE_AI_USER_DAILY_LIMIT", 50)
+KNOWLEDGE_AI_USER_WEEKLY_LIMIT = env_int("KNOWLEDGE_AI_USER_WEEKLY_LIMIT", 200)
+KNOWLEDGE_AI_SITE_DAILY_LIMIT = env_int("KNOWLEDGE_AI_SITE_DAILY_LIMIT", 300)
 
 # Optional behavioral starts remain off until device validation and owner activation.
 START_RESCUE_ENABLED = env_bool("START_RESCUE_ENABLED", False)
