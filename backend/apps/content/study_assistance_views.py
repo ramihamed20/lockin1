@@ -45,6 +45,8 @@ class AssistanceSaveSerializer(StrictSerializer):
 class AdminAssistanceQuerySerializer(StrictSerializer):
     edition = serializers.ChoiceField(choices=EDITIONS, default="university")
     view = serializers.ChoiceField(choices=VIEWS, default="study")
+    page = serializers.IntegerField(min_value=1, max_value=100000, default=1)
+    page_size = serializers.IntegerField(min_value=1, max_value=100, default=100)
 
 
 class AdminAssistanceSerializer(StrictSerializer):
@@ -137,13 +139,32 @@ class AdminStudyAssistanceView(_ContentPermissionView):
             count = scope_page_count(version=version, edition=data["edition"], view=data["view"])
         except AssistanceRuleError:
             count, available = None, False
-        rows = StudyAssistanceIdea.objects.filter(source_version=version, **data)
+        rows = StudyAssistanceIdea.objects.filter(
+            source_version=version, edition=data["edition"], view=data["view"]
+        )
+        total_count = rows.count()
+        published = rows.filter(is_published=True)
+        published_count = published.count()
+        published_page_count = (
+            published.exclude(page__isnull=True).values("page").distinct().count()
+        )
+        start = (data["page"] - 1) * data["page_size"]
         return Response(
             {
-                "results": [admin_payload(idea) for idea in rows[:200]],
+                "results": [
+                    admin_payload(idea)
+                    for idea in rows[start : start + data["page_size"]]
+                ],
                 "version_id": str(version.id),
                 "page_count": count,
                 "available": available,
+                "total_count": total_count,
+                "published_count": published_count,
+                "published_page_count": published_page_count,
+                "draft_count": total_count - published_count,
+                "page": data["page"],
+                "page_size": data["page_size"],
+                "has_next": start + data["page_size"] < total_count,
             }
         )
 
