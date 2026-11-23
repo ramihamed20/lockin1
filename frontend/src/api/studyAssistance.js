@@ -46,6 +46,7 @@ export const studyAssistanceAdminApi = {
       published_count: Number.isInteger(payload.published_count) ? payload.published_count : 0,
       published_page_count: Number.isInteger(payload.published_page_count) ? payload.published_page_count : 0,
       draft_count: Number.isInteger(payload.draft_count) ? payload.draft_count : 0,
+      next_position: Number.isInteger(payload.next_position) ? payload.next_position : 0,
       page: Number.isInteger(payload.page) ? payload.page : page,
       page_size: Number.isInteger(payload.page_size) ? payload.page_size : pageSize,
       has_next: payload.has_next === true
