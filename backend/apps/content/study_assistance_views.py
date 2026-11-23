@@ -148,6 +148,7 @@ class AdminStudyAssistanceView(_ContentPermissionView):
         published_page_count = (
             published.exclude(page__isnull=True).values("page").distinct().count()
         )
+        highest_position = rows.order_by("-position").values_list("position", flat=True).first()
         start = (data["page"] - 1) * data["page_size"]
         return Response(
             {
@@ -162,6 +163,7 @@ class AdminStudyAssistanceView(_ContentPermissionView):
                 "published_count": published_count,
                 "published_page_count": published_page_count,
                 "draft_count": total_count - published_count,
+                "next_position": highest_position + 1 if highest_position is not None else 0,
                 "page": data["page"],
                 "page_size": data["page_size"],
                 "has_next": start + data["page_size"] < total_count,
