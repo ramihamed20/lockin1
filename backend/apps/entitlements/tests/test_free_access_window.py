@@ -87,7 +87,7 @@ def test_new_benghazi_students_get_free_access_automatically(cohort_code: str) -
 def test_benghazi_promotion_does_not_include_other_dentistry_programs(
     program_code: str,
 ) -> None:
-    student = _student(program_code=program_code, name=f"outside_{program_code}")
+    student = _student(program_code=program_code, name=f"outside_{program_code.replace('-', '_')}")
     during = free_access.BENGHAZI_FREE_ACCESS_ENDS_AT - timedelta(days=1)
     assert free_access.free_access_ends_at(student, at=during) is None
 
