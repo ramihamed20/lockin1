@@ -15,6 +15,7 @@ export function StudyAssistancePanel({ sheet }) {
   const [reloadVersion, setReloadVersion] = useState(0);
   const importCopy = companionImportCopy[locale] || companionImportCopy.en;
   const [edition, setEdition] = useState("university"), [view, setView] = useState("study");
+  const [listingPage, setListingPage] = useState(1);
   const [data, setData] = useState({ key: "", results: [], version_id: "", available: false, page_count: null });
   const [draft, setDraft] = useState(emptyIdea);
   const [loading, setLoading] = useState(true), [pending, setPending] = useState(false);
@@ -23,21 +24,23 @@ export function StudyAssistancePanel({ sheet }) {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError(""); setMessage(""); setDraft(emptyIdea());
-    studyAssistanceAdminApi.list(sheet.id, { edition, view, signal: controller.signal }).then((body) => {
+    studyAssistanceAdminApi.list(sheet.id, { edition, view, page: listingPage, signal: controller.signal }).then((body) => {
       if (!controller.signal.aborted) { setData({ ...body, key }); setLoading(false); }
     }, () => { if (!controller.signal.aborted) { setError(t("studyCompanion.admin.loadFailed")); setLoading(false); } });
     return () => controller.abort();
   // The request is scoped by sheet/edition/view; translation changes do not reload a draft.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, sheet.id, edition, view, reloadVersion]);
+  }, [key, sheet.id, edition, view, listingPage, reloadVersion]);
   const ready = !loading && data.key === key && data.available;
   const rows = data.key === key ? data.results : [];
-  const publishedRows = rows.filter((row) => row.is_published);
-  const publishedPageCount = new Set(publishedRows.filter((row) => Number.isInteger(row.page) && row.page > 0).map((row) => row.page)).size;
-  const unpublishedCount = rows.length - publishedRows.length;
+  const publishedCount = data.published_count ?? 0;
+  const publishedPageCount = data.published_page_count ?? 0;
+  const unpublishedCount = data.draft_count ?? 0;
+  const totalCount = data.total_count ?? 0;
+  const listPageCount = Math.max(1, Math.ceil(totalCount / (data.page_size || 100)));
   const coverageCopy = locale === "ar"
-    ? `منشورة: ${publishedRows.length} · صفحات مرتبطة: ${publishedPageCount}${data.page_count ? " من " + data.page_count : ""} · مسودات: ${unpublishedCount}`
-    : `Published: ${publishedRows.length} · Pages linked: ${publishedPageCount}${data.page_count ? " of " + data.page_count : ""} · Drafts: ${unpublishedCount}`;
+    ? `منشورة: ${publishedCount} · صفحات مرتبطة: ${publishedPageCount}${data.page_count ? " من " + data.page_count : ""} · مسودات: ${unpublishedCount}`
+    : `Published: ${publishedCount} · Pages linked: ${publishedPageCount}${data.page_count ? " of " + data.page_count : ""} · Drafts: ${unpublishedCount}`;
   function change(name, value) { setDraft((current) => ({ ...current, [name]: value })); setMessage(""); }
   async function save(event) {
     event.preventDefault();
@@ -54,17 +57,23 @@ export function StudyAssistancePanel({ sheet }) {
     };
     try {
       const saved = await studyAssistanceAdminApi.save(sheet.id, draft.id, body);
-      setData((current) => ({ ...current, results: [...current.results.filter((row) => row.id !== saved.id), saved].sort((a, b) => a.position - b.position) }));
       setDraft({ ...saved, page: saved.page ?? "" });
       setMessage(t("studyCompanion.admin.saved"));
+      try {
+        const refreshed = await studyAssistanceAdminApi.list(sheet.id, { edition, view, page: listingPage });
+        setData({ ...refreshed, key });
+      } catch {
+        // A failed refresh must not misreport an already committed save as a failure.
+        setData((current) => ({ ...current, results: [...current.results.filter((row) => row.id !== saved.id), saved].sort((a, b) => a.position - b.position) }));
+      }
     } catch (failure) { setError(failure?.message || t("studyCompanion.saveFailed")); }
     finally { setPending(false); }
   }
   return <section className="admin-assistance" aria-label={t("studyCompanion.admin.title")}>
     <header><h4>{t("studyCompanion.admin.title")}</h4><p>{t("studyCompanion.admin.description")}</p></header>
     <div className="admin-assistance-scopes">
-      <label className="field"><span>{t("studyCompanion.admin.edition")}</span><select disabled={pending} value={edition} onChange={(event) => setEdition(event.target.value)}><option value="university">{t("studyCompanion.admin.university")}</option><option value="lockin">{t("studyCompanion.admin.lockin")}</option></select></label>
-      <label className="field"><span>{t("studyCompanion.admin.view")}</span><select disabled={pending} value={view} onChange={(event) => setView(event.target.value)}><option value="study">{t("studyCompanion.admin.study")}</option><option value="summary">{t("studyCompanion.admin.summary")}</option></select></label>
+      <label className="field"><span>{t("studyCompanion.admin.edition")}</span><select disabled={pending} value={edition} onChange={(event) => { setEdition(event.target.value); setListingPage(1); }}><option value="university">{t("studyCompanion.admin.university")}</option><option value="lockin">{t("studyCompanion.admin.lockin")}</option></select></label>
+      <label className="field"><span>{t("studyCompanion.admin.view")}</span><select disabled={pending} value={view} onChange={(event) => { setView(event.target.value); setListingPage(1); }}><option value="study">{t("studyCompanion.admin.study")}</option><option value="summary">{t("studyCompanion.admin.summary")}</option></select></label>
     </div>
     {loading && <p role="status">{t("studyCompanion.loading")}</p>}
     {error && <p className="form-alert error" role="alert">{error}</p>}
@@ -74,11 +83,16 @@ export function StudyAssistancePanel({ sheet }) {
       <div className="admin-assistance-coverage" role="status" aria-live="polite">
         <strong>{locale === "ar" ? "جاهزية رفيق الدراسة" : "Companion content readiness"}</strong>
         <span>{coverageCopy}</span>
-        {!publishedRows.length && <small>{locale === "ar" ? "لن يرى الطالب محتوى خاصًا بالشيت حتى تنشر البطاقات بعد مراجعتها. ستبقى النصائح الدراسية العامة متاحة." : "Students will only see general study tips until reviewed cards are published for this sheet."}</small>}
+        {!publishedCount && <small>{locale === "ar" ? "لن يرى الطالب محتوى خاصًا بالشيت حتى تنشر البطاقات بعد مراجعتها. ستبقى النصائح الدراسية العامة متاحة." : "Students will only see general study tips until reviewed cards are published for this sheet."}</small>}
       </div>
-      <CompanionImportPanel key={key} sheet={sheet} edition={edition} view={view} onImported={() => setReloadVersion(value => value + 1)} />
+      <CompanionImportPanel key={key} sheet={sheet} edition={edition} view={view} onImported={() => { setListingPage(1); setReloadVersion(value => value + 1); }} />
       <div className="admin-assistance-list">{rows.length ? rows.map((row) => <button type="button" key={row.id} disabled={pending} onClick={() => { setDraft({ ...row, page: row.page ?? "" }); setError(""); setMessage(""); }} aria-pressed={draft.id === row.id}><span dir="auto">{row.question}</span><small>{row.page === null ? t("studyCompanion.admin.sheetWide") : t("studyCompanion.admin.page") + " " + row.page} · {t(row.is_published ? "studyCompanion.admin.published" : "studyCompanion.admin.draft")}</small></button>) : <p>{t("studyCompanion.admin.empty")}</p>}</div>
-      <button type="button" className="btn btn-soft" disabled={pending} onClick={() => { setDraft({ ...emptyIdea(), position: rows.length ? Math.max(...rows.map((row) => row.position)) + 1 : 0 }); setError(""); setMessage(""); }}>{t("studyCompanion.admin.new")}</button>
+      <div className="admin-assistance-scopes" role="navigation" aria-label={locale === "ar" ? "صفحات قائمة البطاقات" : "Card list pages"}>
+        <button type="button" className="btn btn-soft" disabled={pending || loading || listingPage <= 1} onClick={() => setListingPage((current) => Math.max(1, current - 1))}>{locale === "ar" ? "السابق" : "Previous"}</button>
+        <span aria-live="polite">{locale === "ar" ? `دفعة ${listingPage} من ${listPageCount} · إجمالي ${totalCount} بطاقة` : `Batch ${listingPage} of ${listPageCount} · ${totalCount} cards total`}</span>
+        <button type="button" className="btn btn-soft" disabled={pending || loading || !data.has_next} onClick={() => setListingPage((current) => current + 1)}>{locale === "ar" ? "التالي" : "Next"}</button>
+      </div>
+      <button type="button" className="btn btn-soft" disabled={pending} onClick={() => { setDraft({ ...emptyIdea(), position: data.next_position ?? 0 }); setError(""); setMessage(""); }}>{t("studyCompanion.admin.new")}</button>
       <form onSubmit={save} className="admin-assistance-form">
         <h5>{t(draft.id ? "studyCompanion.admin.edit" : "studyCompanion.admin.new")}</h5>
         <fieldset disabled={pending}>
