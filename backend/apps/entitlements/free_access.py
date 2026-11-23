@@ -13,9 +13,7 @@ FREE_ACCESS_ENDS_AT = datetime(2026, 10, 23, 23, 59, 59, tzinfo=TRIPOLI)
 # Temporary promotion for *all* Benghazi Dentistry students (years 1 and 2).
 # This is based on the student's current program, so accounts created after
 # deployment qualify automatically, without per-user subscription changes.
-BENGHAZI_FREE_ACCESS_ENDS_AT = datetime(
-    2026, 12, 25, 23, 59, 59, 999999, tzinfo=TRIPOLI
-)
+BENGHAZI_FREE_ACCESS_ENDS_AT = datetime(2026, 12, 25, 23, 59, 59, 999999, tzinfo=TRIPOLI)
 
 
 def free_access_ends_at(user: object, at: datetime | None = None) -> datetime | None:
