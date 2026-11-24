@@ -7,6 +7,9 @@ if(!deck||!play)return;
 const slides=[...deck.querySelectorAll(":scope > .scene")],reduce=matchMedia("(prefers-reduced-motion:reduce)");
 if(!slides.length)return;
 let index=0,timer=0,frame=0;
+const dock=document.querySelector(".tour-dock"),prev=document.querySelector("#prev-scene"),next=document.querySelector("#next-scene"),count=document.querySelector("#scene-count"),fill=document.querySelector("#tour-fill");
+const navLinks=[...document.querySelectorAll('header nav a[href^="#"]')];
+const groupIds=["overview","reader","programs","vision"];
 function render(){
  frame=0;const height=deck.clientHeight;if(!height)return;
  const top=deck.getBoundingClientRect().top;
@@ -25,6 +28,12 @@ function render(){
   s.style.setProperty("--alpha",1-a*.65);
  });
  document.documentElement.dataset.motion=reduce.matches?"reduced":"active";
+ if(count)count.textContent=String(index+1).padStart(2,"0")+" / "+String(slides.length).padStart(2,"0");
+ if(prev)prev.disabled=index===0;
+ if(next)next.disabled=index===slides.length-1;
+ if(fill)fill.style.width=(100*deck.scrollTop/Math.max(1,deck.scrollHeight-height))+"%";
+ const currentGroup=groupIds.filter(id=>slides.findIndex(s=>s.id===id)<=index).at(-1);
+ navLinks.forEach(a=>{if(a.getAttribute("href")==="#"+currentGroup)a.setAttribute("aria-current","location");else a.removeAttribute("aria-current");});
 }
 function schedule(){if(!frame)frame=requestAnimationFrame(render)}
 function stop(){
@@ -36,6 +45,9 @@ function show(i,behavior){
  deck.scrollTo({top:deck.scrollTop+target.getBoundingClientRect().top-deck.getBoundingClientRect().top,behavior});
 }
 play.hidden=false;
+if(dock)dock.hidden=false;
+if(prev)prev.onclick=()=>{stop();show(Math.max(0,index-1),reduce.matches?"instant":"smooth")};
+if(next)next.onclick=()=>{stop();show(Math.min(slides.length-1,index+1),reduce.matches?"instant":"smooth")};
 stop();
 play.onclick=()=>{
  if(timer){stop();return}
@@ -52,7 +64,7 @@ deck.addEventListener("scroll",schedule,{passive:true});
 deck.addEventListener("pointerdown",stop);
 deck.addEventListener("wheel",stop,{passive:true});
 addEventListener("resize",schedule);
-reduce.addEventListener("change",schedule);
+if(reduce.addEventListener)reduce.addEventListener("change",()=>{stop();schedule()});else if(reduce.addListener)reduce.addListener(()=>{stop();schedule()});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
 deck.tabIndex=0;
 document.addEventListener("keydown",e=>{
@@ -63,11 +75,12 @@ document.addEventListener("keydown",e=>{
  const target=e.key==="Home"?0:e.key==="End"?deck.scrollHeight:deck.scrollTop+(["ArrowDown","PageDown"].includes(e.key)?amount:-amount);
  deck.scrollTo({top:target,behavior:reduce.matches?"instant":"smooth"});
 });
-document.querySelectorAll('header a[href^="#"], .skip').forEach(a=>a.addEventListener("click",e=>{
+document.querySelectorAll('header a[href^="#"], .skip, .explore-hint').forEach(a=>a.addEventListener("click",e=>{
  const i=slides.findIndex(s=>"#"+s.id===a.getAttribute("href"));if(i<0)return;
  e.preventDefault();stop();show(i,reduce.matches?"instant":"smooth");
  history.replaceState(null,"",a.getAttribute("href"));
 }));
 document.documentElement.classList.add("motion");
 render();
+if(location.hash){const initial=slides.findIndex(s=>"#"+s.id===location.hash);if(initial>=0)show(initial,"instant");}
 })();
