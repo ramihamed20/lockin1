@@ -17,7 +17,12 @@ from .active_study_readiness import effective_settings, readiness_payload
 from .admin_views import _ContentPermissionView
 from .edition_documents import edition_asset, edition_page_count
 from .editions import EDITIONS, UNIVERSITY
-from .models import ActiveStudyQuestionContent, LearningObject, SheetPageTranslation, StudyAssistanceIdea
+from .models import (
+    ActiveStudyQuestionContent,
+    LearningObject,
+    SheetPageTranslation,
+    StudyAssistanceIdea,
+)
 
 DIFFICULTIES = ("easy", "medium", "hard")
 
@@ -88,7 +93,11 @@ def page_inventory(sheet: LearningObject, edition: str) -> dict[str, Any]:
                                 invalid += 1
                                 continue
                             page, questions = row.get("page"), row.get("questions")
-                            if type(page) is not int or not 1 <= page <= count or not isinstance(questions, list):
+                            if (
+                                type(page) is not int
+                                or not 1 <= page <= count
+                                or not isinstance(questions, list)
+                            ):
                                 invalid += 1
                                 continue
                             pages[page] += len(questions)
@@ -121,7 +130,7 @@ def page_inventory(sheet: LearningObject, edition: str) -> dict[str, Any]:
             .annotate(n=Count("id"))
         ):
             normal_counts.setdefault(page, Counter())[difficulty] = n
-    rows = []
+    rows: list[dict[str, Any]] = []
     for page in range(1, count + 1):
         active = {
             key: page_counts[key][page] if key in page_counts else None
@@ -143,6 +152,7 @@ def page_inventory(sheet: LearningObject, edition: str) -> dict[str, Any]:
         pages=rows,
         bank_status=bank_status,
         active_study_enabled=settings.enabled,
+        exclusions_configured=settings.configured,
         exclusions_valid=exclusions_valid,
         excluded_start_pages=start,
         excluded_end_pages=end,
