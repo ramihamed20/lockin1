@@ -19,7 +19,9 @@ from apps.focus.models import ActiveStudyRun
 
 
 def active_study_reference(*, run: ActiveStudyRun, question: dict[str, Any]) -> dict[str, Any]:
-    match = re.fullmatch(r"page:([1-9][0-9]*):question:[1-9][0-9]*", str(question.get("source_key", "")))
+    match = re.fullmatch(
+        r"page:([1-9][0-9]*):question:[1-9][0-9]*", str(question.get("source_key", ""))
+    )
     if not match or run.sheet is None or run.sheet.published_version is None:
         return {}
     version = run.sheet.published_version
