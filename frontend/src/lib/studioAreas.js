@@ -16,6 +16,7 @@ export const STUDIO_AREAS = [
   ["content", "Content", "content.view", "file", "Library"],
   ["automation", "Automation", "content.view", "sparkles", "Library"],
   ["questions", "Questions", "assessments.view", "file-question", "Library"],
+  ["intelligence", "Quality & Intelligence", "content.view", "brain", "Library"],
   ["notifications", "Notifications", "notifications.view", "bell", "Engagement"],
   ["feedback", "Suggestions", "moderation.view", "messages", "Engagement"],
   ["reports", "Moderation", "moderation.view", "messages", "Engagement"],

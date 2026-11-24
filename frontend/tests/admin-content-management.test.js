@@ -4,7 +4,8 @@ import test from "node:test";
 
 const page = await readFile(new URL("../src/pages/AdminContentManagement.jsx", import.meta.url), "utf8");
 const api = await readFile(new URL("../src/api/adminControl.js", import.meta.url), "utf8");
-const operations = await readFile(new URL("../src/pages/OperationsAdmin.jsx", import.meta.url), "utf8");
+const contentFeature = await readFile(new URL("../src/admin3/features/ContentStudioFeature.jsx", import.meta.url), "utf8");
+const admin3App = await readFile(new URL("../src/admin3/Admin3App.jsx", import.meta.url), "utf8");
 const attempt = await readFile(new URL("../src/pages/Attempt.jsx", import.meta.url), "utf8");
 const review = await readFile(new URL("../src/pages/Review.jsx", import.meta.url), "utf8");
 const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
@@ -12,9 +13,8 @@ const exclusionField = await readFile(new URL("../src/pages/admin/ExclusionField
 const studioAreas = await readFile(new URL("../src/lib/studioAreas.js", import.meta.url), "utf8");
 
 test("operations admin exposes capability-gated content management", () => {
-  assert.match(operations, /AdminContentManagement/);
-  // The area list (and its capability gates) is shared with global search.
-  assert.match(operations, /STUDIO_AREAS/);
+  assert.match(contentFeature, /AdminContentManagement/);
+  assert.match(admin3App, /ContentStudioFeature/);
   assert.match(studioAreas, /\["content", "Content", "content\.view"/);
   assert.match(page, /hasOperationalCapability/);
   assert.match(page, /content\.manage/);

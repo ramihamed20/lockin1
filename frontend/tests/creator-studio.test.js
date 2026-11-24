@@ -3,35 +3,31 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const page = await readFile(new URL("../src/pages/OperationsAdmin.jsx", import.meta.url), "utf8");
+const admin3App = await readFile(new URL("../src/admin3/Admin3App.jsx", import.meta.url), "utf8");
+const commandCenter = await readFile(new URL("../src/admin3/features/CommandCenterFeature.jsx", import.meta.url), "utf8");
+const adminShell = await readFile(new URL("../src/admin3/layout/AdminShell.jsx", import.meta.url), "utf8");
 const styles = (await readFile(new URL("../src/pages/creator-studio.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-
 const areas = await readFile(new URL("../src/lib/studioAreas.js", import.meta.url), "utf8");
 
-test("Creator Studio exposes the unified operational information architecture", () => {
-  assert.match(page, /const TABS = STUDIO_AREAS;/);
+test("Admin 3.0 exposes the unified operational information architecture", () => {
   for (const area of ["Overview", "Students", "Subscriptions", "Content", "Questions", "Analytics", "Notifications", "Activity", "System", "Settings"]) {
     assert.match(areas, new RegExp(`\\"${area}\\"`));
   }
-  // One navigation: the app sidebar carries the Studio areas, and each area
-  // opens with a breadcrumbed header instead of a second rail and top bar.
-  assert.match(page, /function StudioHeader/);
-  assert.match(page, /className="ui-breadcrumb"/);
-  assert.doesNotMatch(page, /creator-studio-rail|operations-mobile-selector/);
+  assert.match(admin3App, /<AdminShell/);
+  assert.match(adminShell, /className="a3-breadcrumb ui-breadcrumb"/);
+  assert.doesNotMatch(admin3App, /creator-studio-rail|operations-mobile-selector/);
 });
 
 test("overview uses stored analytics without fake metric fallbacks", () => {
-  assert.match(page, /analytics\.users\.online_now/);
-  assert.match(page, /analytics\.learning\.focus_sessions_today/);
-  assert.match(page, /analytics\.learning\.focus_activity/);
-  assert.match(page, /overview\.queues/);
-  assert.doesNotMatch(page, /Math\.random|mockMetric|fakeMetric/);
+  assert.match(commandCenter, /analytics\.users\.online_now/);
+  assert.match(commandCenter, /analytics\.learning\.focus_sessions_today/);
+  assert.match(commandCenter, /analytics\.learning\.focus_activity/);
+  assert.match(commandCenter, /overview\.queues/);
+  assert.doesNotMatch(commandCenter, /Math\.random|mockMetric|fakeMetric/);
 });
 
-test("Creator Studio is responsive and keeps wide data inside bounded containers", () => {
-  // The studio sits beside the product sidebar, so it responds to its own
-  // width (a size container), not to the viewport.
-  assert.match(page, /className="creator-studio-frame"/);
+test("Admin 3.0 is responsive and keeps wide data inside bounded containers", () => {
+  assert.match(admin3App, /className="creator-studio-frame"/);
   assert.match(styles, /\.creator-studio-frame \{ container: studio \/ inline-size;/);
   for (const width of [1099, 939, 699, 479]) {
     assert.match(styles, new RegExp(`@container studio \\(max-width: ${width}px\\)`));

@@ -45,7 +45,15 @@ export default defineConfig({
       // harness rather than of the workspace.
       { name: "webkit-focus", testMatch: /focus-.*\.spec\.js/, grepInvert: /@chromium-only/, use: { ...devices["Desktop Safari"] } }
     ]
-    : [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chromium" } }],
+    : [{
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH
+          ? { launchOptions: { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } }
+          : { channel: "chromium" })
+      }
+    }],
   webServer: externalServer ? undefined : {
     command: "node scripts/serve-dist.mjs",
     url: "http://127.0.0.1:4173",

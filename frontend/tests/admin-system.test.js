@@ -94,19 +94,19 @@ test("Content Studio uses the content capability rather than the overview capabi
   assert.equal(canAccessRoute(user, "/operations/admin/content", { capabilities: ["overview.view"] }), false);
 });
 
-test("Admin Panel 2.0 follows the shared hidden visual-page-heading default", async () => {
-  const [pageComponent, operationsPage] = await Promise.all([
+test("Lock-in Admin 3.0 follows the shared hidden visual-page-heading default", async () => {
+  const [pageComponent, admin3App] = await Promise.all([
     readFile(new URL("../src/components/ui/index.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/pages/OperationsAdmin.jsx", import.meta.url), "utf8")
+    readFile(new URL("../src/admin3/Admin3App.jsx", import.meta.url), "utf8")
   ]);
 
   assert.match(pageComponent, /showHeading\s*=\s*false/);
   assert.match(pageComponent, /showHeading\s*&&\s*<header className="section-heading">/);
-  // The Studio top bar renders the page's one <h1>, so the Page fallback
+  // Admin 3.0 renders the page's one <h1> inside .studio-header, so the Page fallback
   // heading is switched off rather than duplicated.
-  assert.match(operationsPage, /<Page title="Admin Panel 2.0" showHeading=\{false\} headingHandled>/);
-  assert.match(operationsPage, /<header className="studio-header">[\s\S]*?<h1>/);
-  assert.doesNotMatch(operationsPage, /Creator Studio" subtitle=/);
+  assert.match(admin3App, /<Page title="Lock-in Admin 3\.0" showHeading=\{false\} headingHandled>/);
+  assert.match(admin3App, /<header className="studio-header">[\s\S]*?<h1>/);
+  assert.doesNotMatch(admin3App, /Creator Studio" subtitle=/);
 });
 
 test("student directory filters stay server-side", async () => {

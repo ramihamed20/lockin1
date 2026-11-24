@@ -1260,10 +1260,10 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   // While Lockin Mode is scheduled, its path shows the shared coming-soon page
   // inside the normal shell instead.
   const inLockInSession = !isFeatureComingSoon("lock-in") && (location.pathname === "/lock-in" || location.pathname.startsWith("/lock-in/"));
-  if (inLockInSession || location.pathname.endsWith("/workspace")) {
+  const studio = isStudioRoute(location.pathname) || location.pathname === "/admin" || location.pathname.startsWith("/admin/");
+  if (inLockInSession || location.pathname.endsWith("/workspace") || studio) {
     return children;
   }
-  const studio = isStudioRoute(location.pathname);
 
   return (
       <div className={`app-shell ${keyboardOpen ? "keyboard-open" : ""} ${studio ? "" : "app-shell--rail"}`.trim()}>

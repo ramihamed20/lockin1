@@ -1,0 +1,1229 @@
+/* ============================================================================
+   Lock-in Admin 3.0 Design System
+   Linear / Vercel / Apple-inspired operational command center.
+   Strictly scoped under .admin3-root so student UI styles remain untouched.
+   Full Light & Dark support, RTL & LTR logical layout, 320px -> 1440px+.
+   ============================================================================ */
+
+.admin3-root {
+  --a3-bg: #f7f8fa;
+  --a3-surface: #ffffff;
+  --a3-surface-subtle: #f2f4f7;
+  --a3-surface-hover: #eef1f6;
+  --a3-sidebar-bg: #ffffff;
+  --a3-topbar-bg: rgba(255, 255, 255, 0.86);
+  --a3-border: rgba(15, 23, 42, 0.09);
+  --a3-border-strong: rgba(15, 23, 42, 0.16);
+  --a3-text: #0f172a;
+  --a3-text-secondary: #475569;
+  --a3-text-muted: #64748b;
+  --a3-accent: #5b5bd6;
+  --a3-accent-hover: #4c4cc4;
+  --a3-accent-soft: rgba(91, 91, 214, 0.1);
+  --a3-accent-border: rgba(91, 91, 214, 0.24);
+  --a3-success: #15803d;
+  --a3-success-bg: rgba(21, 128, 61, 0.1);
+  --a3-warning: #b45309;
+  --a3-warning-bg: rgba(180, 83, 9, 0.11);
+  --a3-danger: #b91c1c;
+  --a3-danger-bg: rgba(185, 28, 28, 0.1);
+  --a3-info: #0369a1;
+  --a3-info-bg: rgba(3, 105, 161, 0.1);
+  --a3-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --a3-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+  --a3-shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.18);
+  --a3-radius-sm: 8px;
+  --a3-radius-md: 11px;
+  --a3-radius-lg: 14px;
+  --a3-sidebar-w: 244px;
+  --a3-sidebar-collapsed-w: 64px;
+  --a3-topbar-h: 54px;
+  --a3-font-sans: "Inter", "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --a3-font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+  display: flex;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--a3-bg);
+  color: var(--a3-text);
+  font-family: var(--a3-font-sans);
+  font-size: 13.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+/* Dark theme tokens */
+[data-theme="night"] .admin3-root,
+[data-theme="dark"] .admin3-root,
+.admin3-root[data-a3-theme="dark"] {
+  --a3-bg: #0b0d12;
+  --a3-surface: #12151e;
+  --a3-surface-subtle: #181c28;
+  --a3-surface-hover: #1f2433;
+  --a3-sidebar-bg: #0f121a;
+  --a3-topbar-bg: rgba(15, 18, 26, 0.86);
+  --a3-border: rgba(255, 255, 255, 0.08);
+  --a3-border-strong: rgba(255, 255, 255, 0.15);
+  --a3-text: #f1f5f9;
+  --a3-text-secondary: #cbd5e1;
+  --a3-text-muted: #94a3b8;
+  --a3-accent: #7c7cf0;
+  --a3-accent-hover: #8f8ff5;
+  --a3-accent-soft: rgba(124, 124, 240, 0.16);
+  --a3-accent-border: rgba(124, 124, 240, 0.34);
+  --a3-success: #4ade80;
+  --a3-success-bg: rgba(74, 222, 128, 0.14);
+  --a3-warning: #fbbf24;
+  --a3-warning-bg: rgba(251, 191, 36, 0.14);
+  --a3-danger: #f87171;
+  --a3-danger-bg: rgba(248, 113, 113, 0.14);
+  --a3-info: #38bdf8;
+  --a3-info-bg: rgba(56, 189, 248, 0.14);
+  --a3-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --a3-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --a3-shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.admin3-root *,
+.admin3-root *::before,
+.admin3-root *::after {
+  box-sizing: border-box;
+}
+
+/* ============================================================================
+   Sidebar (Desktop collapsible + Tablet/Mobile drawer)
+   ============================================================================ */
+
+.a3-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  width: var(--a3-sidebar-w);
+  flex: 0 0 var(--a3-sidebar-w);
+  display: flex;
+  flex-direction: column;
+  background: var(--a3-sidebar-bg);
+  border-inline-end: 1px solid var(--a3-border);
+  transition: width 160ms ease, flex-basis 160ms ease;
+  z-index: 30;
+  overflow: hidden;
+}
+
+.admin3-root.is-collapsed .a3-sidebar {
+  width: var(--a3-sidebar-collapsed-w);
+  flex-basis: var(--a3-sidebar-collapsed-w);
+}
+
+.a3-sidebar-brand {
+  height: var(--a3-topbar-h);
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--a3-border);
+  flex-shrink: 0;
+}
+
+.a3-brand-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-decoration: none;
+  color: var(--a3-text);
+  min-width: 0;
+}
+
+.a3-brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #5b5bd6, #7c3aed);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.a3-brand-mark img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.a3-brand-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.a3-brand-copy strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.a3-brand-copy small {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--a3-accent);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.admin3-root.is-collapsed .a3-brand-copy,
+.admin3-root.is-collapsed .a3-nav-group-label,
+.admin3-root.is-collapsed .a3-nav-label,
+.admin3-root.is-collapsed .a3-nav-badge,
+.admin3-root.is-collapsed .a3-sidebar-footer-copy {
+  display: none;
+}
+
+.admin3-root.is-collapsed .a3-sidebar-brand {
+  justify-content: center;
+  padding: 0 8px;
+}
+
+.a3-sidebar-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.a3-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.a3-nav-group-label {
+  padding: 2px 10px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--a3-text-muted);
+}
+
+.a3-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: var(--a3-radius-sm);
+  color: var(--a3-text-secondary);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 120ms ease, color 120ms ease;
+  white-space: nowrap;
+  position: relative;
+}
+
+.a3-nav-link:hover {
+  background: var(--a3-surface-hover);
+  color: var(--a3-text);
+}
+
+.a3-nav-link.is-active {
+  background: var(--a3-accent-soft);
+  color: var(--a3-accent);
+  font-weight: 600;
+}
+
+.a3-nav-link.is-active::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 99px;
+  background: var(--a3-accent);
+}
+
+.admin3-root.is-collapsed .a3-nav-link {
+  justify-content: center;
+  padding: 8px;
+}
+
+.a3-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.a3-nav-badge {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--a3-warning-bg);
+  color: var(--a3-warning);
+}
+
+.a3-sidebar-footer {
+  padding: 10px 8px;
+  border-top: 1px solid var(--a3-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.a3-exit-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--a3-radius-sm);
+  color: var(--a3-text-secondary);
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  border: 1px solid var(--a3-border);
+  background: var(--a3-surface-subtle);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.a3-exit-link:hover {
+  background: var(--a3-surface-hover);
+  color: var(--a3-text);
+}
+
+.admin3-root.is-collapsed .a3-exit-link {
+  justify-content: center;
+  padding: 8px;
+}
+
+/* ============================================================================
+   Main Frame + Sticky Topbar
+   ============================================================================ */
+
+.a3-main-frame {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.a3-topbar {
+  position: sticky;
+  top: 0;
+  height: var(--a3-topbar-h);
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--a3-topbar-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--a3-border);
+  z-index: 25;
+}
+
+.a3-topbar-start,
+.a3-topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.a3-icon-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: var(--a3-radius-sm);
+  border: 1px solid var(--a3-border);
+  background: var(--a3-surface);
+  color: var(--a3-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.a3-icon-btn:hover {
+  background: var(--a3-surface-hover);
+  color: var(--a3-text);
+  border-color: var(--a3-border-strong);
+}
+
+.a3-mobile-menu-btn {
+  display: none;
+}
+
+.a3-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--a3-text-muted);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.a3-breadcrumb a {
+  color: var(--a3-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.a3-breadcrumb a:hover {
+  color: var(--a3-text);
+}
+
+.a3-breadcrumb span[aria-current="page"] {
+  color: var(--a3-text);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.a3-cmd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--a3-radius-sm);
+  border: 1px solid var(--a3-border);
+  background: var(--a3-surface-subtle);
+  color: var(--a3-text-muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  min-width: 190px;
+  justify-content: space-between;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.a3-cmd-trigger:hover {
+  border-color: var(--a3-border-strong);
+  background: var(--a3-surface);
+  color: var(--a3-text);
+}
+
+.a3-cmd-trigger-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.a3-kbd {
+  font-family: var(--a3-font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--a3-border-strong);
+  background: var(--a3-surface);
+  color: var(--a3-text-muted);
+}
+
+.a3-pill-btn {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--a3-radius-sm);
+  border: 1px solid var(--a3-border);
+  background: var(--a3-surface);
+  color: var(--a3-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.a3-pill-btn:hover {
+  background: var(--a3-surface-hover);
+  color: var(--a3-text);
+}
+
+.a3-operator-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px 3px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--a3-border);
+  background: var(--a3-surface);
+  font-size: 12px;
+  color: var(--a3-text-secondary);
+  max-width: 180px;
+}
+
+.a3-operator-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--a3-accent-soft);
+  color: var(--a3-accent);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.a3-operator-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+/* ============================================================================
+   Workspace Container (Size Container for Responsive Sub-modules)
+   ============================================================================ */
+
+.a3-workspace {
+  flex: 1;
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 18px 22px 40px;
+  min-width: 0;
+}
+
+.a3-workspace .creator-studio-frame {
+  container: studio / inline-size;
+  width: 100%;
+  min-width: 0;
+}
+
+.a3-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.a3-page-head-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.a3-page-head h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--a3-text);
+  line-height: 1.25;
+}
+
+.a3-page-head p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--a3-text-muted);
+}
+
+.a3-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ============================================================================
+   Admin 3.0 Reusable Primitives (Cards, KPIs, Sub-tabs, Badges, Tables)
+   ============================================================================ */
+
+.a3-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.a3-grid {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.a3-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.a3-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.a3-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.a3-grid-asym {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+}
+
+.a3-card {
+  background: var(--a3-surface);
+  border: 1px solid var(--a3-border);
+  border-radius: var(--a3-radius-md);
+  box-shadow: var(--a3-shadow-xs);
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+.a3-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.a3-card-head h2,
+.a3-card-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--a3-text);
+}
+
+.a3-card-head small {
+  color: var(--a3-text-muted);
+  font-size: 12px;
+}
+
+.a3-kpi {
+  background: var(--a3-surface);
+  border: 1px solid var(--a3-border);
+  border-radius: var(--a3-radius-md);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  box-shadow: var(--a3-shadow-xs);
+}
+
+.a3-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--a3-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.a3-kpi-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--a3-surface-subtle);
+  color: var(--a3-accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.a3-kpi-icon.tone-success { color: var(--a3-success); background: var(--a3-success-bg); }
+.a3-kpi-icon.tone-warning { color: var(--a3-warning); background: var(--a3-warning-bg); }
+.a3-kpi-icon.tone-danger { color: var(--a3-danger); background: var(--a3-danger-bg); }
+.a3-kpi-icon.tone-info { color: var(--a3-info); background: var(--a3-info-bg); }
+
+.a3-kpi-value {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--a3-text);
+  line-height: 1.15;
+}
+
+.a3-kpi-hint {
+  font-size: 12px;
+  color: var(--a3-text-muted);
+}
+
+.a3-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: var(--a3-surface-subtle);
+  color: var(--a3-text-secondary);
+}
+
+.a3-badge.tone-accent { background: var(--a3-accent-soft); color: var(--a3-accent); }
+.a3-badge.tone-success { background: var(--a3-success-bg); color: var(--a3-success); }
+.a3-badge.tone-warning { background: var(--a3-warning-bg); color: var(--a3-warning); }
+.a3-badge.tone-danger { background: var(--a3-danger-bg); color: var(--a3-danger); }
+.a3-badge.tone-info { background: var(--a3-info-bg); color: var(--a3-info); }
+
+.a3-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--a3-surface-subtle);
+  border: 1px solid var(--a3-border);
+  overflow-x: auto;
+  max-width: 100%;
+  margin-bottom: 14px;
+}
+
+.a3-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--a3-text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  min-height: 32px;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.a3-subtab:hover {
+  color: var(--a3-text);
+  background: rgba(127, 127, 127, 0.08);
+}
+
+.a3-subtab.is-active {
+  background: var(--a3-surface);
+  color: var(--a3-text);
+  font-weight: 600;
+  box-shadow: var(--a3-shadow-xs);
+}
+
+/* Attention rows */
+.a3-attention-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.a3-attention-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--a3-radius-sm);
+  border: 1px solid var(--a3-border);
+  background: var(--a3-surface);
+  text-decoration: none;
+  color: var(--a3-text);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.a3-attention-row:hover {
+  border-color: var(--a3-accent-border);
+  background: var(--a3-surface-hover);
+}
+
+.a3-attention-row.is-waiting {
+  border-inline-start: 3px solid var(--a3-warning);
+}
+
+.a3-attention-row.is-waiting.tone-danger {
+  border-inline-start-color: var(--a3-danger);
+}
+
+.a3-attention-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.a3-attention-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.a3-attention-copy small {
+  font-size: 11.5px;
+  color: var(--a3-text-muted);
+}
+
+.a3-attention-count {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--a3-surface-subtle);
+  color: var(--a3-text-secondary);
+}
+
+.a3-attention-row.is-waiting .a3-attention-count {
+  background: var(--a3-warning-bg);
+  color: var(--a3-warning);
+}
+
+.a3-attention-row.is-waiting.tone-danger .a3-attention-count {
+  background: var(--a3-danger-bg);
+  color: var(--a3-danger);
+}
+
+/* Progress bars */
+.a3-meter {
+  height: 7px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--a3-surface-subtle);
+  overflow: hidden;
+}
+
+.a3-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--a3-accent);
+  transition: width 220ms ease;
+}
+
+.a3-meter.tone-success > i { background: var(--a3-success); }
+.a3-meter.tone-warning > i { background: var(--a3-warning); }
+.a3-meter.tone-danger > i { background: var(--a3-danger); }
+
+/* Data table */
+.a3-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--a3-border);
+  border-radius: var(--a3-radius-md);
+  background: var(--a3-surface);
+}
+
+.a3-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.a3-table th {
+  text-align: start;
+  padding: 9px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--a3-text-muted);
+  background: var(--a3-surface-subtle);
+  border-bottom: 1px solid var(--a3-border);
+  white-space: nowrap;
+}
+
+.a3-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--a3-border);
+  color: var(--a3-text);
+  vertical-align: middle;
+}
+
+.a3-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.a3-table tbody tr:hover td {
+  background: var(--a3-surface-hover);
+}
+
+/* Recommendation / insight cards */
+.a3-rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.a3-rec-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--a3-radius-sm);
+  border: 1px solid var(--a3-border);
+  background: var(--a3-surface-subtle);
+  flex-wrap: wrap;
+}
+
+.a3-rec-copy {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.a3-rec-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.a3-rec-copy p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--a3-text-muted);
+}
+
+/* Funnel strip */
+.a3-funnel {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.a3-funnel-step {
+  padding: 11px 12px;
+  border-radius: var(--a3-radius-sm);
+  border: 1px solid var(--a3-border);
+  background: var(--a3-surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.a3-funnel-step span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--a3-text-muted);
+}
+
+.a3-funnel-step strong {
+  font-size: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.a3-funnel-step small {
+  font-size: 11px;
+  color: var(--a3-text-muted);
+}
+
+/* ============================================================================
+   Command Palette Modal (Cmd/Ctrl + K)
+   ============================================================================ */
+
+.a3-cmd-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 12, 18, 0.56);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: min(12vh, 96px) 14px 14px;
+  z-index: 120;
+}
+
+.a3-cmd-dialog {
+  width: min(600px, 100%);
+  max-height: 75dvh;
+  background: var(--a3-surface);
+  border: 1px solid var(--a3-border-strong);
+  border-radius: var(--a3-radius-lg);
+  box-shadow: var(--a3-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.a3-cmd-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--a3-border);
+}
+
+.a3-cmd-input-row input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--a3-text);
+  font-size: 14px;
+  outline: none;
+  min-width: 0;
+}
+
+.a3-cmd-list {
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.a3-cmd-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: var(--a3-radius-sm);
+  background: transparent;
+  color: var(--a3-text);
+  text-align: start;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.a3-cmd-item:hover,
+.a3-cmd-item.is-selected {
+  background: var(--a3-accent-soft);
+  color: var(--a3-accent);
+}
+
+.a3-cmd-item-main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.a3-cmd-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.a3-cmd-item-text strong {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.a3-cmd-item-text small {
+  font-size: 11.5px;
+  color: var(--a3-text-muted);
+}
+
+.a3-cmd-footer {
+  padding: 8px 14px;
+  border-top: 1px solid var(--a3-border);
+  background: var(--a3-surface-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--a3-text-muted);
+}
+
+/* ============================================================================
+   Mobile Drawer & Mobile Bottom Bar
+   ============================================================================ */
+
+.a3-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 12, 18, 0.5);
+  z-index: 80;
+}
+
+.a3-mobile-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: min(290px, 86vw);
+  background: var(--a3-sidebar-bg);
+  border-inline-end: 1px solid var(--a3-border-strong);
+  box-shadow: var(--a3-shadow-lg);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+}
+
+.a3-mobile-bottom-nav {
+  display: none;
+}
+
+/* Harmonize embedded legacy admin panels inside Admin 3.0 */
+.admin3-root .creator-studio-frame,
+.admin3-root .creator-studio {
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  gap: 14px;
+}
+
+.admin3-root .studio-header {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--a3-border);
+  margin-bottom: 14px;
+}
+
+.admin3-root .studio-header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--a3-text);
+}
+
+.admin3-root .studio-header p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--a3-text-muted);
+}
+
+.admin3-root .creator-panel,
+.admin3-root .ui-section,
+.admin3-root .admin2-work-card,
+.admin3-root .admin-sheet-row,
+.admin3-root .admin-content-section > .panel {
+  background: var(--a3-surface);
+  border-color: var(--a3-border);
+  border-radius: var(--a3-radius-md);
+  box-shadow: var(--a3-shadow-xs);
+}
+
+/* ============================================================================
+   Responsive Breakpoints (iPad Landscape/Portrait, iPhone, 360px, 320px)
+   ============================================================================ */
+
+@media (max-width: 1180px) {
+  .a3-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .a3-funnel {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1023px) {
+  .a3-sidebar {
+    display: none;
+  }
+  .a3-mobile-menu-btn {
+    display: inline-flex;
+  }
+  .a3-collapse-btn {
+    display: none;
+  }
+  .a3-workspace {
+    padding: 14px 14px 80px;
+  }
+  .a3-grid-asym,
+  .a3-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .a3-cmd-trigger {
+    min-width: auto;
+  }
+  .a3-cmd-trigger-label,
+  .a3-operator-chip {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .a3-topbar {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .a3-grid-4,
+  .a3-grid-2,
+  .a3-funnel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .a3-workspace {
+    padding: 12px 10px 84px;
+  }
+  .a3-breadcrumb a,
+  .a3-breadcrumb svg {
+    display: none;
+  }
+  .a3-kbd {
+    display: none;
+  }
+  .a3-mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(58px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 6px env(safe-area-inset-bottom, 0px);
+    background: var(--a3-topbar-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--a3-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    z-index: 40;
+  }
+  .a3-mobile-bottom-item {
+    flex: 1;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--a3-text-muted);
+    text-decoration: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 2px;
+    border-radius: 8px;
+  }
+  .a3-mobile-bottom-item.is-active {
+    color: var(--a3-accent);
+  }
+}
+
+[dir="rtl"] .a3-breadcrumb svg,
+[dir="rtl"] .a3-attention-row > svg:last-child,
+[dir="rtl"] .a3-exit-link svg,
+[dir="rtl"] .a3-collapse-btn svg {
+  transform: scaleX(-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin3-root *,
+  .admin3-root *::before,
+  .admin3-root *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

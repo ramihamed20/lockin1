@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .intelligence import AdminLearningIntelligenceView
 from .views import (
     AdminAnalyticsDashboardView,
     AdminEntitlementGrantView,
@@ -112,6 +113,11 @@ urlpatterns = [
         "operations/admin/analytics/scope",
         AdminScopedAnalyticsView.as_view(),
         name="analytics-scope",
+    ),
+    path(
+        "operations/admin/intelligence/readiness",
+        AdminLearningIntelligenceView.as_view(),
+        name="intelligence-readiness",
     ),
     path(
         "operations/admin/notifications/campaigns",

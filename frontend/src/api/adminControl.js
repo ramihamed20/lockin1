@@ -49,6 +49,8 @@ export const adminControlApi = {
    * @param {{university?: string, specialty?: string, year?: string}} [scope]
    */
   scopedAnalytics: ({ university, specialty, year } = {}) => request("/operations/admin/analytics/scope" + buildQueryString({ university, specialty, year })),
+  /** @param {{subjectId?: string}} [options] */
+  learningIntelligence: ({ subjectId } = {}) => request("/operations/admin/intelligence/readiness" + buildQueryString({ subject_id: subjectId })),
   systemHealth: () => request("/operations/system-health"),
   configurations: () => request("/operations/configuration"),
   updateConfiguration(key, { value, expectedVersion, changeReason }) {

@@ -161,6 +161,7 @@ function App() {
     : themeSettings.theme;
   const inLockInMode = !isFeatureComingSoon("lock-in") && (location.pathname === "/lock-in" || location.pathname.startsWith("/lock-in/"));
   const inFocusWorkspace = location.pathname.endsWith("/workspace");
+  const inAdminWorkspace = location.pathname === "/operations" || location.pathname.startsWith("/operations/") || location.pathname === "/admin" || location.pathname.startsWith("/admin/");
 
   const clearOperationsSession = useCallback(() => {
     operationsRequestRef.current += 1;
@@ -755,9 +756,9 @@ function App() {
   return (
     <SubscriptionSessionProvider key={user.id} user={user}>
       <>
-      {/* The dashboard shows offline status inline, in its own content flow. */}
-      {!["/", "/dashboard"].includes(location.pathname) && <OfflineIndicator userId={user.id} />}
-      <WhatsNew user={user} suppressed={inFocusWorkspace} />
+      {/* The dashboard shows offline status inline, in its own content flow. Admin is online-only. */}
+      {!["/", "/dashboard"].includes(location.pathname) && !inAdminWorkspace && <OfflineIndicator userId={user.id} />}
+      <WhatsNew user={user} suppressed={inFocusWorkspace || inAdminWorkspace} />
       <Shell user={user} operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} onLogout={requestLogout} notificationVersion={notificationVersion} onNotificationsChanged={() => setNotificationVersion((version) => version + 1)} storeCartCount={storeCartCount} lockBalance={lockBalance} storeCommerceEnabled={false}>
         {!inFocusWorkspace && <PolicyNotice user={user} onAccepted={setUser} />}
         <ErrorBoundary resetKey={location.pathname}>
@@ -824,11 +825,11 @@ function App() {
                 <Route path="/security" element={<Navigate to="/settings" replace />} />
                 <Route path="/subscription" element={<Subscription onPoliciesAccepted={setUser} />} />
                 <Route path="/settings" element={<Settings user={user} onUserUpdate={setUser} settings={themeSettings} activeTheme={activeTheme} onSettingsChange={updateThemeSettings} onSignedOut={clearAuthenticatedUi} />} />
-                <Route path="/admin/*" element={<OperationsAdmin operationsSession={operationsSession} />} />
+                <Route path="/admin/*" element={<OperationsAdmin user={user} operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} />} />
                 {/* Same content.view gate as /creator; /admin/* also requires the administrator role. */}
                 <Route path="/creator/*" element={<Navigate to="/operations/admin/content" replace />} />
                 <Route path="/moderation/*" element={<Moderation user={user} />} />
-                <Route path="/operations/*" element={<OperationsAdmin operationsSession={operationsSession} />} />
+                <Route path="/operations/*" element={<OperationsAdmin user={user} operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} />} />
               </Route>
               <Route path="*" element={<NotFoundPage />} />
           </Routes>
