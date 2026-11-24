@@ -225,8 +225,8 @@ test("logging out is confirmed through the shared dialog before the API is calle
   assert.doesNotMatch(cancelLogout, /handleLogout|authApi/);
   assert.match(cancelLogout, /setLogoutConfirmOpen\(false\)/);
 
-  // The dialog is rendered on both surfaces that can start a sign-out.
-  assert.equal((app.match(/\{logoutConfirmDialog\}/g) || []).length, 2);
+  // The dialog is rendered on all three surfaces that can start a sign-out.
+  assert.equal((app.match(/\{logoutConfirmDialog\}/g) || []).length, 3);
   assert.match(app, /busy=\{loggingOut\}/);
 });
 

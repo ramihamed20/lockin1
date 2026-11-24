@@ -114,6 +114,7 @@ def _record_mistake_locked(*, event: QuestionAttemptEvent) -> tuple[ReviewItem, 
     item.source_id = event.source_id
     item.source_label_snapshot = event.source_label
     item.source_question_index = event.source_question_index
+    item.source_reference = dict(event.source_reference)
     item.prompt_snapshot = event.prompt.strip()
     item.explanation_snapshot = event.explanation.strip()
     item.options_snapshot = list(event.options)
@@ -144,7 +145,12 @@ def _record_mistake_locked(*, event: QuestionAttemptEvent) -> tuple[ReviewItem, 
         correct_option_ids_snapshot=list(event.correct_option_ids),
         subject_label_snapshot=event.subject_label,
         question_version_id_snapshot=event.question_version.id if event.question_version else None,
-        source_page_snapshot=event.question_version.source_page if event.question_version else None,
+        source_page_snapshot=(
+            event.question_version.source_page
+            if event.question_version
+            else event.source_reference.get("page")
+        ),
+        source_reference_snapshot=dict(event.source_reference),
         selected_answer_snapshot=_answer_texts(event.options, event.selected_option_ids),
         correct_answer_snapshot=_answer_texts(event.options, event.correct_option_ids),
         answered_at=event.answered_at,
@@ -315,6 +321,7 @@ def answer_review_item(
             answered_at=answered_at,
             question_version=item.last_question_version,
             subject=item.subject,
+            source_reference=dict(item.source_reference),
         )
         mistake = MistakeEvent.objects.create(
             user=user,
@@ -340,7 +347,8 @@ def answer_review_item(
             else None,
             source_page_snapshot=event.question_version.source_page
             if event.question_version
-            else None,
+            else event.source_reference.get("page"),
+            source_reference_snapshot=dict(event.source_reference),
             selected_answer_snapshot=_answer_texts(event.options, event.selected_option_ids),
             correct_answer_snapshot=_answer_texts(event.options, event.correct_option_ids),
             answered_at=answered_at,

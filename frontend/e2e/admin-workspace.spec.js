@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { titles } from "../src/features/admin/navigation.js";
 import { STUDIO_AREAS } from "../src/lib/studioAreas.js";
 
 test.use({ serviceWorkers: "block" });
@@ -48,7 +49,7 @@ for (const [device, width, height, touch] of VIEWPORTS) {
     });
   });
 }
-for (const [area, label] of STUDIO_AREAS) {
+for (const [area] of STUDIO_AREAS) {
   for (const [device, width, height, touch] of VIEWPORTS) {
     test.describe(`${area} ${device}`, () => {
       test.use({ viewport: { width, height }, hasTouch: touch });
@@ -57,8 +58,8 @@ for (const [area, label] of STUDIO_AREAS) {
         page.on("pageerror", (error) => errors.push(error.message));
         await mockAdmin(page, { locale: "ar" });
         await page.goto(`/#/operations/admin/${area}`);
-        const main = page.locator(".creator-studio-content");
-        await expect(page.locator(".studio-header h1")).toHaveText(label);
+        const main = page.locator(".a3-body .creator-studio");
+        await expect(page.locator(".a3-body h1")).toHaveText(titles[area][1]);
         await expect(main.locator(".loading-panel")).toHaveCount(0);
         await expect(main).not.toHaveText("");
         expect(errors).toEqual([]);

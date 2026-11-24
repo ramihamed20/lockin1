@@ -586,9 +586,9 @@ function PaymentDetail({ paymentId, canManage, onReviewed, onClose }) {
   );
 }
 
-export default function PaymentsConsole({ canManage }) {
-  const [status, setStatus] = useState("pending_review");
-  const [query, setQuery] = useState("");
+export default function PaymentsConsole({ canManage, canViewAnalytics, initialQuery = "" }) {
+  const [status, setStatus] = useState(initialQuery ? "" : "pending_review");
+  const [query, setQuery] = useState(initialQuery);
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
@@ -599,7 +599,7 @@ export default function PaymentsConsole({ canManage }) {
     [page, query, status, sort],
     { keepPreviousData: true }
   );
-  const summary = useAsyncData(() => adminControlApi.analytics(), []);
+  const summary = useAsyncData(() => canViewAnalytics ? adminControlApi.analytics() : Promise.resolve(null), [canViewAnalytics]);
 
   const reload = useCallback(() => {
     list.reload();

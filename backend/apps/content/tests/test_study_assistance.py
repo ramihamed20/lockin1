@@ -222,3 +222,44 @@ def test_admin_authors_publishes_and_updates_with_revision_and_source_guards(con
         ).status_code
         == 409
     )
+
+
+def test_admin_paginates_beyond_first_200_cards_without_limiting_student_pages(context) -> None:
+    document, user, _, _ = context
+    document.version.page_count = 60
+    document.version.save(update_fields=("page_count",))
+    document.managed_file.pdf_page_count = 60
+    document.managed_file.save(update_fields=("pdf_page_count",))
+    StudyAssistanceIdea.objects.bulk_create(
+        [
+            StudyAssistanceIdea(
+                source_version=document.version,
+                edition="university",
+                view="study",
+                page=index // 4 + 1,
+                position=index,
+                teaser=f"Card {index}",
+                question=f"Why {index}?",
+                explanation=f"Explanation {index}.",
+                is_published=True,
+            )
+            for index in range(220)
+        ]
+    )
+    admin = client_for(document.version.learning_object.owner)
+    first = admin.get(admin_url(document), {"page": 1, "page_size": 100})
+    second = admin.get(admin_url(document), {"page": 2, "page_size": 100})
+    third = admin.get(admin_url(document), {"page": 3, "page_size": 100})
+    assert [response.status_code for response in (first, second, third)] == [200, 200, 200]
+    assert [len(response.json()["results"]) for response in (first, second, third)] == [100, 100, 20]
+    assert first.json()["total_count"] == 220
+    assert first.json()["published_count"] == 220
+    assert first.json()["published_page_count"] == 55
+    assert first.json()["next_position"] == 220
+    assert first.json()["has_next"] is True
+    assert second.json()["has_next"] is True
+    assert third.json()["has_next"] is False
+    assert third.json()["results"][-1]["page"] == 55
+    assert len(client_for(user).get(url(document), {"page": 49}).json()["results"]) == 4
+    for query in ({"page": 0}, {"page_size": 101}):
+        assert admin.get(admin_url(document), query).status_code == 400

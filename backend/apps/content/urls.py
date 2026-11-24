@@ -6,6 +6,7 @@ from .added_subject_views import (
     AdminAddedSubjectRequestListView,
 )
 from .admin_views import (
+    AdminAutomationDraftUploadView,
     AdminSheetActionView,
     AdminSheetActiveStudyPreviewView,
     AdminSheetActiveStudyQuestionsView,
@@ -31,6 +32,7 @@ from .annotation_share_views import (
     AnnotationShareReportView,
 )
 from .assistance_import_views import AdminAssistanceImportView
+from .page_coverage import AdminPageCoverageView
 from .personal_sheet_views import (
     PersonalSheetCollectionView,
     PersonalSheetDeleteView,
@@ -94,6 +96,11 @@ from .views import (
 app_name = "content"
 
 urlpatterns = [
+    path(
+        "operations/admin/content/sheets/<uuid:sheet_id>/page-coverage",
+        AdminPageCoverageView.as_view(),
+        name="admin-page-coverage",
+    ),
     path(
         "operations/admin/content/sheets/<uuid:sheet_id>/assistance/import",
         AdminAssistanceImportView.as_view(),
@@ -328,6 +335,11 @@ urlpatterns = [
         "operations/admin/content/subjects",
         AdminSubjectListView.as_view(),
         name="admin-subjects",
+    ),
+    path(
+        "operations/admin/content/subjects/<uuid:subject_id>/automation-drafts",
+        AdminAutomationDraftUploadView.as_view(),
+        name="admin-automation-draft-upload",
     ),
     path(
         "operations/admin/content/subjects/<uuid:subject_id>/sheets",

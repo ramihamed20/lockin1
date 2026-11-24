@@ -27,9 +27,28 @@ const CURRENT_AUTHENTICATED_ROUTES = new Set([
   "/settings"
 ]);
 
+export const AUTOMATION_CAPABILITIES = [
+  "content.view", "users.view", "subscriptions.view", "payments.view",
+  "notifications.view", "moderation.view", "analytics.view", "system_health.view"
+];
+
 export const ROUTE_ACCESS_CONFIG = Object.freeze([
   { path: "/operations/admin/content", capability: "content.view" },
+  { path: "/operations/admin/automation", capabilities: AUTOMATION_CAPABILITIES },
   { path: "/operations/admin/questions", capability: "assessments.view" },
+  { path: "/operations/admin/overview", capability: "overview.view" },
+  { path: "/operations/admin/analytics", capability: "analytics.view" },
+  { path: "/operations/admin/users", capability: "users.view" },
+  { path: "/operations/admin/purchases", capability: "payments.view" },
+  { path: "/operations/admin/subscriptions", capability: "subscriptions.view" },
+  { path: "/operations/admin/quality", capability: "content.view" },
+  { path: "/operations/admin/notifications", capability: "notifications.view" },
+  { path: "/operations/admin/feedback", capability: "moderation.view" },
+  { path: "/operations/admin/reports", capability: "moderation.view" },
+  { path: "/operations/admin/audit", capability: "audit.view" },
+  { path: "/operations/admin/exports", capability: "reports.export" },
+  { path: "/operations/admin/system", capability: "system_health.view" },
+  { path: "/operations/admin/settings", capability: "configuration.view" },
   { path: "/operations/admin", capability: "overview.view" },
   { path: "/operations/configuration", capability: "configuration.view" },
   { path: "/operations/system-health", capability: "system_health.view" },

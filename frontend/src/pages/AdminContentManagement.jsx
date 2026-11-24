@@ -1,4 +1,5 @@
 import { StudyAssistancePanel } from "./admin/StudyAssistancePanel.jsx";
+import { PageCoveragePanel } from "./admin/PageCoveragePanel.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { SheetTranslationEditor } from "./admin/SheetTranslationEditor.jsx";
 import { bankPageNumbers } from "../lib/activeStudyPages.js";
@@ -368,7 +369,7 @@ function SheetRow({ sheet, sheets, index, subject, canManage, canManageQuestions
           <summary>Open control center <Icon name="chevron-right" size={17} /></summary>
           <HierarchyBreadcrumb subject={subject} sheetTitle={sheet.title} />
           <TabList className="admin-sheet-control-tabs" label="Sheet control center" variant="tint" value={manageTab} onChange={setManageTab}>
-            {[['overview', 'Overview'], ['files', 'Files'], ['translation', 'Arabic translation'], ['questions', 'Questions'], ['active-study', 'Active Study'], ['all-questions', 'All Questions'], ['study-assistance', t('studyCompanion.admin.title')], ['publication', 'Publication'], ['danger', 'Danger Zone']].map(([key, label]) => <Tab key={key} value={key}>{label}</Tab>)}
+            {[['overview', 'Overview'], ['page-coverage', 'Content Readiness'], ['files', 'Files'], ['translation', 'Arabic translation'], ['questions', 'Questions'], ['active-study', 'Active Study'], ['all-questions', 'All Questions'], ['study-assistance', t('studyCompanion.admin.title')], ['publication', 'Publication'], ['danger', 'Danger Zone']].map(([key, label]) => <Tab key={key} value={key}>{label}</Tab>)}
           </TabList>
           <div className="admin-sheet-control">
             {manageTab === "overview" && <section className="admin-control-section" aria-labelledby={`sheet-overview-${sheet.id}`}>
@@ -397,6 +398,8 @@ function SheetRow({ sheet, sheets, index, subject, canManage, canManageQuestions
                 <button className="btn btn-soft compact" type="button" disabled={Boolean(pending) || index === sheets.length - 1} onClick={() => run("reorder", sheets[index + 1], "after")}><Icon name="chevron-down" size={15} />Move down</button>
               </div>
             </section>}
+
+            {manageTab === "page-coverage" && <PageCoveragePanel sheet={sheet} />}
 
             {manageTab === "files" && <section className="admin-control-section" aria-label="Sheet files">
               <EditionTabs sheet={sheet} edition={edition} onChange={(next) => { setEdition(next); setReplacement(null); setSummaryReplacement(null); setError(null); }} />

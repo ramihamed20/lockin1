@@ -1,0 +1,42 @@
+.admin3 {
+  --rail: 222px;
+  --edge: var(--border, color-mix(in srgb, currentColor 16%, transparent));
+  --tint: color-mix(in srgb, var(--accent) 12%, transparent);
+  display: grid; grid-template-columns: var(--rail) minmax(0,1fr); min-height: 100dvh;
+  color: var(--text); background: var(--bg); font-family: inherit; font-size: 14px;
+}
+.admin3.compact-nav { --rail: 64px; }
+.a3-side,.a3-top,.a3-dialog { background: var(--surface); }
+.a3-side { position: sticky; top: 0; height: 100dvh; display:flex; flex-direction:column; border-inline-end:1px solid var(--edge); padding:14px 9px; }
+.a3-brand,.a3-side a,.a3-top,.a3-top button,.a3-input,.a3-results button,.a3-exit { display:flex; align-items:center; gap:9px; }
+.a3-brand { height:46px; padding-inline:6px; white-space:nowrap; }
+.a3-brand b { display:grid; place-items:center; width:32px; height:32px; border-radius:9px; background:var(--accent); color:white; font-weight:800; }
+.a3-brand small { font-weight:500; color:var(--muted); }
+.a3-side nav { overflow:auto; flex:1; scrollbar-width:thin; }
+.a3-side section { margin:16px 0; }
+.a3-side h2 { color:var(--muted); font-size:11px; font-weight:600; margin:0 10px 5px; }
+.a3-side a,.a3-results button,.a3-top button,.a3-input button { color:inherit; background:transparent; border:0; border-radius:7px; padding:8px 10px; text-decoration:none; min-height:34px; cursor:pointer; font:inherit; }
+.a3-side a[aria-current],.a3-side a:hover,.a3-results button:hover,.a3-top button:hover { background:var(--tint); }
+.a3-side a[aria-current] { color:var(--accent); font-weight:650; }
+.compact-nav .a3-side :is(h2,span,strong) { display:none; }
+.a3-work { min-width:0; }
+.a3-top { position:sticky; top:0; z-index:5; padding:8px clamp(10px,2vw,26px); border-bottom:1px solid var(--edge); min-height:54px; gap:4px; }
+.a3-top .a3-search { margin-inline-end:auto; color:var(--muted); }
+.a3-search kbd { font:inherit; font-size:11px; border:1px solid var(--edge); padding:1px 5px; border-radius:4px; }
+.a3-body { padding:clamp(14px,2.3vw,34px); box-sizing:border-box; }
+.a3-body h1 { font-size:clamp(22px,2.3vw,32px); letter-spacing:-.025em; line-height:1.25; margin:0 0 20px; }
+.admin3 :is(.creator-panel,.panel,.ui-section,.creator-metric) { border-radius:12px; border:1px solid var(--edge); box-shadow:none; }
+.admin3 :is(button,a,input,select):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.a3-dialog { width:min(480px,94vw); max-height:78dvh; border:1px solid var(--edge); border-radius:14px; color:inherit; padding:0; margin:auto; }
+.a3-dialog::backdrop { background:rgb(12 12 18 / .54); }
+.a3-input { padding:10px; border-bottom:1px solid var(--edge); }
+.a3-input input { flex:1; min-width:0; background:transparent; color:inherit; border:0; padding:8px; }
+.a3-results { padding:6px; overflow:auto; max-height:58dvh; }
+.a3-results button { width:100%; text-align:start; }
+@media(max-width:780px) {
+  .admin3,.admin3.compact-nav { grid-template-columns:minmax(0,1fr); }
+  .a3-side,.a3-top .a3-toggle,.a3-search kbd { display:none; }
+  .a3-top { padding-top:max(5px,env(safe-area-inset-top)); }
+  .a3-top button,.a3-results button { min-height:44px; }
+  .a3-top .a3-search { padding-inline:4px; }
+}

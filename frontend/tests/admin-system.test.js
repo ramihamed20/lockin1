@@ -94,19 +94,9 @@ test("Content Studio uses the content capability rather than the overview capabi
   assert.equal(canAccessRoute(user, "/operations/admin/content", { capabilities: ["overview.view"] }), false);
 });
 
-test("Creator Studio follows the shared hidden visual-page-heading default", async () => {
-  const [pageComponent, operationsPage] = await Promise.all([
-    readFile(new URL("../src/components/ui/index.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/pages/OperationsAdmin.jsx", import.meta.url), "utf8")
-  ]);
-
-  assert.match(pageComponent, /showHeading\s*=\s*false/);
-  assert.match(pageComponent, /showHeading\s*&&\s*<header className="section-heading">/);
-  // The Studio top bar renders the page's one <h1>, so the Page fallback
-  // heading is switched off rather than duplicated.
-  assert.match(operationsPage, /<Page title="Creator Studio" showHeading=\{false\} headingHandled>/);
-  assert.match(operationsPage, /<header className="studio-header">[\s\S]*?<h1>/);
-  assert.doesNotMatch(operationsPage, /Creator Studio" subtitle=/);
+test("Admin workspace owns a single main heading", async () => {
+  const layout = await readFile(new URL("../src/features/admin/AdminLayout.jsx", import.meta.url), "utf8");
+  assert.equal(layout.match(/<h1>/g)?.length, 1);
 });
 
 test("student directory filters stay server-side", async () => {

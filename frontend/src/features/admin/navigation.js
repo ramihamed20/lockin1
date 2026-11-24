@@ -1,0 +1,18 @@
+export const departments = [
+  ["Workspace", "مساحة العمل", ["overview", "analytics"]],
+  ["Learning", "التعلّم", ["automation", "content", "questions", "quality"]],
+  ["Students & finance", "الطلبة والمالية", ["users", "purchases", "subscriptions"]],
+  ["Communication", "التواصل", ["notifications", "feedback", "reports"]],
+  ["System & security", "النظام والأمان", ["system", "audit", "settings", "exports"]]
+];
+
+export const titles = {
+  overview: ["Command Center", "مركز القيادة"], analytics: ["Analytics", "التحليلات"],
+  automation: ["AI Automation", "أتمتة المحتوى"], content: ["Content Studio", "استوديو المحتوى"],
+  questions: ["Assessment Studio", "استوديو التقييم"], quality: ["Content Readiness", "جاهزية المحتوى"],
+  users: ["Student Management", "إدارة الطلبة"], purchases: ["Payments", "المدفوعات"],
+  subscriptions: ["Subscriptions & plans", "الاشتراكات والباقات"], notifications: ["Campaigns", "الحملات"],
+  feedback: ["Suggestions & requests", "الاقتراحات والطلبات"], reports: ["Moderation", "البلاغات"],
+  system: ["Service health", "صحة الخدمات"], audit: ["Audit log", "سجل التدقيق"],
+  settings: ["Platform settings", "إعدادات المنصة"], exports: ["Exports", "التقارير والتصدير"]
+};

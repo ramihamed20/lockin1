@@ -94,7 +94,7 @@ test("admin scope analytics is server-aggregated and filtered by node ids", asyn
   const [page, api, admin] = await Promise.all([
     readFile(new URL("../src/pages/admin/ScopeAnalytics.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/api/adminControl.js", import.meta.url), "utf8"),
-    readFile(new URL("../src/pages/OperationsAdmin.jsx", import.meta.url), "utf8")
+    readFile(new URL("../src/features/admin/Analytics.jsx", import.meta.url), "utf8")
   ]);
   assert.match(api, /request\("\/operations\/admin\/analytics\/scope" \+ buildQueryString\(\{ university, specialty, year \}\)\)/);
   assert.match(admin, /<ScopeAnalytics \/>/);

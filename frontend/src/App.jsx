@@ -752,6 +752,19 @@ function App() {
     );
   }
 
+  if (/^\/(admin|operations)(?:\/|$)/.test(location.pathname)) {
+    return <SubscriptionSessionProvider key={user.id} user={user}>
+      <PolicyNotice user={user} onAccepted={setUser} />
+      <ErrorBoundary resetKey={location.pathname}><Suspense fallback={<DeferredLoadingPanel />}>
+        <Routes><Route element={<ProtectedRoute user={user} operationsSession={operationsSession} operationsSessionPending={operationsSessionPending} />}>
+          <Route path="/admin/*" element={<OperationsAdmin operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} onLogout={requestLogout} />} />
+          <Route path="/operations/*" element={<OperationsAdmin operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} onLogout={requestLogout} />} />
+        </Route></Routes>
+      </Suspense></ErrorBoundary>
+      {logoutConfirmDialog}
+    </SubscriptionSessionProvider>;
+  }
+
   return (
     <SubscriptionSessionProvider key={user.id} user={user}>
       <>
@@ -824,11 +837,9 @@ function App() {
                 <Route path="/security" element={<Navigate to="/settings" replace />} />
                 <Route path="/subscription" element={<Subscription onPoliciesAccepted={setUser} />} />
                 <Route path="/settings" element={<Settings user={user} onUserUpdate={setUser} settings={themeSettings} activeTheme={activeTheme} onSettingsChange={updateThemeSettings} onSignedOut={clearAuthenticatedUi} />} />
-                <Route path="/admin/*" element={<OperationsAdmin operationsSession={operationsSession} />} />
                 {/* Same content.view gate as /creator; /admin/* also requires the administrator role. */}
                 <Route path="/creator/*" element={<Navigate to="/operations/admin/content" replace />} />
                 <Route path="/moderation/*" element={<Moderation user={user} />} />
-                <Route path="/operations/*" element={<OperationsAdmin operationsSession={operationsSession} />} />
               </Route>
               <Route path="*" element={<NotFoundPage />} />
           </Routes>

@@ -24,7 +24,13 @@ class AdminAssistanceImportView(_ContentPermissionView):
     def get(self, request: Request, sheet_id: UUID) -> Response:
         query = AdminAssistanceQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
-        return Response(manifest(_sheet(sheet_id), **query.validated_data))
+        return Response(
+            manifest(
+                _sheet(sheet_id),
+                edition=query.validated_data["edition"],
+                view=query.validated_data["view"],
+            )
+        )
 
     def post(self, request: Request, sheet_id: UUID) -> Response:
         serializer = ImportRequestSerializer(data=request.data)

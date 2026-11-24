@@ -71,7 +71,7 @@ test("Creator Studio exposes manual review and immutable plan-version controls",
 
   assert.match(adminPage, /PaymentsConsole/);
   assert.match(adminPage, /SubscriptionsConsole/);
-  assert.match(adminPage, /PlanPriceEditor/);
+  assert.match(source("../src/features/admin/Finance.jsx"), /PlanPriceEditor/);
   assert.match(payments, /ReviewActions/);
   assert.match(subscriptions, /Cancel immediately/);
   assert.match(subscriptions, /Paid access ends now/);

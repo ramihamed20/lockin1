@@ -1,5 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from apps.accounts.models import User
 from apps.education.models import EducationNode
@@ -27,3 +28,4 @@ class QuestionAttemptEvent:
     question_version: QuestionVersion | None = None
     subject: EducationNode | None = None
     question_type: str = "single_choice"
+    source_reference: dict[str, Any] = field(default_factory=dict)

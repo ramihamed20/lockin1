@@ -225,9 +225,9 @@ function SubscriptionDetail({ subscriptionId, canManage, onChanged, onClose }) {
   );
 }
 
-export default function SubscriptionsConsole({ canManage }) {
+export default function SubscriptionsConsole({ canManage, canViewAnalytics, initialQuery = "" }) {
   const [status, setStatus] = useState("");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
@@ -239,7 +239,7 @@ export default function SubscriptionsConsole({ canManage }) {
     [page, settledQuery, status, sort],
     { keepPreviousData: true }
   );
-  const summary = useAsyncData(() => adminControlApi.analytics(), []);
+  const summary = useAsyncData(() => canViewAnalytics ? adminControlApi.analytics() : Promise.resolve(null), [canViewAnalytics]);
 
   const reload = useCallback(() => {
     list.reload();
