@@ -20,6 +20,10 @@ from .study_assistance import AssistanceRuleError, scope_page_count, validate_pa
 from .study_assistance_views import AssistanceConflictError
 
 
+MAX_IMPORT_CARDS = 2000
+MAX_SCOPE_CARDS = 5000
+
+
 class CardSerializer(StrictSerializer):
     key = serializers.RegexField(r"^[A-Za-z0-9_-]{1,80}$")
     page = serializers.IntegerField(min_value=1, allow_null=True)
@@ -43,7 +47,7 @@ class CardSerializer(StrictSerializer):
 class SheetSerializer(StrictSerializer):
     sheet_id = serializers.UUIDField()
     source_version_id = serializers.UUIDField()
-    cards = CardSerializer(many=True, allow_empty=False, max_length=40)  # type: ignore[call-arg]
+    cards = CardSerializer(many=True, allow_empty=False, max_length=MAX_IMPORT_CARDS)  # type: ignore[call-arg]
 
     def validate_cards(self, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if len({card["key"] for card in cards}) != len(cards):
@@ -61,7 +65,7 @@ class ImportSerializer(StrictSerializer):
     def validate_sheets(self, sheets: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if len({s["sheet_id"] for s in sheets}) != len(sheets):
             raise serializers.ValidationError("Each sheet may appear only once.")
-        if sum(len(s["cards"]) for s in sheets) > 2000:
+        if sum(len(s["cards"]) for s in sheets) > MAX_IMPORT_CARDS:
             raise serializers.ValidationError("Import at most 2000 cards at a time.")
         return sheets
 
@@ -188,9 +192,10 @@ def import_cards(
             changed = old is None or any(getattr(old, k) != v for k, v in fields.items())
             new_ids.add(identity)
             changes.append((old, identity, version, fields, changed))
-        if len(set(existing) | new_ids) > 200:
+        # Existing large scopes remain editable; only net growth beyond the bound is blocked.
+        if len(set(existing) | new_ids) > max(MAX_SCOPE_CARDS, len(existing)):
             raise ValidationError(
-                "A sheet may contain at most 200 cards for this edition and view."
+                f"A sheet may contain at most {MAX_SCOPE_CARDS} cards for this edition and view."
             )
         preview.append(
             {
