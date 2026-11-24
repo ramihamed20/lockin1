@@ -146,7 +146,11 @@ class AdminStudyAssistanceView(_ContentPermissionView):
         published = rows.filter(is_published=True)
         published_count = published.count()
         published_page_count = (
-            published.filter(page__gte=1, page__lte=count or 0).order_by().values("page").distinct().count()
+            published.filter(page__gte=1, page__lte=count or 0)
+            .order_by()
+            .values("page")
+            .distinct()
+            .count()
         )
         highest_position = rows.order_by("-position").values_list("position", flat=True).first()
         start = (data["page"] - 1) * data["page_size"]
