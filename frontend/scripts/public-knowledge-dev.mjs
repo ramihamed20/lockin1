@@ -36,20 +36,23 @@ export function publicKnowledgeInDevelopment() {
         if (!["GET", "HEAD"].includes(request.method)) return next();
         current();
         const pathname = new URL(request.url || "/", "http://vite.local").pathname;
-        const canonical = redirects.get(pathname);
+        const previewRoutes = new Set(["/card/", "/card/en/"]);
+        const previewAlias = ["/card", "/card/en"].includes(pathname) ? pathname + "/" : null;
+        const canonical = previewAlias || redirects.get(pathname);
         if (canonical) {
           response.statusCode = 308;
           response.setHeader("Location", canonical);
           return response.end();
         }
-        const file = pages.get(pathname);
+        const preview = previewRoutes.has(pathname);
+        const file = preview ? resolve(publicRoot, pathname.slice(1), "index.html") : pages.get(pathname);
         if (!file) return next();
         response.setHeader("Cache-Control", "no-store");
         try {
           const html = readFileSync(file);
           response.statusCode = 200;
           response.setHeader("Content-Type", "text/html; charset=utf-8");
-          response.setHeader("X-Robots-Tag", "index, follow, max-image-preview:large");
+          response.setHeader("X-Robots-Tag", preview ? "noindex, nofollow" : "index, follow, max-image-preview:large");
           response.end(request.method === "HEAD" ? undefined : html);
         } catch (error) {
           if (!["ENOENT", "ENOTDIR"].includes(error.code)) return next(error);
