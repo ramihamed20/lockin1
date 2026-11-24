@@ -9,18 +9,24 @@
   function render(){
     frame=0;
     const h=window.innerHeight;
+    document.documentElement.dataset.motion = reduced.matches ? "reduced" : "active";
     let closest=Infinity;
     scenes.forEach((scene,i)=>{
       const rect=scene.getBoundingClientRect();
       const delta=(rect.top+rect.height/2-h/2)/Math.max(h,1);
       if(Math.abs(delta)<closest){closest=Math.abs(delta);index=i;}
+      const visible=rect.bottom>h*.10 && rect.top<h*.82;
+      scene.classList.toggle("in-view",visible);
       if(rect.bottom<0||rect.top>h)return;
-      const d=reduced.matches?0:clamp(delta,-1,1);
-      scene.style.setProperty("--text-y",(-d*22)+"px");
-      scene.style.setProperty("--art-y",(-d*42)+"px");
-      scene.style.setProperty("--art-scale",String(1-Math.abs(d)*.055));
-      scene.style.setProperty("--device-x",(d*25)+"px");
-      scene.style.setProperty("--stack-y",(d*24)+"px");
+      const d=reduced.matches?0:clamp(delta*1.65,-1,1);
+      scene.style.setProperty("--text-y",(-d*48)+"px");
+      scene.style.setProperty("--art-y",(-d*95)+"px");
+      scene.style.setProperty("--art-scale",String(1-Math.abs(d)*.16));
+      scene.style.setProperty("--device-x",(d*65)+"px");
+      scene.style.setProperty("--device-x-opposite",(-d*65)+"px");
+      scene.style.setProperty("--art-angle",(d*7)+"deg");
+      scene.style.setProperty("--stack-y",(d*56)+"px");
+      scene.style.setProperty("--stack-y-opposite",(-d*56)+"px");
     });
   }
   function schedule(){if(!frame)frame=requestAnimationFrame(render);}
