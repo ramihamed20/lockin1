@@ -109,3 +109,40 @@ def test_review_source_checks_owner_entitlement_publication_and_current_page():
         created_at=item.last_question_version.created_at + timedelta(seconds=1)
     )
     assert client_for(user).get(url).status_code == 404
+
+
+@override_settings(COHORT_CONTENT_ENFORCEMENT=True)
+def test_verified_active_study_source_rejects_other_users_and_changed_file():
+    document, own, _ = catalog_fixture()
+    user = create_user(email="verified-source@example.com", cohort=own)
+    stranger = create_user(email="verified-stranger@example.com", cohort=own)
+    grant_focus(user)
+    grant_focus(stranger)
+    LearningObjectVersion.objects.filter(pk=document.version_id).update(page_count=3)
+    item = review_item(user, document)
+    item.last_question_version = None
+    item.source_type = ReviewItem.SourceType.ACTIVE_STUDY
+    item.source_reference = {
+        "sheet_id": str(document.version.learning_object_id),
+        "version_id": str(document.version_id),
+        "file_id": str(document.managed_file_id),
+        "checksum": document.managed_file.checksum_sha256,
+        "edition": "university",
+        "view": "study",
+        "page": 2,
+        "bank_revision": 1,
+    }
+    item.save()
+    url = f"/api/v1/review-bank/items/{item.id}/source"
+    response = client_for(user).get(url)
+    assert response.status_code == 200, response.content
+    assert response.json()["page"] == 2
+    assert response.json()["document_version_id"] == str(document.version_id)
+    assert client_for(stranger).get(url).status_code == 404
+    with patch(
+        "apps.content.views.require_entitlement", side_effect=PermissionDenied("Expired access")
+    ):
+        assert client_for(user).get(url).status_code == 403
+    item.source_reference["checksum"] = "0" * 64
+    item.save(update_fields=("source_reference",))
+    assert client_for(user).get(url).status_code == 404

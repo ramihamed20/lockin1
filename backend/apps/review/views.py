@@ -145,6 +145,10 @@ class ReviewSourceView(APIView):
             .filter(pk=item_id, user=_user(request))
             .first()
         )
+        if item is not None and item.source_reference:
+            from .source_reference import resolve_reference
+
+            return Response(resolve_reference(user=_user(request), reference=item.source_reference))
         version = item.last_question_version if item else None
         if version is None or not version.source_learning_object_id or not version.source_page:
             raise NotFound("A source page is not available for this question.")

@@ -803,6 +803,8 @@ def _question_event(
         raise ManagedActiveStudyRuleError("The sheet is no longer available.")
     node = run.sheet.published_version.academic_node
     options = _display_options(question)
+    from apps.review.source_reference import active_study_reference
+
     return QuestionAttemptEvent(
         user=run.user,
         event_key=f"active-study:{attempt.id}:question:{position}",
@@ -823,6 +825,7 @@ def _question_event(
         is_correct=correct,
         answered_at=timezone.now(),
         subject=node,
+        source_reference=active_study_reference(run=run, question=question) if not correct else {},
     )
 
 

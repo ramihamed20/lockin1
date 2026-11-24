@@ -462,3 +462,36 @@ def test_offline_continuation_cannot_apply_to_different_custom_settings():
         bank_revision=content.revision,
     )
     assert accepted["run"]["current_part"] == 2
+
+
+def test_page_mistake_records_verified_source_and_mistake_snapshot():
+    user, sheet, bank = page_world()
+    version = sheet.published_version
+    version.page_count = 22
+    version.save(update_fields=("page_count",))
+    asset = version.assets.get(role="primary")
+    asset.managed_file.pdf_page_count = 22
+    asset.managed_file.save(update_fields=("pdf_page_count",))
+    bank.source_version = version
+    bank.save(update_fields=("source_version",))
+    run, _ = custom_start(user, sheet, pages=1, count=1)
+    complete_part_reading(user=user, run_id=run.id)
+    payload = questions(user=user, run_id=run.id)
+    answer(
+        user=user,
+        run_id=run.id,
+        attempt_id=payload["attempt_id"],
+        position=1,
+        selected_answer="A",
+    )
+    item = ReviewItem.objects.get(user=user, source_id=str(sheet.id))
+    reference = item.source_reference
+    assert reference["page"] == 2
+    assert reference["edition"] == "university"
+    assert reference["version_id"] == str(version.id)
+    assert reference["file_id"] == str(asset.managed_file_id)
+    assert reference["checksum"] == asset.managed_file.checksum_sha256
+    assert reference["bank_revision"] == bank.revision
+    event = item.mistake_events.get()
+    assert event.source_page_snapshot == 2
+    assert event.source_reference_snapshot == reference
