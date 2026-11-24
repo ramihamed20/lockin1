@@ -31,6 +31,7 @@ from .annotation_share_views import (
     AnnotationShareReportView,
 )
 from .assistance_import_views import AdminAssistanceImportView
+from .page_coverage import AdminPageCoverageView
 from .personal_sheet_views import (
     PersonalSheetCollectionView,
     PersonalSheetDeleteView,
@@ -94,6 +95,11 @@ from .views import (
 app_name = "content"
 
 urlpatterns = [
+    path(
+        "operations/admin/content/sheets/<uuid:sheet_id>/page-coverage",
+        AdminPageCoverageView.as_view(),
+        name="admin-page-coverage",
+    ),
     path(
         "operations/admin/content/sheets/<uuid:sheet_id>/assistance/import",
         AdminAssistanceImportView.as_view(),
