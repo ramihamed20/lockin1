@@ -63,6 +63,7 @@ export function PageCoveragePanel({ sheet }) {
       <p>{data.published_scope ? tr("Published version", "الإصدار المنشور") : tr("Draft version; not student-visible", "نسخة مسودة؛ ليست متاحة للطالب")}</p>
       {data.different_draft && <p className="form-alert">{tr("A different draft exists. This inventory uses the published version.", "توجد مسودة مختلفة. الجرد يعرض الإصدار المنشور.")}</p>}
       {!data.available ? <p role="status">{labels[data.reason] || data.reason}</p> : <>
+        {!data.exclusions_configured && <p className="form-alert">{tr("No saved exclusions; all physical pages are counted provisionally.", "لا توجد استثناءات محفوظة؛ تُحسب كل صفحات الملف مؤقتًا.")}</p>}
         {!data.exclusions_valid && <p className="form-alert error">{tr("Invalid page exclusions; coverage percentage unavailable.", "استثناءات الصفحات غير صالحة؛ لا يمكن حساب نسبة التغطية.")}</p>}
         <p>{tr("PDF pages", "صفحات الملف")}: {data.page_count} · {tr("Eligible study pages", "الصفحات الدراسية")}: {data.eligible_pages} · {tr("Excluded at start/end", "استثناء البداية والنهاية")}: {data.excluded_start_pages} / {data.excluded_end_pages}</p>
         <div className="page-coverage-cards">
