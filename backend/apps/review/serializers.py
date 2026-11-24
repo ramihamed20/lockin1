@@ -109,7 +109,9 @@ def _original_source(item: ReviewItem) -> dict[str, object]:
         "id": item.source_id or None,
         "label": item.source_label_snapshot or None,
         "question_index": item.source_question_index,
-        "has_page": bool(version and version.source_learning_object_id and version.source_page),
+        "has_page": bool(
+            item.source_reference or (version and version.source_learning_object_id and version.source_page)
+        ),
     }
 
 
