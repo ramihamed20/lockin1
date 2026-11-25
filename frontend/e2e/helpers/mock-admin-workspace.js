@@ -1,3 +1,4 @@
+import { POLICY_VERSION } from "../../src/lib/policyContent.js";
 import { STUDIO_AREAS } from "../../src/lib/studioAreas.js";
 export const ID = "00000000-0000-4000-8000-000000000201";
 export const STUDENT = { id: ID, full_name: "Synthetic Student", email: "long.synthetic.student.address@example.test", status: "active", product_roles: ["student"], cohort: null, date_joined: "2026-10-01T12:00:00Z" };
@@ -21,7 +22,7 @@ export async function mockAdmin(page, { locale = "en", detailGate = null, detail
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
-    if (pathname.endsWith("/auth/session")) return json({ user: { ...STUDENT, roles: ["student", "administrator"], is_email_verified: true, preferred_language: locale } });
+    if (pathname.endsWith("/auth/session")) return json({ user: { ...STUDENT, roles: ["student", "administrator"], is_email_verified: true, policy_version: POLICY_VERSION, policy_accepted_at: "2026-11-01T12:00:00Z", preferred_language: locale } });
     if (pathname.endsWith("/auth/csrf")) return json({ csrf_token: "synthetic-csrf" });
     if (pathname.endsWith("/operations/session")) return json({ roles: ["administrator"], capabilities: [...STUDIO_AREAS.map((area) => area[2]), "users.manage", "configuration.manage", "notifications.manage", "content.manage", "assessments.manage"], dashboards: ["overview"], timezone: "UTC" });
     if (pathname.endsWith("/analytics/dashboard")) return json(ANALYTICS);

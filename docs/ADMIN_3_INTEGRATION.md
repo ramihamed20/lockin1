@@ -93,3 +93,33 @@ Each row identifies a path that differed between the input commits. An adapted f
 | `frontend/tests/questions-workflow.test.js` | Retain integration-base file |
 | `frontend/tests/sheet-editions.test.js` | Retain integration-base file |
 | `frontend/tests/subscription-flow.test.js` | Retain integration-base file |
+
+## Verification on 25 November 2026
+
+All four earlier pull requests were open drafts at review. GitHub reported #97 conflicting with its base and #109, #112 and #113 mergeable. Their relevant changes are already represented in this tree. The original branches have been preserved.
+
+| Check | Result and scope |
+| --- | --- |
+| Django regression suite | 1,617 passed against a disposable PostgreSQL 16.2 database. This includes the admin authorization, mutation, audit and content suites. The repository CI uses PostgreSQL 18.4. |
+| Frontend release unit suite | 937 passed. ESLint and both TypeScript projects passed. |
+| Administrative Chromium workflows | 144 passed, plus six English light-mode palette cases. Covers all registered areas across six widths, RTL, LTR, touch geometry, dialogs, search, queue handoffs and a roles-only session. Browser tests use isolated API fixtures. |
+| Alternate branch reproducibility | Ran its three Admin 3 unit checks, six browser cases and two targeted backend cases in its own checkout. These pass but do not establish cohort-level learning outcomes. |
+| Release-mode build | Built without the E2E catalogue using a temporary public verification key. Entry assets measured 173.4 KiB JavaScript and 98.5 KiB CSS gzip, within the repository budgets. This measures asset size, not VPS throughput. |
+| Visual review | Inspected captures at widths 320, 360, 390, 820, 1180 and 1440. See [dark RTL overview and light LTR palette](admin-3-viewport-review.webp). These are Chromium viewports, not physical iOS Safari devices. |
+
+## Review scores
+
+Engineering judgement on the integrated branch, not production measurements.
+
+| Criterion | /100 | Basis and remaining limit |
+| --- | ---: | --- |
+| Design | 84 | Independent shell, coherent hierarchy and themes. Some inner editors retain legacy typography. |
+| Usability | 85 | Fast keyboard and mobile destinations. Some internal labels still need Arabic localization. |
+| Space use | 87 | Compact controls and collapsible navigation. The longest sheet forms still require scrolling. |
+| Function coverage | 86 | Existing administrative paths and reviewed workflows remain reachable. No end-to-end live payment or AI provider execution was attempted. |
+| Performance | 83 | Lazy section imports, debounced queries and bounded readiness pages. No VPS concurrency measurement. |
+| Security | 87 | Scoped capabilities, server-enforced permissions, preview and confirmation paths with regression coverage. Independent security review is outstanding. |
+| Extensibility | 83 | Section modules and a shared layout. The large content editor still limits independent changes. |
+| Device support | 84 | Six browser viewport sizes checked. Physical iOS and Safari remain unverified. |
+| Learning integration | 80 | Page-level source identity, questions, cards and translations can be inspected together. Concept difficulty inference needs linked evidence. |
+| Automation readiness | 78 | Queue, retries, draft candidates and human approval exist. Live Antigravity execution and end-to-end provider reliability remain unverified. |

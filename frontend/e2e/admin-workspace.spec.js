@@ -67,7 +67,7 @@ for (const [area] of STUDIO_AREAS) {
         expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
         await page.keyboard.press("Tab");
         expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
-        if (device === "320" || device === "iPad landscape") await page.screenshot({ path: testInfo.outputPath(`${area}-${width}.png`), fullPage: true });
+        if (area === "overview" || device === "320" || device === "iPad landscape") await page.screenshot({ path: testInfo.outputPath(`${area}-${width}.png`), fullPage: true });
       });
     });
   }
@@ -187,10 +187,31 @@ test("search opens the selected subject and supports arrow navigation", async ({
 test("a roles-only operator can inspect the catalogue without seeing financial destinations", async ({ page }) => {
   await mockAdmin(page);
   await page.route("**/api/v1/operations/session", route =>
-    route.fulfill({ json: { roles: [], capabilities: ["operational_roles.manage"], dashboards: [] } }));
+    route.fulfill({ json: { roles: ["administrator"], capabilities: ["operational_roles.manage"], dashboards: [], timezone: "UTC" } }));
   await page.goto("/#/operations/admin/roles");
   await page.getByText("Support · 1 capabilities").click();
   await expect(page.getByText("users.view", { exact: true })).toBeVisible();
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog").getByRole("button", { name: "Payments" })).toHaveCount(0);
 });
+
+for (const [device, width, height, touch] of VIEWPORTS) {
+  test.describe(`English overview ${device}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    test("light theme and quick navigation remain usable in LTR", async ({ page }, testInfo) => {
+      await mockAdmin(page);
+      await page.goto("/#/operations/admin/overview");
+      await expect(page.locator(".a3-body h1")).toHaveText(titles.overview[0]);
+      const root = page.locator("html");
+      if (await root.getAttribute("data-theme") !== "day") {
+        await page.getByRole("button", { name: "Change theme" }).click();
+      }
+      await expect(root).toHaveAttribute("data-theme", "day");
+      await expect(root).toHaveAttribute("dir", "ltr");
+      await page.getByRole("button", { name: /Search administration/ }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: testInfo.outputPath(`palette-light-${width}.png`) });
+    });
+  });
+}
