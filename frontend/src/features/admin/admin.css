@@ -40,3 +40,12 @@
   .a3-top button,.a3-results button { min-height:44px; }
   .a3-top .a3-search { padding-inline:4px; }
 }
+
+.admin3 .a3-body > .page { max-width:none; margin:0; padding:0; }
+.a3-quality-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; }
+.a3-quality-summary div { border-inline-start:2px solid var(--accent); padding-inline:12px; }
+.a3-quality-summary dt { color:var(--muted); font-size:13px; }
+.a3-quality-summary dd { margin:3px 0; font-size:24px; font-variant-numeric:tabular-nums; }
+.a3-service-section { grid-column:1 / -1; }
+.a3-pulse { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:12px; margin-top:12px; }
+.a3-pulse h3 { font-size:15px; }

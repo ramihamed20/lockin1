@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .learning_signals import SheetLearningSignalsView
 from .views import (
     AdminAnalyticsDashboardView,
     AdminEntitlementGrantView,
@@ -30,6 +31,11 @@ from .views import (
 app_name = "admin_control"
 
 urlpatterns = [
+    path(
+        "operations/admin/analytics/sheets/<uuid:sheet_id>/learning-signals",
+        SheetLearningSignalsView.as_view(),
+        name="sheet-learning-signals",
+    ),
     path("operations/admin/purchases", AdminPurchaseListView.as_view(), name="purchases"),
     path(
         "operations/admin/purchases/<uuid:payment_id>",

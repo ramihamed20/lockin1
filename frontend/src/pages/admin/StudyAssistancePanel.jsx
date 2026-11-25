@@ -16,7 +16,7 @@ export function StudyAssistancePanel({ sheet }) {
   const importCopy = companionImportCopy[locale] || companionImportCopy.en;
   const [edition, setEdition] = useState("university"), [view, setView] = useState("study");
   const [listingPage, setListingPage] = useState(1);
-  const [data, setData] = useState({ key: "", results: [], version_id: "", available: false, page_count: null });
+  const [data, setData] = useState({ key: "", results: [], version_id: "", available: false, page_count: null, published_count: 0, published_page_count: 0, draft_count: 0, total_count: 0, page_size: 100, has_next: false, next_position: 0 });
   const [draft, setDraft] = useState(emptyIdea);
   const [loading, setLoading] = useState(true), [pending, setPending] = useState(false);
   const [error, setError] = useState(""), [message, setMessage] = useState("");

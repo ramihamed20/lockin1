@@ -6,7 +6,7 @@ import test from "node:test";
 import { allQuestionsTotals, buildAllQuestionsPrompt, existingQuestionSets, normalizeSheetQuestionCount, parseAllQuestionsJson } from "../src/lib/allQuestionsPrompt.js";
 
 const panel = await readFile(new URL("../src/pages/admin/AllQuestionsPanel.jsx", import.meta.url), "utf8");
-const page = await readFile(new URL("../src/pages/AdminContentManagement.jsx", import.meta.url), "utf8");
+const page = (await Promise.all(["../src/pages/AdminContentManagement.jsx", "../src/features/admin/content/ActiveStudySettings.jsx", "../src/features/admin/content/shared.jsx"].map(path => readFile(new URL(path, import.meta.url), "utf8")))).join("\n");
 const api = await readFile(new URL("../src/api/adminControl.js", import.meta.url), "utf8");
 
 function ranges(bounds) {

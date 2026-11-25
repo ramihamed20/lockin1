@@ -101,3 +101,26 @@ def test_recovery_is_owned_current_and_does_not_leak_reference_answer(setup):
     bank.revision += 1
     bank.save()
     assert client_for(user).get(path).json()["links"] == []
+
+
+def test_admin_learning_signals_aggregate_only_current_rated_concepts(setup):
+    doc, user, _, _, concept, question = setup
+    ExplainAttempt.objects.create(
+        owner=user,
+        question=question,
+        source=question.source,
+        question_revision=1,
+        answer="Private student answer",
+        feedback={},
+        self_rating="partial",
+    )
+    sheet = doc.version.learning_object
+    url = f"/api/v1/operations/admin/analytics/sheets/{sheet.id}/learning-signals"
+    assert client_for(user).get(url).status_code == 403
+    response = client_for(sheet.owner).get(url)
+    assert response.status_code == 200
+    assert response.json()["concepts"] == [
+        {"concept_id": str(concept.id), "title": concept.title, "rated": 1, "needs_review": 1}
+    ]
+    assert b"Private student answer" not in response.content
+    assert response["Cache-Control"] == "private, no-store"

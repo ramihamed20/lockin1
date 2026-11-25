@@ -24,6 +24,10 @@ export const studyAssistanceApi = {
   }
 };
 
+function integerOr(value, fallback) {
+  return typeof value === "number" && Number.isInteger(value) ? value : fallback;
+}
+
 export const studyAssistanceAdminApi = {
   async importContext(sheetId, edition, view, signal) {
     return objectPayload(await request(adminPath(sheetId) + "/import" + buildQueryString({ edition, view }), { signal }), "Import context could not be loaded.");
@@ -42,13 +46,13 @@ export const studyAssistanceAdminApi = {
       version_id: String(payload.version_id || ""),
       available: payload.available === true,
       page_count: typeof payload.page_count === "number" ? payload.page_count : null,
-      total_count: Number.isInteger(payload.total_count) ? payload.total_count : 0,
-      published_count: Number.isInteger(payload.published_count) ? payload.published_count : 0,
-      published_page_count: Number.isInteger(payload.published_page_count) ? payload.published_page_count : 0,
-      draft_count: Number.isInteger(payload.draft_count) ? payload.draft_count : 0,
-      next_position: Number.isInteger(payload.next_position) ? payload.next_position : 0,
-      page: Number.isInteger(payload.page) ? payload.page : page,
-      page_size: Number.isInteger(payload.page_size) ? payload.page_size : pageSize,
+      total_count: integerOr(payload.total_count, 0),
+      published_count: integerOr(payload.published_count, 0),
+      published_page_count: integerOr(payload.published_page_count, 0),
+      draft_count: integerOr(payload.draft_count, 0),
+      next_position: integerOr(payload.next_position, 0),
+      page: integerOr(payload.page, page),
+      page_size: integerOr(payload.page_size, pageSize),
       has_next: payload.has_next === true
     };
   },

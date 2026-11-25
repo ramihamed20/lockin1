@@ -247,7 +247,7 @@ test("copying reports failure so the caller can show the text to copy by hand", 
 });
 
 test("Admin always gives the prompt a way out of the browser", async () => {
-  const page = await readFile(new URL("../src/pages/AdminContentManagement.jsx", import.meta.url), "utf8");
+  const page = await readFile(new URL("../src/features/admin/content/ActiveStudySettings.jsx", import.meta.url), "utf8");
   assert.match(page, /copyTextToClipboard/);
   // The prompt is shown, focused and selected when the clipboard is refused,
   // and can be revealed on demand at any time.

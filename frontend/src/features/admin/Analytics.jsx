@@ -5,7 +5,7 @@ import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { EmptyState, ErrorPanel, LoadingPanel } from "../../components/ui/index.jsx";
 import { formatNumber } from "../../lib/i18n.js";
 import ScopeAnalytics from "../../pages/admin/ScopeAnalytics.jsx";
-import { money, dateWindow, RangePicker, ActivityChart, MetricCard } from "./shared.jsx";
+import { revenueAmount, dateWindow, RangePicker, ActivityChart, MetricCard } from "./shared.jsx";
 
 export function Analytics() {
   const [days, setDays] = useState(30);
@@ -20,7 +20,7 @@ export function Analytics() {
     <section className="creator-metrics creator-metrics-four">
       <MetricCard label="Active learners" value={formatNumber(analytics.learning.active_learners)} hint={`${formatNumber(analytics.learning.focus_sessions)} Focus sessions`} icon="user" />
       <MetricCard label="Completion rate" value={`${analytics.learning.completion_rate}%`} hint={`${formatNumber(analytics.learning.material_completions)} completions`} icon="check" tone="green" />
-      <MetricCard label="Net revenue" value={money(analytics.revenue.net_minor)} hint={`${formatNumber(analytics.revenue.paying_users)} paying students`} icon="coins" tone="gold" />
+      <MetricCard label="Net revenue" value={revenueAmount(analytics.revenue, "net_minor")} hint={`${formatNumber(analytics.revenue.paying_users)} paying students`} icon="coins" tone="gold" />
       <MetricCard label="Subscription churn" value={analytics.subscriptions.churn_rate == null ? "—" : `${analytics.subscriptions.churn_rate}%`} hint={`${formatNumber(analytics.subscriptions.renewals)} renewals`} icon="layers" />
     </section>
     <section className="creator-overview-grid">
@@ -32,7 +32,7 @@ export function Analytics() {
       </section>
     <section className="creator-lower-grid creator-lower-grid-two">
       <article className="creator-panel"><div className="creator-panel-heading"><div><p>Subscriptions</p><h2>Lifecycle</h2></div></div><div className="creator-fact-list"><div><span>Active</span><b>{formatNumber(analytics.subscriptions.active)}</b></div><div><span>Trial</span><b>{formatNumber(analytics.subscriptions.trial)}</b></div><div><span>Expired</span><b>{formatNumber(analytics.subscriptions.expired)}</b></div><div><span>Cancelled</span><b>{formatNumber(analytics.subscriptions.cancelled)}</b></div></div></article>
-      <article className="creator-panel"><div className="creator-panel-heading"><div><p>Revenue</p><h2>Payment health</h2></div></div><div className="creator-fact-list"><div><span>Gross</span><b>{money(analytics.revenue.gross_minor)}</b></div><div><span>Refunded</span><b>{money(analytics.revenue.refund_total_minor)}</b></div><div><span>Average order</span><b>{money(analytics.revenue.average_order_minor)}</b></div><div><span>Failed payments</span><b>{formatNumber(analytics.revenue.failed_payments)}</b></div></div></article>
+      <article className="creator-panel"><div className="creator-panel-heading"><div><p>Revenue</p><h2>Payment health</h2></div></div><div className="creator-fact-list"><div><span>Gross</span><b>{revenueAmount(analytics.revenue, "gross_minor")}</b></div><div><span>Refunded</span><b>{revenueAmount(analytics.revenue, "refund_total_minor")}</b></div><div><span>Average order</span><b>{revenueAmount(analytics.revenue, "average_order_minor")}</b></div><div><span>Failed payments</span><b>{formatNumber(analytics.revenue.failed_payments)}</b></div></div></article>
     </section>
   </div>;
 }

@@ -10,8 +10,15 @@ export function humanize(value) {
 export function money(value, currency = "USD", exponent = 2) {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return "—";
-  try { return formatNumber(amount / Math.pow(10, Number(exponent) || 2), { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: Number(exponent) || 2 }); }
+  try { return formatNumber(amount / Math.pow(10, Number(exponent)), { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: Number(exponent) }); }
   catch { return `${amount} ${currency}`; }
+}
+
+export function revenueAmount(revenue, field) {
+  if (!Array.isArray(revenue?.by_currency)) return "—";
+  if (!revenue.by_currency.length) return field === "average_order_minor" ? "—" : formatNumber(0);
+  return revenue.by_currency.filter(row => row[field] != null)
+    .map(row => money(row[field], row.currency, row.currency_exponent)).join(" · ") || "—";
 }
 
 export function dateWindow(days) {

@@ -50,7 +50,7 @@ export default function OperationsAdmin({ operationsSession, theme, onThemeChang
     settings: <SettingsArea operationsSession={operationsSession} />,
     system: <SystemStatus />,
     exports: <Exports />,
-    quality: <Quality />
+    quality: <Quality canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} />
   };
   return <AdminLayout active={active} allowed={allowed} theme={theme} onThemeChange={onThemeChange} onLogout={onLogout}>
     <Admin2ActionBar active={active} operationsSession={operationsSession} />

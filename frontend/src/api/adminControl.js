@@ -41,6 +41,7 @@ function reason(value) {
 
 /** Real, same-origin Django administration endpoints only. */
 export const adminControlApi = {
+  sheetLearningSignals: (sheetId, signal) => request(`/operations/admin/analytics/sheets/${id(sheetId)}/learning-signals`, { signal }),
   overview: () => request("/operations/dashboards/overview"),
   /** @param {{from?: string, to?: string}} [options] */
   analytics: ({ from, to } = {}) => request("/operations/admin/analytics/dashboard" + buildQueryString({ from, to })),

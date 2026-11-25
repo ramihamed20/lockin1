@@ -1,3 +1,4 @@
+import { revenueAmount } from "../../features/admin/shared.jsx";
 import { RefundRequests } from "../../components/subscription/RefundRequests.jsx";
 /**
  * The payments review console.
@@ -629,7 +630,7 @@ export default function PaymentsConsole({ canManage, canViewAnalytics, initialQu
         />
         <Metric label="Approved" value={reviews ? formatNumber(reviews.approved) : "—"} hint="In the reporting period" tone="healthy" icon="check" />
         <Metric label="Rejected" value={reviews ? formatNumber(reviews.rejected) : "—"} hint="In the reporting period" tone="danger" icon="alert-triangle" />
-        <Metric label="Collected" value={revenue ? money(revenue.gross_minor) : "—"} hint="Successful payments" tone="neutral" icon="coins" />
+        <Metric label="Collected" value={revenueAmount(revenue, "gross_minor")} hint="Successful payments" tone="neutral" icon="coins" />
       </section>
 
       <div className="ops-toolbar">

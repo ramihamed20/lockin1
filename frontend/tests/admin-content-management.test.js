@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const page = await readFile(new URL("../src/pages/AdminContentManagement.jsx", import.meta.url), "utf8");
+const page = (await Promise.all(["../src/pages/AdminContentManagement.jsx", "../src/features/admin/content/ActiveStudySettings.jsx", "../src/features/admin/content/shared.jsx"].map(path => readFile(new URL(path, import.meta.url), "utf8")))).join("\n");
 const api = await readFile(new URL("../src/api/adminControl.js", import.meta.url), "utf8");
 const operations = await readFile(new URL("../src/pages/OperationsAdmin.jsx", import.meta.url), "utf8");
 const attempt = await readFile(new URL("../src/pages/Attempt.jsx", import.meta.url), "utf8");
@@ -98,7 +98,7 @@ test("sheet page-count fields stay editable while typing", () => {
   assert.match(activeStudy, /value=\{form\.total_pdf_pages\} onChange=\{\(event\) => change\("total_pdf_pages", event\.target\.value\)\}/);
   // Custom exclusion mode is held in state, so clearing the box cannot unmount it.
   // The field is shared with All Questions, so it lives in its own module.
-  assert.match(page, /import \{ ExclusionField \} from "\.\/admin\/ExclusionField\.jsx"/);
+  assert.match(page, /import \{ ExclusionField \} from "\.\.\/\.\.\/\.\.\/pages\/admin\/ExclusionField\.jsx"/);
   assert.match(exclusionField, /const \[custom, setCustom\] = useState/);
   assert.match(exclusionField, /\{custom && <input type="number" inputMode="numeric"/);
   assert.doesNotMatch(exclusionField, /preset === "custom" &&/);

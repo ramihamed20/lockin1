@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 import { canOpenStudioArea } from "../../lib/studioAreas.js";
+import { useI18n } from "../../components/I18nProvider.jsx";
+import { titles } from "../../features/admin/navigation.js";
 import { Icon } from "../../lib/icons.jsx";
 import "./admin-automation.css";
 
@@ -44,13 +46,14 @@ const LABELS = {
 };
 
 export default function Admin2ActionBar({ active, operationsSession }) {
+  const ar = useI18n().locale === "ar";
   const links = (WORKFLOWS[active] || WORKFLOWS.overview)
     .filter((key) => LABELS[key] && canOpenStudioArea(operationsSession, key, LABELS[key][2]));
   if (!links.length) return null;
   return <nav className="admin2-actions" aria-label="Related administration workflows">
-    <span className="admin2-actions-title">Next actions</span>
+    <span className="admin2-actions-title">{ar ? "إجراءات مرتبطة" : "Next actions"}</span>
     {links.map((key) => <Link key={key} to={"/operations/admin/" + key}>
-      <Icon name={LABELS[key][1]} size={16}/>{LABELS[key][0]}
+      <Icon name={LABELS[key][1]} size={16}/>{ar ? titles[key][1] : LABELS[key][0]}
     </Link>)}
   </nav>;
 }

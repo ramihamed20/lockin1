@@ -1,3 +1,4 @@
+/** @type {Array<[string, string, string[]]>} */
 export const departments = [
   ["Workspace", "مساحة العمل", ["overview", "analytics"]],
   ["Learning", "التعلّم", ["automation", "content", "questions", "quality"]],
