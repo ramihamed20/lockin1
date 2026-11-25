@@ -20,6 +20,7 @@ export const STUDIO_AREAS = [
   ["notifications", "Notifications", "notifications.view", "bell", "Engagement"],
   ["feedback", "Suggestions", "moderation.view", "messages", "Engagement"],
   ["reports", "Moderation", "moderation.view", "messages", "Engagement"],
+  ["roles", "Role permissions", "operational_roles.manage", "user", "Platform"],
   ["audit", "Activity", "audit.view", "activity", "Platform"],
   ["exports", "Exports", "reports.export", "file", "Platform"],
   ["system", "System", "system_health.view", "activity", "Platform"],

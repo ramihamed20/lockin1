@@ -164,3 +164,33 @@ test("an administrative confirmation cannot send duplicate account actions", asy
   release();
   await expect(confirmation).toHaveCount(0);
 });
+
+test("search opens the selected subject and supports arrow navigation", async ({ page }) => {
+  await mockAdmin(page);
+  await page.route("**/api/v1/operations/admin/content/subjects?*", route =>
+    route.fulfill({ json: { results: [SUBJECT], count: 1 } }));
+  await page.goto("/#/operations/admin/content");
+  await page.getByRole("button", { name: "Search administration" }).click();
+  const modal = page.getByRole("dialog");
+  await modal.getByRole("textbox").fill("Histology");
+  const result = modal.getByRole("button", { name: /Histology synthetic subject/ });
+  await expect(result).toBeVisible();
+  await modal.getByRole("textbox").press("ArrowUp");
+  await expect(modal.getByRole("button", { name: "Student platform" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(result).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp("content\\?subject=" + ID));
+  await expect(modal).toHaveCount(0);
+});
+
+test("a roles-only operator can inspect the catalogue without seeing financial destinations", async ({ page }) => {
+  await mockAdmin(page);
+  await page.route("**/api/v1/operations/session", route =>
+    route.fulfill({ json: { roles: [], capabilities: ["operational_roles.manage"], dashboards: [] } }));
+  await page.goto("/#/operations/admin/roles");
+  await page.getByText("Support · 1 capabilities").click();
+  await expect(page.getByText("users.view", { exact: true })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Payments" })).toHaveCount(0);
+});

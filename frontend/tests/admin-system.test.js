@@ -135,3 +135,12 @@ test("configuration changes use Django's versioned PATCH contract and content ac
   assert.equal(canAccessRoute(user, "/creator/content", { capabilities: ["content.view"] }), true);
   assert.equal(canAccessRoute(user, "/creator/content", { capabilities: ["assessments.view"] }), false);
 });
+
+test("question checks distinguish repeated prompts from a different answer key", async () => {
+  const { questionAudit } = await import("../src/features/admin/content/questionAudit.js");
+  const row = { sheet_id: "s", question_type: "single_choice", question: " Why  B? ", choices: [{ text: "B", is_correct: true }] };
+  const audit = questionAudit([row, { ...row, question: "why b?", choices: [{text: "C", is_correct: true}] }, {...row, sheet_id: "other"}]);
+  assert.equal(audit.duplicates.length, 1);
+  assert.equal(audit.duplicates[0].answers.size, 2);
+  assert.equal(audit.missingPage, 3);
+});

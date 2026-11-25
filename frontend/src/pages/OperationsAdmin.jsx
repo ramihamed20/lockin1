@@ -1,4 +1,5 @@
-import { lazy, Suspense, useMemo } from "react";
+import { Suspense, useMemo } from "react";
+import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
 import { Navigate, useLocation } from "react-router-dom";
 import { hasOperationalCapability } from "../lib/authz.js";
 import { canOpenStudioArea, STUDIO_AREAS } from "../lib/studioAreas.js";
@@ -7,24 +8,25 @@ import Admin2ActionBar from "./admin/Admin2ActionBar.jsx";
 import AdminLayout from "../features/admin/AdminLayout.jsx";
 import "./creator-studio.css";
 
-const Overview = lazy(() => import("../features/admin/CommandCenter.jsx").then(module => ({ default: module.Overview })));
-const Analytics = lazy(() => import("../features/admin/Analytics.jsx").then(module => ({ default: module.Analytics })));
-const Users = lazy(() => import("../features/admin/Students.jsx").then(module => ({ default: module.Users })));
-const Notifications = lazy(() => import("../features/admin/Communication.jsx").then(module => ({ default: module.Notifications })));
-const ReportsCenter = lazy(() => import("../features/admin/Communication.jsx").then(module => ({ default: module.ReportsCenter })));
-const AuditLog = lazy(() => import("../features/admin/System.jsx").then(module => ({ default: module.AuditLog })));
-const SettingsArea = lazy(() => import("../features/admin/System.jsx").then(module => ({ default: module.SettingsArea })));
-const SystemStatus = lazy(() => import("../features/admin/System.jsx").then(module => ({ default: module.SystemStatus })));
-const Exports = lazy(() => import("../features/admin/System.jsx").then(module => ({ default: module.Exports })));
-const Plans = lazy(() => import("../features/admin/Finance.jsx").then(module => ({ default: module.Plans })));
-const AdminContentManagement = lazy(() => import("./AdminContentManagement.jsx"));
-const AdminAutomationHub = lazy(() => import("./admin/AdminAutomationHub.jsx"));
-const PaymentsConsole = lazy(() => import("./admin/PaymentsConsole.jsx"));
-const SubscriptionsConsole = lazy(() => import("./admin/SubscriptionsConsole.jsx"));
-const LofiScenesPanel = lazy(() => import("./admin/LofiScenesPanel.jsx"));
-const FeedbackInbox = lazy(() => import("./admin/FeedbackInbox.jsx"));
-const SubjectRequestsInbox = lazy(() => import("./admin/SubjectRequestsInbox.jsx"));
-const Quality = lazy(() => import("../features/admin/Quality.jsx"));
+const Overview = lazyWithRecovery(() => import("../features/admin/CommandCenter.jsx").then(module => ({ default: module.Overview })));
+const Analytics = lazyWithRecovery(() => import("../features/admin/Analytics.jsx").then(module => ({ default: module.Analytics })));
+const Users = lazyWithRecovery(() => import("../features/admin/Students.jsx").then(module => ({ default: module.Users })));
+const Notifications = lazyWithRecovery(() => import("../features/admin/Communication.jsx").then(module => ({ default: module.Notifications })));
+const ReportsCenter = lazyWithRecovery(() => import("../features/admin/Communication.jsx").then(module => ({ default: module.ReportsCenter })));
+const AuditLog = lazyWithRecovery(() => import("../features/admin/System.jsx").then(module => ({ default: module.AuditLog })));
+const SettingsArea = lazyWithRecovery(() => import("../features/admin/System.jsx").then(module => ({ default: module.SettingsArea })));
+const SystemStatus = lazyWithRecovery(() => import("../features/admin/System.jsx").then(module => ({ default: module.SystemStatus })));
+const Roles = lazyWithRecovery(() => import("../features/admin/System.jsx").then(module => ({ default: module.Roles })));
+const Exports = lazyWithRecovery(() => import("../features/admin/System.jsx").then(module => ({ default: module.Exports })));
+const Plans = lazyWithRecovery(() => import("../features/admin/Finance.jsx").then(module => ({ default: module.Plans })));
+const AdminContentManagement = lazyWithRecovery(() => import("./AdminContentManagement.jsx"));
+const AdminAutomationHub = lazyWithRecovery(() => import("./admin/AdminAutomationHub.jsx"));
+const PaymentsConsole = lazyWithRecovery(() => import("./admin/PaymentsConsole.jsx"));
+const SubscriptionsConsole = lazyWithRecovery(() => import("./admin/SubscriptionsConsole.jsx"));
+const LofiScenesPanel = lazyWithRecovery(() => import("./admin/LofiScenesPanel.jsx"));
+const FeedbackInbox = lazyWithRecovery(() => import("./admin/FeedbackInbox.jsx"));
+const SubjectRequestsInbox = lazyWithRecovery(() => import("./admin/SubjectRequestsInbox.jsx"));
+const Quality = lazyWithRecovery(() => import("../features/admin/Quality.jsx"));
 
 export default function OperationsAdmin({ operationsSession, theme, onThemeChange, onLogout }) {
   const location = useLocation();
@@ -49,6 +51,7 @@ export default function OperationsAdmin({ operationsSession, theme, onThemeChang
     audit: <AuditLog />,
     settings: <SettingsArea operationsSession={operationsSession} />,
     system: <SystemStatus />,
+    roles: <Roles />,
     exports: <Exports />,
     quality: <Quality canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} />
   };

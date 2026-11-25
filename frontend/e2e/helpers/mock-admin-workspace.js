@@ -27,6 +27,7 @@ export async function mockAdmin(page, { locale = "en", detailGate = null, detail
     if (pathname.endsWith("/analytics/dashboard")) return json(ANALYTICS);
     if (pathname.endsWith("/analytics/scope")) return json({ scope: { level: "overall" }, options: { universities: [], specialties: [], years: [] }, metrics: {}, breakdown: { level: "university", rows: [] } });
     if (pathname.endsWith("/dashboards/overview")) return json({ queues: {}, recent_events: [] });
+    if (pathname.endsWith("/operations/admin/roles")) return json({ operational_roles: [{ code: "support", name: "Support", capabilities: ["users.view"] }] });
     if (pathname.endsWith("/system-health")) return json({ status: "ok", components: [{ code: "database", status: "ok" }], checked_at: "2026-10-01T12:00:00Z" });
     if (pathname.endsWith("/configuration")) return json({ results: [{ key: "trial.enabled", name: "Trial availability", description: "Synthetic setting", value: true, value_type: "boolean", version: 1 }] });
     if (pathname.endsWith("/operations/users")) {

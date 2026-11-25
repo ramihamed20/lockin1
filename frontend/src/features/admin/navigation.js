@@ -4,7 +4,7 @@ export const departments = [
   ["Learning", "التعلّم", ["automation", "content", "questions", "quality"]],
   ["Students & finance", "الطلبة والمالية", ["users", "purchases", "subscriptions"]],
   ["Communication", "التواصل", ["notifications", "feedback", "reports"]],
-  ["System & security", "النظام والأمان", ["system", "audit", "settings", "exports"]]
+  ["System & security", "النظام والأمان", ["system", "roles", "audit", "settings", "exports"]]
 ];
 
 export const titles = {
@@ -14,6 +14,7 @@ export const titles = {
   users: ["Student Management", "إدارة الطلبة"], purchases: ["Payments", "المدفوعات"],
   subscriptions: ["Subscriptions & plans", "الاشتراكات والباقات"], notifications: ["Campaigns", "الحملات"],
   feedback: ["Suggestions & requests", "الاقتراحات والطلبات"], reports: ["Moderation", "البلاغات"],
+  roles: ["Role permissions", "صلاحيات الأدوار"],
   system: ["Service health", "صحة الخدمات"], audit: ["Audit log", "سجل التدقيق"],
   settings: ["Platform settings", "إعدادات المنصة"], exports: ["Exports", "التقارير والتصدير"]
 };

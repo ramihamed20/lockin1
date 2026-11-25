@@ -47,6 +47,7 @@ export const ROUTE_ACCESS_CONFIG = Object.freeze([
   { path: "/operations/admin/reports", capability: "moderation.view" },
   { path: "/operations/admin/audit", capability: "audit.view" },
   { path: "/operations/admin/exports", capability: "reports.export" },
+  { path: "/operations/admin/roles", capability: "operational_roles.manage" },
   { path: "/operations/admin/system", capability: "system_health.view" },
   { path: "/operations/admin/settings", capability: "configuration.view" },
   { path: "/operations/admin", capability: "overview.view" },

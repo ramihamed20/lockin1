@@ -77,7 +77,7 @@ export const adminControlApi = {
   automationReferenceHistory: (subjectId, referenceId, signal) => request(`/operations/admin/automation/subjects/${id(subjectId)}/references/${id(referenceId)}/history`, { signal }),
   uploadAutomationReference: (subjectId, body) => request(`/operations/admin/automation/subjects/${id(subjectId)}/references`, { method: "POST", body }),
 
-  contentSubjects: (options = {}) => request("/operations/admin/content/subjects" + buildQueryString({ q: options.query?.trim() })),
+  contentSubjects: (options = {}) => request("/operations/admin/content/subjects" + buildQueryString({ q: options.query?.trim() }), { signal: options.signal }),
   subjectSheets(subjectId, options = {}) {
     return request(`/operations/admin/content/subjects/${id(subjectId, "subject identifier")}/sheets` + buildQueryString({ q: options.query?.trim(), status: options.status, page: options.page }));
   },
