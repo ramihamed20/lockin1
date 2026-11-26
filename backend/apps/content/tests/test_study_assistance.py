@@ -251,7 +251,8 @@ def test_admin_paginates_beyond_first_200_cards_without_limiting_student_pages(c
     second = admin.get(admin_url(document), {"page": 2, "page_size": 100})
     third = admin.get(admin_url(document), {"page": 3, "page_size": 100})
     assert [response.status_code for response in (first, second, third)] == [200, 200, 200]
-    assert [len(response.json()["results"]) for response in (first, second, third)] == [100, 100, 20]
+    result_counts = [len(response.json()["results"]) for response in (first, second, third)]
+    assert result_counts == [100, 100, 20]
     assert first.json()["total_count"] == 220
     assert first.json()["published_count"] == 220
     assert first.json()["published_page_count"] == 55

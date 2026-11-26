@@ -19,7 +19,6 @@ from .models import LearningObject, LearningObjectVersion, StudyAssistanceIdea
 from .study_assistance import AssistanceRuleError, scope_page_count, validate_page
 from .study_assistance_views import AssistanceConflictError
 
-
 MAX_IMPORT_CARDS = 2000
 MAX_SCOPE_CARDS = 5000
 
