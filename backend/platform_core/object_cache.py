@@ -36,6 +36,10 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 FILL_CHUNK_SIZE = 1024 * 1024
+# Two running fills and at most two queued per serving process. A cold-cache
+# burst must not build an unbounded executor queue behind foreground readers.
+FILL_WORKERS = 2
+MAX_IN_FLIGHT_FILLS = 4
 # A fill that has not finished in this long belongs to a worker that died.
 STALE_PARTIAL_SECONDS = 15 * 60
 # Reads refresh a copy's age for eviction, but not more often than this.
@@ -98,7 +102,7 @@ def schedule_fill(*, storage: Any, name: str, size: int, checksum: str) -> None:
     if _path(name).exists():
         return
     with _in_flight_lock:
-        if name in _in_flight:
+        if name in _in_flight or len(_in_flight) >= MAX_IN_FLIGHT_FILLS:
             return
         _in_flight.add(name)
     try:
@@ -124,7 +128,7 @@ def _pool() -> ThreadPoolExecutor:
     global _executor
     with _executor_lock:
         if _executor is None:
-            _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="object-cache")
+            _executor = ThreadPoolExecutor(max_workers=FILL_WORKERS, thread_name_prefix="object-cache")
         return _executor
 
 
