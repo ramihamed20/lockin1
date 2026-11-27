@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { readFile, stat } from "node:fs/promises";
 
 const iconFamilies = ["light", "midnight", "gold"];
@@ -169,4 +170,51 @@ test("a slow start shows a delayed, motion-safe progress line", async () => {
   assert.match(styles, /animation: startup-progress-in 240ms 800ms/);
   assert.match(styles, /\.startup-shell--settled \.startup-progress \{\n  display: none;/);
   assert.match(styles, /prefers-reduced-motion: reduce[\s\S]*\.startup-progress > span \{\n    animation: none;/);
+});
+
+test("optional PWA assets still load when browser cache storage fails", async () => {
+  const worker = await readFile(new URL("../src/service-worker.js", import.meta.url), "utf8");
+  const start = worker.indexOf("const runtimeCachePrefix");
+  const end = worker.indexOf("// Version 1 of the replacement", start);
+  assert.ok(start >= 0 && end > start);
+
+  for (const failure of ["open", "match", "put", "keys", "delete"]) {
+    let listener;
+    let responsePromise;
+    let fetches = 0;
+    const networkResponse = { ok: true, type: "basic", clone: () => ({}) };
+    const fail = (operation) => {
+      if (failure === operation) throw new Error("Storage unavailable");
+    };
+    const cache = {
+      match: async () => { fail("match"); },
+      put: async () => { fail("put"); },
+      keys: async () => { fail("keys"); return Array(97).fill("old"); },
+      delete: async () => { fail("delete"); }
+    };
+    runInNewContext(worker.slice(start, end), {
+      __APP_VERSION__: "test",
+      URL,
+      workerScope: {
+        location: { origin: "https://example.test" },
+        addEventListener: (type, callback) => { if (type === "fetch") listener = callback; }
+      },
+      caches: { open: async () => { fail("open"); return cache; } },
+      fetch: async () => { fetches += 1; return networkResponse; },
+      Response: { error: () => ({ error: true }) }
+    });
+    assert.ok(listener);
+    listener({
+      request: { method: "GET", url: "https://example.test/assets/chunk.js" },
+      respondWith: (promise) => { responsePromise = promise; }
+    });
+    assert.equal(await responsePromise, networkResponse, failure);
+    assert.equal(fetches, 1, failure);
+    responsePromise = undefined;
+    listener({
+      request: { method: "GET", url: "https://example.test/api/v1/private" },
+      respondWith: (promise) => { responsePromise = promise; }
+    });
+    assert.equal(responsePromise, undefined, "private API must not be intercepted");
+  }
 });
