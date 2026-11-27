@@ -548,3 +548,54 @@ test("critical update files are revalidated while hashed assets stay immutable",
     assert.match(nginx, /location \/assets\/ \{[^}]*expires max;/);
   }
 });
+
+
+test("an in-flight check cannot overwrite an activation requested by the same window", async () => {
+  const { env, manager, registration } = setup();
+  let completeCheck;
+  registration.updateImpl = () => new Promise(resolve => { completeCheck = resolve; });
+  const checking = manager.check();
+  const update = publishUpdate(registration);
+  update.finishInstall();
+  const applying = manager.applyUpdate();
+  await flush();
+  completeCheck();
+  await checking;
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.UPDATING);
+  update.worker.setState("activated");
+  await applying;
+  assert.equal(env.reloads, 1);
+  manager.stop();
+});
+
+test("an in-flight check cannot erase the second window reload-required notice", async () => {
+  const { env, manager, registration } = setup();
+  let completeCheck;
+  registration.updateImpl = () => new Promise(resolve => { completeCheck = resolve; });
+  const checking = manager.check();
+  env.navigator.serviceWorker.controller = {};
+  env.fire.controllerchange();
+  completeCheck();
+  await checking;
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.RELOAD_REQUIRED);
+  assert.equal(env.reloads, 0);
+  manager.stop();
+});
+
+test("an explicit activation follows a replaced waiting worker without another tap", async () => {
+  const { env, manager, registration } = setup();
+  const original = fakeWorker("installed");
+  registration.waiting = original;
+  const applying = manager.applyUpdate();
+  await flush();
+  assert.deepEqual(original.messages, [{ type: "SKIP_WAITING" }]);
+  original.setState("redundant");
+  const replacement = fakeWorker("installed");
+  registration.waiting = replacement;
+  env.advance(2000);
+  assert.deepEqual(replacement.messages, [{ type: "SKIP_WAITING" }]);
+  replacement.setState("activated");
+  await applying;
+  assert.equal(env.reloads, 1);
+  manager.stop();
+});
