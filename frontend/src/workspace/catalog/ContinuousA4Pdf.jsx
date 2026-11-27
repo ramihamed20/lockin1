@@ -1081,8 +1081,8 @@ export function ContinuousA4Pdf({
   // gets its own wider slot, so students can still pan the enlarged page.
   const slotWidth = horizontalPageSlotWidth(stageViewport.width, zoom, A4_PAGE_WIDTH);
   const pageGap = slotWidth / zoom - A4_PAGE_WIDTH;
-  const maximumPageHeight = pages.reduce((height, entry) => Math.max(height,
-    A4_PAGE_WIDTH * (entry.kind === "virtual" ? A4_PAGE_RATIO : pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio)), 0);
+  const maximumPageHeight = useMemo(() => pages.reduce((height, entry) => Math.max(height,
+    A4_PAGE_WIDTH * (entry.kind === "virtual" ? A4_PAGE_RATIO : pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio)), 0), [defaultPageAspectRatio, pageAspectRatios, pages]);
   const horizontalDocumentHeight = maximumPageHeight * zoom;
   // Render the whiteboard action outside the zoomed page layer. Previously it
   // was scaled with the PDF and could sit below the scrollable surface's final
