@@ -20,7 +20,10 @@ cleanupOutdatedCaches();
 
 const runtimeCachePrefix = "lock-in-optional-assets-";
 const optionalAssetCache = `${runtimeCachePrefix}${__APP_VERSION__}`;
-const optionalAssetExtensions = /\.(?:avif|webp|png|jpe?g|svg|gif|woff2?|js|css)$/i;
+const optionalAssetExtensions = /\.(?:avif|webp|png|jpe?g|svg|gif|woff2?|m?js|css)$/i;
+const publicAssetDirectory = /^(?:assets|avatars|card|icons|static)\//;
+const publicStyles = new Set(["startup.css", "public-search.css", "public-search-tokens.css"]);
+const privateCacheControl = /(?:^|,)\s*(?:private|no-store)(?=\s*(?:[,=]|$))/i;
 const optionalAssetCacheLimit = 96;
 const pendingAssetRequests = new Map();
 
@@ -30,22 +33,21 @@ async function trimOptionalAssetCache(cache) {
   if (overflow > 0) await Promise.all(keys.slice(0, overflow).map((request) => cache.delete(request)));
 }
 
-async function fetchAndCacheOptionalAsset(cache, request) {
+function fetchOptionalAsset(cache, request) {
   const key = request.url;
-  if (pendingAssetRequests.has(key)) return pendingAssetRequests.get(key).then((response) => response.clone());
+  const active = pendingAssetRequests.get(key);
+  if (active) return active.then(({ response, cacheWrite }) => ({ response: response.clone(), cacheWrite }));
   const pending = fetch(request)
-    .then(async (response) => {
-      if (response.ok && response.type === "basic") {
-        // Optional caching must not turn a successful network response into
-        // a failed asset load when storage is full or CacheStorage is blocked.
-        try {
-          await cache.put(request, response.clone());
-          await trimOptionalAssetCache(cache);
-        } catch {
-          // The network response is still usable; caching is best-effort.
-        }
-      }
-      return response;
+    .then((response) => {
+      // Begin delivery as soon as headers arrive. Cache.put consumes its copy
+      // of the response independently and can finish after the client reads it.
+      const cacheWrite = (async () => {
+        if (response.status !== 200 || response.type !== "basic" || response.redirected
+          || privateCacheControl.test(response.headers.get("Cache-Control") || "")) return;
+        await cache.put(request, response.clone());
+        await trimOptionalAssetCache(cache);
+      })().catch(() => {});
+      return { response, cacheWrite };
     })
     .finally(() => pendingAssetRequests.delete(key));
   pendingAssetRequests.set(key, pending);
@@ -60,12 +62,18 @@ async function fetchAndCacheOptionalAsset(cache, request) {
 // contain private account or study data.
 workerScope.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
+  if (request.method !== "GET" || request.mode === "navigate" || request.cache === "no-store" || request.headers.has("Range")) return;
   const url = new URL(request.url);
   if (url.origin !== workerScope.location.origin || url.pathname.startsWith("/api/")) return;
-  if (!url.pathname.startsWith("/assets/") && !optionalAssetExtensions.test(url.pathname)) return;
+  const scopePath = new URL(workerScope.registration.scope).pathname;
+  if (!url.pathname.startsWith(scopePath)) return;
+  const path = url.pathname.slice(scopePath.length);
+  // Keep routing aligned with servers that decode separators before dispatch.
+  if (/%(?:25|2e|2f|5c)/i.test(path)) return;
+  if (!publicStyles.has(path) && !(publicAssetDirectory.test(path) && optionalAssetExtensions.test(path))) return;
 
-  event.respondWith((async () => {
+  let cacheWrite = Promise.resolve();
+  const delivery = (async () => {
     let cache;
     try {
       cache = await caches.open(optionalAssetCache);
@@ -76,8 +84,12 @@ workerScope.addEventListener("fetch", (event) => {
       // unavailable. Serve the asset directly without attempting a cache write.
       return await fetch(request).catch(() => Response.error());
     }
-    return await fetchAndCacheOptionalAsset(cache, request).catch(() => Response.error());
-  })());
+    const asset = await fetchOptionalAsset(cache, request);
+    cacheWrite = asset.cacheWrite;
+    return asset.response;
+  })().catch(() => Response.error());
+  event.respondWith(delivery);
+  event.waitUntil(delivery.then(() => cacheWrite));
 });
 
 // Version 1 of the replacement cached authenticated API GET responses. Delete

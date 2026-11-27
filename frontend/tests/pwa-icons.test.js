@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { readFile, stat } from "node:fs/promises";
+import { setImmediate } from "node:timers/promises";
 
 const iconFamilies = ["light", "midnight", "gold"];
 const iconSizes = [16, 32, 180, 192, 512];
@@ -172,17 +173,53 @@ test("a slow start shows a delayed, motion-safe progress line", async () => {
   assert.match(styles, /prefers-reduced-motion: reduce[\s\S]*\.startup-progress > span \{\n    animation: none;/);
 });
 
-test("optional PWA assets still load when browser cache storage fails", async () => {
-  const worker = await readFile(new URL("../src/service-worker.js", import.meta.url), "utf8");
-  const start = worker.indexOf("const runtimeCachePrefix");
-  const end = worker.indexOf("// Version 1 of the replacement", start);
+async function optionalWorker({ cache, open, fetch }) {
+  const source = await readFile(new URL("../src/service-worker.js", import.meta.url), "utf8");
+  const start = source.indexOf("const runtimeCachePrefix");
+  const end = source.indexOf("// Version 1 of the replacement", start);
   assert.ok(start >= 0 && end > start);
+  const origin = "https://example.test";
+  let listener;
+  runInNewContext(source.slice(start, end), {
+    __APP_VERSION__: "test",
+    URL,
+    workerScope: {
+      location: { origin },
+      registration: { scope: origin + "/" },
+      addEventListener: (type, callback) => { if (type === "fetch") listener = callback; }
+    },
+    caches: { open: open || (async () => cache) },
+    fetch,
+    Response: { error: () => ({ error: true }) }
+  });
+  assert.ok(listener);
+  return (path, options = {}) => {
+    let response;
+    let lifetime;
+    listener({
+      request: new globalThis.Request(origin + path, options),
+      respondWith: (promise) => { response = promise; },
+      waitUntil: (promise) => { lifetime = promise; }
+    });
+    return { response, lifetime };
+  };
+}
 
+function assetResponse(cacheControl = "", properties = {}) {
+  return {
+    status: 200,
+    type: "basic",
+    redirected: false,
+    headers: new Headers({ "Cache-Control": cacheControl }),
+    clone: () => ({}),
+    ...properties
+  };
+}
+
+test("optional PWA assets still load when browser cache storage fails", async () => {
   for (const failure of ["open", "match", "put", "keys", "delete"]) {
-    let listener;
-    let responsePromise;
     let fetches = 0;
-    const networkResponse = { ok: true, type: "basic", clone: () => ({}) };
+    const networkResponse = assetResponse();
     const fail = (operation) => {
       if (failure === operation) throw new Error("Storage unavailable");
     };
@@ -192,29 +229,73 @@ test("optional PWA assets still load when browser cache storage fails", async ()
       keys: async () => { fail("keys"); return Array(97).fill("old"); },
       delete: async () => { fail("delete"); }
     };
-    runInNewContext(worker.slice(start, end), {
-      __APP_VERSION__: "test",
-      URL,
-      workerScope: {
-        location: { origin: "https://example.test" },
-        addEventListener: (type, callback) => { if (type === "fetch") listener = callback; }
-      },
-      caches: { open: async () => { fail("open"); return cache; } },
-      fetch: async () => { fetches += 1; return networkResponse; },
-      Response: { error: () => ({ error: true }) }
+    const dispatch = await optionalWorker({
+      open: async () => { fail("open"); return cache; },
+      fetch: async () => { fetches += 1; return networkResponse; }
     });
-    assert.ok(listener);
-    listener({
-      request: { method: "GET", url: "https://example.test/assets/chunk.js" },
-      respondWith: (promise) => { responsePromise = promise; }
-    });
-    assert.equal(await responsePromise, networkResponse, failure);
+    const { response, lifetime } = dispatch("/assets/chunk.js");
+    assert.equal(await response, networkResponse, failure);
+    await lifetime;
     assert.equal(fetches, 1, failure);
-    responsePromise = undefined;
-    listener({
-      request: { method: "GET", url: "https://example.test/api/v1/private" },
-      respondWith: (promise) => { responsePromise = promise; }
-    });
-    assert.equal(responsePromise, undefined, "private API must not be intercepted");
   }
+});
+
+test("optional asset delivery does not wait for Cache Storage to finish writing", async () => {
+  const networkResponse = assetResponse();
+  let finishWrite;
+  const writing = new Promise((resolve) => { finishWrite = resolve; });
+  const cache = { match: async () => undefined, put: () => writing, keys: async () => [] };
+  const dispatch = await optionalWorker({ cache, fetch: async () => networkResponse });
+  const { response, lifetime } = dispatch("/assets/pdf.worker.mjs");
+  try {
+    assert.equal(await Promise.race([response, setImmediate()]), networkResponse);
+  } finally {
+    finishWrite();
+    await lifetime;
+  }
+});
+
+test("overlapping optional asset requests share one fetch and cache write", async () => {
+  const networkResponse = assetResponse();
+  let fetches = 0;
+  let writes = 0;
+  const cache = {
+    match: async () => undefined,
+    put: async () => { writes += 1; },
+    keys: async () => []
+  };
+  const dispatch = await optionalWorker({
+    cache,
+    fetch: async () => { fetches += 1; return networkResponse; }
+  });
+  const first = dispatch("/assets/chunk.js");
+  const second = dispatch("/assets/chunk.js");
+  assert.equal(await first.response, networkResponse);
+  assert.notEqual(await second.response, networkResponse);
+  await Promise.all([first.lifetime, second.lifetime]);
+  assert.equal(fetches, 1);
+  assert.equal(writes, 1);
+});
+
+test("runtime worker leaves private routes, Range requests and private responses uncached", async () => {
+  let writes = 0;
+  let networkResponse;
+  const cache = { match: async () => undefined, put: async () => { writes += 1; }, keys: async () => [] };
+  const dispatch = await optionalWorker({ cache, fetch: async () => networkResponse });
+  assert.equal(dispatch("/api/v1/private.png").response, undefined);
+  assert.equal(dispatch("/account/export.svg").response, undefined);
+  assert.equal(dispatch("/assets/..%2fapi/v1/private.png").response, undefined);
+  assert.equal(dispatch("/assets/chunk.js", { cache: "no-store" }).response, undefined);
+  assert.equal(dispatch("/assets/chunk.js", { headers: { Range: "bytes=0-7" } }).response, undefined);
+  for (const denied of [
+    assetResponse("max-age=100, private"),
+    assetResponse("no-store"),
+    assetResponse("", { redirected: true })
+  ]) {
+    networkResponse = denied;
+    const { response, lifetime } = dispatch("/assets/chunk.js");
+    assert.equal(await response, denied);
+    await lifetime;
+  }
+  assert.equal(writes, 0);
 });
