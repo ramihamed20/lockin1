@@ -899,7 +899,8 @@ export function ContinuousA4Pdf({
           // connection goes; an unreachable server then opens the stored copy.
           const stored = !cancelled && isPdfNetworkFailure(error) ? await downloadedPdfSource(pdfUrl) : null;
           if (!stored || cancelled) throw error;
-          void loadingTask.destroy();
+          await loadingTask.destroy().catch(() => undefined);
+          if (cancelled) return;
           loadingTask = pdfjs.getDocument(stored);
           nextDocument = await loadingTask.promise;
           usingStoredBytes = true;
@@ -934,7 +935,7 @@ export function ContinuousA4Pdf({
       cancelled = true;
       finishPdfRead();
       renderQueueRef.current?.clear();
-      loadingTask?.destroy();
+      void loadingTask?.destroy().catch(() => undefined);
     };
   }, [applyMeasuredGeometry, loadRevision, onPageCount, pdfUrl]);
 
