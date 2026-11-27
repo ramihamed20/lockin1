@@ -42,6 +42,22 @@ export async function mockAdmin(page, { locale = "en", detailGate = null, detail
       if (detailGate) await detailGate;
       return json(detailStatus === 200 ? DETAIL : { error: { code: "server_error", message: "Synthetic detail failure" } }, detailStatus);
     }
+    if (pathname.endsWith("/operations/admin/public-site/")) {
+      return json({ results: ["ar", "en"].map((language) => ({
+        key: "home", language, label: language === "ar" ? "الرئيسية" : "Home"
+      })), images: [] });
+    }
+    if (pathname.includes("/operations/admin/public-site/") && pathname.endsWith("/home")) {
+      const language = pathname.split("/").at(-2);
+      return json({
+        key: "home", language, label: language === "ar" ? "الرئيسية" : "Home",
+        preview_path: pathname + "/preview", visible: true, revision: 0, has_draft: false,
+        draft: {
+          heading: "Lock-in", lead: "Public website fixture", title: "Lock-in Libya",
+          description: "Public website fixture", image: "", blocks: []
+        }
+      });
+    }
     if (pathname.endsWith("/lofi-scenes")) return json({ scenes: [], max_scenes: 12, min_seconds: 2, max_seconds: 300, max_bytes: 50 * 1024 * 1024, recommended: { width: 1920, height: 1080, alternative: "1280×720" } });
     return json({ count: 0, results: [], plans: [], editions: [] });
   });
