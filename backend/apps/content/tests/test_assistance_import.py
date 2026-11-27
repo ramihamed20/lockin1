@@ -236,8 +236,7 @@ def test_large_master_sheet_import_preserves_published_cards_and_page_scope(cont
     data = payload(document)
     template = data["sheets"][0]["cards"][0]
     data["sheets"][0]["cards"] = [
-        {**template, "key": f"master-{i}", "page": i % 198 + 1}
-        for i in range(796)
+        {**template, "key": f"master-{i}", "page": i % 198 + 1} for i in range(796)
     ]
     client = admin(document)
     assert client.get(endpoint(document)).status_code == 200

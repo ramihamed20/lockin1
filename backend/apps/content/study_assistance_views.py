@@ -156,10 +156,7 @@ class AdminStudyAssistanceView(_ContentPermissionView):
         start = (data["page"] - 1) * data["page_size"]
         return Response(
             {
-                "results": [
-                    admin_payload(idea)
-                    for idea in rows[start : start + data["page_size"]]
-                ],
+                "results": [admin_payload(idea) for idea in rows[start : start + data["page_size"]]],
                 "version_id": str(version.id),
                 "page_count": count,
                 "available": available,
