@@ -128,7 +128,9 @@ def _pool() -> ThreadPoolExecutor:
     global _executor
     with _executor_lock:
         if _executor is None:
-            _executor = ThreadPoolExecutor(max_workers=FILL_WORKERS, thread_name_prefix="object-cache")
+            _executor = ThreadPoolExecutor(
+                max_workers=FILL_WORKERS, thread_name_prefix="object-cache"
+            )
         return _executor
 
 
