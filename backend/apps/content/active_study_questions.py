@@ -6,7 +6,11 @@ Study panel.  It is deliberately not inferred from individual questions.
 
 from __future__ import annotations
 
+import hashlib
+import json
+from collections import OrderedDict
 from dataclasses import dataclass
+from threading import Lock
 from typing import Any, cast
 
 from .active_study import ActiveStudyDifficulty
@@ -361,3 +365,54 @@ def _validate_page_bank(
         checkpoint_question_count=checked.checkpoint_question_count,
         final_exam_question_count=checked.final_exam_question_count,
     )
+
+
+# Cache only successful validation fingerprints, not question bodies. The
+# fingerprint covers the actual bank bytes and every validation input, so
+# edits (including direct imports without a revision bump) are checked again.
+_VALIDATION_CACHE_LIMIT = 256
+_validated_banks: OrderedDict[bytes, None] = OrderedDict()
+_validation_cache_lock = Lock()
+
+
+def ensure_valid_active_study_questions(
+    payload: Any,
+    *,
+    difficulty: ActiveStudyDifficulty,
+    number_of_parts: int,
+    page_ranges: list[dict[str, int]],
+    question_format: str,
+) -> None:
+    """Validate an unchanged database JSON bank only once per worker."""
+    encoded = json.dumps(
+        [
+            payload,
+            difficulty.key,
+            difficulty.target_pages_per_part,
+            difficulty.questions_per_checkpoint,
+            difficulty.final_exam_questions,
+            number_of_parts,
+            page_ranges,
+            question_format,
+        ],
+        separators=(",", ":"),
+    ).encode("utf-8")
+    key = hashlib.sha256(encoded).digest()
+    del encoded
+    with _validation_cache_lock:
+        if key in _validated_banks:
+            _validated_banks.move_to_end(key)
+            return
+
+    validate_active_study_questions(
+        payload,
+        difficulty=difficulty,
+        number_of_parts=number_of_parts,
+        page_ranges=page_ranges,
+        question_format=question_format,
+    )
+    with _validation_cache_lock:
+        _validated_banks[key] = None
+        _validated_banks.move_to_end(key)
+        if len(_validated_banks) > _VALIDATION_CACHE_LIMIT:
+            _validated_banks.popitem(last=False)
