@@ -36,8 +36,14 @@ async function fetchAndCacheOptionalAsset(cache, request) {
   const pending = fetch(request)
     .then(async (response) => {
       if (response.ok && response.type === "basic") {
-        await cache.put(request, response.clone());
-        await trimOptionalAssetCache(cache);
+        // Optional caching must not turn a successful network response into
+        // a failed asset load when storage is full or CacheStorage is blocked.
+        try {
+          await cache.put(request, response.clone());
+          await trimOptionalAssetCache(cache);
+        } catch {
+          // The network response is still usable; caching is best-effort.
+        }
       }
       return response;
     })
@@ -60,9 +66,16 @@ workerScope.addEventListener("fetch", (event) => {
   if (!url.pathname.startsWith("/assets/") && !optionalAssetExtensions.test(url.pathname)) return;
 
   event.respondWith((async () => {
-    const cache = await caches.open(optionalAssetCache);
-    const cached = await cache.match(request);
-    if (cached) return cached;
+    let cache;
+    try {
+      cache = await caches.open(optionalAssetCache);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+    } catch {
+      // Private browsing, quota pressure or eviction may make the cache
+      // unavailable. Serve the asset directly without attempting a cache write.
+      return await fetch(request).catch(() => Response.error());
+    }
     return await fetchAndCacheOptionalAsset(cache, request).catch(() => Response.error());
   })());
 });
