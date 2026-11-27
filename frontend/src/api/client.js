@@ -229,17 +229,27 @@ function browserReportsOffline() {
 }
 
 function combineSignals(callerSignal, deadlineSignal) {
-  if (!callerSignal) return deadlineSignal || undefined;
-  if (!deadlineSignal) return callerSignal;
+  const noop = () => {};
+  if (!callerSignal) return { signal: deadlineSignal || undefined, dispose: noop };
+  if (!deadlineSignal) return { signal: callerSignal, dispose: noop };
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function") {
-    return AbortSignal.any([callerSignal, deadlineSignal]);
+    return { signal: AbortSignal.any([callerSignal, deadlineSignal]), dispose: noop };
   }
   const controller = new AbortController();
-  const abort = () => controller.abort();
+  const dispose = () => {
+    callerSignal.removeEventListener("abort", abort);
+    deadlineSignal.removeEventListener("abort", abort);
+  };
+  const abort = () => {
+    controller.abort();
+    dispose();
+  };
   if (callerSignal.aborted || deadlineSignal.aborted) abort();
-  callerSignal.addEventListener("abort", abort, { once: true });
-  deadlineSignal.addEventListener("abort", abort, { once: true });
-  return controller.signal;
+  else {
+    callerSignal.addEventListener("abort", abort, { once: true });
+    deadlineSignal.addEventListener("abort", abort, { once: true });
+  }
+  return { signal: controller.signal, dispose };
 }
 
 /** Wait without cancelling shared work (such as the CSRF bootstrap). */
@@ -467,7 +477,7 @@ export async function request(path, options = {}) {
   // One budget covers CSRF preparation, headers AND response body. A caller's
   // cancellation stops only its wait, never another caller's shared bootstrap.
   const deadline = timeoutSignal(requestTimeoutMs(options, method));
-  const signal = combineSignals(options.signal, deadline?.signal);
+  const { signal, dispose } = combineSignals(options.signal, deadline?.signal);
   const defaultRead = deadline && ["GET", "HEAD"].includes(method) && !(Number(options.timeoutMs) > 0);
   const stopWatching = defaultRead ? subscribeConnection(({ status }) => {
     if (status !== "connected") deadline.shorten(status === "offline" ? OFFLINE_READ_TIMEOUT_MS : UNREACHABLE_READ_TIMEOUT_MS);
@@ -517,6 +527,7 @@ export async function request(path, options = {}) {
     }
     throw error;
   } finally {
+    dispose();
     deadline?.clear();
     stopWatching();
   }
@@ -526,7 +537,7 @@ configureConnectionProbe(async (probeSignal) => {
   // A probe that can hang would leave the state "reconnecting" forever on a
   // radio that reports a connection but carries nothing.
   const deadline = timeoutSignal(UNREACHABLE_READ_TIMEOUT_MS);
-  const signal = combineSignals(probeSignal, deadline?.signal);
+  const { signal, dispose } = combineSignals(probeSignal, deadline?.signal);
   try {
     const response = await withinSignal(fetch(apiPath("/health/live"), {
       cache: "no-store", headers: { Accept: "application/json" }, signal
@@ -537,6 +548,7 @@ configureConnectionProbe(async (probeSignal) => {
       throw new Error("Unexpected Lock-in health response");
     }
   } finally {
+    dispose();
     deadline?.clear();
   }
 });
