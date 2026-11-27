@@ -192,12 +192,18 @@ def reserve_ai(user: User) -> bool:
 
 class WrittenDirectoryView(APIView):
     def get(self, request: Request) -> Response:
-        rows = available_questions(user_for(request)).values("subject_id", "subject__title", "id")
+        rows = available_questions(user_for(request)).values(
+            "subject_id", "subject__title", "kind"
+        )
         subjects: dict[str, dict[str, Any]] = {}
         for row in rows:
             key = str(row["subject_id"])
-            item = subjects.setdefault(key, {"id": key, "title": row["subject__title"], "count": 0})
+            item = subjects.setdefault(
+                key, {"id": key, "title": row["subject__title"], "count": 0, "counts": {}}
+            )
             item["count"] += 1
+            counts = item["counts"]
+            counts[row["kind"]] = counts.get(row["kind"], 0) + 1
         return Response({"results": list(subjects.values()), "ai_available": configured()})
 
 

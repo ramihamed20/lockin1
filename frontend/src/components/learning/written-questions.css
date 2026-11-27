@@ -8,3 +8,19 @@ button.written-card{display:grid;gap:.5rem;cursor:pointer}
 .written-response{white-space:pre-wrap;overflow-wrap:anywhere}
 .written-form textarea{width:100%;resize:vertical;min-height:8rem}
 .written-criterion{border-block-end:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+
+.written-kind{min-height:8rem;align-content:center}
+.written-kind strong{font-size:1.2rem}
+.written-kind:disabled{opacity:.5;cursor:not-allowed}
+.written-blanks{font-size:1.15rem;line-height:2.5;overflow-wrap:anywhere}
+.written-blanks input{display:inline-block;max-width:100%;width:min(12rem,100%);margin-inline:.35rem;padding:.5rem;border-radius:.5rem}
+.written-point{display:grid;grid-template-columns:2rem minmax(0,1fr);align-items:start;gap:.5rem}
+.written-point span{padding:.65rem 0;text-align:center;font-weight:700}
+.written-point textarea{min-height:3.5rem}
+.written-type{font-size:.85rem;font-weight:600}
+.written-spelling{border:1px dashed currentColor;border-radius:.75rem;padding:.75rem}
+.written-spelling p{margin:.4rem 0}
+.written-criterion small{display:block;font-size:.8rem;font-weight:400}
+.written-progress{display:grid;gap:.3rem}
+.written-progress progress{width:100%;height:.6rem}
+.written-result-list{white-space:pre-wrap;overflow-wrap:anywhere}

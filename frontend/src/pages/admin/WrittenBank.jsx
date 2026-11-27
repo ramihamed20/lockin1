@@ -1,20 +1,34 @@
 import { useState } from "react";
+import { useI18n } from "../../components/I18nProvider.jsx";
 import { request } from "../../api/client.js";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { ErrorPanel, LoadingPanel } from "../../components/ui/index.jsx";
 import "../../components/learning/written-questions.css";
 
 const emptyCriterion = () => ({ concept: "", points: "10", phrases: "" });
+const kinds = [["complete", "Complete / أكمل"], ["enumerate", "Enumerate / عدّد"], ["explain", "Explain or mention / علّل أو اذكر"]];
+function equalRubric(count, previous = []) {
+  const whole = Math.floor(100 / count);
+  const extra = 100 % count;
+  return Array.from({ length: count }, (_, i) => ({ ...(previous[i] || emptyCriterion()), points: ((whole + (i < extra ? 1 : 0)) / 10).toFixed(1) }));
+}
 export default function WrittenBank({ subjectId, canManage, onBack }) {
   const url = "/operations/admin/written/subjects/" + subjectId;
   const bank = useAsyncData((signal) => request(url, { signal }), [subjectId]);
   const reviews = useAsyncData((signal) => request(url + "/review", { signal }), [subjectId]);
+  const { locale } = useI18n();
+  const ar = locale.startsWith("ar");
+  const label = (en, arabic) => ar ? arabic : en;
+  const [kind, setKind] = useState("complete");
+  const [slots, setSlots] = useState(1);
   const [prompt, setPrompt] = useState("");
   const [reference, setReference] = useState("");
   const [rubric, setRubric] = useState([emptyCriterion()]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const total = rubric.reduce((sum, item) => sum + Number(item.points || 0), 0);
+  function selectKind(value) { setKind(value); setSlots(1); setRubric(equalRubric(1)); }
+  function selectSlots(value) { const count = Number(value); setSlots(count); setRubric((rows) => equalRubric(count, rows)); }
   function change(index, key, value) { setRubric((rows) => rows.map((row, i) => i === index ? { ...row, [key]: value } : row)); }
   async function perform(action) {
     if (busy) return;
@@ -26,9 +40,10 @@ export default function WrittenBank({ subjectId, canManage, onBack }) {
   function create(event) {
     event.preventDefault();
     if (Math.abs(total - 10) > 0.0001) return;
+    if (kind === "complete" && prompt.split("___").length - 1 !== slots) { setError(label("Use exactly the selected number of ___ blanks.", "استخدم عدد الفراغات المحدد بعلامة ___.")); return; }
     perform(async () => {
-      await request(url, { method: "POST", body: { prompt, reference_answer: reference, rubric: rubric.map((row) => ({ concept: row.concept, points: row.points, phrases: row.phrases.split("\n").map((phrase) => phrase.trim()).filter(Boolean) })) } });
-      setPrompt(""); setReference(""); setRubric([emptyCriterion()]);
+      await request(url, { method: "POST", body: { prompt, kind, response_slots: slots, reference_answer: reference, rubric: rubric.map((row) => ({ concept: row.concept, points: row.points, phrases: row.phrases.split("\n").map((phrase) => phrase.trim()).filter(Boolean) })) } });
+      setPrompt(""); setReference(""); setRubric(equalRubric(kind === "explain" ? 1 : slots));
     });
   }
   return <section className="admin-content-section written-form">
@@ -37,20 +52,25 @@ export default function WrittenBank({ subjectId, canManage, onBack }) {
     <p>Publish reviewed written questions with weighted concepts totaling 10 points. Accepted phrases are matched locally; unclear answers can be reviewed by AI or staff.</p>
     {error && <p role="alert">{error}</p>}
     {canManage && <form className="written-card written-form" onSubmit={create}>
-      <h3>New draft</h3>
+      <h3>{label("New draft", "سؤال جديد")}</h3>
+      <label className="field"><span>{label("Question format", "نوع السؤال")}</span><select value={kind} onChange={(event) => selectKind(event.target.value)}>{kinds.map(([value, title]) => <option key={value} value={value}>{title}</option>)}</select></label>
+      {kind !== "explain" && <label className="field"><span>{kind === "complete" ? label("Number of blanks", "عدد الفراغات") : label("Number of points", "عدد النقاط")}</span><select value={slots} onChange={(event) => selectSlots(event.target.value)}>{Array.from({ length: kind === "complete" ? 2 : 10 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select></label>}
+      {kind === "complete" && <p>{label("Insert ___ in the question wherever the student must complete a blank.", "ضع ___ في نص السؤال مكان كل فراغ مطلوب إكماله.")}</p>}
+      {kind === "enumerate" && <p>{label("One rubric criterion per point. Each student entry earns credit at most once.", "معيار لكل نقطة، ولا تُحسب خانة الطالب أكثر من مرة.")}</p>
       <label className="field"><span>Question</span><textarea required maxLength={1200} value={prompt} onChange={(event) => setPrompt(event.target.value)} /></label>
       <label className="field"><span>Reference answer</span><textarea required maxLength={2000} value={reference} onChange={(event) => setReference(event.target.value)} /></label>
       <strong>Rubric: {total.toFixed(1)} / 10</strong>
       {rubric.map((row, index) => <div className="written-card written-form" key={index}>
-        <label className="field"><span>Concept {index + 1}</span><input required maxLength={180} value={row.concept} onChange={(event) => change(index, "concept", event.target.value)} /></label>
+        <label className="field"><span>{kind === "complete" ? label("Blank", "الفراغ") : kind === "enumerate" ? label("Point", "النقطة") : label("Concept", "المفهوم")} {index + 1}</span><input required maxLength={180} value={row.concept} onChange={(event) => change(index, "concept", event.target.value)} /></label>
         <label className="field"><span>Points</span><input required type="number" min="0.1" max="10" step="0.1" value={row.points} onChange={(event) => change(index, "points", event.target.value)} /></label>
         <label className="field"><span>Accepted phrases (one per line, up to 6)</span><textarea required rows={3} value={row.phrases} onChange={(event) => change(index, "phrases", event.target.value)} /></label>
-        {rubric.length > 1 && <button type="button" className="btn btn-soft" onClick={() => setRubric((rows) => rows.filter((_, i) => i !== index))}>Remove criterion</button>}
+        {kind === "explain" && rubric.length > 1 && <button type="button" className="btn btn-soft" onClick={() => setRubric((rows) => rows.filter((_, i) => i !== index))}>Remove criterion</button>}
       </div>)}
-      <button type="button" className="btn btn-soft" disabled={rubric.length >= 12} onClick={() => setRubric((rows) => [...rows, { ...emptyCriterion(), points: "1" }])}>Add criterion</button>
+      {kind === "explain" && <button type="button" className="btn btn-soft" disabled={rubric.length >= 12} onClick={() => setRubric((rows) => equalRubric(rows.length + 1, rows))}>{label("Add criterion", "إضافة معيار")}</button>}
+      <button type="button" className="btn btn-soft" onClick={() => setRubric((rows) => equalRubric(rows.length, rows))}>{label("Distribute marks equally", "توزيع الدرجات بالتساوي")}</button>
       <button type="submit" className="btn btn-primary" disabled={busy || Math.abs(total - 10) > 0.0001}>Save draft</button>
     </form>}
-    {bank.loading ? <LoadingPanel /> : bank.error ? <ErrorPanel message={bank.error} onRetry={bank.reload} /> : (bank.data?.results || []).map((row) => <article className="written-card" key={row.id}><h3 dir="auto">{row.prompt}</h3><p>{row.is_published ? "Published" : "Draft / unpublished"}</p><details><summary>Review rubric and answer</summary><p dir="auto">{row.reference_answer}</p>{row.rubric.map((item, index) => <p key={index} dir="auto">{item.concept} · {item.points}: {item.phrases.join(" / ")}</p>)}</details>{canManage && <button type="button" className="btn btn-soft" disabled={busy} onClick={() => perform(() => request("/operations/admin/written/questions/" + row.id, { method: "PATCH", body: { is_published: !row.is_published, expected_revision: row.revision } }))}>{row.is_published ? "Unpublish" : "Publish reviewed question"}</button>}</article>)}
+    {bank.loading ? <LoadingPanel /> : bank.error ? <ErrorPanel message={bank.error} onRetry={bank.reload} /> : (bank.data?.results || []).map((row) => <article className="written-card" key={row.id}><h3 dir="auto">{row.prompt}</h3><p>{kinds.find(([value]) => value === row.kind)?.[1]} · {row.response_slots} · {row.is_published ? label("Published", "منشور") : label("Draft / unpublished", "مسودة / غير منشور")}</p><details><summary>Review rubric and answer</summary><p dir="auto">{row.reference_answer}</p>{row.rubric.map((item, index) => <p key={index} dir="auto">{item.concept} · {item.points}: {item.phrases.join(" / ")}</p>)}</details>{canManage && <button type="button" className="btn btn-soft" disabled={busy} onClick={() => perform(() => request("/operations/admin/written/questions/" + row.id, { method: "PATCH", body: { is_published: !row.is_published, expected_revision: row.revision } }))}>{row.is_published ? "Unpublish" : "Publish reviewed question"}</button>}</article>)}
     <h3>Answers needing review</h3>
     {reviews.loading ? <LoadingPanel /> : reviews.error ? <ErrorPanel message={reviews.error} onRetry={reviews.reload} /> : (reviews.data?.results || []).map((row) => <ReviewAnswer key={row.id} row={row} canManage={canManage} busy={busy} perform={perform} />)}
   </section>;

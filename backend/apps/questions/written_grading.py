@@ -206,7 +206,8 @@ def classify(snapshot: dict[str, Any], answer: str, verdicts: list[str]) -> list
                     "Verdicts are supported, missing, or uncertain. Quote literal answer "
                     "evidence for supported criteria. For complete/enumerate include "
                     "response_index; complete uses the same index as the criterion, and "
-                    "enumerate must use distinct unused entries. When unsure use uncertain. No score."
+                    "enumerate must use distinct unused entries. When unsure use uncertain. "
+                    "No score."
                 ),
             },
             {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
