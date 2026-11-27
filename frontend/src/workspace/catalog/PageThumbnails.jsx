@@ -12,6 +12,12 @@ const SETTLE_MS = 140;
 /** Pixel width of a thumbnail bitmap; small on purpose so it never rivals the reader's own render. */
 const THUMB_PIXELS = 160;
 
+function releaseThumbnail(canvas) {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
 /** Pure windowing maths, exported for tests. */
 export function thumbnailWindow({ scrollTop, viewportHeight, columns, total, rowHeight = CELL_HEIGHT + GAP, overscan = OVERSCAN_ROWS }) {
   const cols = Math.max(1, columns);
@@ -31,7 +37,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
   const scrollerRef = useRef(null);
   const queueRef = useRef(null);
   const cacheRef = useRef(new Map());
-  const requestedRef = useRef(new Set());
+  const requestedRef = useRef(new Map());
   const [size, setSize] = useState({ width: 280, height: 320 });
   const [scrollTop, setScrollTop] = useState(0);
   const [version, setVersion] = useState(0);
@@ -73,6 +79,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
     return () => {
       queue.destroy();
       queueRef.current = null;
+      for (const canvas of cache.values()) releaseThumbnail(canvas);
       cache.clear();
       requested.clear();
     };
@@ -90,20 +97,31 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
     const centre = (settledWindow.first + settledWindow.last) / 2;
     const cache = cacheRef.current;
     const requested = requestedRef.current;
-    for (let pageNumber = settledWindow.first; pageNumber <= Math.min(settledWindow.last, accessibleCount, pdf.numPages); pageNumber += 1) {
+    const last = Math.min(settledWindow.last, accessibleCount, pdf.numPages);
+    // Rapid scrolling must not leave a queue of expensive off-screen renders.
+    for (const pageNumber of requested.keys()) {
+      if (pageNumber < settledWindow.first || pageNumber > last) {
+        requested.delete(pageNumber);
+        queue.cancel(`thumb:${pageNumber}`);
+      }
+    }
+    for (let pageNumber = settledWindow.first; pageNumber <= last; pageNumber += 1) {
       if (cache.has(pageNumber) || requested.has(pageNumber)) continue;
-      requested.add(pageNumber);
+      const requestToken = {};
+      requested.set(pageNumber, requestToken);
       queue.enqueue({
         key: `thumb:${pageNumber}`,
         priority: Math.abs(pageNumber - centre),
         run: async (controls) => {
           let renderTask = null;
+          let canvas = null;
+          let retained = false;
           try {
             const pdfPage = await pdf.getPage(pageNumber);
             if (controls.isCancelled()) return;
             const base = pdfPage.getViewport({ scale: 1 });
             const viewport = pdfPage.getViewport({ scale: THUMB_PIXELS / base.width });
-            const canvas = document.createElement("canvas");
+            canvas = document.createElement("canvas");
             canvas.width = Math.ceil(viewport.width);
             canvas.height = Math.ceil(viewport.height);
             renderTask = pdfPage.render({ canvasContext: canvas.getContext("2d"), viewport, background: "#ffffff" });
@@ -111,12 +129,19 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
             await renderTask.promise;
             if (controls.isCancelled()) return;
             cache.set(pageNumber, canvas);
-            if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value);
+            retained = true;
+            if (cache.size > CACHE_LIMIT) {
+              const oldest = cache.keys().next().value;
+              releaseThumbnail(cache.get(oldest));
+              cache.delete(oldest);
+            }
             setVersion((value) => value + 1);
           } catch (error) {
             if (error?.name !== "RenderingCancelledException") console.warn("Thumbnail render failed", pageNumber);
           } finally {
-            requested.delete(pageNumber);
+            if (!retained) releaseThumbnail(canvas);
+            // An older cancelled render must not erase a replacement request.
+            if (requested.get(pageNumber) === requestToken) requested.delete(pageNumber);
           }
         }
       });
