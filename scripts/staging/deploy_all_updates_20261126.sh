@@ -5,7 +5,7 @@ umask 077
 cd /home/lockin/lockin-staging
 test "$(pwd -P)" = /home/lockin/lockin-staging
 test "$(id -u)" != 0
-TARGET=179a0b1ec3571e1bd134098e2e3c17775c16f017
+TARGET=67305d56774a37d0fc4ed011aa70a26760d4143c
 BRANCH=staging/all-updates-20261126
 TAG=staging-$TARGET
 PROJECT=lockin-staging
