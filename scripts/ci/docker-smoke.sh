@@ -16,7 +16,8 @@ db_container="lockin-smoke-db-$$"
 storage_container="lockin-smoke-storage-$$"
 app_container="lockin-smoke-app-$$"
 published_port="${LOCKIN_SMOKE_PORT:-18080}"
-public_host="lockin.example.test"
+# Requests stay on the ephemeral Docker network and identify the canonical host.
+public_host="lockin.ly"
 bucket="lockin-media"
 
 postgres_image="${LOCKIN_POSTGRES_IMAGE:-postgres:18.4-alpine}"
