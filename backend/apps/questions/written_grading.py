@@ -82,10 +82,8 @@ def grade_responses(
         for j, response in enumerate(responses):
             if kind == "complete" and i != j:
                 continue
-            choices = [
-                match_phrase(response, phrase, whole=kind == "complete")
-                for phrase in row["phrases"]
-            ]
+            whole = kind == "complete"
+            choices = [match_phrase(response, phrase, whole=whole) for phrase in row["phrases"]]
             quality, fixes = max(choices, key=lambda item: item[0], default=(0, []))
             if quality:
                 candidates.append((quality, i, j, fixes))
@@ -97,9 +95,8 @@ def grade_responses(
         if matches[i] is not None or (kind == "enumerate" and normalized in used):
             continue
         # A fuzzy spelling that could mean two concepts is left for review.
-        if kind == "enumerate" and quality == 1 and any(
-            other_i != i and other_j == j for _, other_i, other_j, _ in candidates
-        ):
+        ambiguous = any(other_i != i and other_j == j for _, other_i, other_j, _ in candidates)
+        if kind == "enumerate" and quality == 1 and ambiguous:
             continue
         matches[i] = j
         used.add(normalized)
@@ -112,10 +109,10 @@ def grade_responses(
         for i, response in enumerate(responses):
             if not normalize(response):
                 verdicts[i] = "missing"
-    elif kind == "enumerate" and not any(
-        normalize(value) and normalize(value) not in used for value in responses
-    ):
-        verdicts = ["missing" if state == "uncertain" else state for state in verdicts]
+    elif kind == "enumerate":
+        remaining = {normalize(value) for value in responses} - used - {""}
+        if not remaining:
+            verdicts = ["missing" if state == "uncertain" else state for state in verdicts]
     return verdicts, corrections, matches
 
 

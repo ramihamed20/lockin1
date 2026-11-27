@@ -19,6 +19,8 @@ from .views import (
 from .written_views import (
     AdminWrittenBankView,
     AdminWrittenGradeView,
+    AdminWrittenImportValidateView,
+    AdminWrittenImportView,
     AdminWrittenPublicationView,
     AdminWrittenReviewView,
     WrittenAnswerView,
@@ -44,6 +46,16 @@ urlpatterns = [
         "operations/admin/written/subjects/<uuid:subject_id>",
         AdminWrittenBankView.as_view(),
         name="written-admin-bank",
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>/validate",
+        AdminWrittenImportValidateView.as_view(),
+        name="written-admin-validate",
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>/import",
+        AdminWrittenImportView.as_view(),
+        name="written-admin-import",
     ),
     path(
         "operations/admin/written/questions/<uuid:question_id>",

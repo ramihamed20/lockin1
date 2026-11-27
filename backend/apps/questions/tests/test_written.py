@@ -271,3 +271,36 @@ def test_structured_submission_round_trip(subjects, admin, kind, prompt, respons
     assert result.json()["corrections"] == [{"typed": "cavtiy", "correct": "cavity"}]
     assert result.json()["responses"] == responses
     assert result.json()["final"] is True
+
+
+@pytest.mark.django_db
+def test_written_bulk_import_validates_and_never_publishes(subjects, admin):
+    own, foreign = subjects
+    payload = {
+        "schema_version": "lockin.written.v1",
+        "questions": [
+            {
+                "kind": "complete",
+                "response_slots": 1,
+                "prompt": "The answer is ___.",
+                "reference_answer": "Oral cavity",
+                "rubric": [{"concept": "Location", "points": "10", "phrases": ["oral cavity"]}],
+            }
+        ],
+    }
+    base = f"/api/v1/operations/admin/written/subjects/{own.id}"
+    student = client_for(create_user(email="written-import@example.com", cohort=own.cohort))
+    assert student.post(base + "/import", payload, format="json").status_code == 403
+    validation = admin.post(base + "/validate", payload, format="json")
+    assert validation.status_code == 200, validation.content
+    assert admin.get(base).json()["results"] == []
+    created = admin.post(base + "/import", payload, format="json")
+    assert created.status_code == 201, created.content
+    assert created.json()["results"][0]["is_published"] is False
+    assert admin.post(base + "/import", payload, format="json").status_code == 400
+    assert student.get("/api/v1/written-questions").json()["results"] == []
+    foreign_url = f"/api/v1/operations/admin/written/subjects/{foreign.id}"
+    assert admin.get(foreign_url).json()["results"] == []
+    payload["questions"].append(payload["questions"][0])
+    assert admin.post(base + "/validate", payload, format="json").status_code == 400
+    assert len(admin.get(base).json()["results"]) == 1

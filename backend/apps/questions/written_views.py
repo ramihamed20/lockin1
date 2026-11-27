@@ -82,6 +82,20 @@ class QuestionSerializer(StrictSerializer):
         return result
 
 
+class WrittenImportSerializer(StrictSerializer):
+    schema_version = serializers.ChoiceField(choices=["lockin.written.v1"])
+    questions = QuestionSerializer(many=True, min_length=1, max_length=50)  # type: ignore[call-arg]
+
+    def validate_questions(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        keys: set[tuple[str, str]] = set()
+        for row in rows:
+            key = (row["kind"], normalize(row["prompt"]))
+            if key in keys:
+                raise ValidationError("Duplicate question in this batch.")
+            keys.add(key)
+        return rows
+
+
 class PublicationSerializer(StrictSerializer):
     is_published = serializers.BooleanField()
     expected_revision = serializers.IntegerField(min_value=1)
@@ -319,6 +333,56 @@ class AdminWrittenBankView(_AssessmentPermissionView):
         )
         audit(user, "created", item.id, "Created written question draft.")
         return Response(admin_question(item), status=status.HTTP_201_CREATED)
+
+
+class AdminWrittenImportView(_AssessmentPermissionView):
+    """Validate and import a complete batch as unpublished drafts, atomically."""
+
+    @transaction.atomic
+    def post(self, request: Request, subject_id: UUID) -> Response:
+        subject = get_object_or_404(
+            CatalogSubject.objects.select_for_update(), pk=subject_id, is_active=True
+        )
+        serializer = WrittenImportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rows = serializer.validated_data["questions"]
+        existing = list(
+            WrittenQuestion.objects.filter(subject=subject).values_list("kind", "prompt")
+        )
+        if len(existing) + len(rows) > 200:
+            raise ValidationError("This import would exceed the subject's 200 question limit.")
+        keys = {(kind, normalize(prompt)) for kind, prompt in existing}
+        if any((row["kind"], normalize(row["prompt"])) in keys for row in rows):
+            raise ValidationError("A question already exists in this subject.")
+        user = user_for(request)
+        items = WrittenQuestion.objects.bulk_create(
+            [WrittenQuestion(subject=subject, created_by=user, **row) for row in rows]
+        )
+        audit(user, "imported", subject.id, f"Imported {len(items)} written question drafts.")
+        return Response(
+            {"count": len(items), "results": [admin_question(item) for item in items]},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AdminWrittenImportValidateView(_AssessmentPermissionView):
+    def post(self, request: Request, subject_id: UUID) -> Response:
+        get_object_or_404(CatalogSubject, pk=subject_id, is_active=True)
+        serializer = WrittenImportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rows = serializer.validated_data["questions"]
+        existing = list(
+            WrittenQuestion.objects.filter(subject_id=subject_id).values_list("kind", "prompt")
+        )
+        keys = {(kind, normalize(prompt)) for kind, prompt in existing}
+        if len(existing) + len(rows) > 200:
+            raise ValidationError("This import would exceed the subject's 200 question limit.")
+        if any((row["kind"], normalize(row["prompt"])) in keys for row in rows):
+            raise ValidationError("A question already exists in this subject.")
+        counts = {kind: 0 for kind in WrittenQuestion.Kind.values}
+        for row in rows:
+            counts[row["kind"]] += 1
+        return Response({"valid": True, "count": len(rows), "counts": counts})
 
 
 class AdminWrittenPublicationView(_AssessmentPermissionView):
