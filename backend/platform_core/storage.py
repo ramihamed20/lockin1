@@ -96,31 +96,41 @@ class ManagedObject:
             except UNREADABLE_OBJECT_ERRORS as error:
                 self.close()
                 raise ManagedObjectUnavailable(str(error)) from error
-            return self._stream_remote(body, chunk_size=chunk_size)
+            chunks = self._stream_remote(body, chunk_size=chunk_size)
+            next(chunks)  # Enter the cleanup scope before returning the stream.
+            return chunks
         try:
             if start:
                 self._handle.seek(start)
         except UNREADABLE_OBJECT_ERRORS as error:
             self.close()
             raise ManagedObjectUnavailable(str(error)) from error
-        return self._stream_local(length=length, chunk_size=chunk_size)
+        chunks = self._stream_local(length=length, chunk_size=chunk_size)
+        next(chunks)
+        return chunks
 
     def _stream_remote(self, body: Any, *, chunk_size: int) -> Iterator[bytes]:
         try:
+            # Primed internally, not sent to the HTTP client. Closing an
+            # unstarted generator would otherwise skip its finally block.
+            yield b""
             while True:
                 chunk = body.read(chunk_size)
                 if not chunk:
                     break
                 yield chunk
         finally:
-            body.close()
-            self.close()
+            try:
+                body.close()
+            finally:
+                self.close()
 
     def _stream_local(self, *, length: int | None, chunk_size: int) -> Iterator[bytes]:
         # The seek has already happened in ``stream``, so a bad offset is
         # reported before the response status is chosen.
         remaining = length
         try:
+            yield b""  # Internal priming marker, consumed by stream().
             while remaining is None or remaining > 0:
                 size = chunk_size if remaining is None else min(chunk_size, remaining)
                 chunk = self._handle.read(size)
