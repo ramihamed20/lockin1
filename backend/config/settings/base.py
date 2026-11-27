@@ -384,6 +384,13 @@ LOGGING = {
 KNOWLEDGE_ENABLED = env_bool("KNOWLEDGE_ENABLED", True)
 KNOWLEDGE_AI_ENABLED = False
 
+WRITTEN_AI_ENABLED = env_bool("WRITTEN_AI_ENABLED", False)
+WRITTEN_AI_ACCOUNT_ID = env("WRITTEN_AI_ACCOUNT_ID", "")
+WRITTEN_AI_API_TOKEN = secret_env("WRITTEN_AI_API_TOKEN", "")
+WRITTEN_AI_MODEL = env("WRITTEN_AI_MODEL", "@cf/google/gemma-4-26b-a4b-it")
+WRITTEN_AI_USER_DAILY_LIMIT = 10
+WRITTEN_AI_SITE_DAILY_LIMIT = 100
+
 # Optional behavioral starts remain off until device validation and owner activation.
 START_RESCUE_ENABLED = env_bool("START_RESCUE_ENABLED", False)
 
