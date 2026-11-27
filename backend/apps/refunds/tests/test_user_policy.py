@@ -474,7 +474,9 @@ def test_delayed_card_approval_preserves_the_agreed_installment_dates():
         user.policy_version = USER_POLICY_VERSION
         user.policy_accepted_at = timezone.now()
         user.save()
-        price = Price.objects.select_related("plan_version").get(code="dentistry_pre_midterm_30_lyd")
+        price = Price.objects.select_related("plan_version").get(
+            code="dentistry_pre_midterm_30_lyd"
+        )
         purchase = submit_manual_recharge(
             user=user,
             price=price,
