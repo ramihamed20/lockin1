@@ -128,9 +128,11 @@ body, figure, h1, h2, h3, p { margin: 0; }
   align-items: center;
   gap: clamp(1.7rem, 6vw, 5.5rem);
 }
-.reverse .split { grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); }
-.reverse .words { grid-column: 2; grid-row: 1; }
-.reverse .split > :nth-child(2) { grid-column: 1; grid-row: 1; }
+@media (min-width: 761px) {
+  .reverse .split { grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); }
+  .reverse .words { grid-column: 2; grid-row: 1; }
+  .reverse .split > :nth-child(2) { grid-column: 1; grid-row: 1; }
+}
 .summary > .words { max-inline-size: 650px; }
 .hero .words { position: relative; z-index: 1; }
 .words h1, .words h2 {
@@ -181,7 +183,7 @@ body, figure, h1, h2, h3, p { margin: 0; }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .scene[data-current] :is(.art, .hero-art, .clock) { animation: enter-art .62s cubic-bezier(.2,.65,.3,1) both; }
+  .scene[data-current] :is(.art, .clock) { animation: enter-art .62s cubic-bezier(.2,.65,.3,1) both; }
 }
 
 .steps, .tile-grid, .path-list { margin: 1.6rem 0 0; padding: 0; list-style: none; }
@@ -276,8 +278,7 @@ html[data-tour] body { padding-block-end: var(--tour-clearance); }
 
 @media (max-width: 760px) {
   .top nav { display: none; }
-  .split, .reverse .split { grid-template-columns: minmax(0, 1fr); }
-  .reverse .split > * { grid-area: auto; }
+  .split { grid-template-columns: minmax(0, 1fr); }
   .scene:not(.hero, .end) { min-block-size: 0; }
   .scene.hero { min-block-size: 0; }
   .scene :is(.words, .art) { min-inline-size: 0; }

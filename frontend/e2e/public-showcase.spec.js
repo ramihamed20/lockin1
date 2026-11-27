@@ -80,7 +80,7 @@ test("static copy and the answer are accessible without JavaScript in short land
   }
 });
 
-test("Arabic controls and study links fit a 320px viewport", async ({ page }) => {
+test("Arabic controls and illustrations fit a 320px viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/card/#tools");
   await expect(page.getByRole("button", { name: "تشغيل العرض" })).toBeVisible();
@@ -90,4 +90,8 @@ test("Arabic controls and study links fit a 320px viewport", async ({ page }) =>
   expect(tour.x + tour.width).toBeLessThanOrEqual(320);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await expect(page.locator("#translation a")).toHaveAttribute("href", "/study-tools/translation/");
+  await page.goto("/card/#reader");
+  const readingTitle = await page.locator("#reader h2").boundingBox();
+  const readerImage = await page.locator("#reader figure").boundingBox();
+  expect(readerImage.y).toBeGreaterThan(readingTitle.y + readingTitle.height);
 });
