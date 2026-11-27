@@ -1,5 +1,12 @@
+from unittest.mock import patch
+
 import pytest
 
+from apps.accounts.tests.helpers import create_user
+from apps.content.tests.test_practice_sets import admin as admin  # noqa: F401
+from apps.content.tests.test_practice_sets import client_for
+from apps.content.tests.test_practice_sets import subjects as subjects  # noqa: F401
+from apps.questions.models import WrittenAIBudget, WrittenAttempt
 from apps.questions.written_grading import (
     ProviderUnavailable,
     local_verdicts,
@@ -48,3 +55,94 @@ def test_rubric_requires_exact_total(points, valid):
         }
     )
     assert serializer.is_valid() is valid
+
+
+def create_bank_question(admin, subject):
+    response = admin.post(
+        f"/api/v1/operations/admin/written/subjects/{subject.id}",
+        {
+            "prompt": "Explain the location and function.",
+            "reference_answer": "The oral cavity protects tissue.",
+            "rubric": [
+                {"concept": "Location", "points": "4", "phrases": ["oral cavity"]},
+                {"concept": "Function", "points": "6", "phrases": ["protects tissue"]},
+            ],
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.content
+    return response.json()
+
+
+def publish(admin, question):
+    response = admin.patch(
+        f"/api/v1/operations/admin/written/questions/{question['id']}",
+        {"is_published": True, "expected_revision": question["revision"]},
+        format="json",
+    )
+    assert response.status_code == 200, response.content
+
+
+@pytest.mark.django_db
+def test_written_scope_publication_grading_and_staff_review(subjects, admin):
+    own, foreign = subjects
+    question = create_bank_question(admin, own)
+    other = create_bank_question(admin, foreign)
+    publish(admin, other)
+    student = client_for(create_user(email="written-student@example.com", cohort=own.cohort))
+    directory = "/api/v1/written-questions"
+    subject_url = f"{directory}/subjects/{own.id}"
+    assert student.get(directory).json()["results"] == []
+    publish(admin, question)
+    rows = student.get(subject_url).json()["results"]
+    assert len(rows) == 1
+    assert set(rows[0]) == {"id", "prompt", "result"}
+    assert rows[0]["result"] is None
+    assert student.get(f"{directory}/subjects/{foreign.id}").status_code == 404
+    url = f"{directory}/{question['id']}/answer"
+    foreign_url = f"{directory}/{other['id']}/answer"
+    assert student.post(foreign_url, {"answer": "oral cavity"}, format="json").status_code == 404
+    assert student.get(f"/api/v1/operations/admin/written/subjects/{own.id}").status_code == 403
+    response = student.post(url, {"answer": "oral cavity"}, format="json")
+    assert response.status_code == 201, response.content
+    result = response.json()
+    assert result["score"] == 4 and result["final"] is False
+    assert result["reference_answer"] is None
+    duplicate = student.post(url, {"answer": "protects tissue"}, format="json")
+    assert duplicate.json() == result
+    assert WrittenAttempt.objects.count() == 1
+    review_url = f"/api/v1/operations/admin/written/attempts/{result['id']}/grade"
+    payload = {"supported_indices": [0], "reason": "Only location is correct"}
+    assert student.post(review_url, payload, format="json").status_code == 403
+    reviewed = admin.post(review_url, payload, format="json")
+    assert reviewed.status_code == 200, reviewed.content
+    assert reviewed.json()["score"] == 4
+    assert student.get(subject_url).json()["results"][0]["result"]["final"] is True
+
+
+@pytest.mark.django_db
+def test_written_selective_ai_quota_and_replay(subjects, admin, settings):
+    own, _ = subjects
+    settings.WRITTEN_AI_ENABLED = True
+    settings.WRITTEN_AI_ACCOUNT_ID = "a" * 32
+    settings.WRITTEN_AI_API_TOKEN = "test"
+    settings.WRITTEN_AI_USER_DAILY_LIMIT = 1
+    student = client_for(create_user(email="written-ai@example.com", cohort=own.cohort))
+    first = create_bank_question(admin, own)
+    second = create_bank_question(admin, own)
+    publish(admin, first)
+    publish(admin, second)
+    payload = {"answer": "oral cavity provides a barrier", "allow_ai": True}
+    with patch(
+        "apps.questions.written_views.classify", return_value=["supported", "supported"]
+    ) as provider:
+        url = f"/api/v1/written-questions/{first['id']}/answer"
+        result = student.post(url, payload, format="json")
+        assert result.status_code == 201, result.content
+        assert result.json()["score"] == 10
+        assert student.post(url, payload, format="json").json() == result.json()
+        other_url = f"/api/v1/written-questions/{second['id']}/answer"
+        other = student.post(other_url, payload, format="json")
+        assert other.json()["status"] == "review"
+        assert provider.call_count == 1
+    assert WrittenAIBudget.objects.get().reserved_calls == 1
