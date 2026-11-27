@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "apps.operations_integrations.apps.OperationsIntegrationsConfig",
     "apps.admin_control.apps.AdminControlConfig",
     "apps.feedback.apps.FeedbackConfig",
+    "apps.public_site",
 ]
 
 MIDDLEWARE = [
@@ -83,6 +84,10 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+PUBLIC_SITE_SUPPORT_EMAIL = env("LOCKIN_SUPPORT_EMAIL", "lockin.support.team@gmail.com")
+PUBLIC_SITE_GOOGLE_VERIFICATION = env("LOCKIN_GOOGLE_SITE_VERIFICATION")
+PUBLIC_SITE_BING_VERIFICATION = env("LOCKIN_BING_SITE_VERIFICATION")
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"

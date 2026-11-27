@@ -1,3 +1,4 @@
+const english=document.documentElement.lang==="en";
 
 const deck=document.querySelector('.deck'),slides=[...deck.children],play=document.querySelector('#play'),reduce=matchMedia('(prefers-reduced-motion:reduce)');
 let index=0,timer=0,frame=0;
@@ -12,7 +13,7 @@ function render(){
 function schedule(){if(!frame)frame=requestAnimationFrame(render)}
 function stop(){
  clearInterval(timer);timer=0;
- play.textContent='▶ تشغيل العرض';play.setAttribute('aria-pressed','false');
+ play.textContent=english?'▶ Play showcase':'▶ تشغيل العرض';play.setAttribute('aria-pressed','false');
 }
 play.onclick=()=>{
  if(timer){stop();return}
@@ -20,7 +21,7 @@ play.onclick=()=>{
  if(current===slides.length-1)current=0;
  function show(behavior){deck.scrollTo({top:slides[current].offsetTop-slides[0].offsetTop,behavior})}
  show('instant');
- play.textContent='Ⅱ إيقاف العرض';play.setAttribute('aria-pressed','true');
+ play.textContent=english?'Ⅱ Pause showcase':'Ⅱ إيقاف العرض';play.setAttribute('aria-pressed','true');
  timer=setInterval(()=>{
   if(current===slides.length-1){stop();return}
   current++;show(reduce.matches?'instant':'smooth');

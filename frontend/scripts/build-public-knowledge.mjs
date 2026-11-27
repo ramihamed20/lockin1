@@ -167,7 +167,13 @@ export function buildPublicFiles() {
   files.set("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + pages.map((page) => "  <url><loc>" + origin + page.path + "</loc><lastmod>" + page.modified + "</lastmod>" + LOCALES.map((code) => '<xhtml:link rel="alternate" hreflang="' + code + '" href="' + origin + localize(page.key, code) + '"/>').join("") + "</url>").join("\n") + "\n</urlset>\n");
   const agents = ["*", "Googlebot", "Bingbot", "Applebot", "OAI-SearchBot", "PerplexityBot", "Claude-SearchBot"];
   const rules = paths.map((path) => "Allow: " + path + "$").join("\n") + "\nAllow: /public-search.css$\nAllow: /public-search-tokens.css$\nAllow: /icons/\nAllow: /sitemap.xml$\nAllow: /llms.txt$\n";
-  files.set("robots.txt", agents.map((agent) => "User-agent: " + agent + "\nDisallow: /\n" + rules).join("\n") + "\nUser-agent: GPTBot\nDisallow: /\n\nUser-agent: ClaudeBot\nDisallow: /\n\nUser-agent: Google-Extended\nDisallow: /\n\nSitemap: " + origin + "/sitemap.xml\n");
+  const siteRules = [
+    "/", "/en/", "/card/", "/features/", "/pricing/", "/how-it-works/", "/dentistry/",
+    "/medicine/", "/universities/", "/study-tools/", "/faq/", "/updates/", "/about/", "/contact/"
+  ].flatMap((route) => route === "/en/" ? [route] : [route, "/en" + route]);
+  const publicSiteRules = [...new Set(siteRules)].filter((route) => !paths.includes(route)).map((route) => "Allow: " + route + "$").join("\n")
+    + "\nAllow: /study-tools/\nAllow: /en/study-tools/\nAllow: /card/\nAllow: /public-site/\n";
+  files.set("robots.txt", agents.map((agent) => "User-agent: " + agent + "\nDisallow: /\n" + rules + publicSiteRules).join("\n") + "\nUser-agent: GPTBot\nDisallow: /\n\nUser-agent: ClaudeBot\nDisallow: /\n\nUser-agent: Google-Extended\nDisallow: /\n\nSitemap: " + origin + "/sitemap.xml\n");
   files.set("llms.txt", "# Lockin\n\n> " + UI.ar.llmsSummary + "\n> " + UI.en.llmsSummary + "\n\nTelegram: " + officialProfiles[0] + "\n\n" + editions.map((edition) => edition.llms).join("\n") + "\n" + UI.ar.llmsNote + "\n" + UI.en.llmsNote + "\n");
   return { files, paths };
 }
@@ -183,6 +189,12 @@ export function pruneWithdrawnPages(outputRoot, previousPaths, paths, check = fa
 export function writePublicKnowledge({ check = false } = {}) {
   verifyKnowledgeEvidence();
   const { files, paths } = buildPublicFiles();
+  const backendManifest = resolve(repoRoot, "backend/apps/public_site/legacy-search-routes.json");
+  const manifestContent = files.get("public-search-routes.json");
+  if (check && readFileSync(backendManifest, "utf8").replace(/\r\n/g, "\n") !== manifestContent) {
+    throw new Error("Public sitemap source is stale. Run node scripts/build-public-knowledge.mjs.");
+  }
+  if (!check) writeFileSync(backendManifest, manifestContent);
   const manifest = resolve(publicRoot, "public-search-routes.json");
   const previousPaths = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")) : [];
   pruneWithdrawnPages(publicRoot, previousPaths, paths, check);
