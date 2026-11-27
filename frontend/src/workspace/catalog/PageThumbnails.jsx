@@ -11,6 +11,7 @@ const CACHE_LIMIT = 80;
 const SETTLE_MS = 140;
 /** Pixel width of a thumbnail bitmap; small on purpose so it never rivals the reader's own render. */
 const THUMB_PIXELS = 160;
+const THUMB_MAX_HEIGHT = 240;
 
 function releaseThumbnail(canvas) {
   if (!canvas) return;
@@ -40,7 +41,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
   const requestedRef = useRef(new Map());
   const [size, setSize] = useState({ width: 280, height: 320 });
   const [scrollTop, setScrollTop] = useState(0);
-  const [version, setVersion] = useState(0);
+  const [, setVersion] = useState(0);
   const [settledWindow, setSettledWindow] = useState(null);
   const [focusPage, setFocusPage] = useState(() => Math.min(Math.max(1, currentPage), Math.max(1, accessibleCount)));
   const pendingFocusRef = useRef(false);
@@ -120,7 +121,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
             const pdfPage = await pdf.getPage(pageNumber);
             if (controls.isCancelled()) return;
             const base = pdfPage.getViewport({ scale: 1 });
-            const viewport = pdfPage.getViewport({ scale: THUMB_PIXELS / base.width });
+            const viewport = pdfPage.getViewport({ scale: Math.min(THUMB_PIXELS / base.width, THUMB_MAX_HEIGHT / base.height) });
             canvas = document.createElement("canvas");
             canvas.width = Math.ceil(viewport.width);
             canvas.height = Math.ceil(viewport.height);
@@ -197,7 +198,6 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
         current={pageNumber === currentPage}
         tabbable={pageNumber === focusPage}
         bitmap={locked ? null : cacheRef.current.get(pageNumber)}
-        version={version}
         label={locked ? labels.locked(pageNumber) : labels.page(pageNumber)}
         onActivate={() => { if (!locked) onJump(pageNumber); }}
         onFocus={() => setFocusPage(pageNumber)}
@@ -233,15 +233,16 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
   );
 }
 
-function Thumb({ pageNumber, locked, current, tabbable, bitmap, version, label, onActivate, onFocus }) {
+function Thumb({ pageNumber, locked, current, tabbable, bitmap, label, onActivate, onFocus }) {
   const canvasRef = useRef(null);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !bitmap) return;
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
-    canvas.getContext("2d").drawImage(bitmap, 0, 0);
-  }, [bitmap, version]);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+    return () => releaseThumbnail(canvas);
+  }, [bitmap]);
   return (
     <button
       type="button"
