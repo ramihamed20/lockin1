@@ -293,6 +293,26 @@ test("a missed controllerchange immediately reloads the chosen window on worker 
   manager.stop();
 });
 
+test("a pending update check cannot override explicit activation", async () => {
+  const { env, manager, registration } = setup();
+  let completeCheck;
+  registration.updateImpl = () => new Promise((resolve) => { completeCheck = resolve; });
+  const checking = manager.check({ manual: true });
+  const waiting = fakeWorker("installed");
+  registration.waiting = waiting;
+  const applying = manager.applyUpdate();
+  await flush();
+
+  completeCheck();
+  await checking;
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.UPDATING);
+  waiting.setState("activated");
+  await applying;
+
+  assert.equal(env.reloads, 1);
+  manager.stop();
+});
+
 test("an activating worker does not reload until it becomes activated", async () => {
   const { env, manager, registration } = setup();
   const waiting = fakeWorker("installed");

@@ -240,6 +240,29 @@ test("optional PWA assets still load when browser cache storage fails", async ()
   }
 });
 
+test("an explicit update keeps the worker alive until its activation request completes", async () => {
+  const source = await readFile(new URL("../src/service-worker.js", import.meta.url), "utf8");
+  const start = source.indexOf('workerScope.addEventListener("message"');
+  const end = source.indexOf("// @ts-expect-error", start);
+  assert.ok(start >= 0 && end > start);
+  let listener;
+  let requested = 0;
+  let lifetime;
+  const activation = Promise.resolve();
+  runInNewContext(source.slice(start, end), {
+    workerScope: {
+      addEventListener: (_type, callback) => { listener = callback; },
+      skipWaiting: () => { requested += 1; return activation; }
+    }
+  });
+  const waitUntil = (promise) => { lifetime = promise; };
+  listener({ data: { type: "UNRELATED" }, waitUntil });
+  assert.equal(requested, 0);
+  listener({ data: { type: "SKIP_WAITING" }, waitUntil });
+  assert.equal(requested, 1);
+  assert.equal(lifetime, activation);
+});
+
 test("optional asset delivery does not wait for Cache Storage to finish writing", async () => {
   const networkResponse = assetResponse();
   let finishWrite;

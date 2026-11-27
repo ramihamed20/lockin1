@@ -248,6 +248,9 @@ export function createUpdateManager(overrides = {}) {
       try {
         await withTimeout(target.update(), UPDATE_REQUEST_TIMEOUT_MS);
         await waitForInstall(target.installing);
+        // A check started before an explicit activation or another tab's
+        // takeover must not replace the user's current update state.
+        if (applying || snapshot.status === UPDATE_STATUS.RELOAD_REQUIRED) return;
         if (hasUpdate()) {
           set({ status: UPDATE_STATUS.AVAILABLE, lastCheckedAt: environment().now() });
         } else if (target.installing) {
@@ -258,6 +261,7 @@ export function createUpdateManager(overrides = {}) {
           set({ status: UPDATE_STATUS.UP_TO_DATE, lastCheckedAt: environment().now() });
         }
       } catch {
+        if (applying || snapshot.status === UPDATE_STATUS.RELOAD_REQUIRED) return;
         if (environment().isOffline()) {
           set({ status: UPDATE_STATUS.OFFLINE });
         } else if (manual) {
