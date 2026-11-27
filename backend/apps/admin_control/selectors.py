@@ -644,8 +644,8 @@ def operational_analytics(*, start: date, end: date) -> dict[str, Any]:
         | Exists(recent_owned(Question))
         | Exists(recent_owned(Quiz))
     )
-    daily = {}
-    collected = {}
+    daily: dict[date, dict[str, Any]] = {}
+    collected: dict[tuple[str, int], list[int]] = {}
     for point in (
         successful.filter(succeeded_at__gte=start_dt, succeeded_at__lt=end_dt)
         .annotate(day=TruncDate("succeeded_at"))
