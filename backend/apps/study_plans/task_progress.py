@@ -1,5 +1,7 @@
 """Consume authoritative review results without awarding points twice."""
 
+from typing import Any
+
 from django.db import transaction
 
 from apps.accounts.models import User
@@ -66,7 +68,7 @@ def reconcile_active_tasks(user: User) -> None:
     )
     # scored_checkpoints returns newest first. Keep the first result per
     # exact source and range, including failed attempts, just as before.
-    latest = {}
+    latest: dict[tuple[object, ...], dict[str, Any]] = {}
     for score in scores:
         key = (
             score["study_source_version"],
