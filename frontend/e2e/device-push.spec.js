@@ -169,6 +169,6 @@ test("a closed Lock-in tab still receives push and its click requests the inbox"
       return { opened, closed };
     } finally { clients.openWindow = original; }
   });
-  expect(click).toEqual({ opened: [origin + "/#/notifications"], closed: true });
+  expect(click).toEqual({ opened: [origin + "/index.html#/notifications"], closed: true });
   await expect(outside).toHaveURL("https://outside.example.test/");
 });
