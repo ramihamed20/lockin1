@@ -1230,7 +1230,7 @@ export function ContinuousA4Pdf({
               pageAspectRatio={pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio}
               renderZoom={renderScale}
               shouldRender={pagesToRender.has(entry.pdfPage)}
-              evictionDelayMs={Math.abs(entry.pdfPage - primaryPage) > renderReach * 2 ? DISTANT_CANVAS_EVICTION_MS : CANVAS_EVICTION_MS}
+              evictionDelayMs={isSplitPane || Math.abs(entry.pdfPage - primaryPage) > renderReach * 2 ? DISTANT_CANVAS_EVICTION_MS : CANVAS_EVICTION_MS}
               renderRevision={pagesToRender.has(entry.pdfPage) ? renderRevision : 0}
               wakeToken={wakeToken}
               renderController={renderControllerRef.current}
