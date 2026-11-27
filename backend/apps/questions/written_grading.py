@@ -50,9 +50,13 @@ def typo_word(typed: str, expected: str) -> bool:
 
 def match_phrase(response: str, phrase: str, *, whole: bool) -> tuple[int, list[dict[str, str]]]:
     actual, expected = normalize(response), normalize(phrase)
-    if not expected or NEGATION.search(actual):
+    if not expected:
         return 0, []
-    if actual == expected or (not whole and contains(actual, expected)):
+    if actual == expected:
+        return 2, []
+    if NEGATION.search(actual):
+        return 0, []
+    if not whole and contains(actual, expected):
         return 2, []
     words, target = actual.split(), expected.split()
     if whole and len(words) != len(target):
@@ -93,7 +97,7 @@ def grade_responses(
         if matches[i] is not None or (kind == "enumerate" and normalized in used):
             continue
         # A fuzzy spelling that could mean two concepts is left for review.
-        if quality == 1 and any(
+        if kind == "enumerate" and quality == 1 and any(
             other_i != i and other_j == j for _, other_i, other_j, _ in candidates
         ):
             continue
@@ -103,6 +107,15 @@ def grade_responses(
         for fix in fixes:
             if fix not in corrections:
                 corrections.append(fix)
+    # Empty slots and duplicates do not merit paid semantic review.
+    if kind == "complete":
+        for i, response in enumerate(responses):
+            if not normalize(response):
+                verdicts[i] = "missing"
+    elif kind == "enumerate" and not any(
+        normalize(value) and normalize(value) not in used for value in responses
+    ):
+        verdicts = ["missing" if state == "uncertain" else state for state in verdicts]
     return verdicts, corrections, matches
 
 

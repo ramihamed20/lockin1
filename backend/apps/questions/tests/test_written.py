@@ -166,7 +166,7 @@ def test_enumeration_is_order_independent_and_does_not_double_count():
     ]
     assert grade_responses(["oral cavity", "oral cavity"], RUBRIC, "enumerate")[0] == [
         "supported",
-        "uncertain",
+        "missing",
     ]
     assert (
         grade_responses(["oral cavity protects tissue"], RUBRIC, "enumerate")[0].count("supported")
@@ -222,3 +222,52 @@ def test_written_kind_structure(kind, slots, prompt, valid):
         }
     )
     assert serializer.is_valid() is valid
+
+
+def test_partial_blank_and_free_writing_typo():
+    states, fixes, _ = grade_responses(["oral cavtiy", ""], RUBRIC, "complete")
+    assert states == ["supported", "missing"]
+    assert score(RUBRIC, states) == 40
+    assert fixes == [{"typed": "cavtiy", "correct": "cavity"}]
+    states, fixes, _ = grade_responses(["The oral cavtiy protects tissue."], RUBRIC, "explain")
+    assert states == ["supported", "supported"]
+    assert fixes == [{"typed": "cavtiy", "correct": "cavity"}]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "kind,prompt,responses",
+    [
+        ("complete", "The ___ has a role: ___.", ["oral cavtiy", "protects tissue"]),
+        ("enumerate", "List two points.", ["protects tissue", "oral cavtiy"]),
+    ],
+)
+def test_structured_submission_round_trip(subjects, admin, kind, prompt, responses):
+    own, _ = subjects
+    created = admin.post(
+        f"/api/v1/operations/admin/written/subjects/{own.id}",
+        {
+            "kind": kind,
+            "response_slots": 2,
+            "prompt": prompt,
+            "reference_answer": "Oral cavity protects tissue.",
+            "rubric": [
+                {"concept": "Location", "points": "4", "phrases": ["oral cavity"]},
+                {"concept": "Function", "points": "6", "phrases": ["protects tissue"]},
+            ],
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.content
+    question = created.json()
+    publish(admin, question)
+    student = client_for(create_user(email="written-form@example.com", cohort=own.cohort))
+    url = f"/api/v1/written-questions/{question['id']}/answer"
+    assert student.post(url, {"answer": "oral cavity"}, format="json").status_code == 400
+    assert student.post(url, {"responses": ["oral cavity"]}, format="json").status_code == 400
+    result = student.post(url, {"responses": responses}, format="json")
+    assert result.status_code == 201, result.content
+    assert result.json()["score"] == 10
+    assert result.json()["corrections"] == [{"typed": "cavtiy", "correct": "cavity"}]
+    assert result.json()["responses"] == responses
+    assert result.json()["final"] is True
