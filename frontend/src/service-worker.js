@@ -11,7 +11,8 @@ clientsClaim();
 const workerScope = /** @type {any} */ (self);
 
 workerScope.addEventListener("message", (event) => {
-  if (event.data?.type === "SKIP_WAITING") workerScope.skipWaiting();
+  // Keep the worker alive until the explicit activation request completes.
+  if (event.data?.type === "SKIP_WAITING") event.waitUntil(workerScope.skipWaiting());
 });
 
 // @ts-expect-error Workbox injects this compile-time manifest placeholder.

@@ -16,10 +16,62 @@ from .views import (
     RetireQuestionView,
     SubmitQuestionView,
 )
+from .written_views import (
+    AdminWrittenBankView,
+    AdminWrittenGradeView,
+    AdminWrittenImportValidateView,
+    AdminWrittenImportView,
+    AdminWrittenPublicationView,
+    AdminWrittenReviewView,
+    WrittenAnswerView,
+    WrittenDirectoryView,
+    WrittenSubjectView,
+)
 
 app_name = "questions"
 
 urlpatterns = [
+    path("written-questions", WrittenDirectoryView.as_view(), name="written-directory"),
+    path(
+        "written-questions/subjects/<uuid:subject_id>",
+        WrittenSubjectView.as_view(),
+        name="written-subject",
+    ),
+    path(
+        "written-questions/<uuid:question_id>/answer",
+        WrittenAnswerView.as_view(),
+        name="written-answer",
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>",
+        AdminWrittenBankView.as_view(),
+        name="written-admin-bank",
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>/validate",
+        AdminWrittenImportValidateView.as_view(),
+        name="written-admin-validate",
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>/import",
+        AdminWrittenImportView.as_view(),
+        name="written-admin-import",
+    ),
+    path(
+        "operations/admin/written/questions/<uuid:question_id>",
+        AdminWrittenPublicationView.as_view(),
+        name="written-admin-publication",
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>/review",
+        AdminWrittenReviewView.as_view(),
+        name="written-admin-review",
+    ),
+    path(
+        "operations/admin/written/attempts/<uuid:attempt_id>/grade",
+        AdminWrittenGradeView.as_view(),
+        name="written-admin-grade",
+    ),
     path(
         "operations/admin/content/sheets/<uuid:sheet_id>/questions",
         AdminSheetQuestionListView.as_view(),

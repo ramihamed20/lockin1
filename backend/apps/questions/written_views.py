@@ -1,0 +1,440 @@
+from contextlib import suppress
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import QuerySet
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import serializers, status
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.audit.services import record_audit
+from apps.content.added_subjects import student_subjects
+from apps.content.models import CatalogSubject
+from platform_core.api.serializers import StrictSerializer
+
+from .admin_views import _AssessmentPermissionView
+from .models import WrittenAIBudget, WrittenAttempt, WrittenQuestion
+from .written_grading import (
+    ProviderUnavailable,
+    classify,
+    configured,
+    grade_responses,
+    normalize,
+    score,
+)
+
+
+class CriterionSerializer(StrictSerializer):
+    concept = serializers.CharField(max_length=180)
+    points = serializers.DecimalField(
+        max_digits=3, decimal_places=1, min_value=Decimal("0.1"), max_value=Decimal("10")
+    )
+    phrases = serializers.ListField(
+        child=serializers.CharField(max_length=120), min_length=1, max_length=6
+    )
+
+
+class QuestionSerializer(StrictSerializer):
+    prompt = serializers.CharField(max_length=1200)
+    kind = serializers.ChoiceField(choices=WrittenQuestion.Kind.choices, default="explain")
+    response_slots = serializers.IntegerField(min_value=1, max_value=10, default=1)
+    reference_answer = serializers.CharField(max_length=2000)
+    rubric = CriterionSerializer(many=True, min_length=1, max_length=12)  # type: ignore[call-arg]
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        kind, slots = attrs["kind"], attrs["response_slots"]
+        count = len(attrs["rubric"])
+        if kind == "complete":
+            if slots not in (1, 2) or count != slots or attrs["prompt"].count("___") != slots:
+                raise ValidationError("Use one or two ___ blanks and one rubric per blank.")
+        elif kind == "enumerate":
+            if count != slots:
+                raise ValidationError("Provide one criterion per expected point (up to ten).")
+        elif slots != 1:
+            raise ValidationError("Free writing uses one response field.")
+        return attrs
+
+    def validate_rubric(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if sum(row["points"] for row in rows) != 10:
+            raise ValidationError("Rubric points must total exactly 10.")
+        seen: set[str] = set()
+        result = []
+        for row in rows:
+            phrases = {normalize(value) for value in row["phrases"]}
+            if "" in phrases or seen & phrases:
+                raise ValidationError("Use distinct non-empty phrases for each criterion.")
+            seen.update(phrases)
+            result.append(
+                {
+                    "concept": row["concept"],
+                    "weight": int(row["points"] * 10),
+                    "phrases": row["phrases"],
+                }
+            )
+        return result
+
+
+class WrittenImportSerializer(StrictSerializer):
+    schema_version = serializers.ChoiceField(choices=["lockin.written.v1"])
+    questions = QuestionSerializer(many=True, min_length=1, max_length=50)  # type: ignore[call-arg]
+
+    def validate_questions(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        keys: set[tuple[str, str]] = set()
+        for row in rows:
+            key = (row["kind"], normalize(row["prompt"]))
+            if key in keys:
+                raise ValidationError("Duplicate question in this batch.")
+            keys.add(key)
+        return rows
+
+
+class PublicationSerializer(StrictSerializer):
+    is_published = serializers.BooleanField()
+    expected_revision = serializers.IntegerField(min_value=1)
+
+
+class AnswerSerializer(StrictSerializer):
+    answer = serializers.CharField(max_length=2400, required=False)
+    responses = serializers.ListField(
+        child=serializers.CharField(max_length=600, allow_blank=True),
+        max_length=10,
+        required=False,
+    )
+    allow_ai = serializers.BooleanField(default=False)
+
+
+class ReviewSerializer(StrictSerializer):
+    supported_indices = serializers.ListField(
+        child=serializers.IntegerField(min_value=0, max_value=11), max_length=12
+    )
+    reason = serializers.CharField(max_length=500)
+
+
+def user_for(request: Request) -> User:
+    if not isinstance(request.user, User):
+        raise PermissionDenied()
+    return request.user
+
+
+def available_questions(user: User) -> QuerySet[WrittenQuestion]:
+    return WrittenQuestion.objects.filter(
+        is_published=True, subject__in=student_subjects(user)
+    ).select_related("subject")
+
+
+def public_question(item: WrittenQuestion) -> dict[str, Any]:
+    return {
+        "id": str(item.id),
+        "prompt": item.prompt,
+        "kind": item.kind,
+        "response_slots": item.response_slots,
+    }
+
+
+def admin_question(item: WrittenQuestion) -> dict[str, Any]:
+    return {
+        **public_question(item),
+        "reference_answer": item.reference_answer,
+        "rubric": [
+            {
+                "concept": row["concept"],
+                "points": row["weight"] / 10,
+                "phrases": row["phrases"],
+            }
+            for row in item.rubric
+        ],
+        "is_published": item.is_published,
+        "revision": item.revision,
+    }
+
+
+def result_payload(item: WrittenAttempt, *, staff: bool = False) -> dict[str, Any]:
+    final = item.status == "final"
+    return {
+        "id": str(item.id),
+        "answer": item.answer,
+        "responses": item.snapshot.get("responses", [item.answer]),
+        "corrections": item.snapshot.get("corrections", []),
+        "kind": item.snapshot.get("kind", "explain"),
+        "status": item.status,
+        "score": item.score_tenths / 10,
+        "final": final,
+        "reference_answer": item.snapshot["reference_answer"] if final or staff else None,
+        "criteria": [
+            {"concept": row["concept"], "points": row["weight"] / 10, "verdict": verdict}
+            for row, verdict in zip(item.snapshot["rubric"], item.verdicts, strict=True)
+        ],
+    }
+
+
+def audit(user: User, action: str, target: UUID, reason: str) -> None:
+    record_audit(
+        actor=user,
+        action=f"questions.written_{action}",
+        domain="questions",
+        target_type="written_attempt" if action == "reviewed" else "written_question",
+        target_id=str(target),
+        reason=reason,
+        source="admin",
+    )
+
+
+def reserve_ai(user: User) -> bool:
+    now = timezone.now()
+    budget, _ = WrittenAIBudget.objects.get_or_create(day=now.date())
+    budget = WrittenAIBudget.objects.select_for_update().get(pk=budget.pk)
+    own_count = WrittenAttempt.objects.filter(
+        user=user, ai_reserved=True, created_at__date=now.date()
+    ).count()
+    if (
+        budget.reserved_calls >= settings.WRITTEN_AI_SITE_DAILY_LIMIT
+        or own_count >= settings.WRITTEN_AI_USER_DAILY_LIMIT
+    ):
+        return False
+    budget.reserved_calls += 1
+    budget.save(update_fields=["reserved_calls"])
+    return True
+
+
+class WrittenDirectoryView(APIView):
+    def get(self, request: Request) -> Response:
+        rows = available_questions(user_for(request)).values("subject_id", "subject__title", "kind")
+        subjects: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            key = str(row["subject_id"])
+            item = subjects.setdefault(
+                key, {"id": key, "title": row["subject__title"], "count": 0, "counts": {}}
+            )
+            item["count"] += 1
+            counts = item["counts"]
+            counts[row["kind"]] = counts.get(row["kind"], 0) + 1
+        return Response({"results": list(subjects.values()), "ai_available": configured()})
+
+
+class WrittenSubjectView(APIView):
+    def get(self, request: Request, subject_id: UUID) -> Response:
+        user = user_for(request)
+        subject = get_object_or_404(student_subjects(user), pk=subject_id)
+        rows = list(available_questions(user).filter(subject=subject)[:200])
+        attempts = {
+            row.question_id: row
+            for row in WrittenAttempt.objects.filter(user=user, question__in=rows)
+        }
+        return Response(
+            {
+                "title": subject.title,
+                "ai_available": configured(),
+                "results": [
+                    {
+                        **public_question(row),
+                        "result": result_payload(attempts[row.id]) if row.id in attempts else None,
+                    }
+                    for row in rows
+                ],
+            }
+        )
+
+
+class WrittenAnswerView(APIView):
+    def post(self, request: Request, question_id: UUID) -> Response:
+        user = user_for(request)
+        serializer = AnswerSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        with transaction.atomic():
+            User.objects.select_for_update().get(pk=user.pk)
+            question = get_object_or_404(
+                available_questions(user).select_for_update(of=("self",)), pk=question_id
+            )
+            existing = WrittenAttempt.objects.filter(user=user, question=question).first()
+            if existing:
+                return Response(result_payload(existing))
+            if question.kind == WrittenQuestion.Kind.EXPLAIN:
+                if "responses" in data or not data.get("answer"):
+                    raise ValidationError("Write your answer.")
+                responses = [data["answer"]]
+            else:
+                responses = data.get("responses", [])
+                if (
+                    "answer" in data
+                    or len(responses) != question.response_slots
+                    or not any(value.strip() for value in responses)
+                ):
+                    raise ValidationError("Submit the expected number of answer fields.")
+            if sum(len(value) for value in responses) > 2400:
+                raise ValidationError("Keep your total answer within 2,400 characters.")
+            answer = "\n".join(responses)
+            verdicts, corrections, matches = grade_responses(
+                responses, question.rubric, question.kind
+            )
+            snapshot = {
+                "kind": question.kind,
+                "responses": responses,
+                "matches": matches,
+                "corrections": corrections,
+                "prompt": question.prompt,
+                "reference_answer": question.reference_answer,
+                "rubric": question.rubric,
+                "revision": question.revision,
+            }
+            uncertain = "uncertain" in verdicts
+            use_ai = uncertain and data["allow_ai"] and configured() and reserve_ai(user)
+            attempt = WrittenAttempt.objects.create(
+                question=question,
+                user=user,
+                answer=answer,
+                snapshot=snapshot,
+                verdicts=verdicts,
+                score_tenths=score(question.rubric, verdicts),
+                status="processing" if use_ai else ("review" if uncertain else "final"),
+                ai_reserved=use_ai,
+            )
+        if use_ai:
+            with suppress(ProviderUnavailable):
+                verdicts = classify(snapshot, attempt.answer, verdicts)
+            with transaction.atomic():
+                attempt = WrittenAttempt.objects.select_for_update().get(pk=attempt.pk)
+                if attempt.status == "processing":
+                    attempt.verdicts = verdicts
+                    attempt.score_tenths = score(snapshot["rubric"], verdicts)
+                    attempt.status = "review" if "uncertain" in verdicts else "final"
+                    attempt.save(update_fields=["verdicts", "score_tenths", "status"])
+        return Response(result_payload(attempt), status=status.HTTP_201_CREATED)
+
+
+class AdminWrittenBankView(_AssessmentPermissionView):
+    def get(self, request: Request, subject_id: UUID) -> Response:
+        subject = get_object_or_404(CatalogSubject, pk=subject_id, is_active=True)
+        rows = WrittenQuestion.objects.filter(subject=subject)
+        return Response(
+            {"title": subject.title, "results": [admin_question(row) for row in rows[:200]]}
+        )
+
+    @transaction.atomic
+    def post(self, request: Request, subject_id: UUID) -> Response:
+        subject = get_object_or_404(
+            CatalogSubject.objects.select_for_update(), pk=subject_id, is_active=True
+        )
+        serializer = QuestionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if WrittenQuestion.objects.filter(subject=subject).count() >= 200:
+            raise ValidationError("This subject has reached its 200 written question limit.")
+        user = user_for(request)
+        item = WrittenQuestion.objects.create(
+            subject=subject, created_by=user, **serializer.validated_data
+        )
+        audit(user, "created", item.id, "Created written question draft.")
+        return Response(admin_question(item), status=status.HTTP_201_CREATED)
+
+
+class AdminWrittenImportView(_AssessmentPermissionView):
+    """Validate and import a complete batch as unpublished drafts, atomically."""
+
+    @transaction.atomic
+    def post(self, request: Request, subject_id: UUID) -> Response:
+        subject = get_object_or_404(
+            CatalogSubject.objects.select_for_update(), pk=subject_id, is_active=True
+        )
+        serializer = WrittenImportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rows = serializer.validated_data["questions"]
+        existing = list(
+            WrittenQuestion.objects.filter(subject=subject).values_list("kind", "prompt")
+        )
+        if len(existing) + len(rows) > 200:
+            raise ValidationError("This import would exceed the subject's 200 question limit.")
+        keys = {(kind, normalize(prompt)) for kind, prompt in existing}
+        if any((row["kind"], normalize(row["prompt"])) in keys for row in rows):
+            raise ValidationError("A question already exists in this subject.")
+        user = user_for(request)
+        items = WrittenQuestion.objects.bulk_create(
+            [WrittenQuestion(subject=subject, created_by=user, **row) for row in rows]
+        )
+        audit(user, "imported", subject.id, f"Imported {len(items)} written question drafts.")
+        return Response(
+            {"count": len(items), "results": [admin_question(item) for item in items]},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AdminWrittenImportValidateView(_AssessmentPermissionView):
+    def post(self, request: Request, subject_id: UUID) -> Response:
+        get_object_or_404(CatalogSubject, pk=subject_id, is_active=True)
+        serializer = WrittenImportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rows = serializer.validated_data["questions"]
+        existing = list(
+            WrittenQuestion.objects.filter(subject_id=subject_id).values_list("kind", "prompt")
+        )
+        keys = {(kind, normalize(prompt)) for kind, prompt in existing}
+        if len(existing) + len(rows) > 200:
+            raise ValidationError("This import would exceed the subject's 200 question limit.")
+        if any((row["kind"], normalize(row["prompt"])) in keys for row in rows):
+            raise ValidationError("A question already exists in this subject.")
+        counts = {kind: 0 for kind in WrittenQuestion.Kind.values}
+        for row in rows:
+            counts[row["kind"]] += 1
+        return Response({"valid": True, "count": len(rows), "counts": counts})
+
+
+class AdminWrittenPublicationView(_AssessmentPermissionView):
+    @transaction.atomic
+    def patch(self, request: Request, question_id: UUID) -> Response:
+        item = get_object_or_404(WrittenQuestion.objects.select_for_update(), pk=question_id)
+        serializer = PublicationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if item.revision != data["expected_revision"]:
+            raise ValidationError("Question changed. Reload before publishing.")
+        item.is_published = data["is_published"]
+        item.revision += 1
+        item.save(update_fields=["is_published", "revision"])
+        audit(user_for(request), "publication", item.id, "Changed written question publication.")
+        return Response(admin_question(item))
+
+
+class AdminWrittenReviewView(_AssessmentPermissionView):
+    def get(self, request: Request, subject_id: UUID) -> Response:
+        get_object_or_404(CatalogSubject, pk=subject_id)
+        rows = WrittenAttempt.objects.filter(
+            question__subject_id=subject_id, status__in=["review", "processing"]
+        )[:100]
+        return Response(
+            {
+                "results": [
+                    {**result_payload(row, staff=True), "prompt": row.snapshot["prompt"]}
+                    for row in rows
+                ]
+            }
+        )
+
+
+class AdminWrittenGradeView(_AssessmentPermissionView):
+    @transaction.atomic
+    def post(self, request: Request, attempt_id: UUID) -> Response:
+        item = get_object_or_404(WrittenAttempt.objects.select_for_update(), pk=attempt_id)
+        serializer = ReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if item.status == "final":
+            raise ValidationError("This answer already has a final grade.")
+        rubric = item.snapshot["rubric"]
+        indices = set(data["supported_indices"])
+        if any(index >= len(rubric) for index in indices):
+            raise ValidationError("Unknown criterion.")
+        item.verdicts = [
+            "supported" if index in indices else "missing" for index in range(len(rubric))
+        ]
+        item.score_tenths = score(rubric, item.verdicts)
+        item.status = "final"
+        item.save(update_fields=["verdicts", "score_tenths", "status"])
+        audit(user_for(request), "reviewed", item.id, data["reason"])
+        return Response(result_payload(item, staff=True))

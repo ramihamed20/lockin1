@@ -1,0 +1,114 @@
+import { Fragment, useState } from "react";
+import { request } from "../../api/client.js";
+import { useAsyncData } from "../../hooks/useAsyncData.js";
+import { useI18n } from "../I18nProvider.jsx";
+import { EmptyState, ErrorPanel, LoadingPanel } from "../ui/index.jsx";
+import { CatalogTile } from "./CatalogTile.jsx";
+import { DirectoryState } from "./QuestionDirectory.jsx";
+import "./written-questions.css";
+
+export const WRITTEN_KINDS = [
+  { id: "complete", en: "Complete", ar: "أكمل", detailEn: "One or two blanks", detailAr: "فراغ واحد أو فراغان" },
+  { id: "enumerate", en: "Enumerate", ar: "عدّد", detailEn: "Up to ten distinct points", detailAr: "حتى عشر نقاط مستقلة" },
+  { id: "explain", en: "Explain / Mention", ar: "علّل / اذكر", detailEn: "Write freely", detailAr: "إجابة كتابية حرة" }
+];
+
+function useLabels() {
+  const { locale } = useI18n();
+  const ar = locale.startsWith("ar");
+  return (english, arabic) => ar ? arabic : english;
+}
+
+export function WrittenTile({ user }) {
+  const label = useLabels();
+  const data = useAsyncData((signal) => request("/written-questions", { signal }), [user?.id]);
+  if (!data.data?.results?.length) return null;
+  return <CatalogTile title={label("Written Questions", "الأسئلة الكتابية")} meta={label("Complete, enumerate and explain", "أكمل، عدّد، علّل أو اذكر")} icon="file-question" kind="question" to="/questions/categories/written" />;
+}
+
+export function WrittenCategory({ user }) {
+  const label = useLabels();
+  const [kind, setKind] = useState("");
+  const [subject, setSubject] = useState(null);
+  const data = useAsyncData((signal) => request("/written-questions", { signal }), [user?.id]);
+  const title = label("Written Questions", "الأسئلة الكتابية");
+  const type = WRITTEN_KINDS.find((item) => item.id === kind);
+  const subjects = data.data?.results || [];
+  if (subject) return <WrittenSubject key={subject.id + kind} subject={subject} kind={kind} user={user} onBack={() => setSubject(null)} />;
+  return <DirectoryState title={type ? label(type.en, type.ar) : title} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
+    {kind && <button className="btn btn-soft" type="button" onClick={() => setKind("")}>{label("All written types", "جميع أقسام الأسئلة الكتابية")}</button>}
+    {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : !kind ? <div className="written-grid">
+      {WRITTEN_KINDS.map((item) => {
+        const count = subjects.reduce((sum, row) => sum + (row.counts?.[item.id] || 0), 0);
+        return <button type="button" className="written-card written-kind" key={item.id} disabled={!count} onClick={() => setKind(item.id)}><strong>{label(item.en, item.ar)}</strong><span>{label(item.detailEn, item.detailAr)}</span><small>{count} {label("questions", "سؤال")}</small></button>;
+      })}
+    </div> : <div className="written-grid">
+      {subjects.filter((item) => item.counts?.[kind]).map((item) => <button className="written-card" type="button" key={item.id} onClick={() => setSubject(item)}><strong dir="auto">{item.title}</strong><span>{item.counts[kind]} {label("questions", "سؤال")}</span></button>)}
+    </div>}
+  </DirectoryState>;
+}
+
+function WrittenSubject({ subject, kind, user, onBack }) {
+  const label = useLabels();
+  const data = useAsyncData((signal) => request("/written-questions/subjects/" + subject.id, { signal }), [subject.id, user?.id]);
+  const [index, setIndex] = useState(0);
+  const rows = (data.data?.results || []).filter((row) => row.kind === kind);
+  const current = rows[Math.min(index, Math.max(0, rows.length - 1))];
+  const answered = rows.filter((row) => row.result).length;
+  return <DirectoryState title={subject.title} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
+    <button type="button" className="btn btn-soft" onClick={onBack}>{label("All subjects in this section", "جميع مواد هذا القسم")}</button>
+    {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : !current ? <EmptyState title={label("No questions", "لا توجد أسئلة")} text={label("No published questions in this section.", "لا توجد أسئلة منشورة في هذا القسم.")} /> : <>
+      <div className="written-progress"><span>{answered} / {rows.length} {label("answered", "تمت الإجابة")}</span><progress aria-label={label("Study progress", "تقدم الدراسة")} value={answered} max={rows.length} /></div>
+      <div className="written-pagination"><button type="button" className="btn btn-soft" disabled={!index} onClick={() => setIndex(index - 1)}>{label("Previous", "السابق")}</button><span>{Math.min(index + 1, rows.length)} / {rows.length}</span><button type="button" className="btn btn-soft" disabled={index + 1 >= rows.length} onClick={() => setIndex(index + 1)}>{label("Next", "التالي")}</button></div>
+      <WrittenAnswer key={current.id} question={current} aiAvailable={data.data.ai_available} onRefresh={data.reload} />
+    </>}
+  </DirectoryState>;
+}
+
+function WrittenAnswer({ question, aiAvailable, onRefresh }) {
+  const label = useLabels();
+  const [answer, setAnswer] = useState("");
+  const [responses, setResponses] = useState(() => Array.from({ length: question.response_slots }, () => ""));
+  const [allowAi, setAllowAi] = useState(false);
+  const [saved, setSaved] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const result = question.result?.final ? question.result : saved || question.result;
+  const free = question.kind === "explain";
+  const length = free ? answer.length : responses.reduce((sum, value) => sum + value.length, 0);
+  const valid = length <= 2400 && (free ? Boolean(answer.trim()) : responses.some((value) => value.trim()));
+  const type = WRITTEN_KINDS.find((item) => item.id === question.kind);
+  function change(index, value) { setResponses((items) => items.map((item, i) => i === index ? value : item)); }
+  async function submit(event) {
+    event.preventDefault();
+    if (busy || !valid) return;
+    setBusy(true);
+    setError("");
+    try {
+      const body = free ? { answer, allow_ai: allowAi } : { responses, allow_ai: allowAi };
+      const value = await request("/written-questions/" + question.id + "/answer", { method: "POST", body });
+      setSaved(value);
+      onRefresh();
+    } catch (failure) { setError(failure?.message || label("Submission failed", "تعذر إرسال الإجابة")); }
+    finally { setBusy(false); }
+  }
+  return <article className="written-card written-player">
+    <span className="written-type">{label(type?.en, type?.ar)}</span>
+    {(result || question.kind !== "complete") && <h2 dir="auto">{question.prompt}</h2>}
+    {result ? <>
+      <p className="written-score">{result.score} / 10 <small>{result.final ? label("Final score", "الدرجة النهائية") : label("Provisional · awaiting review", "درجة مبدئية · بانتظار المراجعة")}</small></p>
+      {free ? <p dir="auto" className="written-response">{result.answer}</p> : <ol className="written-result-list">{(result.responses || [result.answer]).map((value, index) => <li key={index} dir="auto">{value || label("Unanswered", "لم تتم الإجابة")}</li>)}</ol>}
+      {Boolean(result.corrections?.length) && <div className="written-spelling"><strong>{label("Accepted with spelling corrections", "إجابتك مقبولة مع تصحيح الإملاء")}</strong>{result.corrections.map((item, index) => <p key={index} dir="auto"><s>{item.typed}</s> → <b>{item.correct}</b></p>)}</div>}
+      {result.criteria.map((item, index) => <div className="written-criterion" key={index}><span dir="auto">{item.concept}<small>{item.verdict === "supported" ? label("Correct", "صحيح") : item.verdict === "missing" ? label("Missing / incorrect", "ناقص / خطأ") : label("Needs review", "يحتاج مراجعة")}</small></span><strong>{item.verdict === "supported" ? item.points : item.verdict === "missing" ? "0" : "?"} / {item.points}</strong></div>)}
+      {result.final && <details><summary>{label("Model answer", "الإجابة النموذجية")}</summary><p dir="auto" className="written-response">{result.reference_answer}</p></details>}
+      {!result.final && <button type="button" className="btn btn-soft" onClick={() => { setSaved(null); onRefresh(); }}>{label("Refresh grade", "تحديث الدرجة")}</button>}
+    </> : <form onSubmit={submit} className="written-form">
+      {question.kind === "complete" ? <div className="written-blanks" dir="auto">{question.prompt.split("___").map((part, index) => <Fragment key={index}>{part}{index < responses.length && <input aria-label={label("Blank", "الفراغ") + " " + (index + 1)} dir="auto" maxLength={600} autoComplete="off" value={responses[index]} onChange={(event) => change(index, event.target.value)} placeholder={String(index + 1)} />}</Fragment>)}</div> : question.kind === "enumerate" ? <div className="written-form"><p>{label("Write one different point in each field. Order does not matter.", "اكتب نقطة مختلفة في كل خانة. الترتيب غير مهم.")}</p>{responses.map((value, index) => <label className="written-point" key={index}><span>{index + 1}</span><textarea aria-label={label("Point", "النقطة") + " " + (index + 1)} dir="auto" rows={2} maxLength={600} value={value} onChange={(event) => change(index, event.target.value)} /></label>)}</div> : <label className="field"><span>{label("Your answer", "إجابتك")}</span><textarea dir="auto" rows={7} maxLength={2400} required value={answer} onChange={(event) => setAnswer(event.target.value)} /></label>}
+      <small>{length} / 2400</small>
+      {aiAvailable && <label className="check-row"><input type="checkbox" checked={allowAi} onChange={(event) => setAllowAi(event.target.checked)} />{label("Allow Cloudflare AI to review unclear concepts in my answer", "أوافق على إرسال إجابتي إلى Cloudflare AI لتقييم المفاهيم غير الواضحة")}</label>}
+      <p>{label("Clear minor spelling mistakes are accepted. Uncertain meanings may need review.", "تُقبل الأخطاء الإملائية البسيطة الواضحة، وقد تحتاج المعاني غير المؤكدة إلى مراجعة.")}</p>
+      {error && <p role="alert">{error}</p>}
+      <button type="submit" className="btn btn-primary" disabled={busy || !valid}>{busy ? label("Grading…", "جاري التصحيح…") : label("Submit answer", "إرسال الإجابة")}</button>
+    </form>}
+  </article>;
+}

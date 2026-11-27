@@ -1,5 +1,6 @@
+import { WrittenCategory, WrittenTile } from "../components/learning/WrittenQuestions.jsx";
 import { SearchableDirectory } from "../components/learning/SearchableDirectory.jsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { catalogWorkspaceApi } from "../api/catalogWorkspace.js";
 import { getCohortQuestionCategories } from "../lib/materialCatalog.js";
@@ -67,7 +68,8 @@ export default function Questions({ user = null }) {
       <section className="question-directory" aria-labelledby="question-sources-heading">
         <QuestionDirectoryHeader id="question-sources-heading" title={t("route.questions")} />
         <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
-          {categories.map((category) => <CategoryCard key={category.id} category={category} />)}
+          {categories.map((category) => <Fragment key={category.id}><CategoryCard category={category} />{category.id === "ai-sheet" && <WrittenTile user={user} />}</Fragment>)}
+          {!categories.some(category => category.id === "ai-sheet") && <WrittenTile user={user} />}
         </section>
       </section>
     </Page>
@@ -81,6 +83,7 @@ function CategoryCard({ category }) {
 
 export function QuestionCategory({ user = null }) {
   const { categoryId } = useParams();
+  if (categoryId === "written") return <WrittenCategory user={user} />;
   if (categoryId === "practice") return <PracticeCategory user={user} category={cohortCategories(user).find((item) => item.id === "practice")} />;
   if (categoryId === "mix") return <MixedQuestions user={user} />;
   return <ExamCategory user={user} />;

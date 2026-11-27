@@ -43,7 +43,7 @@ export const STARTUP_CHECK_DELAY_MS = 3000;
 export const UPDATE_REQUEST_TIMEOUT_MS = 20 * 1000;
 /** The new worker precaches the whole app shell before it can wait. */
 export const INSTALL_WAIT_TIMEOUT_MS = 90 * 1000;
-export const ACTIVATION_TIMEOUT_MS = 15 * 1000;
+export const ACTIVATION_TIMEOUT_MS = 30 * 1000;
 /** "Later" hides the global prompt for this long. Settings still offers it. */
 export const LATER_COOLDOWN_MS = 4 * 60 * 60 * 1000;
 
@@ -153,6 +153,10 @@ export function createUpdateManager(overrides = {}) {
     environment().reload();
   }
 
+  function checkCanPublish() {
+    return !applying && !reloading && !controllerChanged && snapshot.status !== UPDATE_STATUS.UPDATING && snapshot.status !== UPDATE_STATUS.RELOAD_REQUIRED;
+  }
+
   function syncFromRegistration() {
     if (!registration) return;
     if (snapshot.status === UPDATE_STATUS.UPDATING || snapshot.status === UPDATE_STATUS.RELOAD_REQUIRED) return;
@@ -248,6 +252,9 @@ export function createUpdateManager(overrides = {}) {
       try {
         await withTimeout(target.update(), UPDATE_REQUEST_TIMEOUT_MS);
         await waitForInstall(target.installing);
+        // An automatic check started before the click must not overwrite an
+        // explicit activation or a reload-required notice in a second window.
+        if (!checkCanPublish()) return;
         if (hasUpdate()) {
           set({ status: UPDATE_STATUS.AVAILABLE, lastCheckedAt: environment().now() });
         } else if (target.installing) {
@@ -258,6 +265,7 @@ export function createUpdateManager(overrides = {}) {
           set({ status: UPDATE_STATUS.UP_TO_DATE, lastCheckedAt: environment().now() });
         }
       } catch {
+        if (!checkCanPublish()) return;
         if (environment().isOffline()) {
           set({ status: UPDATE_STATUS.OFFLINE });
         } else if (manual) {
@@ -304,13 +312,14 @@ export function createUpdateManager(overrides = {}) {
     set({ status: UPDATE_STATUS.UPDATING, dismissed: false, error: "" });
     applying = new Promise((resolve) => {
       let settled = false;
+      const requestedWorkers = new Set();
       let activationRequests = 0;
       const finish = (reload) => {
         if (settled) return;
         settled = true;
         win.clearTimeout(timer);
         win.clearInterval(poll);
-        waiting.removeEventListener?.("statechange", onWorkerStateChange);
+        requestedWorkers.forEach(worker => worker.removeEventListener?.("statechange", onWorkerStateChange));
         nav.serviceWorker?.removeEventListener?.("controllerchange", onControllerChange);
         if (reload) {
           reloadOnce();
@@ -328,7 +337,7 @@ export function createUpdateManager(overrides = {}) {
         // can be served by the old worker. Wait for the new controller or
         // the worker's actual "activated" state.
         return (Boolean(controller) && controller !== originalController)
-          || waiting.state === "activated";
+          || [...requestedWorkers].some(worker => worker.state === "activated");
       };
       const onControllerChange = () => finish(true);
       const onWorkerStateChange = () => {
@@ -342,20 +351,27 @@ export function createUpdateManager(overrides = {}) {
         if (settled) return;
         if (workerTookOver()) {
           finish(true);
-        } else if (registration?.waiting === waiting && waiting.state === "installed" && activationRequests < 3) {
-          // Chromium can lose the first message during a simultaneous
-          // service-worker update check in another open tab. Retry briefly,
-          // never asking the other tab to reload.
+        } else {
+          // A concurrent update check may replace the original waiting worker.
+          // Follow the current registration while this explicit request is live.
+          const candidate = registration?.waiting;
+          if (!candidate || candidate.state !== "installed" || activationRequests >= 12) return;
+          if (!requestedWorkers.has(candidate)) {
+            requestedWorkers.add(candidate);
+            candidate.addEventListener?.("statechange", onWorkerStateChange);
+          }
           activationRequests += 1;
           try {
-            waiting.postMessage({ type: "SKIP_WAITING" });
+            candidate.postMessage({ type: "SKIP_WAITING" });
           } catch {
-            finish(false);
+            // A redundant worker can disappear between reading and messaging
+            // it. Retry the current registration instead of dropping the tap.
           }
         }
       };
       const timer = win.setTimeout(() => finish(workerTookOver()), ACTIVATION_TIMEOUT_MS);
       const poll = win.setInterval(requestActivation, 2000);
+      requestedWorkers.add(waiting);
       waiting.addEventListener?.("statechange", onWorkerStateChange);
       nav.serviceWorker?.addEventListener?.("controllerchange", onControllerChange);
       // Send only to the waiting worker of our registration, not the plugin's

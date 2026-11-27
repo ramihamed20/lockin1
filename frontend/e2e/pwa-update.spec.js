@@ -344,6 +344,11 @@ test.describe("PWA updates", () => {
     edge.deploy();
 
     await discoverDeployment(page);
+    // Make sure both the waiting worker and the release policy are resolved.
+    // This fixture deliberately serves no release notes, so Update now must
+    // apply directly rather than race a release-policy request.
+    await expect(page.locator(".pwa-update-prompt")).toContainText("New Lock-in update available");
+    await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting?.state)).toBe("installed");
     // A service-worker takeover can navigate between event subscription and
     // Playwright's load notification under CI load. The actual contract is
     // exactly one app bootstrap in this window, not an incidental load event.
