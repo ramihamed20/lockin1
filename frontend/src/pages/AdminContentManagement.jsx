@@ -31,7 +31,7 @@ const EDITIONS = [
 const CONTENT_AREAS = [
   ["sheets", "Sheets", "content.view", "file"],
   ["questions", "Questions", "assessments.view", "file-question"],
-  ["written", "Written", "assessments.view", "file-question"],
+  ["written", "Written Questions", "assessments.view", "file-question"],
   ["practice", "Practice", "content.view", "brain"],
   ["imports", "Import history", "assessments.view", "activity"]
 ];
@@ -131,6 +131,7 @@ function HierarchyBreadcrumb({ subject, onBack = null, sheetTitle = "" }) {
 }
 
 export default function AdminContentManagement({ operationsSession, initialArea = "sheets" }) {
+  const { locale } = useI18n();
   const visible = CONTENT_AREAS.filter(([, , capability]) => hasOperationalCapability(operationsSession, capability));
   const [area, setArea] = useState(initialArea);
   const active = visible.some(([key]) => key === area) ? area : visible[0]?.[0];
@@ -138,7 +139,7 @@ export default function AdminContentManagement({ operationsSession, initialArea 
   return <section className="admin-content-shell">
     <header className="admin-content-header">
       {/* The Studio top bar already names this area and owns the page h1. */}
-      <TabList label="Content management areas" variant="tint" value={active} onChange={setArea}>{visible.map(([key, label, , icon]) => <Tab key={key} value={key}><Icon name={icon} size={17} />{label}</Tab>)}</TabList>
+      <TabList label="Content management areas" variant="tint" value={active} onChange={setArea}>{visible.map(([key, label, , icon]) => <Tab key={key} value={key}><Icon name={icon} size={17} />{key === "written" && locale === "ar" ? "الأسئلة الكتابية" : label}</Tab>)}</TabList>
     </header>
     {active === "sheets" && <SheetsArea canManage={hasOperationalCapability(operationsSession, "content.manage")} canManageQuestions={hasOperationalCapability(operationsSession, "assessments.manage")} />}
     {active === "questions" && <QuestionsArea canManage={hasOperationalCapability(operationsSession, "assessments.manage")} />}

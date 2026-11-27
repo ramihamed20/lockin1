@@ -48,7 +48,7 @@ export default function WrittenBank({ subjectId, canManage, onBack }) {
   }
   return <section className="admin-content-section written-form">
     <button type="button" className="admin-content-crumb" onClick={onBack}>All subjects</button>
-    <h2>{bank.data?.title || "Subject"} · Written questions</h2>
+    <h2>{bank.data?.title || "Subject"} · {label("Written Questions", "الأسئلة الكتابية")}</h2>
     <p>Publish reviewed written questions with weighted concepts totaling 10 points. Accepted phrases are matched locally; unclear answers can be reviewed by AI or staff.</p>
     {error && <p role="alert">{error}</p>}
     {canManage && <form className="written-card written-form" onSubmit={create}>
@@ -56,7 +56,7 @@ export default function WrittenBank({ subjectId, canManage, onBack }) {
       <label className="field"><span>{label("Question format", "نوع السؤال")}</span><select value={kind} onChange={(event) => selectKind(event.target.value)}>{kinds.map(([value, title]) => <option key={value} value={value}>{title}</option>)}</select></label>
       {kind !== "explain" && <label className="field"><span>{kind === "complete" ? label("Number of blanks", "عدد الفراغات") : label("Number of points", "عدد النقاط")}</span><select value={slots} onChange={(event) => selectSlots(event.target.value)}>{Array.from({ length: kind === "complete" ? 2 : 10 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select></label>}
       {kind === "complete" && <p>{label("Insert ___ in the question wherever the student must complete a blank.", "ضع ___ في نص السؤال مكان كل فراغ مطلوب إكماله.")}</p>}
-      {kind === "enumerate" && <p>{label("One rubric criterion per point. Each student entry earns credit at most once.", "معيار لكل نقطة، ولا تُحسب خانة الطالب أكثر من مرة.")}</p>
+      {kind === "enumerate" && <p>{label("One rubric criterion per point. Each student entry earns credit at most once.", "معيار لكل نقطة، ولا تُحسب خانة الطالب أكثر من مرة.")}</p>}
       <label className="field"><span>Question</span><textarea required maxLength={1200} value={prompt} onChange={(event) => setPrompt(event.target.value)} /></label>
       <label className="field"><span>Reference answer</span><textarea required maxLength={2000} value={reference} onChange={(event) => setReference(event.target.value)} /></label>
       <strong>Rubric: {total.toFixed(1)} / 10</strong>

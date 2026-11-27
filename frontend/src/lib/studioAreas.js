@@ -17,6 +17,7 @@ export const STUDIO_AREAS = [
   ["automation", "Automation", "content.view", "sparkles", "Library"],
   ["quality", "Content readiness", "content.view", "check", "Library"],
   ["questions", "Questions", "assessments.view", "file-question", "Library"],
+  ["written", "Written Questions", "assessments.view", "file-question", "Library"],
   ["notifications", "Notifications", "notifications.view", "bell", "Engagement"],
   ["feedback", "Suggestions", "moderation.view", "messages", "Engagement"],
   ["reports", "Moderation", "moderation.view", "messages", "Engagement"],
@@ -53,6 +54,7 @@ const AREA_ALIASES = {
   content: "sheets pdf subjects library summaries active study",
   automation: "bulk pdf upload drafts ai question generation import workflow antigravity",
   questions: "question bank import json",
+  written: "written questions complete enumerate explain rubric AI prompt أسئلة كتابية أكمل عدد علل",
   audit: "activity log history",
   reports: "moderation reports",
   system: "health status"

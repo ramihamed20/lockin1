@@ -23,7 +23,7 @@ export function WrittenTile({ user }) {
   const label = useLabels();
   const data = useAsyncData((signal) => request("/written-questions", { signal }), [user?.id]);
   if (!data.data?.results?.length) return null;
-  return <CatalogTile title={label("Written questions", "الأسئلة الكتابية")} meta={label("Complete, enumerate and explain", "أكمل، عدّد، علّل أو اذكر")} icon="file-question" kind="question" to="/questions/categories/written" />;
+  return <CatalogTile title={label("Written Questions", "الأسئلة الكتابية")} meta={label("Complete, enumerate and explain", "أكمل، عدّد، علّل أو اذكر")} icon="file-question" kind="question" to="/questions/categories/written" />;
 }
 
 export function WrittenCategory({ user }) {
@@ -31,12 +31,12 @@ export function WrittenCategory({ user }) {
   const [kind, setKind] = useState("");
   const [subject, setSubject] = useState(null);
   const data = useAsyncData((signal) => request("/written-questions", { signal }), [user?.id]);
-  const title = label("Written questions", "الأسئلة الكتابية");
+  const title = label("Written Questions", "الأسئلة الكتابية");
   const type = WRITTEN_KINDS.find((item) => item.id === kind);
   const subjects = data.data?.results || [];
   if (subject) return <WrittenSubject key={subject.id + kind} subject={subject} kind={kind} user={user} onBack={() => setSubject(null)} />;
   return <DirectoryState title={type ? label(type.en, type.ar) : title} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
-    {kind && <button className="btn btn-soft" type="button" onClick={() => setKind("")}>{label("All written types", "جميع أقسام Written")}</button>}
+    {kind && <button className="btn btn-soft" type="button" onClick={() => setKind("")}>{label("All written types", "جميع أقسام الأسئلة الكتابية")}</button>}
     {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : !kind ? <div className="written-grid">
       {WRITTEN_KINDS.map((item) => {
         const count = subjects.reduce((sum, row) => sum + (row.counts?.[item.id] || 0), 0);
