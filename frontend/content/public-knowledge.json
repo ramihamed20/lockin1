@@ -80,7 +80,7 @@
         "frontend/src/lib/pomodoroMessages.js",
         "frontend/e2e/focus-pomodoro.spec.js"
       ],
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationScope": "repository_and_existing_tests",
       "publicDocumentable": true
     },
@@ -785,7 +785,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-study-what/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -823,7 +823,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/start-active-study/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -855,7 +855,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-availability/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -887,7 +887,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-difficulty/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -923,7 +923,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-parts/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -955,7 +955,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-final/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -987,7 +987,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-resume/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -1019,7 +1019,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-restart/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -1051,7 +1051,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/normal-or-active/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -1587,7 +1587,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-start-error/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -1669,7 +1669,7 @@
         "frontend/e2e/focus-pomodoro.spec.js"
       ],
       "publicSourceUrl": "https://lockin.ly/help/pomodoro-study/",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "status": "published"
     },
     {
@@ -1707,7 +1707,7 @@
         "frontend/e2e/focus-pomodoro.spec.js"
       ],
       "publicSourceUrl": "https://lockin.ly/help/custom-active-study/",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "status": "published"
     },
     {
@@ -1846,7 +1846,7 @@
     "backend/apps/focus/annotation_services.py": "f69372630ac361d91b813f3746df864e0977c77dc4f406d91b46fc852dc840e2",
     "backend/apps/focus/tests/test_annotation_document_scope.py": "f3e6728a5fc81fe587f22ad6f720c7ced9b8ceadbf4d50be8e8219bf5fca2939",
     "frontend/e2e/focus-workspace-persistence.spec.js": "43a37b2ae87954a928f1806f377077d4565a510c226d2114305daba0389dcdaa",
-    "backend/apps/focus/managed_active_study.py": "a20259c40aeac150e7321471898e8b3c823444cc28e6680c9c6c0b72a2a2b4a7",
+    "backend/apps/focus/managed_active_study.py": "e2408b3f067925939b906bd7be4c3a927b345338b7d456f44deb97b1ddee368a",
     "backend/apps/focus/tests/test_managed_active_study.py": "2226be1d3ee176c79243bbd06ff1b74dc9b02f5898b4a6ec5ba1b23e0b35f181",
     "frontend/src/pages/Questions.jsx": "2a9b44b00e663fb89d40fe4424da58ea467ac1613d2b62d8469b58369d3e36f1",
     "frontend/src/components/learning/PracticeQuestions.jsx": "04b923829b098684b5671a2f7ed6ffceb6b1e340e82b2f9f729d8a9f71070d63",
