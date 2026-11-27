@@ -1131,3 +1131,26 @@ test("missing stylus angles remain null through storage and input normalization"
     }
   }
 });
+
+test("thumbnail window changes cancel obsolete active and pending jobs", async () => {
+  const queue = new PdfRenderQueue({ concurrency: 1 });
+  const seen = [];
+  let release;
+  let activeCancelled = false;
+  const started = new Promise((resolve) => {
+    queue.enqueue({ key: "thumb:1", run: async (controls) => {
+      controls.registerCancel(() => { activeCancelled = true; release(); });
+      await new Promise((done) => { release = done; resolve(); });
+      if (!controls.isCancelled()) seen.push(1);
+    } });
+  });
+  queue.enqueue({ key: "thumb:2", run: async () => { seen.push(2); } });
+  await started;
+  queue.cancel("thumb:1");
+  queue.cancel("thumb:2");
+  queue.enqueue({ key: "thumb:90", run: async () => { seen.push(90); } });
+  await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+  assert.equal(activeCancelled, true);
+  assert.deepEqual(seen, [90]);
+  queue.destroy();
+});
