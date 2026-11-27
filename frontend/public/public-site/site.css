@@ -88,3 +88,11 @@ summary { font-size: 1.1rem; font-weight: 680; cursor: pointer; min-block-size: 
 @media (max-width: 385px) {
   .footer-nav { grid-template-columns: repeat(2, 1fr); }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-media .product-shot { animation: place-product-shot .55s cubic-bezier(.2,.65,.3,1) both; }
+}
+@keyframes place-product-shot {
+  from { transform: translateY(10px); }
+  to { transform: none; }
+}
