@@ -5,6 +5,7 @@ import { normalizeUserError } from "../lib/errors.js";
 // Bounded so a long session moving between many records cannot grow it freely.
 const remembered = new Map();
 const REMEMBERED_LIMIT = 60;
+let cacheGeneration = 0;
 
 function remember(key, data) {
   remembered.delete(key);
@@ -14,6 +15,7 @@ function remember(key, data) {
 
 /** Forget every remembered screen. Called on sign-out. */
 export function clearAsyncDataCache() {
+  cacheGeneration += 1;
   remembered.clear();
 }
 
@@ -64,6 +66,7 @@ export function useAsyncData(loader, deps = [], { keepPreviousData = false, reta
   /* eslint-disable react-hooks/exhaustive-deps -- callers provide the loader's semantic dependency list */
   useEffect(() => {
     let active = true;
+    const generation = cacheGeneration;
     const controller = typeof AbortController === "undefined" ? null : new AbortController();
     const previous = lastRun.current;
     const sameRecord = previous.deps !== null
@@ -86,13 +89,16 @@ export function useAsyncData(loader, deps = [], { keepPreviousData = false, reta
     Promise.resolve()
       .then(() => loader(controller?.signal))
       .then((data) => {
+        // Ignore stale loaders, including ones that do not support abort.
+        // They must not repopulate a cache cleared during account sign-out.
+        if (!active || generation !== cacheGeneration) return;
         if (cacheKey) remember(cacheKey, data);
-        if (active) setState({ loading: false, refreshing: false, error: "", errorDetails: /** @type {any} */ (null), data });
+        setState({ loading: false, refreshing: false, error: "", errorDetails: /** @type {any} */ (null), data });
       })
       .catch((error) => {
         // A cancelled request is not a failure the reader should see: it was
         // this hook that cancelled it, and whatever replaced it owns the screen.
-        if (!active || error?.code === "aborted" || error?.name === "AbortError") return;
+        if (!active || generation !== cacheGeneration || error?.code === "aborted" || error?.name === "AbortError") return;
         // A failed refresh must not leave a copy that a later visit would show
         // as if it were current -- above all after an authorization error.
         if (cacheKey) remembered.delete(cacheKey);
