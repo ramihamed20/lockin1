@@ -614,7 +614,7 @@ def _locked_run(*, user: User, run_id: UUID) -> ActiveStudyRun:
         raise ManagedActiveStudyRuleError("Active Study session not found.") from error
     if run.sheet_id is None:
         raise ManagedActiveStudyRuleError("This is not a managed Active Study session.")
-    run.sheet = _sheet_for_user(user=user, sheet_id=cast(UUID, run.sheet_id))
+    run.sheet = _sheet_for_user(user=user, sheet_id=run.sheet_id)
     return run
 
 
