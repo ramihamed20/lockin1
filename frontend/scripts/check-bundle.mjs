@@ -26,3 +26,28 @@ for (const name of initialAssets) {
   }
   console.log(`${name}: ${(compressed / 1024).toFixed(1)} KiB gzip`);
 }
+
+// Report the complete emitted JS/CSS inventory as well as entry chunks.
+// These are build-size indicators, not a measured network waterfall or the
+// precise Workbox manifest (lazy routes may never be requested by a user).
+const codeAssets = names.filter((name) => /\.(?:m?js|css)$/.test(name));
+const inventory = [];
+for (const name of codeAssets) {
+  const bytes = await readFile(join(assetDirectory, name));
+  inventory.push({ name, raw: bytes.byteLength, gzip: gzipSync(bytes).byteLength });
+}
+const kib = (bytes) => (bytes / 1024).toFixed(1);
+function report(label, rows) {
+  const raw = rows.reduce((total, row) => total + row.raw, 0);
+  const gzip = rows.reduce((total, row) => total + row.gzip, 0);
+  console.log(`${label}: ${rows.length} files, ${kib(raw)} KiB raw, ${kib(gzip)} KiB gzip (per-file sum)`);
+}
+report("All emitted JS/CSS", inventory);
+report("Combined hashed entry assets", inventory.filter(({ name }) => initialAssets.includes(name)));
+report("PWA asset-directory precache candidates (not actual manifest)", inventory.filter(({ name, raw }) =>
+  raw <= 8 * 1024 * 1024 && !/^(?:OperationsAdmin|Moderation)-/.test(name)
+));
+console.log("Largest JS/CSS assets by gzip:");
+for (const { name, raw, gzip } of inventory.sort((a, b) => b.gzip - a.gzip).slice(0, 10)) {
+  console.log(`  ${name}: ${kib(raw)} KiB raw, ${kib(gzip)} KiB gzip`);
+}
