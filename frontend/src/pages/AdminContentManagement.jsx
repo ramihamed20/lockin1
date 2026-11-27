@@ -1,3 +1,4 @@
+import WrittenBank from "./admin/WrittenBank.jsx";
 import QuestionChecks from "../features/admin/content/QuestionChecks.jsx";
 import { StudyAssistancePanel } from "./admin/StudyAssistancePanel.jsx";
 import { PageCoveragePanel } from "./admin/PageCoveragePanel.jsx";
@@ -30,6 +31,7 @@ const EDITIONS = [
 const CONTENT_AREAS = [
   ["sheets", "Sheets", "content.view", "file"],
   ["questions", "Questions", "assessments.view", "file-question"],
+  ["written", "Written", "assessments.view", "file-question"],
   ["practice", "Practice", "content.view", "brain"],
   ["imports", "Import history", "assessments.view", "activity"]
 ];
@@ -140,6 +142,7 @@ export default function AdminContentManagement({ operationsSession, initialArea 
     </header>
     {active === "sheets" && <SheetsArea canManage={hasOperationalCapability(operationsSession, "content.manage")} canManageQuestions={hasOperationalCapability(operationsSession, "assessments.manage")} />}
     {active === "questions" && <QuestionsArea canManage={hasOperationalCapability(operationsSession, "assessments.manage")} />}
+    {active === "written" && <WrittenArea canManage={hasOperationalCapability(operationsSession, "assessments.manage")} />}
     {active === "practice" && <PracticeArea canManage={hasOperationalCapability(operationsSession, "content.manage")} />}
     {active === "imports" && <ImportHistory canManage={hasOperationalCapability(operationsSession, "assessments.manage")} />}
   </section>;
@@ -173,6 +176,13 @@ function SubjectBrowser({ onSelect, purpose = "sheets" }) {
     <div className="admin-subject-list">{visibleSubjects.length ? visibleSubjects.map((subject) => <button type="button" key={subject.id} onClick={() => onSelect(subject)}><span className="stat-icon"><Icon name="book-open" /></span><span><strong>{subject.title}</strong><small>{subject.college_title || "Unassigned"} · {subject.specialty_title || "Unassigned"} · {subject.academic_year_title || "Unassigned"} · {subject.sheet_count} sheets · {subject.published_count} published</small></span><Icon name="chevron-right" size={18} /></button>) : <EmptyState title={needle ? "No subject matches this search" : "No Catalog subjects found"} text={needle ? "Try a shorter name, or clear the College, Specialty and Year filters." : "The selected Catalog study path has no configured subjects."} />}</div>
     </>}
   </section>;
+}
+
+function WrittenArea({ canManage }) {
+  const { params, open, back } = useContentLocation();
+  const subjectId = params.get("subject");
+  if (!subjectId) return <SubjectBrowser onSelect={(subject) => open("subject", subject.id)} purpose="written questions" />;
+  return <WrittenBank key={subjectId} subjectId={subjectId} canManage={canManage} onBack={() => back("subject")} />;
 }
 
 function PracticeArea({ canManage }) {
