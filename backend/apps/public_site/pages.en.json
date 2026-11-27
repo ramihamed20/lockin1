@@ -1,10 +1,10 @@
 {
   "home": {
     "label": "Home",
-    "heading": "A study workspace for medicine and dentistry",
-    "lead": "From your first sheet to exam preparation. Bring course sheets, practice, flashcards and review together in a workspace for students in Libya.",
-    "title": "Lock-in Libya for Medicine and Dentistry | Lock-in",
-    "description": "From your first sheet to exam preparation. Bring course sheets, practice, flashcards and review together in a workspace for students in Libya.",
+    "heading": "Study your sheets. Get ready for exams.",
+    "lead": "For medicine and dentistry students in Libya. Read course sheets, practise questions and review mistakes in one workspace.",
+    "title": "Study Medicine and Dentistry in Libya | Lock-in",
+    "description": "For medicine and dentistry students in Libya. Read course sheets, practise questions and review mistakes in one workspace.",
     "blocks": [
       {
         "heading": "Read and understand",
@@ -23,19 +23,19 @@
   },
   "features": {
     "label": "Features",
-    "heading": "From reading a sheet to mastering its questions",
-    "lead": "Read a section, test your understanding, and revisit your mistakes. Explore the study and review tools in Lock-in.",
+    "heading": "Read a sheet, then test your understanding",
+    "lead": "Find out what you need to revisit while you study. Read a section, answer questions about it and go back to what you missed.",
     "title": "Active Study, Practice and Review | Lock-in",
-    "description": "Read a section, test your understanding, and revisit your mistakes. Explore the study and review tools in Lock-in.",
+    "description": "Find out what you need to revisit while you study. Read a section, answer questions about it and go back to what you missed.",
     "blocks": [],
     "image": ""
   },
   "pricing": {
     "label": "Pricing",
     "heading": "Subscriptions and pricing",
-    "lead": "Compare published plans and their scope, check what is available for your cohort and see how to subscribe.",
+    "lead": "See current published plans and prices, and check what each plan covers before you subscribe.",
     "title": "Lock-in Plans and Pricing in Libya | Lock-in",
-    "description": "Compare published plans and their scope, check what is available for your cohort and see how to subscribe.",
+    "description": "See current published plans and prices, and check what each plan covers before you subscribe.",
     "blocks": [
       {
         "heading": "How to subscribe",
@@ -50,10 +50,10 @@
   },
   "how-it-works": {
     "label": "How it works",
-    "heading": "Your study routine from day one to exam day",
-    "lead": "Choose your study path, then connect every reading session with practice, review and progress tracking.",
-    "title": "How Lock-in Works | Lock-in",
-    "description": "Choose your study path, then connect every reading session with practice, review and progress tracking.",
+    "heading": "How to study with Lock-in",
+    "lead": "Choose your university and cohort, then build a study routine around course sheets, practice and review.",
+    "title": "How to Study With Lock-in",
+    "description": "Choose your university and cohort, then build a study routine around course sheets, practice and review.",
     "blocks": [
       {
         "heading": "Choose your university and cohort",
@@ -93,9 +93,9 @@
   "dentistry": {
     "label": "Dentistry",
     "heading": "Lock-in for dentistry students",
-    "lead": "Review terminology in the reader, practice after each sheet, and work through past exam questions where your cohort has them.",
+    "lead": "Make notes on terminology in the reader, then practise with questions and past exam questions where they are available for your cohort.",
     "title": "Dentistry Study Platform in Libya | Lock-in",
-    "description": "Review terminology in the reader, practice after each sheet, and work through past exam questions where your cohort has them.",
+    "description": "Make notes on terminology in the reader, then practise with questions and past exam questions where they are available for your cohort.",
     "blocks": [
       {
         "heading": "Compare terminology across sheets",
@@ -111,9 +111,9 @@
   "medicine": {
     "label": "Medicine",
     "heading": "Lock-in for human medicine students",
-    "lead": "Find your cohort’s subjects and use shorter sessions to read, practise and review each sheet.",
+    "lead": "Find your cohort’s course sheets and break longer readings into sections you can read, practise and review in turn.",
     "title": "Study Tools for Human Medicine in Libya | Lock-in",
-    "description": "Find your cohort’s subjects and use shorter sessions to read, practise and review each sheet.",
+    "description": "Find your cohort’s course sheets and break longer readings into sections you can read, practise and review in turn.",
     "blocks": [
       {
         "heading": "Break down longer sheets",
@@ -129,9 +129,9 @@
   "universities": {
     "label": "Universities and cohorts",
     "heading": "Supported universities, years and cohorts",
-    "lead": "See which study paths are currently open for registration. Sheets, questions and tools vary by year or cohort.",
+    "lead": "Check which universities, years and cohorts are open for registration. Available materials vary by study path.",
     "title": "Supported Universities and Cohorts | Lock-in",
-    "description": "See which study paths are currently open for registration. Sheets, questions and tools vary by year or cohort.",
+    "description": "Check which universities, years and cohorts are open for registration. Available materials vary by study path.",
     "blocks": [],
     "image": ""
   },

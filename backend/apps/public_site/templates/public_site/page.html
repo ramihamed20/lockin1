@@ -45,7 +45,7 @@
     </div>
   </div>
 </header>
-<main id="main" class="shell">
+<main id="main" class="shell" tabindex="-1">
   {% if preview %}<p class="preview">{% if ar %}معاينة المسودة{% else %}Draft preview{% endif %}</p>{% endif %}
   {% if breadcrumbs %}
   <nav class="breadcrumbs" aria-label="{% if ar %}مسار الصفحة{% else %}Breadcrumb{% endif %}">
@@ -58,11 +58,11 @@
       <p class="lede">{{ page.lead }}</p>
       {% if key == "home" %}
       <div class="actions">
-        {% if journey %}<a class="button" href="{{ journey }}">{% if ar %}شاهد كيف تعمل{% else %}See how it works{% endif %}</a>{% endif %}
+        {% if journey %}<a class="button" href="{{ journey }}">{% if ar %}كيف تدرس مع Lock-in؟{% else %}See how to study{% endif %}</a>{% endif %}
         <a class="button secondary" href="{% if ar %}/card/{% else %}/en/card/{% endif %}">{% if ar %}العرض التفاعلي{% else %}Interactive showcase{% endif %}</a>
       </div>
       {% elif key == "pricing" or key == "how-it-works" %}
-      <div class="actions"><a class="button" href="/index.html#/">{% if ar %}افتح حسابك في Lock-in{% else %}Open Lock-in{% endif %}</a></div>
+      <div class="actions"><a class="button" href="/index.html#/">{% if ar %}افتح Lock-in{% else %}Open Lock-in{% endif %}</a></div>
       {% endif %}
     </div>
     {% if image %}
