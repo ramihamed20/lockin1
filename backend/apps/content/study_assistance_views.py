@@ -154,9 +154,10 @@ class AdminStudyAssistanceView(_ContentPermissionView):
         )
         highest_position = rows.order_by("-position").values_list("position", flat=True).first()
         start = (data["page"] - 1) * data["page_size"]
+        results = [admin_payload(idea) for idea in rows[start : start + data["page_size"]]]
         return Response(
             {
-                "results": [admin_payload(idea) for idea in rows[start : start + data["page_size"]]],
+                "results": results,
                 "version_id": str(version.id),
                 "page_count": count,
                 "available": available,
