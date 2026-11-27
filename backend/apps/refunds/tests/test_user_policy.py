@@ -1,5 +1,5 @@
 import base64
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -461,13 +461,14 @@ def test_finance_queue_keeps_open_requests_visible_after_closed_history():
     assert personal.json()["results"][0]["id"] == str(claim.id)
 
 
-def test_delayed_card_approval_preserves_the_agreed_installment_dates():
-    from unittest.mock import patch
-
+def test_delayed_card_approval_preserves_the_agreed_installment_dates(monkeypatch):
     from apps.payments.installments import installment_snapshot
     from apps.payments.manual_services import submit_manual_recharge
     from apps.product_catalog.models import Price
 
+    # Use a date when all installments fit before the fixed midterm cutoff.
+    submitted_at = datetime(2026, 10, 8, 10, tzinfo=UTC)
+    monkeypatch.setattr(timezone, "now", lambda: submitted_at)
     user, _ = _trial_user(email="agreed-schedule@example.com")
     user.policy_version = USER_POLICY_VERSION
     user.policy_accepted_at = timezone.now()
@@ -485,7 +486,7 @@ def test_delayed_card_approval_preserves_the_agreed_installment_dates():
     assert installment_snapshot(agreement).state == "in_review"
     second_due = installment_snapshot(agreement).items[1]["due_at"]
     admin = create_user(email="schedule-finance@example.com", is_superuser=True)
-    with patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(days=2)):
+    with patch("django.utils.timezone.now", return_value=submitted_at + timedelta(days=2)):
         review_manual_recharge(
             payment_id=purchase.payment.id,
             actor=admin,
