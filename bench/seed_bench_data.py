@@ -525,7 +525,10 @@ class Loader:
             User(
                 email=bench_email(index),
                 full_name=f"Benchmark Learner {index}",
-                email_verified_at=self.now - timedelta(days=30),
+                # The trial service anchors the trial to email verification.
+                # Backdate study history, but give new synthetic users a live
+                # trial so protected benchmark requests reach the workload.
+                email_verified_at=self.now,
                 policy_accepted_at=self.now - timedelta(days=30),
                 policy_version=BENCH_POLICY_VERSION,
                 password=password_hash,
@@ -552,7 +555,14 @@ class Loader:
         failures = 0
         for index, user in enumerate(users):
             try:
-                _, created = create_trial_for_user(user=user, source_reference="benchmark-dataset")
+                trial, created = create_trial_for_user(user=user, source_reference="benchmark-dataset")
+                if trial.trial_ends_at is None or trial.trial_ends_at <= self.now:
+                    failures += 1
+                    if failures <= 3:
+                        self.warn(
+                            f"Trial is no longer usable for {user.email}; seed a fresh database."
+                        )
+                    continue
                 entitled += 1 if created else 0
             except Exception as error:  # noqa: BLE001 - reported, never swallowed
                 failures += 1
@@ -562,7 +572,7 @@ class Loader:
                 self.step(f"  trials {index}/{len(users)}")
         if failures:
             self.warn(
-                f"{failures} of {len(users)} accounts have no trial and will be refused by the "
+                f"{failures} of {len(users)} accounts have no usable trial and will be refused by the "
                 "subscription gate. Investigate before trusting any result."
             )
         self.note("trials_created", entitled)
