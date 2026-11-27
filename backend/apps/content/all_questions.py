@@ -729,11 +729,13 @@ def save_all_questions(
         # The exclusions the prompt was built from become the edition's Active
         # Study exclusions through the ordinary settings save. Every bank is
         # replaced below, so the boundary change is confirmed by this save.
+        # Auto-enable when no ActiveStudySettings row exists yet; preserve an
+        # existing disabled row (intentional manual disable by admin).
         update_active_study_settings(
             actor=actor,
             sheet_id=sheet.id,
             expected_revision=settings_revision,
-            enabled=bool(context["active_study_enabled"]),
+            enabled=bool(context["active_study_enabled"]) or settings_revision == 0,
             total_pdf_pages=None,
             excluded_start_pages=cast(int, context["excluded_start_pages"]),
             excluded_end_pages=cast(int, context["excluded_end_pages"]),
