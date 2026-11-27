@@ -244,3 +244,53 @@ class QuestionAnswer(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user_id}:{self.question_id}"
+
+
+class WrittenQuestion(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    subject = models.ForeignKey(
+        "content.CatalogSubject", on_delete=models.PROTECT, related_name="written_questions"
+    )
+    prompt = models.TextField()
+    reference_answer = models.TextField()
+    rubric = models.JSONField(default=list)
+    is_published = models.BooleanField(default=False)
+    revision = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+
+class WrittenAttempt(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    question = models.ForeignKey(WrittenQuestion, on_delete=models.PROTECT, related_name="attempts")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="written_attempts"
+    )
+    answer = models.TextField()
+    snapshot = models.JSONField(default=dict)
+    verdicts = models.JSONField(default=list)
+    score_tenths = models.PositiveSmallIntegerField(default=0)
+    status = models.CharField(max_length=24, default="review")
+    ai_reserved = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "question"), name="written_attempt_user_question_unique"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(score_tenths__lte=100), name="written_score_max"
+            ),
+        ]
+
+
+class WrittenAIBudget(models.Model):
+    day = models.DateField(primary_key=True)
+    reserved_calls = models.PositiveIntegerField(default=0)
