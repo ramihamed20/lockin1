@@ -4,9 +4,12 @@ from django.urls import include, path
 from django.urls.resolvers import URLPattern, URLResolver
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+handler404 = "apps.public_site.views.public_not_found"
+
 urlpatterns: list[URLPattern | URLResolver] = [
     path("admin/", admin.site.urls),
     path("api/v1/", include("platform_core.api.urls")),
+    path("", include("apps.public_site.urls")),
 ]
 
 if settings.EXPOSE_API_DOCS:

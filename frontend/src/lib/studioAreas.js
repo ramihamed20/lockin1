@@ -16,6 +16,7 @@ export const STUDIO_AREAS = [
   ["content", "Content", "content.view", "file", "Library"],
   ["automation", "Automation", "content.view", "sparkles", "Library"],
   ["quality", "Content readiness", "content.view", "check", "Library"],
+  ["public-site", "Public Website", "content.manage", "globe", "Library"],
   ["questions", "Questions", "assessments.view", "file-question", "Library"],
   ["notifications", "Notifications", "notifications.view", "bell", "Engagement"],
   ["feedback", "Suggestions", "moderation.view", "messages", "Engagement"],
@@ -47,6 +48,7 @@ export function studioAreaFromPath(pathname) {
 
 // Words an operator types for an area that are not its label.
 const AREA_ALIASES = {
+  "public-site": "seo pricing faq marketing publish موقع عام",
   purchases: "payments approvals recharge libyana pending",
   subscriptions: "plans trials expired renewals",
   users: "students accounts people",

@@ -203,7 +203,7 @@ export default defineConfig(async ({ mode, command }) => {
         display: "standalone",
         display_override: ["standalone", "minimal-ui"],
         orientation: "any",
-        start_url: basePath,
+        start_url: basePath === "/" ? "/index.html#/" : basePath,
         scope: basePath,
         // When the platform does hand an in-scope link to the installed app --
         // Chromium desktop and Android, where link capturing exists -- reuse the
@@ -251,6 +251,7 @@ export default defineConfig(async ({ mode, command }) => {
           "manifest.webmanifest",
           // The QR presentation is public and self-contained.
           "card/*.{html,css,js,webp,svg,woff2}",
+          "en/card/index.html",
           "assets/*.js",
           "assets/*.mjs",
           "assets/*.css"

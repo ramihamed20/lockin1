@@ -26,6 +26,7 @@ const SubscriptionsConsole = lazyWithRecovery(() => import("./admin/Subscription
 const LofiScenesPanel = lazyWithRecovery(() => import("./admin/LofiScenesPanel.jsx"));
 const FeedbackInbox = lazyWithRecovery(() => import("./admin/FeedbackInbox.jsx"));
 const SubjectRequestsInbox = lazyWithRecovery(() => import("./admin/SubjectRequestsInbox.jsx"));
+const PublicSiteEditor = lazyWithRecovery(() => import("./admin/PublicSiteEditor.jsx"));
 const Quality = lazyWithRecovery(() => import("../features/admin/Quality.jsx"));
 
 export default function OperationsAdmin({ operationsSession, theme, onThemeChange, onLogout }) {
@@ -42,6 +43,7 @@ export default function OperationsAdmin({ operationsSession, theme, onThemeChang
     users: <Users operationsSession={operationsSession} initialQuery={initialQuery} />,
     content: <><AdminContentManagement operationsSession={operationsSession} initialArea="sheets" /><LofiScenesPanel canManage={hasOperationalCapability(operationsSession, "content.manage")} /></>,
     automation: <AdminAutomationHub operationsSession={operationsSession} />,
+    "public-site": <PublicSiteEditor />,
     questions: <AdminContentManagement operationsSession={operationsSession} initialArea="questions" />,
     purchases: <PaymentsConsole canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} key={initialQuery} initialQuery={initialQuery} canManage={hasOperationalCapability(operationsSession, "payments.manage")} />,
     subscriptions: <><SubscriptionsConsole canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} key={initialQuery} initialQuery={initialQuery} canManage={hasOperationalCapability(operationsSession, "subscriptions.manage")} /><Plans operationsSession={operationsSession} /></>,

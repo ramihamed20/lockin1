@@ -15,7 +15,13 @@ workerScope.addEventListener("message", (event) => {
 });
 
 // @ts-expect-error Workbox injects this compile-time manifest placeholder.
-precacheAndRoute(self.__WB_MANIFEST);
+precacheAndRoute(self.__WB_MANIFEST, {
+  // Root is the public website now. Keep the existing card available offline.
+  directoryIndex: null,
+  urlManipulation: ({ url }) => ["/card/", "/en/card/"].includes(url.pathname)
+    ? [new URL("index.html", url)]
+    : []
+});
 cleanupOutdatedCaches();
 
 const runtimeCachePrefix = "lock-in-optional-assets-";
@@ -98,7 +104,7 @@ workerScope.addEventListener("notificationclick", (event) => {
     const binding = await readPushBinding().catch(() => null);
     if (!binding || binding.binding !== event.notification.data?.binding) return;
     // The account-owned inbox resolves protected destinations on the server.
-    const target = new URL("/#/notifications", workerScope.location.origin).href;
+    const target = new URL("/index.html#/notifications", workerScope.location.origin).href;
     const windows = await workerScope.clients.matchAll({ type: "window", includeUncontrolled: true });
     const existing = windows.find((client) => new URL(client.url).origin === workerScope.location.origin);
     if (existing) {

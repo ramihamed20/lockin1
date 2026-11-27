@@ -1,0 +1,550 @@
+{
+  "home": {
+    "label": "Home",
+    "heading": "A study workspace for medicine and dentistry",
+    "lead": "From your first sheet to exam preparation. Bring course sheets, practice, flashcards and review together in a workspace for students in Libya.",
+    "title": "Lock-in Libya for Medicine and Dentistry | Lock-in",
+    "description": "From your first sheet to exam preparation. Bring course sheets, practice, flashcards and review together in a workspace for students in Libya.",
+    "blocks": [
+      {
+        "heading": "Read and understand",
+        "text": "Open a course sheet, highlight a difficult idea and consult a translation or companion explanation when available."
+      },
+      {
+        "heading": "Check your understanding",
+        "text": "Use Active Study or past exam questions where available, then see where you need to go back."
+      },
+      {
+        "heading": "Review and track progress",
+        "text": "Use flashcards for short details and revisit mistakes on the way to exam day."
+      }
+    ],
+    "image": "workspace"
+  },
+  "features": {
+    "label": "Features",
+    "heading": "From reading a sheet to mastering its questions",
+    "lead": "Read a section, test your understanding, and revisit your mistakes. Explore the study and review tools in Lock-in.",
+    "title": "Active Study, Practice and Review | Lock-in",
+    "description": "Read a section, test your understanding, and revisit your mistakes. Explore the study and review tools in Lock-in.",
+    "blocks": [],
+    "image": ""
+  },
+  "pricing": {
+    "label": "Pricing",
+    "heading": "Subscriptions and pricing",
+    "lead": "Compare published plans and their scope, check what is available for your cohort and see how to subscribe.",
+    "title": "Lock-in Plans and Pricing in Libya | Lock-in",
+    "description": "Compare published plans and their scope, check what is available for your cohort and see how to subscribe.",
+    "blocks": [
+      {
+        "heading": "How to subscribe",
+        "text": "Sign in, open Subscription, choose a plan available to your account and follow the payment method shown there."
+      },
+      {
+        "heading": "How plans differ",
+        "text": "Full access includes sheets and reader tools alongside practice for your path. Questions-only plans cover practice and review in eligible paths."
+      }
+    ],
+    "image": ""
+  },
+  "how-it-works": {
+    "label": "How it works",
+    "heading": "Your study routine from day one to exam day",
+    "lead": "Choose your study path, then connect every reading session with practice, review and progress tracking.",
+    "title": "How Lock-in Works | Lock-in",
+    "description": "Choose your study path, then connect every reading session with practice, review and progress tracking.",
+    "blocks": [
+      {
+        "heading": "Choose your university and cohort",
+        "text": "Create your account and choose a path at signup. It determines which course materials you can access."
+      },
+      {
+        "heading": "Start with a sheet",
+        "text": "Open a subject in the library, then read and highlight key ideas."
+      },
+      {
+        "heading": "Understand the context",
+        "text": "Use your notes, companion explanations or translations where available, and check the original wording."
+      },
+      {
+        "heading": "Practise",
+        "text": "Start Active Study in supported sheets or open the question bank for your subject."
+      },
+      {
+        "heading": "Memorise the details",
+        "text": "Try the available flashcards and recall the answer before revealing it."
+      },
+      {
+        "heading": "Revisit mistakes",
+        "text": "Open the Review Center and return to questions you still need to practise."
+      },
+      {
+        "heading": "Prepare for the exam",
+        "text": "Prioritise subjects and tasks in Study Plan where available, and make time for past exam practice."
+      },
+      {
+        "heading": "Check your progress",
+        "text": "After sessions, review your progress and XP, then decide which subject needs more time."
+      }
+    ],
+    "image": ""
+  },
+  "dentistry": {
+    "label": "Dentistry",
+    "heading": "Lock-in for dentistry students",
+    "lead": "Review terminology in the reader, practice after each sheet, and work through past exam questions where your cohort has them.",
+    "title": "Dentistry Study Platform in Libya | Lock-in",
+    "description": "Review terminology in the reader, practice after each sheet, and work through past exam questions where your cohort has them.",
+    "blocks": [
+      {
+        "heading": "Compare terminology across sheets",
+        "text": "Use notes, the reader and split screen to compare ideas from several sheets."
+      },
+      {
+        "heading": "Practise for the exam",
+        "text": "Choose a subject and sheet under Questions. Past exam or practical questions appear where published for that material."
+      }
+    ],
+    "image": ""
+  },
+  "medicine": {
+    "label": "Medicine",
+    "heading": "Lock-in for human medicine students",
+    "lead": "Find your cohort’s subjects and use shorter sessions to read, practise and review each sheet.",
+    "title": "Study Tools for Human Medicine in Libya | Lock-in",
+    "description": "Find your cohort’s subjects and use shorter sessions to read, practise and review each sheet.",
+    "blocks": [
+      {
+        "heading": "Break down longer sheets",
+        "text": "Read a page range, connect notes with the source page, then try Active Study where supported."
+      },
+      {
+        "heading": "Connect understanding and recall",
+        "text": "Use translations or companion entries when available, and check what you remember with cards and questions."
+      }
+    ],
+    "image": ""
+  },
+  "universities": {
+    "label": "Universities and cohorts",
+    "heading": "Supported universities, years and cohorts",
+    "lead": "See which study paths are currently open for registration. Sheets, questions and tools vary by year or cohort.",
+    "title": "Supported Universities and Cohorts | Lock-in",
+    "description": "See which study paths are currently open for registration. Sheets, questions and tools vary by year or cohort.",
+    "blocks": [],
+    "image": ""
+  },
+  "study-tools": {
+    "label": "Study tools",
+    "heading": "Tools for daily study",
+    "lead": "Read and take notes, memorise key details with short cards, and plan around the subjects and exams in your study path.",
+    "title": "Sheet Reader, Flashcards and Study Plans | Lock-in",
+    "description": "Read and take notes, memorise key details with short cards, and plan around the subjects and exams in your study path.",
+    "blocks": [],
+    "image": ""
+  },
+  "faq": {
+    "label": "FAQs",
+    "heading": "Frequently asked questions",
+    "lead": "Find answers about registration, subscriptions, availability and getting started. Visit the Help Center for step-by-step guides.",
+    "title": "Lock-in Frequently Asked Questions | Lock-in",
+    "description": "Find answers about registration, subscriptions, availability and getting started. Visit the Help Center for step-by-step guides.",
+    "blocks": [
+      {
+        "heading": "How do I check that my university or cohort is supported?",
+        "text": "See the Universities and Cohorts page for current signup options. Confirm your university and academic year or intake before subscribing."
+      },
+      {
+        "heading": "Do I need an account?",
+        "text": "You can browse platform information, pricing and the interactive showcase here. Sheets, practice and personal review are available in your account according to your study path and access."
+      },
+      {
+        "heading": "Are tools available on every sheet?",
+        "text": "Past exam questions, translations, flashcards and companion material depend on what has been published for the sheet."
+      },
+      {
+        "heading": "How do full access and questions-only plans differ?",
+        "text": "Questions-only access covers practice and review within an eligible path. Full access includes sheets and reader tools according to the plan and published material."
+      },
+      {
+        "heading": "Where can I see my price and payment method?",
+        "text": "Pricing shows current published plans. In your account, the Subscription screen shows what you are eligible for before you submit payment."
+      }
+    ],
+    "image": ""
+  },
+  "updates": {
+    "label": "Updates",
+    "heading": "Lock-in updates",
+    "lead": "Follow published product changes to the reader, study tools and planning experience.",
+    "title": "Latest Lock-in Updates | Lock-in",
+    "description": "Follow published product changes to the reader, study tools and planning experience.",
+    "blocks": [
+      {
+        "heading": "0.1.5 · 8 November 2026",
+        "text": "This release introduced cohort rankings and Split Screen, with updates to the reader, Study Plan, Active Study and review. Translations and companion content are available in prepared sheets."
+      }
+    ],
+    "image": ""
+  },
+  "about": {
+    "label": "About Lock-in",
+    "heading": "About Lock-in",
+    "lead": "Lock-in began with a need for one place for medical and dental students to read, take notes and practise. It grew to connect daily study with review and exam preparation.",
+    "title": "The Vision Behind Lock-in Libya | Lock-in",
+    "description": "Lock-in began with a need for one place for medical and dental students to read, take notes and practise. It grew to connect daily study with review and exam preparation.",
+    "blocks": [
+      {
+        "heading": "From course material to active study",
+        "text": "We connected sheets with the reader, notes and practice so students could revisit an idea in the context where they first read it."
+      },
+      {
+        "heading": "From practice to exam preparation",
+        "text": "Review gathers the questions students need to revisit. Planning and progress help them decide which task comes next."
+      }
+    ],
+    "image": ""
+  },
+  "contact": {
+    "label": "Contact",
+    "heading": "Support and contact",
+    "lead": "Contact the Lock-in team about registration, your cohort, subscriptions or a problem while studying.",
+    "title": "Lock-in Support and Contact | Lock-in",
+    "description": "Contact the Lock-in team about registration, your cohort, subscriptions or a problem while studying.",
+    "blocks": [
+      {
+        "heading": "Technical support",
+        "text": "Include your device, browser and the step that caused the problem. A screenshot with account information covered can help explain what happened."
+      },
+      {
+        "heading": "Plans and cohorts",
+        "text": "Include your university, course and year or cohort so the team can find the relevant study path."
+      }
+    ],
+    "image": ""
+  },
+  "tool-active": {
+    "label": "Active Study",
+    "heading": "Active Study",
+    "lead": "Connect reading a sheet with questions on the supported material.",
+    "title": "Active Study | Lock-in",
+    "description": "Connect reading a sheet with questions on the supported material.",
+    "image": "active-study",
+    "related": "review",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Open Active Study from the sheet, choose an available session, read the section and answer before continuing."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Find gaps while reading, then return to the page or save the question for review."
+      }
+    ]
+  },
+  "tool-customize": {
+    "label": "Customize Study",
+    "heading": "Customize Study",
+    "lead": "Choose pages and the amount of practice in sheets that support custom sessions.",
+    "title": "Customize Study | Lock-in",
+    "description": "Choose pages and the amount of practice in sheets that support custom sessions.",
+    "image": "customize",
+    "related": "reader",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Set your page range and question count in the session options, then start practising that section."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Revisit a few difficult pages or work through a broader range before an exam."
+      }
+    ]
+  },
+  "tool-pomodoro": {
+    "label": "Pomodoro focus sessions",
+    "heading": "Pomodoro focus sessions",
+    "lead": "Read for a set period, then test your recall.",
+    "title": "Pomodoro focus sessions | Lock-in",
+    "description": "Read for a set period, then test your recall.",
+    "image": "active-study",
+    "related": "plan",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Choose Pomodoro from a supported sheet, set up your session and follow it with practice."
+      },
+      {
+        "heading": "How it helps",
+        "text": "A timed task makes it easier to start and the questions show what stuck."
+      }
+    ]
+  },
+  "tool-questions": {
+    "label": "Past exam questions and practice",
+    "heading": "Past exam questions and practice",
+    "lead": "Use published past exam, standard, practical and mixed questions where available.",
+    "title": "Past exam questions and practice | Lock-in",
+    "description": "Use published past exam, standard, practical and mixed questions where available.",
+    "image": "practice",
+    "related": "review",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Open Questions and pick a category, subject and sheet. Read answer explanations where provided."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Learn the exam’s question patterns and revisit errors in the Review Center."
+      }
+    ]
+  },
+  "tool-review": {
+    "label": "Tests and mistake review",
+    "heading": "Tests and mistake review",
+    "lead": "Check what you know and return to questions that need repetition.",
+    "title": "Tests and mistake review | Lock-in",
+    "description": "Check what you know and return to questions that need repetition.",
+    "image": "review",
+    "related": "xp",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "After practising, open the Review Center for your mistake bank and available review sessions. Return to the source when linked."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Space your recall attempts and decide what to reread before an exam."
+      }
+    ]
+  },
+  "tool-xp": {
+    "label": "XP and study progress",
+    "heading": "XP and study progress",
+    "lead": "Track study activity and progress, and see your cohort ranking where available.",
+    "title": "XP and study progress | Lock-in",
+    "description": "Track study activity and progress, and see your cohort ranking where available.",
+    "image": "",
+    "related": "plan",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "After completing sessions, use Progress or Rank Mode to check your points for the relevant period."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Connect your routine with completed work and use answer results to find topics to revisit."
+      }
+    ]
+  },
+  "tool-reader": {
+    "label": "Sheet reader and notes",
+    "heading": "Sheet reader and notes",
+    "lead": "Read PDFs in a workspace with writing, highlighting and note tools.",
+    "title": "Sheet reader and notes | Lock-in",
+    "description": "Read PDFs in a workspace with writing, highlighting and note tools.",
+    "image": "reader",
+    "related": "split",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Open an available sheet edition and use the pen, highlighter or text tools as you read."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Keep context alongside the material and find your markings again after practice."
+      }
+    ]
+  },
+  "tool-split": {
+    "label": "Split Screen",
+    "heading": "Split Screen",
+    "lead": "Open multiple sheets within the reader to compare them.",
+    "title": "Split Screen | Lock-in",
+    "description": "Open multiple sheets within the reader to compare them.",
+    "image": "",
+    "related": "reader",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Choose Split Screen in the compatible workspace and adjust the panes to fit your device."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Compare definitions or consult an earlier sheet without leaving your current material."
+      }
+    ]
+  },
+  "tool-translation": {
+    "label": "Sheet translation",
+    "heading": "Sheet translation",
+    "lead": "Read prepared page-by-page Arabic translations alongside the original PDF.",
+    "title": "Sheet translation | Lock-in",
+    "description": "Read prepared page-by-page Arabic translations alongside the original PDF.",
+    "image": "",
+    "related": "companion",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Open the translation when it is available for your sheet and page, and check terms in the original text."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Work through language barriers while learning the terms you’ll see in questions."
+      }
+    ]
+  },
+  "tool-flashcards": {
+    "label": "Flashcards",
+    "heading": "Flashcards",
+    "lead": "Practise recalling short, focused details.",
+    "title": "Flashcards | Lock-in",
+    "description": "Practise recalling short, focused details.",
+    "image": "",
+    "related": "questions",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Open the cards available for your study path, try to recall each answer before revealing it, and repeat difficult cards."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Recall definitions and distinctions, then practise applying them in questions."
+      }
+    ]
+  },
+  "tool-companion": {
+    "label": "Study Companion",
+    "heading": "Study Companion",
+    "lead": "Use short explanations, facts or memory aids linked to pages of prepared sheets.",
+    "title": "Study Companion | Lock-in",
+    "description": "Use short explanations, facts or memory aids linked to pages of prepared sheets.",
+    "image": "",
+    "related": "flashcards",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Open the companion in a sheet that has companion cards and read the relevant idea alongside its page."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Connect related ideas before revisiting flashcards or answering questions."
+      }
+    ]
+  },
+  "tool-ai": {
+    "label": "AI and study help",
+    "heading": "AI and study help",
+    "lead": "Study-assistance tools appear in supported areas, including the Starmo and Starsea interfaces.",
+    "title": "AI and study help | Lock-in",
+    "description": "Study-assistance tools appear in supported areas, including the Starmo and Starsea interfaces.",
+    "image": "",
+    "related": "companion",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Open help in a sheet or the companion if available to your account and check the explanation against the course material."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Get help understanding an idea before practice. Companion sections also appear with published companion material."
+      }
+    ]
+  },
+  "tool-plan": {
+    "label": "Study Plan",
+    "heading": "Study Plan",
+    "lead": "Organise study around subjects and exams available to your study path.",
+    "title": "Study Plan | Lock-in",
+    "description": "Organise study around subjects and exams available to your study path.",
+    "image": "",
+    "related": "rescue",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Open your plan, set priorities and dates, and work from your scheduled tasks for today."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Spread reading, practice and review across the term and see what you’ve finished."
+      }
+    ]
+  },
+  "tool-rescue": {
+    "label": "Rescue plan",
+    "heading": "Rescue plan",
+    "lead": "Reprioritise when time is short or tasks have piled up.",
+    "title": "Rescue plan | Lock-in",
+    "description": "Reprioritise when time is short or tasks have piled up.",
+    "image": "",
+    "related": "plan",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Select the rescue option where available in Study Plan and set your remaining time and priorities."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Choose what to start today and leave time for practice and review before the exam."
+      }
+    ]
+  },
+  "tool-lock-in": {
+    "label": "Lock-in Mode",
+    "heading": "Lock-in Mode",
+    "lead": "Use a solo or team focus session when the mode is enabled.",
+    "title": "Lock-in Mode | Lock-in",
+    "description": "Use a solo or team focus session when the mode is enabled.",
+    "image": "",
+    "related": "friends",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Open Lock-in Mode and choose a session that fits your available time."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Set aside time to complete a clear task from your study plan."
+      }
+    ]
+  },
+  "tool-friends": {
+    "label": "Teams and friends",
+    "heading": "Teams and friends",
+    "lead": "Coordinate study sessions with friends using available Lock-in Mode tools.",
+    "title": "Teams and friends | Lock-in",
+    "description": "Coordinate study sessions with friends using available Lock-in Mode tools.",
+    "image": "",
+    "related": "lock-in",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Open friends or teams when enabled, then choose a time and aim for a shared session."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Set a time to study with classmates and follow your individual progress in your account."
+      }
+    ]
+  },
+  "tool-challenges": {
+    "label": "Challenges and rankings",
+    "heading": "Challenges and rankings",
+    "lead": "See point-based standings in Rank Mode and check the activities available to your cohort in your account.",
+    "title": "Challenges and rankings | Lock-in",
+    "description": "See point-based standings in Rank Mode and check the activities available to your cohort in your account.",
+    "image": "",
+    "related": "xp",
+    "blocks": [
+      {
+        "heading": "How to use it",
+        "text": "Choose a ranking period when available and review your display-name settings. Challenge availability varies by rollout."
+      },
+      {
+        "heading": "How it helps",
+        "text": "Track consistency alongside your study and review results."
+      }
+    ]
+  }
+}

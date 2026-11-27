@@ -1,0 +1,183 @@
+import json
+import re
+from datetime import UTC, datetime, timedelta
+from xml.etree import ElementTree
+
+import pytest
+from django.test import Client
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.audit.models import AuditRecord
+from apps.education.models import AcademicProgram, StudentCohort
+from apps.product_catalog.models import Plan, Price
+from apps.public_site.content import LANGUAGES, page_path, pages
+from apps.public_site.models import PublicPage
+
+pytestmark = pytest.mark.django_db
+EDITOR = "/api/v1/operations/admin/public-site/"
+
+
+def production(settings):
+    settings.ENVIRONMENT = "production"
+    settings.PUBLIC_APP_URL = "https://lockin.ly"
+    settings.ALLOWED_HOSTS = ["lockin.ly", "staging.lockin.ly", "testserver"]
+    return Client(HTTP_HOST="lockin.ly", secure=True)
+
+
+def test_every_edition_has_unique_server_rendered_content_and_metadata(settings):
+    client = production(settings)
+    settings.PUBLIC_SITE_GOOGLE_VERIFICATION = "google-test-verification"
+    settings.PUBLIC_SITE_BING_VERIFICATION = "bing-test-verification"
+    titles, descriptions = set(), set()
+    for language in LANGUAGES:
+        for key in pages(language):
+            path = page_path(key, language)
+            response = client.get(path)
+            assert response.status_code == 200
+            assert response["X-Robots-Tag"].startswith("index, follow")
+            assert "Set-Cookie" not in response
+            html = response.content.decode()
+            assert f'<html lang="{language}" dir="' in html
+            assert html.count("<h1>") == 1
+            assert f'<link rel="canonical" href="https://lockin.ly{path}">' in html
+            for other in LANGUAGES:
+                assert f'hreflang="{other}" href="https://lockin.ly{page_path(key, other)}"' in html
+            assert 'name="twitter:card"' in html
+            schema = json.loads(
+                re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1]
+            )
+            assert {"Organization", "WebSite"} <= {
+                item["@type"] for item in schema["@graph"] if isinstance(item["@type"], str)
+            }
+            titles.add(re.search(r"<title>(.*?)</title>", html)[1])
+            descriptions.add(re.search(r'<meta name="description" content="(.*?)">', html)[1])
+    assert len(titles) == len(descriptions) == sum(len(pages(lang)) for lang in LANGUAGES)
+    assert "google-test-verification" in client.get("/").content.decode()
+    assert "bing-test-verification" in client.get("/en/").content.decode()
+
+
+def test_status_redirects_sitemap_and_host_indexing(settings):
+    client = production(settings)
+    assert client.get("/pricing?src=qr").status_code == 308
+    assert client.get("/pricing?src=qr")["Location"] == "/pricing/?src=qr"
+    assert client.get("/en/features/index.html")["Location"] == "/en/features/"
+    assert client.get("/study-tools/unknown/").status_code == 404
+    assert client.get("/unknown/")["X-Robots-Tag"].startswith("noindex")
+    assert client.get("/pricing/", HTTP_HOST="staging.lockin.ly")["X-Robots-Tag"].startswith(
+        "noindex"
+    )
+    assert client.get("/sitemap.xml", HTTP_HOST="staging.lockin.ly").status_code == 404
+    PublicPage.objects.create(key="pricing", language="en", visible=False)
+    assert client.get("/en/pricing/").status_code == 404
+    assert b'hreflang="en"' not in client.get("/pricing/").content.split(b"</head>")[0]
+    root = ElementTree.fromstring(client.get("/sitemap.xml").content)  # noqa: S314
+    urls = [item.text for item in root.findall("{*}url/{*}loc")]
+    assert len(urls) == len(set(urls))
+    assert "https://lockin.ly/" in urls
+    assert "https://lockin.ly/card/" in urls
+    assert "https://lockin.ly/help/" in urls
+    assert "https://lockin.ly/en/pricing/" not in urls
+    assert not any("/api/" in url or "/index.html" in url for url in urls)
+
+
+def test_live_cohorts_and_only_eligible_date_windows_are_rendered(settings, monkeypatch):
+    client = production(settings)
+    now = datetime(2026, 11, 27, tzinfo=UTC)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    settings.USER_POLICY_EFFECTIVE_AT = "2026-10-01T00:00:00+00:00"
+    from apps.public_site.catalog import public_pricing
+
+    plan = Plan.objects.get(code="tripoli_y2_questions_pre")
+    price = plan.current_version.prices.get()
+    Price.objects.filter(pk=price.pk).update(
+        published_at=now - timedelta(days=1), amount_minor=17325
+    )
+    Plan.objects.filter(pk=plan.pk).update(status=Plan.Status.ACTIVE)
+    type(plan.current_version).objects.filter(pk=plan.current_version_id).update(
+        published_at=now - timedelta(days=1)
+    )
+    data = public_pricing("en")
+    offered = next(offer for offer in data["offers"] if offer["amount"] == "17.325")
+    assert offered["questions"]
+    assert any("Tripoli" in label for label in offered["scope"])
+    assert b"17.325" in client.get("/en/pricing/").content
+    Price.objects.filter(pk=price.pk).update(valid_until=now)
+    assert b"17.325" not in client.get("/en/pricing/").content
+    Price.objects.filter(pk=price.pk).update(valid_until=None, valid_from=now + timedelta(days=1))
+    assert b"17.325" not in client.get("/en/pricing/").content
+    Price.objects.filter(pk=price.pk).update(
+        valid_from=None, eligibility=Price.Eligibility.LOYALTY_2026
+    )
+    assert b"17.325" not in client.get("/en/pricing/").content
+
+    program = AcademicProgram.objects.create(
+        code="new-program", name_en="New university", name_ar="جامعة جديدة"
+    )
+    cohort = StudentCohort.objects.create(
+        program=program, code="current", name_en="Current intake", name_ar="دفعة جديدة"
+    )
+    assert b"Current intake" in client.get("/en/universities/").content
+    cohort.is_active = False
+    cohort.save(update_fields=["is_active"])
+    assert b"Current intake" not in client.get("/en/universities/").content
+
+
+def test_editor_permissions_csrf_draft_preview_publication_and_stale_write(settings):
+    client = production(settings)
+    path = EDITOR + "en/faq"
+    preview = path + "/preview"
+    assert client.get(EDITOR).status_code == 403
+    assert client.get(preview).status_code == 403
+    student = User.objects.create_user(
+        email="student@example.test", full_name="Student User", password="subject-test-2026"
+    )
+    client.force_login(student)
+    assert client.get(preview).status_code == 403
+    assert client.patch(path, {}, content_type="application/json").status_code == 403
+
+    owner = User.objects.create_superuser(
+        email="operator@example.test", full_name="Operator User", password="owner-test-2026"
+    )
+    client.force_login(owner)
+    assert client.get(EDITOR).status_code == 200
+    guarded = Client(enforce_csrf_checks=True, HTTP_HOST="lockin.ly", secure=True)
+    guarded.force_login(owner)
+    assert guarded.patch(path, {}, content_type="application/json").status_code == 403
+
+    draft = client.get(path).json()["draft"]
+    draft["heading"] = "Unpublished copy <example>"
+    draft["blocks"] = [{"heading": "New answer", "text": "</script><script>text</script>"}]
+    edit = {"action": "save", "revision": 0, "draft": draft}
+    unsafe = {**edit, "draft": {**draft, "image": "/api/v1/files/private"}}
+    assert client.patch(path, unsafe, content_type="application/json").status_code == 400
+    result = client.patch(path, edit, content_type="application/json")
+    assert result.status_code == 200
+    assert result.json()["revision"] == 1
+    assert result.json()["has_draft"]
+    assert b"Unpublished copy" not in client.get("/en/faq/").content
+    preview_result = client.get(preview)
+    assert preview_result.status_code == 200
+    assert b"Unpublished copy &lt;example&gt;" in preview_result.content
+    assert "no-store" in preview_result["Cache-Control"]
+    assert preview_result["X-Robots-Tag"].startswith("noindex")
+    assert client.patch(path, edit, content_type="application/json").status_code == 409
+    assert (
+        client.patch(
+            path, {"action": "publish", "revision": 1}, content_type="application/json"
+        ).status_code
+        == 200
+    )
+    rendered = client.get("/en/faq/").content
+    assert b"Unpublished copy &lt;example&gt;" in rendered
+    assert b"</script><script>text</script>" not in rendered
+    assert AuditRecord.objects.filter(action="public_site.publish", actor=owner).exists()
+    assert (
+        client.patch(
+            path, {"action": "withdraw", "revision": 2}, content_type="application/json"
+        ).status_code
+        == 200
+    )
+    assert client.get("/en/faq/").status_code == 404
+    assert client.get(reverse("public-home")).status_code == 200

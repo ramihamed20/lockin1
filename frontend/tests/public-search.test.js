@@ -30,8 +30,8 @@ function canCrawl(groups,agent,path) {
 test("only exact published URLs are crawlable; private paths and training opt-out stay protected",async()=>{
   const groups=robotGroups(await readPublic("robots.txt"));
   for(const agent of ["Googlebot","Bingbot","Applebot","OAI-SearchBot","PerplexityBot","Claude-SearchBot","OtherBot"]){
-    for(const path of pages) assert.equal(canCrawl(groups,agent,path),true,agent+": "+path);
-    for(const path of ["/","/api/v1/files/document","/settings","/profile","/admin/","/operations/","/materials/","/media/document.pdf","/about/private","/help/reset-password/","/help/private/","/features/flashcards/","/features/notes/index.html"]){
+    for(const path of [...pages, "/", "/en/", "/card/", "/pricing/", "/study-tools/active/"]) assert.equal(canCrawl(groups,agent,path),true,agent+": "+path);
+    for(const path of ["/index.html","/api/v1/files/document","/settings","/profile","/admin/","/operations/","/materials/","/media/document.pdf","/about/private","/help/reset-password/","/help/private/","/features/flashcards/","/features/notes/index.html"]){
       assert.equal(canCrawl(groups,agent,path),false,agent+": "+path);
     }
     assert.equal(canCrawl(groups,agent,"/public-search.css"),true);

@@ -281,8 +281,9 @@ test("the manifest asks for the standards-compliant launch behaviour only", asyn
   // navigate-existing is real and specified; it reuses an already-open window
   // when the platform hands the app a link at all.
   assert.match(config, /launch_handler: \{ client_mode: "navigate-existing" \}/);
-  // The routing architecture the mailed link depends on is unchanged.
-  assert.match(config, /start_url: basePath/);
+  // Keep the existing app identity and send installed launches to the offline shell.
+  assert.match(config, /id: basePath/);
+  assert.match(config, /start_url: basePath === "\/" \? "\/index\.html#\/" : basePath/);
   assert.match(config, /scope: basePath/);
   // No pretend deep-linking: nothing here claims to capture links itself.
   assert.doesNotMatch(config, /apple-app-site-association|universal_links|custom_scheme/);
