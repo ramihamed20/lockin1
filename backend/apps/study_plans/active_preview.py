@@ -48,7 +48,7 @@ def add_active_units(
     )
     # Scores arrive newest first. Index the exact evidence once rather than
     # scanning the student's full checkpoint history for every planned range.
-    latest = {}
+    latest: dict[tuple[object, ...], dict[str, Any]] = {}
     for score in scores:
         evidence_key = (
             score["study_source_version"],
