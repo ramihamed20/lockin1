@@ -28,16 +28,89 @@ def contains(answer: str, phrase: str) -> bool:
     return bool(phrase) and f" {phrase} " in f" {answer} "
 
 
+def typo_word(typed: str, expected: str) -> bool:
+    """Only one internal insertion/deletion or adjacent transposition in long words."""
+    if typed == expected or min(len(typed), len(expected)) < 5:
+        return False
+    if typed[0] != expected[0] or typed[-1] != expected[-1]:
+        return False
+    if len(typed) == len(expected):
+        diffs = [i for i, (a, b) in enumerate(zip(typed, expected, strict=True)) if a != b]
+        return (
+            len(diffs) == 2
+            and diffs[1] == diffs[0] + 1
+            and typed[diffs[0]] == expected[diffs[1]]
+            and typed[diffs[1]] == expected[diffs[0]]
+        )
+    if abs(len(typed) - len(expected)) != 1:
+        return False
+    longer, shorter = (typed, expected) if len(typed) > len(expected) else (expected, typed)
+    return any(longer[:i] + longer[i + 1 :] == shorter for i in range(1, len(longer) - 1))
+
+
+def match_phrase(
+    response: str, phrase: str, *, whole: bool
+) -> tuple[int, list[dict[str, str]]]:
+    actual, expected = normalize(response), normalize(phrase)
+    if not expected or NEGATION.search(actual):
+        return 0, []
+    if actual == expected or (not whole and contains(actual, expected)):
+        return 2, []
+    words, target = actual.split(), expected.split()
+    if whole and len(words) != len(target):
+        return 0, []
+    for start in range(len(words) - len(target) + 1):
+        window = words[start : start + len(target)]
+        differences = [(a, b) for a, b in zip(window, target, strict=True) if a != b]
+        if len(differences) == 1 and typo_word(*differences[0]):
+            typed, correction = differences[0]
+            return 1, [{"typed": typed, "correct": correction}]
+    return 0, []
+
+
+def grade_responses(
+    responses: list[str], rubric: list[dict[str, Any]], kind: str
+) -> tuple[list[str], list[dict[str, str]], list[int | None]]:
+    """One blank per criterion; one distinct list entry per criterion."""
+    verdicts = ["uncertain"] * len(rubric)
+    corrections: list[dict[str, str]] = []
+    matches: list[int | None] = [None] * len(rubric)
+    candidates: list[tuple[int, int, int, list[dict[str, str]]]] = []
+    for i, row in enumerate(rubric):
+        for j, response in enumerate(responses):
+            if kind == "complete" and i != j:
+                continue
+            choices = [
+                match_phrase(response, phrase, whole=kind == "complete")
+                for phrase in row["phrases"]
+            ]
+            quality, fixes = max(choices, key=lambda item: item[0], default=(0, []))
+            if quality:
+                candidates.append((quality, i, j, fixes))
+    used: set[str] = set()
+    for quality, i, j, fixes in sorted(
+        candidates, key=lambda item: (-item[0], -int(rubric[item[1]]["weight"]), item[1], item[2])
+    ):
+        normalized = normalize(responses[j])
+        if matches[i] is not None or (kind == "enumerate" and normalized in used):
+            continue
+        # A fuzzy spelling that could mean two concepts is left for review.
+        if quality == 1 and any(
+            other_i != i and other_j == j
+            for _, other_i, other_j, _ in candidates
+        ):
+            continue
+        matches[i] = j
+        used.add(normalized)
+        verdicts[i] = "supported"
+        for fix in fixes:
+            if fix not in corrections:
+                corrections.append(fix)
+    return verdicts, corrections, matches
+
+
 def local_verdicts(answer: str, rubric: list[dict[str, Any]]) -> list[str]:
-    normalized = normalize(answer)
-    if NEGATION.search(normalized):
-        return ["uncertain"] * len(rubric)
-    return [
-        "supported"
-        if any(contains(normalized, normalize(p)) for p in row["phrases"])
-        else "uncertain"
-        for row in rubric
-    ]
+    return grade_responses([answer], rubric, "explain")[0]
 
 
 def score(rubric: list[dict[str, Any]], verdicts: list[str]) -> int:
@@ -57,7 +130,9 @@ def configured() -> bool:
     )
 
 
-def validate_ai(raw: Any, answer: str, verdicts: list[str]) -> list[str]:
+def validate_ai(
+    raw: Any, answer: str, verdicts: list[str], snapshot: dict[str, Any] | None = None
+) -> list[str]:
     unresolved = {i for i, state in enumerate(verdicts) if state == "uncertain"}
     if not isinstance(raw, dict):
         raise ProviderUnavailable()
@@ -65,6 +140,10 @@ def validate_ai(raw: Any, answer: str, verdicts: list[str]) -> list[str]:
     if not isinstance(items, list) or len(items) > len(unresolved):
         raise ProviderUnavailable()
     updated = verdicts.copy()
+    kind = (snapshot or {}).get("kind", "explain")
+    responses = (snapshot or {}).get("responses", [answer])
+    matches = (snapshot or {}).get("matches", [])
+    used = {normalize(responses[i]) for i in matches if i is not None}
     seen: set[int] = set()
     for item in items:
         if not isinstance(item, dict):
@@ -80,7 +159,21 @@ def validate_ai(raw: Any, answer: str, verdicts: list[str]) -> list[str]:
         seen.add(index)
         if state == "supported":
             evidence = item.get("evidence")
-            if not isinstance(evidence, str) or not evidence.strip() or evidence not in answer:
+            if not isinstance(evidence, str) or not evidence.strip():
+                continue
+            if kind in {"complete", "enumerate"}:
+                slot = item.get("response_index")
+                if type(slot) is not int or not 0 <= slot < len(responses):
+                    continue
+                if kind == "complete" and slot != index:
+                    continue
+                response = responses[slot]
+                if evidence not in response or not normalize(response):
+                    continue
+                if kind == "enumerate" and normalize(response) in used:
+                    continue
+                used.add(normalize(response))
+            elif evidence not in answer:
                 continue
         updated[index] = state
     return updated
@@ -92,6 +185,9 @@ def classify(snapshot: dict[str, Any], answer: str, verdicts: list[str]) -> list
     prompt = {
         "question": snapshot["prompt"],
         "answer": answer,
+        "kind": snapshot.get("kind", "explain"),
+        "responses": snapshot.get("responses", [answer]),
+        "already_matched_response_indices": snapshot.get("matches", []),
         "criteria": [
             {"index": i, "concept": row["concept"], "phrases": row["phrases"]}
             for i, row in enumerate(snapshot["rubric"])
@@ -108,7 +204,9 @@ def classify(snapshot: dict[str, Any], answer: str, verdicts: list[str]) -> list
                     "Do not award negated claims or keyword stuffing. Return JSON only: "
                     '{"items":[{"index":0,"verdict":"supported","evidence":"exact quote"}]}. '
                     "Verdicts are supported, missing, or uncertain. Quote literal answer "
-                    "evidence for supported criteria. When unsure use uncertain. No score."
+                    "evidence for supported criteria. For complete/enumerate include "
+                    "response_index; complete uses the same index as the criterion, and "
+                    "enumerate must use distinct unused entries. When unsure use uncertain. No score."
                 ),
             },
             {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
@@ -141,6 +239,6 @@ def classify(snapshot: dict[str, Any], answer: str, verdicts: list[str]) -> list
         raw = result.get("response")
         if not isinstance(raw, str):
             raw = result["choices"][0]["message"]["content"]
-        return validate_ai(json.loads(raw), answer, verdicts)
+        return validate_ai(json.loads(raw), answer, verdicts, snapshot)
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         raise ProviderUnavailable() from exc

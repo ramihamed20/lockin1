@@ -247,11 +247,18 @@ class QuestionAnswer(models.Model):
 
 
 class WrittenQuestion(models.Model):
+    class Kind(models.TextChoices):
+        COMPLETE = "complete", "Complete"
+        ENUMERATE = "enumerate", "Enumerate"
+        EXPLAIN = "explain", "Explain or mention"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     subject = models.ForeignKey(
         "content.CatalogSubject", on_delete=models.PROTECT, related_name="written_questions"
     )
     prompt = models.TextField()
+    kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.EXPLAIN)
+    response_slots = models.PositiveSmallIntegerField(default=1)
     reference_answer = models.TextField()
     rubric = models.JSONField(default=list)
     is_published = models.BooleanField(default=False)
@@ -263,6 +270,19 @@ class WrittenQuestion(models.Model):
 
     class Meta:
         ordering = ("created_at", "id")
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(kind="complete", response_slots__in=[1, 2])
+                    | models.Q(kind="enumerate", response_slots__gte=1, response_slots__lte=10)
+                    | models.Q(kind="explain", response_slots=1)
+                ),
+                name="written_valid_slots",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.prompt[:80]
 
 
 class WrittenAttempt(models.Model):
@@ -290,7 +310,13 @@ class WrittenAttempt(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return str(self.pk)
+
 
 class WrittenAIBudget(models.Model):
     day = models.DateField(primary_key=True)
     reserved_calls = models.PositiveIntegerField(default=0)
+
+    def __str__(self) -> str:
+        return str(self.day)

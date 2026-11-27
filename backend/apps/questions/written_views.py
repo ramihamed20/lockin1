@@ -1,3 +1,4 @@
+from contextlib import suppress
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -25,7 +26,7 @@ from .written_grading import (
     ProviderUnavailable,
     classify,
     configured,
-    local_verdicts,
+    grade_responses,
     normalize,
     score,
 )
@@ -43,8 +44,23 @@ class CriterionSerializer(StrictSerializer):
 
 class QuestionSerializer(StrictSerializer):
     prompt = serializers.CharField(max_length=1200)
+    kind = serializers.ChoiceField(choices=WrittenQuestion.Kind.choices, default="explain")
+    response_slots = serializers.IntegerField(min_value=1, max_value=10, default=1)
     reference_answer = serializers.CharField(max_length=2000)
     rubric = CriterionSerializer(many=True, min_length=1, max_length=12)  # type: ignore[call-arg]
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        kind, slots = attrs["kind"], attrs["response_slots"]
+        count = len(attrs["rubric"])
+        if kind == "complete":
+            if slots not in (1, 2) or count != slots or attrs["prompt"].count("___") != slots:
+                raise ValidationError("Use one or two ___ blanks and one rubric per blank.")
+        elif kind == "enumerate":
+            if count != slots:
+                raise ValidationError("Provide one criterion per expected point (up to ten).")
+        elif slots != 1:
+            raise ValidationError("Free writing uses one response field.")
+        return attrs
 
     def validate_rubric(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if sum(row["points"] for row in rows) != 10:
@@ -72,7 +88,12 @@ class PublicationSerializer(StrictSerializer):
 
 
 class AnswerSerializer(StrictSerializer):
-    answer = serializers.CharField(max_length=2400)
+    answer = serializers.CharField(max_length=2400, required=False)
+    responses = serializers.ListField(
+        child=serializers.CharField(max_length=600, allow_blank=True),
+        max_length=10,
+        required=False,
+    )
     allow_ai = serializers.BooleanField(default=False)
 
 
@@ -96,7 +117,12 @@ def available_questions(user: User) -> QuerySet[WrittenQuestion]:
 
 
 def public_question(item: WrittenQuestion) -> dict[str, Any]:
-    return {"id": str(item.id), "prompt": item.prompt}
+    return {
+        "id": str(item.id),
+        "prompt": item.prompt,
+        "kind": item.kind,
+        "response_slots": item.response_slots,
+    }
 
 
 def admin_question(item: WrittenQuestion) -> dict[str, Any]:
@@ -121,6 +147,9 @@ def result_payload(item: WrittenAttempt, *, staff: bool = False) -> dict[str, An
     return {
         "id": str(item.id),
         "answer": item.answer,
+        "responses": item.snapshot.get("responses", [item.answer]),
+        "corrections": item.snapshot.get("corrections", []),
+        "kind": item.snapshot.get("kind", "explain"),
         "status": item.status,
         "score": item.score_tenths / 10,
         "final": final,
@@ -210,19 +239,40 @@ class WrittenAnswerView(APIView):
             existing = WrittenAttempt.objects.filter(user=user, question=question).first()
             if existing:
                 return Response(result_payload(existing))
+            if question.kind == WrittenQuestion.Kind.EXPLAIN:
+                if "responses" in data or not data.get("answer"):
+                    raise ValidationError("Write your answer.")
+                responses = [data["answer"]]
+            else:
+                responses = data.get("responses", [])
+                if (
+                    "answer" in data
+                    or len(responses) != question.response_slots
+                    or not any(value.strip() for value in responses)
+                ):
+                    raise ValidationError("Submit the expected number of answer fields.")
+            if sum(len(value) for value in responses) > 2400:
+                raise ValidationError("Keep your total answer within 2,400 characters.")
+            answer = "\n".join(responses)
+            verdicts, corrections, matches = grade_responses(
+                responses, question.rubric, question.kind
+            )
             snapshot = {
+                "kind": question.kind,
+                "responses": responses,
+                "matches": matches,
+                "corrections": corrections,
                 "prompt": question.prompt,
                 "reference_answer": question.reference_answer,
                 "rubric": question.rubric,
                 "revision": question.revision,
             }
-            verdicts = local_verdicts(data["answer"], question.rubric)
             uncertain = "uncertain" in verdicts
             use_ai = uncertain and data["allow_ai"] and configured() and reserve_ai(user)
             attempt = WrittenAttempt.objects.create(
                 question=question,
                 user=user,
-                answer=data["answer"],
+                answer=answer,
                 snapshot=snapshot,
                 verdicts=verdicts,
                 score_tenths=score(question.rubric, verdicts),
@@ -230,10 +280,8 @@ class WrittenAnswerView(APIView):
                 ai_reserved=use_ai,
             )
         if use_ai:
-            try:
+            with suppress(ProviderUnavailable):
                 verdicts = classify(snapshot, attempt.answer, verdicts)
-            except ProviderUnavailable:
-                pass
             with transaction.atomic():
                 attempt = WrittenAttempt.objects.select_for_update().get(pk=attempt.pk)
                 if attempt.status == "processing":

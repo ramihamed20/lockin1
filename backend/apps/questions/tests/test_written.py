@@ -9,6 +9,7 @@ from apps.content.tests.test_practice_sets import subjects as subjects  # noqa: 
 from apps.questions.models import WrittenAIBudget, WrittenAttempt
 from apps.questions.written_grading import (
     ProviderUnavailable,
+    grade_responses,
     local_verdicts,
     normalize,
     score,
@@ -96,7 +97,7 @@ def test_written_scope_publication_grading_and_staff_review(subjects, admin):
     publish(admin, question)
     rows = student.get(subject_url).json()["results"]
     assert len(rows) == 1
-    assert set(rows[0]) == {"id", "prompt", "result"}
+    assert set(rows[0]) == {"id", "prompt", "result", "kind", "response_slots"}
     assert rows[0]["result"] is None
     assert student.get(f"{directory}/subjects/{foreign.id}").status_code == 404
     url = f"{directory}/{question['id']}/answer"
@@ -146,3 +147,79 @@ def test_written_selective_ai_quota_and_replay(subjects, admin, settings):
         assert other.json()["status"] == "review"
         assert provider.call_count == 1
     assert WrittenAIBudget.objects.get().reserved_calls == 1
+
+
+def test_complete_blanks_are_position_sensitive_and_spelling_is_corrected():
+    verdicts, fixes, _ = grade_responses(
+        ["oral cavtiy", "protects tissue"], RUBRIC, "complete"
+    )
+    assert verdicts == ["supported", "supported"]
+    assert fixes == [{"typed": "cavtiy", "correct": "cavity"}]
+    assert grade_responses(["protects tissue", "oral cavity"], RUBRIC, "complete")[0] == [
+        "uncertain",
+        "uncertain",
+    ]
+
+
+def test_enumeration_is_order_independent_and_does_not_double_count():
+    assert grade_responses(["protects tissue", "oral cavity"], RUBRIC, "enumerate")[0] == [
+        "supported",
+        "supported",
+    ]
+    assert grade_responses(["oral cavity", "oral cavity"], RUBRIC, "enumerate")[0] == [
+        "supported",
+        "uncertain",
+    ]
+    assert grade_responses(["oral cavity protects tissue"], RUBRIC, "enumerate")[0].count(
+        "supported"
+    ) == 1
+
+
+def test_ai_cannot_reuse_list_entry_or_credit_wrong_blank():
+    snapshot = {
+        "kind": "enumerate",
+        "responses": ["oral cavity", "another answer"],
+        "matches": [0, None],
+    }
+    raw = {
+        "items": [
+            {
+                "index": 1,
+                "verdict": "supported",
+                "response_index": 0,
+                "evidence": "oral cavity",
+            }
+        ]
+    }
+    assert validate_ai(raw, "oral cavity", ["supported", "uncertain"], snapshot) == [
+        "supported",
+        "uncertain",
+    ]
+    snapshot["kind"] = "complete"
+    assert validate_ai(raw, "oral cavity", ["supported", "uncertain"], snapshot) == [
+        "supported",
+        "uncertain",
+    ]
+
+
+@pytest.mark.parametrize(
+    "kind,slots,prompt,valid",
+    [
+        ("complete", 1, "The answer is ___", True),
+        ("complete", 2, "The answer is ___", False),
+        ("enumerate", 1, "List one point", True),
+        ("enumerate", 2, "List two points", False),
+        ("explain", 2, "Explain", False),
+    ],
+)
+def test_written_kind_structure(kind, slots, prompt, valid):
+    serializer = QuestionSerializer(
+        data={
+            "kind": kind,
+            "response_slots": slots,
+            "prompt": prompt,
+            "reference_answer": "Oral cavity",
+            "rubric": [{"concept": "Location", "points": "10", "phrases": ["oral cavity"]}],
+        }
+    )
+    assert serializer.is_valid() is valid
