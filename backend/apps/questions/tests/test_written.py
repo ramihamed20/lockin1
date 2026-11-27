@@ -150,9 +150,7 @@ def test_written_selective_ai_quota_and_replay(subjects, admin, settings):
 
 
 def test_complete_blanks_are_position_sensitive_and_spelling_is_corrected():
-    verdicts, fixes, _ = grade_responses(
-        ["oral cavtiy", "protects tissue"], RUBRIC, "complete"
-    )
+    verdicts, fixes, _ = grade_responses(["oral cavtiy", "protects tissue"], RUBRIC, "complete")
     assert verdicts == ["supported", "supported"]
     assert fixes == [{"typed": "cavtiy", "correct": "cavity"}]
     assert grade_responses(["protects tissue", "oral cavity"], RUBRIC, "complete")[0] == [
@@ -170,9 +168,10 @@ def test_enumeration_is_order_independent_and_does_not_double_count():
         "supported",
         "uncertain",
     ]
-    assert grade_responses(["oral cavity protects tissue"], RUBRIC, "enumerate")[0].count(
-        "supported"
-    ) == 1
+    assert (
+        grade_responses(["oral cavity protects tissue"], RUBRIC, "enumerate")[0].count("supported")
+        == 1
+    )
 
 
 def test_ai_cannot_reuse_list_entry_or_credit_wrong_blank():

@@ -57,7 +57,7 @@ function WrittenSubject({ subject, kind, user, onBack }) {
   const answered = rows.filter((row) => row.result).length;
   return <DirectoryState title={subject.title} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
     <button type="button" className="btn btn-soft" onClick={onBack}>{label("All subjects in this section", "جميع مواد هذا القسم")}</button>
-    {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : !current ? <EmptyState title={label("No questions", "لا توجد أسئلة")} /> : <>
+    {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : !current ? <EmptyState title={label("No questions", "لا توجد أسئلة")} text={label("No published questions in this section.", "لا توجد أسئلة منشورة في هذا القسم.")} /> : <>
       <div className="written-progress"><span>{answered} / {rows.length} {label("answered", "تمت الإجابة")}</span><progress aria-label={label("Study progress", "تقدم الدراسة")} value={answered} max={rows.length} /></div>
       <div className="written-pagination"><button type="button" className="btn btn-soft" disabled={!index} onClick={() => setIndex(index - 1)}>{label("Previous", "السابق")}</button><span>{Math.min(index + 1, rows.length)} / {rows.length}</span><button type="button" className="btn btn-soft" disabled={index + 1 >= rows.length} onClick={() => setIndex(index + 1)}>{label("Next", "التالي")}</button></div>
       <WrittenAnswer key={current.id} question={current} aiAvailable={data.data.ai_available} onRefresh={data.reload} />
@@ -76,7 +76,7 @@ function WrittenAnswer({ question, aiAvailable, onRefresh }) {
   const result = question.result?.final ? question.result : saved || question.result;
   const free = question.kind === "explain";
   const length = free ? answer.length : responses.reduce((sum, value) => sum + value.length, 0);
-  const valid = length <= 2400 && (free ? answer.trim() : responses.some((value) => value.trim()));
+  const valid = length <= 2400 && (free ? Boolean(answer.trim()) : responses.some((value) => value.trim()));
   const type = WRITTEN_KINDS.find((item) => item.id === question.kind);
   function change(index, value) { setResponses((items) => items.map((item, i) => i === index ? value : item)); }
   async function submit(event) {

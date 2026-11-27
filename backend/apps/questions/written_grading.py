@@ -48,9 +48,7 @@ def typo_word(typed: str, expected: str) -> bool:
     return any(longer[:i] + longer[i + 1 :] == shorter for i in range(1, len(longer) - 1))
 
 
-def match_phrase(
-    response: str, phrase: str, *, whole: bool
-) -> tuple[int, list[dict[str, str]]]:
+def match_phrase(response: str, phrase: str, *, whole: bool) -> tuple[int, list[dict[str, str]]]:
     actual, expected = normalize(response), normalize(phrase)
     if not expected or NEGATION.search(actual):
         return 0, []
@@ -96,8 +94,7 @@ def grade_responses(
             continue
         # A fuzzy spelling that could mean two concepts is left for review.
         if quality == 1 and any(
-            other_i != i and other_j == j
-            for _, other_i, other_j, _ in candidates
+            other_i != i and other_j == j for _, other_i, other_j, _ in candidates
         ):
             continue
         matches[i] = j
