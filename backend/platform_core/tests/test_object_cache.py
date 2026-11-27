@@ -232,7 +232,5 @@ def test_cold_cache_burst_cannot_queue_unbounded_background_copies(
     assert len(submitted) == object_cache.MAX_IN_FLIGHT_FILLS
     assert len(object_cache._in_flight) == object_cache.MAX_IN_FLIGHT_FILLS
     object_cache._in_flight.remove(submitted[0])
-    object_cache.schedule_fill(
-        storage=_Storage(), name=NAME, size=len(PAYLOAD), checksum=CHECKSUM
-    )
+    object_cache.schedule_fill(storage=_Storage(), name=NAME, size=len(PAYLOAD), checksum=CHECKSUM)
     assert submitted[-1] == NAME
