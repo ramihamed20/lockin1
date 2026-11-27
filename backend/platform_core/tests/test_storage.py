@@ -187,3 +187,17 @@ def test_reader_streams_the_object_for_byte_consumers() -> None:
 
     assert bytes(collected) == PAYLOAD
     assert remote.requested_ranges == ["bytes=0-"]
+
+
+@pytest.mark.parametrize("remote_backed", [False, True])
+@pytest.mark.parametrize("started", [False, True])
+def test_abandoned_stream_closes_handles(remote_backed: bool, started: bool) -> None:
+    remote = _FakeRemoteObject(PAYLOAD) if remote_backed else None
+    handle = _FakeHandle(PAYLOAD, remote)
+    stream = ManagedObject(handle, remote).stream(chunk_size=16)
+    if started:
+        assert next(stream) == PAYLOAD[:16]
+    stream.close()  # type: ignore[attr-defined]
+    assert handle.closed
+    if remote is not None:
+        assert remote.bodies[0].closed
