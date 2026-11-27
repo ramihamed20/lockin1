@@ -24,6 +24,7 @@ test.beforeAll(async () => {
         React.createElement('button', { onClick: () => setUser({ ...first, id: 'scope-account-b' }) }, 'Change account'),
         React.createElement('button', { onClick: () => setUser({ ...first, cohort: { ...first.cohort, id: 'scope-cohort-b', code: 'b' } }) }, 'Change cohort'),
         React.createElement('button', { onClick: () => setUser(first) }, 'Return to first scope'),
+        React.createElement('button', { onClick: catalog.reload }, 'Reload catalogue'),
         React.createElement('output', { 'data-testid': 'scope', 'aria-busy': catalog.loading }, user.id + '|' + user.cohort.id),
         React.createElement('output', { 'data-testid': 'catalog' }, catalog.loading ? 'pending' : catalog.materials.map(item => item.title).join(',')));
     }
@@ -68,3 +69,27 @@ for (const change of [{ button: 'Change account', owner: 'scope-account-b', coho
     } finally { release(); }
   });
 }
+test('an earlier same-scope request cannot overwrite a newer catalogue reload', async ({ page }) => {
+  let requests = 0;
+  let release;
+  const held = new Promise(done => { release = done; });
+  try {
+    await openHarness(page, async route => {
+      const number = ++requests;
+      if (number === 2) await held;
+      if (!page.isClosed()) await route.fulfill({ json: payload(number === 2 ? 'Stale subject' : number === 3 ? 'Latest subject' : 'Original subject') });
+    });
+    await expect(page.getByTestId('catalog')).toHaveText('Original subject');
+    await page.getByRole('button', { name: 'Reload catalogue' }).click();
+    await expect.poll(() => requests).toBe(2);
+    await page.getByRole('button', { name: 'Reload catalogue' }).click();
+    await expect(page.getByTestId('catalog')).toHaveText('Latest subject');
+    const staleResponse = page.waitForResponse(async response =>
+      response.url().endsWith('/api/v1/catalog/materials') && (await response.json()).results[0].title === 'Stale subject');
+    release();
+    await staleResponse;
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(page.getByTestId('catalog')).toHaveText('Latest subject');
+    expect(await page.evaluate(() => window.__catalogScopeRenders.some(row => row.names.includes('Stale subject')))).toBe(false);
+  } finally { release(); }
+});
