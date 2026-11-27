@@ -16,7 +16,7 @@ from apps.accounts.models import User
 from apps.content.active_study import DIFFICULTIES, ActiveStudyDifficulty
 from apps.content.active_study_questions import (
     ActiveStudyQuestionValidationError,
-    validate_active_study_questions,
+    ensure_valid_active_study_questions,
 )
 from apps.content.active_study_readiness import (
     edition_plan,
@@ -231,7 +231,7 @@ def _content(
             "Active Study questions need review because the source PDF changed."
         )
     try:
-        validate_active_study_questions(
+        ensure_valid_active_study_questions(
             content.payload,
             difficulty=difficulty_rule,
             number_of_parts=cast(int, plan["number_of_parts"]),
