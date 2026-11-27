@@ -605,12 +605,10 @@ def start(
 
 def _locked_run(*, user: User, run_id: UUID) -> ActiveStudyRun:
     try:
-        run = (
-            # Lock the run, then load and authorize its sheet exactly once.
-            # The authorized sheet already carries the settings and assets.
-            ActiveStudyRun.objects.select_for_update(of=("self",)).get(
-                id=run_id, user=user, sheet__isnull=False
-            )
+        # Lock the run, then load and authorize its sheet exactly once.
+        # The authorized sheet already carries the settings and assets.
+        run = ActiveStudyRun.objects.select_for_update(of=("self",)).get(
+            id=run_id, user=user, sheet__isnull=False
         )
     except ActiveStudyRun.DoesNotExist as error:
         raise ManagedActiveStudyRuleError("Active Study session not found.") from error
