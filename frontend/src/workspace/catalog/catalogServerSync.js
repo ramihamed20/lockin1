@@ -31,7 +31,7 @@ import {
 const MAX_SYNC_MUTATIONS = 100;
 const LEGACY_PAGES_PER_READ = 10;
 const PAGES_PER_READ = 50;
-const TRANSIENT_CODES = new Set(["network_error", "offline", "timeout"]);
+const TRANSIENT_CODES = new Set(["network_error", "offline", "timeout", "annotation_read_conflict"]);
 const BASELINE_PREFIX = "lock-in.catalog-sync.v1";
 
 /** A failure worth retrying once the connection returns. */
@@ -181,9 +181,9 @@ export function createCatalogServerSync({
     }
   }
 
-  async function readCollection(pageCount) {
+  async function readCollectionPass(pageCount) {
     const annotations = [];
-    let revision = 0;
+    let revision = null;
     let batchSize = PAGES_PER_READ;
     let first = 1;
     while (first <= pageCount) {
@@ -202,13 +202,24 @@ export function createCatalogServerSync({
           restart = true;
           break;
         }
-        revision = Math.max(revision, result.collection_revision);
+        if (revision !== null && revision !== result.collection_revision) return null;
+        revision = result.collection_revision;
         annotations.push(...result.results);
         if (!result.next) break;
       }
       if (!restart) first += pages.length;
     }
-    return { revision, annotations };
+    return { revision: revision ?? 0, annotations };
+  }
+
+  async function readCollection(pageCount) {
+    // A concurrent edit can move offsets within a batch or change an earlier
+    // batch. A higher revision cannot describe the rows already downloaded.
+    const collection = await readCollectionPass(pageCount) ?? await readCollectionPass(pageCount);
+    if (collection) return collection;
+    throw Object.assign(new Error("Annotations changed while they were loading."), {
+      code: "annotation_read_conflict"
+    });
   }
 
   /**
