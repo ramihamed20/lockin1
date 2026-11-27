@@ -60,9 +60,7 @@ def test_true_false_requires_boolean_and_no_fake_options() -> None:
     assert "parts[0].questions[0].options" in paths
 
 
-def test_validation_cache_checks_changed_bank_and_plan(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_validation_cache_checks_changed_bank_and_plan(monkeypatch: pytest.MonkeyPatch) -> None:
     from collections import OrderedDict
     from dataclasses import replace
 
