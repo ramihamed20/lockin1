@@ -1,5 +1,5 @@
 import base64
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -462,30 +462,33 @@ def test_finance_queue_keeps_open_requests_visible_after_closed_history():
 
 
 def test_delayed_card_approval_preserves_the_agreed_installment_dates():
-    from unittest.mock import patch
-
     from apps.payments.installments import installment_snapshot
     from apps.payments.manual_services import submit_manual_recharge
     from apps.product_catalog.models import Price
 
-    user, _ = _trial_user(email="agreed-schedule@example.com")
-    user.policy_version = USER_POLICY_VERSION
-    user.policy_accepted_at = timezone.now()
-    user.save()
-    price = Price.objects.select_related("plan_version").get(code="dentistry_pre_midterm_30_lyd")
-    purchase = submit_manual_recharge(
-        user=user,
-        price=price,
-        recharge_codes=["1234567890123"],
-        idempotency_key=uuid4().hex,
-        pay_in_installments=True,
-    )
-    agreement = InstallmentAgreement.objects.get(id=purchase.payment.installment_agreement_id)
-    agreed_anchor = agreement.anchor_at
-    assert installment_snapshot(agreement).state == "in_review"
-    second_due = installment_snapshot(agreement).items[1]["due_at"]
-    admin = create_user(email="schedule-finance@example.com", is_superuser=True)
-    with patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(days=2)):
+    # Buy early enough for all three installments to fall before the term ends.
+    submitted_at = datetime(2026, 10, 8, 10, 0, tzinfo=UTC)
+    approved_at = submitted_at + timedelta(days=2)
+    with patch("django.utils.timezone.now", return_value=submitted_at):
+        user, _ = _trial_user(email="agreed-schedule@example.com")
+        user.policy_version = USER_POLICY_VERSION
+        user.policy_accepted_at = timezone.now()
+        user.save()
+        price = Price.objects.select_related("plan_version").get(code="dentistry_pre_midterm_30_lyd")
+        purchase = submit_manual_recharge(
+            user=user,
+            price=price,
+            recharge_codes=["1234567890123"],
+            idempotency_key=uuid4().hex,
+            pay_in_installments=True,
+        )
+        agreement = InstallmentAgreement.objects.get(id=purchase.payment.installment_agreement_id)
+        agreed_anchor = agreement.anchor_at
+        assert agreed_anchor == submitted_at
+        assert installment_snapshot(agreement).state == "in_review"
+        second_due = installment_snapshot(agreement).items[1]["due_at"]
+        admin = create_user(email="schedule-finance@example.com", is_superuser=True)
+    with patch("django.utils.timezone.now", return_value=approved_at):
         review_manual_recharge(
             payment_id=purchase.payment.id,
             actor=admin,
@@ -493,9 +496,9 @@ def test_delayed_card_approval_preserves_the_agreed_installment_dates():
             reason="Full card value verified after review",
             idempotency_key=uuid4().hex,
         )
-    agreement.refresh_from_db()
-    assert agreement.anchor_at == agreed_anchor
-    assert installment_snapshot(agreement).items[1]["due_at"] == second_due
+        agreement.refresh_from_db()
+        assert agreement.anchor_at == agreed_anchor
+        assert installment_snapshot(agreement).items[1]["due_at"] == second_due
 
 
 def test_agreed_alternative_refund_requires_recorded_user_agreement():
