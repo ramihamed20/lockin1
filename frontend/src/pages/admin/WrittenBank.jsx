@@ -1,4 +1,5 @@
 import { useState } from "react";
+import WrittenImport from "./WrittenImport.jsx";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { request } from "../../api/client.js";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
@@ -25,6 +26,9 @@ export default function WrittenBank({ subjectId, canManage, onBack }) {
   const [reference, setReference] = useState("");
   const [rubric, setRubric] = useState([emptyCriterion()]);
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const total = rubric.reduce((sum, item) => sum + Number(item.points || 0), 0);
   function selectKind(value) { setKind(value); setSlots(1); setRubric(equalRubric(1)); }
@@ -46,10 +50,14 @@ export default function WrittenBank({ subjectId, canManage, onBack }) {
       setPrompt(""); setReference(""); setRubric(equalRubric(kind === "explain" ? 1 : slots));
     });
   }
+  const rows = bank.data?.results || [];
+  const filtered = rows.filter(row => (!filter || row.kind === filter) && (!statusFilter || (statusFilter === "published") === row.is_published) && (!search.trim() || row.prompt.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())));
   return <section className="admin-content-section written-form">
-    <button type="button" className="admin-content-crumb" onClick={onBack}>All subjects</button>
+    <button type="button" className="admin-content-crumb" onClick={onBack}>{label("All subjects", "جميع المواد")}</button>
     <h2>{bank.data?.title || "Subject"} · {label("Written Questions", "الأسئلة الكتابية")}</h2>
-    <p>Publish reviewed written questions with weighted concepts totaling 10 points. Accepted phrases are matched locally; unclear answers can be reviewed by AI or staff.</p>
+    <div className="written-grid">{kinds.map(([value, title]) => <button className="written-card" type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(filter === value ? "" : value)}><strong>{title}</strong><small>{rows.filter(row => row.kind === value).length} {label("questions", "سؤال")}</small></button>)}</div>
+    <p>{label("Review the rubric before publishing. All criteria total 10 marks. Clear spelling mistakes are accepted locally; uncertain concepts go to AI or staff.", "راجع معايير التصحيح قبل النشر. مجموع الأوزان 10 درجات. تُقبل الأخطاء الإملائية البسيطة، وتُراجع المعاني غير المؤكدة بواسطة AI أو الإدارة.")}</p>
+    {canManage && <WrittenImport url={url} subject={bank.data?.title || "Selected subject"} onImported={bank.reload} />}
     {error && <p role="alert">{error}</p>}
     {canManage && <form className="written-card written-form" onSubmit={create}>
       <h3>{label("New draft", "سؤال جديد")}</h3>
@@ -57,21 +65,23 @@ export default function WrittenBank({ subjectId, canManage, onBack }) {
       {kind !== "explain" && <label className="field"><span>{kind === "complete" ? label("Number of blanks", "عدد الفراغات") : label("Number of points", "عدد النقاط")}</span><select value={slots} onChange={(event) => selectSlots(event.target.value)}>{Array.from({ length: kind === "complete" ? 2 : 10 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}</select></label>}
       {kind === "complete" && <p>{label("Insert ___ in the question wherever the student must complete a blank.", "ضع ___ في نص السؤال مكان كل فراغ مطلوب إكماله.")}</p>}
       {kind === "enumerate" && <p>{label("One rubric criterion per point. Each student entry earns credit at most once.", "معيار لكل نقطة، ولا تُحسب خانة الطالب أكثر من مرة.")}</p>}
-      <label className="field"><span>Question</span><textarea required maxLength={1200} value={prompt} onChange={(event) => setPrompt(event.target.value)} /></label>
-      <label className="field"><span>Reference answer</span><textarea required maxLength={2000} value={reference} onChange={(event) => setReference(event.target.value)} /></label>
-      <strong>Rubric: {total.toFixed(1)} / 10</strong>
+      <label className="field"><span>{label("Question", "السؤال")}</span><textarea required maxLength={1200} value={prompt} onChange={(event) => setPrompt(event.target.value)} /></label>
+      <label className="field"><span>{label("Reference answer", "الإجابة النموذجية")}</span><textarea required maxLength={2000} value={reference} onChange={(event) => setReference(event.target.value)} /></label>
+      <strong>{label("Rubric", "معايير التصحيح")}: {total.toFixed(1)} / 10</strong>
       {rubric.map((row, index) => <div className="written-card written-form" key={index}>
         <label className="field"><span>{kind === "complete" ? label("Blank", "الفراغ") : kind === "enumerate" ? label("Point", "النقطة") : label("Concept", "المفهوم")} {index + 1}</span><input required maxLength={180} value={row.concept} onChange={(event) => change(index, "concept", event.target.value)} /></label>
-        <label className="field"><span>Points</span><input required type="number" min="0.1" max="10" step="0.1" value={row.points} onChange={(event) => change(index, "points", event.target.value)} /></label>
-        <label className="field"><span>Accepted phrases (one per line, up to 6)</span><textarea required rows={3} value={row.phrases} onChange={(event) => change(index, "phrases", event.target.value)} /></label>
-        {kind === "explain" && rubric.length > 1 && <button type="button" className="btn btn-soft" onClick={() => setRubric((rows) => rows.filter((_, i) => i !== index))}>Remove criterion</button>}
+        <label className="field"><span>{label("Points", "الدرجات")}</span><input required type="number" min="0.1" max="10" step="0.1" value={row.points} onChange={(event) => change(index, "points", event.target.value)} /></label>
+        <label className="field"><span>{label("Accepted phrases (one per line, up to 6)", "كلمات وعبارات مقبولة (حتى 6، كل عبارة في سطر)")}</span><textarea required rows={3} value={row.phrases} onChange={(event) => change(index, "phrases", event.target.value)} /></label>
+        {kind === "explain" && rubric.length > 1 && <button type="button" className="btn btn-soft" onClick={() => setRubric((rows) => rows.filter((_, i) => i !== index))}>{label("Remove criterion", "حذف المعيار")}</button>}
       </div>)}
       {kind === "explain" && <button type="button" className="btn btn-soft" disabled={rubric.length >= 12} onClick={() => setRubric((rows) => equalRubric(rows.length + 1, rows))}>{label("Add criterion", "إضافة معيار")}</button>}
       <button type="button" className="btn btn-soft" onClick={() => setRubric((rows) => equalRubric(rows.length, rows))}>{label("Distribute marks equally", "توزيع الدرجات بالتساوي")}</button>
-      <button type="submit" className="btn btn-primary" disabled={busy || Math.abs(total - 10) > 0.0001}>Save draft</button>
+      <button type="submit" className="btn btn-primary" disabled={busy || Math.abs(total - 10) > 0.0001}>{label("Save draft", "حفظ المسودة")}</button>
     </form>}
-    {bank.loading ? <LoadingPanel /> : bank.error ? <ErrorPanel message={bank.error} onRetry={bank.reload} /> : (bank.data?.results || []).map((row) => <article className="written-card" key={row.id}><h3 dir="auto">{row.prompt}</h3><p>{kinds.find(([value]) => value === row.kind)?.[1]} · {row.response_slots} · {row.is_published ? label("Published", "منشور") : label("Draft / unpublished", "مسودة / غير منشور")}</p><details><summary>Review rubric and answer</summary><p dir="auto">{row.reference_answer}</p>{row.rubric.map((item, index) => <p key={index} dir="auto">{item.concept} · {item.points}: {item.phrases.join(" / ")}</p>)}</details>{canManage && <button type="button" className="btn btn-soft" disabled={busy} onClick={() => perform(() => request("/operations/admin/written/questions/" + row.id, { method: "PATCH", body: { is_published: !row.is_published, expected_revision: row.revision } }))}>{row.is_published ? "Unpublish" : "Publish reviewed question"}</button>}</article>)}
-    <h3>Answers needing review</h3>
+    <h3>{label("Question bank", "بنك الأسئلة الكتابية")}</h3>
+    <div className="written-grid"><label className="field"><span>{label("Search questions", "بحث في الأسئلة")}</span><input value={search} onChange={(event) => setSearch(event.target.value)} /></label><label className="field"><span>{label("Publication", "حالة النشر")}</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">{label("All", "الكل")}</option><option value="published">{label("Published", "منشور")}</option><option value="draft">{label("Draft", "مسودة")}</option></select></label></div>
+    {bank.loading ? <LoadingPanel /> : bank.error ? <ErrorPanel message={bank.error} onRetry={bank.reload} /> : filtered.map((row) => <article className="written-card" key={row.id}><h3 dir="auto">{row.prompt}</h3><p>{kinds.find(([value]) => value === row.kind)?.[1]} · {row.response_slots} · {row.is_published ? label("Published", "منشور") : label("Draft / unpublished", "مسودة / غير منشور")}</p><details><summary>{label("Review rubric and answer", "مراجعة الإجابة والمعايير")}</summary><p dir="auto">{row.reference_answer}</p>{row.rubric.map((item, index) => <p key={index} dir="auto">{item.concept} · {item.points}: {item.phrases.join(" / ")}</p>)}</details>{canManage && <button type="button" className="btn btn-soft" disabled={busy} onClick={() => perform(() => request("/operations/admin/written/questions/" + row.id, { method: "PATCH", body: { is_published: !row.is_published, expected_revision: row.revision } }))}>{row.is_published ? label("Unpublish", "إلغاء النشر") : label("Publish reviewed question", "نشر السؤال بعد المراجعة")}</button>}</article>)}
+    <h3>{label("Answers needing review", "إجابات تحتاج مراجعة")}</h3>
     {reviews.loading ? <LoadingPanel /> : reviews.error ? <ErrorPanel message={reviews.error} onRetry={reviews.reload} /> : (reviews.data?.results || []).map((row) => <ReviewAnswer key={row.id} row={row} canManage={canManage} busy={busy} perform={perform} />)}
   </section>;
 }

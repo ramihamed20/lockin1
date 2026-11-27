@@ -14,3 +14,15 @@ Deploy only after CI, migration checks and isolated device checks. A provider ac
 - Explain / mention (علّل / اذكر): unrestricted text up to 2,400 characters, independent weighted concepts.
 
 Administrators select the format and number of fields; an equal-weight helper distributes exactly ten marks in tenths. Each criterion can have six approved alternative words or phrases. High-confidence internal insertion/deletion or adjacent-letter transposition in words of at least five letters is accepted without losing marks and returned as a spelling correction. Ambiguous spelling, negation and semantic paraphrases go to selective AI or staff review rather than blindly matching a similar medical term. The AI must cite exact student evidence and may not reuse a list entry or assign it to the wrong blank. Provider output is bounded; scores remain server-calculated. No public marketing claims about Written have been added. Existing Questions directory behavior was reviewed for the additive tile and route only; full regression tests still required.
+
+
+## دليل الإدارة والتوليد والاستيراد
+
+من Admin 3.0 افتح قسم **الأسئلة الكتابية / Written Questions** في قائمة التعلّم، أو تبويب الأسئلة الكتابية في استوديو التقييم، ثم اختر المادة. يمكن إضافة سؤال يدويًا أو توليد دفعة باستخدام البرومت الموجود في اللوحة. حدّد أعداد أكمل وعدّد وعلّل/اذكر، انسخ البرومت مع الشيتات إلى أداة AI، ثم الصق JSON الناتج. يدعم الاستيراد 1–50 سؤالًا في الدفعة وحتى 200 لكل مادة حاليًا. زر التحقق لا يكتب شيئًا في قاعدة البيانات. الاستيراد يعيد التحقق من كل سؤال داخل معاملة واحدة، ويرفض التكرار، ويحفظ الأسئلة كمسودات فقط. راجع المحتوى ومعايير التصحيح والإجابة النموذجية قبل نشر كل سؤال. لا يرسل مولد البرومت تلقائيًا ملفات الطلاب أو محتوى المنصة إلى مزود خارجي.
+
+قالب الاستيراد:
+```json
+{"schema_version":"lockin.written.v1","questions":[{"kind":"complete","response_slots":1,"prompt":"Enamel is formed by ___.","reference_answer":"Ameloblasts.","rubric":[{"concept":"Enamel-forming cells","points":"10.0","phrases":["ameloblasts","ameloblast"]}]}]}
+```
+
+المولد الكامل بثلاثة أمثلة وقواعد كل نوع موجود في `frontend/src/lib/writtenQuestionPrompt.js`. مسار الطالب Questions → Written Questions بجانب AI Sheet. يظهر المصدر فقط للمسارات التي تمتلك أسئلة كتابية منشورة. النشر منفصل عن إنشاء المسودة. لا يتغير بنك الاختيار من متعدد أو الاشتراكات.
