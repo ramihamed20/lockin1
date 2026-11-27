@@ -22,7 +22,12 @@ const cases = routes.flatMap((route) => [route, route === "/" ? "/en/" : "/en" +
 for (const { engine, device } of configs) {
   if (process.env.LOCKIN_PUBLIC_SITE_TEST_BROWSER && engine.name() !== process.env.LOCKIN_PUBLIC_SITE_TEST_BROWSER) continue;
   const executablePath = engine === chromium ? process.env.LOCKIN_PUBLIC_SITE_CHROMIUM : undefined;
-  const browser = await engine.launch({ executablePath });
+  const browser = await engine.launch({
+    executablePath,
+    ...(engine === chromium && process.env.LOCKIN_PUBLIC_SITE_TEST_LOCAL_TLS === "1"
+      ? { args: ["--ignore-certificate-errors"] }
+      : {})
+  });
   try {
     const context = await browser.newContext({
       ...devices[device], baseURL: base, javaScriptEnabled: false,
@@ -38,7 +43,7 @@ for (const { engine, device } of configs) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${device} overflow on ${route}`);
       if (route === "/" || route === "/en/") {
         const image = page.locator(".product-shot img");
-        await image.evaluate((element) => element.decode());
+        assert.ok(await image.evaluate((element) => element.complete && element.naturalWidth > 0));
         assert.ok(await page.locator('nav a[href$="/pricing/"]').count());
       }
     }
@@ -52,15 +57,29 @@ for (const { engine, device } of configs) {
     });
     const animation = await interactive.newPage();
     await animation.goto("/en/card/");
-    await animation.getByRole("button", { name: /Play showcase/ }).click();
-    await animation.getByRole("button", { name: /Pause showcase/ }).waitFor();
-    await animation.waitForFunction(() => document.querySelector(".deck").scrollTop > 0, null, { timeout: 8500 });
-    await animation.getByRole("button", { name: /Pause showcase/ }).click();
-    await animation.getByRole("button", { name: /Play showcase/ }).waitFor();
+    await animation.getByRole("button", { name: /Play showcase|Play tour/ }).click();
+    await animation.getByRole("button", { name: /Pause showcase|Stop tour/ }).waitFor();
+    await animation.waitForFunction(() => (document.querySelector(".deck") || document.scrollingElement).scrollTop > 0, null, { timeout: 12500 });
+    await animation.getByRole("button", { name: /Pause showcase|Stop tour/ }).click();
+    await animation.getByRole("button", { name: /Play showcase|Play tour/ }).waitFor();
 
     const app = await interactive.newPage();
     await app.goto("/?source=legacy#/terms");
     await app.waitForURL(/\/index\.html\?source=legacy#\/terms$/);
+    if (engine === chromium) {
+      await app.evaluate(async () => {
+        await navigator.serviceWorker.register("/service-worker.js");
+        await navigator.serviceWorker.ready;
+      });
+      const offline = await interactive.newPage();
+      await interactive.setOffline(true);
+      assert.equal((await offline.goto("/#/terms"))?.status(), 200);
+      assert.equal(await offline.locator("#root").count(), 1);
+      assert.equal((await offline.goto("/card/"))?.status(), 200);
+      await interactive.setOffline(false);
+      await offline.goto("/");
+      assert.equal(await offline.locator("main h1").count(), 1);
+    }
     await interactive.close();
     console.log(`${device} (${engine.name()}): ${cases.length + 2} server-rendered routes, card playback, legacy hash link passed`);
   } finally {

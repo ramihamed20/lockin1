@@ -3,7 +3,7 @@
 import { readPushBinding, writePushBinding } from "./pwa/pushStorage.js";
 import { notificationFromPush } from "./pwa/pushMessage.js";
 import { clientsClaim } from "workbox-core";
-import { cleanupOutdatedCaches, precacheAndRoute } from "workbox-precaching";
+import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from "workbox-precaching";
 
 clientsClaim();
 
@@ -56,13 +56,20 @@ async function fetchAndCacheOptionalAsset(cache, request) {
 // versioned with the application build, so a cache hit is already current for
 // this release and must not trigger a background network fetch/cache write on
 // every PWA launch. That avoids competing I/O while the first screen scrolls.
-// API and navigation responses are deliberately excluded because they may
-// contain private account or study data.
+// API and navigation responses are never added to this cache.
 workerScope.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== workerScope.location.origin || url.pathname.startsWith("/api/")) return;
+  if (request.mode === "navigate" && url.pathname === "/") {
+    // Existing home-screen installs can retain their original root launch URL.
+    // Keep the public page live when connected and use the app shell offline.
+    event.respondWith(fetch(request).catch(async () => (
+      (await matchPrecache("/index.html")) || Response.error()
+    )));
+    return;
+  }
   if (!url.pathname.startsWith("/assets/") && !optionalAssetExtensions.test(url.pathname)) return;
 
   event.respondWith((async () => {
