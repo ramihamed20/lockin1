@@ -129,7 +129,12 @@ test("Find me focuses the student even beyond the top 100", async ({ page }) => 
   await page.setViewportSize({ width: 320, height: 568 });
   await connect(page, { outside: true });
   await page.goto("/#/ranked");
-  await page.getByRole("button", { name: "Find me", exact: true }).click();
+  const findMe = page.getByRole("button", { name: "Find me", exact: true });
+  await expect(findMe).toBeVisible();
+  const bounds = await findMe.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+  await findMe.click();
   await expect(page.locator(".rank-mode-own .is-me")).toBeFocused();
   await expect(page.locator(".rank-mode-own .rank-mode-place")).toContainText("150");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

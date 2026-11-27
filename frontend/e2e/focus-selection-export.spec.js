@@ -246,10 +246,12 @@ test.describe("text objects", () => {
     await page.mouse.dblclick(point.x, point.y);
     const editor = page.getByRole("dialog", { name: "Edit text annotation" });
     await expect(editor).toBeVisible();
+    await expect(toolbar(page)).toHaveCount(0);
     await editor.getByLabel("Annotation text").fill("Edited note");
     await page.getByRole("button", { name: "Save text" }).click();
     await expect(text).toContainText("Edited note");
     expect(await textPosition(text)).toEqual(before);
+    await expect(toolbar(page)).toBeVisible();
   });
 });
 
