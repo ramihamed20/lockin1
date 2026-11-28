@@ -5,10 +5,12 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from django.contrib.auth.models import Group
 from django.db import close_old_connections, connection, connections, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.accounts.roles import Role
 from apps.accounts.tests.helpers import create_user
 from apps.education.models import EducationNode
 from apps.education.tests.helpers import create_admin, published_path
@@ -99,13 +101,12 @@ def test_attempt_snapshot_and_start_idempotency() -> None:
 
 
 @pytest.mark.postgres
-# Use the same serialized fixture as the other cross-connection tests. A
-# plain flush recreates content types before the next test restores the seed.
-@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("operation", ["save", "submit", "refresh"])
 def test_one_attempt_does_not_lock_out_other_students_on_the_same_quiz(operation: str) -> None:
     if connection.vendor != "postgresql":
         pytest.skip("Row-lock scope requires PostgreSQL.")
+    Group.objects.get_or_create(name=Role.ADMINISTRATOR.value)
     _, first_student, _, _, quiz = _assessment_fixture()
     second_student = create_user(email="second-assessment-student@example.test")
     first = start_attempt(user=first_student, quiz_id=quiz.id, idempotency_key=uuid4()).attempt
