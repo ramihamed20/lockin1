@@ -191,10 +191,11 @@ def test_a_sheets_readiness_is_independent_of_its_neighbours_in_the_subject() ->
     assert by_title["Not ready"]["hasActiveStudy"] is False
 
 
-def test_enabling_without_questions_and_questions_without_enabling_are_both_not_ready() -> None:
+def test_directory_readiness_for_enabled_only_auto_enabled_and_manual_disable() -> None:
     world = World()
     enabled_only = world.sheet("first", "Enabled only", position=0)
     questions_only = world.sheet("first", "Questions only", position=1)
+    manually_disabled = world.sheet("first", "Manually disabled", position=2)
     base = "/api/v1/operations/admin/content/sheets"
     revision = world.admin_client.get(f"{base}/{enabled_only.id}/active-study").json()["revision"]
     world.admin_client.patch(
@@ -207,13 +208,27 @@ def test_enabling_without_questions_and_questions_without_enabling_are_both_not_
         {"expected_revision": 0, "payload": _questions(parts=4)},
         format="json",
     )
+    world.admin_client.put(
+        f"{base}/{manually_disabled.id}/active-study/questions/medium",
+        {"expected_revision": 0, "payload": _questions(parts=4)},
+        format="json",
+    )
+    disabled_rev = world.admin_client.get(f"{base}/{manually_disabled.id}/active-study").json()[
+        "revision"
+    ]
+    world.admin_client.patch(
+        f"{base}/{manually_disabled.id}/active-study",
+        {"expected_revision": disabled_rev, "enabled": False},
+        format="json",
+    )
 
     listed = world.listed("first")
 
     assert listed is not None
     assert {sheet["title"]: sheet["hasActiveStudy"] for sheet in listed["sheets"]} == {
         "Enabled only": False,
-        "Questions only": False,
+        "Questions only": True,
+        "Manually disabled": False,
     }
 
 

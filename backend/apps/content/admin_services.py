@@ -44,6 +44,7 @@ from .active_study_readiness import (
     readiness_payload,
     resolve_total_pdf_pages,
     settings_for,
+    source_version_for,
 )
 from .catalog_subjects import project_subject_node
 from .editions import (
@@ -1515,7 +1516,59 @@ def save_active_study_question_content(
             "final_exam_question_count": validation.final_exam_question_count,
         },
     )
+    _auto_enable_active_study_after_import(actor=actor, sheet=sheet, edition=edition)
     return content
+
+
+def _auto_enable_active_study_after_import(
+    *, actor: User, sheet: LearningObject, edition: str
+) -> bool:
+    """Auto-enable Active Study after a validated question import when unconfigured.
+
+    Creates an enabled ActiveStudySettings row only when no settings row exists
+    yet for the edition (and the edition is not already enabled through
+    inheritance). An existing disabled row represents an explicit administrator
+    choice and is preserved.
+    """
+
+    edition = normalize_edition(edition)
+    if ActiveStudySettings.objects.filter(sheet=sheet, edition=edition).exists():
+        return False
+    if (
+        edition == LOCKIN
+        and ActiveStudySettings.objects.filter(
+            sheet=sheet, edition=UNIVERSITY, enabled=True
+        ).exists()
+    ):
+        return False
+    source_version = source_version_for(sheet)
+    has_pdf = (
+        source_version is not None
+        and LearningObjectAsset.objects.filter(
+            version=source_version,
+            role=primary_role(edition),
+            managed_file__content_type="application/pdf",
+        ).exists()
+    )
+    if not has_pdf:
+        return False
+    total_pages, _ = resolve_total_pdf_pages(
+        settings=None, source_version=source_version, edition=edition
+    )
+    if total_pages is None:
+        return False
+    update_active_study_settings(
+        actor=actor,
+        sheet_id=sheet.id,
+        expected_revision=0,
+        enabled=True,
+        total_pdf_pages=None,
+        excluded_start_pages=None,
+        excluded_end_pages=None,
+        confirm_boundary_change=False,
+        edition=edition,
+    )
+    return True
 
 
 @transaction.atomic
