@@ -95,3 +95,29 @@ test("Arabic controls and illustrations fit a 320px viewport", async ({ page }) 
   const readerImage = await page.locator("#reader figure").boundingBox();
   expect(readerImage.y).toBeGreaterThan(readingTitle.y + readingTitle.height);
 });
+
+test("expanded feature guides work in both languages without JavaScript", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 375, height: 667 } });
+  try {
+    const page = await context.newPage();
+    for (const route of ["/card/", "/en/card/"]) {
+      await page.goto(route);
+      await expect(page.locator("main > .scene")).toHaveCount(11);
+      const detail = page.locator("#reader .feature-more");
+      await expect(detail).not.toHaveAttribute("open", "");
+      await detail.locator("summary").click();
+      await expect(detail.locator(".feature-detail")).toBeVisible();
+      await expect(detail.locator(".detail-gallery img")).toHaveCount(2);
+      await detail.locator("summary").click();
+      await expect(detail.locator(".feature-detail")).toBeHidden();
+      for (const id of ["ai", "split", "rescue", "friends", "challenges", "translation"]) {
+        await expect(page.locator("#" + id + " .feature-more summary")).toBeVisible();
+      }
+      await expect(page.locator("#subscriptions")).toBeVisible();
+      await expect(page.locator("#landing-faq")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    }
+  } finally {
+    await context.close();
+  }
+});

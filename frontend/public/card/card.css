@@ -298,3 +298,30 @@ html[data-tour] body { padding-block-end: var(--tour-clearance); }
   .hero-art { max-inline-size: 330px; }
   .art img { max-block-size: 260px; }
 }
+
+/* Progressive landing details: native disclosure works without JavaScript. */
+.sr-only { position:absolute; inline-size:1px; block-size:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
+.feature-more { margin-block-start:1rem; border-block-start:1px solid var(--stroke); }
+.feature-more > summary { display:flex; align-items:center; justify-content:space-between; gap:.7rem; min-block-size:44px; padding-block:.65rem; color:var(--gold); font-weight:700; cursor:pointer; list-style:none; }
+.feature-more > summary::-webkit-details-marker { display:none; }
+.feature-more > summary::after { content:"+"; font:600 1.25rem/1 system-ui; }
+.feature-more[open] > summary::after { content:"−"; }
+.feature-more > summary:focus-visible { outline:2px solid currentColor; outline-offset:3px; border-radius:.25rem; }
+.feature-detail { display:grid; gap:.55rem; padding-block:.4rem 1rem; overflow-wrap:anywhere; }
+.feature-detail h4 { margin-block-start:.45rem; font-size:1rem; line-height:1.5; }
+.feature-detail p { color:var(--muted); line-height:1.7; }
+.feature-detail .text-link { margin-block-start:0; }
+.feature-grid { align-items:start; }
+.feature-tile { min-inline-size:0; }
+.feature-tile .tile { height:auto; }
+.detail-gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); gap:.65rem; margin-block:.5rem; }
+.detail-gallery figure { min-inline-size:0; margin:0; }
+.detail-gallery img { display:block; inline-size:100%; aspect-ratio:4/3; object-fit:contain; background:#14121c; border-radius:.75rem; }
+.detail-gallery figcaption { margin-block-start:.3rem; color:var(--muted); font-size:.8rem; }
+.landing-extra { inline-size:100%; margin-block-start:2.5rem; }
+.landing-extra > h3 { font-size:clamp(1.35rem,3vw,2rem); margin-block-end:.75rem; }
+.landing-extra > p { color:var(--muted); }
+@media(prefers-reduced-motion:no-preference) {
+  .feature-more[open] > .feature-detail { animation:feature-reveal .22s ease-out both; }
+  @keyframes feature-reveal { from { opacity:.65; transform:translateY(-4px); } to { opacity:1; transform:none; } }
+}
