@@ -37,8 +37,9 @@ export function thumbnailWindow({ scrollTop, viewportHeight, columns, total, row
 export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJump, onClose, labels }) {
   const scrollerRef = useRef(null);
   const queueRef = useRef(null);
-  const cacheRef = useRef(new Map());
-  const requestedRef = useRef(new Map());
+  // Isolate cached bitmaps and in-flight tokens by document immediately,
+  // including the render before the old document's effects clean up.
+  const { cache, requested } = useMemo(() => ({ cache: new Map(), requested: new Map() }), [pdf]);
   const [size, setSize] = useState({ width: 280, height: 320 });
   const [scrollTop, setScrollTop] = useState(0);
   const [, setVersion] = useState(0);
@@ -75,8 +76,6 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
   useEffect(() => {
     const queue = new PdfRenderQueue({ concurrency: 1 });
     queueRef.current = queue;
-    const cache = cacheRef.current;
-    const requested = requestedRef.current;
     return () => {
       queue.destroy();
       queueRef.current = null;
@@ -84,7 +83,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
       cache.clear();
       requested.clear();
     };
-  }, [pdf]);
+  }, [pdf, cache, requested]);
 
   // Wait for scrolling to settle before asking for bitmaps.
   useEffect(() => {
@@ -96,8 +95,6 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
     const queue = queueRef.current;
     if (!queue || !pdf || !settledWindow) return;
     const centre = (settledWindow.first + settledWindow.last) / 2;
-    const cache = cacheRef.current;
-    const requested = requestedRef.current;
     const last = Math.min(settledWindow.last, accessibleCount, pdf.numPages);
     // Rapid scrolling must not leave a queue of expensive off-screen renders.
     for (const pageNumber of requested.keys()) {
@@ -147,7 +144,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
         }
       });
     }
-  }, [settledWindow, pdf, accessibleCount]);
+  }, [settledWindow, pdf, accessibleCount, cache, requested]);
 
   const moveFocus = useCallback((next) => {
     const target = Math.min(total, Math.max(1, next));
@@ -197,7 +194,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
         locked={locked}
         current={pageNumber === currentPage}
         tabbable={pageNumber === focusPage}
-        bitmap={locked ? null : cacheRef.current.get(pageNumber)}
+        bitmap={locked ? null : cache.get(pageNumber)}
         label={locked ? labels.locked(pageNumber) : labels.page(pageNumber)}
         onActivate={() => { if (!locked) onJump(pageNumber); }}
         onFocus={() => setFocusPage(pageNumber)}
@@ -237,7 +234,7 @@ function Thumb({ pageNumber, locked, current, tabbable, bitmap, label, onActivat
   const canvasRef = useRef(null);
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !bitmap) return;
+    if (!canvas || !bitmap?.width || !bitmap?.height) return;
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
     canvas.getContext("2d")?.drawImage(bitmap, 0, 0);

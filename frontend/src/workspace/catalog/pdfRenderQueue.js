@@ -45,13 +45,19 @@ export class PdfRenderQueue {
     if (!job || job.cancelled) return;
     job.cancelled = true;
     if (this.jobs.get(job.key) === job) this.jobs.delete(job.key);
+    // Pending jobs can hold large PDF proxies and render closures. Drop
+    // them immediately even while the only render lane is busy.
+    if (!job.active) {
+      const index = this.pending.indexOf(job);
+      if (index !== -1) this.pending.splice(index, 1);
+    }
     job.cancelActive?.();
     this.scheduleDrain();
   }
 
   clear() {
-    [...this.jobs.values()].forEach((job) => this.cancelJob(job));
     this.pending = [];
+    [...this.jobs.values()].forEach((job) => this.cancelJob(job));
   }
 
   destroy() {
