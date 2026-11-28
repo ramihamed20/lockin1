@@ -12,7 +12,9 @@ module.exports = function dedupeCss() {
             visit(node);
           }
           if (node.type !== "rule" || !node.nodes?.length || node.nodes.some((child) => child.type !== "decl")) continue;
-          const key = JSON.stringify([node.selector, node.nodes.map((decl) => [decl.prop, decl.value, Boolean(decl.important)])]);
+          // Include raw declaration syntax as well: legacy browser hacks or
+          // meaningful comments in values must never be normalized together.
+          const key = node.toString();
           if (seen.has(key)) node.remove();
           else seen.add(key);
         }
