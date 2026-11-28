@@ -322,3 +322,27 @@ test("runtime worker leaves private routes, Range requests and private responses
   }
   assert.equal(writes, 0);
 });
+
+
+test("large optional assets are delivered but not retained in runtime cache", async () => {
+  let writes = 0;
+  const cache = { match: async () => undefined, put: async () => { writes += 1; }, keys: async () => [] };
+  const oversized = assetResponse("", { headers: new Headers({ "Content-Length": String(3 * 1024 * 1024) }) });
+  const dispatch = await optionalWorker({ cache, fetch: async () => oversized });
+  const { response, lifetime } = dispatch("/assets/large-presentation.webp");
+  assert.equal(await response, oversized);
+  await lifetime;
+  assert.equal(writes, 0);
+});
+
+
+test("public app shell and card compression do not extend to protected APIs", async () => {
+  for (const path of ["../nginx/default.conf", "../../deploy/container-host/nginx.conf.template"]) {
+    const config = await readFile(new URL(path, import.meta.url), "utf8");
+    assert.match(config, /location \/ \{\s*# Compress only public static responses[^\n]*\n\s*gzip on;/);
+    assert.match(config, /location \^~ \/card\/ \{\s*# Compress only public static responses[^\n]*\n\s*gzip on;/);
+    const api = [...config.matchAll(/location \/api\/[^\n]*\{([\s\S]*?)\n    \}/g)];
+    assert.ok(api.length);
+    assert.ok(api.every((match) => !/gzip on;/.test(match[1])));
+  }
+});

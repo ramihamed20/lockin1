@@ -135,11 +135,25 @@ server {
         return 308 /card/;
     }
     location ^~ /card/ {
+        # Compress only public static responses, never protected API streams.
+        gzip on;
+        gzip_types text/css application/javascript application/json image/svg+xml;
+        gzip_min_length 1024;
+        gzip_comp_level 3;
+        gzip_vary on;
+        gzip_proxied any;
         try_files $uri ${uri}index.html =404;
         expires -1;
     }
 
     location / {
+        # Compress only public static responses, never protected API streams.
+        gzip on;
+        gzip_types text/css application/javascript application/json image/svg+xml;
+        gzip_min_length 1024;
+        gzip_comp_level 3;
+        gzip_vary on;
+        gzip_proxied any;
         try_files $uri $uri/ /index.html;
         expires -1;
     }

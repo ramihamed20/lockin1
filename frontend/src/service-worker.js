@@ -25,6 +25,9 @@ const publicAssetDirectory = /^(?:assets|avatars|card|icons|static)\//;
 const publicStyles = new Set(["startup.css", "public-search.css", "public-search-tokens.css"]);
 const privateCacheControl = /(?:^|,)\s*(?:private|no-store)(?=\s*(?:[,=]|$))/i;
 const optionalAssetCacheLimit = 96;
+// Optional art is not a downloaded study document. Avoid retaining unusually
+// large responses whose advertised transfer length already exceeds this cap.
+const optionalAssetMaxTransferBytes = 2 * 1024 * 1024;
 const pendingAssetRequests = new Map();
 
 async function trimOptionalAssetCache(cache) {
@@ -44,6 +47,8 @@ function fetchOptionalAsset(cache, request) {
       const cacheWrite = (async () => {
         if (response.status !== 200 || response.type !== "basic" || response.redirected
           || privateCacheControl.test(response.headers.get("Cache-Control") || "")) return;
+        const transferBytes = Number(response.headers.get("Content-Length"));
+        if (transferBytes > optionalAssetMaxTransferBytes) return;
         await cache.put(request, response.clone());
         await trimOptionalAssetCache(cache);
       })().catch(() => {});
