@@ -3,7 +3,7 @@ import { useWorkspacePaneVisible, useWorkspaceSplit } from "./workspacePane.js";
 import { assetPath } from "../../lib/utils.js";
 import { pdfPageAspectRatio } from "../document/coordinateTransforms.js";
 import { WORKSPACE_RENDER } from "../config.js";
-import { PdfRenderQueue, pdfRenderGenerationIsCurrent } from "./pdfRenderQueue.js";
+import { PdfRenderQueue, pdfRenderGenerationIsCurrent, releasePdfPageResources } from "./pdfRenderQueue.js";
 import { loadPdfLibrary } from "./pdfJsAdapter.js";
 import { catalogCanvasPixelBudget, catalogDetailCanvasPixelBudget, catalogPageBitmapScale, catalogRenderOverscan, deferDuringScroll, limitCatalogBitmapScale } from "./renderBudget.js";
 import { pdfDetailArea, pdfDetailCovers, pdfDetailNeeded, visiblePageArea } from "./pdfDetailArea.js";
@@ -87,6 +87,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
   const paneActive = useWorkspacePaneVisible();
   const canvasRefs = useRef([null, null]);
   const visibleCanvasRef = useRef(0);
+  const loadedPageRef = useRef(null);
   const renderedRef = useRef({ documentProxy: null, qualityScale: 0 });
   const evictionTimerRef = useRef(null);
   const retiredCanvasRafRef = useRef(null);
@@ -313,6 +314,8 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
             canvas.height = 0;
           }
           renderedRef.current = { documentProxy: null, qualityScale: 0 };
+          releasePdfPageResources(loadedPageRef.current);
+          loadedPageRef.current = null;
         }, evictionDelayMs);
       }
       return undefined;
@@ -347,7 +350,11 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
         const renderStarted = window.performance.now();
         try {
           const pdfPage = await documentProxy.getPage(pageNumber);
-          if (!pdfRenderGenerationIsCurrent(renderController, renderGeneration, isCancelled())) return;
+          if (!pdfRenderGenerationIsCurrent(renderController, renderGeneration, isCancelled())) {
+            releasePdfPageResources(pdfPage);
+            return;
+          }
+          loadedPageRef.current = pdfPage;
           const rawViewport = pdfPage.getViewport({ scale: 1 });
           onPageGeometry?.(pageNumber, rawViewport.width, rawViewport.height);
           const pdfScale = limitCatalogBitmapScale(rawViewport.width, rawViewport.height, (A4_PAGE_WIDTH / rawViewport.width) * qualityScale, maximumPixels);
@@ -461,9 +468,11 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
 
   useEffect(() => () => {
     renderQueue.cancel(`page:${pageNumber}`);
+    releasePdfPageResources(loadedPageRef.current);
+    loadedPageRef.current = null;
     if (evictionTimerRef.current) window.clearTimeout(evictionTimerRef.current);
     if (retiredCanvasRafRef.current !== null) cancelAnimationFrame(retiredCanvasRafRef.current);
-  }, [pageNumber, renderQueue]);
+  }, [documentProxy, pageNumber, renderQueue]);
 
   return <>
     <canvas ref={(canvas) => { canvasRefs.current[0] = canvas; }} className="workspace-v2-a4-canvas is-visible" width={0} height={0} aria-label={`PDF page ${pageNumber}`} />

@@ -53,7 +53,7 @@ import {
   recognizedShapeAnnotation,
   rectangleLassoPolygon
 } from "../src/workspace/ink/inkGestureRecognition.js";
-import { PdfRenderQueue, pdfRenderGenerationIsCurrent } from "../src/workspace/catalog/pdfRenderQueue.js";
+import { PdfRenderQueue, pdfRenderGenerationIsCurrent, releasePdfPageResources } from "../src/workspace/catalog/pdfRenderQueue.js";
 import { catalogCanvasPixelBudget, inkCanvasOutputScale } from "../src/workspace/catalog/renderBudget.js";
 import { WORKSPACE_RENDER } from "../src/workspace/config.js";
 import {
@@ -1180,4 +1180,14 @@ test("continuous PDF listens for viewport settles only for live raster pages", a
   assert.match(reader, /if \(!paneActive \|\| !documentProxy \|\| !shouldRender\) return undefined;\s*const listeners = renderController\.viewportListeners/);
   assert.match(reader, /else renderVisibility\.delete\(pdfPage\)/);
   assert.match(reader, /else pageRatios\.delete\(key\)/);
+});
+
+
+test("evicted PDF pages release internal resources without failing on busy or destroyed pages", () => {
+  let calls = 0;
+  assert.equal(releasePdfPageResources({ cleanup: () => { calls += 1; return true; } }), true);
+  assert.equal(calls, 1);
+  assert.equal(releasePdfPageResources({ cleanup: () => false }), false);
+  assert.equal(releasePdfPageResources({ cleanup: () => { throw new Error("document destroyed"); } }), false);
+  assert.equal(releasePdfPageResources(null), false);
 });

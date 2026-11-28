@@ -6,6 +6,20 @@ export function pdfRenderGenerationIsCurrent(controller, generation, cancelled =
   return !cancelled && !controller.suspended && controller.generation === generation;
 }
 
+/** Ask PDF.js to discard an idle page's operator list and page-local objects.
+ * Cleanup may be refused while another render is using the same page.
+ * The bitmap already displayed is independent of these cached PDF objects.
+ * @param {{cleanup?: () => boolean} | null | undefined} page
+ */
+export function releasePdfPageResources(page) {
+  try {
+    return page?.cleanup?.() === true;
+  } catch {
+    // The owning document may already have been destroyed.
+    return false;
+  }
+}
+
 export class PdfRenderQueue {
   constructor({ concurrency = 1 } = {}) {
     this.concurrency = Math.max(1, Number(concurrency) || 1);
