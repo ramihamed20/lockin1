@@ -198,7 +198,7 @@ export default defineConfig(async ({ mode, command }) => {
         id: basePath,
         name: "Lock-in Study Workspace",
         short_name: "Lock-in",
-        description: "Modern study space for dental students.",
+        description: "Connected educational platform bringing study sheets, notes, Active Study, questions, review, and planning into one place.",
         lang: "en",
         theme_color: "#070b16",
         background_color: "#070b16",

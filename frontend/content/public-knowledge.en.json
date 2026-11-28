@@ -2,13 +2,13 @@
   "version": 1,
   "note": "English edition of public-knowledge.json. Every published Arabic entry needs its translation here; facts, availability and evidence stay in the Arabic source and are reviewed there.",
   "brand": {
-    "eyebrow": "A connected study environment",
-    "headline": "Your studies. In sync."
+    "eyebrow": "A connected educational platform",
+    "headline": "Everything in sync."
   },
   "ui": {
     "navLabel": "Public pages",
     "nav": {
-      "about": "About Lockin",
+      "about": "About Lock-in",
       "medicine": "Medicine",
       "dentistry": "Dentistry",
       "features": "Features",
@@ -16,7 +16,7 @@
     },
     "language": "العربية",
     "languageLabel": "اقرأ هذه الصفحة بالعربية",
-    "footerDescription": "A connected study environment for medicine and dentistry students in",
+    "footerDescription": "A connected educational platform for students, currently open in",
     "footerCountry": "Libya",
     "footerLabel": "Account information",
     "footerLinks": {
@@ -24,17 +24,17 @@
       "terms": "Terms",
       "privacy": "Privacy",
       "support": "Contact and support",
-      "app": "Sign in to Lockin"
+      "app": "Sign in to Lock-in"
     },
     "skip": "Skip to content",
     "breadcrumbsLabel": "Page path",
     "start": "Start studying",
-    "logoAlt": "Lockin logo",
-    "appDescription": "A connected study environment for medicine and dentistry students in Libya.",
+    "logoAlt": "Lock-in logo",
+    "appDescription": "A connected educational platform bringing reading, annotations, Active Study, questions, review and planning into one workspace.",
     "steps": "Steps",
     "availability": "Availability",
     "verified": "Guide last reviewed:",
-    "openApp": "Open Lockin",
+    "openApp": "Open Lock-in",
     "relatedGuides": "Related guides",
     "relatedQuestions": "Related questions",
     "howTo": "How to use it",
@@ -42,10 +42,10 @@
     "features": "Features",
     "helpCenter": "Help center",
     "startHere": "Start here",
-    "helpEyebrow": "Lockin Help",
-    "topicTitleSuffix": " | Lockin Help Center",
-    "topicDescriptionSuffix": " Short official guides to using Lockin.",
-    "guideTitleSuffix": " | Lockin",
+    "helpEyebrow": "Lock-in Help",
+    "topicTitleSuffix": " | Lock-in Help Center",
+    "topicDescriptionSuffix": " Short official guides to using Lock-in.",
+    "guideTitleSuffix": " | Lock-in",
     "discover": "Get to know your study environment.",
     "discoverFeatures": [
       "Tools that work together",
@@ -53,9 +53,9 @@
     ],
     "discoverHelp": [
       "Every answer. In its place.",
-      "Guides for using Lockin and getting help."
+      "Guides for using Lock-in and getting help."
     ],
-    "llmsSummary": "A connected study environment for medicine and dentistry students in Libya, within the supported study paths and content.",
+    "llmsSummary": "A connected educational platform bringing reading, notes, Active Study, practice questions, review and study planning together for students; currently open in Libya across supported study paths.",
     "llmsSources": "Official sources",
     "llmsQuestions": "Questions and answers",
     "llmsNote": "This index is an optional aid. The HTML pages are the source; it does not include student files or accounts, and it implies no ranking or endorsement by any search engine.",

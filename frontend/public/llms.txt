@@ -1,13 +1,26 @@
-# Lockin
+# Lock-in
 
-> بيئة دراسية مترابطة لطلبة الطب البشري وطب الأسنان في ليبيا، ضمن المسارات والمحتوى المدعومين.
-> A connected study environment for medicine and dentistry students in Libya, within the supported study paths and content.
+> منصة تعليمية تجمع أدوات الدراسة والفهم والاختبار والمراجعة والتخطيط في بيئة واحدة مترابطة للطلاب، متاحة حاليًا في ليبيا ضمن المسارات المدعومة.
+> A connected educational platform bringing reading, notes, Active Study, practice questions, review and study planning together for students; currently open in Libya across supported study paths.
 
 Telegram: https://t.me/lock_in_official
 
+## Core Official Pages
+
+- [Lock-in (AR)](https://lockin.ly/)
+- [Lock-in (EN)](https://lockin.ly/en/)
+- [Official Facts (AR)](https://lockin.ly/about/#official-facts)
+- [Official Facts (EN)](https://lockin.ly/en/about/#official-facts)
+- [Interactive Showcase (AR)](https://lockin.ly/card/)
+- [Interactive Showcase (EN)](https://lockin.ly/en/card/)
+- [Pricing (AR)](https://lockin.ly/pricing/)
+- [Pricing (EN)](https://lockin.ly/en/pricing/)
+- [Universities & Study Paths (AR)](https://lockin.ly/universities/)
+- [Universities & Study Paths (EN)](https://lockin.ly/en/universities/)
+
 ## المصادر الرسمية
 
-- [عن Lockin](https://lockin.ly/about/)
+- [عن Lock-in](https://lockin.ly/about/)
 - [أدوات الملاحظات](https://lockin.ly/features/notes/)
 - [Active Study](https://lockin.ly/features/active-study/)
 - [المراجعة](https://lockin.ly/features/review/)
@@ -76,7 +89,7 @@ Telegram: https://t.me/lock_in_official
 
 ## Official sources
 
-- [About Lockin](https://lockin.ly/en/about/)
+- [About Lock-in](https://lockin.ly/en/about/)
 - [Note tools](https://lockin.ly/en/features/notes/)
 - [Active Study](https://lockin.ly/en/features/active-study/)
 - [Review](https://lockin.ly/en/features/review/)
