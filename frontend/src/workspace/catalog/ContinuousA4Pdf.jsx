@@ -1,11 +1,11 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWorkspacePaneVisible, useWorkspaceSplit } from "./workspacePane.js";
 import { assetPath } from "../../lib/utils.js";
-import { boundedOutputScale, pdfPageAspectRatio } from "../document/coordinateTransforms.js";
+import { pdfPageAspectRatio } from "../document/coordinateTransforms.js";
 import { WORKSPACE_RENDER } from "../config.js";
 import { PdfRenderQueue, pdfRenderGenerationIsCurrent } from "./pdfRenderQueue.js";
 import { loadPdfLibrary } from "./pdfJsAdapter.js";
-import { catalogCanvasPixelBudget, catalogDetailCanvasPixelBudget, deferDuringScroll } from "./renderBudget.js";
+import { catalogCanvasPixelBudget, catalogDetailCanvasPixelBudget, catalogPageBitmapScale, deferDuringScroll, limitCatalogBitmapScale } from "./renderBudget.js";
 import { pdfDetailArea, pdfDetailCovers, pdfDetailNeeded, visiblePageArea } from "./pdfDetailArea.js";
 import { visiblePdfPages } from "./visiblePdfPages.js";
 import { recordWorkspacePdfLoadTiming } from "./workspacePerformance.js";
@@ -35,11 +35,7 @@ const SLOW_LOAD_NOTICE_MS = 15_000;
  */
 export function a4RenderQualityScale(renderZoom, devicePixelRatio = 1, pageAspectRatio = A4_PAGE_RATIO, maximumPixels = MAX_A4_CANVAS_PIXELS) {
   const pageHeight = A4_PAGE_WIDTH * pdfPageAspectRatio(1, pageAspectRatio);
-  const budgetScale = boundedOutputScale(A4_PAGE_WIDTH, pageHeight, devicePixelRatio, renderZoom, maximumPixels);
-  const limitedScale = Math.min(budgetScale, MAX_A4_CANVAS_EDGE / A4_PAGE_WIDTH, MAX_A4_CANVAS_EDGE / pageHeight);
-  // Quantize only the offscreen canvas backing-store density to avoid repeated
-  // raster allocations. The visual document zoom remains the exact CSS scale.
-  return Math.max(1, Math.round(limitedScale * 8) / 8);
+  return catalogPageBitmapScale(A4_PAGE_WIDTH, pageHeight, renderZoom, devicePixelRatio, maximumPixels);
 }
 
 const GEOMETRY_MEASURE_CONCURRENCY = 8;
@@ -352,7 +348,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
           if (!pdfRenderGenerationIsCurrent(renderController, renderGeneration, isCancelled())) return;
           const rawViewport = pdfPage.getViewport({ scale: 1 });
           onPageGeometry?.(pageNumber, rawViewport.width, rawViewport.height);
-          const pdfScale = (A4_PAGE_WIDTH / rawViewport.width) * qualityScale;
+          const pdfScale = limitCatalogBitmapScale(rawViewport.width, rawViewport.height, (A4_PAGE_WIDTH / rawViewport.width) * qualityScale, maximumPixels);
           const viewport = pdfPage.getViewport({ scale: pdfScale });
           const nextCanvasIndex = visibleCanvasRef.current === 0 ? 1 : 0;
           backCanvasIndex = nextCanvasIndex;
@@ -459,7 +455,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
     });
 
     return cancelQueuedRender;
-  }, [documentProxy, evictionDelayMs, onPageGeometry, onPageOutcome, onPageRendered, pageNumber, paneActive, priority, qualityScale, renderController, renderQueue, renderRevision, shouldRender, wakeToken]);
+  }, [documentProxy, evictionDelayMs, onPageGeometry, onPageOutcome, onPageRendered, pageNumber, paneActive, priority, qualityScale, maximumPixels, renderController, renderQueue, renderRevision, shouldRender, wakeToken]);
 
   useEffect(() => () => {
     renderQueue.cancel(`page:${pageNumber}`);
