@@ -261,10 +261,13 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
   }, [releaseDetail, renderController, renderQueue]);
 
   useEffect(() => {
+    // A long sheet may have hundreds of shells, but only live raster pages
+    // need to respond to each viewport settle.
+    if (!paneActive || !documentProxy || !shouldRender) return undefined;
     const listeners = renderController.viewportListeners;
     listeners?.add(updateDetail);
     return () => { listeners?.delete(updateDetail); };
-  }, [renderController, updateDetail]);
+  }, [documentProxy, paneActive, renderController, shouldRender, updateDetail]);
 
   useEffect(() => {
     // Cached bounds do not prove the bitmap survived backgrounding on iOS.
@@ -964,7 +967,7 @@ export function ContinuousA4Pdf({
     const stage = stageRef.current;
     const documentRoot = documentRootRef.current;
     if (!stage || !documentRoot || !pageElementsRef.current.size) return undefined;
-    const renderVisibility = new Map();
+    const renderVisibility = new Set();
     const pageRatios = new Map();
     const geometryIsLocked = () => documentRoot.classList.contains("is-live-pinching") || documentRoot.classList.contains("is-zoom-settling");
     const updateCurrentFromGeometry = () => {
@@ -990,18 +993,21 @@ export function ContinuousA4Pdf({
     const renderObserver = new window.IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         const pdfPage = Number(/** @type {HTMLElement} */ (entry.target).dataset.pdfPage);
-        if (pdfPage > 0) renderVisibility.set(pdfPage, entry.isIntersecting);
+        if (pdfPage <= 0) return;
+        if (entry.isIntersecting) renderVisibility.add(pdfPage);
+        else renderVisibility.delete(pdfPage);
       });
-      const nextPages = new Set();
-      renderVisibility.forEach((isVisible, pageNumber) => {
-        if (isVisible) nextPages.add(pageNumber);
-      });
+      const nextPages = new Set(renderVisibility);
       if (!nextPages.size) return;
       if (renderControllerRef.current.suspended) pendingNearbyPagesRef.current = nextPages;
       else commitNearbyPages(nextPages);
     }, { root: stage, rootMargin: isHorizontal ? "0px 160%" : "160% 0px", threshold: 0 });
     const pageObserver = new window.IntersectionObserver((entries) => {
-      entries.forEach((entry) => pageRatios.set(Number(/** @type {HTMLElement} */ (entry.target).dataset.workspacePage), entry.isIntersecting ? entry.intersectionRatio : 0));
+      entries.forEach((entry) => {
+        const key = Number(/** @type {HTMLElement} */ (entry.target).dataset.workspacePage);
+        if (entry.isIntersecting && entry.intersectionRatio > 0) pageRatios.set(key, entry.intersectionRatio);
+        else pageRatios.delete(key);
+      });
       if (geometryIsLocked()) return;
       let currentPage = primaryPageKeyRef.current;
       let currentRatio = 0;

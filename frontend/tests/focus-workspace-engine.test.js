@@ -1172,3 +1172,11 @@ test("cancelled pending PDF renders release their closures while a lane is busy"
   assert.equal(queue.activeCount, 0);
   queue.destroy();
 });
+
+
+test("continuous PDF listens for viewport settles only for live raster pages", async () => {
+  const reader = await readFile(new URL("../src/workspace/catalog/ContinuousA4Pdf.jsx", import.meta.url), "utf8");
+  assert.match(reader, /if \(!paneActive \|\| !documentProxy \|\| !shouldRender\) return undefined;\s*const listeners = renderController\.viewportListeners/);
+  assert.match(reader, /else renderVisibility\.delete\(pdfPage\)/);
+  assert.match(reader, /else pageRatios\.delete\(key\)/);
+});
