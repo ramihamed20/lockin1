@@ -5,7 +5,7 @@ test("Arabic Card uses the original full-screen showcase", async ({ page }) => {
   await page.goto("/card/");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("h1")).toHaveText("اقرأ. اختبر. راجِع.");
-  await expect(page.locator(".deck > .scene")).toHaveCount(16);
+  await expect(page.locator(".deck > .scene")).toHaveCount(12);
   await expect(page.locator(".hero figure img")).toHaveCount(3);
   await expect(page.locator("#play, #prev-scene, #next-scene")).toHaveCount(0);
 });
@@ -16,7 +16,7 @@ test("Arabic Card varies scene motion and respects reduced motion", async ({ pag
   const deck = page.locator(".deck");
   const slide = page.locator('[data-motion="slide"] figure').first();
   const tilt = page.locator('[data-motion="tilt"] figure').first();
-  const zoom = page.locator('[data-motion="zoom"] .sample').first();
+  const zoom = page.locator('[data-motion="zoom"] figure').first();
   await deck.evaluate(el => {
     el.scrollTop = el.querySelector('[data-motion="slide"]').offsetTop;
   });
@@ -58,6 +58,18 @@ test("Arabic Card fits phone and iPad in portrait and landscape", async ({ page 
     });
     expect(layout).toEqual({ overflows: false, clipped: false, stacked: height > width });
   }
+});
+
+
+test("Arabic Card shows the study tour photos in expandable details", async ({ page }) => {
+  await page.goto("/card/");
+  await expect(page.locator(".feature-details")).toHaveCount(9);
+  const details = page.locator("#pomodoro details");
+  await details.locator("summary").click();
+  await expect(details).toHaveAttribute("open", "");
+  const photo = details.locator("img");
+  await photo.scrollIntoViewIfNeeded();
+  await expect.poll(() => photo.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
 });
 
 test("English Card keeps independent styling and manual scroll", async ({ page }) => {
