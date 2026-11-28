@@ -99,7 +99,9 @@ def test_attempt_snapshot_and_start_idempotency() -> None:
 
 
 @pytest.mark.postgres
-@pytest.mark.django_db(transaction=True)
+# Use the same serialized fixture as the other cross-connection tests. A
+# plain flush recreates content types before the next test restores the seed.
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 @pytest.mark.parametrize("operation", ["save", "submit", "refresh"])
 def test_one_attempt_does_not_lock_out_other_students_on_the_same_quiz(operation: str) -> None:
     if connection.vendor != "postgresql":
