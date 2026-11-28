@@ -93,5 +93,5 @@ def scored_checkpoints(*, user: User, version_ids: list[str]) -> list[dict[str, 
             "first_attempt": row.number == 1,
             "submitted_at": row.submitted_at.isoformat() if row.submitted_at else None,
         }
-        for row in rows
+        for row in rows.iterator(chunk_size=500)
     ]

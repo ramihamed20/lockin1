@@ -647,7 +647,7 @@ class CatalogMixedQuestionsView(APIView):
             answer.question_id: answer
             for answer in QuestionAnswer.objects.filter(
                 user=user, question__in=questions
-            ).prefetch_related("version__options")
+            ).select_related("version").prefetch_related("version__options")
         }
         results = []
         for question in questions:
@@ -758,7 +758,7 @@ class CatalogSheetQuestionListView(APIView):
             answer.question_id: answer
             for answer in QuestionAnswer.objects.filter(
                 user=user, question__in=questions
-            ).prefetch_related("version__options")
+            ).select_related("version").prefetch_related("version__options")
         }
         results = [_student_question(question, answers.get(question.id)) for question in questions]
         version = cast(LearningObjectVersion, sheet.current_version)
