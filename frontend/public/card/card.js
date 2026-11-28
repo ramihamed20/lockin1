@@ -78,6 +78,9 @@
     if (current < scenes.length - 1) showScene(current + 1);
   });
 
+  document.addEventListener("toggle", (event) => {
+    if (event.target.matches?.(".feature-more")) { stop(); schedule(); }
+  }, true);
   addEventListener("scroll", schedule, { passive: true });
   addEventListener("resize", schedule);
   addEventListener("wheel", stop, { passive: true });
