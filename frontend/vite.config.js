@@ -1,4 +1,5 @@
 import { writePublicKnowledge } from "./scripts/build-public-knowledge.mjs";
+import { prunePublicOriginalsPlugin } from "./scripts/prune-public-originals.mjs";
 import { publicKnowledgeInDevelopment } from "./scripts/public-knowledge-dev.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -172,6 +173,7 @@ export default defineConfig(async ({ mode, command }) => {
   },
   plugins: [
     react(),
+    prunePublicOriginalsPlugin(),
     localeChunks(),
     releaseNotesFile(WHATS_NEW),
     publicKnowledgeInDevelopment(),
