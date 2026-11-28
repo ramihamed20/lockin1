@@ -1,13 +1,14 @@
 /** @type {Array<[string, string, string[]]>} */
 export const departments = [
   ["Workspace", "مساحة العمل", ["overview", "analytics"]],
-  ["Learning", "التعلّم", ["automation", "content", "questions", "written", "quality"]],
+  ["Learning", "التعلّم", ["automation", "content", "questions", "written", "quality", "public-site"]],
   ["Students & finance", "الطلبة والمالية", ["users", "purchases", "subscriptions"]],
   ["Communication", "التواصل", ["notifications", "feedback", "reports"]],
   ["System & security", "النظام والأمان", ["system", "roles", "audit", "settings", "exports"]]
 ];
 
 export const titles = {
+  "public-site": ["Public Website", "الموقع العام"],
   overview: ["Command Center", "مركز القيادة"], analytics: ["Analytics", "التحليلات"],
   automation: ["AI Automation", "أتمتة المحتوى"], content: ["Content Studio", "استوديو المحتوى"],
   questions: ["Assessment Studio", "استوديو التقييم"], written: ["Written Questions", "الأسئلة الكتابية"], quality: ["Content Readiness", "جاهزية المحتوى"],
