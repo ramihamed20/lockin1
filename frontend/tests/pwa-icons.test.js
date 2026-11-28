@@ -339,10 +339,20 @@ test("large optional assets are delivered but not retained in runtime cache", as
 test("public app shell and card compression do not extend to protected APIs", async () => {
   for (const path of ["../nginx/default.conf", "../../deploy/container-host/nginx.conf.template"]) {
     const config = await readFile(new URL(path, import.meta.url), "utf8");
-    assert.match(config, /location \/ \{\s*# Compress only public static responses[^\n]*\n\s*gzip on;/);
-    assert.match(config, /location \^~ \/card\/ \{\s*# Compress only public static responses[^\n]*\n\s*gzip on;/);
+    assert.match(config, /absolute_redirect off;/);
+    for (const publicBlock of [
+      /location \/assets\/ \{[\s\S]*?gzip on;/,
+      /location \^~ \/public-site\/ \{[\s\S]*?gzip on;/,
+      /location = \/card\/ \{[\s\S]*?gzip on;/,
+      /location \^~ \/card\/ \{[\s\S]*?gzip on;/,
+      /location = \/en\/card\/ \{[\s\S]*?gzip on;/
+    ]) {
+      assert.match(config, publicBlock, `${path}: missing public static gzip rule`);
+    }
+    assert.match(config, /location = \/card \{\s*return 308 \/card\/\$is_args\$args;/, `${path}: /card redirect must preserve query`);
+    assert.match(config, /location = \/en\/card \{\s*return 308 \/en\/card\/\$is_args\$args;/, `${path}: /en/card redirect must preserve query`);
     const api = [...config.matchAll(/location \/api\/[^\n]*\{([\s\S]*?)\n    \}/g)];
     assert.ok(api.length);
-    assert.ok(api.every((match) => !/gzip on;/.test(match[1])));
+    assert.ok(api.every((match) => !/gzip on;/.test(match[1])), `${path}: protected API location must not enable gzip`);
   }
 });

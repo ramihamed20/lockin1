@@ -50,13 +50,19 @@ async function openControlled(page) {
 }
 
 async function discoverDeployment(page) {
-  // An automatic check can finish while the test is reaching for Check.
-  // This scenario tests worker discovery/activation; the held-key case below
-  // separately covers the native press while that control is replaced.
-  await expect.poll(() => page.locator(".app-updates-status").getAttribute("data-update-status")).not.toBe("checking");
-  await page.locator("#settings-updates .settings-v2-action", { hasText: "Check for updates" }).evaluateAll((buttons) => {
-    buttons.forEach((button) => button.click());
-  });
+  // An automatic check (triggered on startup or bringToFront) may already be
+  // installing the newly deployed worker's precache. Give it full time to
+  // settle instead of failing on Playwright's 5s default poll timeout.
+  await expect.poll(
+    () => page.locator(".app-updates-status").getAttribute("data-update-status"),
+    { timeout: 30_000 }
+  ).not.toBe("checking");
+  const currentStatus = await page.locator(".app-updates-status").getAttribute("data-update-status");
+  if (currentStatus !== "updateAvailable") {
+    await page.locator("#settings-updates .settings-v2-action", { hasText: "Check for updates" }).evaluateAll((buttons) => {
+      buttons.forEach((button) => button.click());
+    });
+  }
   await expect(page.locator(".app-updates-status")).toHaveAttribute("data-update-status", "updateAvailable", { timeout: 30_000 });
 }
 
@@ -75,10 +81,16 @@ async function startEdge(upstreamOrigin) {
   // local preview with duplicate fetches under parallel workers.
   const assets = new Map();
   function asset(url) {
-    if (!assets.has(url)) assets.set(url, (async () => {
-      const upstream = await fetch(new URL(url, upstreamOrigin));
-      return { body: Buffer.from(await upstream.arrayBuffer()), status: upstream.status, type: upstream.headers.get("content-type") || "application/octet-stream" };
-    })());
+    if (!assets.has(url)) {
+      const pending = (async () => {
+        const upstream = await fetch(new URL(url, upstreamOrigin));
+        return { body: Buffer.from(await upstream.arrayBuffer()), status: upstream.status, type: upstream.headers.get("content-type") || "application/octet-stream" };
+      })().catch((error) => {
+        assets.delete(url);
+        throw error;
+      });
+      assets.set(url, pending);
+    }
     return assets.get(url);
   }
   const server = createServer(async (request, response) => {

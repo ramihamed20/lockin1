@@ -16,10 +16,7 @@ workerScope.addEventListener("message", (event) => {
 
 // @ts-expect-error Workbox injects this compile-time manifest placeholder.
 precacheAndRoute(self.__WB_MANIFEST, {
-  directoryIndex: null,
-  urlManipulation: ({ url }) => ["/card/", "/en/card/"].includes(url.pathname)
-    ? [new URL("index.html", url)]
-    : []
+  directoryIndex: null
 });
 cleanupOutdatedCaches();
 
@@ -34,6 +31,10 @@ const optionalAssetCacheLimit = 96;
 // large responses whose advertised transfer length already exceeds this cap.
 const optionalAssetMaxTransferBytes = 2 * 1024 * 1024;
 const pendingAssetRequests = new Map();
+const cardOfflineFallback = new Map([
+  ["/card/", "/card/index.html"],
+  ["/en/card/", "/en/card/index.html"]
+]);
 
 async function trimOptionalAssetCache(cache) {
   const keys = await cache.keys();
@@ -80,6 +81,13 @@ workerScope.addEventListener("fetch", (event) => {
       event.respondWith(fetch(request).catch(async () =>
         (await matchPrecache("/index.html")) || Response.error()
       ));
+      return;
+    }
+    const cardFallback = cardOfflineFallback.get(url.pathname);
+    if (cardFallback) {
+      event.respondWith(fetch(request).catch(async () =>
+        (await matchPrecache(cardFallback)) || Response.error()
+      ));
     }
     return;
   }
@@ -102,9 +110,17 @@ workerScope.addEventListener("fetch", (event) => {
       // unavailable. Serve the asset directly without attempting a cache write.
       return await fetch(request).catch(() => Response.error());
     }
-    const asset = await fetchOptionalAsset(cache, request);
-    cacheWrite = asset.cacheWrite;
-    return asset.response;
+    try {
+      const asset = await fetchOptionalAsset(cache, request);
+      cacheWrite = asset.cacheWrite;
+      return asset.response;
+    } catch {
+      if (path.startsWith("card/") && typeof matchPrecache === "function") {
+        const precached = await matchPrecache(url.pathname);
+        if (precached) return precached;
+      }
+      return Response.error();
+    }
   })().catch(() => Response.error());
   event.respondWith(delivery);
   event.waitUntil(delivery.then(() => cacheWrite));

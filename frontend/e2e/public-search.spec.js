@@ -15,7 +15,7 @@ test("public search pages work without JavaScript, at phone and desktop widths",
         await expect(page.locator("html")).toHaveAttribute("lang", "ar");
         await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-        await expect(page.getByRole("link", { name: "الدخول إلى Lockin" })).toHaveAttribute("href", "/#/");
+        await expect(page.getByRole("link", { name: "الدخول إلى Lock-in" })).toHaveAttribute("href", "/#/");
         await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://lockin.ly/${slug}/`);
         await expect(page.locator('[itemtype="https://schema.org/Organization"]')).toContainText("ليبيا");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
