@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { departments, titles } from "../src/features/admin/navigation.js";
-import { STUDIO_AREAS } from "../src/lib/studioAreas.js";
+import { STUDIO_AREAS, adminEntryPath } from "../src/lib/studioAreas.js";
 import { canAccessRoute } from "../src/lib/authz.js";
 
 test("every studio area has a bilingual Admin 3 navigation entry", () => {
@@ -19,4 +19,13 @@ test("written and public-site routes enforce their own capabilities", () => {
     assert.equal(canAccessRoute(user, path, { capabilities: [capability] }), true);
     assert.equal(canAccessRoute(user, path, { capabilities: ["overview.view"] }), false);
   }
+});
+
+test("the student shell links to the first authorized Admin 3 area", () => {
+  assert.equal(adminEntryPath(null), null);
+  assert.equal(adminEntryPath({ capabilities: [] }), null);
+  assert.equal(adminEntryPath({ capabilities: ["overview.view", "content.view"] }), "/operations/admin/overview");
+  assert.equal(adminEntryPath({ capabilities: ["content.view"] }), "/operations/admin/content");
+  assert.equal(adminEntryPath({ capabilities: ["assessments.view"] }), "/operations/admin/questions");
+  assert.equal(adminEntryPath({ capabilities: ["configuration.view"] }), "/operations/admin/settings");
 });
