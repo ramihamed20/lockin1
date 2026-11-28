@@ -3,6 +3,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.db import DatabaseError
 from django.utils import timezone
 
 from apps.accounts.policies import policy_effective_at
@@ -15,7 +16,11 @@ TRIPOLI = ZoneInfo("Africa/Tripoli")
 
 def public_cohorts(language: str) -> dict[str, list[str]]:
     result: dict[str, list[str]] = {}
-    for cohort in selectable_cohorts():
+    try:
+        cohorts = list(selectable_cohorts())
+    except DatabaseError:
+        return result
+    for cohort in cohorts:
         program = cohort.program.name_ar if language == "ar" else cohort.program.name_en
         result.setdefault(program, []).append(
             cohort.name_ar if language == "ar" else cohort.name_en
@@ -42,10 +47,14 @@ def public_pricing(language: str) -> dict[str, Any]:
     now = timezone.now()
     activation = policy_effective_at()
     manual = activation is not None and activation <= now
-    cohorts = list(selectable_cohorts())
+    try:
+        cohorts = list(selectable_cohorts())
+        products = list(available_products(region_code="LY"))
+    except DatabaseError:
+        return {"offers": [], "trial_days": 0, "manual": False, "unavailable": True}
     offers = []
     trial_days = 0
-    for product in available_products(region_code="LY"):
+    for product in products:
         if product.code != "lockin":
             continue
         for plan in product.plans.all():

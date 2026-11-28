@@ -18,7 +18,10 @@
 <meta property="og:description" content="{{ page.description }}">
 <meta property="og:url" content="{{ canonical }}">
 <meta property="og:locale" content="{% if ar %}ar_LY{% else %}en_US{% endif %}">
+<meta property="og:locale:alternate" content="{% if ar %}en_US{% else %}ar_LY{% endif %}">
 <meta property="og:image" content="{{ origin }}{% if image %}{{ image.src }}{% else %}/icons/lockin-light-512-v3.png{% endif %}">
+<meta property="og:image:width" content="{% if image %}{{ image.width }}{% else %}512{% endif %}">
+<meta property="og:image:height" content="{% if image %}{{ image.height }}{% else %}512{% endif %}">
 <meta property="og:image:alt" content="{% if image %}{% include 'public_site/image-alt.html' %}{% else %}Lock-in{% endif %}">
 <meta name="twitter:card" content="{% if image %}summary_large_image{% else %}summary{% endif %}">
 <meta name="twitter:title" content="{{ page.title }}">
@@ -58,11 +61,11 @@
       <p class="lede">{{ page.lead }}</p>
       {% if key == "home" %}
       <div class="actions">
-        {% if journey %}<a class="button" href="{{ journey }}">{% if ar %}كيف تدرس مع Lock-in؟{% else %}See how to study{% endif %}</a>{% endif %}
+        {% if journey %}<a class="button" href="{{ journey }}">{% if ar %}كيف تدرس مع <bdi dir="ltr">Lock-in</bdi>؟{% else %}See how to study{% endif %}</a>{% endif %}
         <a class="button secondary" href="{% if ar %}/card/{% else %}/en/card/{% endif %}">{% if ar %}العرض التفاعلي{% else %}Interactive showcase{% endif %}</a>
       </div>
       {% elif key == "pricing" or key == "how-it-works" %}
-      <div class="actions"><a class="button" href="/index.html#/">{% if ar %}افتح Lock-in{% else %}Open Lock-in{% endif %}</a></div>
+      <div class="actions"><a class="button" href="/index.html#/">{% if ar %}افتح <bdi dir="ltr">Lock-in</bdi>{% else %}Open Lock-in{% endif %}</a></div>
       {% endif %}
     </div>
     {% if image %}
@@ -83,7 +86,7 @@
   {% if key == "contact" and page.description %}
     <div class="actions contact-actions">
       {% if support_email %}<a class="button" href="mailto:{{ support_email }}">{% if ar %}أرسل بريدًا للدعم{% else %}Email support{% endif %}</a>{% endif %}
-      <a class="button secondary" href="https://t.me/LockinTeam">{% if ar %}فريق الدعم على Telegram{% else %}Support team on Telegram{% endif %}</a>
+      <a class="button secondary" href="https://t.me/LockinTeam">{% if ar %}فريق الدعم على <bdi dir="ltr">Telegram</bdi>{% else %}Support team on Telegram{% endif %}</a>
     </div>
   {% endif %}
   {% if tools %}
@@ -109,6 +112,27 @@
       {% if key == "how-it-works" %}</ol>{% endif %}
     </div>
   {% endif %}
+  {% if key == "about" and official_facts %}
+    <section id="official-facts" class="section-space" aria-labelledby="official-facts-title">
+      <h2 id="official-facts-title">{% if ar %}الحقائق الرسمية عن <bdi dir="ltr">Lock-in</bdi>{% else %}Official Lock-in facts{% endif %}</h2>
+      <div class="tile-grid">
+        <article class="tile">
+          <h3>{% if ar %}الهوية والنطاق الرسمي{% else %}Identity and official domain{% endif %}</h3>
+          <p>{% if ar %}الاسم الرسمي: <bdi dir="ltr">Lock-in</bdi> (بدائل البحث: لوك إن، <bdi dir="ltr">Lockin</bdi>). الشعار: دراستك. بتناغم. / <bdi dir="ltr">Everything in sync.</bdi>{% else %}Official name: Lock-in (search aliases: Lockin, لوك إن). Tagline: Everything in sync. / دراستك. بتناغم.{% endif %}</p>
+          <p>{% if ar %}الموقع الرسمي: <a href="{{ official_facts.domain }}"><bdi dir="ltr">{{ official_facts.domain }}</bdi></a>{% else %}Official website: <a href="{{ official_facts.domain }}">{{ official_facts.domain }}</a>{% endif %}</p>
+        </article>
+        <article class="tile">
+          <h3>{% if ar %}التصنيف والإتاحة الحالية{% else %}Category and current availability{% endif %}</h3>
+          <p>{% if ar %}منصة تعليمية تجمع أدوات الدراسة والفهم والاختبار والمراجعة والتخطيط في بيئة واحدة مترابطة للطلاب. السوق الحالي: ليبيا، عبر المسارات المفتوحة في <a href="/universities/">صفحة الجامعات والمسارات</a>.{% else %}An educational platform bringing reading, annotations, Active Study, practice questions, review and study planning into one connected workspace for students. Current open market: Libya, via the active study paths listed on <a href="/en/universities/">Universities &amp; paths</a>.{% endif %}</p>
+        </article>
+        <article class="tile">
+          <h3>{% if ar %}القنوات الرسمية والتحقق{% else %}Official channels and verification{% endif %}</h3>
+          <p>{% if ar %}القناة الرسمية: <a href="{{ official_facts.telegram }}" rel="me noopener"><bdi dir="ltr">@lock_in_official</bdi></a>{% if official_facts.support_email %} · البريد: <a href="mailto:{{ official_facts.support_email }}"><bdi dir="ltr">{{ official_facts.support_email }}</bdi></a>{% endif %}{% else %}Official channel: <a href="{{ official_facts.telegram }}" rel="me noopener">@lock_in_official</a>{% if official_facts.support_email %} · Email: <a href="mailto:{{ official_facts.support_email }}">{{ official_facts.support_email }}</a>{% endif %}{% endif %}</p>
+          <p>{% if ar %}تاريخ آخر تحقق: <time datetime="{{ official_facts.verified_on }}"><bdi dir="ltr">{{ official_facts.verified_on }}</bdi></time>{% else %}Last verified: <time datetime="{{ official_facts.verified_on }}">{{ official_facts.verified_on }}</time>{% endif %}</p>
+        </article>
+      </div>
+    </section>
+  {% endif %}
   {% if related %}
     <nav class="next" aria-label="{% if ar %}صفحات مرتبطة{% else %}Related pages{% endif %}">
       {% for item in related %}<a href="{{ item.path }}">{{ item.label }} <span aria-hidden="true">{% if ar %}←{% else %}→{% endif %}</span></a>{% endfor %}
@@ -119,8 +143,8 @@
   <div class="shell footer-inner">
     <div>
       <a href="{{ home }}" class="brand" dir="ltr">Lock-in</a>
-      <p>{% if ar %}مساحة دراسة لطلاب ليبيا{% else %}A study workspace for students in Libya{% endif %}</p>
-      <a href="{{ telegram }}">{% if ar %}قناة Lock-in الرسمية{% else %}Official Lock-in channel{% endif %}</a>
+      <p>{% if ar %}منصة تعليمية مترابطة للطلاب{% else %}A connected educational platform for students{% endif %}</p>
+      <a href="{{ telegram }}">{% if ar %}قناة <bdi dir="ltr">Lock-in</bdi> الرسمية{% else %}Official Lock-in channel{% endif %}</a>
     </div>
     <nav class="footer-nav" aria-label="{% if ar %}صفحات Lock-in{% else %}Lock-in pages{% endif %}">
       {% for group in footer_groups %}<ul>{% for item in group %}<li><a href="{{ item.path }}">{{ item.label }}</a></li>{% endfor %}</ul>{% endfor %}

@@ -68,6 +68,24 @@ FEATURE_GROUPS = {
 }
 
 
+@lru_cache(maxsize=1)
+def feature_registry() -> dict[str, dict[str, Any]]:
+    path = Path(__file__).with_name("feature_registry.json")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {entry["page_key"]: entry for entry in data["features"]}
+
+
+@lru_cache(maxsize=1)
+def held_page_keys() -> frozenset[str]:
+    return frozenset(
+        key for key, entry in feature_registry().items() if not entry.get("public_indexable", False)
+    )
+
+
+def is_held_page(key: str) -> bool:
+    return key in held_page_keys()
+
+
 @lru_cache(maxsize=2)
 def pages(language: str) -> dict[str, dict[str, Any]]:
     path = Path(__file__).with_name(f"pages.{language}.json")
