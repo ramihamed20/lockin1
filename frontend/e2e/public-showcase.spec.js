@@ -1,123 +1,89 @@
 import { expect, test } from "@playwright/test";
-
 test.use({ serviceWorkers: "block" });
 
-test("Arabic and English keep the same reader section when switching languages", async ({ page }) => {
+test("Arabic and English retain the same section when switching languages", async ({ page }) => {
   await page.goto("/card/#reader");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("#reader")).toHaveAttribute("data-current", "");
-  await expect(page.getByRole("link", { name: "English" })).toHaveAttribute("href", /\/(?:en\/card|card\/en)\/#reader$/);
-  await page.getByRole("link", { name: "English" }).click();
-
+  await expect(page.locator(".locale")).toHaveAttribute("href", /\/en\/card\/#reader$/);
+  await page.locator(".locale").click();
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await expect(page.locator("#reader")).toHaveAttribute("data-current", "");
-  await expect(page.locator("#reader h2")).toHaveText("Keep your notes beside the text");
-  await expect(page.getByRole("link", { name: "العربية" })).toHaveAttribute("href", /\/card\/#reader$/);
+  await expect(page.locator(".locale")).toHaveAttribute("href", /\/card\/#reader$/);
 });
 
-test("the five-second tour and keyboard pause work with reduced motion", async ({ page }) => {
+test("five-second tour respects reduced motion, keyboard pause and navigation", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install();
   await page.goto("/en/card/");
-  const play = page.getByRole("button", { name: "Play showcase" });
-  const pause = page.getByRole("button", { name: "Pause showcase" });
-
-  await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
+  const play = page.locator("#play");
+  await expect(page.locator("#prev-scene")).toBeDisabled();
   await play.focus();
   await page.keyboard.press("Space");
-  await expect(pause).toBeFocused();
+  await expect(play).toHaveAttribute("aria-pressed", "true");
   await page.clock.fastForward(5100);
   await expect(page.locator("#overview")).toHaveAttribute("data-current", "");
-  await expect(page.locator(".count")).toHaveText("2 / 11");
+  await expect(page.locator("#scene-count")).toHaveText("02 / 14");
   await page.keyboard.press("Space");
-  await expect(play).toBeFocused();
+  await expect(play).toHaveAttribute("aria-pressed", "false");
   await page.clock.fastForward(5500);
-  await expect(page.locator(".count")).toHaveText("2 / 11");
-  expect(await page.locator("#overview").evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
-
-  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.locator("#scene-count")).toHaveText("02 / 14");
+  expect(await page.locator("#overview").evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.locator("#next-scene").click();
   await expect(page.locator("#reader")).toHaveAttribute("data-current", "");
-  await page.getByRole("button", { name: "Previous" }).click();
+  await page.locator("#prev-scene").click();
   await expect(page.locator("#overview")).toHaveAttribute("data-current", "");
 });
 
-test("manual scrolling stops playback without cancelling native keyboard controls", async ({ page }) => {
+test("scrolling restores device parallax and pauses playback", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/en/card/");
-  await page.getByRole("button", { name: "Play showcase" }).click();
-  const pause = page.getByRole("button", { name: "Pause showcase" });
-  await expect(pause).toBeVisible();
-  expect(await pause.evaluate((button) => button.dispatchEvent(new KeyboardEvent("keydown", {
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "active");
+  await page.locator("#play").click();
+  await expect(page.locator("#play")).toHaveAttribute("aria-pressed", "true");
+  await page.locator(".deck").hover();
+  await page.mouse.wheel(0, 160);
+  await expect(page.locator("#play")).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => page.locator("#hero").evaluate(el => parseFloat(el.style.getPropertyValue("--art-y")))).not.toBe(0);
+  expect(await page.locator("#hero figure").evaluate(el => getComputedStyle(el).transform)).not.toBe("none");
+  expect(await page.locator("#play").evaluate(button => button.dispatchEvent(new KeyboardEvent("keydown", {
     key: "PageDown", bubbles: true, cancelable: true,
   })))).toBe(true);
-  await expect(page.getByRole("button", { name: "Play showcase" })).toBeVisible();
-
-  await page.getByRole("button", { name: "Play showcase" }).click();
-  await page.mouse.move(50, 160);
-  await page.mouse.wheel(0, 300);
-  await expect(page.getByRole("button", { name: "Play showcase" })).toBeVisible();
 });
 
-test("static copy and the answer are accessible without JavaScript in short landscape", async ({ browser }) => {
-  const context = await browser.newContext({
-    javaScriptEnabled: false,
-    viewport: { width: 568, height: 320 },
-  });
+test("static concise copy and feature links remain accessible without JavaScript", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 568, height: 320 } });
   try {
     const page = await context.newPage();
     for (const route of ["/card/", "/en/card/"]) {
       await page.goto(route);
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-      await expect(page.locator(".tour")).toBeHidden();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(568);
-      const summary = page.locator(".quiz summary");
-      await summary.click();
-      await expect(page.locator(".quiz details[open] strong")).toBeVisible();
-      await page.locator(".site-footer a").last().scrollIntoViewIfNeeded();
-      await expect(page.locator(".site-footer a").last()).toBeInViewport();
-    }
-  } finally {
-    await context.close();
-  }
-});
-
-test("Arabic controls and illustrations fit a 320px viewport", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto("/card/#tools");
-  await expect(page.getByRole("button", { name: "تشغيل العرض" })).toBeVisible();
-  await expect(page.locator("#tools")).toHaveAttribute("data-current", "");
-  const tour = await page.locator(".tour").boundingBox();
-  expect(tour.x).toBeGreaterThanOrEqual(0);
-  expect(tour.x + tour.width).toBeLessThanOrEqual(320);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await expect(page.locator("#translation a")).toHaveAttribute("href", "/study-tools/translation/");
-  await page.goto("/card/#reader");
-  const readingTitle = await page.locator("#reader h2").boundingBox();
-  const readerImage = await page.locator("#reader figure").boundingBox();
-  expect(readerImage.y).toBeGreaterThan(readingTitle.y + readingTitle.height);
-});
-
-test("expanded feature guides work in both languages without JavaScript", async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 375, height: 667 } });
-  try {
-    const page = await context.newPage();
-    for (const route of ["/card/", "/en/card/"]) {
-      await page.goto(route);
-      await expect(page.locator("main > .scene")).toHaveCount(11);
-      const detail = page.locator("#reader .feature-more");
-      await expect(detail).not.toHaveAttribute("open", "");
-      await detail.locator("summary").click();
-      await expect(detail.locator(".feature-detail")).toBeVisible();
-      await expect(detail.locator(".detail-gallery img")).toHaveCount(2);
-      await detail.locator("summary").click();
-      await expect(detail.locator(".feature-detail")).toBeHidden();
-      for (const id of ["ai", "split", "rescue", "friends", "challenges", "translation"]) {
-        await expect(page.locator("#" + id + " .feature-more summary")).toBeVisible();
+      await expect(page.locator(".tour-dock")).toBeHidden();
+      await expect(page.locator(".deck > .scene")).toHaveCount(14);
+      for (const id of ["reader", "active-study", "review", "questions", "study-plan", "companion", "translation"]) {
+        await expect(page.locator("#" + id + " .desc")).toHaveCount(1);
+        await expect(page.locator("#" + id + " .more")).toHaveAttribute("href", /^\//);
       }
-      await expect(page.locator("#subscriptions")).toBeVisible();
-      await expect(page.locator("#landing-faq")).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(568);
+      const footer = page.locator(".site-footer a").last();
+      await footer.scrollIntoViewIfNeeded();
+      await expect(footer).toBeInViewport();
     }
-  } finally {
-    await context.close();
-  }
+  } finally { await context.close(); }
+});
+
+test("Arabic controls and images fit narrow mobile screens", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/card/#translation");
+  await expect(page.locator("#play")).toBeVisible();
+  await expect(page.locator("#translation")).toHaveAttribute("data-current", "");
+  const dock = await page.locator(".tour-dock").boundingBox();
+  expect(dock.x).toBeGreaterThanOrEqual(0);
+  expect(dock.x + dock.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await expect(page.locator("#translation .more")).toHaveAttribute("href", "/study-tools/translation/");
+  await page.goto("/card/#reader");
+  const title = await page.locator("#reader h2").boundingBox();
+  const image = await page.locator("#reader figure").boundingBox();
+  expect(image.y).toBeGreaterThan(title.y + title.height);
 });
