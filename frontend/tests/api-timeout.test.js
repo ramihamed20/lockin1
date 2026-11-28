@@ -195,3 +195,35 @@ test("Dashboard read adapters accept cancellation without converting it into an 
     assert.deepEqual(results.map((result) => result.status === "rejected" ? result.reason.code : "fulfilled"), Array(5).fill("aborted"));
   } finally { controller.abort(); restoreFetch(); }
 });
+
+
+test("older browsers release combined abort listeners after a successful request", async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, "any");
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const add = signal.addEventListener.bind(signal);
+  const remove = signal.removeEventListener.bind(signal);
+  const attached = new Set();
+  signal.addEventListener = (type, listener, options) => {
+    if (type === "abort") attached.add(listener);
+    return add(type, listener, options);
+  };
+  signal.removeEventListener = (type, listener, options) => {
+    if (type === "abort") attached.delete(listener);
+    return remove(type, listener, options);
+  };
+  Object.defineProperty(AbortSignal, "any", { configurable: true, value: undefined });
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), {
+    headers: { "content-type": "application/json" }
+  });
+  try {
+    for (let i = 0; i < 20; i += 1) {
+      assert.deepEqual(await request("/auth/session", { signal, timeoutMs: 5000 }), { ok: true });
+      assert.equal(attached.size, 0);
+    }
+  } finally {
+    if (descriptor) Object.defineProperty(AbortSignal, "any", descriptor);
+    else delete AbortSignal.any;
+    restoreFetch();
+  }
+});

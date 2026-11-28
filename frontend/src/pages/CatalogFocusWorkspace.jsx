@@ -2619,7 +2619,9 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   // it keeps one size at every zoom. It follows the selection's box on screen
   // through scrolling, zooming, docking panels and rotation, and prefers the
   // space above the selection.
+  const annotationEditorOpen = openSurface === "text" || openSurface === "card";
   useLayoutEffect(() => {
+    if (annotationEditorOpen) return undefined;
     const toolbar = selectionToolbarRef.current;
     const reader = readerRef.current;
     const stage = stageRef.current;
@@ -2668,7 +2670,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       window.removeEventListener("resize", schedule);
       observer?.disconnect();
     };
-  }, [selectedBounds, selectionPage, zoom, selectionDragging, selectionActionsOpen]);
+  }, [annotationEditorOpen, selectedBounds, selectionPage, zoom, selectionDragging, selectionActionsOpen]);
 
   // The live canvas keeps the finished stroke until React has painted the same
   // stroke as SVG, so a heavy page hands over without a visible gap.
@@ -6409,7 +6411,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   function renderSelectionToolbar() {
-    if (!selectedAnnotations.length || selectionPage === null || annotationsHidden) return null;
+    if (!selectedAnnotations.length || selectionPage === null || annotationsHidden || annotationEditorOpen) return null;
     const locked = selectedAnnotations.some((item) => item.locked);
     const allLocked = selectedAnnotations.every((item) => item.locked);
     const editable = editableTarget(selectedAnnotations);

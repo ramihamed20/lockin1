@@ -133,8 +133,8 @@ export async function offlineItemState(userId, item, manifest = null) {
   return metadata.some(Boolean) || stored.some(Boolean) ? "incomplete" : "download";
 }
 
-async function sha256(blob) {
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+async function sha256(bytes) {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -370,7 +370,7 @@ export async function readOfflinePdfBytes(userId, itemId, { onlineAuthorized = f
   if (!bytes.length || (stored.storedSize && bytes.length !== stored.storedSize) || PDF_SIGNATURE.some((value, index) => bytes[index] !== value)) {
     throw new Error("The downloaded copy of this PDF is damaged. Download it again.");
   }
-  if (stored.checksum && await sha256(new Blob([bytes])) !== stored.checksum.toLowerCase()) {
+  if (stored.checksum && await sha256(bytes) !== stored.checksum.toLowerCase()) {
     throw new Error("The downloaded copy of this PDF is damaged. Download it again.");
   }
   assertCurrent();
@@ -408,11 +408,11 @@ export async function storeOpenedPdf(userId, viewUrl, data) {
   if (!item) return null;
   if (await isOwnContentStored(userId, item) && await readOfflinePdfBytes(userId, item.id, { onlineAuthorized: true }).catch(() => null)) return null;
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-  const blob = new Blob([bytes], { type: "application/pdf" });
   if (!/^[a-f0-9]{64}$/i.test(item.checksum || "") || !bytes.length ||
       (item.size && bytes.length !== item.size) || PDF_SIGNATURE.some((value, index) => bytes[index] !== value) ||
-      await sha256(blob) !== item.checksum.toLowerCase()) throw new Error("Download integrity check failed.");
+      await sha256(bytes) !== item.checksum.toLowerCase()) throw new Error("Download integrity check failed.");
   assertCurrent();
+  const blob = new Blob([bytes], { type: "application/pdf" });
   return storePdfBlob(userId, item, blob, bytes.length, assertCurrent);
 }
 

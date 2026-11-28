@@ -105,16 +105,17 @@ def can_access_managed_file(*, user: User, managed_file: ManagedFile, download: 
         version__learning_object__published_version__isnull=False,
         version_id=F("version__learning_object__published_version_id"),
         version__academic_node__is_discoverable=True,
-    ).select_related("version")
+    ).select_related("version__academic_node", "version__learning_object")
     for asset in assets:
         version = asset.version
+        learning_object = version.learning_object
+        # The query already requires this asset to belong to the published
+        # version. Reuse that row and its academic node in the access check.
+        learning_object.published_version = version
         if (
             is_version_available(version)
-            and can_view_learning_object(user=user, learning_object=version.learning_object)
-            and (
-                not download
-                or (version.allow_download and not version.learning_object.block_file_export)
-            )
+            and can_view_learning_object(user=user, learning_object=learning_object)
+            and (not download or (version.allow_download and not learning_object.block_file_export))
         ):
             return True
     return False

@@ -46,6 +46,20 @@ def add_active_units(
             sheet["version_id"] for subject in snapshot["subjects"] for sheet in subject["sheets"]
         ],
     )
+    # Scores arrive newest first. Index the exact evidence once rather than
+    # scanning the student's full checkpoint history for every planned range.
+    latest: dict[tuple[object, ...], dict[str, Any]] = {}
+    for score in scores:
+        evidence_key = (
+            score["study_source_version"],
+            score["study_source_file"],
+            score["edition"],
+            score["difficulty"],
+            score.get("bank_revision"),
+            score["page_start"],
+            score["page_end"],
+        )
+        latest.setdefault(evidence_key, score)
     for subject in snapshot["subjects"]:
         deadline = subject_exam_date(subject, period) - timedelta(days=1)
         for sheet in subject["sheets"]:
@@ -88,19 +102,19 @@ def add_active_units(
                     f"active-study:{sheet['version_id']}:{pdf['file_id']}"
                     f":{difficulty}:{part['bank_revision']}:{first}-{last}"
                 )
-                matching = [
-                    score
-                    for score in scores
-                    if score["study_source_version"] == sheet["version_id"]
-                    and score["study_source_file"] == pdf["file_id"]
-                    and score["edition"] == edition
-                    and score["difficulty"] == difficulty
-                    and score.get("bank_revision") == part["bank_revision"]
-                    and score["page_start"] == first
-                    and score["page_end"] == last
-                ]
+                matching = latest.get(
+                    (
+                        sheet["version_id"],
+                        pdf["file_id"],
+                        edition,
+                        difficulty,
+                        part["bank_revision"],
+                        first,
+                        last,
+                    )
+                )
                 # Latest exact-range result decides; history is not averaged into mastery.
-                if matching and matching[0]["passed"] or key in existing_keys:
+                if (matching and matching["passed"]) or key in existing_keys:
                     continue
                 dependencies = [
                     unit.key

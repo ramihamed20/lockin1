@@ -210,6 +210,7 @@ export function createUpdateManager(overrides = {}) {
    * @returns {Promise<void>}
    */
   function check({ manual = false, force = false } = {}) {
+    if (!manual && environment().document?.visibilityState === "hidden") return Promise.resolve();
     if (inFlight) {
       if (!manual || inFlightManual) return inFlight;
       // A deployment may have changed after the automatic request started.
@@ -313,7 +314,6 @@ export function createUpdateManager(overrides = {}) {
     applying = new Promise((resolve) => {
       let settled = false;
       const requestedWorkers = new Set();
-      let activationRequests = 0;
       const finish = (reload) => {
         if (settled) return;
         settled = true;
@@ -355,12 +355,11 @@ export function createUpdateManager(overrides = {}) {
           // A concurrent update check may replace the original waiting worker.
           // Follow the current registration while this explicit request is live.
           const candidate = registration?.waiting;
-          if (!candidate || candidate.state !== "installed" || activationRequests >= 12) return;
+          if (!candidate || candidate.state !== "installed") return;
           if (!requestedWorkers.has(candidate)) {
             requestedWorkers.add(candidate);
             candidate.addEventListener?.("statechange", onWorkerStateChange);
           }
-          activationRequests += 1;
           try {
             candidate.postMessage({ type: "SKIP_WAITING" });
           } catch {

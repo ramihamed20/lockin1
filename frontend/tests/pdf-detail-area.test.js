@@ -1,17 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pdfDetailArea, pdfDetailCovers, pdfDetailNeeded, visiblePageArea } from "../src/workspace/catalog/pdfDetailArea.js";
-import { catalogDetailCanvasPixelBudget } from "../src/workspace/catalog/renderBudget.js";
-import { boundedOutputScale } from "../src/workspace/document/coordinateTransforms.js";
-import { WORKSPACE_RENDER } from "../src/workspace/config.js";
+import { catalogDetailCanvasPixelBudget, catalogPageBitmapScale, catalogRenderOverscan, limitCatalogBitmapScale } from "../src/workspace/catalog/renderBudget.js";
 
 const PAGE_WIDTH = 595;
 const PAGE_HEIGHT = 595 * 297 / 210;
 
-/** The page bitmap density, as ContinuousA4Pdf's a4RenderQualityScale computes it. */
 function pageBitmapScale(zoom, dpr, maximumPixels) {
-  const limited = Math.min(boundedOutputScale(PAGE_WIDTH, PAGE_HEIGHT, dpr, zoom, maximumPixels), WORKSPACE_RENDER.maximumCatalogCanvasEdge / PAGE_HEIGHT);
-  return Math.max(1, Math.round(limited * 8) / 8);
+  return catalogPageBitmapScale(PAGE_WIDTH, PAGE_HEIGHT, zoom, dpr, maximumPixels);
 }
 
 test("a detail canvas is only needed when the page bitmap falls short of the screen", () => {
@@ -71,4 +67,29 @@ test("a drawn area is reused until the reader leaves it or nears its edge", () =
   assert.equal(pdfDetailCovers(area, { minX: 0, minY: 200, maxX: PAGE_WIDTH, maxY: 400 }, 3, PAGE_WIDTH, PAGE_HEIGHT), false, "density changed");
   assert.equal(pdfDetailCovers(area, { minX: 0, minY: 300, maxX: PAGE_WIDTH, maxY: 560 }, 4, PAGE_WIDTH, PAGE_HEIGHT), false, "left the area");
   assert.equal(pdfDetailCovers(area, { minX: 0, minY: 280, maxX: PAGE_WIDTH, maxY: 495 }, 4, PAGE_WIDTH, PAGE_HEIGHT), false, "pressed against the bottom");
+});
+
+
+test("page raster limits include integer rounding and unusually tall PDF pages", () => {
+  for (const ratio of [0.25, 0.5625, 1.414, 4, 12]) {
+    const height = PAGE_WIDTH * ratio;
+    for (const budget of [2_000_000, 3_000_000, 5_000_000]) {
+      const scale = catalogPageBitmapScale(PAGE_WIDTH, height, 5, 3, budget);
+      const widthPixels = Math.ceil(PAGE_WIDTH * scale);
+      const heightPixels = Math.ceil(height * scale);
+      assert.ok(widthPixels * heightPixels <= budget);
+      assert.ok(widthPixels <= 3200 && heightPixels <= 3200);
+      assert.ok(scale > 0);
+    }
+  }
+  assert.equal(limitCatalogBitmapScale(595, 842, 1.5, 2_000_000), 1.5);
+});
+
+
+test("split readers limit speculative page buffers without changing single-reader behavior", () => {
+  assert.equal(catalogRenderOverscan(1, 1), 3);
+  assert.equal(catalogRenderOverscan(2, 1), 2);
+  assert.equal(catalogRenderOverscan(1, 2), 2);
+  assert.equal(catalogRenderOverscan(1, 4), 1);
+  assert.equal(catalogRenderOverscan(2, 3), 1);
 });

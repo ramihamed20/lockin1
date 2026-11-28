@@ -36,12 +36,13 @@ def checkpoint_targets(
             content, plan = _content(sheet=sheet, difficulty=difficulty, edition=edition)
         except ManagedActiveStudyRuleError:
             continue
+        anchor = source_anchor(sheet, edition)
         result[str(sheet_id)] = [
             {
                 **part,
                 "bank_revision": content.revision,
                 "question_count": plan.get("questions_per_checkpoint", 15),
-                **source_anchor(sheet, edition),
+                **anchor,
             }
             for part in plan["page_ranges"]
         ]
@@ -73,12 +74,16 @@ def scoring_anchor(run: ActiveStudyRun, attempt: ActiveStudyAttempt) -> dict[str
 
 
 def scored_checkpoints(*, user: User, version_ids: list[str]) -> list[dict[str, Any]]:
-    rows = ActiveStudyAttempt.objects.filter(
-        run__user=user,
-        submitted_at__isnull=False,
-        kind="checkpoint",
-        source_evidence__study_source_version__in=version_ids,
-    ).order_by("-submitted_at", "id")[:10000]
+    rows = (
+        ActiveStudyAttempt.objects.filter(
+            run__user=user,
+            submitted_at__isnull=False,
+            kind="checkpoint",
+            source_evidence__study_source_version__in=version_ids,
+        )
+        .only("source_evidence", "score", "total", "passed", "number", "submitted_at")
+        .order_by("-submitted_at", "id")[:10000]
+    )
     return [
         {
             **row.source_evidence,
@@ -88,5 +93,5 @@ def scored_checkpoints(*, user: User, version_ids: list[str]) -> list[dict[str, 
             "first_attempt": row.number == 1,
             "submitted_at": row.submitted_at.isoformat() if row.submitted_at else None,
         }
-        for row in rows
+        for row in rows.iterator(chunk_size=500)
     ]

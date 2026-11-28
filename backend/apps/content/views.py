@@ -34,7 +34,7 @@ from apps.questions.answering import (
 from apps.questions.models import Question, QuestionAnswer, QuestionVersion
 from apps.xp.models import XpBalance
 
-from .active_study_readiness import readiness_payload
+from .active_study_readiness import effective_settings, readiness_payload
 from .added_subjects import (
     AddedSubjectError,
     add_subject,
@@ -54,6 +54,8 @@ from .editions import (
     summary_role,
 )
 from .models import (
+    ActiveStudyQuestionContent,
+    ActiveStudySettings,
     CatalogDocument,
     CatalogSubject,
     CatalogWorkspaceReceipt,
@@ -253,7 +255,18 @@ def _published_documents_by_subject(
             "version__learning_object__published_version",
         )
         .prefetch_related("version__learning_object__active_study_settings_set")
-        .prefetch_related("version__learning_object__active_study_question_content")
+        .prefetch_related(
+            models.Prefetch(
+                "version__learning_object__active_study_question_content",
+                queryset=ActiveStudyQuestionContent.objects.filter(
+                    models.Exists(
+                        ActiveStudySettings.objects.filter(
+                            sheet_id=models.OuterRef("sheet_id"), enabled=True
+                        )
+                    )
+                ).only("sheet_id", "difficulty", "payload", "plan_signature", "source_version_id"),
+            )
+        )
         .prefetch_related("version__assets__managed_file")
         .order_by("version__learning_object__position", "sheet_slug", "id")
     )
@@ -298,11 +311,15 @@ def _sheet_edition(*, document: CatalogDocument) -> dict[str, object]:
         (asset for asset in version.assets.all() if asset.role == primary_role(edition)),
         None,
     )
-    readiness = readiness_payload(sheet=version.learning_object, edition=edition)
-    active_ready = any(
-        cast(dict[str, object], item["readiness"])["ready"] is True
-        for item in cast(list[dict[str, object]], readiness["difficulties"])
-    )
+    active_ready = False
+    # A disabled edition cannot advertise Active Study. Avoid validating or
+    # loading large question banks simply to report a false catalog flag.
+    if effective_settings(sheet=version.learning_object, edition=edition).enabled:
+        readiness = readiness_payload(sheet=version.learning_object, edition=edition)
+        active_ready = bool(readiness["enabled"]) and any(
+            cast(dict[str, object], item["readiness"])["ready"] is True
+            for item in cast(list[dict[str, object]], readiness["difficulties"])
+        )
     summary_deliverable = summary_asset is not None and managed_file_delivery_ready(
         summary_asset.managed_file
     )
@@ -335,7 +352,7 @@ def _sheet_edition(*, document: CatalogDocument) -> dict[str, object]:
         "pageCount": page_count if isinstance(page_count, int) and page_count > 0 else None,
         # ``enabled`` already accounts for a Lock-in edition that shares the
         # University Sheet's settings and question bank.
-        "hasActiveStudy": bool(readiness["enabled"] and active_ready),
+        "hasActiveStudy": active_ready,
         "deliverable": managed_file_delivery_ready(document.managed_file),
     }
 
@@ -645,9 +662,9 @@ class CatalogMixedQuestionsView(APIView):
         )
         answers = {
             answer.question_id: answer
-            for answer in QuestionAnswer.objects.filter(
-                user=user, question__in=questions
-            ).prefetch_related("version__options")
+            for answer in QuestionAnswer.objects.filter(user=user, question__in=questions)
+            .select_related("version")
+            .prefetch_related("version__options")
         }
         results = []
         for question in questions:
@@ -756,9 +773,9 @@ class CatalogSheetQuestionListView(APIView):
         ]
         answers = {
             answer.question_id: answer
-            for answer in QuestionAnswer.objects.filter(
-                user=user, question__in=questions
-            ).prefetch_related("version__options")
+            for answer in QuestionAnswer.objects.filter(user=user, question__in=questions)
+            .select_related("version")
+            .prefetch_related("version__options")
         }
         results = [_student_question(question, answers.get(question.id)) for question in questions]
         version = cast(LearningObjectVersion, sheet.current_version)

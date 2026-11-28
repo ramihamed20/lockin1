@@ -53,7 +53,7 @@ import {
   recognizedShapeAnnotation,
   rectangleLassoPolygon
 } from "../src/workspace/ink/inkGestureRecognition.js";
-import { PdfRenderQueue, pdfRenderGenerationIsCurrent } from "../src/workspace/catalog/pdfRenderQueue.js";
+import { PdfRenderQueue, pdfRenderGenerationIsCurrent, releasePdfPageResources } from "../src/workspace/catalog/pdfRenderQueue.js";
 import { catalogCanvasPixelBudget, inkCanvasOutputScale } from "../src/workspace/catalog/renderBudget.js";
 import { WORKSPACE_RENDER } from "../src/workspace/config.js";
 import {
@@ -1130,4 +1130,64 @@ test("missing stylus angles remain null through storage and input normalization"
       assert.equal(stored.points[0][key], value ?? null);
     }
   }
+});
+
+test("thumbnail window changes cancel obsolete active and pending jobs", async () => {
+  const queue = new PdfRenderQueue({ concurrency: 1 });
+  const seen = [];
+  let release;
+  let activeCancelled = false;
+  const started = new Promise((resolve) => {
+    queue.enqueue({ key: "thumb:1", run: async (controls) => {
+      controls.registerCancel(() => { activeCancelled = true; release(); });
+      await new Promise((done) => { release = done; resolve(); });
+      if (!controls.isCancelled()) seen.push(1);
+    } });
+  });
+  queue.enqueue({ key: "thumb:2", run: async () => { seen.push(2); } });
+  await started;
+  queue.cancel("thumb:1");
+  queue.cancel("thumb:2");
+  queue.enqueue({ key: "thumb:90", run: async () => { seen.push(90); } });
+  await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+  assert.equal(activeCancelled, true);
+  assert.deepEqual(seen, [90]);
+  queue.destroy();
+});
+
+
+test("cancelled pending PDF renders release their closures while a lane is busy", async () => {
+  const queue = new PdfRenderQueue({ concurrency: 1 });
+  let finish;
+  queue.enqueue({ key: "active", run: () => new Promise((resolve) => { finish = resolve; }) });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let index = 0; index < 200; index += 1) {
+    const cancel = queue.enqueue({ key: "obsolete", run: () => assert.fail("cancelled job ran") });
+    cancel();
+  }
+  assert.equal(queue.pending.length, 0);
+  assert.equal(queue.jobs.size, 1);
+  finish();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(queue.activeCount, 0);
+  queue.destroy();
+});
+
+
+test("continuous PDF listens for viewport settles only for live raster pages", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const reader = await readFile(new URL("../src/workspace/catalog/ContinuousA4Pdf.jsx", import.meta.url), "utf8");
+  assert.match(reader, /if \(!paneActive \|\| !documentProxy \|\| !shouldRender\) return undefined;\s*const listeners = renderController\.viewportListeners/);
+  assert.match(reader, /else renderVisibility\.delete\(pdfPage\)/);
+  assert.match(reader, /else pageRatios\.delete\(key\)/);
+});
+
+
+test("evicted PDF pages release internal resources without failing on busy or destroyed pages", () => {
+  let calls = 0;
+  assert.equal(releasePdfPageResources({ cleanup: () => { calls += 1; return true; } }), true);
+  assert.equal(calls, 1);
+  assert.equal(releasePdfPageResources({ cleanup: () => false }), false);
+  assert.equal(releasePdfPageResources({ cleanup: () => { throw new Error("document destroyed"); } }), false);
+  assert.equal(releasePdfPageResources(null), false);
 });

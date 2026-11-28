@@ -279,7 +279,7 @@ test("the reader tells the server which of a sheet's PDFs it is marking", async 
   assert.doesNotMatch(workspace, /catalogDocument=\{summaryMode \? null/);
   // The scope travels with every annotation call.
   assert.match(workspace, /scope: \{ edition: scopeEdition, view: scopeView \}/);
-  assert.match(sync, /focus\.getAnnotations\(documentVersionId, \{ pages, page, pageSize: 250, scope \}\)/);
+  assert.match(sync, /focus\.getAnnotations\(documentVersionId, \{ pages, page, pageSize: 250, scope, wide \}\)/);
   assert.match(sync, /focus\.syncAnnotations\(documentVersionId, \{\s*\n\s*scope,/);
   assert.match(focusApiSource, /function scopeQuery\(scope\)/);
 });

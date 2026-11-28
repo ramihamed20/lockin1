@@ -2159,16 +2159,16 @@ html.ix-hover .question-player-card .choices button:not(:disabled):hover { borde
 
 /* --- Rank Mode: personal standing, inset leaderboard, progressive settings --- */
 @layer system {
-.rank-mode { display: grid; gap: 24px; width: 100%; max-inline-size: 900px; margin-inline: auto; padding-block: 8px 24px; }
+.rank-mode { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; width: 100%; max-inline-size: 900px; margin-inline: auto; padding-block: 8px 24px; }
 .rank-mode h1, .rank-mode h2, .rank-mode p { margin: 0; }
 .rank-mode-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .rank-mode-heading p { color: var(--muted); font-size: var(--text-sm); margin-block-start: 6px; }
 .rank-mode-heading h1 { color: var(--text); font-size: clamp(28px, 4vw, 36px); font-weight: var(--weight-bold); letter-spacing: var(--tracking-title); line-height: 1.25; }
 .rank-mode .rank-mode-icon-button { flex: 0 0 44px; inline-size: 44px; block-size: 44px; padding: 0; border-radius: 50%; background: var(--surface); color: var(--muted); }
 .rank-mode-toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
-.rank-mode-periods { flex: 1; max-inline-size: 410px; }
+.rank-mode-periods { flex: 1; min-inline-size: 0; max-inline-size: 410px; }
 .rank-mode .rank-mode-periods [role="tab"] { flex: 1; min-inline-size: 0; min-block-size: 44px; padding-inline: 12px; }
-.rank-mode-content { display: grid; gap: 24px; }
+.rank-mode-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .rank-mode-standing { background: var(--surface); box-shadow: var(--card-shadow); border-radius: 24px; padding: 30px; }
 .rank-mode-standing-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 24px; }
 .rank-mode-position { display: grid; justify-items: start; gap: 2px; }

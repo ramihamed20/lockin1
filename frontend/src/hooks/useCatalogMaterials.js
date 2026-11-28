@@ -65,7 +65,7 @@ function load(key, userId) {
       }
       // A failed list is not cached as a result: the next screen, or a retry,
       // must be free to ask again rather than inherit the failure.
-      cache.delete(key);
+      if (cache.get(key) === entry) cache.delete(key);
       entry.error = normalizeUserError(error?.message, "Your subjects could not be loaded.");
       throw error;
     });
@@ -99,9 +99,11 @@ export function useCatalogMaterials(user) {
   // resolved list; a warmed current scope remains immediately usable.
   const current = state.key === key ? state : scopeState(key, cached);
   const activeKey = useRef(key);
+  const requestGeneration = useRef(0);
 
   const run = useCallback((requestedKey) => {
     activeKey.current = requestedKey;
+    const generation = ++requestGeneration.current;
     const entry = load(requestedKey, user?.id);
     if (entry.data) {
       setState({ key: requestedKey, loading: false, error: "", materials: entry.data });
@@ -110,11 +112,11 @@ export function useCatalogMaterials(user) {
     setState((previous) => ({ key: requestedKey, loading: true, error: "", materials: previous.key === requestedKey ? previous.materials : [] }));
     entry.promise
       .then((materials) => {
-        if (activeKey.current !== requestedKey) return;
+        if (activeKey.current !== requestedKey || requestGeneration.current !== generation) return;
         setState({ key: requestedKey, loading: false, error: "", materials });
       })
       .catch(() => {
-        if (activeKey.current !== requestedKey) return;
+        if (activeKey.current !== requestedKey || requestGeneration.current !== generation) return;
         // The e2e build's reader specs publish nothing from their mocked server,
         // so its fixture sheets have to survive the failed list they never used.
         setState({
@@ -131,6 +133,7 @@ export function useCatalogMaterials(user) {
     return () => {
       // Stops a result arriving for an enrolment this component no longer shows.
       activeKey.current = "";
+      requestGeneration.current += 1;
     };
   }, [key, run]);
 
@@ -142,10 +145,11 @@ export function useCatalogMaterials(user) {
   // Re-read the directory after the student changed it (an added subject),
   // keeping the current list on screen until the new one arrives.
   const refresh = useCallback(() => {
+    const generation = ++requestGeneration.current;
     cache.delete(key);
     load(key, user?.id).promise
       .then((materials) => {
-        if (activeKey.current === key) setState({ key, loading: false, error: "", materials });
+        if (activeKey.current === key && requestGeneration.current === generation) setState({ key, loading: false, error: "", materials });
       })
       .catch(() => undefined);
   }, [key, user?.id]);

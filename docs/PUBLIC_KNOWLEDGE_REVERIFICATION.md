@@ -423,3 +423,13 @@ browser evidence, not a live production or physical Safari-device certification.
 Only the three affected evidence digests are updated; public answers, availability,
 and their previous substantive verification dates remain unchanged. The verifier
 and full release gates remain enabled.
+
+## PDF text annotation verification — 27 November 2026
+
+Compared the editor change in `CatalogFocusWorkspace.jsx` with the published
+Arabic and English text-note instructions. The reader hides the selection
+toolbar while the text or card editor is open and restores it after the editor
+closes. The existing instructions still describe the text tool next to the
+drawing tools. Chromium confirmed that saving an edited annotation updates its
+text and preserves its position. Refreshed the reader source digest and the
+text-note verification date, then regenerated the public guide.

@@ -29,8 +29,9 @@ import {
  */
 
 const MAX_SYNC_MUTATIONS = 100;
-const PAGES_PER_READ = 10;
-const TRANSIENT_CODES = new Set(["network_error", "offline", "timeout"]);
+const LEGACY_PAGES_PER_READ = 10;
+const PAGES_PER_READ = 50;
+const TRANSIENT_CODES = new Set(["network_error", "offline", "timeout", "annotation_read_conflict"]);
 const BASELINE_PREFIX = "lock-in.catalog-sync.v1";
 
 /** A failure worth retrying once the connection returns. */
@@ -180,19 +181,45 @@ export function createCatalogServerSync({
     }
   }
 
-  async function readCollection(pageCount) {
+  async function readCollectionPass(pageCount) {
     const annotations = [];
-    let revision = 0;
-    for (let first = 1; first <= pageCount; first += PAGES_PER_READ) {
-      const pages = Array.from({ length: Math.min(PAGES_PER_READ, pageCount - first + 1) }, (_, index) => first + index);
+    let revision = null;
+    let batchSize = PAGES_PER_READ;
+    let first = 1;
+    while (first <= pageCount) {
+      const pages = Array.from({ length: Math.min(batchSize, pageCount - first + 1) }, (_, index) => first + index);
+      const wide = pages.length > LEGACY_PAGES_PER_READ;
+      let restart = false;
       for (let page = 1; ; page += 1) {
-        const result = await focus.getAnnotations(documentVersionId, { pages, page, pageSize: 250, scope });
-        revision = Math.max(revision, result.collection_revision);
+        let result;
+        try {
+          result = await focus.getAnnotations(documentVersionId, { pages, page, pageSize: 250, scope, wide });
+        } catch (error) {
+          // During a rolling deployment an older backend rejects wide batches.
+          // Retry the same range, not the next range, with the legacy limit.
+          if (!wide || page !== 1 || error?.status !== 400) throw error;
+          batchSize = LEGACY_PAGES_PER_READ;
+          restart = true;
+          break;
+        }
+        if (revision !== null && revision !== result.collection_revision) return null;
+        revision = result.collection_revision;
         annotations.push(...result.results);
         if (!result.next) break;
       }
+      if (!restart) first += pages.length;
     }
-    return { revision, annotations };
+    return { revision: revision ?? 0, annotations };
+  }
+
+  async function readCollection(pageCount) {
+    // A concurrent edit can move offsets within a batch or change an earlier
+    // batch. A higher revision cannot describe the rows already downloaded.
+    const collection = await readCollectionPass(pageCount) ?? await readCollectionPass(pageCount);
+    if (collection) return collection;
+    throw Object.assign(new Error("Annotations changed while they were loading."), {
+      code: "annotation_read_conflict"
+    });
   }
 
   /**

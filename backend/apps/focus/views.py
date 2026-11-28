@@ -1456,15 +1456,16 @@ class FocusWorkspaceStateView(APIView):
         return Response(FocusWorkspaceSerializer(workspace).data)
 
 
-def _page_numbers(value: str | None) -> tuple[int, ...]:
+def _page_numbers(value: str | None, *, wide: bool = False) -> tuple[int, ...]:
     if value is None:
         return (1,)
     try:
         pages = tuple(dict.fromkeys(int(item) for item in value.split(",")))
     except ValueError as error:
         raise ValidationError("Focus pages must be comma-separated positive integers.") from error
-    if not pages or len(pages) > 10 or any(page < 1 or page > 10_000 for page in pages):
-        raise ValidationError("Focus annotations can load at most ten valid pages at once.")
+    limit = 50 if wide else 10
+    if not pages or len(pages) > limit or any(page < 1 or page > 10_000 for page in pages):
+        raise ValidationError(f"Focus annotations can load at most {limit} valid pages at once.")
     return pages
 
 
@@ -1478,11 +1479,14 @@ class FocusAnnotationsView(APIView):
             edition=_edition(request),
             view=_view(request),
         )
-        pages = _page_numbers(request.query_params.get("pages"))
-        previous_workspace = latest_workspace(user_id=user.id, document_id=document.document_id)
-        page_count = document.page_count or (
-            previous_workspace.page_count if previous_workspace is not None else None
+        pages = _page_numbers(
+            request.query_params.get("pages"),
+            wide=request.query_params.get("wide") == "1",
         )
+        page_count = document.page_count
+        if not page_count:
+            previous_workspace = latest_workspace(user_id=user.id, document_id=document.document_id)
+            page_count = previous_workspace.page_count if previous_workspace is not None else None
         if page_count is not None and any(page > page_count for page in pages):
             raise ValidationError("A requested annotation page is outside the document.")
         revision, annotations = annotations_for_pages(

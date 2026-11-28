@@ -286,7 +286,7 @@ async def scenario_browsing(client: Client, cat: Catalogue, rng: random.Random) 
     name = "A_browsing"
     await client.request("GET", f"{API}/auth/session", scenario=name, label="session")
     await client.request("GET", f"{API}/dashboard", scenario=name, label="dashboard")
-    await client.request("GET", f"{API}/education/nodes", scenario=name, label="nodes")
+    await client.request("GET", f"{API}/catalog/materials", scenario=name, label="catalog")
     await client.request(
         "GET", f"{API}/learning-objects?page_size=25", scenario=name, label="content-list"
     )
@@ -330,21 +330,22 @@ async def scenario_assessment(client: Client, cat: Catalogue, rng: random.Random
     quiz_id = rng.choice(cat.quiz_ids)
     await client.request("GET", f"{API}/quizzes/{quiz_id}", scenario=name, label="quiz-detail")
 
-    status, attempt = await client.request(
+    status, started = await client.request(
         "POST",
         f"{API}/quizzes/{quiz_id}/attempts",
         scenario=name,
         label="attempt-start",
-        json_body={"idempotency_key": str(uuid.uuid4()), "question_count": 5},
+        json_body={"idempotency_key": str(uuid.uuid4())},
     )
-    if not (200 <= status < 300) or not isinstance(attempt, dict):
+    if not 200 <= status < 300:
         return
-    attempt_id = attempt.get("id")
-    if not attempt_id:
-        return
+    attempt = started.get("attempt") if isinstance(started, dict) else None
+    if not isinstance(attempt, dict) or not attempt.get("id"):
+        raise ValueError("A successful attempt response must contain its attempt ID.")
+    attempt_id = attempt["id"]
 
-    for question in (attempt.get("questions") or [])[:5]:
-        if not isinstance(question, dict):
+    for question in attempt["questions"]:
+        if question.get("answer") is not None:
             continue
         options = question.get("option_snapshot") or []
         chosen = [str(options[0]["id"])] if options and isinstance(options[0], dict) else []

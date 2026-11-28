@@ -16,7 +16,7 @@ from apps.accounts.models import User
 from apps.content.active_study import DIFFICULTIES, ActiveStudyDifficulty
 from apps.content.active_study_questions import (
     ActiveStudyQuestionValidationError,
-    validate_active_study_questions,
+    ensure_valid_active_study_questions,
 )
 from apps.content.active_study_readiness import (
     edition_plan,
@@ -231,7 +231,7 @@ def _content(
             "Active Study questions need review because the source PDF changed."
         )
     try:
-        validate_active_study_questions(
+        ensure_valid_active_study_questions(
             content.payload,
             difficulty=difficulty_rule,
             number_of_parts=cast(int, plan["number_of_parts"]),
@@ -605,23 +605,16 @@ def start(
 
 def _locked_run(*, user: User, run_id: UUID) -> ActiveStudyRun:
     try:
-        run = (
-            # `sheet` is nullable for the legacy runtime.  Lock only the run
-            # row so PostgreSQL does not attempt to lock the nullable side of
-            # the `select_related` outer join below.
-            ActiveStudyRun.objects.select_for_update(of=("self",))
-            .select_related("sheet__published_version__academic_node")
-            .prefetch_related(
-                "sheet__active_study_settings_set",
-                "sheet__published_version__assets__managed_file",
-            )
-            .get(id=run_id, user=user, sheet__isnull=False)
+        # Lock the run, then load and authorize its sheet exactly once.
+        # The authorized sheet already carries the settings and assets.
+        run = ActiveStudyRun.objects.select_for_update(of=("self",)).get(
+            id=run_id, user=user, sheet__isnull=False
         )
     except ActiveStudyRun.DoesNotExist as error:
         raise ManagedActiveStudyRuleError("Active Study session not found.") from error
-    if run.sheet is None:
+    if run.sheet_id is None:
         raise ManagedActiveStudyRuleError("This is not a managed Active Study session.")
-    _sheet_for_user(user=user, sheet_id=cast(UUID, run.sheet_id))
+    run.sheet = _sheet_for_user(user=user, sheet_id=run.sheet_id)
     return run
 
 

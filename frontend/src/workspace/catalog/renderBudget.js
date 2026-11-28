@@ -1,4 +1,5 @@
 import { WORKSPACE_RENDER } from "../config.js";
+import { boundedOutputScale } from "../document/coordinateTransforms.js";
 
 /** Keeps full-page PDF back buffers within mobile and tablet memory limits. */
 export function catalogCanvasPixelBudget(viewportWidth, coarsePointer = false) {
@@ -39,4 +40,41 @@ export function deferDuringScroll(priority, visibleCanvas) {
   if (priority === 0) return false;
   const showsBitmap = Boolean(visibleCanvas && visibleCanvas.width > 0);
   return showsBitmap || priority > 11;
+}
+
+
+/** Limit the actual integer backing store, including the rounding of each edge. */
+export function limitCatalogBitmapScale(width, height, desired, maximumPixels, maximumEdge = WORKSPACE_RENDER.maximumCatalogCanvasEdge) {
+  const fits = (scale) => {
+    const w = Math.ceil(width * scale);
+    const h = Math.ceil(height * scale);
+    return w <= maximumEdge && h <= maximumEdge && w * h <= maximumPixels;
+  };
+  if (fits(desired)) return desired;
+  // Retain the highest safe density rather than rounding a budget upward.
+  let low = 0;
+  let high = Math.min(desired, maximumEdge / width, maximumEdge / height, Math.sqrt(maximumPixels / (width * height)));
+  if (fits(high)) return high;
+  for (let index = 0; index < 24; index += 1) {
+    const middle = (low + high) / 2;
+    if (fits(middle)) low = middle;
+    else high = middle;
+  }
+  return low;
+}
+
+/** Quantize only the raster density, never the reader's CSS zoom. */
+export function catalogPageBitmapScale(width, height, zoom, dpr, maximumPixels) {
+  const desired = boundedOutputScale(width, height, dpr, zoom, maximumPixels);
+  const limited = Math.min(desired, WORKSPACE_RENDER.maximumCatalogCanvasEdge / width, WORKSPACE_RENDER.maximumCatalogCanvasEdge / height);
+  const quantized = Math.max(1, Math.round(limited * 8) / 8);
+  return limitCatalogBitmapScale(width, height, quantized, maximumPixels);
+}
+
+
+/** Keep the single-reader buffer, but reduce speculative work in split view. */
+export function catalogRenderOverscan(zoom, visiblePanes = 1) {
+  const normal = zoom > 1 ? 2 : WORKSPACE_RENDER.catalogOverscanPages;
+  if (visiblePanes <= 1) return normal;
+  return visiblePanes >= 3 ? 1 : Math.min(2, normal);
 }

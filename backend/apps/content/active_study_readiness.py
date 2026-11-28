@@ -17,7 +17,7 @@ from uuid import UUID
 from .active_study import DIFFICULTIES, ActiveStudyPlanError, plan_payload, unplanned_difficulty
 from .active_study_questions import (
     ActiveStudyQuestionValidationError,
-    validate_active_study_questions,
+    ensure_valid_active_study_questions,
 )
 from .editions import LOCKIN, UNIVERSITY, normalize_edition, primary_role
 from .models import (
@@ -423,7 +423,7 @@ def readiness_payload(*, sheet: LearningObject, edition: str = UNIVERSITY) -> di
             )
         else:
             try:
-                validate_active_study_questions(
+                ensure_valid_active_study_questions(
                     content.payload,
                     difficulty=replace(
                         rule,

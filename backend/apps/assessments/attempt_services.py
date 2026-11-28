@@ -307,7 +307,9 @@ def save_answer(
     saved_at = now or timezone.now()
     try:
         attempt = (
-            Attempt.objects.select_for_update()
+            # The quiz version is shared by every student. Only this attempt
+            # needs a write lock while saving an answer.
+            Attempt.objects.select_for_update(of=("self",))
             .select_related("quiz_version")
             .get(
                 id=attempt_id,
@@ -553,7 +555,7 @@ def submit_attempt(
         return receipt.result
     try:
         attempt = (
-            Attempt.objects.select_for_update()
+            Attempt.objects.select_for_update(of=("self",))
             .select_related("quiz_version")
             .get(
                 id=attempt_id,
@@ -584,7 +586,7 @@ def refresh_attempt_state(*, user: User, attempt_id: UUID, now: datetime | None 
     checked_at = now or timezone.now()
     try:
         attempt = (
-            Attempt.objects.select_for_update()
+            Attempt.objects.select_for_update(of=("self",))
             .select_related("quiz_version")
             .get(
                 id=attempt_id,

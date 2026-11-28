@@ -509,3 +509,71 @@ test("the workspace resolves its document and syncs when the connection returns"
   assert.match(source, /document\.addEventListener\("visibilitychange", handleVisibility\)/);
   assert.match(source, /window\.addEventListener\("focus", refreshServerState\)/);
 });
+
+
+test("a 200-page sheet reads annotations in four bounded requests", async () => {
+  const server = fakeServer();
+  const sync = syncFor(server);
+  server.annotations.set(ids[0], catalogAnnotationToFocus({ ...stroke, page: 200 }));
+  await sync.load({ pageCount: 200 });
+  const result = sync.reconcile({ annotations: [], notes: [] });
+  assert.deepEqual(result.annotations.map(item => item.page), [200]);
+  const reads = server.calls.filter(call => call.kind === "annotation-read");
+  assert.equal(reads.length, 4);
+  assert.deepEqual(reads.flatMap(call => call.pages), Array.from({ length: 200 }, (_, i) => i + 1));
+});
+
+test("wide reads fall back to ten-page batches on an older backend without skipping pages", async () => {
+  const server = fakeServer();
+  const read = server.focus.getAnnotations;
+  let rejected = 0;
+  server.focus.getAnnotations = async (version, options) => {
+    if (options.wide) {
+      rejected += 1;
+      throw Object.assign(new Error("legacy limit"), { status: 400 });
+    }
+    return read(version, options);
+  };
+  server.annotations.set(ids[0], catalogAnnotationToFocus({ ...stroke, page: 53 }));
+  const sync = syncFor(server);
+  await sync.load({ pageCount: 53 });
+  assert.equal(rejected, 1);
+  assert.deepEqual(sync.reconcile({ annotations: [], notes: [] }).annotations.map(item => item.page), [53]);
+  assert.deepEqual(server.calls.filter(call => call.kind === "annotation-read").flatMap(call => call.pages),
+    Array.from({ length: 53 }, (_, i) => i + 1));
+});
+
+test("a concurrent edit invalidates earlier batches and the next read uses one revision", async () => {
+  const server = fakeServer();
+  const read = server.focus.getAnnotations;
+  server.annotations.set(ids[0], catalogAnnotationToFocus(stroke));
+  server.focus.getAnnotations = async (version, options) => {
+    if (options.pages[0] === 51 && server.collectionRevision === 0) {
+      server.annotations.delete(ids[0]);
+      server.annotations.set(ids[1], catalogAnnotationToFocus(strokeWith(ids[1], 20)));
+      server.collectionRevision = 1;
+    }
+    return read(version, options);
+  };
+  const sync = syncFor(server);
+  await sync.load({ pageCount: 60 });
+  const merged = sync.reconcile({ annotations: [], notes: [] });
+  assert.deepEqual(merged.annotations.map((item) => item.id), [ids[1]]);
+  assert.deepEqual(server.calls.filter((call) => call.kind === "annotation-read").map((call) => call.pages[0]), [1, 51, 1, 51]);
+});
+
+test("persistent concurrent edits leave the annotation baseline unavailable after two reads", async () => {
+  const server = fakeServer();
+  const read = server.focus.getAnnotations;
+  server.focus.getAnnotations = async (version, options) => {
+    server.collectionRevision += 1;
+    return read(version, options);
+  };
+  const sync = syncFor(server);
+  await assert.rejects(sync.load({ pageCount: 60 }), (error) => {
+    assert.equal(error.code, "annotation_read_conflict");
+    return isTransientSyncError(error);
+  });
+  assert.equal(sync.isLoaded(), false);
+  assert.equal(server.calls.filter((call) => call.kind === "annotation-read").length, 4);
+});

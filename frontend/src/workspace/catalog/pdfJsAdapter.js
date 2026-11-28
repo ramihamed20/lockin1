@@ -1,11 +1,19 @@
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
-// Keep the browser runtime and worker coupled to the same installed package.
-// The legacy distribution is intentional: it preserves support for older iPad
-// Safari releases while still using the current, maintained PDF.js release.
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+// Keep the legacy runtime and worker from the same maintained package. Load
+// the parser separately so the reader UI and PDF engine have independent
+// browser cache lifetimes, while concurrent readers share the import.
+let libraryPromise;
 
 export function loadPdfLibrary() {
-  return Promise.resolve(pdfjsLib);
+  libraryPromise ??= import("pdfjs-dist/legacy/build/pdf.mjs")
+    .then((pdfjsLib) => {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+      return pdfjsLib;
+    })
+    .catch((error) => {
+      libraryPromise = undefined;
+      throw error;
+    });
+  return libraryPromise;
 }
