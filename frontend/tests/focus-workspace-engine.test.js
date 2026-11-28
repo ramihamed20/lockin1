@@ -1160,7 +1160,7 @@ test("cancelled pending PDF renders release their closures while a lane is busy"
   const queue = new PdfRenderQueue({ concurrency: 1 });
   let finish;
   queue.enqueue({ key: "active", run: () => new Promise((resolve) => { finish = resolve; }) });
-  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setTimeout(resolve, 0));
   for (let index = 0; index < 200; index += 1) {
     const cancel = queue.enqueue({ key: "obsolete", run: () => assert.fail("cancelled job ran") });
     cancel();
@@ -1168,7 +1168,7 @@ test("cancelled pending PDF renders release their closures while a lane is busy"
   assert.equal(queue.pending.length, 0);
   assert.equal(queue.jobs.size, 1);
   finish();
-  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(queue.activeCount, 0);
   queue.destroy();
 });

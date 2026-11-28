@@ -39,7 +39,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
   const queueRef = useRef(null);
   // Isolate cached bitmaps and in-flight tokens by document immediately,
   // including the render before the old document's effects clean up.
-  const { cache, requested } = useMemo(() => ({ cache: new Map(), requested: new Map() }), [pdf]);
+  const { cache, requested } = useMemo(() => ({ pdf, cache: new Map(), requested: new Map() }), [pdf]);
   const [size, setSize] = useState({ width: 280, height: 320 });
   const [scrollTop, setScrollTop] = useState(0);
   const [, setVersion] = useState(0);
