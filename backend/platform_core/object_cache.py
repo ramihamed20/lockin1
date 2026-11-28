@@ -25,6 +25,7 @@ import contextlib
 import hashlib
 import logging
 import os
+import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -45,6 +46,8 @@ STALE_PARTIAL_SECONDS = 15 * 60
 # Reads refresh a copy's age for eviction, but not more often than this.
 TOUCH_INTERVAL_SECONDS = 60 * 60
 PARTIAL_SUFFIX = ".partial"
+# Optional copies must never crowd out the database, logs or deployment.
+MIN_FREE_DISK_BYTES = 512 * 1024 * 1024
 
 _executor: ThreadPoolExecutor | None = None
 _executor_lock = threading.Lock()
@@ -160,6 +163,11 @@ def fill(*, storage: Any, name: str, size: int, checksum: str) -> bool:
         if not _unwritable:
             logger.warning("Managed object cache directory is not writable; cache disabled.")
         _unwritable = True
+        return False
+    try:
+        if shutil.disk_usage(directory).free < MIN_FREE_DISK_BYTES + size:
+            return False
+    except OSError:
         return False
     final = directory / _key(name)
     partial = final.with_name(final.name + PARTIAL_SUFFIX)

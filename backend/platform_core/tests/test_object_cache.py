@@ -234,3 +234,15 @@ def test_cold_cache_burst_cannot_queue_unbounded_background_copies(
     object_cache._in_flight.remove(submitted[0])
     object_cache.schedule_fill(storage=_Storage(), name=NAME, size=len(PAYLOAD), checksum=CHECKSUM)
     assert submitted[-1] == NAME
+
+
+def test_low_disk_space_skips_optional_copy_without_opening_provider(
+    cache_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    usage = type("Usage", (), {"free": object_cache.MIN_FREE_DISK_BYTES + len(PAYLOAD) - 1})()
+    monkeypatch.setattr(object_cache.shutil, "disk_usage", lambda _path: usage)
+    storage = _Storage()
+
+    assert not _fill(storage)
+    assert storage.calls == []
+    assert list(cache_dir.iterdir()) == []
