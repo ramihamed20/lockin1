@@ -12,7 +12,6 @@ import { COMPACT_SHELL_QUERY, bottomNavPaths, hubForPath, hubMemberPaths, navIte
 import { assetPath, cssVars } from "../../lib/utils.js";
 import { PRODUCT_ROLES } from "../../api/contracts.js";
 import { hasProductRole } from "../../lib/authz.js";
-import { hasOperationalCapability } from "../../lib/authz.js";
 import { subscribeViewport } from "../../lib/viewport.js";
 import { useScrollOverflow } from "../../hooks/useScrollOverflow.js";
 import { useSidebarDensity } from "../../hooks/useSidebarDensity.js";
@@ -26,7 +25,7 @@ import { LockinIcon } from "../../lib/lockinIcons.jsx";
 import { getFeatureForNavigationPath, isFeatureComingSoon } from "../../lib/featureAvailability.js";
 import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
 import { useGlide, usePresence } from "../../lib/motion.js";
-import { canOpenStudioArea, STUDIO_AREAS, STUDIO_GROUPS, STUDIO_PRIMARY_AREAS, isStudioRoute, studioAreaFromPath } from "../../lib/studioAreas.js";
+import { adminEntryPath, canOpenStudioArea, STUDIO_AREAS, STUDIO_GROUPS, STUDIO_PRIMARY_AREAS, isStudioRoute, studioAreaFromPath } from "../../lib/studioAreas.js";
 
 // --- Brand ---
 
@@ -45,19 +44,14 @@ export function Brand() {
 // --- NavList ---
 
 function roleNavigationItems(user, operationsSession) {
-  const productCreator = hasProductRole(user, PRODUCT_ROLES.CREATOR) || hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR);
-  const contentAdministrator = hasOperationalCapability(operationsSession, "content.manage");
-  const assessmentAdministrator = hasOperationalCapability(operationsSession, "assessments.manage");
-  const creatorItems = productCreator || contentAdministrator || assessmentAdministrator
-    ? [{ path: contentAdministrator || productCreator ? "/operations/admin/content" : "/operations/admin/questions", label: productCreator ? "Content Studio" : "Content Administration", labelKey: productCreator ? "nav.creator" : "nav.contentAdmin", icon: "layers", group: "Workspace", groupKey: "group.workspace" }]
-    : [];
-  const operationsItems = hasOperationalCapability(operationsSession, "overview.view")
-    ? [{ path: "/operations/admin/overview", label: "Creator Studio", labelKey: "nav.operations", icon: "settings", group: "Workspace", groupKey: "group.workspace" }]
+  const adminPath = adminEntryPath(operationsSession);
+  const operationsItems = adminPath
+    ? [{ path: adminPath, label: "Admin 3.0", labelKey: "nav.operations", icon: "settings", group: "Workspace", groupKey: "group.workspace" }]
     : [];
   const moderationItems = hasProductRole(user, PRODUCT_ROLES.MODERATOR)
     ? [{ path: "/moderation", label: "Moderation", labelKey: "nav.moderation", icon: "shield-alert", group: "Workspace", groupKey: "group.workspace" }]
     : [];
-  return [...creatorItems, ...moderationItems, ...operationsItems];
+  return [...moderationItems, ...operationsItems];
 }
 
 // The dashboard answers to two paths, so matching "/" on equality alone left
@@ -963,6 +957,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
         </div>
       </div>
       <nav className="account-menu-actions" role={isPhone ? undefined : "none"} aria-label={isPhone ? t("shell.profileMenu") : undefined}>
+        {adminEntryPath(operationsSession) && <Link to={adminEntryPath(operationsSession)} role={isPhone ? undefined : "menuitem"} onClick={() => closeProfileMenu({ restoreFocus: false })}><span className="account-menu-icon"><Icon name="settings" size={18} /></span><span><b>{t("nav.operations")}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></Link>}
         <Link to="/profile" role={isPhone ? undefined : "menuitem"} onClick={() => closeProfileMenu({ restoreFocus: false })}><span className="account-menu-icon"><Icon name="user" size={18} /></span><span><b>{t("common.profile")}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></Link>
         <Link to="/settings" role={isPhone ? undefined : "menuitem"} onClick={() => closeProfileMenu({ restoreFocus: false })}><span className="account-menu-icon"><Icon name="settings" size={18} /></span><span><b>{t("common.settings")}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></Link>
       </nav>
