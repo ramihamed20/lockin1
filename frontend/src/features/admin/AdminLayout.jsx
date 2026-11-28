@@ -43,8 +43,9 @@ export default function AdminLayout({ active, allowed, theme, onThemeChange, onL
     term: subjectTerm,
     rows: searchSubjects ? (await adminControlApi.contentSubjects({ query: subjectTerm, signal })).results : []
   }), [searchSubjects, subjectTerm]);
-  const matches = allowed.filter(([key]) => [key, ...titles[key]].join(" ").toLocaleLowerCase().includes(needle))
-    .map(([key]) => ({ title: titles[key][lang], to: path(key), icon: iconFor.get(key) }));
+  const titleFor = (key, fallback = key) => titles[key]?.[lang] ?? fallback;
+  const matches = allowed.filter(([key, label]) => [key, ...(titles[key] ?? [label])].join(" ").toLocaleLowerCase().includes(needle))
+    .map(([key, label]) => ({ title: titleFor(key, label), to: path(key), icon: iconFor.get(key) }));
   if (needle.length >= 2 && iconFor.has("users")) matches.push({
     title: tr("Find student", "ابحث عن طالب") + " · " + query.trim(),
     to: path("users") + "?q=" + encodeURIComponent(query.trim()), icon: "user"
@@ -70,8 +71,8 @@ export default function AdminLayout({ active, allowed, theme, onThemeChange, onL
       <nav aria-label={tr("Administration", "الإدارة")}>{departments.map(([en, ar, keys]) => {
         const visible = keys.filter(key => iconFor.has(key));
         return visible.length > 0 && <section key={en}><h2>{tr(en, ar)}</h2>{visible.map(key =>
-          <Link key={key} to={path(key)} title={titles[key][lang]} aria-label={titles[key][lang]} aria-current={key === active ? "page" : undefined}>
-            <Icon name={iconFor.get(key)} size={17}/><span>{titles[key][lang]}</span>
+          <Link key={key} to={path(key)} title={titleFor(key)} aria-label={titleFor(key)} aria-current={key === active ? "page" : undefined}>
+            <Icon name={iconFor.get(key)} size={17}/><span>{titleFor(key)}</span>
           </Link>)}</section>;
       })}</nav>
       <Link className="a3-exit" to="/dashboard"><ArrowUpRight size={18}/><span>{tr("Student platform", "واجهة الطالب")}</span></Link>
