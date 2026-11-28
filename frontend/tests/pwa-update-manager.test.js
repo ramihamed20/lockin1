@@ -293,26 +293,6 @@ test("a missed controllerchange immediately reloads the chosen window on worker 
   manager.stop();
 });
 
-test("a pending update check cannot override explicit activation", async () => {
-  const { env, manager, registration } = setup();
-  let completeCheck;
-  registration.updateImpl = () => new Promise((resolve) => { completeCheck = resolve; });
-  const checking = manager.check({ manual: true });
-  const waiting = fakeWorker("installed");
-  registration.waiting = waiting;
-  const applying = manager.applyUpdate();
-  await flush();
-
-  completeCheck();
-  await checking;
-  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.UPDATING);
-  waiting.setState("activated");
-  await applying;
-
-  assert.equal(env.reloads, 1);
-  manager.stop();
-});
-
 test("an activating worker does not reload until it becomes activated", async () => {
   const { env, manager, registration } = setup();
   const waiting = fakeWorker("installed");
@@ -571,7 +551,6 @@ test("critical update files are revalidated while hashed assets stay immutable",
   }
 });
 
-
 test("an in-flight check cannot overwrite an activation requested by the same window", async () => {
   const { env, manager, registration } = setup();
   let completeCheck;
@@ -617,6 +596,31 @@ test("an explicit activation follows a replaced waiting worker without another t
   env.advance(2000);
   assert.deepEqual(replacement.messages, [{ type: "SKIP_WAITING" }]);
   replacement.setState("activated");
+  await applying;
+  assert.equal(env.reloads, 1);
+  manager.stop();
+});
+
+test("a pending update check cannot override explicit activation", async () => {
+  const { env, manager, registration } = setup();
+  let completeCheck;
+  registration.updateImpl = () => new Promise((resolve) => { completeCheck = resolve; });
+  const checking = manager.check({ manual: true });
+  const waiting = fakeWorker("installed");
+  registration.waiting = waiting;
+  const applying = manager.applyUpdate();
+  await flush();
+
+  completeCheck();
+  await checking;
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.UPDATING);
+  waiting.setState("activated");
+  await applying;
+
+  assert.equal(env.reloads, 1);
+  manager.stop();
+});
+
 test("a hidden PWA defers automatic network checks until visible, not manual requests", async () => {
   const { env, manager, registration } = setup();
   env.document.visibilityState = "hidden";
