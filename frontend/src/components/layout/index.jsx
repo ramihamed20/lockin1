@@ -46,7 +46,7 @@ export function Brand() {
 function roleNavigationItems(user, operationsSession) {
   const adminPath = adminEntryPath(operationsSession);
   const operationsItems = adminPath
-    ? [{ path: adminPath, label: "Admin 3.0", labelKey: "nav.operations", icon: "settings", group: "Workspace", groupKey: "group.workspace" }]
+    ? [{ path: adminPath, label: "Admin 3.0", icon: "settings", group: "Workspace", groupKey: "group.workspace" }]
     : [];
   const moderationItems = hasProductRole(user, PRODUCT_ROLES.MODERATOR)
     ? [{ path: "/moderation", label: "Moderation", labelKey: "nav.moderation", icon: "shield-alert", group: "Workspace", groupKey: "group.workspace" }]
@@ -957,7 +957,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
         </div>
       </div>
       <nav className="account-menu-actions" role={isPhone ? undefined : "none"} aria-label={isPhone ? t("shell.profileMenu") : undefined}>
-        {adminEntryPath(operationsSession) && <Link to={adminEntryPath(operationsSession)} role={isPhone ? undefined : "menuitem"} onClick={() => closeProfileMenu({ restoreFocus: false })}><span className="account-menu-icon"><Icon name="settings" size={18} /></span><span><b>{t("nav.operations")}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></Link>}
+        {adminEntryPath(operationsSession) && <Link to={adminEntryPath(operationsSession)} role={isPhone ? undefined : "menuitem"} onClick={() => closeProfileMenu({ restoreFocus: false })}><span className="account-menu-icon"><Icon name="settings" size={18} /></span><span><b>{locale === "ar" ? "لوحة الإدارة 3.0" : "Admin 3.0"}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></Link>}
         <Link to="/profile" role={isPhone ? undefined : "menuitem"} onClick={() => closeProfileMenu({ restoreFocus: false })}><span className="account-menu-icon"><Icon name="user" size={18} /></span><span><b>{t("common.profile")}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></Link>
         <Link to="/settings" role={isPhone ? undefined : "menuitem"} onClick={() => closeProfileMenu({ restoreFocus: false })}><span className="account-menu-icon"><Icon name="settings" size={18} /></span><span><b>{t("common.settings")}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></Link>
       </nav>
