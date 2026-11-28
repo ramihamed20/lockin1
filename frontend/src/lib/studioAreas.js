@@ -35,6 +35,12 @@ export function canOpenStudioArea(session, area, capability) {
     : hasOperationalCapability(session, capability);
 }
 
+/** A single entry to the first area the operator can actually open. */
+export function adminEntryPath(session) {
+  const area = STUDIO_AREAS.find(([key, , capability]) => canOpenStudioArea(session, key, capability));
+  return area ? `/operations/admin/${area[0]}` : null;
+}
+
 /** Sidebar group order. */
 export const STUDIO_GROUPS = ["Workspace", "Students", "Library", "Engagement", "Platform"];
 
