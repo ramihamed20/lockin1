@@ -108,3 +108,20 @@ def test_validation_cache_checks_changed_bank_and_plan(monkeypatch: pytest.Monke
     question["correct_answer"] = "A"
     check(difficulty)
     assert calls == 5
+
+
+@pytest.mark.parametrize("field", ["type", "correct_answer"])
+@pytest.mark.parametrize("value", [[], {}, ["A"], {"value": "A"}])
+def test_unhashable_question_fields_are_validation_errors(field, value) -> None:
+    difficulty = ActiveStudyDifficulty(
+        "easy", target_pages_per_part=5, questions_per_checkpoint=1, final_exam_questions=1
+    )
+    question = _mcq(1)
+    question[field] = value
+    payload = {
+        "parts": [{"part": 1, "questions": [question]}],
+        "final_exam": {"questions": [_mcq(2)]},
+    }
+    with pytest.raises(ActiveStudyQuestionValidationError) as raised:
+        validate_active_study_questions(payload, difficulty=difficulty, number_of_parts=1)
+    assert f"parts[0].questions[0].{field}" in {error["path"] for error in raised.value.errors}

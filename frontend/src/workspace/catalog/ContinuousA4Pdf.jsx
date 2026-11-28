@@ -5,7 +5,7 @@ import { pdfPageAspectRatio } from "../document/coordinateTransforms.js";
 import { WORKSPACE_RENDER } from "../config.js";
 import { PdfRenderQueue, pdfRenderGenerationIsCurrent } from "./pdfRenderQueue.js";
 import { loadPdfLibrary } from "./pdfJsAdapter.js";
-import { catalogCanvasPixelBudget, catalogDetailCanvasPixelBudget, catalogPageBitmapScale, deferDuringScroll, limitCatalogBitmapScale } from "./renderBudget.js";
+import { catalogCanvasPixelBudget, catalogDetailCanvasPixelBudget, catalogPageBitmapScale, catalogRenderOverscan, deferDuringScroll, limitCatalogBitmapScale } from "./renderBudget.js";
 import { pdfDetailArea, pdfDetailCovers, pdfDetailNeeded, visiblePageArea } from "./pdfDetailArea.js";
 import { visiblePdfPages } from "./visiblePdfPages.js";
 import { recordWorkspacePdfLoadTiming } from "./workspacePerformance.js";
@@ -18,7 +18,6 @@ export const A4_PAGE_GAP = 14;
 export const MAX_A4_CANVAS_PIXELS = WORKSPACE_RENDER.maximumCatalogCanvasPixels;
 export const MAX_A4_CANVAS_EDGE = WORKSPACE_RENDER.maximumCatalogCanvasEdge;
 
-const A4_RENDER_OVERSCAN_PAGES = WORKSPACE_RENDER.catalogOverscanPages;
 const RENDER_SCALE_SETTLE_MS = WORKSPACE_RENDER.renderScaleSettleMs;
 const SCROLL_SETTLE_MS = WORKSPACE_RENDER.scrollSettleMs;
 const CANVAS_EVICTION_MS = WORKSPACE_RENDER.catalogCanvasEvictionMs;
@@ -525,7 +524,7 @@ export function ContinuousA4Pdf({
   const [renderRevision, setRenderRevision] = useState(0);
   // Bumped when a kept pane or the browser page returns, see A4PdfCanvas.
   const paneActive = useWorkspacePaneVisible();
-  const { isMulti: isSplitPane } = useWorkspaceSplit();
+  const { isMulti: isSplitPane, splitIds } = useWorkspaceSplit();
   const [wakeToken, setWakeToken] = useState(0);
   const wasPaneActiveRef = useRef(paneActive);
   useEffect(() => {
@@ -1046,7 +1045,7 @@ export function ContinuousA4Pdf({
   const lastVisiblePage = pdfPages.at(-1) || firstVisiblePage;
   // Enlarged page bitmaps consume much more GPU memory. Keep fewer off-screen
   // pages rasterized while zoomed in; retain the wider buffer at fit/zoom-out.
-  const renderOverscanPages = zoom > 1 ? 2 : A4_RENDER_OVERSCAN_PAGES;
+  const renderOverscanPages = catalogRenderOverscan(zoom, isSplitPane ? splitIds.length : 1);
   // The render observer's margin is a share of the stage height, so a sheet of
   // short 16:9 slides admits several times more pages than a tall A4 one, and
   // every extra page is a full-size canvas held in memory. This is how far the

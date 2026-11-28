@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pdfDetailArea, pdfDetailCovers, pdfDetailNeeded, visiblePageArea } from "../src/workspace/catalog/pdfDetailArea.js";
-import { catalogDetailCanvasPixelBudget, catalogPageBitmapScale, limitCatalogBitmapScale } from "../src/workspace/catalog/renderBudget.js";
+import { catalogDetailCanvasPixelBudget, catalogPageBitmapScale, catalogRenderOverscan, limitCatalogBitmapScale } from "../src/workspace/catalog/renderBudget.js";
 
 const PAGE_WIDTH = 595;
 const PAGE_HEIGHT = 595 * 297 / 210;
@@ -83,4 +83,13 @@ test("page raster limits include integer rounding and unusually tall PDF pages",
     }
   }
   assert.equal(limitCatalogBitmapScale(595, 842, 1.5, 2_000_000), 1.5);
+});
+
+
+test("split readers limit speculative page buffers without changing single-reader behavior", () => {
+  assert.equal(catalogRenderOverscan(1, 1), 3);
+  assert.equal(catalogRenderOverscan(2, 1), 2);
+  assert.equal(catalogRenderOverscan(1, 2), 2);
+  assert.equal(catalogRenderOverscan(1, 4), 1);
+  assert.equal(catalogRenderOverscan(2, 3), 1);
 });
