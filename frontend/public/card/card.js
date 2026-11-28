@@ -1,37 +1,56 @@
+const deck = document.querySelector(".deck");
+const scenes = Array.from(deck.children);
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-const deck=document.querySelector('.deck'),slides=[...deck.children],play=document.querySelector('#play'),reduce=matchMedia('(prefers-reduced-motion:reduce)');
-let index=0,timer=0,frame=0;
-function render(){
- frame=0;const height=slides[0].offsetHeight;if(!height)return;
- const progress=deck.scrollTop/height;index=Math.max(0,Math.min(slides.length-1,Math.round(progress)));
- slides.forEach((s,i)=>{const distance=i-progress;if(s.classList.contains('hand'))s.classList.toggle('present',Math.abs(distance)<.65);if(Math.abs(distance)>1.1)return;
- const d=reduce.matches?0:distance,a=Math.min(1,Math.abs(d));
- s.style.setProperty('--text-y',(-d*42)+'px');s.style.setProperty('--art-y',(-d*height*.17)+'px');s.style.setProperty('--angle',(d*(i%2?5:-5))+'deg');s.style.setProperty('--scale',1-a*.105);s.style.setProperty('--light-y',(-d*9)+'%');s.style.setProperty('--alpha',1-a*.65)});
+let bounds = [];
+let viewportHeight = 0;
+let frame = null;
+const previousPositions = new Map();
 
+function render() {
+  frame = null;
+  if (reducedMotion.matches || !viewportHeight) return;
+
+  const viewportCenter = deck.scrollTop + viewportHeight / 2;
+  for (const { scene, center, stillRange } of bounds) {
+    const distance = center - viewportCenter;
+    const motionDistance = Math.max(0, Math.abs(distance) - stillRange);
+    const edge = Math.min(1, motionDistance / viewportHeight);
+    const position = Math.sign(distance) * edge;
+
+    // Avoid touching styles on scenes that have already left the viewport.
+    if (previousPositions.get(scene) === position) continue;
+    previousPositions.set(scene, position);
+    scene.style.setProperty("--scene-offset", position.toFixed(3));
+    scene.style.setProperty("--scene-edge", edge.toFixed(3));
+  }
 }
-function schedule(){if(!frame)frame=requestAnimationFrame(render)}
-function stop(){
- clearInterval(timer);timer=0;
- play.textContent='▶ تشغيل العرض';play.setAttribute('aria-pressed','false');
+
+function scheduleRender() {
+  if (frame === null && !reducedMotion.matches) {
+    frame = requestAnimationFrame(render);
+  }
 }
-play.onclick=()=>{
- if(timer){stop();return}
- let current=Math.min(slides.length-1,Math.max(0,Math.round(deck.scrollTop/slides[0].offsetHeight)));
- if(current===slides.length-1)current=0;
- function show(behavior){deck.scrollTo({top:slides[current].offsetTop-slides[0].offsetTop,behavior})}
- show('instant');
- play.textContent='Ⅱ إيقاف العرض';play.setAttribute('aria-pressed','true');
- timer=setInterval(()=>{
-  if(current===slides.length-1){stop();return}
-  current++;show(reduce.matches?'instant':'smooth');
- },5000);
-};
-deck.addEventListener('scroll',schedule,{passive:true});deck.addEventListener('pointerdown',stop);deck.addEventListener('wheel',stop,{passive:true});addEventListener('resize',schedule);reduce.addEventListener('change',schedule);document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
-deck.tabIndex=0;
-document.addEventListener('keydown',e=>{
- if(!['ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].includes(e.key))return;
- stop();e.preventDefault();
- const amount=e.key.startsWith('Page')?deck.clientHeight*.85:60;
- const target=e.key==='Home'?0:e.key==='End'?deck.scrollHeight:deck.scrollTop+(['ArrowDown','PageDown'].includes(e.key)?amount:-amount);
- deck.scrollTo({top:target,behavior:reduce.matches?'instant':'smooth'});
-});render();
+
+function measureScenes() {
+  viewportHeight = deck.clientHeight;
+  bounds = scenes.map((scene) => {
+    const height = scene.offsetHeight;
+    return {
+      scene,
+      center: scene.offsetTop + height / 2,
+      stillRange: Math.max(0, (height - viewportHeight) / 2),
+    };
+  });
+  scheduleRender();
+}
+
+deck.addEventListener("scroll", scheduleRender, { passive: true });
+reducedMotion.addEventListener("change", scheduleRender);
+addEventListener("pageshow", measureScenes);
+
+const resizeObserver = new ResizeObserver(measureScenes);
+resizeObserver.observe(deck);
+for (const scene of scenes) resizeObserver.observe(scene);
+
+measureScenes();

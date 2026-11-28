@@ -7,17 +7,57 @@ test("Arabic Card uses the original full-screen showcase", async ({ page }) => {
   await expect(page.locator("h1")).toHaveText("اقرأ. اختبر. راجِع.");
   await expect(page.locator(".deck > .scene")).toHaveCount(16);
   await expect(page.locator(".hero figure img")).toHaveCount(3);
-  await expect(page.locator("#play")).toBeVisible();
-  await expect(page.locator("#prev-scene, #next-scene")).toHaveCount(0);
+  await expect(page.locator("#play, #prev-scene, #next-scene")).toHaveCount(0);
 });
 
-test("original Arabic Card retains scroll parallax", async ({ page }) => {
+test("Arabic Card varies scene motion and respects reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/card/");
-  await page.locator(".deck").evaluate(el => { el.scrollTop = el.clientHeight / 3; });
-  await expect.poll(() => page.locator(".hero").evaluate(el => parseFloat(el.style.getPropertyValue("--art-y")))).not.toBe(0);
+  const deck = page.locator(".deck");
+  const slide = page.locator('[data-motion="slide"] figure').first();
+  const tilt = page.locator('[data-motion="tilt"] figure').first();
+  const zoom = page.locator('[data-motion="zoom"] .sample').first();
+  await deck.evaluate(el => {
+    el.scrollTop = el.querySelector('[data-motion="slide"]').offsetTop;
+  });
+  await expect.poll(() => slide.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41)).toBe(0);
+  await deck.evaluate(el => {
+    el.scrollTop = el.querySelector('[data-motion="slide"]').offsetTop + el.clientHeight / 3;
+  });
+  await expect.poll(() => slide.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41)).not.toBe(0);
+  await expect.poll(() => tilt.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m13)).not.toBe(0);
+  await expect.poll(() => zoom.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m11)).toBeLessThan(1);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect.poll(() => page.locator(".hero").evaluate(el => parseFloat(el.style.getPropertyValue("--art-y")))).toBe(0);
+  for (const art of [slide, tilt, zoom]) {
+    await expect(art).toHaveCSS("transform", "none");
+  }
+});
+
+test("Arabic Card fits phone and iPad in portrait and landscape", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/card/");
+  for (const [width, height] of [[320, 568], [568, 320], [820, 1180], [1180, 820], [1024, 1366]]) {
+    await page.setViewportSize({ width, height });
+    const layout = await page.locator(".deck").evaluate(deck => {
+      const scene = deck.querySelector(".hero");
+      const words = scene.querySelector(".words").getBoundingClientRect();
+      const art = scene.querySelector("figure").getBoundingClientRect();
+      const clipped = Array.from(deck.children).some(section => {
+        const bounds = section.getBoundingClientRect();
+        return Array.from(section.querySelectorAll(".words, figure, .definition-copy, .sample, address")).some(item => {
+          const rect = item.getBoundingClientRect();
+          return rect.top < bounds.top - 1 || rect.bottom > bounds.bottom + 1 ||
+            rect.left < bounds.left - 1 || rect.right > bounds.right + 1;
+        });
+      });
+      return {
+        overflows: deck.scrollWidth > deck.clientWidth,
+        clipped,
+        stacked: art.top >= words.bottom,
+      };
+    });
+    expect(layout).toEqual({ overflows: false, clipped: false, stacked: height > width });
+  }
 });
 
 test("English Card keeps independent styling and manual scroll", async ({ page }) => {
