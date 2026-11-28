@@ -206,6 +206,7 @@ export function createUpdateManager(overrides = {}) {
    * @returns {Promise<void>}
    */
   function check({ manual = false, force = false } = {}) {
+    if (!manual && environment().document?.visibilityState === "hidden") return Promise.resolve();
     if (inFlight) {
       if (!manual || inFlightManual) return inFlight;
       // A deployment may have changed after the automatic request started.
@@ -308,7 +309,6 @@ export function createUpdateManager(overrides = {}) {
     set({ status: UPDATE_STATUS.UPDATING, dismissed: false, error: "" });
     applying = new Promise((resolve) => {
       let settled = false;
-      let activationRequests = 0;
       const finish = (reload) => {
         if (settled) return;
         settled = true;
@@ -346,11 +346,10 @@ export function createUpdateManager(overrides = {}) {
         if (settled) return;
         if (workerTookOver()) {
           finish(true);
-        } else if (registration?.waiting === waiting && waiting.state === "installed" && activationRequests < 3) {
+        } else if (registration?.waiting === waiting && waiting.state === "installed") {
           // Chromium can lose the first message during a simultaneous
-          // service-worker update check in another open tab. Retry briefly,
-          // never asking the other tab to reload.
-          activationRequests += 1;
+          // service-worker update check in another open tab. Retry only while
+          // it is waiting, within the existing bounded activation timeout.
           try {
             waiting.postMessage({ type: "SKIP_WAITING" });
           } catch {

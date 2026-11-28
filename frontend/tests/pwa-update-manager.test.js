@@ -568,3 +568,37 @@ test("critical update files are revalidated while hashed assets stay immutable",
     assert.match(nginx, /location \/assets\/ \{[^}]*expires max;/);
   }
 });
+
+
+test("a hidden PWA defers automatic network checks until visible, not manual requests", async () => {
+  const { env, manager, registration } = setup();
+  env.document.visibilityState = "hidden";
+  env.advance(STARTUP_CHECK_DELAY_MS);
+  env.fire.window("focus");
+  env.fire.window("online");
+  await flush();
+  assert.equal(registration.updateCalls, 0);
+  await manager.check({ manual: true });
+  assert.equal(registration.updateCalls, 1);
+  env.advance(UPDATE_CHECK_MIN_GAP_MS);
+  env.document.visibilityState = "visible";
+  env.fire.document("visibilitychange");
+  await flush();
+  assert.equal(registration.updateCalls, 2);
+  manager.stop();
+});
+
+test("activation keeps retrying while installed within the bounded timeout", async () => {
+  const { env, manager, registration } = setup();
+  const waiting = fakeWorker("installed");
+  registration.waiting = waiting;
+  const applying = manager.applyUpdate();
+  await flush();
+  env.advance(8000);
+  assert.ok(waiting.messages.length > 3);
+  assert.equal(env.reloads, 0);
+  waiting.setState("activated");
+  await applying;
+  assert.equal(env.reloads, 1);
+  manager.stop();
+});
