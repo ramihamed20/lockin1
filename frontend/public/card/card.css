@@ -81,3 +81,10 @@ html[dir=rtl] .explore-hint{transform:translateX(50%)}
 
 /* Keep static content usable without JavaScript and keep the visual tour clear. */
 @media (prefers-reduced-motion:reduce){.deck{scroll-behavior:auto}}
+
+/* Manual-only showcase: reclaim space formerly reserved for playback controls. */
+.scene,.hero,.text-scene{padding-bottom:clamp(28px,5vh,55px)}
+.hero{padding-bottom:54px}
+.explore-hint{bottom:24px}
+.site-footer{padding-bottom:40px}
+@media(max-width:700px){.scene,.hero,.text-scene{padding-bottom:40px}.hero{padding-bottom:52px}.explore-hint{bottom:20px}}
