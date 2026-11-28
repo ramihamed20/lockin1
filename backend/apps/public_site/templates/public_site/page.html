@@ -1,0 +1,132 @@
+{% load l10n %}<!doctype html>
+<html lang="{{ language }}" dir="{% if ar %}rtl{% else %}ltr{% endif %}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title }}</title>
+<meta name="description" content="{{ page.description }}">
+<meta name="robots" content="{{ robots }}">
+{% if canonical %}<link rel="canonical" href="{{ canonical }}">{% endif %}
+{% for code, alternate in alternates %}<link rel="alternate" hreflang="{{ code }}" href="{{ alternate }}">{% endfor %}
+{% if default_alternate and not preview %}<link rel="alternate" hreflang="x-default" href="{{ default_alternate }}">{% endif %}
+{% if google_verification %}<meta name="google-site-verification" content="{{ google_verification }}">{% endif %}
+{% if bing_verification %}<meta name="msvalidate.01" content="{{ bing_verification }}">{% endif %}
+{% if canonical %}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lock-in">
+<meta property="og:title" content="{{ page.title }}">
+<meta property="og:description" content="{{ page.description }}">
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:locale" content="{% if ar %}ar_LY{% else %}en_US{% endif %}">
+<meta property="og:image" content="{{ origin }}{% if image %}{{ image.src }}{% else %}/icons/lockin-light-512-v3.png{% endif %}">
+<meta property="og:image:alt" content="{% if image %}{% include 'public_site/image-alt.html' %}{% else %}Lock-in{% endif %}">
+<meta name="twitter:card" content="{% if image %}summary_large_image{% else %}summary{% endif %}">
+<meta name="twitter:title" content="{{ page.title }}">
+<meta name="twitter:description" content="{{ page.description }}">
+<meta name="twitter:image" content="{{ origin }}{% if image %}{{ image.src }}{% else %}/icons/lockin-light-512-v3.png{% endif %}">
+<meta name="twitter:image:alt" content="{% if image %}{% include 'public_site/image-alt.html' %}{% else %}Lock-in{% endif %}">
+{% endif %}
+<link rel="icon" href="/icons/lockin-logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/public-site/site.css">
+{% if key == "home" and ar and not preview %}<script src="/public-site/entry.js" defer></script>{% endif %}
+{% if schema %}<script type="application/ld+json">{{ schema }}</script>{% endif %}
+</head>
+<body>
+<a class="skip" href="#main">{% if ar %}انتقل إلى المحتوى{% else %}Skip to content{% endif %}</a>
+<header class="site-header">
+  <div class="shell header-inner">
+    <a href="{{ home }}" class="brand" dir="ltr"><img src="/icons/lockin-logo-transparent.svg" width="32" height="32" alt=""><span>Lock-in</span></a>
+    <nav aria-label="{% if ar %}التنقل الرئيسي{% else %}Main navigation{% endif %}">
+      {% for item in primary %}<a href="{{ item.path }}"{% if item.key == key %} aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}
+    </nav>
+    <div class="header-actions">
+      <a href="{{ language_path }}" lang="{% if ar %}en{% else %}ar{% endif %}" hreflang="{% if ar %}en{% else %}ar{% endif %}">{% if ar %}English{% else %}العربية{% endif %}</a>
+      <a class="button button-small" href="/index.html#/">{% if ar %}دخول{% else %}Sign in{% endif %}</a>
+    </div>
+  </div>
+</header>
+<main id="main" class="shell" tabindex="-1">
+  {% if preview %}<p class="preview">{% if ar %}معاينة المسودة{% else %}Draft preview{% endif %}</p>{% endif %}
+  {% if breadcrumbs %}
+  <nav class="breadcrumbs" aria-label="{% if ar %}مسار الصفحة{% else %}Breadcrumb{% endif %}">
+    <ol>{% for item in breadcrumbs %}<li>{% if forloop.last %}<span aria-current="page">{{ item.label }}</span>{% else %}<a href="{{ item.path }}">{{ item.label }}</a>{% endif %}</li>{% endfor %}</ol>
+  </nav>
+  {% endif %}
+  <div class="hero{% if image %} hero-media{% endif %}">
+    <div>
+      <h1>{{ page.heading }}</h1>
+      <p class="lede">{{ page.lead }}</p>
+      {% if key == "home" %}
+      <div class="actions">
+        {% if journey %}<a class="button" href="{{ journey }}">{% if ar %}كيف تدرس مع Lock-in؟{% else %}See how to study{% endif %}</a>{% endif %}
+        <a class="button secondary" href="{% if ar %}/card/{% else %}/en/card/{% endif %}">{% if ar %}العرض التفاعلي{% else %}Interactive showcase{% endif %}</a>
+      </div>
+      {% elif key == "pricing" or key == "how-it-works" %}
+      <div class="actions"><a class="button" href="/index.html#/">{% if ar %}افتح Lock-in{% else %}Open Lock-in{% endif %}</a></div>
+      {% endif %}
+    </div>
+    {% if image %}
+    <figure class="product-shot">
+      <img src="{{ image.src }}" alt="{% include 'public_site/image-alt.html' %}" width="{{ image.width }}" height="{{ image.height }}" decoding="async"{% if key == "home" %} fetchpriority="high"{% endif %}>
+    </figure>
+    {% endif %}
+  </div>
+  {% if key == "pricing" and pricing %}{% include 'public_site/pricing.html' %}{% endif %}
+  {% if key == "universities" and page.description %}
+    <section aria-labelledby="programs-title">
+      <h2 id="programs-title">{% if ar %}المسارات المفتوحة{% else %}Open study paths{% endif %}</h2>
+      <div class="tile-grid">{% for program, entries in cohorts.items %}
+        <article class="tile"><h3>{{ program }}</h3><ul>{% for entry in entries %}<li>{{ entry }}</li>{% endfor %}</ul></article>
+      {% empty %}<p>{% if ar %}لا توجد دفعات مفتوحة للتسجيل حاليًا.{% else %}There are currently no cohorts open for registration.{% endif %}</p>{% endfor %}</div>
+    </section>
+  {% endif %}
+  {% if key == "contact" and page.description %}
+    <div class="actions contact-actions">
+      {% if support_email %}<a class="button" href="mailto:{{ support_email }}">{% if ar %}أرسل بريدًا للدعم{% else %}Email support{% endif %}</a>{% endif %}
+      <a class="button secondary" href="https://t.me/LockinTeam">{% if ar %}فريق الدعم على Telegram{% else %}Support team on Telegram{% endif %}</a>
+    </div>
+  {% endif %}
+  {% if tools %}
+    <section class="section-space" aria-labelledby="tools-title">
+      <h2 id="tools-title">{% if ar %}استكشف الأدوات{% else %}Explore the tools{% endif %}</h2>
+      <ul class="tile-grid link-grid">{% for item in tools %}
+        <li><a class="tile" href="{{ item.path }}"><h3>{{ item.label }}</h3><p>{{ item.lead }}</p></a></li>
+      {% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if page.blocks %}
+    <div class="editorial{% if key == "home" %} editorial-home{% endif %}">
+      {% if key == "how-it-works" %}<ol class="journey">{% endif %}
+      {% for block in page.blocks %}
+        {% if key == "faq" %}
+          <details open><summary>{{ block.heading }}</summary><p>{{ block.text }}</p></details>
+        {% elif key == "how-it-works" %}
+          <li><h2>{{ block.heading }}</h2><p>{{ block.text }}</p></li>
+        {% else %}
+          <section><h2>{{ block.heading }}</h2><p>{{ block.text }}</p></section>
+        {% endif %}
+      {% endfor %}
+      {% if key == "how-it-works" %}</ol>{% endif %}
+    </div>
+  {% endif %}
+  {% if related %}
+    <nav class="next" aria-label="{% if ar %}صفحات مرتبطة{% else %}Related pages{% endif %}">
+      {% for item in related %}<a href="{{ item.path }}">{{ item.label }} <span aria-hidden="true">{% if ar %}←{% else %}→{% endif %}</span></a>{% endfor %}
+    </nav>
+  {% endif %}
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div>
+      <a href="{{ home }}" class="brand" dir="ltr">Lock-in</a>
+      <p>{% if ar %}مساحة دراسة لطلاب ليبيا{% else %}A study workspace for students in Libya{% endif %}</p>
+      <a href="{{ telegram }}">{% if ar %}قناة Lock-in الرسمية{% else %}Official Lock-in channel{% endif %}</a>
+    </div>
+    <nav class="footer-nav" aria-label="{% if ar %}صفحات Lock-in{% else %}Lock-in pages{% endif %}">
+      {% for group in footer_groups %}<ul>{% for item in group %}<li><a href="{{ item.path }}">{{ item.label }}</a></li>{% endfor %}</ul>{% endfor %}
+    </nav>
+    <div class="legal"><a href="/index.html#/terms">{% if ar %}الشروط{% else %}Terms{% endif %}</a><a href="/index.html#/privacy">{% if ar %}الخصوصية{% else %}Privacy{% endif %}</a></div>
+  </div>
+</footer>
+</body>
+</html>

@@ -105,7 +105,7 @@ printf '%s\n' \
     '' \
     'class Handler(http.server.BaseHTTPRequestHandler):' \
     '    def do_GET(self):' \
-    '        body = json.dumps({"status": "ready"}).encode()' \
+    '        body = json.dumps({"status": "ready", "path": self.path}).encode()' \
     '        self.send_response(200)' \
     '        self.send_header("Content-Type", "application/json")' \
     '        self.send_header("Content-Length", str(len(body)))' \
@@ -221,7 +221,7 @@ case "$readiness" in
         ;;
 esac
 
-if [ "$(status_of --insecure "https://127.0.0.1:$https_port/")" = "200" ]; then
+if [ "$(status_of --insecure "https://127.0.0.1:$https_port/index.html")" = "200" ]; then
     pass "the SPA is served over HTTPS"
 else
     fail "the SPA was not served"
@@ -266,13 +266,20 @@ else
 fi
 
 headers="$(curl --silent --insecure --head --max-time 5 --header "Host: $public_host" \
-    "https://127.0.0.1:$https_port/" || true)"
+    "https://127.0.0.1:$https_port/index.html" || true)"
 case "$headers" in
     *"Content-Security-Policy"*) pass "security headers are applied" ;;
     *) fail "security headers are missing" ;;
 esac
 
-if LOCKIN_SEARCH_INSECURE=1 scripts/ci/public-search-smoke.sh "https://127.0.0.1:$https_port" "$public_host"; then
+public_body="$(curl --silent --insecure --max-time 5 --header "Host: $public_host" \
+    "https://127.0.0.1:$https_port/" || true)"
+case "$public_body" in
+    *'"path": "/"'*) pass "the public home request proxies to the upstream" ;;
+    *) fail "the public home request did not proxy to the upstream" ;;
+esac
+
+if LOCKIN_SEARCH_INSECURE=1 LOCKIN_SEARCH_STATIC_ONLY=1 scripts/ci/public-search-smoke.sh "https://127.0.0.1:$https_port" "$public_host"; then
     pass "public search pages and private indexing boundary verified"
 else
     fail "public search pages or private indexing boundary failed"

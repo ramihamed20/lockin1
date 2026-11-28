@@ -26,6 +26,7 @@ const SubscriptionsConsole = lazyWithRecovery(() => import("./admin/Subscription
 const LofiScenesPanel = lazyWithRecovery(() => import("./admin/LofiScenesPanel.jsx"));
 const FeedbackInbox = lazyWithRecovery(() => import("./admin/FeedbackInbox.jsx"));
 const SubjectRequestsInbox = lazyWithRecovery(() => import("./admin/SubjectRequestsInbox.jsx"));
+const PublicSiteEditor = lazyWithRecovery(() => import("./admin/PublicSiteEditor.jsx"));
 const Quality = lazyWithRecovery(() => import("../features/admin/Quality.jsx"));
 
 export default function OperationsAdmin({ operationsSession, theme, onThemeChange, onLogout }) {
@@ -40,6 +41,7 @@ export default function OperationsAdmin({ operationsSession, theme, onThemeChang
     overview: <Overview operationsSession={operationsSession} />,
     analytics: <Analytics />,
     users: <Users operationsSession={operationsSession} initialQuery={initialQuery} />,
+    "public-site": <PublicSiteEditor />,
     content: <><AdminContentManagement operationsSession={operationsSession} initialArea="sheets" /><LofiScenesPanel canManage={hasOperationalCapability(operationsSession, "content.manage")} /></>,
     automation: <AdminAutomationHub operationsSession={operationsSession} />,
     questions: <AdminContentManagement key="questions" operationsSession={operationsSession} initialArea="questions" />,

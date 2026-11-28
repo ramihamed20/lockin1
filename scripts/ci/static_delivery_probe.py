@@ -68,7 +68,7 @@ def main() -> None:
         finally:
             connection.close()
 
-    html, _ = get("/", "identity")
+    html, _ = get("/index.html", "identity")
     assets = sorted(set(ASSET.findall(html.decode("utf8"))))
     if not any(path.endswith(".js") for path in assets) or not any(
         path.endswith(".css") for path in assets

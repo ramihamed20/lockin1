@@ -3,7 +3,7 @@
 import { readPushBinding, writePushBinding } from "./pwa/pushStorage.js";
 import { notificationFromPush } from "./pwa/pushMessage.js";
 import { clientsClaim } from "workbox-core";
-import { cleanupOutdatedCaches, precacheAndRoute } from "workbox-precaching";
+import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from "workbox-precaching";
 
 clientsClaim();
 
@@ -15,7 +15,12 @@ workerScope.addEventListener("message", (event) => {
 });
 
 // @ts-expect-error Workbox injects this compile-time manifest placeholder.
-precacheAndRoute(self.__WB_MANIFEST);
+precacheAndRoute(self.__WB_MANIFEST, {
+  directoryIndex: null,
+  urlManipulation: ({ url }) => ["/card/", "/en/card/"].includes(url.pathname)
+    ? [new URL("index.html", url)]
+    : []
+});
 cleanupOutdatedCaches();
 
 const runtimeCachePrefix = "lock-in-optional-assets-";
@@ -67,9 +72,17 @@ function fetchOptionalAsset(cache, request) {
 // contain private account or study data.
 workerScope.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET" || request.mode === "navigate" || request.cache === "no-store" || request.headers.has("Range")) return;
+  if (request.method !== "GET" || request.cache === "no-store" || request.headers.has("Range")) return;
   const url = new URL(request.url);
   if (url.origin !== workerScope.location.origin || url.pathname.startsWith("/api/")) return;
+  if (request.mode === "navigate") {
+    if (url.pathname === "/") {
+      event.respondWith(fetch(request).catch(async () =>
+        (await matchPrecache("/index.html")) || Response.error()
+      ));
+    }
+    return;
+  }
   const scopePath = new URL(workerScope.registration.scope).pathname;
   if (!url.pathname.startsWith(scopePath)) return;
   const path = url.pathname.slice(scopePath.length);
@@ -128,7 +141,7 @@ workerScope.addEventListener("notificationclick", (event) => {
     const binding = await readPushBinding().catch(() => null);
     if (!binding || binding.binding !== event.notification.data?.binding) return;
     // The account-owned inbox resolves protected destinations on the server.
-    const target = new URL("/#/notifications", workerScope.location.origin).href;
+    const target = new URL("/index.html#/notifications", workerScope.location.origin).href;
     const windows = await workerScope.clients.matchAll({ type: "window", includeUncontrolled: true });
     const existing = windows.find((client) => new URL(client.url).origin === workerScope.location.origin);
     if (existing) {

@@ -1,0 +1,22 @@
+{% load l10n %}
+<section aria-labelledby="offers-title">
+  <h2 id="offers-title">{% if ar %}الباقات المنشورة{% else %}Published plans{% endif %}</h2>
+  {% if pricing.trial_days %}<p>{% if ar %}التجربة المجانية للحساب المؤهل بعد التحقق من البريد{% else %}Free trial for eligible accounts after email verification{% endif %} <strong>{{ pricing.trial_days|unlocalize }} {% if ar %}يومًا{% else %}days{% endif %}</strong>.</p>{% endif %}
+  {% if pricing.manual %}<p>{% if ar %}يتوفر الدفع ببطاقات تعبئة ليبيانا للباقات المؤهلة عبر صفحة الاشتراك.{% else %}Libyana recharge cards are available for eligible plans through Subscription.{% endif %}</p>{% endif %}
+  <div class="tile-grid">
+    {% for offer in pricing.offers %}
+    <article class="tile plan">
+      <h3 lang="{{ offer.lang }}" dir="auto">{{ offer.title }}</h3>
+      <p class="price" dir="ltr">{{ offer.amount }} <small>{{ offer.currency }}</small></p>
+      <p>{% if offer.questions %}{% if ar %}أسئلة ومراجعة{% else %}Questions and review{% endif %}{% else %}{% if ar %}اشتراك كامل{% else %}Full access{% endif %}{% endif %}</p>
+      {% if offer.end %}
+        <p>{% if ar %}ينتهي في{% else %}Ends{% endif %} <time datetime="{{ offer.end|date:'Y-m-d' }}">{{ offer.end|date:'Y-m-d' }}</time></p>
+      {% else %}
+        <p>{{ offer.count|unlocalize }} {% if ar %}{% if offer.interval == "day" %}يوم{% elif offer.interval == "year" %}سنة{% else %}شهر{% endif %}{% else %}{{ offer.interval }}{{ offer.count|pluralize }}{% endif %}</p>
+      {% endif %}
+      {% if offer.scope %}<ul>{% for item in offer.scope %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+      {% if offer.introductory %}<p>{% if ar %}لأول اشتراك مؤهل{% else %}For eligible first subscriptions{% endif %}</p>{% endif %}
+    </article>
+    {% empty %}<p>{% if ar %}لا توجد أسعار منشورة حاليًا.{% else %}There are currently no published prices.{% endif %}</p>{% endfor %}
+  </div>
+</section>
