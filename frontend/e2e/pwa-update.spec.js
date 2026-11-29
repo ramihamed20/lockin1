@@ -106,9 +106,10 @@ async function startEdge(upstreamOrigin) {
     try {
       const isCard = ["/card/", "/en/card/", "/service-worker.js"].includes(pathname);
       const newAsset = cardDeployment && pathname.startsWith(`/card/release/${cardDeployment.next}/`);
-      const upstream = await asset(newAsset
-        ? request.url.replace(cardDeployment.next, cardDeployment.current)
-        : request.url || "/");
+      const assetURL = newAsset ? request.url.replace(cardDeployment.next, cardDeployment.current) : request.url || "/";
+      const upstream = await asset(newAsset && pathname.endsWith("/visuals/annotation.webp")
+        ? assetURL.replace("/visuals/annotation.webp", "/visuals/checkpoint-tablet.webp")
+        : assetURL);
       let body = upstream.body;
       if (cardDeployment && isCard) {
         body = Buffer.from(body.toString().replaceAll(cardDeployment.current, cardDeployment.next));
@@ -441,6 +442,14 @@ test("both Card editions work offline before their first visit and switch releas
     await first.locator("#pomodoro summary").click();
     await expect(first.locator("#pomodoro details")).toHaveAttribute("open", "");
     await assertAssets(first, current);
+    const annotationSrc = (page) => page.locator('img[src$="/visuals/annotation.webp"]').getAttribute("src");
+    const widthOf = async (page) => page.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      return image.naturalWidth;
+    }, await annotationSrc(page));
+    const annotationWidth = await widthOf(first);
     await openCard(second, "/en/card/#reader");
     expect(await tokenOn(second)).toBe(current);
     await expect(second.locator("#reader")).toHaveAttribute("data-current", "");
@@ -472,6 +481,7 @@ test("both Card editions work offline before their first visit and switch releas
       await expect(page.locator("html")).toHaveAttribute("data-card-e2e-release", "next");
       await expect(page.locator("html")).toHaveCSS("--card-e2e-release", "next");
     }
+    expect(await widthOf(first)).not.toBe(annotationWidth);
     expect(await readOfflineData(app)).toEqual({
       cache: "downloaded pdf", record: "annotation", marker: "kept"
     });

@@ -20,7 +20,7 @@ export function writeCardRelease(publicDir, outDir) {
       }
     }
   }
-  const assetAttribute = /\b(src|href)="(?:\.\/|\/card\/)([a-z0-9/.-]+\.(?:css|js|webp|svg|woff2))(?:\?v=[a-f0-9]+)?"/g;
+  const assetAttribute = /\b(src|href)="(?:\.\/|\/card\/)([a-z0-9/.-]+\.(?:css|js|webp|svg|woff2))(?:\?v=[a-z0-9._-]+)?"/g;
   for (const html of pages) {
     for (const [, , name] of html.matchAll(assetAttribute)) include(name);
   }
