@@ -7,6 +7,7 @@ All GET read helpers are strictly read-only (zero writes, zero locks).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from collections import defaultdict
@@ -72,8 +73,8 @@ def is_v3_enabled_for_user(user: User) -> tuple[bool, CohortRolloutRule | None]:
             .filter(cohort_id=user.cohort_id)
             .first()
         )
-        if rule is not None and rule.enabled:
-            return True, rule
+        if rule is not None:
+            return rule.enabled and not rule.shadow_mode, rule
     pilot_users = [str(uid) for uid in getattr(settings, "STUDY_PLAN_V3_USER_IDS", [])]
     if pilot_users and str(user.pk) in pilot_users:
         return True, rule
@@ -1136,6 +1137,81 @@ def replace_task(
     }
 
 
+def declared_reading_ranges(pool_item_id: UUID) -> list[tuple[int, int]]:
+    """Read the union of task ranges declared complete, including partial reports."""
+    ranges: list[tuple[int, int]] = []
+    rows = (
+        StudyPlanItem.objects.filter(
+            pool_item_id=pool_item_id,
+            page_start__isnull=False,
+            page_end__isnull=False,
+        )
+        .filter(Q(status=StudyPlanItem.Status.COMPLETED) | Q(completed_page_end__isnull=False))
+        .values_list("page_start", "page_end", "completed_page_end", "status")
+    )
+    for first, last, reported, status in rows:
+        covered_end = last if status == StudyPlanItem.Status.COMPLETED else reported
+        if first is not None and last is not None and covered_end is not None:
+            ranges.append((first, min(covered_end, last)))
+    return merge_page_intervals(ranges)
+
+
+def _update_declared_pool_progress(
+    item: StudyPlanItem, pool: TaskPoolItem, *, minutes: int
+) -> None:
+    if pool.state in (
+        TaskPoolItem.State.COMPLETED,
+        TaskPoolItem.State.DISMISSED,
+        TaskPoolItem.State.ARCHIVED,
+    ):
+        return
+    complete = item.status == StudyPlanItem.Status.COMPLETED
+    if pool.activity == TaskPoolItem.Activity.READING and pool.page_start and pool.page_end:
+        gaps = uncovered_page_intervals(
+            pool.page_start, pool.page_end, declared_reading_ranges(pool.pk)
+        )
+        total_pages = pool.page_end - pool.page_start + 1
+        remaining_pages = sum(end - start + 1 for start, end in gaps)
+        pool.remaining_minutes = round(pool.estimated_minutes * remaining_pages / total_pages)
+        prefix_end = gaps[0][0] - 1 if gaps else pool.page_end
+        pool.completed_page_end = prefix_end if prefix_end >= pool.page_start else None
+        complete = remaining_pages == 0
+        pool.completed_minutes = pool.estimated_minutes - pool.remaining_minutes
+    elif pool.question_ids:
+        completed = {
+            question_id
+            for batch in pool.scheduled_items.filter(
+                status=StudyPlanItem.Status.COMPLETED
+            ).values_list("question_ids", flat=True)
+            for question_id in batch
+        }
+        expected = set(pool.question_ids)
+        pending = expected - completed
+        complete = not pending
+        pool.remaining_minutes = round(pool.estimated_minutes * len(pending) / len(expected))
+        pool.completed_minutes = pool.estimated_minutes - pool.remaining_minutes
+    else:
+        pool.completed_minutes = min(pool.estimated_minutes, pool.completed_minutes + minutes)
+        pool.remaining_minutes = pool.estimated_minutes - pool.completed_minutes
+    pool.state = TaskPoolItem.State.COMPLETED if complete else TaskPoolItem.State.IN_PROGRESS
+    pool.evidence_source = TaskPoolItem.EvidenceSource.SELF_REPORTED
+    pool.remaining_minutes = 0 if complete else max(1, pool.remaining_minutes)
+    if complete:
+        pool.completed_minutes = pool.estimated_minutes
+    pool.revision += 1
+    pool.save(
+        update_fields=[
+            "state",
+            "completed_page_end",
+            "evidence_source",
+            "remaining_minutes",
+            "completed_minutes",
+            "revision",
+            "updated_at",
+        ]
+    )
+
+
 @transaction.atomic
 def complete_manual_task(user: User, item_id: UUID) -> dict[str, Any]:
     """Mark a task completed as self-reported without awarding XP or claiming mastery."""
@@ -1172,22 +1248,7 @@ def complete_manual_task(user: User, item_id: UUID) -> dict[str, Any]:
         ]
     )
     if item.pool_item is not None:
-        pool = item.pool_item
-        pool.state = TaskPoolItem.State.COMPLETED
-        pool.evidence_source = TaskPoolItem.EvidenceSource.SELF_REPORTED
-        pool.remaining_minutes = 0
-        pool.completed_minutes = max(pool.completed_minutes, pool.estimated_minutes)
-        pool.revision += 1
-        pool.save(
-            update_fields=[
-                "state",
-                "evidence_source",
-                "remaining_minutes",
-                "completed_minutes",
-                "revision",
-                "updated_at",
-            ]
-        )
+        _update_declared_pool_progress(item, item.pool_item, minutes=0)
     return {
         "item": study_plan_item_payload(item),
         "evidence_source": "self_reported",
@@ -1216,9 +1277,16 @@ def record_v3_progress(
         raise NotFound("Task not found.")
 
     req_id = client_request_id or uuid.uuid4()
+    digest = hashlib.sha256(
+        json.dumps([str(item.pk), completed_page_end, minutes, mark_completed]).encode()
+    ).hexdigest()
     existing_ev = StudyEvidence.objects.filter(user=user, client_request_id=req_id).first()
     if existing_ev is not None:
-        if existing_ev.task_id != item.pk or "pool_item" not in existing_ev.result:
+        if (
+            existing_ev.task_id != item.pk
+            or "pool_item" not in existing_ev.result
+            or existing_ev.request_digest not in (digest, req_id.hex)
+        ):
             raise PlanChanged()
         return dict(existing_ev.result)
 
@@ -1265,26 +1333,7 @@ def record_v3_progress(
 
     pool = item.pool_item
     if pool is not None:
-        pool.evidence_source = TaskPoolItem.EvidenceSource.SELF_REPORTED
-        if completed_page_end is not None:
-            pool.completed_page_end = max(pool.completed_page_end or 0, completed_page_end)
-        pool.completed_minutes = min(
-            MAX_TASK_DURATION_MINUTES, pool.completed_minutes + max(0, int(minutes))
-        )
-        if is_finished:
-            pool.state = TaskPoolItem.State.COMPLETED
-            pool.remaining_minutes = 0
-        else:
-            pool.state = TaskPoolItem.State.IN_PROGRESS
-            if item.page_start and item.page_end and pool.completed_page_end:
-                total_p = max(1, item.page_end - item.page_start + 1)
-                done_p = max(0, pool.completed_page_end - item.page_start + 1)
-                ratio = max(0.0, min(1.0, 1.0 - done_p / total_p))
-                pool.remaining_minutes = max(1, round(pool.estimated_minutes * ratio))
-            else:
-                pool.remaining_minutes = max(1, pool.estimated_minutes - pool.completed_minutes)
-        pool.revision += 1
-        pool.save()
+        _update_declared_pool_progress(item, pool, minutes=minutes)
 
     has_page_target = bool(
         completed_page_end
@@ -1313,7 +1362,7 @@ def record_v3_progress(
         minutes=min(480, max(0, int(minutes))),
         reserved_minutes=min(480, max(0, int(minutes))),
         client_request_id=req_id,
-        request_digest=req_id.hex,
+        request_digest=digest,
         result=json_payload,
         occurred_on=today,
     )

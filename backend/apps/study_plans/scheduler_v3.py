@@ -46,6 +46,7 @@ class V3WorkUnit:
     requires: tuple[str, ...] = ()
     atomic: bool | None = None
     pool_item_id: str | None = None
+    minutes_per_page: int = 0
 
     @property
     def is_atomic(self) -> bool:
@@ -416,7 +417,10 @@ def build_schedule_v3(
                 else:
                     # Divisible activity: take bounded slice (at least min_slice unless finishing).
                     take = min(avail_today, remaining, max_slice_minutes)
-                    if take < remaining and take < min_slice_minutes:
+                    if u.minutes_per_page:
+                        take -= take % u.minutes_per_page
+                    minimum_slice = u.minutes_per_page or min_slice_minutes
+                    if take < remaining and take < minimum_slice:
                         d_idx = _find_next_open(d_idx + 1)
                         continue
                     if take <= 0:

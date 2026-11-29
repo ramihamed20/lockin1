@@ -6,14 +6,16 @@ import time
 import uuid
 from collections import defaultdict
 from datetime import date, timedelta
+from math import ceil
 from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Min, Q
+from django.db.models import Exists, Min, OuterRef, Q, Sum
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.entitlements.services import entitlement_decision
 
 from .curriculum_v3 import refresh_curriculum
 from .exam_models import ExamSchedule
@@ -21,12 +23,14 @@ from .models import StudyPlanItem
 from .scheduler_v3 import (
     V3FixedWork,
     V3WorkUnit,
+    beginner_daily_cap,
     build_horizon_capacities,
     build_schedule_v3,
 )
 from .services import beginner_progress, plan_today, profile_for
 from .v3_models import (
     PlanRevision,
+    PlanTaskLink,
     StudentLearningProfile,
     StudyPlan,
     TaskPoolItem,
@@ -34,6 +38,9 @@ from .v3_models import (
 from .v3_services import (
     active_planner_config,
     commit_plan_revision,
+    declared_reading_ranges,
+    is_v3_enabled_for_user,
+    uncovered_page_intervals,
 )
 
 _ACTIVE_PLAN_STATUSES = (StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE)
@@ -53,7 +60,24 @@ def replan_user_v3(
     client_request_id: UUID | None = None,
 ) -> dict[str, Any]:
     """Run Study Plan 3.0 scheduler across all active plans for `user` and commit a PlanRevision."""
-    User.objects.select_for_update().get(pk=user.pk)
+    user = User.objects.select_for_update().get(pk=user.pk)
+    if trigger == PlanRevision.Trigger.AUTO_24H and (
+        not is_v3_enabled_for_user(user)[0]
+        or not entitlement_decision(user=user, entitlement_code="content.premium").allowed
+    ):
+        return {"replanned": False, "reason": "not_eligible"}
+    if client_request_id is not None:
+        previous = PlanRevision.objects.filter(
+            user=user, client_request_id=client_request_id
+        ).first()
+        if previous is not None:
+            return {
+                "replanned": True,
+                "revision_id": str(previous.pk),
+                "trigger": previous.trigger,
+                "assigned_count": len(previous.future_snapshot),
+                "reason_codes": previous.reason_codes,
+            }
     cfg, cfg_version = active_planner_config(user)
     learning = StudentLearningProfile.objects.filter(user=user).first()
     profile = profile_for(user)
@@ -132,7 +156,14 @@ def replan_user_v3(
             )
             | Q(status=StudyPlanItem.Status.PLANNED, plan_revision=None, pool_item=None)
         )
-        .only("id", "scheduled_date", "duration_minutes", "catalog_subject_id", "pool_item_id")
+        .only(
+            "id",
+            "scheduled_date",
+            "duration_minutes",
+            "catalog_subject_id",
+            "pool_item_id",
+            "status",
+        )
     )
     fixed_work = tuple(
         V3FixedWork(
@@ -143,7 +174,11 @@ def replan_user_v3(
         )
         for it in locked_items
     )
-    locked_pool_ids = {it.pool_item_id for it in locked_items if it.pool_item_id is not None}
+    locked_pool_ids = {
+        item.pool_item_id
+        for item in locked_items
+        if item.pool_item_id is not None and item.status != StudyPlanItem.Status.COMPLETED
+    }
 
     # Shared TaskPoolItems linked to active plans (never resurrecting DISMISSED/COMPLETED!).
     pool_qs = (
@@ -167,28 +202,59 @@ def replan_user_v3(
     )
 
     pool_by_key: dict[str, TaskPoolItem] = {}
+    reading_spans: dict[str, tuple[int, int]] = {}
+    prior_reading: dict[tuple[UUID | None, UUID | None, str], str] = {}
     units: list[V3WorkUnit] = []
-    for item in pool_qs:
+    for item in pool_qs.order_by(
+        "content_version_id", "source_file_id", "edition", "page_start", "id"
+    ):
         deadline: date = getattr(item, "effective_deadline", None) or horizon_end
         earliest = max(today, item.deferred_until) if item.deferred_until else today
-        if earliest > deadline:
-            earliest = deadline
-        key = str(item.pk)
-        pool_by_key[key] = item
-        units.append(
-            V3WorkUnit(
-                key=key,
-                minutes=max(1, item.remaining_minutes),
-                earliest=earliest,
-                deadline=deadline,
-                activity=item.activity,
-                tier=item.tier,
-                subject=str(item.catalog_subject_id or ""),
-                is_past_years=item.is_past_years,
-                pool_item_id=str(item.pk),
-                atomic=True if item.canonical_key.startswith("curriculum:reading:") else None,
+        common: dict[str, Any] = {
+            "earliest": earliest,
+            "deadline": deadline,
+            "activity": item.activity,
+            "tier": item.tier,
+            "subject": str(item.catalog_subject_id or ""),
+            "is_past_years": item.is_past_years,
+            "pool_item_id": str(item.pk),
+        }
+        if item.activity != TaskPoolItem.Activity.READING or not (
+            item.page_start and item.page_end
+        ):
+            key = str(item.pk)
+            pool_by_key[key] = item
+            units.append(
+                V3WorkUnit(
+                    key=key,
+                    minutes=max(1, item.remaining_minutes),
+                    atomic=True if item.question_ids else None,
+                    **common,
+                )
             )
+            continue
+
+        pages = item.page_end - item.page_start + 1
+        page_minutes = max(5, ceil(item.estimated_minutes / pages))
+        reported = (
+            declared_reading_ranges(item.pk) if item.state == TaskPoolItem.State.IN_PROGRESS else []
         )
+        anchor = item.content_version_id, item.source_file_id, item.edition
+        for first, last in uncovered_page_intervals(item.page_start, item.page_end, reported):
+            key = f"{item.pk}:{first}"
+            pool_by_key[key] = item
+            reading_spans[key] = first, page_minutes
+            previous_reading = prior_reading.get(anchor)
+            units.append(
+                V3WorkUnit(
+                    key=key,
+                    minutes=(last - first + 1) * page_minutes,
+                    minutes_per_page=page_minutes,
+                    requires=(previous_reading,) if previous_reading else (),
+                    **common,
+                )
+            )
+            prior_reading[anchor] = key
 
     # Check 4-day silent absence for Welcome-Back Rebalance.
     days_absent = 0
@@ -232,8 +298,15 @@ def replan_user_v3(
         pool_obj = pool_by_key.get(assign.key)
         if pool_obj is None:
             continue
+        projection: dict[str, Any] = {}
+        if assign.key in reading_spans:
+            first, page_minutes = reading_spans[assign.key]
+            next_page = first + assign.minutes // page_minutes
+            projection = {"page_start": first, "page_end": next_page - 1}
+            reading_spans[assign.key] = next_page, page_minutes
         specs.append(
             {
+                **projection,
                 "pool_item": pool_obj,
                 "scheduled_date": assign.day,
                 "duration_minutes": assign.minutes,
@@ -283,20 +356,85 @@ def pull_next_available_task(user: User) -> dict[str, Any]:
     User.objects.select_for_update().get(pk=user.pk)
     profile = profile_for(user)
     today = plan_today(profile)
+    active = StudyPlan.objects.filter(
+        user=user, status__in=_ACTIVE_PLAN_STATUSES, target_date__gte=today
+    )
+    if not active.exists():
+        return {"pulled": False, "item_id": None}
+    if ExamSchedule.objects.filter(
+        period_id__in=active.values("exam_period_id"),
+        scheduled_on=today,
+        status__in=("confirmed", "tentative"),
+    ).exists():
+        return {"pulled": False, "item_id": None, "reason": "exam_day"}
+
+    capacity = build_horizon_capacities(
+        start=today,
+        end=today,
+        daily_minutes=profile.daily_minutes,
+        weekdays=profile.weekdays,
+        weekly_minutes=profile.weekly_minutes,
+        date_minutes=profile.date_minutes,
+    )[0].minutes
+    if active.order_by("target_date", "id").values_list("mode", flat=True).first() == "beginning":
+        capacity = min(
+            capacity, beginner_daily_cap(beginner_progress(user, today)["completed_days"])
+        )
+    occupied = (
+        StudyPlanItem.objects.filter(
+            user=user,
+            scheduled_date=today,
+            status__in=(
+                StudyPlanItem.Status.PLANNED,
+                StudyPlanItem.Status.IN_PROGRESS,
+                StudyPlanItem.Status.COMPLETED,
+            ),
+        ).aggregate(total=Sum("duration_minutes"))["total"]
+        or 0
+    )
+    room = capacity - occupied
+    if room <= 0:
+        return {"pulled": False, "item_id": None, "reason": "no_daily_capacity"}
+
+    eligible_link = PlanTaskLink.objects.filter(
+        plan__in=active,
+        pool_item_id=OuterRef("pool_item_id"),
+        plan_deadline__gte=today,
+        suppressed_for_plan=False,
+    )
     upcoming = (
         StudyPlanItem.objects.filter(
             user=user,
             scheduled_date__gt=today,
             status=StudyPlanItem.Status.PLANNED,
+            activity__in=(StudyPlanItem.Activity.READING, StudyPlanItem.Activity.REVIEW),
+            pool_item__state__in=_OPEN_POOL_STATES,
+            duration_minutes__lte=room,
             auto_assigned=True,
             locked_by_user=False,
             pinned=False,
         )
+        .filter(Exists(eligible_link))
+        .filter(Q(pool_item__deferred_until__isnull=True) | Q(pool_item__deferred_until__lte=today))
         .order_by("scheduled_date", "created_at", "id")
         .first()
     )
     if upcoming is None:
         return {"pulled": False, "item_id": None}
+    if (
+        upcoming.activity == StudyPlanItem.Activity.READING
+        and upcoming.page_start
+        and StudyPlanItem.objects.filter(
+            user=user,
+            activity=StudyPlanItem.Activity.READING,
+            content_version_id=upcoming.content_version_id,
+            source_file_id=upcoming.source_file_id,
+            edition=upcoming.edition,
+            page_start__lt=upcoming.page_start,
+            status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
+        ).exists()
+    ):
+        return {"pulled": False, "item_id": None, "reason": "prerequisite_pending"}
     upcoming.scheduled_date = today
     upcoming.revision += 1
     upcoming.save(update_fields=["scheduled_date", "revision", "updated_at"])

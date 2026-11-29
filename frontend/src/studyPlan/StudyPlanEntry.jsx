@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { studyPlanApi } from "../api/studyPlan.js";
 import { studyPlanV3Api } from "../api/studyPlanV3.js";
+import { useI18n } from "../components/I18nProvider.jsx";
 import { LoadingPanel } from "../components/ui/index.jsx";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
 import StudyPlan from "../pages/StudyPlan.jsx";
@@ -14,6 +15,7 @@ const StudyPlanV3 = lazyWithRecovery(() => import("./v3/StudyPlanV3.jsx"));
  * seamlessly to the v1/v2 weekly & exam planner without downloading v3 bundles.
  */
 export default function StudyPlanEntry({ user }) {
+  const { locale } = useI18n();
   const [state, setState] = useState({ status: "loading", v3Today: null, exams: null, examStatus: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -50,6 +52,12 @@ export default function StudyPlanEntry({ user }) {
         return;
       }
 
+      if (v3Result.status === "rejected" && v3Result.reason?.status !== 403) {
+        setState((previous) => previous.status === "v3"
+          ? previous
+          : { status: "error", v3Today: null, exams, examStatus });
+        return;
+      }
       setState({ status: "legacy", v3Today: null, exams, examStatus });
     }
 
@@ -69,6 +77,17 @@ export default function StudyPlanEntry({ user }) {
       <Suspense fallback={<LoadingPanel />}>
         <StudyPlanV3 user={user} initialToday={state.v3Today} examPeriods={state.exams || []} />
       </Suspense>
+    );
+  }
+
+  if (state.status === "error") {
+    return (
+      <section role="alert">
+        <p>{locale === "ar" ? "تعذّر تحميل الخطة الدراسية." : "Could not load your study plan."}</p>
+        <button type="button" className="btn btn-soft" onClick={() => setAttempt((current) => current + 1)}>
+          {locale === "ar" ? "حاول مرة أخرى" : "Try again"}
+        </button>
+      </section>
     );
   }
 

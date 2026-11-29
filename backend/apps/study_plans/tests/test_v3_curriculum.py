@@ -100,3 +100,61 @@ def test_create_reports_excluded_and_unavailable_editions_without_tasks(curricul
             "pool_count": 0,
         }
     assert not TaskPoolItem.objects.filter(user=user).exists()
+
+
+def test_completing_one_reading_slice_keeps_remaining_pages_on_replan(curriculum):
+    from ..v3_models import StudyPlan
+    from ..v3_services import attach_reading_range_to_plan, create_study_plan
+
+    user = curriculum["user"]
+    _enable_v3_for_user(user)
+    today = plan_today(setup_plan(curriculum, pages=12))
+    subject = curriculum["subject"]
+    sheet = curriculum["sheet"]
+    version = sheet.published_version
+    created = create_study_plan(
+        user,
+        {
+            "title": "Reading slices",
+            "target_date": today + timedelta(days=7),
+            "scopes": [{"catalog_subject_id": subject.pk}],
+        },
+    )
+    plan = StudyPlan.objects.get(pk=created["id"])
+    (pool,) = attach_reading_range_to_plan(
+        user,
+        plan=plan,
+        plan_deadline=plan.target_date,
+        catalog_subject=subject,
+        sheet=sheet,
+        content_version=version,
+        source_file=version.assets.get(role="primary").managed_file,
+        edition="university",
+        page_start=1,
+        page_end=12,
+        minutes_per_page=5,
+    )
+    client = authenticated_client(user)
+    assert client.post(f"{BASE}/replan", {}, format="json").status_code == 200
+    slices = list(pool.scheduled_items.filter(status="planned").order_by("scheduled_date"))
+    assert [(item.page_start, item.page_end) for item in slices] == [(1, 6), (7, 12)]
+
+    receipt = {"mark_completed": True, "completed_page_end": 6, "client_request_id": str(uuid4())}
+    path = f"{BASE}/tasks/{slices[0].pk}/progress"
+    response = client.post(path, receipt, format="json")
+    assert response.status_code == 200, response.json()
+    assert client.post(path, receipt, format="json").json() == response.json()
+    assert client.post(path, receipt | {"minutes": 1}, format="json").status_code == 409
+    pool.refresh_from_db()
+    assert pool.state == TaskPoolItem.State.IN_PROGRESS
+    assert pool.remaining_minutes == 30
+
+    assert client.post(f"{BASE}/replan", {}, format="json").status_code == 200
+    (remaining,) = pool.scheduled_items.filter(status="planned")
+    assert (remaining.page_start, remaining.page_end) == (7, 12)
+    response = client.post(f"{BASE}/tasks/{remaining.pk}/complete-manual", {}, format="json")
+    assert response.status_code == 200, response.json()
+    pool.refresh_from_db()
+    assert pool.state == TaskPoolItem.State.COMPLETED
+    assert pool.remaining_minutes == 0
+    assert pool.evidence_source == TaskPoolItem.EvidenceSource.SELF_REPORTED
