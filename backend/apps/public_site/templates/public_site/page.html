@@ -29,7 +29,7 @@
 <meta name="twitter:image" content="{{ origin }}{% if image %}{{ image.src }}{% else %}/icons/lockin-light-512-v3.png{% endif %}">
 <meta name="twitter:image:alt" content="{% if image %}{% include 'public_site/image-alt.html' %}{% else %}Lock-in{% endif %}">
 {% endif %}
-<link rel="icon" href="/icons/lockin-logo.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="48x48 96x96 192x192">
 <link rel="stylesheet" href="/public-site/site.css">
 {% if key == "home" and ar and not preview %}<script src="/public-site/entry.js" defer></script>{% endif %}
 {% if schema %}<script type="application/ld+json">{{ schema }}</script>{% endif %}
@@ -122,12 +122,12 @@
       <div class="tile-grid">
         <article class="tile">
           <h3>{% if ar %}الهوية والنطاق الرسمي{% else %}Identity and official domain{% endif %}</h3>
-          <p>{% if ar %}الاسم الرسمي: <bdi dir="ltr">Lock-in</bdi> (بدائل البحث: لوك إن، <bdi dir="ltr">Lockin</bdi>). الشعار: دراستك. بتناغم. / <bdi dir="ltr">Everything in sync.</bdi>{% else %}Official name: Lock-in (search aliases: Lockin, لوك إن). Tagline: Everything in sync. / دراستك. بتناغم.{% endif %}</p>
+          <p>{% if ar %}تُكتب العلامة <bdi dir="ltr">Lock-in</bdi>، وتُعرف أيضًا باسم لوك إن، لوكين و<bdi dir="ltr">Lockin</bdi>. شعارها «دراستك. بتناغم.»{% else %}The official name is Lock-in, also written as Lockin, لوك إن and لوكين. Its tagline is “Everything in sync.”{% endif %}</p>
           <p>{% if ar %}الموقع الرسمي: <a href="{{ official_facts.domain }}"><bdi dir="ltr">{{ official_facts.domain }}</bdi></a>{% else %}Official website: <a href="{{ official_facts.domain }}">{{ official_facts.domain }}</a>{% endif %}</p>
         </article>
         <article class="tile">
           <h3>{% if ar %}التصنيف والإتاحة الحالية{% else %}Category and current availability{% endif %}</h3>
-          <p>{% if ar %}منصة تعليمية تجمع أدوات الدراسة والفهم والاختبار والمراجعة والتخطيط في بيئة واحدة مترابطة للطلاب. السوق الحالي: ليبيا، عبر المسارات المفتوحة في <a href="/universities/">صفحة الجامعات والمسارات</a>.{% else %}An educational platform bringing reading, annotations, Active Study, practice questions, review and study planning into one connected workspace for students. Current open market: Libya, via the active study paths listed on <a href="/en/universities/">Universities &amp; paths</a>.{% endif %}</p>
+          <p>{% if ar %}<bdi dir="ltr">Lock-in</bdi> منصة تعليمية مستقلة لطلاب الجامعات في ليبيا. تجمع الشيتات والملاحظات والدراسة النشطة والأسئلة والمراجعة والخطة الدراسية. راجع <a href="/universities/">الجامعات والمسارات المفتوحة</a> للتحقق من إتاحة التسجيل.{% else %}Lock-in is an independent educational platform for university students in Libya. It brings course sheets, annotations, Active Study, practice questions, review and study planning together. See the <a href="/en/universities/">universities and study paths</a> open for registration.{% endif %}</p>
         </article>
         <article class="tile">
           <h3>{% if ar %}القنوات الرسمية والتحقق{% else %}Official channels and verification{% endif %}</h3>

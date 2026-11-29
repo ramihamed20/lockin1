@@ -34,7 +34,7 @@ Telegram: https://t.me/lock_in_official
 
 ## أسئلة وأجوبة
 
-- [ما هي منصة Lock-in؟](https://lockin.ly/help/what-is-lockin/): Lock-in منصة تعليمية تجمع أدوات الدراسة والفهم والاختبار والمراجعة والتخطيط في بيئة واحدة مترابطة.
+- [ما هي منصة Lock-in؟](https://lockin.ly/help/what-is-lockin/): Lock-in منصة تعليمية مستقلة للطلاب في ليبيا على lockin.ly. تشمل قارئ الشيتات والدراسة النشطة وبنوك الأسئلة ومراجعة الأخطاء والخطة الدراسية حسب المسار.
 - [لمن تتوفر Lock-in حاليًا؟](https://lockin.ly/help/who-is-lockin-for/): تعتمد إتاحة Lock-in على مسارك الدراسي. راجع صفحة الجامعات لمعرفة المسارات والدفعات المفتوحة حاليًا. تظهر لك المواد والأسئلة المنشورة لمسارك والمتاحة لحسابك.
 - [هل تشمل Lock-in كل الجامعات والسنوات؟](https://lockin.ly/help/supported-universities/): تجد الجامعات والدفعات التي يمكن اختيارها حاليًا في صفحة الجامعات. يختلف المحتوى المنشور باختلاف المسار الدراسي.
 - [هل أحتاج حسابًا للدراسة؟](https://lockin.ly/help/need-account/): نعم. الصفحات التعريفية ومركز المساعدة عامة، بينما مواد الدراسة والتقدم والملاحظات داخل حسابك وتخضع للصلاحيات.
@@ -103,7 +103,7 @@ Telegram: https://t.me/lock_in_official
 
 ## Questions and answers
 
-- [What is Lock-in?](https://lockin.ly/en/help/what-is-lockin/): Lock-in is a connected educational platform that brings studying, understanding, testing, review and planning into one workspace.
+- [What is Lock-in?](https://lockin.ly/en/help/what-is-lockin/): Lock-in is an independent educational platform for students in Libya at lockin.ly. It offers course-sheet reading, Active Study, question banks, mistake review and study planning for supported paths.
 - [Who is Lock-in available for?](https://lockin.ly/en/help/who-is-lockin-for/): Availability depends on your study path. See Universities for currently open paths and cohorts. Your account shows the subjects and questions published for your path.
 - [Does Lock-in cover every university and year?](https://lockin.ly/en/help/supported-universities/): See Universities for the current list of selectable universities and cohorts. Published content varies by study path.
 - [Do I need an account to study?](https://lockin.ly/en/help/need-account/): Yes. The introduction pages and the help center are public, while study materials, progress and notes live inside your account and follow its access.

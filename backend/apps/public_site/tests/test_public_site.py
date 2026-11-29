@@ -64,6 +64,8 @@ def test_every_edition_has_unique_server_rendered_content_and_metadata(settings)
             assert 'property="og:image:width"' in html
             assert 'property="og:locale:alternate"' in html
             assert 'name="twitter:card"' in html
+            assert 'rel="icon" href="/favicon.ico"' in html
+            assert 'property="og:site_name" content="Lock-in"' in html
             schema = json.loads(
                 re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1]
             )
@@ -78,6 +80,27 @@ def test_every_edition_has_unique_server_rendered_content_and_metadata(settings)
     assert "bing-test-verification" in client.get("/en/").content.decode()
     assert 'id="official-facts"' in client.get("/about/").content.decode()
     assert 'id="official-facts"' in client.get("/en/about/").content.decode()
+
+
+def test_search_identity_and_educational_links_match_in_both_languages(settings):
+    client = production(settings)
+    for language in LANGUAGES:
+        home_path = page_path("home", language)
+        html = client.get(home_path).content.decode()
+        schema = json.loads(
+            re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1]
+        )
+        organization, website, webpage, app = schema["@graph"]
+        assert organization["@id"] == "https://lockin.ly/#organization"
+        assert organization["name"] == website["name"] == app["name"] == "Lock-in"
+        assert organization["logo"] == "https://lockin.ly/icons/lockin-gold-512-v3.png"
+        assert website["url"] == app["url"] == "https://lockin.ly/"
+        assert website["publisher"] == app["publisher"] == {"@id": organization["@id"]}
+        assert webpage["mainEntity"] == {"@id": "https://lockin.ly/#application"}
+        assert app["applicationCategory"] == "EducationalApplication"
+        assert "nosnippet" not in html
+        for key in ("about", "features", "study-tools", "universities", "pricing"):
+            assert f'href="{page_path(key, language)}"' in html
 
 
 def test_feature_registry_holds_unreleased_tools_from_public_site_and_db_overrides(settings):

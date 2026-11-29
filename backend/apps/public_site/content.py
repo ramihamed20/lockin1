@@ -6,6 +6,13 @@ from typing import Any
 ORIGIN = "https://lockin.ly"
 LANGUAGES = ("ar", "en")
 TELEGRAM = "https://t.me/lock_in_official"
+BRAND_NAME = "Lock-in"
+BRAND_ALIASES = ("Lockin", "لوك إن", "لوكين")
+BRAND_DESCRIPTION = (
+    "Lock-in is an independent educational platform for students in Libya, "
+    "with course sheets, Active Study, practice questions, review and study planning."
+)
+BRAND_LOGO = "/icons/lockin-gold-512-v3.png"
 # Public Card and demo-only interface captures used by the public guides.
 # Only vetted interface assets are selectable; private uploads and URLs are excluded.
 IMAGES = {
