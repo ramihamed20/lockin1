@@ -224,6 +224,8 @@ def task_start_url(item: StudyPlanItem) -> str | None:
     if item.activity == "written" and item.catalog_subject_id:
         subject = item.catalog_subject
         if subject is not None:
+            if item.question_ids:
+                return f"/questions/categories/written?subject={subject.pk}&plan_task={item.pk}"
             slug = quote(subject.material_slug, safe="")
             return f"/questions/categories/practice/subjects/{slug}"
     if item.activity == "questions" and item.content_version_id and item.catalog_subject_id:

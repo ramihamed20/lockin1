@@ -19,3 +19,11 @@ class QuestionAnswerRecorded(DomainEvent):
 
     user_id: UUID
     answer_id: UUID
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WrittenAttemptGraded(DomainEvent):
+    event_name = "questions.written_attempt_graded"
+
+    user_id: UUID
+    attempt_id: UUID

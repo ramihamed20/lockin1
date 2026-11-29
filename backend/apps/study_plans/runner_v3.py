@@ -208,6 +208,7 @@ def replan_user_v3(
     units: list[V3WorkUnit] = []
     reading_keys_by_version: dict[UUID, list[str]] = defaultdict(list)
     practice_units: list[V3WorkUnit] = []
+    written_units: list[V3WorkUnit] = []
     checkpoint_units: list[V3WorkUnit] = []
     checkpoint_keys_by_version: dict[UUID, list[str]] = defaultdict(list)
     for item in pool_qs.order_by(
@@ -235,7 +236,9 @@ def replan_user_v3(
                 atomic=True if item.question_ids else None,
                 **common,
             )
-            if item.activity == TaskPoolItem.Activity.QUESTIONS and item.content_version_id:
+            if item.activity == TaskPoolItem.Activity.WRITTEN:
+                written_units.append(unit)
+            elif item.activity == TaskPoolItem.Activity.QUESTIONS and item.content_version_id:
                 practice_units.append(unit)
             elif item.activity == TaskPoolItem.Activity.ACTIVE_STUDY and item.content_version_id:
                 checkpoint_units.append(unit)
@@ -287,6 +290,13 @@ def replan_user_v3(
             else []
         )
         units.append(replace(unit, requires=tuple(prerequisites)))
+
+    required_by_subject: dict[str, list[str]] = defaultdict(list)
+    for unit in units:
+        if unit.subject and unit.activity in {"reading", "active_study", "questions"}:
+            required_by_subject[unit.subject].append(unit.key)
+    for unit in written_units:
+        units.append(replace(unit, requires=tuple(required_by_subject[unit.subject])))
 
     # Check 4-day silent absence for Welcome-Back Rebalance.
     days_absent = 0

@@ -29,7 +29,7 @@ from apps.content.planning import published_planning_sheets
 from apps.review.models import ReviewItem
 
 from .exam_models import ExamPeriod
-from .learning_snapshot import exam_scopes, student_exam_periods
+from .learning_snapshot import exam_scopes, student_exam_periods, student_exam_schedules
 from .models import StudyEvidence, StudyPlanItem, StudyPlanProfile
 from .serializers import study_plan_item_payload
 from .services import PlanChanged, plan_today, profile_for
@@ -738,7 +738,11 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
         if exam_period is None:
             raise ValidationError({"exam_period_id": "Exam period is not available for you."})
         if target_date is None:
-            target_date = exam_period.ends_on or exam_period.starts_on
+            schedule_dates = [
+                entry.scheduled_on
+                for entry in student_exam_schedules(user=user, period=exam_period)
+            ]
+            target_date = max([exam_period.ends_on or exam_period.starts_on, *schedule_dates])
     elif target_date is None:
         raise ValidationError({"target_date": "Target date is required for a custom plan."})
 

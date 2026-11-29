@@ -357,3 +357,126 @@ def test_pause_hides_exclusive_schedule_and_resume_replans_under_new_capacity(cu
     scheduled = StudyPlanItem.objects.filter(user=user, activity="reading", status="planned")
     assert scheduled.exists()
     assert all(task.scheduled_date > today for task in scheduled)
+
+
+def test_exam_plan_issues_due_review_and_optional_companion(
+    curriculum, django_capture_on_commit_callbacks
+):
+    from django.utils import timezone
+
+    from apps.content.models import StudyAssistanceIdea
+    from apps.review.models import ReviewItem
+
+    from ..exam_models import ExamSchedule
+
+    user = curriculum["user"]
+    subject = curriculum["subject"]
+    period = curriculum["period"]
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=4))
+    period.starts_on = today + timedelta(days=2)
+    period.save(update_fields=["starts_on"])
+    exam_day = today + timedelta(days=6)
+    ExamSchedule.objects.create(period=period, subject=subject, scheduled_on=exam_day)
+    now = timezone.now()
+    review_item = ReviewItem.objects.create(
+        user=user,
+        subject=subject.source_node,
+        canonical_key="test-due-review",
+        subject_key=f"node:{subject.source_node_id}",
+        subject_label_snapshot=subject.title,
+        source_type=ReviewItem.SourceType.SHEET,
+        prompt_snapshot="Which option is correct?",
+        options_snapshot=[{"id": "a", "text": "A"}, {"id": "b", "text": "B"}],
+        correct_option_ids_snapshot=["b"],
+        first_mistake_at=now,
+        last_mistake_at=now,
+        next_review_at=now,
+    )
+    StudyAssistanceIdea.objects.create(
+        source_version=curriculum["sheet"].published_version,
+        question="What did you read?",
+        explanation="Published companion material",
+        is_published=True,
+    )
+    client = authenticated_client(user)
+    response = client.post(
+        f"{BASE}/plans",
+        {
+            "title": "Exam plan",
+            "goal_type": "exam_period",
+            "exam_period_id": str(period.pk),
+            "include_companion": True,
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.json()
+    assert response.json()["target_date"] == str(exam_day)
+    assert not StudyPlanItem.objects.filter(user=user, scheduled_date__gte=exam_day).exists()
+    companion = StudyPlanItem.objects.get(user=user, activity="companion")
+    assert companion.pool_item.tier == TaskPoolItem.Tier.OPTIONAL
+    scheduled_review = StudyPlanItem.objects.get(
+        user=user, review_item=review_item, activity="review"
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        answered = client.post(
+            f"/api/v1/review-bank/items/{review_item.pk}/answer",
+            {"idempotency_key": str(uuid4()), "selected_option_ids": ["b"]},
+            format="json",
+        )
+    assert answered.status_code == 200, answered.json()
+    scheduled_review.refresh_from_db()
+    assert scheduled_review.status == StudyPlanItem.Status.COMPLETED
+    assert scheduled_review.evidence_source == "objective"
+
+
+def test_written_task_launches_only_its_batch_and_awards_progress_after_final_grades(
+    curriculum, django_capture_on_commit_callbacks
+):
+    from apps.questions.models import WrittenQuestion
+
+    user, subject, admin = (curriculum[key] for key in ("user", "subject", "admin"))
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=2))
+    published = [
+        WrittenQuestion.objects.create(
+            subject=subject,
+            created_by=admin,
+            kind=WrittenQuestion.Kind.COMPLETE,
+            prompt=f"Complete sentence {index}",
+            reference_answer="Collagen",
+            rubric=[{"concept": "Collagen", "weight": 100, "phrases": ["collagen"]}],
+            is_published=True,
+        )
+        for index in range(2)
+    ]
+    client = authenticated_client(user)
+    response = client.post(
+        f"{BASE}/plans",
+        {
+            "title": "Written plan",
+            "goal_type": "custom_date",
+            "target_date": str(today + timedelta(days=6)),
+            "scopes": [{"catalog_subject_id": str(subject.pk)}],
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.json()
+    task = StudyPlanItem.objects.get(user=user, activity="written")
+    assert set(task.question_ids) == {str(question.pk) for question in published}
+    path = f"/api/v1/written-questions/subjects/{subject.pk}"
+    assert client.get(f"{path}?plan_task={uuid4()}").status_code == 404
+    issued = client.get(f"{path}?plan_task={task.pk}")
+    assert issued.status_code == 200, issued.json()
+    assert [row["id"] for row in issued.json()["results"]] == task.question_ids
+    for index, question in enumerate(published):
+        with django_capture_on_commit_callbacks(execute=True):
+            graded = client.post(
+                f"/api/v1/written-questions/{question.pk}/answer",
+                {"responses": ["Collagen"], "allow_ai": False},
+                format="json",
+            )
+        assert graded.status_code == 201, graded.json()
+        task.refresh_from_db()
+        assert task.status == ("planned" if index == 0 else "completed")
+    assert task.evidence_source == "objective"

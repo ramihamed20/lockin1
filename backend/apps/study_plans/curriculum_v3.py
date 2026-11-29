@@ -5,12 +5,16 @@ from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
+from django.db.models import Exists, OuterRef
+from django.utils import timezone
+
 from apps.accounts.models import User
 from apps.content.added_subjects import student_subjects
-from apps.content.models import CatalogDocument, CatalogSubject
+from apps.content.models import CatalogDocument, CatalogSubject, StudyAssistanceIdea
 from apps.content.planning import published_planning_sheets
 from apps.focus.planning import checkpoint_targets
-from apps.questions.models import Question, QuestionVersion
+from apps.questions.models import Question, QuestionVersion, WrittenAttempt, WrittenQuestion
+from apps.review.models import ReviewItem
 
 from .learning_snapshot import student_exam_periods, student_exam_schedules
 from .question_sampler_v3 import sample_stratified_questions
@@ -65,6 +69,36 @@ def refresh_curriculum(
             is_active=True, version__learning_object_id__in=sheet_ids
         )
     }
+    due_reviews: dict[UUID, list[ReviewItem]] = defaultdict(list)
+    review_rows = ReviewItem.objects.filter(
+        user=user,
+        state=ReviewItem.State.ACTIVE,
+        next_review_at__lte=timezone.now(),
+        subject_id__in=[subject.source_node_id for subject in allowed.values()],
+    ).order_by("next_review_at", "id")[:80]
+    for review_item in review_rows:
+        if review_item.subject_id:
+            due_reviews[review_item.subject_id].append(review_item)
+    companion_sources = (
+        set(
+            StudyAssistanceIdea.objects.filter(
+                source_version__learning_object_id__in=sheet_ids,
+                is_published=True,
+                view="study",
+            )
+            .order_by()
+            .values_list("source_version_id", "edition")
+            .distinct()
+        )
+        if any(plan.include_companion for plan in plans)
+        else set()
+    )
+    written_by_subject = {
+        item.catalog_subject_id: item.question_ids
+        for item in TaskPoolItem.objects.filter(
+            user=user, canonical_key__startswith="curriculum:written:"
+        ).exclude(state=TaskPoolItem.State.ARCHIVED)
+    }
     eligible_periods = (
         {period.pk: period for period in student_exam_periods(user=user)}
         if any(plan.exam_period_id for plan in plans)
@@ -95,6 +129,52 @@ def refresh_curriculum(
             if period is not None:
                 deadlines.append(schedules.get(subject.pk, period.starts_on) - timedelta(days=1))
             deadline = min(deadlines)
+            if subject.pk not in written_by_subject:
+                prior_attempt = WrittenAttempt.objects.filter(user=user, question_id=OuterRef("pk"))
+                written_by_subject[subject.pk] = [
+                    str(question_id)
+                    for question_id in WrittenQuestion.objects.filter(
+                        subject=subject,
+                        is_published=True,
+                    )
+                    .filter(~Exists(prior_attempt))
+                    .values_list("id", flat=True)[:3]
+                ]
+            written_ids = written_by_subject[subject.pk]
+            if written_ids:
+                written, _, _ = upsert_pool_item(
+                    user,
+                    plan=plan,
+                    plan_deadline=deadline,
+                    canonical_key=f"curriculum:written:{subject.pk}",
+                    activity=TaskPoolItem.Activity.WRITTEN,
+                    title=subject.title,
+                    catalog_subject=subject,
+                    question_ids=written_ids,
+                    question_source="written",
+                    estimated_minutes=max(5, len(written_ids) * 4),
+                )
+                links_by_plan[plan.pk].add(written.pk)
+            if subject.source_node_id:
+                for review_item in due_reviews[subject.source_node_id]:
+                    review_task, _, _ = upsert_pool_item(
+                        user,
+                        plan=plan,
+                        plan_deadline=deadline,
+                        canonical_key=(
+                            f"curriculum:review:{review_item.pk}:{review_item.next_review_at.isoformat()}"
+                        ),
+                        activity=TaskPoolItem.Activity.REVIEW,
+                        tier=TaskPoolItem.Tier.REVIEW,
+                        title=review_item.prompt_snapshot,
+                        catalog_subject=subject,
+                        review_item=review_item,
+                        estimated_minutes=max(
+                            1, round(float(config["base_minutes"]["review_item"]))
+                        ),
+                    )
+                    links_by_plan[plan.pk].add(review_task.pk)
+
             for sheet in grouped.get(subject.pk, []):
                 if sheet.pk in excluded:
                     continue
@@ -141,6 +221,27 @@ def refresh_curriculum(
                     chunk_pages=chunk_pages,
                 )
                 links_by_plan[plan.pk].update(item.pk for item in items)
+                if plan.include_companion and (version.pk, plan.edition) in companion_sources:
+                    companion, _, _ = upsert_pool_item(
+                        user,
+                        plan=plan,
+                        plan_deadline=deadline,
+                        canonical_key=(
+                            f"curriculum:companion:{version.pk}:{target.file.pk}:{plan.edition}"
+                        ),
+                        activity=TaskPoolItem.Activity.COMPANION,
+                        tier=TaskPoolItem.Tier.OPTIONAL,
+                        title=version.title,
+                        catalog_subject=subject,
+                        sheet=sheet,
+                        content_version=version,
+                        source_file=target.file,
+                        catalog_document=document,
+                        edition=plan.edition,
+                        estimated_minutes=5,
+                        is_required=False,
+                    )
+                    links_by_plan[plan.pk].add(companion.pk)
 
                 if sheet.active_study_page_bank_enabled:
                     lookup = (sheet.pk, plan.edition)

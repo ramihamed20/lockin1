@@ -19,8 +19,16 @@ from apps.content.models import CatalogSubject, LearningObject, StudyAssistanceI
 from apps.entitlements.services import entitlement_decision
 from apps.focus.events import ActiveStudyCheckpointFailed, ActiveStudyExamPassed
 from apps.focus.models import ActiveStudyAttempt
-from apps.questions.events import QuestionAnswerRecorded
-from apps.questions.models import Question, QuestionAnswer, QuestionRetryLog, WrittenQuestion
+from apps.questions.events import QuestionAnswerRecorded, WrittenAttemptGraded
+from apps.questions.models import (
+    Question,
+    QuestionAnswer,
+    QuestionRetryLog,
+    WrittenAttempt,
+    WrittenQuestion,
+)
+from apps.review.events import ReviewAnswerRecorded
+from apps.review.models import ReviewAnswerLog
 from platform_core.events import domain_events
 
 from .models import StudyEvidence, StudyPlanItem
@@ -151,6 +159,8 @@ def register_learning_subscribers() -> None:
     if _registered:
         return
     domain_events.subscribe(QuestionAnswerRecorded, _on_question_answer)
+    domain_events.subscribe(ReviewAnswerRecorded, _on_review_answer)
+    domain_events.subscribe(WrittenAttemptGraded, _on_written_grade)
     domain_events.subscribe(ActiveStudyExamPassed, _on_active_study_pass)
     domain_events.subscribe(ActiveStudyCheckpointFailed, _on_active_study_failure)
     _registered = True
@@ -275,6 +285,60 @@ def reconcile_question_answer(*, user_id: UUID, answer_id: UUID) -> None:
 
 def _on_question_answer(event: QuestionAnswerRecorded) -> None:
     reconcile_question_answer(user_id=event.user_id, answer_id=event.answer_id)
+
+
+@transaction.atomic
+def _on_review_answer(event: ReviewAnswerRecorded) -> None:
+    user = _eligible_student(event.user_id)
+    if user is None:
+        return
+    answer = ReviewAnswerLog.objects.filter(pk=event.answer_id, user=user).first()
+    if answer is None:
+        return
+    for task in _open_tasks(user, activity=StudyPlanItem.Activity.REVIEW).filter(
+        review_item_id=answer.review_item_id,
+        created_at__lte=answer.answered_at,
+    ):
+        _complete_matching_task(task)
+
+
+@transaction.atomic
+def _on_written_grade(event: WrittenAttemptGraded) -> None:
+    user = _eligible_student(event.user_id)
+    if user is None:
+        return
+    attempt = (
+        WrittenAttempt.objects.filter(
+            pk=event.attempt_id,
+            user=user,
+            status="final",
+            question__is_published=True,
+        )
+        .select_related("question")
+        .first()
+    )
+    if attempt is None:
+        return
+    for task in _open_tasks(user, activity=StudyPlanItem.Activity.WRITTEN).filter(
+        catalog_subject_id=attempt.question.subject_id,
+    ):
+        expected = set(task.question_ids)
+        if str(attempt.question_id) not in expected:
+            continue
+        outcomes = WrittenAttempt.objects.filter(
+            user=user,
+            question_id__in=expected,
+            question__subject_id=task.catalog_subject_id,
+            question__is_published=True,
+            status="final",
+        ).select_related("question")
+        graded = {
+            str(row.question_id)
+            for row in outcomes
+            if row.snapshot.get("revision") == row.question.revision
+        }
+        if graded == expected:
+            _complete_matching_task(task)
 
 
 def _matching_checkpoint_tasks(
