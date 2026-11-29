@@ -58,7 +58,7 @@ export const focusApi = {
     const rangeFields = Number.isInteger(pageStart) && Number.isInteger(pageEnd) && pageEnd >= pageStart
       ? { page_start: pageStart, page_end: pageEnd }
       : {};
-    return objectPayload(await activeStudyClient.start({ sheetId, difficulty, edition, studyMode, pagesPerCheckpoint, questionsPerCheckpoint, pageStart, pageEnd, replaceExisting },
+    return objectPayload(await activeStudyClient.start({ sheetId, difficulty, edition, studyMode, pagesPerCheckpoint, questionsPerCheckpoint, replaceExisting },
       (options = {}) => request("/focus/managed-active-study/start", { ...options, method: "POST", body: { sheet_id: sheetId, difficulty, study_mode: studyMode, replace_existing: replaceExisting, ...(edition ? { edition } : {}), ...rangeFields, ...(studyMode === "custom" ? { pages_per_checkpoint: pagesPerCheckpoint, questions_per_checkpoint: questionsPerCheckpoint } : {}) } })
     ), "Active Study could not be started.");
   },

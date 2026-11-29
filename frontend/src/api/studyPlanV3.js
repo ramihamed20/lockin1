@@ -83,6 +83,7 @@ export const studyPlanV3Api = {
     return payload;
   },
 
+  /** @param {{ signal?: AbortSignal }} [options] */
   async getPlans({ signal } = {}) {
     return objectPayload(await request("/study-plan/v3/plans", { signal }), "Could not load plans.");
   },
@@ -123,6 +124,7 @@ export const studyPlanV3Api = {
     );
   },
 
+  /** @param {any} body @param {{ signal?: AbortSignal }} [options] */
   async previewFeasibility(body, { signal } = {}) {
     return objectPayload(
       await request("/study-plan/v3/plans/preview-feasibility", { method: "POST", body, signal }),
@@ -130,6 +132,7 @@ export const studyPlanV3Api = {
     );
   },
 
+  /** @param {{ signal?: AbortSignal }} [options] */
   async getAvailability({ signal } = {}) {
     return objectPayload(await request("/study-plan/v3/availability", { signal }), "Could not load availability.");
   },
@@ -222,6 +225,7 @@ export const studyPlanV3Api = {
     );
   },
 
+  /** @param {{ signal?: AbortSignal }} [options] */
   async getRevisions({ signal } = {}) {
     return objectPayload(await request("/study-plan/v3/revisions", { signal }), "Could not load revision history.");
   },
@@ -238,6 +242,7 @@ export const studyPlanV3Api = {
     );
   },
 
+  /** @param {{ signal?: AbortSignal }} [options] */
   async getAnalytics({ signal } = {}) {
     return objectPayload(await request("/study-plan/v3/analytics", { signal }), "Could not load analytics.");
   },
@@ -256,6 +261,7 @@ export const studyPlanV3Api = {
     );
   },
 
+  /** @param {{ signal?: AbortSignal }} [options] */
   async getAssistantStatus({ signal } = {}) {
     return objectPayload(await request("/study-plan/v3/assistant/status", { signal }), "Could not load assistant status.");
   },
