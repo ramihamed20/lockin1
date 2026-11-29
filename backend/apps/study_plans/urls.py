@@ -9,6 +9,28 @@ from .v2_views import (
     StudentReadingProgressView,
     StudentTaskProgressView,
 )
+from .v3_views import (
+    V3AnalyticsView,
+    V3AssistantConfirmView,
+    V3AssistantMessageView,
+    V3AvailabilityView,
+    V3CalendarView,
+    V3PlanCollectionView,
+    V3PlanDetailView,
+    V3PlanFeasibilityPreviewView,
+    V3PlanPauseView,
+    V3PlanResumeView,
+    V3PoolView,
+    V3RevisionListView,
+    V3RevisionRollbackView,
+    V3TaskCompleteManualView,
+    V3TaskDeferView,
+    V3TaskDismissView,
+    V3TaskProgressView,
+    V3TaskReplaceView,
+    V3TaskRestoreView,
+    V3TodayView,
+)
 from .views import (
     StudyPlanGenerateView,
     StudyPlanItemCollectionView,
@@ -21,6 +43,76 @@ from .views import (
 app_name = "study_plans"
 
 urlpatterns = [
+    # Study Plan 3.0 routes
+    path("study-plan/v3/availability", V3AvailabilityView.as_view(), name="v3-availability"),
+    path("study-plan/v3/plans", V3PlanCollectionView.as_view(), name="v3-plans"),
+    path(
+        "study-plan/v3/plans/preview-feasibility",
+        V3PlanFeasibilityPreviewView.as_view(),
+        name="v3-plan-feasibility",
+    ),
+    path("study-plan/v3/plans/<uuid:plan_id>", V3PlanDetailView.as_view(), name="v3-plan-detail"),
+    path(
+        "study-plan/v3/plans/<uuid:plan_id>/pause",
+        V3PlanPauseView.as_view(),
+        name="v3-plan-pause",
+    ),
+    path(
+        "study-plan/v3/plans/<uuid:plan_id>/resume",
+        V3PlanResumeView.as_view(),
+        name="v3-plan-resume",
+    ),
+    path("study-plan/v3/today", V3TodayView.as_view(), name="v3-today"),
+    path("study-plan/v3/calendar", V3CalendarView.as_view(), name="v3-calendar"),
+    path("study-plan/v3/pool", V3PoolView.as_view(), name="v3-pool"),
+    path(
+        "study-plan/v3/tasks/<uuid:task_id>/dismiss",
+        V3TaskDismissView.as_view(),
+        name="v3-task-dismiss",
+    ),
+    path(
+        "study-plan/v3/tasks/<uuid:task_id>/restore",
+        V3TaskRestoreView.as_view(),
+        name="v3-task-restore",
+    ),
+    path(
+        "study-plan/v3/tasks/<uuid:task_id>/defer",
+        V3TaskDeferView.as_view(),
+        name="v3-task-defer",
+    ),
+    path(
+        "study-plan/v3/tasks/<uuid:task_id>/replace",
+        V3TaskReplaceView.as_view(),
+        name="v3-task-replace",
+    ),
+    path(
+        "study-plan/v3/tasks/<uuid:task_id>/complete-manual",
+        V3TaskCompleteManualView.as_view(),
+        name="v3-task-complete-manual",
+    ),
+    path(
+        "study-plan/v3/tasks/<uuid:task_id>/progress",
+        V3TaskProgressView.as_view(),
+        name="v3-task-progress",
+    ),
+    path("study-plan/v3/revisions", V3RevisionListView.as_view(), name="v3-revisions"),
+    path(
+        "study-plan/v3/revisions/<uuid:revision_id>/rollback",
+        V3RevisionRollbackView.as_view(),
+        name="v3-revision-rollback",
+    ),
+    path("study-plan/v3/analytics", V3AnalyticsView.as_view(), name="v3-analytics"),
+    path(
+        "study-plan/v3/assistant/message",
+        V3AssistantMessageView.as_view(),
+        name="v3-assistant-message",
+    ),
+    path(
+        "study-plan/v3/assistant/confirm",
+        V3AssistantConfirmView.as_view(),
+        name="v3-assistant-confirm",
+    ),
+    # Study Plan v2 routes
     path(
         "study-plan/v2/exams/<uuid:period_id>/reading-progress",
         StudentReadingProgressView.as_view(),

@@ -1,0 +1,362 @@
+"""Study Plan 3.0 API views mounted at `/api/v1/study-plan/v3/*`.
+
+Extends `APIView.permission_classes` so global session auth, CSRF, and
+`SubscriptionProtectedPermission(content.premium)` remain enforced on every route.
+"""
+
+from __future__ import annotations
+
+import importlib
+from datetime import timedelta
+from typing import Any
+from uuid import UUID
+
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import status
+from rest_framework.permissions import BasePermission
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+
+from .serializers import StudyPlanRangeSerializer
+from .services import plan_today, profile_for
+from .v3_models import PlanRevision, StudyPlan
+from .v3_serializers import (
+    V3AvailabilityWriteSerializer,
+    V3FeasibilityPreviewSerializer,
+    V3PlanPauseSerializer,
+    V3RevisionRollbackSerializer,
+    V3StudyPlanCreateSerializer,
+    V3StudyPlanUpdateSerializer,
+    V3TaskDeferSerializer,
+    V3TaskDismissSerializer,
+    V3TaskProgressSerializer,
+    V3TaskReplaceSerializer,
+)
+from .v3_services import (
+    _serialize_plan,
+    availability_payload,
+    complete_manual_task,
+    create_study_plan,
+    defer_task,
+    dismiss_task,
+    is_v3_enabled_for_user,
+    pause_study_plan,
+    record_v3_progress,
+    replace_task,
+    restore_task,
+    resume_study_plan,
+    rollback_plan_revision,
+    save_availability,
+    update_study_plan,
+    v3_calendar_payload,
+    v3_pool_payload,
+    v3_today_payload,
+)
+from .views import _user
+
+
+class StudyPlanV3Permission(BasePermission):
+    message = "Study Plan 3.0 is not enabled for your cohort yet."
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        user = request.user
+        if not isinstance(user, User) or not user.is_authenticated:
+            return False
+        enabled, _ = is_v3_enabled_for_user(user)
+        return enabled
+
+
+class StudyPlanV3View(APIView):
+    # Extend default permissions so SubscriptionProtectedPermission(content.premium) stays active.
+    permission_classes = (*APIView.permission_classes, StudyPlanV3Permission)
+
+
+class V3AvailabilityView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request) -> Response:
+        return Response(availability_payload(profile_for(_user(request))))
+
+    @extend_schema(request=V3AvailabilityWriteSerializer, responses={200: OpenApiTypes.OBJECT})
+    def put(self, request: Request) -> Response:
+        serializer = V3AvailabilityWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(save_availability(_user(request), serializer.validated_data))
+
+
+class V3PlanCollectionView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request) -> Response:
+        user = _user(request)
+        plans = (
+            StudyPlan.objects.filter(user=user)
+            .exclude(status=StudyPlan.Status.ARCHIVED)
+            .prefetch_related("scopes__catalog_subject", "scopes__sheets", "exclusions__sheet")
+        )
+        return Response({"results": [_serialize_plan(p) for p in plans]})
+
+    @extend_schema(request=V3StudyPlanCreateSerializer, responses={201: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        serializer = V3StudyPlanCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payload = create_study_plan(_user(request), serializer.validated_data)
+        return Response(payload, status=status.HTTP_201_CREATED)
+
+
+class V3PlanDetailView(StudyPlanV3View):
+    @extend_schema(request=V3StudyPlanUpdateSerializer, responses={200: OpenApiTypes.OBJECT})
+    def patch(self, request: Request, plan_id: UUID) -> Response:
+        serializer = V3StudyPlanUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(update_study_plan(_user(request), plan_id, serializer.validated_data))
+
+
+class V3PlanPauseView(StudyPlanV3View):
+    @extend_schema(request=V3PlanPauseSerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request, plan_id: UUID) -> Response:
+        serializer = V3PlanPauseSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(
+            pause_study_plan(
+                _user(request), plan_id, paused_until=serializer.validated_data.get("paused_until")
+            )
+        )
+
+
+class V3PlanResumeView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request, plan_id: UUID) -> Response:
+        return Response(resume_study_plan(_user(request), plan_id))
+
+
+class V3PlanFeasibilityPreviewView(StudyPlanV3View):
+    @extend_schema(request=V3FeasibilityPreviewSerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        user = _user(request)
+        serializer = V3FeasibilityPreviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        profile = profile_for(user)
+        today = plan_today(profile)
+        target_date = data["target_date"]
+        days = max(1, (target_date - today).days + 1)
+        daily_m = int(data.get("daily_minutes") or profile.daily_minutes)
+        available_minutes = days * daily_m
+        # Rich decomposed workload estimator is attached in PKG-3 (workload_v3) when available.
+        try:
+            workload_mod = importlib.import_module("apps.study_plans.workload_v3")
+            return Response(workload_mod.preview_plan_feasibility(user=user, data=data))
+        except ModuleNotFoundError:
+            scope_count = len(data.get("scopes") or [])
+            est_minutes = scope_count * 120
+            ratio = round(available_minutes / max(1, est_minutes), 2) if est_minutes else 1.0
+            return Response(
+                {
+                    "days_available": days,
+                    "daily_minutes": daily_m,
+                    "available_minutes": available_minutes,
+                    "estimated_required_minutes": est_minutes,
+                    "feasibility_ratio": ratio,
+                    "rescue_recommended": ratio < 0.90,
+                    "warning_over_8h": daily_m > 480,
+                }
+            )
+
+
+class V3TodayView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request) -> Response:
+        return Response(v3_today_payload(_user(request)))
+
+
+class V3CalendarView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request) -> Response:
+        user = _user(request)
+        if "from" in request.query_params or "to" in request.query_params:
+            serializer = StudyPlanRangeSerializer(
+                data={
+                    "from_date": request.query_params.get("from"),
+                    "to_date": request.query_params.get("to"),
+                }
+            )
+            serializer.is_valid(raise_exception=True)
+            start = serializer.validated_data["from"]
+            end = serializer.validated_data["to"]
+        else:
+            start = plan_today(profile_for(user))
+            end = start + timedelta(days=13)
+        return Response(v3_calendar_payload(user, start, end))
+
+
+class V3PoolView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request) -> Response:
+        qp = request.query_params
+        plan_id = UUID(qp["plan_id"]) if qp.get("plan_id") else None
+        subject_id = UUID(qp["subject_id"]) if qp.get("subject_id") else None
+        limit = int(qp.get("limit", 50))
+        offset = int(qp.get("offset", 0))
+        return Response(
+            v3_pool_payload(
+                _user(request),
+                tier=qp.get("tier") or None,
+                state=qp.get("state") or None,
+                plan_id=plan_id,
+                subject_id=subject_id,
+                limit=limit,
+                offset=offset,
+            )
+        )
+
+
+class V3TaskDismissView(StudyPlanV3View):
+    @extend_schema(request=V3TaskDismissSerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request, task_id: UUID) -> Response:
+        serializer = V3TaskDismissSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(
+            dismiss_task(
+                _user(request),
+                task_id,
+                plan_id=serializer.validated_data.get("plan_id"),
+                reason=serializer.validated_data.get("reason", ""),
+            )
+        )
+
+
+class V3TaskRestoreView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request, task_id: UUID) -> Response:
+        return Response(restore_task(_user(request), task_id))
+
+
+class V3TaskDeferView(StudyPlanV3View):
+    @extend_schema(request=V3TaskDeferSerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request, task_id: UUID) -> Response:
+        serializer = V3TaskDeferSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(
+            defer_task(_user(request), task_id, until_date=serializer.validated_data["until_date"])
+        )
+
+
+class V3TaskReplaceView(StudyPlanV3View):
+    @extend_schema(request=V3TaskReplaceSerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request, task_id: UUID) -> Response:
+        serializer = V3TaskReplaceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(
+            replace_task(
+                _user(request),
+                task_id,
+                replacement_pool_item_id=serializer.validated_data.get("replacement_pool_item_id"),
+            )
+        )
+
+
+class V3TaskCompleteManualView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request, task_id: UUID) -> Response:
+        return Response(complete_manual_task(_user(request), task_id))
+
+
+class V3TaskProgressView(StudyPlanV3View):
+    @extend_schema(request=V3TaskProgressSerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request, task_id: UUID) -> Response:
+        serializer = V3TaskProgressSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(record_v3_progress(_user(request), task_id, **serializer.validated_data))
+
+
+class V3RevisionListView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request) -> Response:
+        rows = list(
+            PlanRevision.objects.filter(user=_user(request)).order_by("-created_at", "-id")[:30]
+        )
+        return Response(
+            {
+                "results": [
+                    {
+                        "id": str(r.id),
+                        "trigger": r.trigger,
+                        "reason_codes": r.reason_codes,
+                        "diff_summary": {
+                            "superseded_count": r.diff_summary.get("superseded_count", 0),
+                            "created_count": r.diff_summary.get("created_count", 0),
+                        },
+                        "algorithm_version": r.algorithm_version,
+                        "rolled_back_from": str(r.rolled_back_from_id)
+                        if r.rolled_back_from_id
+                        else None,
+                        "created_at": r.created_at,
+                    }
+                    for r in rows
+                ]
+            }
+        )
+
+
+class V3RevisionRollbackView(StudyPlanV3View):
+    @extend_schema(request=V3RevisionRollbackSerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request, revision_id: UUID) -> Response:
+        serializer = V3RevisionRollbackSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(
+            rollback_plan_revision(
+                _user(request),
+                revision_id,
+                client_request_id=serializer.validated_data.get("client_request_id"),
+            )
+        )
+
+
+class V3AnalyticsView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request) -> Response:
+        user = _user(request)
+        try:
+            mastery_mod = importlib.import_module("apps.study_plans.mastery_v3")
+            return Response(mastery_mod.student_analytics_payload(user))
+        except ModuleNotFoundError:
+            return Response(
+                {
+                    "subjects": [],
+                    "overall_readiness": None,
+                    "latest_report": None,
+                }
+            )
+
+
+class V3AssistantMessageView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        user = _user(request)
+        try:
+            assistant_mod = importlib.import_module("apps.study_plans.assistant_v3")
+            payload: dict[str, Any] = dict(request.data)
+            return Response(assistant_mod.handle_assistant_message(user, payload))
+        except ModuleNotFoundError:
+            return Response(
+                {"detail": "Study Plan assistant is not enabled yet."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+
+class V3AssistantConfirmView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        user = _user(request)
+        try:
+            assistant_mod = importlib.import_module("apps.study_plans.assistant_v3")
+            payload: dict[str, Any] = dict(request.data)
+            return Response(assistant_mod.confirm_assistant_action(user, payload))
+        except ModuleNotFoundError:
+            return Response(
+                {"detail": "Study Plan assistant is not enabled yet."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )

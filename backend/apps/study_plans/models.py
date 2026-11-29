@@ -6,6 +6,24 @@ from django.db import models
 from django.db.models import F, Q
 
 from .exam_models import ExamPeriod, ExamSchedule, ExamSyllabusScope  # noqa: F401
+from .v3_models import (  # noqa: F401
+    AnalysisRun,
+    AssistantActionLog,
+    CohortRolloutRule,
+    MasterySnapshot,
+    PdfPageFingerprint,
+    PlannerConfigVersion,
+    PlanRevision,
+    PlanScope,
+    PlanScopeExclusion,
+    PlanTaskLink,
+    SheetDifficultyProfile,
+    StudentLearningProfile,
+    StudyPlan,
+    StudyPlanAIBudget,
+    TaskPoolItem,
+    VersionPageMap,
+)
 
 
 def default_weekdays() -> list[int]:
@@ -47,18 +65,31 @@ class StudyPlanProfile(models.Model):
         default="mixed",
     )
     gradual_growth = models.BooleanField(default=True)
+    high_hours_acknowledged_at = models.DateTimeField(null=True, blank=True)
+    post_exam_study_enabled = models.BooleanField(default=True)
+    post_exam_capacity_pct = models.PositiveSmallIntegerField(default=40)
+    daily_review_share_pct = models.PositiveSmallIntegerField(default=20)
+    auto_replan_hour_local = models.PositiveSmallIntegerField(null=True, blank=True)
     revision = models.PositiveIntegerField(default=1)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=Q(daily_minutes__gte=10, daily_minutes__lte=240),
+                condition=Q(daily_minutes__gte=10, daily_minutes__lte=960),
                 name="study_profile_daily_valid",
             ),
             models.CheckConstraint(
                 condition=Q(session_minutes__gte=10, session_minutes__lte=120),
                 name="study_profile_session_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(post_exam_capacity_pct__lte=100),
+                name="study_profile_post_exam_pct_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(daily_review_share_pct__gte=5, daily_review_share_pct__lte=50),
+                name="study_profile_review_share_valid",
             ),
         ]
 
@@ -118,11 +149,17 @@ class StudyPlanItem(models.Model):
         READING = "reading", "Reading"
         ACTIVE_STUDY = "active_study", "Active Study"
         QUESTIONS = "questions", "Sheet questions"
+        WRITTEN = "written", "Written questions"
+        COMPREHENSIVE_EXAM = "comprehensive_exam", "Comprehensive exam"
         REVIEW = "review", "Review"
+        COMPANION = "companion", "Study Companion"
 
     class Status(models.TextChoices):
         PLANNED = "planned", "Planned"
+        IN_PROGRESS = "in_progress", "In progress"
         COMPLETED = "completed", "Completed"
+        DEFERRED = "deferred", "Deferred"
+        PAUSED = "paused", "Paused"
         SUPERSEDED = "superseded", "Replaced by a newer plan"
         DISMISSED = "dismissed", "Dismissed by student"
 
@@ -133,6 +170,20 @@ class StudyPlanItem(models.Model):
         related_name="study_plan_items",
     )
     planner_run = models.ForeignKey(PlannerRun, on_delete=models.RESTRICT, null=True, blank=True)
+    pool_item = models.ForeignKey(
+        TaskPoolItem,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="scheduled_items",
+    )
+    plan_revision = models.ForeignKey(
+        PlanRevision,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="scheduled_items",
+    )
     planning_key = models.CharField(max_length=220, null=True, blank=True)
     catalog_document = models.ForeignKey(
         "content.CatalogDocument", on_delete=models.PROTECT, null=True, blank=True
@@ -144,12 +195,25 @@ class StudyPlanItem(models.Model):
         "review.ReviewItem", on_delete=models.RESTRICT, null=True, blank=True
     )
     pinned = models.BooleanField(default=False)
+    locked_by_user = models.BooleanField(default=False)
+    auto_assigned = models.BooleanField(default=True)
+    slice_index = models.PositiveSmallIntegerField(default=0)
+    bank_revision = models.PositiveIntegerField(null=True, blank=True)
+    evidence_source = models.CharField(
+        max_length=16,
+        choices=(
+            ("objective", "Objective evidence"),
+            ("self_reported", "Self reported"),
+            ("legacy", "Legacy"),
+        ),
+        default="legacy",
+    )
     completed_page_end = models.PositiveIntegerField(null=True, blank=True)
     difficulty = models.CharField(max_length=8, default="medium")
     question_ids = models.JSONField(default=list, blank=True)
     question_source = models.CharField(
         max_length=12,
-        choices=(("ai-sheet", "Sheet questions"), ("exam", "Past exams")),
+        choices=(("ai-sheet", "Sheet questions"), ("exam", "Past exams"), ("written", "Written")),
         default="",
         blank=True,
     )
@@ -171,7 +235,7 @@ class StudyPlanItem(models.Model):
         blank=True,
         related_name="study_plan_items",
     )
-    activity = models.CharField(max_length=16, choices=Activity.choices, default=Activity.MANUAL)
+    activity = models.CharField(max_length=20, choices=Activity.choices, default=Activity.MANUAL)
     edition = models.CharField(
         max_length=16,
         choices=(("university", "University Sheet"), ("lockin", "Lockin Sheet")),
@@ -181,7 +245,7 @@ class StudyPlanItem(models.Model):
     page_end = models.PositiveIntegerField(null=True, blank=True)
     scheduled_date = models.DateField()
     duration_minutes = models.PositiveSmallIntegerField(default=25)
-    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PLANNED)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PLANNED)
     completed_at = models.DateTimeField(null=True, blank=True)
     status_changed_at = models.DateTimeField(null=True, blank=True)
     generated_slot = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -200,13 +264,18 @@ class StudyPlanItem(models.Model):
                 name="study_planning_key_unique",
             ),
             models.CheckConstraint(
-                condition=Q(planning_key__isnull=True) | Q(planner_run__isnull=False),
+                condition=Q(planning_key__isnull=True)
+                | Q(planner_run__isnull=False)
+                | Q(pool_item__isnull=False),
                 name="study_planning_run_required",
             ),
             models.CheckConstraint(
                 condition=(
                     Q(activity="manual")
-                    | Q(activity="review", catalog_subject__isnull=False)
+                    | Q(
+                        activity__in=("review", "written", "comprehensive_exam", "companion"),
+                        catalog_subject__isnull=False,
+                    )
                     | Q(
                         activity__in=("reading", "active_study", "questions"),
                         catalog_subject__isnull=False,
