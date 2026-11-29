@@ -377,3 +377,19 @@ class V3PullNextView(StudyPlanV3View):
         from .runner_v3 import pull_next_available_task
 
         return Response(pull_next_available_task(_user(request)))
+
+
+class V3ProfilePrivacyResetView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        from .analysis_v3 import reset_learning_profile_privacy
+
+        return Response(reset_learning_profile_privacy(_user(request)))
+
+
+class V3AnalysisRefreshView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        from .analysis_v3 import run_student_analysis_48h
+
+        return Response(run_student_analysis_48h(_user(request), force=False))

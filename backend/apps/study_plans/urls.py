@@ -10,6 +10,7 @@ from .v2_views import (
     StudentTaskProgressView,
 )
 from .v3_views import (
+    V3AnalysisRefreshView,
     V3AnalyticsView,
     V3AssistantConfirmView,
     V3AssistantMessageView,
@@ -21,6 +22,7 @@ from .v3_views import (
     V3PlanPauseView,
     V3PlanResumeView,
     V3PoolView,
+    V3ProfilePrivacyResetView,
     V3PullNextView,
     V3ReplanView,
     V3RevisionListView,
@@ -106,6 +108,16 @@ urlpatterns = [
         name="v3-revision-rollback",
     ),
     path("study-plan/v3/analytics", V3AnalyticsView.as_view(), name="v3-analytics"),
+    path(
+        "study-plan/v3/analytics/refresh",
+        V3AnalysisRefreshView.as_view(),
+        name="v3-analytics-refresh",
+    ),
+    path(
+        "study-plan/v3/profile/reset",
+        V3ProfilePrivacyResetView.as_view(),
+        name="v3-profile-reset",
+    ),
     path(
         "study-plan/v3/assistant/message",
         V3AssistantMessageView.as_view(),

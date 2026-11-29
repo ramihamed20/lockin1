@@ -123,6 +123,13 @@ JOBS = (
         300,
         lambda: {"batch_size": 25, "max_seconds": 20.0},
     ),
+    JobSpec(
+        "study_plan_ai_tick",
+        "run_study_plan_ai_tick",
+        "STUDY_PLAN_AI_TICK_INTERVAL_SECONDS",
+        600,
+        lambda: {"batch_size": 15, "max_seconds": 20.0},
+    ),
 )
 
 
