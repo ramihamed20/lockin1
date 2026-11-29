@@ -2,13 +2,16 @@
 
 from collections import defaultdict
 from datetime import date, timedelta
+from math import ceil
 from typing import Any
 from uuid import UUID
 
-from django.db.models import Exists, OuterRef
+from django.db.models import Count, Exists, F, OuterRef, Q
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.assessments.models import Attempt, AttemptResult, QuizVersion
+from apps.assessments.selectors import published_quizzes
 from apps.content.added_subjects import student_subjects
 from apps.content.models import CatalogDocument, CatalogSubject, StudyAssistanceIdea
 from apps.content.planning import published_planning_sheets
@@ -69,6 +72,41 @@ def refresh_curriculum(
             is_active=True, version__learning_object_id__in=sheet_ids
         )
     }
+    mastery_assessments: dict[UUID, list[QuizVersion]] = defaultdict(list)
+    now = timezone.now()
+    prior_result = AttemptResult.objects.filter(
+        attempt__user=user,
+        attempt__quiz_version_id=OuterRef("published_version_id"),
+        attempt__status=Attempt.Status.SUBMITTED,
+        answered_count__gt=0,
+    )
+    quizzes = (
+        published_quizzes(mode=QuizVersion.Mode.MASTERY)
+        .filter(
+            published_version__academic_node_id__in=[
+                subject.source_node_id for subject in allowed.values() if subject.source_node_id
+            ],
+        )
+        .filter(
+            Q(published_version__available_from__isnull=True)
+            | Q(published_version__available_from__lte=now),
+            ~Exists(prior_result),
+        )
+        .annotate(
+            attempts_used=Count(
+                "attempts",
+                filter=Q(attempts__user=user) & ~Q(attempts__status=Attempt.Status.ACTIVE),
+            )
+        )
+        .filter(
+            Q(published_version__maximum_attempts=0)
+            | Q(published_version__maximum_attempts__gt=F("attempts_used"))
+        )
+    )
+    for quiz in quizzes:
+        assessment_version = quiz.published_version
+        if assessment_version is not None:
+            mastery_assessments[assessment_version.academic_node_id].append(assessment_version)
     due_reviews: dict[UUID, list[ReviewItem]] = defaultdict(list)
     review_rows = ReviewItem.objects.filter(
         user=user,
@@ -156,6 +194,31 @@ def refresh_curriculum(
                 )
                 links_by_plan[plan.pk].add(written.pk)
             if subject.source_node_id:
+                for quiz_version in mastery_assessments[subject.source_node_id]:
+                    quiz_deadline = deadline
+                    if quiz_version.available_until is not None:
+                        # Without a time of day on the calendar, leave the closing day clear.
+                        quiz_deadline = min(
+                            quiz_deadline,
+                            timezone.localdate(quiz_version.available_until) - timedelta(days=1),
+                        )
+                    minutes = (
+                        ceil(quiz_version.duration_seconds / 60)
+                        if quiz_version.duration_seconds
+                        else quiz_version.question_count * 2
+                    )
+                    exam, _, _ = upsert_pool_item(
+                        user,
+                        plan=plan,
+                        plan_deadline=quiz_deadline,
+                        canonical_key=f"curriculum:exam:{quiz_version.pk}",
+                        activity=TaskPoolItem.Activity.COMPREHENSIVE_EXAM,
+                        title=quiz_version.title,
+                        catalog_subject=subject,
+                        quiz_version=quiz_version,
+                        estimated_minutes=max(5, minutes),
+                    )
+                    links_by_plan[plan.pk].add(exam.pk)
                 for review_item in due_reviews[subject.source_node_id]:
                     review_task, _, _ = upsert_pool_item(
                         user,

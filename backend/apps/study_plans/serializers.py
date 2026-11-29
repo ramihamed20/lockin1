@@ -221,6 +221,14 @@ def task_start_url(item: StudyPlanItem) -> str | None:
             and review.state == "active_review"
         ):
             return f"/review/bank/{quote(review.subject_key, safe='')}?item={review.pk}"
+    if item.activity == "comprehensive_exam" and item.pool_item_id and item.pool_item:
+        assessment = item.pool_item.quiz_version
+        if (
+            assessment is not None
+            and assessment.quiz.published_version_id == assessment.pk
+            and assessment.quiz.retired_at is None
+        ):
+            return f"/questions/quizzes/{assessment.quiz_id}"
     if item.activity == "written" and item.catalog_subject_id:
         subject = item.catalog_subject
         if subject is not None:

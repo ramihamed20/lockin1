@@ -209,6 +209,7 @@ def replan_user_v3(
     reading_keys_by_version: dict[UUID, list[str]] = defaultdict(list)
     practice_units: list[V3WorkUnit] = []
     written_units: list[V3WorkUnit] = []
+    exam_units: list[V3WorkUnit] = []
     checkpoint_units: list[V3WorkUnit] = []
     checkpoint_keys_by_version: dict[UUID, list[str]] = defaultdict(list)
     for item in pool_qs.order_by(
@@ -236,7 +237,9 @@ def replan_user_v3(
                 atomic=True if item.question_ids else None,
                 **common,
             )
-            if item.activity == TaskPoolItem.Activity.WRITTEN:
+            if item.activity == TaskPoolItem.Activity.COMPREHENSIVE_EXAM:
+                exam_units.append(unit)
+            elif item.activity == TaskPoolItem.Activity.WRITTEN:
                 written_units.append(unit)
             elif item.activity == TaskPoolItem.Activity.QUESTIONS and item.content_version_id:
                 practice_units.append(unit)
@@ -296,6 +299,9 @@ def replan_user_v3(
         if unit.subject and unit.activity in {"reading", "active_study", "questions"}:
             required_by_subject[unit.subject].append(unit.key)
     for unit in written_units:
+        units.append(replace(unit, requires=tuple(required_by_subject[unit.subject])))
+        required_by_subject[unit.subject].append(unit.key)
+    for unit in exam_units:
         units.append(replace(unit, requires=tuple(required_by_subject[unit.subject])))
 
     # Check 4-day silent absence for Welcome-Back Rebalance.

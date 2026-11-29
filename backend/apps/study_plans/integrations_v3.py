@@ -15,6 +15,8 @@ from django.db.models import Exists, F, OuterRef, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.assessments.events import QuizAttemptSubmitted
+from apps.assessments.models import Attempt, AttemptResult
 from apps.content.models import CatalogSubject, LearningObject, StudyAssistanceIdea
 from apps.entitlements.services import entitlement_decision
 from apps.focus.events import ActiveStudyCheckpointFailed, ActiveStudyExamPassed
@@ -159,6 +161,7 @@ def register_learning_subscribers() -> None:
     if _registered:
         return
     domain_events.subscribe(QuestionAnswerRecorded, _on_question_answer)
+    domain_events.subscribe(QuizAttemptSubmitted, _on_mastery_exam_submitted)
     domain_events.subscribe(ReviewAnswerRecorded, _on_review_answer)
     domain_events.subscribe(WrittenAttemptGraded, _on_written_grade)
     domain_events.subscribe(ActiveStudyExamPassed, _on_active_study_pass)
@@ -285,6 +288,27 @@ def reconcile_question_answer(*, user_id: UUID, answer_id: UUID) -> None:
 
 def _on_question_answer(event: QuestionAnswerRecorded) -> None:
     reconcile_question_answer(user_id=event.user_id, answer_id=event.answer_id)
+
+
+@transaction.atomic
+def _on_mastery_exam_submitted(event: QuizAttemptSubmitted) -> None:
+    user = _eligible_student(event.user_id)
+    if user is None:
+        return
+    result = AttemptResult.objects.filter(
+        pk=event.result_id,
+        attempt_id=event.attempt_id,
+        attempt__user=user,
+        attempt__quiz_version_id=event.quiz_version_id,
+        attempt__status=Attempt.Status.SUBMITTED,
+        answered_count__gt=0,
+    ).first()
+    if result is None:
+        return
+    for task in _open_tasks(user, activity=StudyPlanItem.Activity.COMPREHENSIVE_EXAM).filter(
+        pool_item__quiz_version_id=event.quiz_version_id, created_at__lte=result.submitted_at
+    ):
+        _complete_matching_task(task)
 
 
 @transaction.atomic

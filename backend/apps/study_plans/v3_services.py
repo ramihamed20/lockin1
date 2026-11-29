@@ -23,6 +23,7 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
 from apps.accounts.models import User
+from apps.assessments.models import QuizVersion
 from apps.content.added_subjects import student_subjects
 from apps.content.models import CatalogSubject, LearningObject
 from apps.content.planning import published_planning_sheets
@@ -365,6 +366,7 @@ def upsert_pool_item(
     content_version: Any = None,
     source_file: Any = None,
     catalog_document: Any = None,
+    quiz_version: QuizVersion | None = None,
     review_item: ReviewItem | None = None,
     edition: str = "university",
     page_start: int | None = None,
@@ -403,6 +405,7 @@ def upsert_pool_item(
             content_version=content_version,
             source_file=source_file,
             catalog_document=catalog_document,
+            quiz_version=quiz_version,
             review_item=review_item,
             edition=edition,
             page_start=page_start,
@@ -1847,6 +1850,7 @@ def v3_today_payload(user: User) -> dict[str, Any]:
             "content_version__learning_object",
             "catalog_document",
             "review_item",
+            "pool_item__quiz_version__quiz",
         )
         .order_by("created_at", "id")
     )
@@ -1914,6 +1918,7 @@ def v3_calendar_payload(user: User, start: date, end: date) -> dict[str, Any]:
             "content_version__learning_object",
             "catalog_document",
             "review_item",
+            "pool_item__quiz_version__quiz",
         )
         .order_by("scheduled_date", "created_at", "id")
     )

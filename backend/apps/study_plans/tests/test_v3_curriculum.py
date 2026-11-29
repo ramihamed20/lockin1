@@ -480,3 +480,66 @@ def test_written_task_launches_only_its_batch_and_awards_progress_after_final_gr
         task.refresh_from_db()
         assert task.status == ("planned" if index == 0 else "completed")
     assert task.evidence_source == "objective"
+
+
+def test_comprehensive_task_uses_published_subject_mastery_assessment(
+    curriculum, django_capture_on_commit_callbacks
+):
+    from apps.assessments.models import AttemptQuestion, QuizVersion
+    from apps.assessments.tests.helpers import published_quiz
+
+    from .test_pkg4_integrations import _create_questions
+
+    user, subject, admin = (curriculum[key] for key in ("user", "subject", "admin"))
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=2))
+    questions = tuple(_create_questions(curriculum, count_per_bucket=1)[:2])
+    final_exam = published_quiz(
+        actor=admin, node=subject.source_node, questions=questions, mode=QuizVersion.Mode.MASTERY
+    )
+    ordinary_quiz = published_quiz(actor=admin, node=subject.source_node, questions=questions)
+    client = authenticated_client(user)
+    response = client.post(
+        f"{BASE}/plans",
+        {
+            "title": "Comprehensive assessment",
+            "goal_type": "custom_date",
+            "target_date": str(today + timedelta(days=6)),
+            "scopes": [{"catalog_subject_id": str(subject.pk)}],
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.json()
+    task = StudyPlanItem.objects.get(user=user, activity="comprehensive_exam")
+    assert task.pool_item.quiz_version_id == final_exam.published_version_id
+    calendar = client.get(f"{BASE}/calendar").json()
+    planned = next(
+        item for day in calendar["days"] for item in day["items"] if item["id"] == str(task.pk)
+    )
+    assert planned["start_url"] == f"/questions/quizzes/{final_exam.pk}"
+
+    for quiz in (ordinary_quiz, final_exam):
+        started = client.post(
+            f"/api/v1/quizzes/{quiz.pk}/attempts",
+            {"idempotency_key": str(uuid4())},
+            format="json",
+        )
+        assert started.status_code == 201, started.json()
+        attempt_id = started.json()["attempt"]["id"]
+        for question in AttemptQuestion.objects.filter(attempt_id=attempt_id):
+            saved = client.put(
+                f"/api/v1/attempts/{attempt_id}/questions/{question.pk}/answer",
+                {"selected_option_ids": question.correct_option_ids, "client_revision": 1},
+                format="json",
+            )
+            assert saved.status_code == 200, saved.json()
+        with django_capture_on_commit_callbacks(execute=True):
+            submitted = client.post(
+                f"/api/v1/attempts/{attempt_id}/submit",
+                {"idempotency_key": str(uuid4())},
+                format="json",
+            )
+        assert submitted.status_code == 200, submitted.json()
+        task.refresh_from_db()
+        assert task.status == ("completed" if quiz == final_exam else "planned")
+    assert task.evidence_source == "objective"

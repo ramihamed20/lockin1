@@ -460,6 +460,13 @@ class TaskPoolItem(models.Model):
         blank=True,
         related_name="pool_items",
     )
+    quiz_version = models.ForeignKey(
+        "assessments.QuizVersion",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
     review_item = models.ForeignKey(
         "review.ReviewItem",
         on_delete=models.SET_NULL,
