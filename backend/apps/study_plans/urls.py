@@ -21,6 +21,8 @@ from .v3_views import (
     V3PlanPauseView,
     V3PlanResumeView,
     V3PoolView,
+    V3PullNextView,
+    V3ReplanView,
     V3RevisionListView,
     V3RevisionRollbackView,
     V3TaskCompleteManualView,
@@ -63,6 +65,8 @@ urlpatterns = [
         name="v3-plan-resume",
     ),
     path("study-plan/v3/today", V3TodayView.as_view(), name="v3-today"),
+    path("study-plan/v3/today/pull-next", V3PullNextView.as_view(), name="v3-today-pull-next"),
+    path("study-plan/v3/replan", V3ReplanView.as_view(), name="v3-replan"),
     path("study-plan/v3/calendar", V3CalendarView.as_view(), name="v3-calendar"),
     path("study-plan/v3/pool", V3PoolView.as_view(), name="v3-pool"),
     path(

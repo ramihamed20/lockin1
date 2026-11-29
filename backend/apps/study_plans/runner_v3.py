@@ -1,0 +1,335 @@
+"""Study Plan 3.0 replan runner, staggered 24h tick, and early-finish pull (SP16)."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections import defaultdict
+from datetime import date, timedelta
+from typing import Any
+from uuid import UUID
+
+from django.db import transaction
+from django.db.models import Min, Q
+from django.utils import timezone
+
+from apps.accounts.models import User
+
+from .exam_models import ExamSchedule
+from .models import StudyPlanItem
+from .scheduler_v3 import (
+    V3FixedWork,
+    V3WorkUnit,
+    build_horizon_capacities,
+    build_schedule_v3,
+)
+from .services import beginner_progress, plan_today, profile_for
+from .v3_models import (
+    PlanRevision,
+    StudentLearningProfile,
+    StudyPlan,
+    TaskPoolItem,
+)
+from .v3_services import (
+    active_planner_config,
+    commit_plan_revision,
+)
+
+_ACTIVE_PLAN_STATUSES = (StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE)
+_OPEN_POOL_STATES = (
+    TaskPoolItem.State.POOL_READY,
+    TaskPoolItem.State.SCHEDULED,
+    TaskPoolItem.State.IN_PROGRESS,
+    TaskPoolItem.State.DEFERRED,
+)
+
+
+@transaction.atomic
+def replan_user_v3(
+    user: User,
+    *,
+    trigger: str = PlanRevision.Trigger.MANUAL_APPLY,
+    client_request_id: UUID | None = None,
+) -> dict[str, Any]:
+    """Run Study Plan 3.0 scheduler across all active plans for `user` and commit a PlanRevision."""
+    User.objects.select_for_update().get(pk=user.pk)
+    cfg, cfg_version = active_planner_config(user)
+    profile = profile_for(user)
+    today = plan_today(profile)
+    now = timezone.now()
+
+    active_plans = list(
+        StudyPlan.objects.filter(user=user, status__in=_ACTIVE_PLAN_STATUSES).order_by(
+            "target_date", "id"
+        )
+    )
+    if not active_plans:
+        return {"replanned": False, "reason": "no_active_plans"}
+
+    horizon_end = max(max(p.target_date for p in active_plans), today + timedelta(days=14))
+    horizon_end = min(horizon_end, today + timedelta(days=365))
+
+    # Exam schedule dates for exam-period plans.
+    period_ids = [p.exam_period_id for p in active_plans if p.exam_period_id is not None]
+    exam_days: dict[date, tuple[list[str], bool]] = {}
+    if period_ids:
+        schedules = ExamSchedule.objects.filter(
+            period_id__in=period_ids,
+            scheduled_on__gte=today,
+            scheduled_on__lte=horizon_end,
+            status__in=("tentative", "confirmed"),
+        ).select_related("subject")
+        by_day: dict[date, list[str]] = defaultdict(list)
+        has_end_by_day: dict[date, bool] = defaultdict(bool)
+        for sched in schedules:
+            by_day[sched.scheduled_on].append(str(sched.subject_id))
+            if sched.ends_at is not None:
+                has_end_by_day[sched.scheduled_on] = True
+        for d_key, subjs in by_day.items():
+            exam_days[d_key] = (subjs, has_end_by_day[d_key])
+
+    capacities = build_horizon_capacities(
+        start=today,
+        end=horizon_end,
+        daily_minutes=profile.daily_minutes,
+        weekdays=list(profile.weekdays or [0, 1, 2, 3, 4]),
+        weekly_minutes=dict(profile.weekly_minutes or {}),
+        date_minutes=dict(profile.date_minutes or {}),
+        exam_days=exam_days,
+    )
+
+    # Fixed/locked/completed work inside the horizon occupies daily capacity first.
+    locked_items = list(
+        StudyPlanItem.objects.filter(
+            user=user,
+            scheduled_date__gte=today,
+            scheduled_date__lte=horizon_end,
+        )
+        .filter(
+            Q(status=StudyPlanItem.Status.COMPLETED)
+            | Q(
+                status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
+                locked_by_user=True,
+            )
+            | Q(
+                status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
+                pinned=True,
+            )
+            | Q(
+                status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
+                auto_assigned=False,
+            )
+        )
+        .only("id", "scheduled_date", "duration_minutes", "catalog_subject_id", "pool_item_id")
+    )
+    fixed_work = tuple(
+        V3FixedWork(
+            key=f"fixed:{it.pk}",
+            day=it.scheduled_date,
+            minutes=it.duration_minutes,
+            subject=str(it.catalog_subject_id or ""),
+        )
+        for it in locked_items
+    )
+    locked_pool_ids = {it.pool_item_id for it in locked_items if it.pool_item_id is not None}
+
+    # Shared TaskPoolItems linked to active plans (never resurrecting DISMISSED/COMPLETED!).
+    pool_qs = (
+        TaskPoolItem.objects.filter(
+            user=user,
+            state__in=_OPEN_POOL_STATES,
+            plan_links__plan__in=active_plans,
+            plan_links__suppressed_for_plan=False,
+        )
+        .exclude(pk__in=locked_pool_ids)
+        .annotate(
+            effective_deadline=Min(
+                "plan_links__plan_deadline",
+                filter=Q(
+                    plan_links__plan__in=active_plans,
+                    plan_links__suppressed_for_plan=False,
+                ),
+            )
+        )
+        .distinct()
+    )
+
+    pool_by_key: dict[str, TaskPoolItem] = {}
+    units: list[V3WorkUnit] = []
+    for item in pool_qs:
+        deadline: date = getattr(item, "effective_deadline", None) or horizon_end
+        earliest = max(today, item.deferred_until) if item.deferred_until else today
+        if earliest > deadline:
+            earliest = deadline
+        key = str(item.pk)
+        pool_by_key[key] = item
+        units.append(
+            V3WorkUnit(
+                key=key,
+                minutes=max(1, item.remaining_minutes),
+                earliest=earliest,
+                deadline=deadline,
+                activity=item.activity,
+                tier=item.tier,
+                subject=str(item.catalog_subject_id or ""),
+                is_past_years=item.is_past_years,
+                pool_item_id=str(item.pk),
+            )
+        )
+
+    # Check 4-day silent absence for Welcome-Back Rebalance.
+    learning = StudentLearningProfile.objects.filter(user=user).first()
+    days_absent = 0
+    if learning is not None and learning.last_activity_at is not None:
+        days_absent = max(0, (now - learning.last_activity_at).days)
+    has_missed = StudyPlanItem.objects.filter(
+        user=user,
+        scheduled_date__lt=today,
+        status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
+    ).exists()
+
+    primary_mode = active_plans[0].mode
+    beg_days = (
+        beginner_progress(user, today)["completed_days"] if primary_mode == "beginning" else 0
+    )
+    was_rescue = any(p.rescue_active for p in active_plans)
+
+    result = build_schedule_v3(
+        tuple(units),
+        capacities,
+        fixed_work,
+        mode=primary_mode,
+        beginner_completed_days=beg_days,
+        was_rescue_active=was_rescue,
+        rescue_enter=float(cfg.get("rescue_enter_feasibility", 0.90)),
+        rescue_exit=float(cfg.get("rescue_exit_feasibility", 1.00)),
+        post_exam_study_enabled=profile.post_exam_study_enabled,
+        post_exam_capacity_pct=profile.post_exam_capacity_pct,
+        daily_review_share_pct=profile.daily_review_share_pct,
+        days_since_last_activity=days_absent,
+        has_missed_tasks=has_missed,
+        silent_absence_days=int(cfg.get("silent_absence_days", 4)),
+        welcome_back_day1_pct=int(cfg.get("welcome_back_day1_pct", 85)),
+    )
+
+    effective_trigger = (
+        PlanRevision.Trigger.WELCOME_BACK if result.welcome_back_triggered else trigger
+    )
+    specs: list[dict[str, Any]] = []
+    for assign in result.assignments:
+        pool_obj = pool_by_key.get(assign.key)
+        if pool_obj is None:
+            continue
+        specs.append(
+            {
+                "pool_item": pool_obj,
+                "scheduled_date": assign.day,
+                "duration_minutes": assign.minutes,
+                "slice_index": assign.slice_index,
+                "plan_mode": primary_mode,
+                "auto_assigned": True,
+            }
+        )
+
+    revision = commit_plan_revision(
+        user,
+        trigger=effective_trigger,
+        scheduled_specs=specs,
+        reason_codes=list(result.reason_codes),
+        config_version=cfg_version,
+        client_request_id=client_request_id,
+    )
+
+    # Update staggered next_replan_at (+24h) and rescue state across active plans.
+    next_due = now + timedelta(hours=24)
+    new_status = StudyPlan.Status.RESCUE_ACTIVE if result.rescue_active else StudyPlan.Status.ACTIVE
+    StudyPlan.objects.filter(pk__in=[p.pk for p in active_plans]).update(
+        rescue_active=result.rescue_active,
+        status=new_status,
+        last_replan_at=now,
+        next_replan_at=next_due,
+        updated_at=now,
+    )
+
+    return {
+        "replanned": True,
+        "revision_id": str(revision.id),
+        "trigger": effective_trigger,
+        "assigned_count": len(result.assignments),
+        "unscheduled_count": len(result.unscheduled),
+        "feasibility_ratio": result.feasibility_ratio,
+        "rescue_active": result.rescue_active,
+        "welcome_back_triggered": result.welcome_back_triggered,
+        "warnings": list(result.warnings),
+        "reason_codes": list(result.reason_codes),
+    }
+
+
+@transaction.atomic
+def pull_next_available_task(user: User) -> dict[str, Any]:
+    """Lightweight immediate pull of one upcoming task into today when student finishes early."""
+    User.objects.select_for_update().get(pk=user.pk)
+    profile = profile_for(user)
+    today = plan_today(profile)
+    upcoming = (
+        StudyPlanItem.objects.filter(
+            user=user,
+            scheduled_date__gt=today,
+            status=StudyPlanItem.Status.PLANNED,
+            auto_assigned=True,
+            locked_by_user=False,
+        )
+        .order_by("scheduled_date", "created_at", "id")
+        .first()
+    )
+    if upcoming is None:
+        return {"pulled": False, "item_id": None}
+    upcoming.scheduled_date = today
+    upcoming.revision += 1
+    upcoming.save(update_fields=["scheduled_date", "revision", "updated_at"])
+    return {"pulled": True, "item_id": str(upcoming.id), "scheduled_date": today}
+
+
+def run_replan_tick(*, batch_size: int = 25, max_seconds: float = 20.0) -> dict[str, Any]:
+    """Bounded staggered 24h auto-replan tick using skip_locked (safe in operations-scheduler)."""
+    started = time.monotonic()
+    now = timezone.now()
+    processed = 0
+    errors = 0
+
+    # Claim distinct users with due active plans in a bounded batch.
+    with transaction.atomic():
+        due_plans = list(
+            StudyPlan.objects.select_for_update(skip_locked=True)
+            .filter(
+                status__in=_ACTIVE_PLAN_STATUSES,
+                auto_replan_enabled=True,
+                next_replan_at__lte=now,
+            )
+            .order_by("next_replan_at", "id")[:batch_size]
+        )
+        user_ids: list[UUID] = []
+        seen: set[UUID] = set()
+        for p in due_plans:
+            if p.user_id not in seen:
+                seen.add(p.user_id)
+                user_ids.append(p.user_id)
+
+    for uid in user_ids:
+        if time.monotonic() - started >= max_seconds:
+            break
+        try:
+            user = User.objects.get(pk=uid)
+            replan_user_v3(user, trigger=PlanRevision.Trigger.AUTO_24H)
+            processed += 1
+        except Exception:  # noqa: BLE001
+            errors += 1
+
+    elapsed_ms = round((time.monotonic() - started) * 1000)
+    return {
+        "processed_users": processed,
+        "errors": errors,
+        "elapsed_ms": elapsed_ms,
+        "batch_size": batch_size,
+        "run_id": uuid.uuid4().hex[:10],
+    }

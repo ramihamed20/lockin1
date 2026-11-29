@@ -139,17 +139,16 @@ class V3PlanFeasibilityPreviewView(StudyPlanV3View):
         serializer = V3FeasibilityPreviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        profile = profile_for(user)
-        today = plan_today(profile)
-        target_date = data["target_date"]
-        days = max(1, (target_date - today).days + 1)
-        daily_m = int(data.get("daily_minutes") or profile.daily_minutes)
-        available_minutes = days * daily_m
-        # Rich decomposed workload estimator is attached in PKG-3 (workload_v3) when available.
         try:
             workload_mod = importlib.import_module("apps.study_plans.workload_v3")
             return Response(workload_mod.preview_plan_feasibility(user=user, data=data))
         except ModuleNotFoundError:
+            profile = profile_for(user)
+            today = plan_today(profile)
+            target_date = data["target_date"]
+            days = max(1, (target_date - today).days + 1)
+            daily_m = int(data.get("daily_minutes") or profile.daily_minutes)
+            available_minutes = days * daily_m
             scope_count = len(data.get("scopes") or [])
             est_minutes = scope_count * 120
             ratio = round(available_minutes / max(1, est_minutes), 2) if est_minutes else 1.0
@@ -360,3 +359,21 @@ class V3AssistantConfirmView(StudyPlanV3View):
                 {"detail": "Study Plan assistant is not enabled yet."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
+
+
+class V3ReplanView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        from .runner_v3 import replan_user_v3
+
+        req_id_raw = request.data.get("client_request_id")
+        req_id = UUID(str(req_id_raw)) if req_id_raw else None
+        return Response(replan_user_v3(_user(request), client_request_id=req_id))
+
+
+class V3PullNextView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        from .runner_v3 import pull_next_available_task
+
+        return Response(pull_next_available_task(_user(request)))

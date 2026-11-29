@@ -116,6 +116,13 @@ JOBS = (
         86400,
         _no_options,
     ),
+    JobSpec(
+        "study_plan_replan_tick",
+        "run_study_plan_v3_tick",
+        "STUDY_PLAN_REPLAN_TICK_INTERVAL_SECONDS",
+        300,
+        lambda: {"batch_size": 25, "max_seconds": 20.0},
+    ),
 )
 
 
