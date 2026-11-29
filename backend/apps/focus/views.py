@@ -301,6 +301,8 @@ class ManagedActiveStudyStartView(APIView):
                 pages_per_checkpoint=serializer.validated_data.get("pages_per_checkpoint"),
                 questions_per_checkpoint=serializer.validated_data.get("questions_per_checkpoint"),
                 edition=str(serializer.validated_data.get("edition") or UNIVERSITY),
+                page_start=serializer.validated_data.get("page_start"),
+                page_end=serializer.validated_data.get("page_end"),
             )
         except ManagedActiveStudyRuleError as error:
             raise FocusRejected(str(error)) from error

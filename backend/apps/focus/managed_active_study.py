@@ -61,8 +61,24 @@ class ManagedActiveStudyRuleError(ValueError):
 
 # Completion is awarded once per user/sheet/difficulty through the XP ledger's
 # unique source key. Difficulty reward values reuse the existing focus policy.
-CHECKPOINT_PASS = 10
-FINAL_EXAM_PASS = 35
+# Global Active Study pass threshold (80% across all new runs/modes/cohorts).
+ACTIVE_STUDY_PASS_PERCENT = 80
+CHECKPOINT_PASS = 12
+FINAL_EXAM_PASS = 40
+
+
+def required_pass_score(total: int, pass_percent: int = ACTIVE_STUDY_PASS_PERCENT) -> int:
+    """Minimum integer score required to pass (`score * 100 >= total * pass_percent`)."""
+    if total <= 0:
+        return 1
+    return ceil(total * pass_percent / 100)
+
+
+def passes_active_study(
+    score: int, total: int, pass_percent: int = ACTIVE_STUDY_PASS_PERCENT
+) -> bool:
+    """Exact integer percentage comparison avoiding floating-point rounding drift."""
+    return total > 0 and score * 100 >= total * pass_percent
 
 
 def _difficulty(key: str) -> ActiveStudyDifficulty:
@@ -451,6 +467,8 @@ def start(
     pages_per_checkpoint: int | None = None,
     questions_per_checkpoint: int | None = None,
     replace_existing: bool = False,
+    page_start: int | None = None,
+    page_end: int | None = None,
 ) -> tuple[ActiveStudyRun, bool]:
     edition = normalize_edition(edition)
     sheet = _sheet_for_user(user=user, sheet_id=sheet_id)
@@ -465,6 +483,22 @@ def start(
         questions_per_checkpoint=questions_per_checkpoint,
         edition=edition,
     )
+    if page_start is not None and page_end is not None:
+        if page_start < 1 or page_end < page_start:
+            raise ManagedActiveStudyRuleError("Choose a valid Active Study page range.")
+        if "pages" in content.payload:
+            plan = {
+                **plan,
+                "number_of_parts": 1,
+                "page_ranges": [
+                    {
+                        "part": 1,
+                        "start_page": int(page_start),
+                        "end_page": int(page_end),
+                    }
+                ],
+                "source_page_offset": 0,
+            }
     # The edition's own configured count, or its PDF's count when a Lock-in
     # edition is following the University Sheet's settings.
     plan_total_pages, _ = resolve_total_pdf_pages(
@@ -553,6 +587,12 @@ def start(
                 planning_source={
                     **source_anchor(sheet, edition),
                     "bank_revision": content.revision,
+                    "pass_percent": ACTIVE_STUDY_PASS_PERCENT,
+                    **(
+                        {"page_range_slice": [int(page_start), int(page_end)]}
+                        if page_start is not None and page_end is not None
+                        else {}
+                    ),
                 },
                 plan_signature={
                     **_signature(plan),
@@ -1056,11 +1096,17 @@ def submit(
     if attempt.answers.count() != attempt.total:
         raise ManagedActiveStudyRuleError("Answer every question before submitting.")
     score = attempt.answers.filter(was_correct=True).count()
-    passed = score >= (
-        ceil(attempt.total * 7 / 10)
-        if attempt.kind == ActiveStudyAttempt.Kind.FINAL
-        else ceil(attempt.total * 2 / 3)
+    run_pass_pct = (run.planning_source or {}).get("pass_percent") or run.plan_signature.get(
+        "pass_percent"
     )
+    if isinstance(run_pass_pct, int) and 1 <= run_pass_pct <= 100:
+        passed = passes_active_study(score, attempt.total, run_pass_pct)
+    else:
+        passed = score >= (
+            ceil(attempt.total * 7 / 10)
+            if attempt.kind == ActiveStudyAttempt.Kind.FINAL
+            else ceil(attempt.total * 2 / 3)
+        )
     attempt.score, attempt.passed, attempt.submitted_at = score, passed, timezone.now()
     from .planning import scoring_anchor
 
@@ -1330,8 +1376,13 @@ def offline_bundle(*, user: User, sheet_id: UUID, edition: str = UNIVERSITY) -> 
             "source_page_ranges": content.plan_signature["page_ranges"],
             **({"pages": payload["pages"]} if "pages" in payload else {}),
             "rules": {
-                "checkpoint_pass": ceil(cast(int, plan["questions_per_checkpoint"]) * 2 / 3),
-                "final_pass": ceil(cast(int, plan["final_exam_questions"]) * 7 / 10),
+                "pass_percent": ACTIVE_STUDY_PASS_PERCENT,
+                "checkpoint_pass": required_pass_score(
+                    cast(int, plan["questions_per_checkpoint"]), ACTIVE_STUDY_PASS_PERCENT
+                ),
+                "final_pass": required_pass_score(
+                    cast(int, plan["final_exam_questions"]), ACTIVE_STUDY_PASS_PERCENT
+                ),
             },
             "parts": [
                 {

@@ -106,7 +106,20 @@ def learning_dashboard(*, user: User) -> dict[str, object]:
                 "reason": "bookmark",
                 "completion_percent": 0,
             }
-    review_due = due_question_reviews(user=user)[:4]
+    from apps.review.models import ReviewItem
+
+    review_due_items = list(
+        ReviewItem.objects.filter(
+            user=user,
+            state=ReviewItem.State.ACTIVE,
+            next_review_at__lte=timezone.now(),
+            question__isnull=False,
+            question__retired_at__isnull=True,
+            question__published_version__isnull=False,
+        )
+        .select_related("question__published_version__academic_node")
+        .order_by("next_review_at", "id")[:4]
+    )
     return {
         "next_item": next_item,
         "bookmark_count": bookmarks_for_user(user=user).count(),
@@ -128,10 +141,10 @@ def learning_dashboard(*, user: User) -> dict[str, object]:
                 "prompt": review.question.published_version.prompt[:220],
                 "academic_node_id": review.question.published_version.academic_node_id,
                 "academic_node_title": review.question.published_version.academic_node.title,
-                "due_at": review.due_at,
-                "repetitions": review.repetitions,
+                "due_at": review.next_review_at,
+                "repetitions": review.review_correct_count,
             }
-            for review in review_due
-            if review.question.published_version is not None
+            for review in review_due_items
+            if review.question is not None and review.question.published_version is not None
         ],
     }

@@ -251,7 +251,7 @@ def test_configured_short_checkpoint_uses_the_same_pass_fraction() -> None:
     )
     run, quiz = _open_checkpoint(user, sheet)
     assert len(quiz["questions"]) == 3
-    for position, selected in ((1, "B"), (2, "B"), (3, "A")):
+    for position, selected in ((1, "B"), (2, "B"), (3, "B")):
         answer(
             user=user,
             run_id=run.id,
@@ -260,7 +260,7 @@ def test_configured_short_checkpoint_uses_the_same_pass_fraction() -> None:
             selected_answer=selected,
         )
     advanced, result = submit(user=user, run_id=run.id, attempt_id=quiz["attempt_id"])
-    assert result["score"] == 2
+    assert result["score"] == 3
     assert result["passed"] is True
     assert advanced.current_part == 2
 
@@ -313,14 +313,14 @@ def test_availability_is_per_difficulty_and_pdf_rendering_is_not_a_readiness_inp
 def test_checkpoint_passing_and_low_score_choices_preserve_attempt_history() -> None:
     user, sheet, _ = _setup()
     run, payload = _open_checkpoint(user, sheet)
-    _answer_count(user, run, payload, 10)
+    _answer_count(user, run, payload, 12)
     run, result = submit(user=user, run_id=run.id, attempt_id=payload["attempt_id"])
     assert result["passed"] is True
     assert run.current_part == 2
 
     complete_part_reading(user=user, run_id=run.id)
     payload = questions(user=user, run_id=run.id)
-    _answer_count(user, run, payload, 9)
+    _answer_count(user, run, payload, 11)
     run, result = submit(user=user, run_id=run.id, attempt_id=payload["attempt_id"])
     assert result["passed"] is False
     assert run.stage == ActiveStudyRun.Stage.CHECKPOINT_RESULT
@@ -330,7 +330,7 @@ def test_checkpoint_passing_and_low_score_choices_preserve_attempt_history() -> 
 
     complete_part_reading(user=user, run_id=run.id)
     payload = questions(user=user, run_id=run.id)
-    _answer_count(user, run, payload, 9)
+    _answer_count(user, run, payload, 11)
     run, _ = submit(user=user, run_id=run.id, attempt_id=payload["attempt_id"])
     run = continue_anyway(user=user, run_id=run.id)
     assert run.current_part == 3
@@ -346,11 +346,11 @@ def test_final_exam_requires_all_parts_and_awards_completion_xp_once() -> None:
     for _ in range(4):
         complete_part_reading(user=user, run_id=run.id)
         payload = questions(user=user, run_id=run.id)
-        _answer_count(user, run, payload, 10)
+        _answer_count(user, run, payload, 12)
         run, _ = submit(user=user, run_id=run.id, attempt_id=payload["attempt_id"])
     assert run.stage == ActiveStudyRun.Stage.FINAL
     final = questions(user=user, run_id=run.id)
-    _answer_count(user, run, final, 35)
+    _answer_count(user, run, final, 40)
     run, result = submit(user=user, run_id=run.id, attempt_id=final["attempt_id"])
     assert result["passed"] is True and result["completed"] is True
     assert XpTransaction.objects.filter(user=user, rule_code="active_study_medium_v1").count() == 1
@@ -422,7 +422,7 @@ def test_admin_configured_real_sheet_completes_through_student_managed_api() -> 
     assert run["stage"] == "final"
     final = client.get(f"/api/v1/focus/managed-active-study/{run['id']}/questions").json()
     for question in final["questions"]:
-        selected = "B" if question["position"] <= 35 else "A"
+        selected = "B" if question["position"] <= 40 else "A"
         assert (
             client.post(
                 f"/api/v1/focus/managed-active-study/{run['id']}/answer",
@@ -444,7 +444,7 @@ def test_admin_configured_real_sheet_completes_through_student_managed_api() -> 
     assert completed.status_code == 200
     assert completed.json()["result"]["completed"] is True
     assert completed.json()["result"]["xp_awarded"] > 0
-    assert ReviewItem.objects.filter(user=student, canonical_key__contains=":final:").count() == 15
+    assert ReviewItem.objects.filter(user=student, canonical_key__contains=":final:").count() == 10
 
 
 def test_legacy_api_refuses_new_runs_but_keeps_existing_runtime_intact() -> None:
@@ -472,14 +472,14 @@ def test_final_score_34_does_not_complete_and_records_wrong_answers() -> None:
     for _ in range(4):
         complete_part_reading(user=user, run_id=run.id)
         payload = questions(user=user, run_id=run.id)
-        _answer_count(user, run, payload, 10)
+        _answer_count(user, run, payload, 12)
         run, _ = submit(user=user, run_id=run.id, attempt_id=payload["attempt_id"])
     final = questions(user=user, run_id=run.id)
-    _answer_count(user, run, final, 34)
+    _answer_count(user, run, final, 39)
     run, result = submit(user=user, run_id=run.id, attempt_id=final["attempt_id"])
     assert result["passed"] is False and run.status == ActiveStudyRun.Status.ACTIVE
     assert run.stage == ActiveStudyRun.Stage.FINAL_RESULT
-    assert ReviewItem.objects.filter(user=user, canonical_key__contains=":final:").count() == 16
+    assert ReviewItem.objects.filter(user=user, canonical_key__contains=":final:").count() == 11
 
 
 def test_answer_is_server_scored_and_cannot_be_rewritten() -> None:
@@ -854,12 +854,26 @@ def test_batch_final_exam_preserves_pass_reward_review_and_idempotency() -> None
             user=user, run_id=run.id, attempt_id=payload["attempt_id"], answers=_batch(payload, 15)
         )
     final = questions(user=user, run_id=run.id)
-    batch = _batch(final, 35)
+    batch = _batch(final, 40)
     run, result = submit(user=user, run_id=run.id, attempt_id=final["attempt_id"], answers=batch)
-    assert result["passed"] and result["score"] == 35 and result["xp_awarded"] > 0
+    assert result["passed"] and result["score"] == 40 and result["xp_awarded"] > 0
     assert ActiveStudyAnswer.objects.filter(attempt_id=final["attempt_id"]).count() == 50
-    assert ReviewItem.objects.filter(user=user, canonical_key__contains=":final:").count() == 15
+    assert ReviewItem.objects.filter(user=user, canonical_key__contains=":final:").count() == 10
     assert XpTransaction.objects.filter(user=user).count() == 1
     _, again = submit(user=user, run_id=run.id, attempt_id=final["attempt_id"], answers=batch)
     assert again["already_submitted"] and again["review"] == result["review"]
     assert XpTransaction.objects.filter(user=user).count() == 1
+
+
+def test_legacy_in_progress_run_without_pass_percent_keeps_started_contract() -> None:
+    user, sheet, _ = _setup()
+    run, payload = _open_checkpoint(user, sheet)
+    # Simulate an in-progress run started before the global 80% policy upgrade.
+    run.planning_source = {
+        k: v for k, v in (run.planning_source or {}).items() if k != "pass_percent"
+    }
+    run.save(update_fields=("planning_source",))
+    _answer_count(user, run, payload, 10)
+    run, result = submit(user=user, run_id=run.id, attempt_id=payload["attempt_id"])
+    assert result["passed"] is True
+    assert run.current_part == 2

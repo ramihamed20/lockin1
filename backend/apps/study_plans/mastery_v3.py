@@ -1,0 +1,349 @@
+"""Mastery, Readiness (0-100), Coverage, and Schedule Risk analytics engine (SP24).
+
+Enforces strict separation:
+- Task Completion % != Verified Coverage % != Declared External % != Mastery != Readiness
+- Recency-weighted accuracy (`exp(-days / 30)`) with Bayesian shrinkage (`c0 = 5` toward 0.50)
+- `confidence = 'insufficient_data'` whenever objective sample size < 10
+- Exclusions (`studied_externally`) NEVER claim objective mastery
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.content.added_subjects import student_subjects
+from apps.content.models import CatalogSubject, LearningObject
+from apps.content.planning import published_planning_sheets
+from apps.focus.models import ActiveStudyAttempt
+from apps.questions.models import QuestionAnswer, QuestionRetryLog
+from apps.review.models import ReviewItem
+
+from .models import StudyEvidence
+from .v3_models import (
+    AnalysisRun,
+    MasterySnapshot,
+    PlanScopeExclusion,
+    StudyPlan,
+    TaskPoolItem,
+)
+
+BAYESIAN_SHRINKAGE_C0 = 5.0
+RECENCY_HALF_SCALE_DAYS = 30.0
+MIN_SAMPLE_FOR_CONFIDENCE = 10
+
+
+@dataclass(frozen=True)
+class MasteryCalculation:
+    mastery_score: float | None
+    confidence: str
+    sample_size: int
+    student_level: str
+
+
+def compute_bayesian_mastery(
+    outcomes: list[tuple[bool, float]],
+    *,
+    c0: float = BAYESIAN_SHRINKAGE_C0,
+    min_sample: int = MIN_SAMPLE_FOR_CONFIDENCE,
+) -> MasteryCalculation:
+    """Compute recency-decayed Bayesian mastery score from `(is_correct, age_days)` pairs."""
+    n = len(outcomes)
+    if n == 0:
+        return MasteryCalculation(
+            mastery_score=None,
+            confidence=MasterySnapshot.Confidence.INSUFFICIENT,
+            sample_size=0,
+            student_level="average",
+        )
+
+    weighted_correct = 0.0
+    weighted_total = 0.0
+    for is_correct, age_days in outcomes:
+        w = math.exp(-max(0.0, float(age_days)) / RECENCY_HALF_SCALE_DAYS)
+        weighted_total += w
+        if is_correct:
+            weighted_correct += w
+
+    posterior = (weighted_correct + c0 * 0.50) / (weighted_total + c0)
+    score = round(max(0.0, min(1.0, posterior)) * 100.0, 2)
+
+    if n < min_sample:
+        conf = MasterySnapshot.Confidence.INSUFFICIENT
+    elif n < 20:
+        conf = MasterySnapshot.Confidence.LOW
+    elif n < 40:
+        conf = MasterySnapshot.Confidence.MEDIUM
+    else:
+        conf = MasterySnapshot.Confidence.HIGH
+
+    if score < 55.0:
+        level = "weak"
+    elif score < 72.0:
+        level = "average"
+    elif score < 86.0:
+        level = "good"
+    else:
+        level = "excellent"
+
+    return MasteryCalculation(
+        mastery_score=score if n >= min_sample else None,
+        confidence=str(conf),
+        sample_size=n,
+        student_level=level,
+    )
+
+
+def determine_sheet_state(
+    *,
+    has_reading_evidence: bool,
+    reading_complete: bool,
+    active_study_passed: bool,
+    practice_sample: int,
+    mastery_score: float | None,
+) -> str:
+    """Map objective signals onto the 5 canonical sheet states."""
+    if mastery_score is not None and mastery_score >= 80.0 and active_study_passed:
+        return str(MasterySnapshot.SheetState.MASTERED)
+    if practice_sample >= 5 or active_study_passed:
+        return str(MasterySnapshot.SheetState.PRACTICE_DONE)
+    if reading_complete:
+        return str(MasterySnapshot.SheetState.READING_DONE)
+    if has_reading_evidence or practice_sample > 0:
+        return str(MasterySnapshot.SheetState.IN_PROGRESS)
+    return str(MasterySnapshot.SheetState.NOT_STARTED)
+
+
+def compute_readiness_score(
+    *,
+    verified_coverage_pct: float,
+    mastery_score: float | None,
+    active_study_pass_rate_pct: float,
+    review_health_pct: float,
+) -> float | None:
+    """Weighted 0-100 readiness score separating coverage, mastery, active study, and reviews."""
+    if mastery_score is None and verified_coverage_pct <= 0:
+        return None
+    eff_mastery = mastery_score if mastery_score is not None else 50.0
+    score = (
+        0.35 * max(0.0, min(100.0, verified_coverage_pct))
+        + 0.40 * max(0.0, min(100.0, eff_mastery))
+        + 0.15 * max(0.0, min(100.0, active_study_pass_rate_pct))
+        + 0.10 * max(0.0, min(100.0, review_health_pct))
+    )
+    return round(max(0.0, min(100.0, score)), 1)
+
+
+def compute_schedule_risk(feasibility_ratio: float | None) -> str:
+    if feasibility_ratio is None or feasibility_ratio >= 1.05:
+        return str(MasterySnapshot.ScheduleRisk.ON_TRACK)
+    if feasibility_ratio >= 0.90:
+        return str(MasterySnapshot.ScheduleRisk.TIGHT)
+    if feasibility_ratio >= 0.70:
+        return str(MasterySnapshot.ScheduleRisk.AT_RISK)
+    return str(MasterySnapshot.ScheduleRisk.CRITICAL)
+
+
+def compute_subject_mastery_snapshot(
+    *,
+    user: User,
+    subject: CatalogSubject,
+    sheets: list[LearningObject],
+    now: datetime | None = None,
+    persist: bool = False,
+) -> dict[str, Any]:
+    """Compute separated coverage, external share, mastery, readiness, and risk for a subject."""
+    ref_now = now or timezone.now()
+    sheet_ids = [s.pk for s in sheets]
+    total_sheets = len(sheet_ids)
+
+    excluded_sheet_ids = set(
+        PlanScopeExclusion.objects.filter(
+            plan__user=user,
+            sheet_id__in=sheet_ids,
+            reason=PlanScopeExclusion.Reason.STUDIED_EXTERNALLY,
+        ).values_list("sheet_id", flat=True)
+    )
+
+    # Objective question outcomes (QuestionAnswer + QuestionRetryLog).
+    answers = list(
+        QuestionAnswer.objects.filter(
+            user=user, version__source_learning_object_id__in=sheet_ids
+        ).values_list("is_correct", "answered_at", "version__source_learning_object_id")
+    )
+    retries = list(
+        QuestionRetryLog.objects.filter(
+            user=user, version__source_learning_object_id__in=sheet_ids
+        ).values_list("is_correct", "answered_at", "version__source_learning_object_id")
+    )
+    outcomes_all: list[tuple[bool, float]] = []
+    practiced_sheets: set[UUID] = set()
+    for is_ok, ts, sid in answers + retries:
+        age = max(0.0, (ref_now - ts).total_seconds() / 86400.0)
+        outcomes_all.append((bool(is_ok), age))
+        if sid is not None:
+            practiced_sheets.add(sid)
+
+    # Active Study passes (>=80% on new runs).
+    passed_active_sheets = set(
+        ActiveStudyAttempt.objects.filter(
+            run__user=user,
+            run__sheet_id__in=sheet_ids,
+            passed=True,
+        ).values_list("run__sheet_id", flat=True)
+    )
+    # Reading evidence.
+    read_sheets = set(
+        StudyEvidence.objects.filter(
+            user=user,
+            content_version__learning_object_id__in=sheet_ids,
+            page_end__isnull=False,
+        ).values_list("content_version__learning_object_id", flat=True)
+    )
+
+    verified_covered_sheets = read_sheets | practiced_sheets | passed_active_sheets
+    verified_cov_pct = (
+        round((len(verified_covered_sheets) / total_sheets) * 100.0, 1) if total_sheets else 0.0
+    )
+    declared_ext_pct = (
+        round((len(excluded_sheet_ids) / total_sheets) * 100.0, 1) if total_sheets else 0.0
+    )
+    active_pass_pct = (
+        round((len(passed_active_sheets) / total_sheets) * 100.0, 1) if total_sheets else 0.0
+    )
+
+    # Task completion percentage (separate from verified coverage and mastery!).
+    pool_qs = TaskPoolItem.objects.filter(user=user, catalog_subject=subject).exclude(
+        state__in=(TaskPoolItem.State.ARCHIVED, TaskPoolItem.State.DISMISSED)
+    )
+    pool_total = pool_qs.count()
+    pool_done = pool_qs.filter(state=TaskPoolItem.State.COMPLETED).count()
+    task_completion_pct = round((pool_done / pool_total) * 100.0, 1) if pool_total else 0.0
+
+    # Review health for this subject.
+    subj_reviews = ReviewItem.objects.filter(user=user, subject=subject.source_node)
+    total_rev = subj_reviews.count()
+    due_rev = subj_reviews.filter(
+        state=ReviewItem.State.ACTIVE, next_review_at__lte=ref_now
+    ).count()
+    review_health_pct = (
+        round(((total_rev - due_rev) / total_rev) * 100.0, 1) if total_rev else 100.0
+    )
+
+    mastery_calc = compute_bayesian_mastery(outcomes_all)
+    readiness = compute_readiness_score(
+        verified_coverage_pct=verified_cov_pct,
+        mastery_score=mastery_calc.mastery_score,
+        active_study_pass_rate_pct=active_pass_pct,
+        review_health_pct=review_health_pct,
+    )
+    has_rescue = StudyPlan.objects.filter(
+        user=user,
+        rescue_active=True,
+        scopes__catalog_subject=subject,
+    ).exists()
+    risk = compute_schedule_risk(0.80 if has_rescue else 1.10)
+
+    sheet_state = determine_sheet_state(
+        has_reading_evidence=bool(read_sheets),
+        reading_complete=verified_cov_pct >= 80.0,
+        active_study_passed=bool(passed_active_sheets),
+        practice_sample=mastery_calc.sample_size,
+        mastery_score=mastery_calc.mastery_score,
+    )
+
+    payload = {
+        "catalog_subject_id": str(subject.pk),
+        "subject_title": subject.title,
+        "material_slug": subject.material_slug,
+        "sheet_state": sheet_state,
+        "task_completion_pct": task_completion_pct,
+        "verified_coverage_pct": verified_cov_pct,
+        "declared_external_pct": declared_ext_pct,
+        "mastery_score": mastery_calc.mastery_score,
+        "readiness_score": readiness,
+        "schedule_risk": risk,
+        "confidence": mastery_calc.confidence,
+        "sample_size": mastery_calc.sample_size,
+        "student_level": mastery_calc.student_level,
+        "breakdown": {
+            "total_sheets": total_sheets,
+            "verified_sheets": len(verified_covered_sheets),
+            "declared_external_sheets": len(excluded_sheet_ids),
+            "active_study_passed_sheets": len(passed_active_sheets),
+            "due_reviews": due_rev,
+        },
+    }
+
+    if persist:
+        MasterySnapshot.objects.create(
+            user=user,
+            catalog_subject=subject,
+            sheet=None,
+            sheet_state=sheet_state,
+            task_completion_pct=task_completion_pct,
+            verified_coverage_pct=verified_cov_pct,
+            declared_external_pct=declared_ext_pct,
+            mastery_score=mastery_calc.mastery_score,
+            readiness_score=readiness,
+            schedule_risk=risk,
+            confidence=mastery_calc.confidence,
+            sample_size=mastery_calc.sample_size,
+            student_level=mastery_calc.student_level,
+            breakdown=payload["breakdown"],
+        )
+    return payload
+
+
+def student_analytics_payload(user: User) -> dict[str, Any]:
+    """Read-only analytics payload served by `GET /api/v1/study-plan/v3/analytics`."""
+    subjects = list(student_subjects(user).select_related("source_node")[:25])
+    sheets_by_subj = published_planning_sheets(user=user, subjects=subjects)
+    now = timezone.now()
+    subject_rows = [
+        compute_subject_mastery_snapshot(
+            user=user,
+            subject=subj,
+            sheets=sheets_by_subj.get(subj.pk, []),
+            now=now,
+            persist=False,
+        )
+        for subj in subjects
+    ]
+    readiness_vals = [
+        float(r["readiness_score"]) for r in subject_rows if r["readiness_score"] is not None
+    ]
+    overall = round(sum(readiness_vals) / len(readiness_vals), 1) if readiness_vals else None
+    latest_run = (
+        AnalysisRun.objects.filter(
+            user=user,
+            status__in=(
+                AnalysisRun.Status.SUCCEEDED,
+                AnalysisRun.Status.FALLBACK,
+                AnalysisRun.Status.SKIPPED_UNCHANGED,
+            ),
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    return {
+        "subjects": subject_rows,
+        "overall_readiness": overall,
+        "latest_report": (
+            {
+                "id": str(latest_run.id),
+                "status": latest_run.status,
+                "fallback_used": latest_run.fallback_used,
+                "output": latest_run.output_json,
+                "created_at": latest_run.created_at,
+            }
+            if latest_run is not None
+            else None
+        ),
+    }

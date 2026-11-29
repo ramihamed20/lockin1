@@ -119,7 +119,10 @@ def add_active_units(
                 dependencies = [
                     unit.key
                     for unit in units
-                    if targets[unit.key].get("version_id") == sheet["version_id"]
+                    if unit.category == "reading"
+                    and targets[unit.key].get("version_id") == sheet["version_id"]
+                    and targets[unit.key].get("page_start") is not None
+                    and targets[unit.key].get("page_end") is not None
                     and targets[unit.key]["page_start"] <= last
                     and targets[unit.key]["page_end"] >= first
                 ]

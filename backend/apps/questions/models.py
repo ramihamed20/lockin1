@@ -108,7 +108,18 @@ class QuestionVersion(models.Model):
         choices=Difficulty.choices,
         default=Difficulty.MEDIUM,
     )
+    class SourceKind(models.TextChoices):
+        AI_SHEET = "ai-sheet", "AI sheet questions"
+        EXAM = "exam", "Past exam questions"
+        LAB = "lab", "Lab questions"
+        OTHER = "other", "Other"
+
     language = models.CharField(max_length=12, default="en")
+    source_kind = models.CharField(
+        max_length=16,
+        choices=SourceKind.choices,
+        default=SourceKind.AI_SHEET,
+    )
     metadata = models.JSONField(default=dict, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -134,10 +145,20 @@ class QuestionVersion(models.Model):
                 fields=("source_learning_object", "question_type"),
                 name="question_sheet_type_idx",
             ),
+            models.Index(
+                fields=("source_learning_object", "source_kind", "difficulty", "id"),
+                name="qver_sampler_strat_idx",
+            ),
         ]
 
     def __str__(self) -> str:
         return f"{self.question_id}:v{self.version_number}"
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        meta_source = str((self.metadata or {}).get("source") or "").strip().lower()
+        if meta_source in {c.value for c in self.SourceKind}:
+            self.source_kind = meta_source
+        super().save(*args, **kwargs)  # type: ignore[arg-type]
 
 
 class QuestionOption(models.Model):
@@ -241,9 +262,40 @@ class QuestionAnswer(models.Model):
                 fields=("user", "question"), name="question_answer_user_question_unique"
             )
         ]
+        indexes = [
+            models.Index(fields=("user", "-answered_at"), name="qanswer_user_time_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.user_id}:{self.question_id}"
+
+
+class QuestionRetryLog(models.Model):
+    """Non-XP practice retry outcome for already-answered questions (feeds mastery & review)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="question_retry_logs",
+    )
+    question = models.ForeignKey(Question, on_delete=models.PROTECT, related_name="retry_logs")
+    version = models.ForeignKey(
+        QuestionVersion, on_delete=models.PROTECT, related_name="retry_logs"
+    )
+    selected_option_ids = models.JSONField(default=list)
+    is_correct = models.BooleanField()
+    source_context = models.CharField(max_length=32, default="study_plan")
+    answered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-answered_at", "id")
+        indexes = [
+            models.Index(fields=("user", "question", "-answered_at"), name="qretry_user_q_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"retry:{self.user_id}:{self.question_id}"
 
 
 class WrittenQuestion(models.Model):
@@ -279,6 +331,9 @@ class WrittenQuestion(models.Model):
                 ),
                 name="written_valid_slots",
             )
+        ]
+        indexes = [
+            models.Index(fields=("subject", "is_published"), name="written_subject_pub_idx"),
         ]
 
     def __str__(self) -> str:
