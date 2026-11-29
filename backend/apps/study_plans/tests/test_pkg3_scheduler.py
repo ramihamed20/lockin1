@@ -432,8 +432,22 @@ def test_t21_replan_runner_staggered_tick_pull_next_and_job_ordering(curriculum)
     assert plan.next_replan_at is not None
     assert plan.next_replan_at > timezone.now() + timedelta(hours=23)
     assert PlanRevision.objects.filter(user=user, trigger=PlanRevision.Trigger.AUTO_24H).exists()
+    # A second worker that selected the same due account cannot create another revision.
+    revision_count = PlanRevision.objects.filter(user=user).count()
+    repeated = replan_user_v3(user, trigger=PlanRevision.Trigger.AUTO_24H)
+    assert repeated == {"replanned": False, "reason": "not_due"}
+    assert PlanRevision.objects.filter(user=user).count() == revision_count
 
     # Pull next upcoming task into today works cleanly.
+    pinned = StudyPlanItem.objects.create(
+        user=user,
+        title="Pinned task",
+        scheduled_date=today + timedelta(days=1),
+        duration_minutes=10,
+        activity=StudyPlanItem.Activity.MANUAL,
+        auto_assigned=True,
+        pinned=True,
+    )
     StudyPlanItem.objects.create(
         user=user,
         title="Tomorrow Task",
@@ -446,6 +460,8 @@ def test_t21_replan_runner_staggered_tick_pull_next_and_job_ordering(curriculum)
     assert pulled["pulled"] is True
     pulled_item = StudyPlanItem.objects.get(pk=pulled["item_id"])
     assert pulled_item.scheduled_date == today
+    pinned.refresh_from_db()
+    assert pinned.scheduled_date == today + timedelta(days=1)
 
     # Direct replan_user_v3 with 4-day absence triggers WELCOME_BACK.
     lp, _ = StudentLearningProfile.objects.get_or_create(user=user)

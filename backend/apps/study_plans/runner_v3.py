@@ -65,6 +65,13 @@ def replan_user_v3(
     )
     if not active_plans:
         return {"replanned": False, "reason": "no_active_plans"}
+    # The tick's initial selection releases its row locks before the account lock.
+    # Recheck under the account lock to avoid duplicate automatic revisions.
+    if trigger == PlanRevision.Trigger.AUTO_24H and not any(
+        p.auto_replan_enabled and p.next_replan_at is not None and p.next_replan_at <= now
+        for p in active_plans
+    ):
+        return {"replanned": False, "reason": "not_due"}
 
     horizon_end = max(max(p.target_date for p in active_plans), today + timedelta(days=14))
     horizon_end = min(horizon_end, today + timedelta(days=365))
@@ -278,6 +285,7 @@ def pull_next_available_task(user: User) -> dict[str, Any]:
             status=StudyPlanItem.Status.PLANNED,
             auto_assigned=True,
             locked_by_user=False,
+            pinned=False,
         )
         .order_by("scheduled_date", "created_at", "id")
         .first()
@@ -320,8 +328,9 @@ def run_replan_tick(*, batch_size: int = 25, max_seconds: float = 20.0) -> dict[
             break
         try:
             user = User.objects.get(pk=uid)
-            replan_user_v3(user, trigger=PlanRevision.Trigger.AUTO_24H)
-            processed += 1
+            result = replan_user_v3(user, trigger=PlanRevision.Trigger.AUTO_24H)
+            if result["replanned"]:
+                processed += 1
         except Exception:  # noqa: BLE001
             errors += 1
 

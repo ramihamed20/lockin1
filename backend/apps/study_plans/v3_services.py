@@ -1198,14 +1198,8 @@ def record_v3_progress(
     if item.status not in _OPEN_ITEM_STATUSES:
         raise PlanChanged()
 
-    if completed_page_end is not None and (
-        item.activity != StudyPlanItem.Activity.READING
-        or item.page_start is None
-        or item.page_end is None
-        or item.source_file_id is None
-        or item.content_version_id is None
-    ):
-        raise ValidationError({"completed_page_end": "A valid reading range is required."})
+    if completed_page_end is not None and (item.page_start is None or item.page_end is None):
+        raise ValidationError({"completed_page_end": "A valid task page range is required."})
 
     if (
         completed_page_end is not None
@@ -1265,8 +1259,14 @@ def record_v3_progress(
         pool.revision += 1
         pool.save()
 
-    ev_page_start = item.page_start if (completed_page_end and item.source_file_id) else None
-    ev_page_end = completed_page_end if (completed_page_end and item.source_file_id) else None
+    has_page_target = bool(
+        completed_page_end
+        and item.source_file_id
+        and item.content_version_id
+        and item.activity == StudyPlanItem.Activity.READING
+    )
+    ev_page_start = item.page_start if has_page_target else None
+    ev_page_end = completed_page_end if has_page_target else None
     payload = {
         "item": study_plan_item_payload(item),
         "completed": is_finished,
