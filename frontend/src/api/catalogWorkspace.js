@@ -39,12 +39,21 @@ export const catalogWorkspaceApi = {
     return request("/catalog/questions/mix", { signal });
   },
   /**
-   * One Material sheet's published questions.
+   * One Material sheet's published questions (optionally scoped to a Study Plan batch).
    * @param {string} sheetId
-   * @param {{ signal?: AbortSignal, source?: string, userId?: string }} [options]
+   * @param {{ signal?: AbortSignal, source?: string, userId?: string, planTask?: string, questionIds?: string }} [options]
    */
-  sheetQuestions(sheetId, { signal, source = "", userId = "" } = {}) {
-    return resolveQuestions(userId, sheetId, source, () => request(`/catalog/sheets/${encodeURIComponent(sheetId)}/questions` + (source ? `?source=${encodeURIComponent(source)}` : ""), { signal }));
+  sheetQuestions(sheetId, { signal, source = "", userId = "", planTask = "", questionIds = "" } = {}) {
+    const params = new URLSearchParams();
+    if (source) params.set("source", source);
+    if (planTask) params.set("plan_task", planTask);
+    if (questionIds) params.set("question_ids", questionIds);
+    const qs = params.toString();
+    const fetchUrl = `/catalog/sheets/${encodeURIComponent(sheetId)}/questions${qs ? `?${qs}` : ""}`;
+    if (planTask || questionIds) {
+      return request(fetchUrl, { signal });
+    }
+    return resolveQuestions(userId, sheetId, source, () => request(fetchUrl, { signal }));
   },
   /**
    * Submit one answer. The server grades it and awards its XP exactly once, so

@@ -956,6 +956,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   const [entryModePreference, setEntryModePreference] = useState(preferredMode);
   const [activeDifficulty, setActiveDifficulty] = useState(["easy", "medium", "hard"].includes(searchParams.get("studyDifficulty")) ? searchParams.get("studyDifficulty") : "medium");
   const [activeCustomization, setActiveCustomization] = useState({ studyMode: "standard", pagesPerCheckpoint: 3, questionsPerCheckpoint: 5 });
+  const [plannedActiveRange, setPlannedActiveRange] = useState(null);
   const [deletePageConfirmOpen, setDeletePageConfirmOpen] = useState(false);
   const [activeStudy, setActiveStudy] = useState(null);
   const [activeStudyBusy, setActiveStudyBusy] = useState(false);
@@ -5380,7 +5381,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       // The selected difficulty owns its own run.  Never substitute a different
       // in-progress difficulty here: it can already be at a checkpoint and
       // would make choosing Easy / Medium / Hard appear to open a quiz.
-      const payload = await focusApi.startManagedActiveStudy({ sheetId: sheet.learningObjectId, difficulty, edition: sheetEdition?.edition, ...settings, replaceExisting });
+      const payload = await focusApi.startManagedActiveStudy({ sheetId: sheet.learningObjectId, difficulty, edition: sheetEdition?.edition, ...settings, ...(plannedActiveRange ? { pageStart: plannedActiveRange.pageStart, pageEnd: plannedActiveRange.pageEnd } : {}), replaceExisting });
       const run = /** @type {any} */ (payload.run);
       setActiveDifficulty(run.difficulty);
       setActiveCustomization({ studyMode: run.study_mode || "standard", pagesPerCheckpoint: run.pages_per_checkpoint || 3, questionsPerCheckpoint: run.questions_per_checkpoint || 5 });
@@ -5912,7 +5913,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
 
   usePlannedSourceNavigation({ search: searchParams, source: catalogDocument, limit: accessiblePageCount,
     ready: workspaceReady && pdfDocumentReady && paneActive && (!modeDialogOpen || searchParams.get("studyActivity") === "active_study"),
-    onActive: difficulty => { setActiveDifficulty(difficulty); setModeDialogOpen(true); },
+    onActive: (difficulty, range) => { setActiveDifficulty(difficulty); setPlannedActiveRange(range?.pageStart && range?.pageEnd ? range : null); setModeDialogOpen(true); },
     onRead: jumpToPagePosition, onUnavailable: () => setFocusMessage(t("knowledge.lockedSource")),
     onExplain: questionId => {
       if (!STUDY_TOOLS_ENABLED || COMING_SOON_STUDY_TOOLS.includes("explain")) return;

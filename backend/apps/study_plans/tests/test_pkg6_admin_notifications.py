@@ -158,3 +158,98 @@ def test_sp34_v3_daily_briefing_projection(curriculum):
     assert briefing["count"] == 1
     assert briefing["minutes"] == 30
     assert briefing["upcoming_exam_days"] == 5
+
+
+def test_v3_task_pin_reschedule_assistant_status_deep_links_and_query_budget(
+    curriculum, django_assert_max_num_queries
+):
+    setup_plan(curriculum, pages=12)
+    user = curriculum["user"]
+    subject = curriculum["subject"]
+    sheet = curriculum["sheet"]
+    today = plan_today(profile_for(user))
+
+    CohortRolloutRule.objects.update_or_create(
+        cohort=user.cohort,
+        defaults={"enabled": True, "assistant_enabled": True},
+    )
+    create_study_plan(
+        user,
+        {
+            "title": "Deep Link Plan",
+            "target_date": today + timedelta(days=10),
+            "scopes": [{"catalog_subject_id": subject.pk}],
+        },
+    )
+    q_item = StudyPlanItem.objects.create(
+        user=user,
+        title="Past Years Batch",
+        subject=subject.title,
+        catalog_subject=subject,
+        content_version=sheet.published_version,
+        scheduled_date=today,
+        duration_minutes=25,
+        activity=StudyPlanItem.Activity.QUESTIONS,
+        question_source="exam",
+        question_ids=["00000000-0000-0000-0000-000000000001"],
+        status=StudyPlanItem.Status.PLANNED,
+    )
+    w_item = StudyPlanItem.objects.create(
+        user=user,
+        title="Written Practice",
+        subject=subject.title,
+        catalog_subject=subject,
+        scheduled_date=today,
+        duration_minutes=20,
+        activity=StudyPlanItem.Activity.WRITTEN,
+        status=StudyPlanItem.Status.PLANNED,
+    )
+
+    client = authenticated_client(user)
+
+    # 1. GET /today executes within query budget (including auth/session/entitlements).
+    with django_assert_max_num_queries(16):
+        today_resp = client.get("/api/v1/study-plan/v3/today")
+    assert today_resp.status_code == 200
+    tasks_by_id = {str(t["id"]): t for t in today_resp.json()["today_tasks"]}
+    assert f"?plan_task={q_item.pk}" in (tasks_by_id[str(q_item.pk)]["start_url"] or "")
+    assert "/questions/categories/practice/subjects/" in (
+        tasks_by_id[str(w_item.pk)]["start_url"] or ""
+    )
+
+    # 2. PATCH /v3/tasks/<id> pins & reschedules with optimistic revision, rejects client status.
+    bad_status = client.patch(
+        f"/api/v1/study-plan/v3/tasks/{q_item.pk}",
+        {"status": "superseded"},
+        format="json",
+    )
+    assert bad_status.status_code == 400
+
+    pin_resp = client.patch(
+        f"/api/v1/study-plan/v3/tasks/{q_item.pk}",
+        {
+            "expected_revision": q_item.revision,
+            "pinned": True,
+            "scheduled_date": (today + timedelta(days=1)).isoformat(),
+        },
+        format="json",
+    )
+    assert pin_resp.status_code == 200
+    assert pin_resp.json()["item"]["pinned"] is True
+    assert pin_resp.json()["item"]["locked_by_user"] is True
+
+    stale_resp = client.patch(
+        f"/api/v1/study-plan/v3/tasks/{q_item.pk}",
+        {"expected_revision": q_item.revision, "pinned": False},
+        format="json",
+    )
+    assert stale_resp.status_code == 409
+
+    # 3. GET /v3/assistant/status returns daily quota without consuming a message.
+    ast_resp = client.get("/api/v1/study-plan/v3/assistant/status")
+    assert ast_resp.status_code == 200
+    ast_data = ast_resp.json()
+    assert ast_data["limit"] == 5
+    assert ast_data["used"] == 0
+    assert ast_data["remaining"] == 5
+

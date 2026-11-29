@@ -1520,6 +1520,101 @@ def rollback_plan_revision(
     }
 
 
+@transaction.atomic
+def update_v3_task(
+    user: User,
+    item_id: UUID,
+    *,
+    expected_revision: int | None = None,
+    pinned: bool | None = None,
+    scheduled_date: date | None = None,
+    duration_minutes: int | None = None,
+) -> dict[str, Any]:
+    """Pin/unpin, reschedule, or resize a v3 StudyPlanItem while enforcing optimistic revision."""
+    User.objects.select_for_update().get(pk=user.pk)
+    item = (
+        StudyPlanItem.objects.select_related(
+            "pool_item",
+            "catalog_subject",
+            "planner_run",
+            "content_version__learning_object",
+            "catalog_document",
+            "review_item",
+        )
+        .filter(pk=item_id, user=user)
+        .first()
+    )
+    if item is None:
+        raise NotFound("Task not found.")
+    if expected_revision is not None and expected_revision != item.revision:
+        raise PlanChanged()
+    if item.status in (
+        StudyPlanItem.Status.COMPLETED,
+        StudyPlanItem.Status.SUPERSEDED,
+        StudyPlanItem.Status.DISMISSED,
+    ):
+        raise ValidationError({"task": "Only open tasks can be pinned or rescheduled."})
+
+    today = plan_today(profile_for(user))
+    if scheduled_date is not None:
+        if scheduled_date < today:
+            raise ValidationError({"scheduled_date": "Scheduled date must be today or later."})
+        item.scheduled_date = scheduled_date
+        item.locked_by_user = True
+        item.pinned = True if pinned is None else bool(pinned)
+        if item.status == StudyPlanItem.Status.DEFERRED:
+            item.status = StudyPlanItem.Status.PLANNED
+    if pinned is not None:
+        item.pinned = bool(pinned)
+        item.locked_by_user = bool(pinned) or not item.auto_assigned
+    if duration_minutes is not None:
+        item.duration_minutes = max(5, min(MAX_TASK_DURATION_MINUTES, int(duration_minutes)))
+
+    item.revision += 1
+    item.save(
+        update_fields=[
+            "scheduled_date",
+            "pinned",
+            "locked_by_user",
+            "duration_minutes",
+            "status",
+            "revision",
+            "updated_at",
+        ]
+    )
+    if item.pool_item is not None and pinned is not None:
+        pool = item.pool_item
+        pool.locked_by_user = bool(pinned)
+        pool.revision += 1
+        pool.save(update_fields=["locked_by_user", "revision", "updated_at"])
+    return {"item": study_plan_item_payload(item)}
+
+
+def assistant_quota_status(
+    user: User,
+    *,
+    profile: StudyPlanProfile | None = None,
+    rule: CohortRolloutRule | None = None,
+) -> dict[str, Any]:
+    """Read-only assistant daily quota snapshot (1 query)."""
+    from .v3_models import AssistantActionLog
+
+    prof = profile or profile_for(user)
+    local_day = timezone.localdate(timezone=ZoneInfo(prof.timezone))
+    cfg, _ = active_planner_config(user)
+    daily_limit = max(0, int(cfg.get("assistant_daily_quota", 5)))
+    used_today = AssistantActionLog.objects.filter(
+        user=user, local_day=local_day, quota_charged=True
+    ).count()
+    return {
+        "used": used_today,
+        "limit": daily_limit,
+        "remaining": max(0, daily_limit - used_today),
+        "local_day": local_day.isoformat(),
+        "assistant_enabled": bool(rule.assistant_enabled) if rule is not None else True,
+    }
+
+
 def v3_today_payload(user: User) -> dict[str, Any]:
     """Pure read-only Today view payload (zero writes, zero locks, bounded queries)."""
     enabled, rule = is_v3_enabled_for_user(user)
@@ -1541,7 +1636,13 @@ def v3_today_payload(user: User) -> dict[str, Any]:
             scheduled_date=today,
         )
         .exclude(status__in=(StudyPlanItem.Status.SUPERSEDED, StudyPlanItem.Status.DISMISSED))
-        .select_related("catalog_subject", "planner_run", "content_version__learning_object")
+        .select_related(
+            "catalog_subject",
+            "planner_run",
+            "content_version__learning_object",
+            "catalog_document",
+            "review_item",
+        )
         .order_by("created_at", "id")
     )
     due_reviews = ReviewItem.objects.filter(
@@ -1602,7 +1703,13 @@ def v3_calendar_payload(user: User, start: date, end: date) -> dict[str, Any]:
             scheduled_date__lte=end,
         )
         .exclude(status__in=(StudyPlanItem.Status.SUPERSEDED, StudyPlanItem.Status.DISMISSED))
-        .select_related("catalog_subject", "planner_run", "content_version__learning_object")
+        .select_related(
+            "catalog_subject",
+            "planner_run",
+            "content_version__learning_object",
+            "catalog_document",
+            "review_item",
+        )
         .order_by("scheduled_date", "created_at", "id")
     )
     by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)

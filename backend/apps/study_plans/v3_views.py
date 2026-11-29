@@ -35,9 +35,11 @@ from .v3_serializers import (
     V3TaskDismissSerializer,
     V3TaskProgressSerializer,
     V3TaskReplaceSerializer,
+    V3TaskUpdateSerializer,
 )
 from .v3_services import (
     _serialize_plan,
+    assistant_quota_status,
     availability_payload,
     complete_manual_task,
     create_study_plan,
@@ -52,6 +54,7 @@ from .v3_services import (
     rollback_plan_revision,
     save_availability,
     update_study_plan,
+    update_v3_task,
     v3_calendar_payload,
     v3_pool_payload,
     v3_today_payload,
@@ -271,6 +274,14 @@ class V3TaskProgressView(StudyPlanV3View):
         return Response(record_v3_progress(_user(request), task_id, **serializer.validated_data))
 
 
+class V3TaskUpdateView(StudyPlanV3View):
+    @extend_schema(request=V3TaskUpdateSerializer, responses={200: OpenApiTypes.OBJECT})
+    def patch(self, request: Request, task_id: UUID) -> Response:
+        serializer = V3TaskUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(update_v3_task(_user(request), task_id, **serializer.validated_data))
+
+
 class V3RevisionListView(StudyPlanV3View):
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
@@ -329,6 +340,14 @@ class V3AnalyticsView(StudyPlanV3View):
                     "latest_report": None,
                 }
             )
+
+
+class V3AssistantStatusView(StudyPlanV3View):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request) -> Response:
+        user = _user(request)
+        _, rule = is_v3_enabled_for_user(user)
+        return Response(assistant_quota_status(user, rule=rule))
 
 
 class V3AssistantMessageView(StudyPlanV3View):

@@ -1,15 +1,25 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { studyPlanApi } from "../api/studyPlan.js";
+import { studyPlanV3Api } from "../api/studyPlanV3.js";
+import { LoadingPanel } from "../components/ui/index.jsx";
+import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
 import StudyPlan from "../pages/StudyPlan.jsx";
 
-/** The weekly plan stays available even when exam planning is not enabled. */
+// Study Plan 3.0 is lazy-loaded strictly when the student's cohort is enabled.
+const StudyPlanV3 = lazyWithRecovery(() => import("./v3/StudyPlanV3.jsx"));
+
+/**
+ * Entry router for `/study-plan`.
+ * Probes Study Plan 3.0 cohort enablement first; non-pilot cohorts fall back
+ * seamlessly to the v1/v2 weekly & exam planner without downloading v3 bundles.
+ */
 export default function StudyPlanEntry({ user }) {
-  const [state, setState] = useState({ status: "loading", exams: null });
+  const [state, setState] = useState({ status: "loading", v3Today: null, exams: null, examStatus: "loading" });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState !== "hidden") setAttempt(value => value + 1);
+      if (document.visibilityState !== "hidden") setAttempt((value) => value + 1);
     };
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
@@ -21,23 +31,58 @@ export default function StudyPlanEntry({ user }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    setState({ status: "loading", exams: null });
-    studyPlanApi.getExams({ signal: controller.signal, user }).then(exams => {
-      if (!controller.signal.aborted) setState({ status: "ready", exams });
-    }).catch(error => {
-      if (!controller.signal.aborted) {
-        setState({ status: error?.status === 403 ? "closed" : "error", exams: null });
+    let cancelled = false;
+
+    async function load() {
+      const [v3Result, examsResult] = await Promise.allSettled([
+        studyPlanV3Api.getToday({ signal: controller.signal, user }),
+        studyPlanApi.getExams({ signal: controller.signal, user })
+      ]);
+      if (cancelled || controller.signal.aborted) return;
+
+      const exams = examsResult.status === "fulfilled" ? examsResult.value : null;
+      const examStatus = examsResult.status === "fulfilled"
+        ? "ready"
+        : (examsResult.reason?.status === 403 ? "closed" : "error");
+
+      if (v3Result.status === "fulfilled" && v3Result.value?.enabled === true) {
+        setState({ status: "v3", v3Today: v3Result.value, exams: exams || [], examStatus });
+        return;
       }
-    });
-    return () => controller.abort();
+
+      setState({ status: "legacy", v3Today: null, exams, examStatus });
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [user, attempt]);
 
-  const examNotice = state.status === "closed" ? "plan.examDenied"
-    : state.status === "error" ? "plan.examAccessError" : null;
-  return <StudyPlan
-    user={user}
-    examPeriods={state.status === "ready" ? state.exams : null}
-    examNotice={examNotice}
-    onRetryExams={() => setAttempt(current => current + 1)}
-  />;
+  if (state.status === "loading") {
+    return <LoadingPanel />;
+  }
+
+  if (state.status === "v3" && state.v3Today) {
+    return (
+      <Suspense fallback={<LoadingPanel />}>
+        <StudyPlanV3 user={user} initialToday={state.v3Today} examPeriods={state.exams || []} />
+      </Suspense>
+    );
+  }
+
+  const examNotice = state.examStatus === "closed"
+    ? "plan.examDenied"
+    : state.examStatus === "error"
+      ? "plan.examAccessError"
+      : null;
+  return (
+    <StudyPlan
+      user={user}
+      examPeriods={state.examStatus === "ready" ? state.exams : null}
+      examNotice={examNotice}
+      onRetryExams={() => setAttempt((current) => current + 1)}
+    />
+  );
 }

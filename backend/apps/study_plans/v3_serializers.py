@@ -164,6 +164,20 @@ class V3TaskProgressSerializer(StrictSerializer):
     mark_completed = serializers.BooleanField(required=False, default=False)
 
 
+class V3TaskUpdateSerializer(StrictSerializer):
+    expected_revision = serializers.IntegerField(min_value=1, required=False)
+    pinned = serializers.BooleanField(required=False)
+    scheduled_date = serializers.DateField(required=False)
+    duration_minutes = serializers.IntegerField(min_value=5, max_value=480, required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if not any(key in attrs for key in ("pinned", "scheduled_date", "duration_minutes")):
+            raise serializers.ValidationError(
+                {"non_field_errors": ["Provide pinned, scheduled_date, or duration_minutes."]}
+            )
+        return attrs
+
+
 class V3RevisionRollbackSerializer(StrictSerializer):
     client_request_id = serializers.UUIDField(required=False)
 

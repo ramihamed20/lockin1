@@ -23,6 +23,7 @@ from .v3_views import (
     V3AnalyticsView,
     V3AssistantConfirmView,
     V3AssistantMessageView,
+    V3AssistantStatusView,
     V3AvailabilityView,
     V3CalendarView,
     V3PlanCollectionView,
@@ -42,6 +43,7 @@ from .v3_views import (
     V3TaskProgressView,
     V3TaskReplaceView,
     V3TaskRestoreView,
+    V3TaskUpdateView,
     V3TodayView,
 )
 from .views import (
@@ -117,6 +119,11 @@ urlpatterns = [
     path("study-plan/v3/calendar", V3CalendarView.as_view(), name="v3-calendar"),
     path("study-plan/v3/pool", V3PoolView.as_view(), name="v3-pool"),
     path(
+        "study-plan/v3/tasks/<uuid:task_id>",
+        V3TaskUpdateView.as_view(),
+        name="v3-task-update",
+    ),
+    path(
         "study-plan/v3/tasks/<uuid:task_id>/dismiss",
         V3TaskDismissView.as_view(),
         name="v3-task-dismiss",
@@ -162,6 +169,11 @@ urlpatterns = [
         "study-plan/v3/profile/reset",
         V3ProfilePrivacyResetView.as_view(),
         name="v3-profile-reset",
+    ),
+    path(
+        "study-plan/v3/assistant/status",
+        V3AssistantStatusView.as_view(),
+        name="v3-assistant-status",
     ),
     path(
         "study-plan/v3/assistant/message",
