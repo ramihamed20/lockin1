@@ -6,7 +6,7 @@ from typing import Any
 ORIGIN = "https://lockin.ly"
 LANGUAGES = ("ar", "en")
 TELEGRAM = "https://t.me/lock_in_official"
-# Public Card and demo-only interface captures used by the public guides.
+# The existing public QR presentation already distributes these interface shots.
 # Only vetted interface assets are selectable; private uploads and URLs are excluded.
 IMAGES = {
     "workspace": {
@@ -26,15 +26,6 @@ IMAGES = {
         "width": 1440,
         "height": 1103,
         "alt": {"ar": "نافذة إعداد الدراسة المخصصة", "en": "Customize Study setup dialog"},
-    },
-    "pomodoro": {
-        "src": "/card/visuals/pomodoro-end-tablet.webp",
-        "width": 1131,
-        "height": 848,
-        "alt": {
-            "ar": "اختيار عدد أسئلة الاختبار بعد انتهاء جلسة بومودورو",
-            "en": "Choosing the quiz length after a Pomodoro study session",
-        },
     },
     "practice": {
         "src": "/card/4d1458e63a76e166.webp",
@@ -56,60 +47,6 @@ IMAGES = {
         "width": 600,
         "height": 1243,
         "alt": {"ar": "مركز المراجعة على الهاتف", "en": "Review Center on a phone"},
-    },
-    "xp": {
-        "src": "/public-site/screenshots/xp.webp",
-        "width": 884,
-        "height": 344,
-        "alt": {
-            "ar": "لوحة التقدم تعرض نقاط الخبرة والمستوى التالي",
-            "en": "The Progress dashboard shows XP and the next level",
-        },
-    },
-    "split": {
-        "src": "/public-site/screenshots/split.webp",
-        "width": 1180,
-        "height": 820,
-        "alt": {
-            "ar": "شيتان تجريبيان مفتوحان جنبًا إلى جنب في قارئ Lock-in",
-            "en": "Two demo sheets open side by side in the Lock-in reader",
-        },
-    },
-    "translation": {
-        "src": "/public-site/screenshots/translation.webp",
-        "width": 1180,
-        "height": 820,
-        "alt": {
-            "ar": "لوحة الترجمة العربية بجانب الصفحة الأصلية في القارئ",
-            "en": "The Arabic translation panel beside the original reader page",
-        },
-    },
-    "companion": {
-        "src": "/public-site/screenshots/companion.webp",
-        "width": 350,
-        "height": 471,
-        "alt": {
-            "ar": "بطاقة رفيق الدراسة تعرض سؤالًا وشرحًا وسؤال متابعة",
-            "en": "A Study Companion card with a question, explanation and follow-up",
-        },
-    },
-    "plan": {
-        "src": "/public-site/screenshots/plan.webp",
-        "width": 820,
-        "height": 1180,
-        "alt": {
-            "ar": "جدول أسبوعي في الخطة الدراسية مع جلسة قراءة مجدولة",
-            "en": "The weekly Study Plan shows a scheduled reading session",
-        },
-    },
-    "challenges": {
-        "src": "/public-site/screenshots/challenges.webp",
-        "width": 1440,
-        "height": 1016,
-        "alt": {
-            "ar": "شاشة الترتيب تعرض نقاطًا ومراكز تجريبية",
-            "en": "The Rankings screen shows demo scores and positions",
-        },
     },
 }
 PRIMARY = ("features", "how-it-works", "pricing", "universities")
