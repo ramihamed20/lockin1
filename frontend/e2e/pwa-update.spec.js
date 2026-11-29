@@ -50,13 +50,19 @@ async function openControlled(page) {
 }
 
 async function discoverDeployment(page) {
-  // An automatic check can finish while the test is reaching for Check.
-  // This scenario tests worker discovery/activation; the held-key case below
-  // separately covers the native press while that control is replaced.
-  await expect.poll(() => page.locator(".app-updates-status").getAttribute("data-update-status")).not.toBe("checking");
-  await page.locator("#settings-updates .settings-v2-action", { hasText: "Check for updates" }).evaluateAll((buttons) => {
-    buttons.forEach((button) => button.click());
-  });
+  // An automatic check (triggered on startup or bringToFront) may already be
+  // installing the newly deployed worker's precache. Give it full time to
+  // settle instead of failing on Playwright's 5s default poll timeout.
+  await expect.poll(
+    () => page.locator(".app-updates-status").getAttribute("data-update-status"),
+    { timeout: 30_000 }
+  ).not.toBe("checking");
+  const currentStatus = await page.locator(".app-updates-status").getAttribute("data-update-status");
+  if (currentStatus !== "updateAvailable") {
+    await page.locator("#settings-updates .settings-v2-action", { hasText: "Check for updates" }).evaluateAll((buttons) => {
+      buttons.forEach((button) => button.click());
+    });
+  }
   await expect(page.locator(".app-updates-status")).toHaveAttribute("data-update-status", "updateAvailable", { timeout: 30_000 });
 }
 
@@ -69,16 +75,23 @@ async function discoverDeployment(page) {
 async function startEdge(upstreamOrigin) {
   let suffix = "";
   let nextRelease = null;
+  let cardDeployment = null;
   const workerRequests = [];
   // Serve each immutable fixture response once from the upstream. Window
   // loading and real worker precaching share it instead of flooding the same
   // local preview with duplicate fetches under parallel workers.
   const assets = new Map();
   function asset(url) {
-    if (!assets.has(url)) assets.set(url, (async () => {
-      const upstream = await fetch(new URL(url, upstreamOrigin));
-      return { body: Buffer.from(await upstream.arrayBuffer()), status: upstream.status, type: upstream.headers.get("content-type") || "application/octet-stream" };
-    })());
+    if (!assets.has(url)) {
+      const pending = (async () => {
+        const upstream = await fetch(new URL(url, upstreamOrigin));
+        return { body: Buffer.from(await upstream.arrayBuffer()), status: upstream.status, type: upstream.headers.get("content-type") || "application/octet-stream" };
+      })().catch((error) => {
+        assets.delete(url);
+        throw error;
+      });
+      assets.set(url, pending);
+    }
     return assets.get(url);
   }
   const server = createServer(async (request, response) => {
@@ -91,8 +104,22 @@ async function startEdge(upstreamOrigin) {
       return;
     }
     try {
-      const upstream = await asset(request.url || "/");
+      const isCard = ["/card/", "/en/card/", "/service-worker.js"].includes(pathname);
+      const newAsset = cardDeployment && pathname.startsWith(`/card/release/${cardDeployment.next}/`);
+      const assetURL = newAsset ? request.url.replace(cardDeployment.next, cardDeployment.current) : request.url || "/";
+      const upstream = await asset(newAsset && pathname.endsWith("/visuals/annotation.webp")
+        ? assetURL.replace("/visuals/annotation.webp", "/visuals/checkpoint-tablet.webp")
+        : assetURL);
       let body = upstream.body;
+      if (cardDeployment && isCard) {
+        body = Buffer.from(body.toString().replaceAll(cardDeployment.current, cardDeployment.next));
+      }
+      if (newAsset && pathname.endsWith(".css")) {
+        body = Buffer.concat([body, Buffer.from("\nhtml { --card-e2e-release: next; }")]);
+      }
+      if (newAsset && pathname.endsWith(".js")) {
+        body = Buffer.concat([body, Buffer.from('\ndocument.documentElement.dataset.cardE2eRelease = "next";')]);
+      }
       if (pathname === "/service-worker.js" && requestedDeployment) body = Buffer.concat([body, Buffer.from(requestedDeployment)]);
       response.writeHead(upstream.status, {
         "content-type": upstream.type,
@@ -109,6 +136,11 @@ async function startEdge(upstreamOrigin) {
   return {
     origin: `http://127.0.0.1:${port}`,
     workerRequests,
+    deployCard(current) {
+      const next = current === "0123456789abcdef" ? "fedcba9876543210" : "0123456789abcdef";
+      cardDeployment = { current, next };
+      return next;
+    },
     deploy({ notes = false, silent = false } = {}) {
       nextRelease = silent ? { ...WHATS_NEW, silentUpdate: true } : notes ? NEXT_RELEASE : null;
       suffix = `\n// next deployment ${Date.now()}\n`;
@@ -367,4 +399,97 @@ test.describe("PWA updates", () => {
     await expect(other.locator(".pwa-update-prompt")).toContainText("Lock-in was updated");
     expect(await other.evaluate(() => sessionStorage.getItem("e2e-loads")), "the other window kept its page").toBe("1");
   });
+});
+
+
+test("both Card editions work offline before their first visit and switch releases together", async ({ browser, baseURL }) => {
+  test.setTimeout(60_000);
+  const cardEdge = await startEdge(new URL(baseURL).origin);
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  try {
+    const app = await context.newPage();
+    // Install the real build without loading either Card or any detail image.
+    await app.goto(cardEdge.origin + "/release-notes.json");
+    await app.evaluate(() => navigator.serviceWorker.register("/service-worker.js").then(() => true));
+    await app.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await seedOfflineData(app);
+
+    const first = await context.newPage();
+    const second = await context.newPage();
+    const tokenOn = (page) => page.locator('meta[name="lock-in-card-release"]').getAttribute("content");
+    const openCard = (page, route) => page.goto(cardEdge.origin + route);
+    const assertAssets = async (page, token) => {
+      const images = await page.locator('img[src*="/card/release/"]').evaluateAll(async (elements) => {
+        const sources = elements.map((element) => element.src);
+        await Promise.all(sources.map(async (source) => {
+          const image = new Image();
+          image.src = source;
+          await image.decode();
+        }));
+        return sources;
+      });
+      expect(images.length).toBeGreaterThan(3);
+      expect(images.every((source) => source.includes(`/card/release/${token}/`))).toBe(true);
+      await expect(page.locator('link[rel="stylesheet"]')).toHaveAttribute("href", new RegExp(token));
+      await expect(page.locator("script[src]")).toHaveAttribute("src", new RegExp(token));
+    };
+
+    await context.setOffline(true);
+    await openCard(first, "/card/");
+    const current = await tokenOn(first);
+    expect(current).toMatch(/^[a-f0-9]{16}$/);
+    await expect(first.locator(".feature-details")).toHaveCount(9);
+    await first.locator("#pomodoro summary").click();
+    await expect(first.locator("#pomodoro details")).toHaveAttribute("open", "");
+    await assertAssets(first, current);
+    const annotationSrc = (page) => page.locator('img[src$="/visuals/annotation.webp"]').getAttribute("src");
+    const widthOf = async (page) => page.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      return image.naturalWidth;
+    }, await annotationSrc(page));
+    const annotationWidth = await widthOf(first);
+    await openCard(second, "/en/card/#reader");
+    expect(await tokenOn(second)).toBe(current);
+    await expect(second.locator("#reader")).toHaveAttribute("data-current", "");
+    await assertAssets(second, current);
+
+    await context.setOffline(false);
+    const next = cardEdge.deployCard(current);
+    await app.evaluate(async () => (await navigator.serviceWorker.ready).update());
+    await expect.poll(() => app.evaluate(async () =>
+      Boolean((await navigator.serviceWorker.getRegistration())?.waiting)), { timeout: 30_000 }).toBe(true);
+    expect(await tokenOn(first)).toBe(current);
+    await app.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      await new Promise((resolve) => {
+        navigator.serviceWorker.addEventListener("controllerchange", () => resolve(undefined), { once: true });
+        registration.waiting.postMessage({ type: "SKIP_WAITING" });
+      });
+    });
+
+    await context.setOffline(true);
+    expect(await tokenOn(second)).toBe(current);
+    const previousAsset = await second.locator('img[src*="/card/release/"]').first().getAttribute("src");
+    expect(await second.evaluate(async (path) =>
+      (await fetch(path, { cache: "reload" })).ok, previousAsset)).toBe(true);
+    for (const [page, route] of [[first, "/card/"], [second, "/en/card/"]]) {
+      await openCard(page, route);
+      expect(await tokenOn(page)).toBe(next);
+      await assertAssets(page, next);
+      await expect(page.locator("html")).toHaveAttribute("data-card-e2e-release", "next");
+      await expect(page.locator("html")).toHaveCSS("--card-e2e-release", "next");
+    }
+    expect(await widthOf(first)).not.toBe(annotationWidth);
+    expect(await readOfflineData(app)).toEqual({
+      cache: "downloaded pdf", record: "annotation", marker: "kept"
+    });
+    await context.setOffline(false);
+    await openCard(first, "/card/?src=qr");
+    expect(await tokenOn(first)).toBe(next);
+  } finally {
+    await context.close();
+    await cardEdge.close();
+  }
 });

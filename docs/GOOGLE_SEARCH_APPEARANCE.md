@@ -1,0 +1,21 @@
+# Lock-in search appearance
+
+## Baseline on 29 November 2026
+
+- The live Arabic homepage returned HTTP 200 with the app sign-in shell, the title `Lockin | الدخول إلى بيئتك الدراسية` and a `noindex` response header and HTML meta tag. PR #128 routes the public homepage to Django. The dedicated `/index.html` sign-in shell remains excluded from indexing.
+- The live `/favicon.ico` returned HTTP 200 with `text/html` to a request using the Googlebot-Image user agent. The branch serves the actual icon at that URL. It has 48, 96 and 192 px frames from the existing gold Lock-in app icon. The organization logo is the existing 512 px brand PNG.
+- The public help page displayed the earlier spelling `Lockin`. The branch uses `Lock-in` as the preferred name and identifies the official site at `lockin.ly` as an independent education platform in Libya.
+
+## Before approval
+
+- Run the public site Django tests and the existing public search smoke test in CI. The smoke test checks the icon HTTP and binary response, the organization logo, robots rules, canonical pages and the exclusion of private and unreleased routes.
+- In a production-like test environment, confirm the homepage, both showcase editions and the guides render their updated copy. Check for published Public Site Editor overrides of the affected pages. If an override has older copy, reconcile it in the editor with the content owner. The deployment preserves these overrides.
+- In the verified `lockin.ly` domain property in [Google Search Console](https://search.google.com/search-console), review **Settings → Search generative AI**. Record the effective selection and any inheritance for the canonical host. For inclusion in AI Overviews and AI Mode, the effective selection should include the site's links and content. See [Search generative AI control](https://support.google.com/webmasters/answer/16908024).
+- Record the existing sitemap status and inspect the homepage's current index status and Google-selected canonical. If the Generative AI performance report is visible, record its baseline page and country impressions. Google may hide the report until the property has enough impressions. See [Generative AI performance](https://support.google.com/webmasters/answer/16984139).
+
+## After approved deployment
+
+1. Check `https://lockin.ly/` and `https://lockin.ly/en/` as an anonymous visitor and with a Googlebot user agent. Both should serve the public HTML with self-referencing canonicals, reciprocal language alternates and indexable response headers. Run `scripts/ci/public-search-smoke.sh https://lockin.ly lockin.ly` from a checkout. The user-agent check tests edge behavior. Use Search Console's live URL test to validate actual Google access to the homepage.
+2. Verify `https://lockin.ly/robots.txt`, `https://lockin.ly/sitemap.xml` and `https://lockin.ly/favicon.ico` through Cloudflare. The favicon should return HTTP 200 with an icon media type and without redirects or a challenge. If Cloudflare is serving a cached older response, purge the affected URLs and repeat the checks. Review any Cloudflare block for verified Google crawlers through Security Events.
+3. In **URL Inspection**, run **Test live URL** for the homepage. Check that indexing is allowed and that the rendered page contains the correct title, icon link and brand content. Use **Request indexing** for the homepage first, followed by the English homepage, the two About pages, the feature directory and the showcase as quota permits. Use the sitemap for the remaining bilingual guides. See [Google's recrawl guidance](https://developers.google.com/search/docs/crawling-indexing/ask-google-to-recrawl).
+4. Compare branded queries such as `Lock-in Libya`, `Lockin Libya` and `لوك إن منصة تعليمية` once Google recrawls the pages. Record the displayed site name, title, description, favicon, sitelinks and cited pages in any AI answer. Use the performance reports to track changes by page and country. Google selects these displays based on its systems and each query. See [Favicons](https://developers.google.com/search/docs/appearance/favicon-in-search), [Site names](https://developers.google.com/search/docs/appearance/site-names), [Sitelinks](https://developers.google.com/search/docs/appearance/sitelinks) and [AI features](https://developers.google.com/search/docs/appearance/ai-features).

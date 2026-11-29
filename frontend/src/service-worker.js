@@ -3,7 +3,7 @@
 import { readPushBinding, writePushBinding } from "./pwa/pushStorage.js";
 import { notificationFromPush } from "./pwa/pushMessage.js";
 import { clientsClaim } from "workbox-core";
-import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from "workbox-precaching";
+import { cleanupOutdatedCaches, matchPrecache, PrecacheController, precacheAndRoute } from "workbox-precaching";
 
 clientsClaim();
 
@@ -14,13 +14,37 @@ workerScope.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") event.waitUntil(workerScope.skipWaiting());
 });
 
+const cardPages = new Set(["card/", "en/card/"]);
+const cardReleasePath = /^card\/release\/([a-f0-9]{16})\//;
+const cardCachePrefix = "lock-in-card-release-";
 // @ts-expect-error Workbox injects this compile-time manifest placeholder.
-precacheAndRoute(self.__WB_MANIFEST, {
-  directoryIndex: null,
-  urlManipulation: ({ url }) => ["/card/", "/en/card/"].includes(url.pathname)
-    ? [new URL("index.html", url)]
-    : []
+const manifest = /** @type {typeof workerScope.__WB_MANIFEST} */ (self.__WB_MANIFEST);
+const entryPath = (entry) => typeof entry === "string" ? entry : entry.url;
+const cardEntries = manifest.filter((entry) => {
+  const path = entryPath(entry);
+  return cardPages.has(path) || cardReleasePath.test(path);
 });
+const cardToken = cardEntries.map((entry) => cardReleasePath.exec(entryPath(entry)))
+  .find(Boolean)?.[1];
+const cardPrecache = cardToken ? new PrecacheController({
+  cacheName: cardCachePrefix + cardToken,
+  plugins: [{
+    async cacheWillUpdate({ request, response }) {
+      if (response.status !== 200) return null;
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/card/")) {
+        // Deployments can switch between the worker request and its install.
+        // Reject HTML from another release so activation remains atomic.
+        const marker = `name="lock-in-card-release" content="${cardToken}"`;
+        if (!(await response.clone().text()).includes(marker)) return null;
+      }
+      return response;
+    }
+  }]
+}) : null;
+
+if (cardPrecache) cardPrecache.precache(cardEntries);
+precacheAndRoute(manifest.filter((entry) => !cardEntries.includes(entry)), { directoryIndex: null });
 cleanupOutdatedCaches();
 
 const runtimeCachePrefix = "lock-in-optional-assets-";
@@ -80,6 +104,13 @@ workerScope.addEventListener("fetch", (event) => {
       event.respondWith(fetch(request).catch(async () =>
         (await matchPrecache("/index.html")) || Response.error()
       ));
+      return;
+    }
+    // Both locales stay on the active worker's complete Card release until
+    // the next worker activates. Uncontrolled visitors use the network.
+    if (cardPrecache && cardPages.has(url.pathname.slice(1))) {
+      event.respondWith(cardPrecache.matchPrecache(url.pathname)
+        .catch(() => undefined).then((cached) => cached || fetch(request)));
     }
     return;
   }
@@ -88,6 +119,13 @@ workerScope.addEventListener("fetch", (event) => {
   const path = url.pathname.slice(scopePath.length);
   // Keep routing aligned with servers that decode separators before dispatch.
   if (/%(?:25|2e|2f|5c)/i.test(path)) return;
+  const release = cardReleasePath.exec(path);
+  if (release) {
+    // A tab that has not reloaded can still request its previous release.
+    event.respondWith(caches.match(request, { cacheName: cardCachePrefix + release[1] })
+      .catch(() => undefined).then((cached) => cached || fetch(request)));
+    return;
+  }
   if (!publicStyles.has(path) && !(publicAssetDirectory.test(path) && optionalAssetExtensions.test(path))) return;
 
   let cacheWrite = Promise.resolve();
@@ -102,9 +140,13 @@ workerScope.addEventListener("fetch", (event) => {
       // unavailable. Serve the asset directly without attempting a cache write.
       return await fetch(request).catch(() => Response.error());
     }
-    const asset = await fetchOptionalAsset(cache, request);
-    cacheWrite = asset.cacheWrite;
-    return asset.response;
+    try {
+      const asset = await fetchOptionalAsset(cache, request);
+      cacheWrite = asset.cacheWrite;
+      return asset.response;
+    } catch {
+      return Response.error();
+    }
   })().catch(() => Response.error());
   event.respondWith(delivery);
   event.waitUntil(delivery.then(() => cacheWrite));
@@ -117,6 +159,12 @@ workerScope.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     await caches.delete(legacyPrivateCacheName);
     const cacheNames = await caches.keys();
+    const cardCacheNames = cacheNames.filter((name) => name.startsWith(cardCachePrefix));
+    // CacheStorage preserves creation order. Keep the active and previous Card
+    // snapshot. A failed or waiting installation cannot evict either one.
+    const currentCard = cardCacheNames.indexOf(cardCachePrefix + cardToken);
+    await Promise.all(cardCacheNames.slice(0, Math.max(0, currentCard - 1))
+      .map((name) => caches.delete(name)));
     await Promise.all(cacheNames.map((cacheName) => {
       if (cacheName.startsWith(runtimeCachePrefix) && cacheName !== optionalAssetCache) return caches.delete(cacheName);
       return Promise.resolve(false);

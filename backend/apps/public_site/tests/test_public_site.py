@@ -1,9 +1,12 @@
 import json
 import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
 from xml.etree import ElementTree
 
 import pytest
+from django.db import DatabaseError
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -12,11 +15,19 @@ from apps.accounts.models import User
 from apps.audit.models import AuditRecord
 from apps.education.models import AcademicProgram, StudentCohort
 from apps.product_catalog.models import Plan, Price
-from apps.public_site.content import LANGUAGES, page_path, pages
+from apps.public_site.content import (
+    LANGUAGES,
+    feature_registry,
+    held_page_keys,
+    is_held_page,
+    page_path,
+    pages,
+)
 from apps.public_site.models import PublicPage
 
 pytestmark = pytest.mark.django_db
 EDITOR = "/api/v1/operations/admin/public-site/"
+REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
 def production(settings):
@@ -31,10 +42,16 @@ def test_every_edition_has_unique_server_rendered_content_and_metadata(settings)
     settings.PUBLIC_SITE_GOOGLE_VERIFICATION = "google-test-verification"
     settings.PUBLIC_SITE_BING_VERIFICATION = "bing-test-verification"
     titles, descriptions = set(), set()
+    published_count = 0
     for language in LANGUAGES:
         for key in pages(language):
             path = page_path(key, language)
             response = client.get(path)
+            if is_held_page(key):
+                assert response.status_code == 404
+                assert response["X-Robots-Tag"].startswith("noindex")
+                continue
+            published_count += 1
             assert response.status_code == 200
             assert response["X-Robots-Tag"].startswith("index, follow")
             assert "Set-Cookie" not in response
@@ -44,7 +61,11 @@ def test_every_edition_has_unique_server_rendered_content_and_metadata(settings)
             assert f'<link rel="canonical" href="https://lockin.ly{path}">' in html
             for other in LANGUAGES:
                 assert f'hreflang="{other}" href="https://lockin.ly{page_path(key, other)}"' in html
+            assert 'property="og:image:width"' in html
+            assert 'property="og:locale:alternate"' in html
             assert 'name="twitter:card"' in html
+            assert 'rel="icon" href="/favicon.ico"' in html
+            assert 'property="og:site_name" content="Lock-in"' in html
             schema = json.loads(
                 re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1]
             )
@@ -53,15 +74,94 @@ def test_every_edition_has_unique_server_rendered_content_and_metadata(settings)
             }
             titles.add(re.search(r"<title>(.*?)</title>", html)[1])
             descriptions.add(re.search(r'<meta name="description" content="(.*?)">', html)[1])
-    assert len(titles) == len(descriptions) == sum(len(pages(lang)) for lang in LANGUAGES)
+    assert published_count > 0
+    assert len(titles) == len(descriptions) == published_count
     assert "google-test-verification" in client.get("/").content.decode()
     assert "bing-test-verification" in client.get("/en/").content.decode()
+    assert 'id="official-facts"' in client.get("/about/").content.decode()
+    assert 'id="official-facts"' in client.get("/en/about/").content.decode()
+
+
+def test_search_identity_and_educational_links_match_in_both_languages(settings):
+    client = production(settings)
+    for language in LANGUAGES:
+        home_path = page_path("home", language)
+        html = client.get(home_path).content.decode()
+        schema = json.loads(
+            re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1]
+        )
+        organization, website, webpage, app = schema["@graph"]
+        assert organization["@id"] == "https://lockin.ly/#organization"
+        assert organization["name"] == website["name"] == app["name"] == "Lock-in"
+        assert organization["logo"] == "https://lockin.ly/icons/lockin-gold-512-v3.png"
+        assert website["url"] == app["url"] == "https://lockin.ly/"
+        assert website["publisher"] == app["publisher"] == {"@id": organization["@id"]}
+        assert webpage["mainEntity"] == {"@id": "https://lockin.ly/#application"}
+        assert app["applicationCategory"] == "EducationalApplication"
+        assert "nosnippet" not in html
+        for key in ("about", "features", "study-tools", "universities", "pricing"):
+            assert f'href="{page_path(key, language)}"' in html
+
+
+def test_feature_registry_holds_unreleased_tools_from_public_site_and_db_overrides(settings):
+    client = production(settings)
+    registry = feature_registry()
+    assert held_page_keys() == {
+        "tool-lock-in",
+        "tool-friends",
+        "tool-flashcards",
+        "tool-ai",
+        "tool-rescue",
+    }
+    for entry in registry.values():
+        assert entry["evidence_paths"]
+        for rel_path in entry["evidence_paths"]:
+            assert (REPO_ROOT / rel_path).exists(), f"Missing evidence path: {rel_path}"
+
+    # Even if a database row forces visible=True, the registry gate keeps held routes 404/noindex.
+    for key in held_page_keys():
+        PublicPage.objects.create(key=key, language="ar", visible=True)
+        PublicPage.objects.create(key=key, language="en", visible=True)
+        for language in LANGUAGES:
+            path = page_path(key, language)
+            assert client.get(path).status_code == 404
+            assert client.get(path)["X-Robots-Tag"].startswith("noindex")
+            assert client.get(path.rstrip("/")).status_code == 404
+
+    study_tools_html = client.get("/study-tools/").content.decode()
+    for key in held_page_keys():
+        assert page_path(key, "ar") not in study_tools_html
+
+    root = ElementTree.fromstring(client.get("/sitemap.xml").content)  # noqa: S314
+    urls = {item.text for item in root.findall("{*}url/{*}loc")}
+    for key in held_page_keys():
+        assert f"https://lockin.ly{page_path(key, 'ar')}" not in urls
+        assert f"https://lockin.ly{page_path(key, 'en')}" not in urls
+
+    owner = User.objects.create_superuser(
+        email="registry-owner@example.test", full_name="Owner", password="owner-test-2026"
+    )
+    client.force_login(owner)
+    held_publish = client.patch(
+        EDITOR + "ar/tool-lock-in",
+        {"action": "publish", "revision": 0},
+        content_type="application/json",
+    )
+    assert held_publish.status_code == 400
+    assert client.get(EDITOR + "ar/tool-lock-in/preview").status_code == 200
+    assert client.get(EDITOR + "ar/tool-lock-in/preview")["X-Robots-Tag"].startswith("noindex")
 
 
 def test_status_redirects_sitemap_and_host_indexing(settings):
     client = production(settings)
     assert client.get("/pricing?src=qr").status_code == 308
     assert client.get("/pricing?src=qr")["Location"] == "/pricing/?src=qr"
+    # Preserve repeated, encoded, and Arabic query params byte-for-byte on GET and HEAD.
+    complex_qs = "a=1&a=2&q=%D8%B7%D8%A8&next=%2Fmaterials"
+    assert client.get(f"/pricing?{complex_qs}")["Location"] == f"/pricing/?{complex_qs}"
+    head_redirect = client.head(f"/pricing?{complex_qs}")
+    assert head_redirect.status_code == 308
+    assert head_redirect["Location"] == f"/pricing/?{complex_qs}"
     assert client.get("/en/features/index.html")["Location"] == "/en/features/"
     assert client.get("/study-tools/unknown/").status_code == 404
     assert client.get("/unknown/")["X-Robots-Tag"].startswith("noindex")
@@ -72,7 +172,9 @@ def test_status_redirects_sitemap_and_host_indexing(settings):
     PublicPage.objects.create(key="pricing", language="en", visible=False)
     assert client.get("/en/pricing/").status_code == 404
     assert b'hreflang="en"' not in client.get("/pricing/").content.split(b"</head>")[0]
-    root = ElementTree.fromstring(client.get("/sitemap.xml").content)  # noqa: S314
+    sitemap_bytes = client.get("/sitemap.xml").content
+    assert b'hreflang="x-default"' in sitemap_bytes
+    root = ElementTree.fromstring(sitemap_bytes)  # noqa: S314
     urls = [item.text for item in root.findall("{*}url/{*}loc")]
     assert len(urls) == len(set(urls))
     assert "https://lockin.ly/" in urls
@@ -181,3 +283,63 @@ def test_editor_permissions_csrf_draft_preview_publication_and_stale_write(setti
     )
     assert client.get("/en/faq/").status_code == 404
     assert client.get(reverse("public-home")).status_code == 200
+
+
+def test_public_pricing_is_non_personalized_and_handles_db_errors_safely(settings, monkeypatch):
+    anon = production(settings)
+    anon_get = anon.get("/pricing/")
+    anon_head = anon.head("/pricing/")
+    assert anon_get.status_code == 200
+    assert anon_head.status_code == 200
+    assert "Set-Cookie" not in anon_get
+    assert "Set-Cookie" not in anon_head
+
+    student = User.objects.create_user(
+        email="pricing-student@example.test",
+        full_name="Pricing Student",
+        password="subject-test-2026",
+    )
+    authed = production(settings)
+    authed.force_login(student)
+    authed_get = authed.get("/pricing/")
+    assert authed_get.status_code == 200
+    assert "Set-Cookie" not in authed_get
+    assert authed_get.content == anon_get.content
+
+    def fail_db(*args, **kwargs):
+        raise DatabaseError("simulated transient outage")
+
+    monkeypatch.setattr("apps.public_site.catalog.available_products", fail_db)
+    degraded = anon.get("/en/pricing/")
+    assert degraded.status_code == 200
+    assert b"temporarily unavailable" in degraded.content
+    assert b"Traceback" not in degraded.content
+    assert "no-store" in degraded["Cache-Control"]
+
+
+def test_universities_distinguishes_catalog_failure_from_empty_availability(settings, monkeypatch):
+    client = production(settings)
+    cohorts = [
+        SimpleNamespace(
+            program=SimpleNamespace(name_en="Test Programme", name_ar="مسار تجريبي"),
+            name_en="New Cohort",
+            name_ar="دفعة تجريبية",
+        )
+    ]
+    monkeypatch.setattr("apps.public_site.catalog.selectable_cohorts", lambda: cohorts)
+    assert b"New Cohort" in client.get("/en/universities/").content
+
+    cohorts.clear()
+    empty = client.get("/en/universities/")
+    assert b"no cohorts open" in empty.content
+    assert b"New Cohort" not in empty.content
+
+    def fail_db():
+        raise DatabaseError("simulated transient outage")
+
+    monkeypatch.setattr("apps.public_site.catalog.selectable_cohorts", fail_db)
+    unavailable = client.get("/en/universities/")
+    assert unavailable.status_code == 200
+    assert b"temporarily unavailable" in unavailable.content
+    assert b"no cohorts open" not in unavailable.content
+    assert "no-store" in unavailable["Cache-Control"]

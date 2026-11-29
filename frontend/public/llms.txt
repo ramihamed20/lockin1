@@ -1,13 +1,26 @@
-# Lockin
+# Lock-in
 
-> بيئة دراسية مترابطة لطلبة الطب البشري وطب الأسنان في ليبيا، ضمن المسارات والمحتوى المدعومين.
-> A connected study environment for medicine and dentistry students in Libya, within the supported study paths and content.
+> منصة تعليمية تجمع أدوات الدراسة والفهم والاختبار والمراجعة والتخطيط في بيئة واحدة مترابطة للطلاب، متاحة حاليًا في ليبيا ضمن المسارات المدعومة.
+> A connected educational platform bringing reading, notes, Active Study, practice questions, review and study planning together for students; currently open in Libya across supported study paths.
 
 Telegram: https://t.me/lock_in_official
 
+## Core Official Pages
+
+- [Lock-in (AR)](https://lockin.ly/)
+- [Lock-in (EN)](https://lockin.ly/en/)
+- [Official Facts (AR)](https://lockin.ly/about/#official-facts)
+- [Official Facts (EN)](https://lockin.ly/en/about/#official-facts)
+- [Interactive Showcase (AR)](https://lockin.ly/card/)
+- [Interactive Showcase (EN)](https://lockin.ly/en/card/)
+- [Pricing (AR)](https://lockin.ly/pricing/)
+- [Pricing (EN)](https://lockin.ly/en/pricing/)
+- [Universities & Study Paths (AR)](https://lockin.ly/universities/)
+- [Universities & Study Paths (EN)](https://lockin.ly/en/universities/)
+
 ## المصادر الرسمية
 
-- [عن Lockin](https://lockin.ly/about/)
+- [عن Lock-in](https://lockin.ly/about/)
 - [أدوات الملاحظات](https://lockin.ly/features/notes/)
 - [Active Study](https://lockin.ly/features/active-study/)
 - [المراجعة](https://lockin.ly/features/review/)
@@ -21,9 +34,9 @@ Telegram: https://t.me/lock_in_official
 
 ## أسئلة وأجوبة
 
-- [ما هي Lockin؟](https://lockin.ly/help/what-is-lockin/): Lockin بيئة دراسية مترابطة تجمع الشيتات والأسئلة والملاحظات والمراجعة في تجربة واحدة. وهي موجهة حاليًا لطلبة الطب البشري وطب الأسنان في ليبيا.
-- [لمن تتوفر Lockin حاليًا؟](https://lockin.ly/help/who-is-lockin-for/): لطلبة الطب البشري في طرابلس، وطلبة طب الأسنان في السنة الأولى والثانية في طرابلس وبنغازي والزاوية. المواد والأسئلة التي تظهر لكل طالب مرتبطة بمساره وبالمحتوى المنشور له.
-- [هل تشمل Lockin كل الجامعات والسنوات؟](https://lockin.ly/help/supported-universities/): ليس بعد. المسارات التي يمكن اختيارها حاليًا: طب الأسنان (سنة أولى وثانية) في طرابلس وبنغازي والزاوية، والطب البشري في طرابلس (دفعة 60 و61). المحتوى المنشور يختلف بين المسارات، وبقية الجامعات والسنوات غير مدعومة بعد.
+- [ما هي منصة Lock-in؟](https://lockin.ly/help/what-is-lockin/): Lock-in منصة تعليمية مستقلة للطلاب في ليبيا على lockin.ly. تشمل قارئ الشيتات والدراسة النشطة وبنوك الأسئلة ومراجعة الأخطاء والخطة الدراسية حسب المسار.
+- [لمن تتوفر Lock-in حاليًا؟](https://lockin.ly/help/who-is-lockin-for/): تعتمد إتاحة Lock-in على مسارك الدراسي. راجع صفحة الجامعات لمعرفة المسارات والدفعات المفتوحة حاليًا. تظهر لك المواد والأسئلة المنشورة لمسارك والمتاحة لحسابك.
+- [هل تشمل Lock-in كل الجامعات والسنوات؟](https://lockin.ly/help/supported-universities/): تجد الجامعات والدفعات التي يمكن اختيارها حاليًا في صفحة الجامعات. يختلف المحتوى المنشور باختلاف المسار الدراسي.
 - [هل أحتاج حسابًا للدراسة؟](https://lockin.ly/help/need-account/): نعم. الصفحات التعريفية ومركز المساعدة عامة، بينما مواد الدراسة والتقدم والملاحظات داخل حسابك وتخضع للصلاحيات.
 - [كيف أصل إلى شيتاتي؟](https://lockin.ly/help/open-materials/): ابدأ من قسم المواد في حسابك، ثم اختر المادة والشيت المتاح.
 - [لماذا تختلف موادي عن مواد زميل آخر؟](https://lockin.ly/help/cohort-content/): قائمة المواد مرتبطة بالمسار والسنة أو الدفعة المسجلة للحساب، وبالمحتوى المنشور. اختلاف المسار قد يعني اختلاف المواد والأسئلة. وفي سنة ثانية طب أسنان قد يضيف الطالب حتى مادتين من سنة أولى، فتظهر عنده دون زملائه.
@@ -76,7 +89,7 @@ Telegram: https://t.me/lock_in_official
 
 ## Official sources
 
-- [About Lockin](https://lockin.ly/en/about/)
+- [About Lock-in](https://lockin.ly/en/about/)
 - [Note tools](https://lockin.ly/en/features/notes/)
 - [Active Study](https://lockin.ly/en/features/active-study/)
 - [Review](https://lockin.ly/en/features/review/)
@@ -90,9 +103,9 @@ Telegram: https://t.me/lock_in_official
 
 ## Questions and answers
 
-- [What is Lockin?](https://lockin.ly/en/help/what-is-lockin/): Lockin is a connected study environment that brings sheets, questions, notes and review together in one experience. It currently serves medicine and dentistry students in Libya.
-- [Who is Lockin available for?](https://lockin.ly/en/help/who-is-lockin-for/): Medicine students in Tripoli, and First and Second Year dentistry students in Tripoli, Benghazi and Zawiya. The subjects and questions each student sees depend on their study path and the content published for it.
-- [Does Lockin cover every university and year?](https://lockin.ly/en/help/supported-universities/): Not yet. The study paths you can choose now are dentistry (First and Second Year) in Tripoli, Benghazi and Zawiya, and medicine in Tripoli (Batch 60 and 61). Published content differs between paths, and other universities and years are not supported yet.
+- [What is Lock-in?](https://lockin.ly/en/help/what-is-lockin/): Lock-in is an independent educational platform for students in Libya at lockin.ly. It offers course-sheet reading, Active Study, question banks, mistake review and study planning for supported paths.
+- [Who is Lock-in available for?](https://lockin.ly/en/help/who-is-lockin-for/): Availability depends on your study path. See Universities for currently open paths and cohorts. Your account shows the subjects and questions published for your path.
+- [Does Lock-in cover every university and year?](https://lockin.ly/en/help/supported-universities/): See Universities for the current list of selectable universities and cohorts. Published content varies by study path.
 - [Do I need an account to study?](https://lockin.ly/en/help/need-account/): Yes. The introduction pages and the help center are public, while study materials, progress and notes live inside your account and follow its access.
 - [How do I reach my sheets?](https://lockin.ly/en/help/open-materials/): Start from Materials in your account, then choose the subject and an available sheet.
 - [Why are my subjects different from a classmate’s?](https://lockin.ly/en/help/cohort-content/): Your subject list depends on the study path and the year or cohort registered on your account, and on the published content. A different path can mean different subjects and questions. In Second Year Dentistry, a student may also add up to two First Year subjects, which then appear for them only.

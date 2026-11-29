@@ -13,7 +13,21 @@ from django.utils.safestring import SafeString, mark_safe
 from django.views.decorators.http import require_safe
 
 from .catalog import public_cohorts, public_pricing
-from .content import FEATURE_GROUPS, IMAGES, LANGUAGES, ORIGIN, PRIMARY, TELEGRAM, page_path, pages
+from .content import (
+    BRAND_ALIASES,
+    BRAND_DESCRIPTION,
+    BRAND_LOGO,
+    BRAND_NAME,
+    FEATURE_GROUPS,
+    IMAGES,
+    LANGUAGES,
+    ORIGIN,
+    PRIMARY,
+    TELEGRAM,
+    is_held_page,
+    page_path,
+    pages,
+)
 from .models import PublicPage
 
 INDEX = "index, follow, max-image-preview:large"
@@ -21,22 +35,23 @@ NOINDEX = "noindex, nofollow, noarchive"
 PUBLIC_ROUTES = tuple(pages("ar"))
 SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
 XHTML_NS = "http://www.w3.org/1999/xhtml"
+FACTS_VERIFIED_ON = "2026-11-28"
 FOOTER = (
     ("dentistry", "medicine", "universities", "pricing"),
     ("features", "study-tools", "how-it-works", "card"),
     ("faq", "updates", "about", "contact", "help"),
 )
 RELATED = {
-    "home": ("how-it-works", "features", "pricing"),
-    "features": ("study-tools", "how-it-works"),
-    "study-tools": ("features", "how-it-works"),
-    "how-it-works": ("universities", "features", "study-tools"),
-    "dentistry": ("universities", "tool-questions", "pricing"),
-    "medicine": ("universities", "tool-translation", "pricing"),
+    "home": ("features", "study-tools", "universities", "pricing", "about"),
+    "features": ("study-tools", "how-it-works", "card"),
+    "study-tools": ("features", "how-it-works", "card"),
+    "how-it-works": ("universities", "tool-reader", "tool-active", "tool-questions", "tool-review"),
+    "dentistry": ("universities", "tool-reader", "tool-questions", "pricing"),
+    "medicine": ("universities", "tool-translation", "tool-companion", "pricing"),
     "universities": ("dentistry", "medicine", "pricing"),
     "pricing": ("universities", "faq"),
     "faq": ("universities", "pricing", "help", "contact"),
-    "about": ("updates", "card"),
+    "about": ("features", "universities", "card", "updates"),
     "updates": ("features", "study-tools"),
     "contact": ("faq", "help"),
 }
@@ -76,6 +91,8 @@ def _editions(language: str) -> dict[str, PublicPage]:
 
 
 def _visible(key: str, editions: dict[str, PublicPage]) -> bool:
+    if is_held_page(key):
+        return False
     return key not in editions or editions[key].visible
 
 
@@ -85,14 +102,16 @@ def _schema(
     canonical = ORIGIN + page_path(key, language)
     organization = ORIGIN + "/#organization"
     site = ORIGIN + "/#website"
+    application = ORIGIN + "/#application"
     graph: list[dict[str, Any]] = [
         {
             "@type": "Organization",
             "@id": organization,
-            "name": "Lock-in",
+            "name": BRAND_NAME,
             "url": ORIGIN + "/",
-            "alternateName": ["لوك إن", "لوكين"],
-            "logo": ORIGIN + "/icons/lockin-logo.svg",
+            "alternateName": BRAND_ALIASES,
+            "description": BRAND_DESCRIPTION,
+            "logo": ORIGIN + BRAND_LOGO,
             "sameAs": [TELEGRAM],
             "areaServed": {"@type": "Country", "name": "Libya"},
         },
@@ -100,8 +119,8 @@ def _schema(
             "@type": "WebSite",
             "@id": site,
             "url": ORIGIN + "/",
-            "name": "Lock-in",
-            "alternateName": ["Lock-in Libya", "لوك إن"],
+            "name": BRAND_NAME,
+            "alternateName": ["Lock-in Libya", *BRAND_ALIASES],
             "inLanguage": list(LANGUAGES),
             "publisher": {"@id": organization},
         },
@@ -136,16 +155,21 @@ def _schema(
             }
         )
     if key == "home":
+        web_page["mainEntity"] = {"@id": application}
         graph.append(
             {
                 "@type": ["SoftwareApplication", "WebApplication"],
-                "name": "Lock-in",
-                "url": canonical,
+                "@id": application,
+                "name": BRAND_NAME,
+                "url": ORIGIN + "/",
+                "description": BRAND_DESCRIPTION,
                 "operatingSystem": "Web browser",
                 "applicationCategory": "EducationalApplication",
                 "publisher": {"@id": organization},
             }
         )
+    if key == "about":
+        web_page["mainEntity"] = {"@id": organization}
     if key == "faq":
         web_page["mainEntity"] = [
             {
@@ -247,14 +271,28 @@ def render_page(
         if indexable and key == "home"
         else "",
     }
+    catalog_unavailable = False
     if found and key == "pricing":
-        context["pricing"] = public_pricing(language)
+        pricing = public_pricing(language)
+        context["pricing"] = pricing
+        catalog_unavailable = bool(pricing.get("unavailable"))
     if found and key == "universities":
-        context["cohorts"] = public_cohorts(language)
+        cohorts = public_cohorts(language)
+        context["cohorts"] = cohorts
+        catalog_unavailable = cohorts is None
+    if found and key == "about":
+        context["official_facts"] = {
+            "verified_on": FACTS_VERIFIED_ON,
+            "domain": ORIGIN + "/",
+            "telegram": TELEGRAM,
+            "support_email": settings.PUBLIC_SITE_SUPPORT_EMAIL,
+        }
     response = render(request, "public_site/page.html", context, status=200 if found else 404)
     response.headers["X-Robots-Tag"] = INDEX if indexable else NOINDEX
     response.headers["Cache-Control"] = (
-        "private, no-store" if preview else "public, max-age=0, must-revalidate"
+        "private, no-store"
+        if preview or catalog_unavailable
+        else "public, max-age=0, must-revalidate"
     )
     response.headers["Content-Language"] = language
     return response
@@ -269,8 +307,11 @@ def public_page(request: HttpRequest, key: str = "home", language: str = "ar") -
 def canonical_redirect(
     request: HttpRequest, key: str = "home", language: str = "ar"
 ) -> HttpResponse:
-    query = request.GET.urlencode()
+    raw_query = request.META.get("QUERY_STRING", "")
+    query = raw_query if raw_query else request.GET.urlencode()
     path = page_path(key, language)
+    if not path.startswith("/") or path.startswith("//"):
+        path = "/"
     return HttpResponsePermanentRedirect(
         path + ("?" + query if query else ""), preserve_request=True
     )
@@ -284,7 +325,7 @@ def tool_page(request: HttpRequest, slug: str, language: str) -> HttpResponse:
 @require_safe
 def tool_redirect(request: HttpRequest, slug: str, language: str) -> HttpResponse:
     key = "tool-" + slug
-    if key not in PUBLIC_ROUTES:
+    if key not in PUBLIC_ROUTES or is_held_page(key):
         return render_page(request, key, language)
     return canonical_redirect(request, key, language)
 
@@ -329,6 +370,16 @@ def sitemap(request: HttpRequest) -> HttpResponse:
                             "href": ORIGIN + page_path(key, other),
                         },
                     )
+            if _visible(key, overrides["ar"]):
+                SubElement(
+                    item,
+                    "xhtml:link",
+                    {
+                        "rel": "alternate",
+                        "hreflang": "x-default",
+                        "href": ORIGIN + page_path(key, "ar"),
+                    },
+                )
     for language in LANGUAGES:
         item = SubElement(root, "url")
         SubElement(item, "loc").text = ORIGIN + page_path("card", language)
@@ -338,6 +389,15 @@ def sitemap(request: HttpRequest) -> HttpResponse:
                 "xhtml:link",
                 {"rel": "alternate", "hreflang": other, "href": ORIGIN + page_path("card", other)},
             )
+        SubElement(
+            item,
+            "xhtml:link",
+            {
+                "rel": "alternate",
+                "hreflang": "x-default",
+                "href": ORIGIN + page_path("card", "ar"),
+            },
+        )
     for path in legacy_search_paths():
         if path in owned:
             continue
