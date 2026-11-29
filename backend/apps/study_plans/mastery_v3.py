@@ -198,13 +198,18 @@ def compute_subject_mastery_snapshot(
             passed=True,
         ).values_list("run__sheet_id", flat=True)
     )
-    # Reading evidence.
+    # Only the validated reading-evidence route contributes verified reading coverage.
+    # V3 progress receipts (including those created before the evidence-source fix)
+    # contain a pool_item key and are student declarations, not verified activity.
     read_sheets = set(
         StudyEvidence.objects.filter(
             user=user,
             content_version__learning_object_id__in=sheet_ids,
+            activity="reading",
             page_end__isnull=False,
-        ).values_list("content_version__learning_object_id", flat=True)
+        )
+        .exclude(result__has_key="pool_item")
+        .values_list("content_version__learning_object_id", flat=True)
     )
 
     verified_covered_sheets = read_sheets | practiced_sheets | passed_active_sheets

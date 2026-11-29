@@ -1120,6 +1120,14 @@ def complete_manual_task(user: User, item_id: UUID) -> dict[str, Any]:
     )
     if item is None:
         raise NotFound("Task not found.")
+    if item.status == StudyPlanItem.Status.COMPLETED:
+        return {
+            "item": study_plan_item_payload(item),
+            "evidence_source": item.evidence_source,
+            "xp_awarded": 0,
+        }
+    if item.status not in _OPEN_ITEM_STATUSES:
+        raise PlanChanged()
     now = timezone.now()
     item.status = StudyPlanItem.Status.COMPLETED
     item.completed_at = now
@@ -1183,7 +1191,21 @@ def record_v3_progress(
     req_id = client_request_id or uuid.uuid4()
     existing_ev = StudyEvidence.objects.filter(user=user, client_request_id=req_id).first()
     if existing_ev is not None:
+        if existing_ev.task_id != item.pk or "pool_item" not in existing_ev.result:
+            raise PlanChanged()
         return dict(existing_ev.result)
+
+    if item.status not in _OPEN_ITEM_STATUSES:
+        raise PlanChanged()
+
+    if completed_page_end is not None and (
+        item.activity != StudyPlanItem.Activity.READING
+        or item.page_start is None
+        or item.page_end is None
+        or item.source_file_id is None
+        or item.content_version_id is None
+    ):
+        raise ValidationError({"completed_page_end": "A valid reading range is required."})
 
     if (
         completed_page_end is not None
@@ -1215,14 +1237,14 @@ def record_v3_progress(
         item.status = StudyPlanItem.Status.IN_PROGRESS
         item.status_changed_at = now
 
-    item.evidence_source = (
-        "self_reported" if item.activity == StudyPlanItem.Activity.MANUAL else "objective"
-    )
+    # This endpoint accepts student declarations, not authoritative activity outcomes.
+    item.evidence_source = "self_reported"
     item.revision += 1
     item.save()
 
     pool = item.pool_item
     if pool is not None:
+        pool.evidence_source = TaskPoolItem.EvidenceSource.SELF_REPORTED
         if completed_page_end is not None:
             pool.completed_page_end = max(pool.completed_page_end or 0, completed_page_end)
         pool.completed_minutes = min(

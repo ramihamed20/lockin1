@@ -411,3 +411,47 @@ def test_t06_t24_mastery_separation_and_zero_flashcards_in_capabilities(curricul
     resp = client.get("/api/v1/study-plan/v3/analytics")
     assert resp.status_code == 200
     assert len(resp.json()["subjects"]) >= 1
+
+def test_v3_declared_progress_does_not_create_verified_coverage(curriculum):
+    setup_plan(curriculum, pages=10)
+    user = curriculum["user"]
+    sheet = curriculum["sheet"]
+    subject = curriculum["subject"]
+    version = sheet.published_version
+    source_file = version.assets.get(role="primary").managed_file
+    CohortRolloutRule.objects.update_or_create(cohort=user.cohort, defaults={"enabled": True})
+    client = authenticated_client(user)
+    item = StudyPlanItem.objects.create(
+        user=user,
+        content_version=version,
+        source_file=source_file,
+        catalog_subject=subject,
+        title="Declared reading",
+        scheduled_date=plan_today(profile_for(user)),
+        duration_minutes=20,
+        activity=StudyPlanItem.Activity.READING,
+        page_start=1,
+        page_end=10,
+    )
+    url = f"/api/v1/study-plan/v3/tasks/{item.pk}/progress"
+    body = {"completed_page_end": 10, "mark_completed": True, "client_request_id": str(uuid4())}
+    response = client.post(url, body, format="json")
+    assert response.status_code == 200, response.json()
+    item.refresh_from_db()
+    assert item.evidence_source == "self_reported"
+    assert item.status == StudyPlanItem.Status.COMPLETED
+    snapshot = compute_subject_mastery_snapshot(user=user, subject=subject, sheets=[sheet])
+    assert snapshot["verified_coverage_pct"] == 0.0
+    assert snapshot["mastery_score"] is None
+
+    # Retrying the same receipt is safe, but a new request cannot reopen completed work.
+    assert client.post(url, body, format="json").status_code == 200
+    assert client.post(url, {"minutes": 1}, format="json").status_code == 409
+
+    item.status = StudyPlanItem.Status.DISMISSED
+    item.save(update_fields=["status"])
+    assert client.post(url, {"mark_completed": True}, format="json").status_code == 409
+    manual_url = f"/api/v1/study-plan/v3/tasks/{item.pk}/complete-manual"
+    assert client.post(manual_url, {}, format="json").status_code == 409
+    item.refresh_from_db()
+    assert item.status == StudyPlanItem.Status.DISMISSED
