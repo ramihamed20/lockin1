@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 
+from .curriculum_v3 import refresh_curriculum
 from .exam_models import ExamSchedule
 from .models import StudyPlanItem
 from .scheduler_v3 import (
@@ -54,6 +55,7 @@ def replan_user_v3(
     """Run Study Plan 3.0 scheduler across all active plans for `user` and commit a PlanRevision."""
     User.objects.select_for_update().get(pk=user.pk)
     cfg, cfg_version = active_planner_config(user)
+    learning = StudentLearningProfile.objects.filter(user=user).first()
     profile = profile_for(user)
     today = plan_today(profile)
     now = timezone.now()
@@ -72,6 +74,8 @@ def replan_user_v3(
         for p in active_plans
     ):
         return {"replanned": False, "reason": "not_due"}
+
+    refresh_curriculum(user, active_plans, config=cfg, learning=learning)
 
     horizon_end = max(max(p.target_date for p in active_plans), today + timedelta(days=14))
     horizon_end = min(horizon_end, today + timedelta(days=365))
@@ -126,6 +130,7 @@ def replan_user_v3(
                 status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
                 auto_assigned=False,
             )
+            | Q(status=StudyPlanItem.Status.PLANNED, plan_revision=None, pool_item=None)
         )
         .only("id", "scheduled_date", "duration_minutes", "catalog_subject_id", "pool_item_id")
     )
@@ -181,11 +186,11 @@ def replan_user_v3(
                 subject=str(item.catalog_subject_id or ""),
                 is_past_years=item.is_past_years,
                 pool_item_id=str(item.pk),
+                atomic=True if item.canonical_key.startswith("curriculum:reading:") else None,
             )
         )
 
     # Check 4-day silent absence for Welcome-Back Rebalance.
-    learning = StudentLearningProfile.objects.filter(user=user).first()
     days_absent = 0
     if learning is not None and learning.last_activity_at is not None:
         days_absent = max(0, (now - learning.last_activity_at).days)

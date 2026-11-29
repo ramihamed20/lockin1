@@ -16,7 +16,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import Min, Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
@@ -24,10 +24,11 @@ from rest_framework.exceptions import NotFound, ValidationError
 from apps.accounts.models import User
 from apps.content.added_subjects import student_subjects
 from apps.content.models import CatalogSubject, LearningObject
+from apps.content.planning import published_planning_sheets
 from apps.review.models import ReviewItem
 
 from .exam_models import ExamPeriod
-from .learning_snapshot import student_exam_periods
+from .learning_snapshot import exam_scopes, student_exam_periods
 from .models import StudyEvidence, StudyPlanItem, StudyPlanProfile
 from .serializers import study_plan_item_payload
 from .services import PlanChanged, plan_today, profile_for
@@ -457,11 +458,12 @@ def attach_reading_range_to_plan(
     tier: str = TaskPoolItem.Tier.CORE,
     source_file: Any = None,
     catalog_document: Any = None,
+    chunk_pages: int | None = None,
 ) -> list[TaskPoolItem]:
     """Attach reading interval `[page_start, page_end]` to `plan` with overlap deduplication.
 
     - Any existing active/completed reading `TaskPoolItem` overlapping `[page_start, page_end]`
-      for the same `(user, sheet, edition)` is linked to `plan` without duplication.
+      for the same PDF edition, version and file is linked without duplication.
     - Any already-evidenced page ranges in `StudyEvidence` are also treated as covered.
     - Only genuinely uncovered gaps create new `TaskPoolItem` rows.
     """
@@ -472,6 +474,8 @@ def attach_reading_range_to_plan(
             sheet=sheet,
             edition=edition,
             activity=TaskPoolItem.Activity.READING,
+            content_version=content_version,
+            source_file=source_file,
             page_start__isnull=False,
             page_end__isnull=False,
         ).exclude(state=TaskPoolItem.State.ARCHIVED)
@@ -494,11 +498,13 @@ def attach_reading_range_to_plan(
                 link.save(update_fields=["plan_deadline"])
             linked_items.append(item)
 
-    if content_version is not None:
+    if content_version is not None and source_file is not None:
         evidence_rows = StudyEvidence.objects.filter(
             user=user,
             content_version=content_version,
+            source_file=source_file,
             edition=edition,
+            activity=StudyPlanItem.Activity.READING,
             page_start__isnull=False,
             page_end__isnull=False,
         ).values_list("page_start", "page_end")
@@ -507,11 +513,21 @@ def attach_reading_range_to_plan(
                 covered.append((int(ev_s), int(ev_e)))
 
     gaps = uncovered_page_intervals(page_start, page_end, covered)
+    if chunk_pages is not None:
+        gaps = [
+            (first, min(last, first + chunk_pages - 1))
+            for start, last in gaps
+            for first in range(start, last + 1, chunk_pages)
+        ]
     sheet_title = _sheet_title(sheet, content_version)
     for gap_start, gap_end in gaps:
         pages = gap_end - gap_start + 1
         est = max(5, min(MAX_TASK_DURATION_MINUTES, round(pages * minutes_per_page)))
-        key = f"reading:{sheet.pk}:{edition}:p{gap_start}-{gap_end}"
+        prefix = "curriculum:reading" if chunk_pages is not None else "reading"
+        key = (
+            f"{prefix}:{sheet.pk}:{edition}:{getattr(content_version, 'pk', None)}:"
+            f"{getattr(source_file, 'pk', None)}:p{gap_start}-{gap_end}"
+        )
         item, _, _ = upsert_pool_item(
             user,
             plan=plan,
@@ -633,25 +649,15 @@ def _apply_scopes_and_exclusions(
                 subject_deadline=scope_entry.get("subject_deadline"),
             )
             sheet_ids = scope_entry.get("sheet_ids") or []
-            if sheet_ids:
-                valid_sheets = list(
-                    LearningObject.objects.filter(
-                        Q(
-                            published_version__academic_node__path__startswith=subject.source_node.path
+            if sheet_ids or not scope.include_future_sheets:
+                valid_sheets = published_planning_sheets(user=user, subjects=[subject])[subject.pk]
+                if sheet_ids:
+                    chosen = set(sheet_ids)
+                    valid_sheets = [sheet for sheet in valid_sheets if sheet.pk in chosen]
+                    if len(valid_sheets) != len(chosen):
+                        raise ValidationError(
+                            {"scopes": "Selected sheets must be available for the subject."}
                         )
-                        | Q(
-                            published_version__isnull=True,
-                            current_version__academic_node__path__startswith=subject.source_node.path,
-                        ),
-                        pk__in=sheet_ids,
-                    )
-                    if subject.source_node is not None
-                    else LearningObject.objects.none()
-                )
-                if len(valid_sheets) != len(set(sheet_ids)):
-                    raise ValidationError(
-                        {"scopes": "One or more selected sheets do not belong to the subject."}
-                    )
                 scope.sheets.set(valid_sheets)
 
     if exclusions_data is not None:
@@ -711,7 +717,7 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
     if client_request_id is not None:
         existing = StudyPlan.objects.filter(user=user, client_request_id=client_request_id).first()
         if existing is not None:
-            return _serialize_plan(_fetch_plan_for_serialization(existing.id, user))
+            return _plan_creation_payload(existing.id, user)
 
     profile = profile_for(user)
     today = plan_today(profile)
@@ -738,36 +744,57 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
     offset_minutes = int(uuid.UUID(str(user.pk)).int % 360)
     next_replan = timezone.now() + timedelta(hours=24, minutes=offset_minutes % 60)
 
-    try:
-        plan = StudyPlan.objects.create(
-            user=user,
-            title=data["title"].strip(),
-            mode=data.get("mode", StudyPlan.Mode.NORMAL),
-            goal_type=goal_type,
-            exam_period=exam_period,
-            target_date=target_date,
-            edition=data.get("edition", "university"),
-            intensity=data.get("intensity", StudyPlan.Intensity.BALANCED),
-            status=StudyPlan.Status.ACTIVE,
-            auto_replan_enabled=bool(data.get("auto_replan_enabled", True)),
-            include_companion=bool(data.get("include_companion", False)),
-            next_replan_at=next_replan,
-            client_request_id=client_request_id,
-        )
-    except IntegrityError:
-        if client_request_id is not None:
-            existing = StudyPlan.objects.get(user=user, client_request_id=client_request_id)
-            return _serialize_plan(_fetch_plan_for_serialization(existing.id, user))
-        raise
-
-    _apply_scopes_and_exclusions(
-        user,
-        plan,
-        data.get("scopes", []),
-        data.get("exclusions", []),
+    plan = StudyPlan.objects.create(
+        user=user,
+        title=data["title"].strip(),
+        mode=data.get("mode", StudyPlan.Mode.NORMAL),
+        goal_type=goal_type,
+        exam_period=exam_period,
+        target_date=target_date,
+        edition=data.get("edition", "university"),
+        intensity=data.get("intensity", StudyPlan.Intensity.BALANCED),
+        status=StudyPlan.Status.ACTIVE,
+        auto_replan_enabled=bool(data.get("auto_replan_enabled", True)),
+        include_companion=bool(data.get("include_companion", False)),
+        next_replan_at=next_replan,
+        client_request_id=client_request_id,
     )
+
+    scopes_data = data.get("scopes") or []
+    if not scopes_data and exam_period is not None:
+        scopes_data = [
+            {
+                "catalog_subject_id": scope.subject_id,
+                "include_future_sheets": scope.include_future_sheets,
+                "sheet_ids": [sheet.pk for sheet in scope.sheets.all()],
+            }
+            for scope in exam_scopes(user=user, period=exam_period)
+        ]
+    _apply_scopes_and_exclusions(user, plan, scopes_data, data.get("exclusions", []))
     StudentLearningProfile.objects.get_or_create(user=user)
-    return _serialize_plan(_fetch_plan_for_serialization(plan.id, user))
+    from .runner_v3 import replan_user_v3
+
+    replan_user_v3(user)
+    return _plan_creation_payload(plan.id, user)
+
+
+def _plan_creation_payload(plan_id: UUID, user: User) -> dict[str, Any]:
+    plan = _fetch_plan_for_serialization(plan_id, user)
+    links = plan.task_links.filter(suppressed_for_plan=False)
+    scheduled = StudyPlanItem.objects.filter(
+        pool_item_id__in=links.values("pool_item_id"), status__in=_OPEN_ITEM_STATUSES
+    ).count()
+    pool_count = links.count()
+    return {
+        **_serialize_plan(plan),
+        "generation": {
+            "status": "scheduled"
+            if scheduled
+            else ("awaiting_capacity" if pool_count else "no_work"),
+            "scheduled_count": scheduled,
+            "pool_count": pool_count,
+        },
+    }
 
 
 @transaction.atomic
@@ -1353,7 +1380,9 @@ def commit_plan_revision(
             auto_assigned=True,
             locked_by_user=False,
             pinned=False,
-        ).order_by("scheduled_date", "created_at", "id")
+        )
+        .filter(Q(plan_revision__isnull=False) | Q(pool_item__isnull=False))
+        .order_by("scheduled_date", "created_at", "id")
     )
     previous_snapshot = [_snapshot_item(item) for item in future_open]
 

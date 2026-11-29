@@ -1033,8 +1033,14 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
               examPeriods={examPeriods}
               dailyMinutes={availDraft.daily_minutes}
               onClose={() => setWizardOpen(false)}
-              onCreated={() => {
+              onCreated={(plan) => {
                 setWizardOpen(false);
+                const status = plan?.generation?.status;
+                if (status === "no_work" || status === "awaiting_capacity") {
+                  setBanner({ tone: "warning", text: tr(status === "no_work"
+                    ? "wizardNoWork"
+                    : "wizardAwaitingCapacity") });
+                }
                 void refreshToday();
                 if (activeTab === "plan") void loadCalendarAndRevisions();
               }}

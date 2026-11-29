@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { sp3Text } from "./studyPlanV3Copy.js";
@@ -49,6 +49,7 @@ export default function PlanWizardModal({
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const attempt = useRef(null);
 
   function toggleSubject(subjectId) {
     setSelectedSubjectIds((prev) =>
@@ -132,12 +133,14 @@ export default function PlanWizardModal({
       } else {
         body.target_date = effectiveTargetDate();
       }
-      const created = await studyPlanV3Api.createPlan(body);
-      try {
-        await studyPlanV3Api.replan();
-      } catch {
-        // Plan was already created; replan can be retried from Today.
+      const requestKey = JSON.stringify(body);
+      if (attempt.current?.key !== requestKey) {
+        attempt.current = { key: requestKey, id: globalThis.crypto.randomUUID() };
       }
+      const created = await studyPlanV3Api.createPlan({
+        ...body,
+        client_request_id: attempt.current.id
+      });
       onCreated?.(created);
     } catch (err) {
       setError(err?.message || "Could not create study plan.");
