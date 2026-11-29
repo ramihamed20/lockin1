@@ -135,6 +135,7 @@ Allow: /en/help/first-year-subjects/$
 Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
+Allow: /favicon.ico$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /$
@@ -319,6 +320,7 @@ Allow: /en/help/first-year-subjects/$
 Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
+Allow: /favicon.ico$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /$
@@ -503,6 +505,7 @@ Allow: /en/help/first-year-subjects/$
 Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
+Allow: /favicon.ico$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /$
@@ -687,6 +690,7 @@ Allow: /en/help/first-year-subjects/$
 Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
+Allow: /favicon.ico$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /$
@@ -871,6 +875,7 @@ Allow: /en/help/first-year-subjects/$
 Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
+Allow: /favicon.ico$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /$
@@ -1055,6 +1060,7 @@ Allow: /en/help/first-year-subjects/$
 Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
+Allow: /favicon.ico$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /$
@@ -1239,6 +1245,7 @@ Allow: /en/help/first-year-subjects/$
 Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
+Allow: /favicon.ico$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /$
@@ -1423,6 +1430,7 @@ Allow: /en/help/first-year-subjects/$
 Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
+Allow: /favicon.ico$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /$
@@ -1607,6 +1615,7 @@ Allow: /en/help/first-year-subjects/$
 Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
+Allow: /favicon.ico$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /$
@@ -1791,6 +1800,7 @@ Allow: /en/help/first-year-subjects/$
 Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
+Allow: /favicon.ico$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /$
