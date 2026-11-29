@@ -78,9 +78,13 @@
   {% if key == "universities" and page.description %}
     <section aria-labelledby="programs-title">
       <h2 id="programs-title">{% if ar %}المسارات المفتوحة{% else %}Open study paths{% endif %}</h2>
+      {% if cohorts is None %}
+      <p>{% if ar %}يتعذر عرض المسارات المفتوحة مؤقتًا. حاول مرة أخرى لاحقًا.{% else %}The open study paths are temporarily unavailable. Try again later.{% endif %}</p>
+      {% else %}
       <div class="tile-grid">{% for program, entries in cohorts.items %}
         <article class="tile"><h3>{{ program }}</h3><ul>{% for entry in entries %}<li>{{ entry }}</li>{% endfor %}</ul></article>
       {% empty %}<p>{% if ar %}لا توجد دفعات مفتوحة للتسجيل حاليًا.{% else %}There are currently no cohorts open for registration.{% endif %}</p>{% endfor %}</div>
+      {% endif %}
     </section>
   {% endif %}
   {% if key == "contact" and page.description %}

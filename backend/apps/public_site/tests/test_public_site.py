@@ -2,6 +2,7 @@ import json
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from xml.etree import ElementTree
 
 import pytest
@@ -290,3 +291,32 @@ def test_public_pricing_is_non_personalized_and_handles_db_errors_safely(setting
     assert degraded.status_code == 200
     assert b"temporarily unavailable" in degraded.content
     assert b"Traceback" not in degraded.content
+    assert "no-store" in degraded["Cache-Control"]
+
+
+def test_universities_distinguishes_catalog_failure_from_empty_availability(settings, monkeypatch):
+    client = production(settings)
+    cohorts = [
+        SimpleNamespace(
+            program=SimpleNamespace(name_en="Test Programme", name_ar="مسار تجريبي"),
+            name_en="New Cohort",
+            name_ar="دفعة تجريبية",
+        )
+    ]
+    monkeypatch.setattr("apps.public_site.catalog.selectable_cohorts", lambda: cohorts)
+    assert b"New Cohort" in client.get("/en/universities/").content
+
+    cohorts.clear()
+    empty = client.get("/en/universities/")
+    assert b"no cohorts open" in empty.content
+    assert b"New Cohort" not in empty.content
+
+    def fail_db():
+        raise DatabaseError("simulated transient outage")
+
+    monkeypatch.setattr("apps.public_site.catalog.selectable_cohorts", fail_db)
+    unavailable = client.get("/en/universities/")
+    assert unavailable.status_code == 200
+    assert b"temporarily unavailable" in unavailable.content
+    assert b"no cohorts open" not in unavailable.content
+    assert "no-store" in unavailable["Cache-Control"]

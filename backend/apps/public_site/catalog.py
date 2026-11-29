@@ -14,12 +14,12 @@ from apps.product_catalog.selectors import available_products
 TRIPOLI = ZoneInfo("Africa/Tripoli")
 
 
-def public_cohorts(language: str) -> dict[str, list[str]]:
+def public_cohorts(language: str) -> dict[str, list[str]] | None:
     result: dict[str, list[str]] = {}
     try:
         cohorts = list(selectable_cohorts())
     except DatabaseError:
-        return result
+        return None
     for cohort in cohorts:
         program = cohort.program.name_ar if language == "ar" else cohort.program.name_en
         result.setdefault(program, []).append(

@@ -260,10 +260,15 @@ def render_page(
         if indexable and key == "home"
         else "",
     }
+    catalog_unavailable = False
     if found and key == "pricing":
-        context["pricing"] = public_pricing(language)
+        pricing = public_pricing(language)
+        context["pricing"] = pricing
+        catalog_unavailable = bool(pricing.get("unavailable"))
     if found and key == "universities":
-        context["cohorts"] = public_cohorts(language)
+        cohorts = public_cohorts(language)
+        context["cohorts"] = cohorts
+        catalog_unavailable = cohorts is None
     if found and key == "about":
         context["official_facts"] = {
             "verified_on": FACTS_VERIFIED_ON,
@@ -274,7 +279,9 @@ def render_page(
     response = render(request, "public_site/page.html", context, status=200 if found else 404)
     response.headers["X-Robots-Tag"] = INDEX if indexable else NOINDEX
     response.headers["Cache-Control"] = (
-        "private, no-store" if preview else "public, max-age=0, must-revalidate"
+        "private, no-store"
+        if preview or catalog_unavailable
+        else "public, max-age=0, must-revalidate"
     )
     response.headers["Content-Language"] = language
     return response

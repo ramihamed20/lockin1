@@ -175,15 +175,16 @@ test("a slow start shows a delayed, motion-safe progress line", async () => {
 
 async function optionalWorker({ cache, open, fetch }) {
   const source = await readFile(new URL("../src/service-worker.js", import.meta.url), "utf8");
-  const start = source.indexOf("const runtimeCachePrefix");
-  const end = source.indexOf("// Version 1 of the replacement", start);
-  assert.ok(start >= 0 && end > start);
   const origin = "https://example.test";
   let listener;
-  runInNewContext(source.slice(start, end), {
+  runInNewContext(source.replace(/^import .+;$/gm, ""), {
     __APP_VERSION__: "test",
     URL,
-    workerScope: {
+    cleanupOutdatedCaches() {},
+    clientsClaim() {},
+    precacheAndRoute() {},
+    self: {
+      __WB_MANIFEST: [],
       location: { origin },
       registration: { scope: origin + "/" },
       addEventListener: (type, callback) => { if (type === "fetch") listener = callback; }

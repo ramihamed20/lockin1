@@ -142,6 +142,9 @@ function buildLocale(lang, published) {
   // Guides link to their feature page and sibling answers, so readers and crawlers find the whole topic.
   const related = (item) => {
     const entries = questions.filter((entry) => entry.relatedFeature === item.relatedFeature && entry.id !== item.id).slice(0, 5).map((entry) => [at("/help/" + entry.id + "/"), entry.question, ""]);
+    if (["who-is-lockin-for", "supported-universities"].includes(item.id)) {
+      entries.unshift([at("/universities/"), lang === "ar" ? "الجامعات والمسارات المفتوحة" : "Open universities and study paths", ""]);
+    }
     const page = featurePages.find((entry) => entry.id === item.relatedFeature);
     if (page) entries.unshift([page.path, page.eyebrow, page.heading]);
     return entries.length ? '<section class="related"><h2>' + esc(ui.relatedQuestions) + "</h2>" + list(entries, lang) + "</section>" : "";

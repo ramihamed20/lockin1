@@ -120,18 +120,18 @@
   },
   "questions": {
     "what-is-lockin": {
-      "question": "What is Lockin?",
-      "shortAnswer": "Lockin is a connected study environment that brings sheets, questions, notes and review together in one experience. It currently serves medicine and dentistry students in Libya.",
+      "question": "What is Lock-in?",
+      "shortAnswer": "Lock-in is a connected educational platform that brings studying, understanding, testing, review and planning into one workspace.",
       "detailedSteps": []
     },
     "who-is-lockin-for": {
-      "question": "Who is Lockin available for?",
-      "shortAnswer": "Medicine students in Tripoli, and First and Second Year dentistry students in Tripoli, Benghazi and Zawiya. The subjects and questions each student sees depend on their study path and the content published for it.",
+      "question": "Who is Lock-in available for?",
+      "shortAnswer": "Availability depends on your study path. See Universities for currently open paths and cohorts. Your account shows the subjects and questions published for your path.",
       "detailedSteps": []
     },
     "supported-universities": {
-      "question": "Does Lockin cover every university and year?",
-      "shortAnswer": "Not yet. The study paths you can choose now are dentistry (First and Second Year) in Tripoli, Benghazi and Zawiya, and medicine in Tripoli (Batch 60 and 61). Published content differs between paths, and other universities and years are not supported yet.",
+      "question": "Does Lock-in cover every university and year?",
+      "shortAnswer": "See Universities for the current list of selectable universities and cohorts. Published content varies by study path.",
       "detailedSteps": []
     },
     "need-account": {

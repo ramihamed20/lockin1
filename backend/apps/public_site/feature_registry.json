@@ -2,12 +2,13 @@
   "schema_version": 1,
   "base_sha": "ca4bf951404c19fd32b6e2df127198d8af1865da",
   "last_verified": "2026-11-28",
+  "production_verification": "not-recorded",
   "owner": "product-engineering",
   "features": [
     {
       "id": "active",
       "page_key": "tool-active",
-      "status": "verified-live",
+      "status": "verified-in-code",
       "public_indexable": true,
       "name_ar": "الدراسة النشطة",
       "name_en": "Active Study",
@@ -26,7 +27,7 @@
     {
       "id": "customize",
       "page_key": "tool-customize",
-      "status": "verified-live",
+      "status": "verified-in-code",
       "public_indexable": true,
       "name_ar": "تخصيص الدراسة النشطة",
       "name_en": "Customize Study",
@@ -45,7 +46,7 @@
     {
       "id": "pomodoro",
       "page_key": "tool-pomodoro",
-      "status": "verified-live",
+      "status": "verified-in-code",
       "public_indexable": true,
       "name_ar": "مؤقت بومودورو",
       "name_en": "Pomodoro Study",
@@ -64,7 +65,7 @@
     {
       "id": "questions",
       "page_key": "tool-questions",
-      "status": "verified-live",
+      "status": "verified-in-code",
       "public_indexable": true,
       "name_ar": "بنك الأسئلة وأسئلة السنوات",
       "name_en": "Questions and Past Exams",
@@ -83,7 +84,7 @@
     {
       "id": "review",
       "page_key": "tool-review",
-      "status": "verified-live",
+      "status": "verified-in-code",
       "public_indexable": true,
       "name_ar": "مركز المراجعة والاستذكار",
       "name_en": "Review Center",
@@ -102,7 +103,7 @@
     {
       "id": "xp",
       "page_key": "tool-xp",
-      "status": "verified-live",
+      "status": "verified-in-code",
       "public_indexable": true,
       "name_ar": "التقدم ونقاط XP",
       "name_en": "Progress and XP",
@@ -121,7 +122,7 @@
     {
       "id": "reader",
       "page_key": "tool-reader",
-      "status": "verified-live",
+      "status": "verified-in-code",
       "public_indexable": true,
       "name_ar": "قارئ الشيتات والملاحظات",
       "name_en": "PDF Reader and Notes",
@@ -140,7 +141,7 @@
     {
       "id": "split",
       "page_key": "tool-split",
-      "status": "verified-live",
+      "status": "verified-in-code",
       "public_indexable": true,
       "name_ar": "تقسيم الشاشة",
       "name_en": "Split Screen",
@@ -196,7 +197,7 @@
     {
       "id": "plan",
       "page_key": "tool-plan",
-      "status": "verified-live",
+      "status": "verified-in-code",
       "public_indexable": true,
       "name_ar": "خطة الدراسة",
       "name_en": "Study Plan",
@@ -216,7 +217,7 @@
     {
       "id": "challenges",
       "page_key": "tool-challenges",
-      "status": "verified-live",
+      "status": "verified-in-code",
       "public_indexable": true,
       "name_ar": "وضع الترتيب",
       "name_en": "Rank Mode",

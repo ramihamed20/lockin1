@@ -78,6 +78,8 @@ check_redirect() {
         || fail "$from" "$agent" "redirect_location" "expected Location: $expected_location"
     head_status="$(head_status_of "$from" "$agent")"
     [ "$head_status" = "308" ] || fail "$from" "$agent" "head_redirect_308" "got $head_status"
+    tr -d '\r' < "$probe_dir/headers" | grep -Fixq "Location: $expected_location" \
+        || fail "$from" "$agent" "head_redirect_location" "expected Location: $expected_location"
 }
 
 for agent in Googlebot Bingbot OAI-SearchBot PerplexityBot Claude-SearchBot; do
@@ -123,7 +125,15 @@ for page in /card /en/card /features/notes /help; do
     check_redirect "$page" "$page/" Googlebot
     check_redirect "$page?src=qr&a=1&a=2" "$page/?src=qr&a=1&a=2" Googlebot
 done
-check_redirect "/card/en?src=qr" "/en/card/?src=qr" Googlebot
+for page in /card/index.html /en/card/index.html /card/en /card/en/ /card/en/index.html; do
+    case "$page" in
+        /card/index.html) canonical=/card/ ;;
+        *) canonical=/en/card/ ;;
+    esac
+    check_redirect "$page" "$canonical" Googlebot
+    query='src=qr&a=%2F&x=%D9%84&a=two+words'
+    check_redirect "$page?$query" "$canonical?$query" Googlebot
+done
 
 if [ "$static_only" = "0" ]; then
     fetch_page "/sitemap.xml" Googlebot

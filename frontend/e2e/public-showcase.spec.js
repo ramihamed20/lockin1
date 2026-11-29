@@ -76,6 +76,7 @@ test("English Card keeps independent styling and manual scroll", async ({ page }
   await page.goto("/en/card/#reader");
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await expect(page.locator("#reader")).toHaveAttribute("data-current", "");
+  await expect(page.locator("#programs a").first()).toHaveAttribute("href", "/en/universities/");
   await expect(page.locator(".deck > .scene")).toHaveCount(14);
   await expect(page.locator("#play, #prev-scene, #next-scene")).toHaveCount(0);
 });

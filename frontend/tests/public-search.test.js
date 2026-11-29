@@ -61,7 +61,8 @@ test("generated pages, sitemap, canonical URLs and JSON-LD have one consistent p
     for(const match of html.matchAll(/href="(\/[^"]*)"/g)){
       const target=match[1];
       if(target==="/" || target==="/en/" || target==="/index.html#/" || target.startsWith("/#/") || target.startsWith("/icons/") || ["/public-search.css","/public-search-tokens.css"].includes(target)) continue;
-      assert.ok(pages.includes(target),path+": broken link "+target);
+      const liveCatalog = target === "/universities/" || target === "/en/universities/";
+      assert.ok(pages.includes(target) || liveCatalog,path+": broken link "+target);
     }
   }
   assert.equal(titles.size,pages.length);assert.equal(descriptions.size,pages.length);
