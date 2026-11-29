@@ -14,6 +14,10 @@ from django.views.decorators.http import require_safe
 
 from .catalog import public_cohorts, public_pricing
 from .content import (
+    BRAND_ALIASES,
+    BRAND_DESCRIPTION,
+    BRAND_LOGO,
+    BRAND_NAME,
     FEATURE_GROUPS,
     IMAGES,
     LANGUAGES,
@@ -38,16 +42,16 @@ FOOTER = (
     ("faq", "updates", "about", "contact", "help"),
 )
 RELATED = {
-    "home": ("how-it-works", "features", "pricing"),
-    "features": ("study-tools", "how-it-works"),
-    "study-tools": ("features", "how-it-works"),
-    "how-it-works": ("universities", "features", "study-tools"),
-    "dentistry": ("universities", "tool-questions", "pricing"),
-    "medicine": ("universities", "tool-translation", "pricing"),
+    "home": ("features", "study-tools", "universities", "pricing", "about"),
+    "features": ("study-tools", "how-it-works", "card"),
+    "study-tools": ("features", "how-it-works", "card"),
+    "how-it-works": ("universities", "tool-reader", "tool-active", "tool-questions", "tool-review"),
+    "dentistry": ("universities", "tool-reader", "tool-questions", "pricing"),
+    "medicine": ("universities", "tool-translation", "tool-companion", "pricing"),
     "universities": ("dentistry", "medicine", "pricing"),
     "pricing": ("universities", "faq"),
     "faq": ("universities", "pricing", "help", "contact"),
-    "about": ("updates", "card"),
+    "about": ("features", "universities", "card", "updates"),
     "updates": ("features", "study-tools"),
     "contact": ("faq", "help"),
 }
@@ -98,14 +102,16 @@ def _schema(
     canonical = ORIGIN + page_path(key, language)
     organization = ORIGIN + "/#organization"
     site = ORIGIN + "/#website"
+    application = ORIGIN + "/#application"
     graph: list[dict[str, Any]] = [
         {
             "@type": "Organization",
             "@id": organization,
-            "name": "Lock-in",
+            "name": BRAND_NAME,
             "url": ORIGIN + "/",
-            "alternateName": ["Lockin", "لوك إن", "لوكين"],
-            "logo": ORIGIN + "/icons/lockin-logo.svg",
+            "alternateName": BRAND_ALIASES,
+            "description": BRAND_DESCRIPTION,
+            "logo": ORIGIN + BRAND_LOGO,
             "sameAs": [TELEGRAM],
             "areaServed": {"@type": "Country", "name": "Libya"},
         },
@@ -113,8 +119,8 @@ def _schema(
             "@type": "WebSite",
             "@id": site,
             "url": ORIGIN + "/",
-            "name": "Lock-in",
-            "alternateName": ["Lock-in Libya", "Lockin", "لوك إن"],
+            "name": BRAND_NAME,
+            "alternateName": ["Lock-in Libya", *BRAND_ALIASES],
             "inLanguage": list(LANGUAGES),
             "publisher": {"@id": organization},
         },
@@ -149,16 +155,21 @@ def _schema(
             }
         )
     if key == "home":
+        web_page["mainEntity"] = {"@id": application}
         graph.append(
             {
                 "@type": ["SoftwareApplication", "WebApplication"],
-                "name": "Lock-in",
-                "url": canonical,
+                "@id": application,
+                "name": BRAND_NAME,
+                "url": ORIGIN + "/",
+                "description": BRAND_DESCRIPTION,
                 "operatingSystem": "Web browser",
                 "applicationCategory": "EducationalApplication",
                 "publisher": {"@id": organization},
             }
         )
+    if key == "about":
+        web_page["mainEntity"] = {"@id": organization}
     if key == "faq":
         web_page["mainEntity"] = [
             {

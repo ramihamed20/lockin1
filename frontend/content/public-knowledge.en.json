@@ -30,7 +30,6 @@
     "breadcrumbsLabel": "Page path",
     "start": "Start studying",
     "logoAlt": "Lock-in logo",
-    "appDescription": "A connected educational platform bringing reading, annotations, Active Study, questions, review and planning into one workspace.",
     "steps": "Steps",
     "availability": "Availability",
     "verified": "Guide last reviewed:",
@@ -121,7 +120,7 @@
   "questions": {
     "what-is-lockin": {
       "question": "What is Lock-in?",
-      "shortAnswer": "Lock-in is a connected educational platform that brings studying, understanding, testing, review and planning into one workspace.",
+      "shortAnswer": "Lock-in is an independent educational platform for students in Libya at lockin.ly. It offers course-sheet reading, Active Study, question banks, mistake review and study planning for supported paths.",
       "detailedSteps": []
     },
     "who-is-lockin-for": {

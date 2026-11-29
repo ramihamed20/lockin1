@@ -66,6 +66,8 @@ check_indexable() {
     assert_header "$route" "$agent" "csp_present" '^Content-Security-Policy:'
     assert_header "$route" "$agent" "nosniff_present" '^X-Content-Type-Options: nosniff'
     assert_body_fixed "$route" "$agent" "canonical_link" "rel=\"canonical\" href=\"https://lockin.ly$route\""
+    assert_body_fixed "$route" "$agent" "brand_favicon" 'rel="icon" href="/favicon.ico"'
+    assert_body_fixed "$route" "$agent" "brand_site_name" 'property="og:site_name" content="Lock-in"'
 }
 
 check_redirect() {
@@ -116,6 +118,41 @@ assert_body_fixed "/robots.txt" OAI-SearchBot "oai_searchbot" 'User-agent: OAI-S
 assert_body_fixed "/robots.txt" OAI-SearchBot "chatgpt_user" 'User-agent: ChatGPT-User'
 assert_body_fixed "/robots.txt" OAI-SearchBot "allow_root" 'Allow: /$'
 assert_body_fixed "/robots.txt" OAI-SearchBot "sitemap_line" 'Sitemap: https://lockin.ly/sitemap.xml'
+
+fetch_page /robots.txt Googlebot-Image
+awk '
+    /^User-agent: / { agent = $2 }
+    /^Allow: \/favicon[.]ico\$/ { allowed[agent] = 1 }
+    END { exit !(allowed["*"] && allowed["Googlebot"]) }
+' "$probe_dir/body" || fail "/robots.txt" Googlebot-Image "favicon_allowed"
+
+fetch_page /favicon.ico Googlebot-Image
+assert_header /favicon.ico Googlebot-Image "ico_type" '^Content-Type: image/(x-icon|vnd\.microsoft\.icon)'
+if grep -Eiq '^Location:|^X-Robots-Tag:.*(noindex|noimageindex)' "$probe_dir/headers"; then
+    fail /favicon.ico Googlebot-Image "direct_crawlable_icon"
+fi
+python3 - "$probe_dir/body" <<'PY' || fail /favicon.ico Googlebot-Image "ico_frames"
+import struct
+import sys
+from pathlib import Path
+
+image = Path(sys.argv[1]).read_bytes()
+assert struct.unpack_from("<HHH", image) == (0, 1, 3)
+dimensions = set()
+for offset in range(6, 6 + 16 * 3, 16):
+    width, height, _, _, _, bits, length, start = struct.unpack_from("<BBBBHHII", image, offset)
+    assert bits == 32 and start + length <= len(image)
+    assert image[start : start + 8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack_from(">II", image, start + 16) == (width, height)
+    dimensions.add((width, height))
+assert dimensions == {(48, 48), (96, 96), (192, 192)}
+PY
+
+fetch_page /icons/lockin-gold-512-v3.png Googlebot-Image
+assert_header /icons/lockin-gold-512-v3.png Googlebot-Image "org_logo_type" '^Content-Type: image/png'
+if grep -Eiq '^Location:|^X-Robots-Tag:.*(noindex|noimageindex)' "$probe_dir/headers"; then
+    fail /icons/lockin-gold-512-v3.png Googlebot-Image "direct_crawlable_logo"
+fi
 
 fetch_page /index.html Googlebot
 assert_header /index.html Googlebot "app_shell_noindex_header" '^X-Robots-Tag: noindex'

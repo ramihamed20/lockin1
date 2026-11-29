@@ -41,6 +41,9 @@ test("only exact published URLs are crawlable; private paths and training opt-ou
 });
 test("generated pages, sitemap, canonical URLs and JSON-LD have one consistent public source",async()=>{
   const xml=await readPublic("sitemap.xml");
+  const favicon = await readFile(new URL("../public/favicon.ico", import.meta.url));
+  assert.equal(favicon.readUInt32LE(0), 0x00010000);
+  assert.ok(favicon.readUInt16LE(4) > 0);
   assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m)=>m[1]),pages.map((path)=>"https://lockin.ly"+path));
   const titles=new Set(), descriptions=new Set();
   for(const path of pages){
@@ -60,6 +63,10 @@ test("generated pages, sitemap, canonical URLs and JSON-LD have one consistent p
     assert.equal(crumbs.at(-1).item,"https://lockin.ly"+path);
     for(const match of html.matchAll(/href="(\/[^"]*)"/g)){
       const target=match[1];
+      if (target === "/favicon.ico") {
+        assert.match(html, /<link rel="icon" href="\/favicon\.ico" type="image\/x-icon"/);
+        continue;
+      }
       if(target==="/" || target==="/en/" || target==="/index.html#/" || target.startsWith("/#/") || target.startsWith("/icons/") || ["/public-search.css","/public-search-tokens.css"].includes(target)) continue;
       const liveCatalog = target === "/universities/" || target === "/en/universities/";
       assert.ok(pages.includes(target) || liveCatalog,path+": broken link "+target);

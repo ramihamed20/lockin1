@@ -2,9 +2,9 @@
   "home": {
     "label": "Home",
     "heading": "Everything in sync.",
-    "lead": "A connected educational platform that brings studying, understanding, practice, revision and planning together in one place.",
+    "lead": "Lock-in is an independent educational platform for university students in Libya. It brings together course sheets, a PDF reader, Active Study, practice questions, mistake review and study planning.",
     "title": "Lock-in | Educational platform for students in Libya",
-    "description": "Discover Lock-in: read course sheets, annotate PDFs, test your understanding with Active Study, revisit mistakes and plan your study time.",
+    "description": "Read course sheets, annotate PDFs, practise with Active Study and available past questions, revisit mistakes and plan your study on Lock-in in Libya.",
     "image": "workspace",
     "blocks": [
       {
@@ -25,7 +25,7 @@
     "label": "Features",
     "heading": "Explore Lock-in study features",
     "lead": "Explore tools that connect reading, understanding, practice and revision in one workflow.",
-    "title": "Lock-in study and revision features | Lock-in",
+    "title": "Study and review features | Lock-in",
     "description": "Explore Active Study, Pomodoro, the PDF reader, question banks, translation, Study Companion, the Review Center and study planning.",
     "image": "",
     "blocks": [
@@ -197,7 +197,7 @@
     "blocks": [
       {
         "heading": "What is Lock-in?",
-        "text": "A study platform bringing course sheets, reading tools, practice, revision and planning together."
+        "text": "Lock-in is an independent educational platform for university students in Libya. It brings together course sheets, a PDF reader, Active Study, practice questions, mistake review and study planning."
       },
       {
         "heading": "Who can use Lock-in today?",
@@ -282,9 +282,9 @@
   "about": {
     "label": "About",
     "heading": "What is Lock-in?",
-    "lead": "A connected educational platform that brings studying, understanding, practice, revision and planning together in one place.",
-    "title": "About Lock-in | A connected educational platform",
-    "description": "Learn about Lock-in, its educational purpose, study tools and current study paths in Libya.",
+    "lead": "Lock-in is an independent educational platform for students in Libya. Its official website, lockin.ly, explains the study tools and lists the paths open for registration.",
+    "title": "About Lock-in | Independent educational platform in Libya",
+    "description": "Learn about the independent Libyan education platform Lock-in, its official website and channels, and the study paths and tools it supports.",
     "image": "",
     "blocks": [
       {
@@ -340,8 +340,8 @@
         "text": "Active Study offers easy, medium and hard levels when the corresponding question banks have been published. Choose a level that suits your goal: recognising concepts, practising comprehension, or distinguishing closely related ideas. Eligible sheets may also offer a final assessment covering a wider range than individual checkpoints. Do not assume every sheet has a final assessment or a fixed number of questions; consult the options shown in the interface."
       },
       {
-        "heading": "A custom session example",
-        "text": "If your sheet supports customization, try reading three pages and answering five questions before moving to the next section. If a question from the second page proves difficult, revisit that concept instead of rereading the entire section. Continue to the next checkpoint once you have reviewed the confusion. This is an illustrative setup rather than a mandatory structure; page and question counts depend on the available options."
+        "heading": "Example: a histology checkpoint",
+        "text": "Open a histology sheet that supports Active Study and read the section on epithelium. At the checkpoint, try distinguishing simple from stratified epithelium from memory. After checking your answer, return to the diagram on those pages if you mixed them up, then continue to the next section."
       },
       {
         "heading": "Continuing and reviewing",
@@ -371,8 +371,8 @@
         "text": "Open the Active Study settings for your sheet and choose the custom mode if it is offered. Set the number of pages per checkpoint, then the question count. Limits depend on eligible pages and the actual question inventory, and may change when the page count or study level changes. The number of questions per checkpoint is not necessarily a per-page count; use the limit displayed by the interface."
       },
       {
-        "heading": "Example: adjusting your reading pace",
-        "text": "Suppose your sheet contains many definitions. You could begin with two pages and a small set of questions after each section. For a clearer sheet in another session, try three or four pages and more questions if the settings allow. The goal is to choose a rhythm appropriate to the material and your study method, not to maximise counts simply to finish more questions."
+        "heading": "Example: pacing an anterior teeth sheet",
+        "text": "In an eligible anterior teeth sheet, try two pages and three questions per checkpoint if those options appear. Use a shorter reading block when comparing incisors, and choose a longer one in a later session when revisiting familiar material. The published bank determines the available counts."
       },
       {
         "heading": "Resuming a previous session",
@@ -406,8 +406,8 @@
         "text": "At the end of reading, the pages reached and available practice options may appear. Choose an available question count, up to a coded maximum of 40, or continue reading if the interface offers that option. The actual count depends on the published questions for eligible pages. Finishing a timer does not mean that you will always receive forty questions."
       },
       {
-        "heading": "A practical example",
-        "text": "Choose a short session for a section of a new sheet. While reading, mark definitions you expect to revisit. At the end of the session, answer the available questions without looking back at the text, then revisit the places you could not recall. Take an appropriate break before continuing. If you need more time, do not let the timer become a reason to skip a concept you do not understand."
+        "heading": "Example: a cell membrane focus session",
+        "text": "Start a 25-minute focus session and read the cell membrane section of a sheet that supports Pomodoro. When the timer ends, choose a quiz on the pages you read if the reader offers available questions. Revisit the section that explains any idea you missed before beginning another session."
       },
       {
         "heading": "Does it work on every sheet?",
@@ -433,8 +433,8 @@
         "text": "Open Questions and choose an available source, subject and sheet. Read the question and its choices carefully, then select your answer before revealing the result. Where an explanation exists, use it to understand why the correct choice is right rather than memorising its letter. Feedback may differ by question type and practice mode. You do not need to finish an entire sheet before using an independent question bank if your account offers it."
       },
       {
-        "heading": "Preparing for an exam",
-        "text": "For example, after studying a chapter with several similar definitions, choose questions from that sheet. Try answering without opening your notes and identify the concepts you confused. In the next round, return to the original source for each concept and retry questions that need practice. If past exam questions are available, use them to understand the format, not to predict the exact questions of the next exam."
+        "heading": "Example: preparing for a dental materials exam",
+        "text": "After reading a dental cement sheet, choose its question bank if it is published for your path and practise distinguishing the materials. Before the exam, open the past questions section where available and practise the multiple-choice format. Return to the sheet for each term you confused while answering."
       },
       {
         "heading": "Connection to the Review Center",
@@ -468,8 +468,8 @@
         "text": "Weekly Recall provides a session for eligible questions under the review policy when one is ready. It differs from retrying a question immediately after a mistake: the purpose is to check whether you can retrieve the information after time has passed. If no weekly session appears, there may be insufficient eligible questions or the session may not be ready. Do not assume every account must have an empty weekly test."
       },
       {
-        "heading": "Example: from error to understanding",
-        "text": "If you miss a question that asks you to distinguish two concepts, revisit the distinction in the source and try answering from memory when the question becomes available for review. In a later session, try explaining the answer to yourself before reading the explanation. This helps reveal the gap between recognising an answer when you see it and retrieving it without assistance."
+        "heading": "Example: retrying a physiology question",
+        "text": "If you miss a question about membrane transport and it is recorded for review, open it from physiology review when it becomes due. Choose an answer and explain your reasoning before revealing the correction. If it returns in Weekly Recall, see whether you can still recall the reason after a delay."
       },
       {
         "heading": "Does review replace reading?",
@@ -495,8 +495,8 @@
         "text": "Open Progress and review the activity indicators and results your account displays. Consider the study pattern over time, not only the total number. If you notice frequent study but repeated mistakes in a topic, use the Review Center and original material to understand why. Rank Mode displays standings under its rules when the path is eligible, and its privacy settings can be reviewed separately."
       },
       {
-        "heading": "Example: measuring a study habit",
-        "text": "Set a goal such as studying regularly during the week. After several days, review the activity and results recorded by the platform, then select a topic that needs better understanding. Use points as a signal of consistency rather than a reason to repeat easy questions merely to raise the number. Time spent understanding a difficult idea may be more valuable than many quick answers."
+        "heading": "Example: tracking a week of anatomy practice",
+        "text": "Complete an eligible anatomy practice session and then open Progress to see the activity and XP that the platform recorded. At the end of the week, compare your activity with your own study goal and use question performance to choose a topic to revisit."
       },
       {
         "heading": "Achievements and reports",
@@ -526,8 +526,8 @@
         "text": "Use the reader toolbar to select a pen, highlighter, text, shapes or notes when those tools are available. Adjust colour or pen thickness as needed, and place annotations next to the concept they explain. Highlighting a definition in one colour and writing a brief explanation beside it can help you return to the right location during review. Avoid highlighting an entire page so that the markings remain useful."
       },
       {
-        "heading": "A practical annotation example",
-        "text": "When reading a diagram showing a relationship between two parts, draw an arrow to the important area and write the distinction in your own words. At the end of the page, try explaining the diagram without looking at the explanation. If Active Study is available, use the section questions to test your understanding. When returning later, use the notes to identify places needing further reading rather than starting at random."
+        "heading": "Example: annotating a tooth diagram",
+        "text": "Open an anterior teeth sheet in the PDF reader. Highlight the term beside the tooth diagram and leave a short note on the page about the distinction you found confusing. When you return to revise, open that page and read the note alongside the diagram."
       },
       {
         "heading": "Saving and file access",
@@ -557,8 +557,8 @@
         "text": "Open the first sheet in the reader and look for the split-screen option. When it appears, choose another sheet from the resources you can access and adjust pane arrangement to suit the available space. Select the pane you intend to work on before annotating or navigating so the target of your action is clear. Do not assume every device supports the same pane count or every file type."
       },
       {
-        "heading": "Example: comparing two sources",
-        "text": "If you are reviewing a definition in a new sheet and need a diagram you read earlier, place the current sheet in one pane and the earlier reference in another. Find the relevant location and compare terms or consult your notes. Once the relationship between the sources is clear, return to a single pane to continue reading or practising. You do not need to open every reference at once to benefit from split screen."
+        "heading": "Example: comparing two histology sheets",
+        "text": "On a suitable screen, open an epithelium sheet in one pane and a glandular tissue sheet in another if your account can access both. Keep a diagram visible in the first pane while reading the related paragraph in the second, then return to the first pane to make a note."
       },
       {
         "heading": "Choosing a layout for your device",
@@ -588,8 +588,8 @@
         "text": "Open the sheet and go to the page you want to understand. If the translation option appears, read the accompanying text and compare key words with the original. Pay attention to terms that recur in definitions or questions, and write your own note when you need to clarify the meaning. If another page has no translation, return to its original source rather than assuming the previous translation applies."
       },
       {
-        "heading": "An example of studying terminology",
-        "text": "If you read a medical definition in English and understand only parts of it, use the available translation to understand the whole sentence. Then return to the English term, note its meaning beside it, and try explaining the definition in Arabic before answering a question about it. When the term appears in an English question, try recalling its meaning without reopening the translation. The goal is understanding while retaining the language of the course."
+        "heading": "Example: reviewing a term in forearm anatomy",
+        "text": "On a translated forearm anatomy page, read the Arabic explanation for “pronation,” then return to the original diagram and look at the direction of movement. Note the English term as it appears in the sheet so you can recognise it during practice."
       },
       {
         "heading": "Connection to Study Companion",
@@ -634,8 +634,8 @@
         "text": "Open a sheet containing Study Companion, go to the page you are studying and open the companion content when it appears. Read the idea and try connecting it with the text or diagram on the page. You may be able to save certain ideas to revisit; use that option for information needing further review. Do not treat a companion card as a replacement for reading the whole section, since it focuses on a specific idea or relationship."
       },
       {
-        "heading": "Example: connecting information",
-        "text": "When reading a topic containing several similar terms, consult a companion idea explaining their difference if one exists. Then try constructing a short comparison in your own words, close the assistance and answer a related question. If you discover a mistake in the comparison, return to the page and your notes. This combines understanding, organisation and recall rather than memorising a card disconnected from its context."
+        "heading": "Example: using a card to revise dental enamel",
+        "text": "After reading a page about dental enamel, open Study Companion if the page has published cards. Choose a card that connects two ideas from the page. Try explaining the connection yourself, then read the explanation and answer the follow-up question if there is one."
       },
       {
         "heading": "Is Study Companion an AI chat?",
@@ -680,8 +680,8 @@
         "text": "Study Plan supports three modes: Beginning, Normal and Custom. Setup and scheduling differ by mode according to the options displayed. Review daily tasks, dates and your available study time before choosing a mode. In the custom plan you can organise sessions through supported settings, while other plans depend on path data and configuration."
       },
       {
-        "heading": "Example of a study week",
-        "text": "If you have several subjects, review the week's proposed tasks and identify what you can realistically complete. Allocate one session to a new sheet, another to practising a subject you have already read, and time to reviewing mistakes. After completing a task, use the plan's progress state to see what remains. If your available time changes, review the settings rather than increasing the workload without considering your capacity."
+        "heading": "Example: spreading histology study over a week",
+        "text": "If your histology exam appears in Study Plan, arrange the week so you read a sheet early on, answer available questions in a later session, and leave time at the end to review mistakes. Check what you have completed and adjust the order to fit your time."
       },
       {
         "heading": "Connection to other Lock-in tools",
@@ -756,8 +756,8 @@
         "text": "Open Rank Mode when it is available to your account. Read the displayed period, scope and rules before comparing your position. Review the privacy settings governing how your name appears, using the options provided. If there is insufficient information, check path and activity conditions rather than assuming your ranking is incorrect or all students belong to the same list."
       },
       {
-        "heading": "Using motivation constructively",
-        "text": "Set a personal goal such as returning to study on particular days or completing regular sessions, then track your activity through points and progress. Do not make your rank the only goal. A difficult subject may need more time and fewer questions; understanding it matters more than increasing points. If comparison with others does not suit you, focus on your personal progress indicators."
+        "heading": "Example: checking the standings after a study week",
+        "text": "After a week with eligible activity, open Rank Mode if it is available to your account. Check the period and scope before comparing your position, and review the privacy option that governs whether your name appears. Use your results in each subject to decide what to study next."
       },
       {
         "heading": "Connection to achievements and challenges",
