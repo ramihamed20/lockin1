@@ -348,9 +348,7 @@ def build_schedule_v3(
         last_day_used: date | None = None
 
         # Final review tries to land as close to deadline as possible (the reserved review day).
-        candidate_indices = (
-            range(hi_i, lo_i - 1, -1) if u.activity == "final_review" else None
-        )
+        candidate_indices = range(hi_i, lo_i - 1, -1) if u.activity == "final_review" else None
 
         if candidate_indices is not None:
             for d_idx in candidate_indices:

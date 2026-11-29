@@ -108,6 +108,7 @@ class QuestionVersion(models.Model):
         choices=Difficulty.choices,
         default=Difficulty.MEDIUM,
     )
+
     class SourceKind(models.TextChoices):
         AI_SHEET = "ai-sheet", "AI sheet questions"
         EXAM = "exam", "Past exam questions"

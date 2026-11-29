@@ -412,6 +412,7 @@ def test_t06_t24_mastery_separation_and_zero_flashcards_in_capabilities(curricul
     assert resp.status_code == 200
     assert len(resp.json()["subjects"]) >= 1
 
+
 def test_v3_declared_progress_does_not_create_verified_coverage(curriculum):
     setup_plan(curriculum, pages=10)
     user = curriculum["user"]

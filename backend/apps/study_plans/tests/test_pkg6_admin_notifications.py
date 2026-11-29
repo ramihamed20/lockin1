@@ -252,4 +252,3 @@ def test_v3_task_pin_reschedule_assistant_status_deep_links_and_query_budget(
     assert ast_data["limit"] == 5
     assert ast_data["used"] == 0
     assert ast_data["remaining"] == 5
-
