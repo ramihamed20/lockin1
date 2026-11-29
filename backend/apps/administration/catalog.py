@@ -28,6 +28,9 @@ class Capability:
     CONFIGURATION_MANAGE = "configuration.manage"
     ACTIONS_EXECUTE = "operational_actions.execute"
     ROLES_MANAGE = "operational_roles.manage"
+    STUDY_PLAN_VIEW = "study_plan.view"
+    STUDY_PLAN_MANAGE = "study_plan.manage"
+    STUDY_PLAN_ROLLOUT = "study_plan.rollout"
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +85,21 @@ CAPABILITIES = tuple(
             "Manage operational roles",
             "Assign least-privilege operational roles.",
         ),
+        (
+            Capability.STUDY_PLAN_VIEW,
+            "View Study Plan operations",
+            "Read Study Plan cohorts, configs, difficulty ratings and aggregate metrics.",
+        ),
+        (
+            Capability.STUDY_PLAN_MANAGE,
+            "Manage Study Plan configuration",
+            "Manage exams, sheet difficulty, planner configs and AI settings.",
+        ),
+        (
+            Capability.STUDY_PLAN_ROLLOUT,
+            "Control Study Plan rollout",
+            "Toggle Study Plan cohort rollout, shadow mode and kill switches.",
+        ),
     )
 )
 
@@ -111,6 +129,8 @@ ROLE_CAPABILITIES: dict[str, frozenset[str]] = {
             Capability.ASSESSMENTS_MANAGE,
             Capability.ANALYTICS_VIEW,
             Capability.REPORTS_EXPORT,
+            Capability.STUDY_PLAN_VIEW,
+            Capability.STUDY_PLAN_MANAGE,
         }
     ),
     "moderator": frozenset(
@@ -135,7 +155,12 @@ ROLE_CAPABILITIES: dict[str, frozenset[str]] = {
         }
     ),
     "analytics_viewer": frozenset(
-        {Capability.OVERVIEW_VIEW, Capability.ANALYTICS_VIEW, Capability.REPORTS_EXPORT}
+        {
+            Capability.OVERVIEW_VIEW,
+            Capability.ANALYTICS_VIEW,
+            Capability.REPORTS_EXPORT,
+            Capability.STUDY_PLAN_VIEW,
+        }
     ),
 }
 

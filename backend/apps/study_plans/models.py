@@ -124,6 +124,7 @@ class StudyPlanItem(models.Model):
         PLANNED = "planned", "Planned"
         COMPLETED = "completed", "Completed"
         SUPERSEDED = "superseded", "Replaced by a newer plan"
+        DISMISSED = "dismissed", "Dismissed by student"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(
@@ -320,7 +321,8 @@ class StudyEvidence(models.Model):
         indexes = [
             models.Index(
                 fields=("user", "content_version", "source_file"), name="study_evidence_target_idx"
-            )
+            ),
+            models.Index(fields=("user", "occurred_on"), name="study_evidence_user_date_idx"),
         ]
 
     def __str__(self) -> str:

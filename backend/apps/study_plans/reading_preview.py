@@ -19,7 +19,7 @@ from apps.review.planning import planning_review_targets
 
 from .adaptive_habits import adaptive_capacity, difficulty_multiplier, habit_snapshot
 from .availability import preference_priority
-from .evidence import reading_estimate, remaining_minutes
+from .evidence import reading_estimates_by_subject, remaining_minutes
 from .exam_models import ExamPeriod
 from .learning_snapshot import student_learning_snapshot, subject_exam_date
 from .models import StudyEvidence, StudyPlanItem
@@ -137,7 +137,9 @@ def reading_plan_preview(
     fixed = tuple(
         FixedWork(f"existing:{item.pk}", item.scheduled_date, remaining_minutes(item))
         for item in preserved
-        if today <= item.scheduled_date <= end and remaining_minutes(item) > 0
+        if item.status in ("planned", "completed")
+        and today <= item.scheduled_date <= end
+        and remaining_minutes(item) > 0
     )
     spent = sum(
         StudyEvidence.objects.filter(user=user, occurred_on=today).values_list(
@@ -221,9 +223,17 @@ def reading_plan_preview(
                 range(first_page, last_page + 1)
             )
     completed = 0
+    batched_estimates = reading_estimates_by_subject(
+        user,
+        {
+            subject["subject_id"]: [sheet["version_id"] for sheet in subject["sheets"]]
+            for subject in snapshot["subjects"]
+        },
+        edition,
+    )
     subject_estimates = {
         subject["subject_id"]: {
-            **reading_estimate(user, [sheet["version_id"] for sheet in subject["sheets"]], edition),
+            **batched_estimates[subject["subject_id"]],
             "subject_title": subject["title"],
         }
         for subject in snapshot["subjects"]

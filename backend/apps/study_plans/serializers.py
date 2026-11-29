@@ -48,7 +48,9 @@ class StudyPlanItemUpdateSerializer(StrictSerializer):
     scheduled_date = serializers.DateField(required=False)
     duration_minutes = serializers.IntegerField(min_value=1, max_value=480, required=False)
     pinned = serializers.BooleanField(required=False)
-    status = serializers.ChoiceField(choices=StudyPlanItem.Status.choices, required=False)
+    status = serializers.ChoiceField(
+        choices=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.COMPLETED), required=False
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if not attrs:
