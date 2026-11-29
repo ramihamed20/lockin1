@@ -29,18 +29,22 @@ function canCrawl(groups,agent,path) {
 }
 test("only exact published URLs are crawlable; private paths and training opt-out stay protected",async()=>{
   const groups=robotGroups(await readPublic("robots.txt"));
-  for(const agent of ["Googlebot","Bingbot","Applebot","OAI-SearchBot","ChatGPT-User","PerplexityBot","Perplexity-User","Claude-SearchBot","Claude-User","OtherBot"]){
+  for(const agent of ["Googlebot","Googlebot-Image","Bingbot","Applebot","OAI-SearchBot","ChatGPT-User","PerplexityBot","Perplexity-User","Claude-SearchBot","Claude-User","OtherBot"]){
     for(const path of [...pages, "/", "/en/", "/card/", "/en/card/", "/pricing/", "/study-tools/active/", "/en/study-tools/reader/"]) assert.equal(canCrawl(groups,agent,path),true,agent+": "+path);
     for(const path of ["/index.html","/api/v1/files/document","/settings","/profile","/admin/","/operations/","/materials/","/media/document.pdf","/about/private","/help/reset-password/","/help/private/","/features/flashcards/","/features/notes/index.html","/study-tools/lock-in/","/en/study-tools/lock-in/","/study-tools/friends/","/study-tools/flashcards/","/study-tools/ai/","/study-tools/rescue/"]){
       assert.equal(canCrawl(groups,agent,path),false,agent+": "+path);
     }
     assert.equal(canCrawl(groups,agent,"/public-search.css"),true);
+    assert.equal(canCrawl(groups,agent,"/favicon.ico"),true);
     assert.equal(canCrawl(groups,agent,"/llms.txt"),true);
   }
   for(const agent of ["GPTBot","ClaudeBot","Google-Extended","CCBot","Bytespider","meta-externalagent"]) for(const path of [...pages, "/", "/card/"]) assert.equal(canCrawl(groups,agent,path),false,agent+": "+path);
 });
 test("generated pages, sitemap, canonical URLs and JSON-LD have one consistent public source",async()=>{
   const xml=await readPublic("sitemap.xml");
+  const favicon = await readFile(new URL("../public/favicon.ico", import.meta.url));
+  assert.equal(favicon.readUInt32LE(0), 0x00010000);
+  assert.equal(favicon.readUInt16LE(4), 3);
   assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m)=>m[1]),pages.map((path)=>"https://lockin.ly"+path));
   const titles=new Set(), descriptions=new Set();
   for(const path of pages){
@@ -60,6 +64,10 @@ test("generated pages, sitemap, canonical URLs and JSON-LD have one consistent p
     assert.equal(crumbs.at(-1).item,"https://lockin.ly"+path);
     for(const match of html.matchAll(/href="(\/[^"]*)"/g)){
       const target=match[1];
+      if (target === "/favicon.ico") {
+        assert.match(html, /<link rel="icon" href="\/favicon\.ico" type="image\/x-icon"/);
+        continue;
+      }
       if(target==="/" || target==="/en/" || target==="/index.html#/" || target.startsWith("/#/") || target.startsWith("/icons/") || ["/public-search.css","/public-search-tokens.css"].includes(target)) continue;
       const liveCatalog = target === "/universities/" || target === "/en/universities/";
       assert.ok(pages.includes(target) || liveCatalog,path+": broken link "+target);
