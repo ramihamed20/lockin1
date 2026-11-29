@@ -357,3 +357,24 @@ test("public app shell and card compression do not extend to protected APIs", as
     assert.ok(api.every((match) => !/gzip on;/.test(match[1])), `${path}: protected API location must not enable gzip`);
   }
 });
+
+
+test("Card aliases use query-preserving relative redirects in every edge configuration", async () => {
+  const variants = [
+    "../nginx/default.conf",
+    "../../deploy/container-host/nginx.conf.template",
+    "../../deploy/staging/nginx.conf",
+    "../../deploy/staging/nginx.dev.conf"
+  ];
+  const arabic = ["/card", "/card/index.html"];
+  const english = ["/en/card", "/en/card/index.html", "/card/en", "/card/en/", "/card/en/index.html"];
+  for (const path of variants) {
+    const config = await readFile(new URL(path, import.meta.url), "utf8");
+    for (const alias of [...arabic, ...english]) {
+      const canonical = arabic.includes(alias) ? "/card/" : "/en/card/";
+      const match = config.split(`location = ${alias} {`)[1]?.split("}")[0]?.trim();
+      assert.equal(match, `return 308 ${canonical}$is_args$args;`, `${path}: ${alias}`);
+    }
+    assert.match(config, /absolute_redirect off;/);
+  }
+});
