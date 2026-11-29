@@ -543,3 +543,84 @@ def test_comprehensive_task_uses_published_subject_mastery_assessment(
         task.refresh_from_db()
         assert task.status == ("completed" if quiz == final_exam else "planned")
     assert task.evidence_source == "objective"
+
+
+def test_automatic_replan_preserves_a_disabled_plans_scheduled_work(curriculum):
+    from django.utils import timezone
+
+    from apps.content.tests.helpers import published_pdf
+
+    from ..runner_v3 import replan_user_v3
+    from ..v3_models import StudyPlan
+
+    user, subject = curriculum["user"], curriculum["subject"]
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=6))
+    second_sheet = published_pdf(
+        actor=curriculum["admin"], node=curriculum["lesson"], title="Second sheet"
+    )
+    version = second_sheet.published_version
+    file = version.assets.get(role="primary").managed_file
+    file.pdf_page_count = 6
+    file.save(update_fields=["pdf_page_count"])
+    CatalogDocument.objects.create(
+        material_slug=subject.material_slug,
+        sheet_slug="second-test-sheet",
+        version=version,
+        managed_file=file,
+    )
+
+    client = authenticated_client(user)
+    plans = []
+    for enabled, sheet in [(False, curriculum["sheet"]), (True, second_sheet)]:
+        response = client.post(
+            f"{BASE}/plans",
+            {
+                "title": "Plan for " + sheet.published_version.title,
+                "goal_type": "custom_date",
+                "target_date": str(today + timedelta(days=6)),
+                "auto_replan_enabled": enabled,
+                "scopes": [
+                    {
+                        "catalog_subject_id": str(subject.pk),
+                        "sheet_ids": [str(sheet.pk)],
+                        "include_future_sheets": False,
+                    }
+                ],
+            },
+            format="json",
+        )
+        assert response.status_code == 201, response.json()
+        plans.append(StudyPlan.objects.get(pk=response.json()["id"]))
+
+    disabled, due = plans
+    due.next_replan_at = timezone.now() - timedelta(minutes=1)
+    due.save(update_fields=["next_replan_at"])
+    disabled.refresh_from_db()
+    original_replan_time = disabled.next_replan_at
+    disabled_version_id = curriculum["sheet"].published_version_id
+    disabled_schedule = StudyPlanItem.objects.filter(
+        user=user,
+        content_version_id=disabled_version_id,
+        status=StudyPlanItem.Status.PLANNED,
+    ).order_by("pk")
+    before = list(disabled_schedule.values_list("pk", "scheduled_date", "revision"))
+    assert before
+    old_due_schedule = set(
+        StudyPlanItem.objects.filter(
+            user=user,
+            content_version=version,
+            status=StudyPlanItem.Status.PLANNED,
+        ).values_list("id", flat=True)
+    )
+    assert old_due_schedule
+
+    result = replan_user_v3(user, trigger=PlanRevision.Trigger.AUTO_24H)
+    assert result["replanned"] is True
+    assert list(disabled_schedule.values_list("pk", "scheduled_date", "revision")) == before
+    disabled.refresh_from_db()
+    assert disabled.next_replan_at == original_replan_time
+    assert not StudyPlanItem.objects.filter(pk__in=old_due_schedule, status="planned").exists()
+    assert StudyPlanItem.objects.filter(
+        user=user, content_version=version, status="planned"
+    ).exists()

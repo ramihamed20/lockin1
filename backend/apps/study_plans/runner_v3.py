@@ -92,15 +92,29 @@ def replan_user_v3(
     )
     if not active_plans:
         return {"replanned": False, "reason": "no_active_plans"}
-    # The tick's initial selection releases its row locks before the account lock.
-    # Recheck under the account lock to avoid duplicate automatic revisions.
-    if trigger == PlanRevision.Trigger.AUTO_24H and not any(
-        p.auto_replan_enabled and p.next_replan_at is not None and p.next_replan_at <= now
-        for p in active_plans
-    ):
-        return {"replanned": False, "reason": "not_due"}
+    plans_to_replan = active_plans
+    protected_pool_ids: set[UUID] = set()
+    if trigger == PlanRevision.Trigger.AUTO_24H:
+        # Eligibility and due dates are rechecked after the account lock is acquired.
+        plans_to_replan = [
+            plan
+            for plan in active_plans
+            if plan.auto_replan_enabled
+            and plan.next_replan_at is not None
+            and plan.next_replan_at <= now
+        ]
+        if not plans_to_replan:
+            return {"replanned": False, "reason": "not_due"}
+        selected_ids = {plan.pk for plan in plans_to_replan}
+        unchanged_plan_ids = [plan.pk for plan in active_plans if plan.pk not in selected_ids]
+        protected_pool_ids = set(
+            PlanTaskLink.objects.filter(
+                plan_id__in=unchanged_plan_ids,
+                suppressed_for_plan=False,
+            ).values_list("pool_item_id", flat=True)
+        )
 
-    refresh_curriculum(user, active_plans, config=cfg, learning=learning)
+    refresh_curriculum(user, plans_to_replan, config=cfg, learning=learning)
 
     horizon_end = max(max(p.target_date for p in active_plans), today + timedelta(days=14))
     horizon_end = min(horizon_end, today + timedelta(days=365))
@@ -116,11 +130,12 @@ def replan_user_v3(
             status__in=("tentative", "confirmed"),
         ).select_related("subject")
         by_day: dict[date, list[str]] = defaultdict(list)
-        has_end_by_day: dict[date, bool] = defaultdict(bool)
+        has_end_by_day: dict[date, bool] = {}
         for sched in schedules:
             by_day[sched.scheduled_on].append(str(sched.subject_id))
-            if sched.ends_at is not None:
-                has_end_by_day[sched.scheduled_on] = True
+            has_end_by_day[sched.scheduled_on] = (
+                has_end_by_day.get(sched.scheduled_on, True) and sched.ends_at is not None
+            )
         for d_key, subjs in by_day.items():
             exam_days[d_key] = (subjs, has_end_by_day[d_key])
 
@@ -156,6 +171,10 @@ def replan_user_v3(
                 auto_assigned=False,
             )
             | Q(status=StudyPlanItem.Status.PLANNED, plan_revision=None, pool_item=None)
+            | Q(
+                status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
+                pool_item_id__in=protected_pool_ids,
+            )
         )
         .only(
             "id",
@@ -164,6 +183,11 @@ def replan_user_v3(
             "catalog_subject_id",
             "pool_item_id",
             "status",
+            "activity",
+            "content_version_id",
+            "source_file_id",
+            "edition",
+            "page_start",
         )
     )
     fixed_work = tuple(
@@ -186,15 +210,15 @@ def replan_user_v3(
         TaskPoolItem.objects.filter(
             user=user,
             state__in=_OPEN_POOL_STATES,
-            plan_links__plan__in=active_plans,
+            plan_links__plan__in=plans_to_replan,
             plan_links__suppressed_for_plan=False,
         )
-        .exclude(pk__in=locked_pool_ids)
+        .exclude(pk__in=locked_pool_ids | protected_pool_ids)
         .annotate(
             effective_deadline=Min(
                 "plan_links__plan_deadline",
                 filter=Q(
-                    plan_links__plan__in=active_plans,
+                    plan_links__plan__in=plans_to_replan,
                     plan_links__suppressed_for_plan=False,
                 ),
             )
@@ -273,6 +297,35 @@ def replan_user_v3(
             prior_reading[anchor] = key
             if item.content_version_id:
                 reading_keys_by_version[item.content_version_id].append(key)
+    fixed_reading: dict[tuple[UUID | None, UUID | None, str], list[StudyPlanItem]] = defaultdict(
+        list
+    )
+    fixed_practice: dict[UUID, date] = {}
+    fixed_subject: dict[str, date] = {}
+    for fixed_item in locked_items:
+        if fixed_item.status == StudyPlanItem.Status.COMPLETED:
+            continue
+        if fixed_item.activity == StudyPlanItem.Activity.READING:
+            fixed_reading[
+                fixed_item.content_version_id, fixed_item.source_file_id, fixed_item.edition
+            ].append(fixed_item)
+        if fixed_item.content_version_id and fixed_item.activity in (
+            StudyPlanItem.Activity.READING,
+            StudyPlanItem.Activity.ACTIVE_STUDY,
+        ):
+            fixed_practice[fixed_item.content_version_id] = max(
+                fixed_practice.get(fixed_item.content_version_id, today), fixed_item.scheduled_date
+            )
+        if fixed_item.activity in (
+            StudyPlanItem.Activity.READING,
+            StudyPlanItem.Activity.ACTIVE_STUDY,
+            StudyPlanItem.Activity.QUESTIONS,
+            StudyPlanItem.Activity.WRITTEN,
+        ):
+            subject_key = str(fixed_item.catalog_subject_id or "")
+            fixed_subject[subject_key] = max(
+                fixed_subject.get(subject_key, today), fixed_item.scheduled_date
+            )
     for unit in checkpoint_units:
         target = pool_by_key[unit.key]
         version_id = target.content_version_id
@@ -284,7 +337,18 @@ def replan_user_v3(
             and pool_by_key[key].edition == target.edition
             and (pool_by_key[key].page_start or 0) <= (target.page_end or 0)
         ]
-        units.append(replace(unit, requires=tuple(required_keys)))
+        fixed_before = fixed_reading[version_id, target.source_file_id, target.edition]
+        earliest = max(
+            [
+                unit.earliest,
+                *(
+                    reading.scheduled_date
+                    for reading in fixed_before
+                    if (reading.page_start or 0) <= (target.page_end or 0)
+                ),
+            ]
+        )
+        units.append(replace(unit, earliest=earliest, requires=tuple(required_keys)))
     for unit in practice_units:
         version_id = pool_by_key[unit.key].content_version_id
         prerequisites = (
@@ -292,17 +356,34 @@ def replan_user_v3(
             if version_id
             else []
         )
-        units.append(replace(unit, requires=tuple(prerequisites)))
+        earliest = (
+            max(unit.earliest, fixed_practice.get(version_id, today))
+            if version_id
+            else unit.earliest
+        )
+        units.append(replace(unit, earliest=earliest, requires=tuple(prerequisites)))
 
     required_by_subject: dict[str, list[str]] = defaultdict(list)
     for unit in units:
         if unit.subject and unit.activity in {"reading", "active_study", "questions"}:
             required_by_subject[unit.subject].append(unit.key)
     for unit in written_units:
-        units.append(replace(unit, requires=tuple(required_by_subject[unit.subject])))
+        units.append(
+            replace(
+                unit,
+                earliest=max(unit.earliest, fixed_subject.get(unit.subject, today)),
+                requires=tuple(required_by_subject[unit.subject]),
+            )
+        )
         required_by_subject[unit.subject].append(unit.key)
     for unit in exam_units:
-        units.append(replace(unit, requires=tuple(required_by_subject[unit.subject])))
+        units.append(
+            replace(
+                unit,
+                earliest=max(unit.earliest, fixed_subject.get(unit.subject, today)),
+                requires=tuple(required_by_subject[unit.subject]),
+            )
+        )
 
     # Check 4-day silent absence for Welcome-Back Rebalance.
     days_absent = 0
@@ -314,11 +395,11 @@ def replan_user_v3(
         status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
     ).exists()
 
-    primary_mode = active_plans[0].mode
+    primary_mode = plans_to_replan[0].mode
     beg_days = (
         beginner_progress(user, today)["completed_days"] if primary_mode == "beginning" else 0
     )
-    was_rescue = any(p.rescue_active for p in active_plans)
+    was_rescue = any(p.rescue_active for p in plans_to_replan)
 
     result = build_schedule_v3(
         tuple(units),
@@ -371,12 +452,13 @@ def replan_user_v3(
         reason_codes=list(result.reason_codes),
         config_version=cfg_version,
         client_request_id=client_request_id,
+        preserve_pool_ids=protected_pool_ids,
     )
 
     # Update staggered next_replan_at (+24h) and rescue state across active plans.
     next_due = now + timedelta(hours=24)
     new_status = StudyPlan.Status.RESCUE_ACTIVE if result.rescue_active else StudyPlan.Status.ACTIVE
-    StudyPlan.objects.filter(pk__in=[p.pk for p in active_plans]).update(
+    StudyPlan.objects.filter(pk__in=[p.pk for p in plans_to_replan]).update(
         rescue_active=result.rescue_active,
         status=new_status,
         last_replan_at=now,

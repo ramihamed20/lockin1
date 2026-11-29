@@ -1479,6 +1479,7 @@ def commit_plan_revision(
     config_version: PlannerConfigVersion | None = None,
     client_request_id: UUID | None = None,
     algorithm_version: str = "v3.0",
+    preserve_pool_ids: set[UUID] | None = None,
 ) -> PlanRevision:
     """Atomically commit a new future schedule while preserving completed/past/locked work."""
     User.objects.select_for_update().get(pk=user.pk)
@@ -1502,6 +1503,7 @@ def commit_plan_revision(
             pinned=False,
         )
         .filter(Q(plan_revision__isnull=False) | Q(pool_item__isnull=False))
+        .exclude(pool_item_id__in=preserve_pool_ids or ())
         .order_by("scheduled_date", "created_at", "id")
     )
     previous_snapshot = [_snapshot_item(item) for item in future_open]
