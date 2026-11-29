@@ -5,17 +5,19 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.entitlements.services import entitlement_decision
 
 from .ai_gateway import AIGatewayError, call_cloudflare_json
 from .mastery_v3 import student_analytics_payload
 from .v3_models import AnalysisRun, StudentLearningProfile, StudyPlan
+from .v3_services import is_v3_enabled_for_user
 
 ANALYSIS_SYSTEM_PROMPT = (
     "You are Lock-in Study Plan Coach. Analyze the JSON student metrics only. "
@@ -158,6 +160,20 @@ def validate_analysis_output(raw_text: str, *, allowed_subject_ids: set[str]) ->
     }
 
 
+def _analysis_receipt(run: AnalysisRun) -> dict[str, Any]:
+    return {
+        "run_id": str(run.pk),
+        "status": run.status,
+        "reused": True,
+        "fallback_used": run.fallback_used,
+        "output": run.output_json,
+    }
+
+
+def _analysis_is_running(run: AnalysisRun, now: datetime) -> bool:
+    return run.status == AnalysisRun.Status.RUNNING and run.created_at > now - timedelta(minutes=2)
+
+
 def run_student_analysis_48h(user: User, *, force: bool = False) -> dict[str, Any]:
     """Run or reuse the 48h student study analysis with strict fingerprint dedup and fallback."""
     now = timezone.now()
@@ -169,14 +185,11 @@ def run_student_analysis_48h(user: User, *, force: bool = False) -> dict[str, An
     window_key = f"48h:{bucket}"
 
     existing = AnalysisRun.objects.filter(user=user, window_key=window_key).first()
-    if existing is not None and not force:
-        return {
-            "run_id": str(existing.id),
-            "status": existing.status,
-            "reused": True,
-            "fallback_used": existing.fallback_used,
-            "output": existing.output_json,
-        }
+    if existing is not None and (
+        _analysis_is_running(existing, now)
+        or (not force and existing.status != AnalysisRun.Status.RUNNING)
+    ):
+        return _analysis_receipt(existing)
 
     # Skip AI call cleanly if metrics fingerprint is unchanged since last successful report!
     if (
@@ -251,6 +264,28 @@ def run_student_analysis_48h(user: User, *, force: bool = False) -> dict[str, An
             "output": deterministic_fallback,
         }
 
+    # Reserve the window before releasing the account lock for the provider call.
+    with transaction.atomic():
+        User.objects.select_for_update().get(pk=user.pk)
+        existing = AnalysisRun.objects.filter(user=user, window_key=window_key).first()
+        if existing is not None and (
+            _analysis_is_running(existing, timezone.now())
+            or (not force and existing.status != AnalysisRun.Status.RUNNING)
+        ):
+            return _analysis_receipt(existing)
+        claimed, _ = AnalysisRun.objects.update_or_create(
+            user=user,
+            window_key=window_key,
+            defaults={
+                "input_fingerprint": fingerprint,
+                "status": AnalysisRun.Status.RUNNING,
+                "output_json": {},
+                "fallback_used": False,
+                "created_at": timezone.now(),
+                "completed_at": None,
+            },
+        )
+
     # Attempt AI call strictly outside any DB transaction lock!
     error_code = ""
     ai_output: dict[str, Any] | None = None
@@ -286,34 +321,42 @@ def run_student_analysis_48h(user: User, *, force: bool = False) -> dict[str, An
     fallback_used = ai_output is None
     final_status = AnalysisRun.Status.FALLBACK if fallback_used else AnalysisRun.Status.SUCCEEDED
 
-    run, _ = AnalysisRun.objects.update_or_create(
-        user=user,
-        window_key=window_key,
-        defaults={
-            "input_fingerprint": fingerprint,
-            "provider": provider,
-            "model_name": model_name,
-            "status": final_status,
-            "fallback_used": fallback_used,
-            "prompt_tokens": p_tok,
-            "completion_tokens": c_tok,
-            "latency_ms": latency_ms,
-            "output_json": final_output,
-            "error_code": error_code[:64],
-            "completed_at": timezone.now(),
-        },
-    )
-    profile.last_ai_analysis_at = timezone.now()
-    profile.next_ai_analysis_at = profile.last_ai_analysis_at + timedelta(hours=48)
-    profile.last_ai_input_fingerprint = fingerprint
-    profile.save(
-        update_fields=[
-            "last_ai_analysis_at",
-            "next_ai_analysis_at",
-            "last_ai_input_fingerprint",
-            "updated_at",
-        ]
-    )
+    with transaction.atomic():
+        User.objects.select_for_update().get(pk=user.pk)
+        completed = AnalysisRun.objects.filter(pk=claimed.pk).first()
+        if completed is None:
+            return {"status": AnalysisRun.Status.FAILED, "output": {}, "reason": "analysis_reset"}
+        run = completed
+        if run.created_at != claimed.created_at or run.status != AnalysisRun.Status.RUNNING:
+            return _analysis_receipt(run)
+        profile = StudentLearningProfile.objects.get(user=user)
+        if not profile.ai_opt_in:
+            final_status = AnalysisRun.Status.FALLBACK
+            final_output = deterministic_fallback
+            fallback_used = True
+            error_code = "user_ai_opt_out"
+        run.provider = "deterministic" if fallback_used else provider
+        run.model_name = model_name
+        run.status = final_status
+        run.fallback_used = fallback_used
+        run.prompt_tokens = p_tok
+        run.completion_tokens = c_tok
+        run.latency_ms = latency_ms
+        run.output_json = final_output
+        run.error_code = error_code[:64]
+        run.completed_at = timezone.now()
+        run.save()
+        profile.last_ai_analysis_at = run.completed_at
+        profile.next_ai_analysis_at = run.completed_at + timedelta(hours=48)
+        profile.last_ai_input_fingerprint = fingerprint
+        profile.save(
+            update_fields=[
+                "last_ai_analysis_at",
+                "next_ai_analysis_at",
+                "last_ai_input_fingerprint",
+                "updated_at",
+            ]
+        )
     return {
         "run_id": str(run.id),
         "status": run.status,
@@ -356,6 +399,11 @@ def run_ai_analysis_tick(*, batch_size: int = 15, max_seconds: float = 20.0) -> 
             break
         try:
             user = User.objects.get(pk=prof.user_id)
+            if (
+                not is_v3_enabled_for_user(user)[0]
+                or not entitlement_decision(user=user, entitlement_code="content.premium").allowed
+            ):
+                continue
             run_student_analysis_48h(user)
             processed += 1
         except Exception:  # noqa: BLE001

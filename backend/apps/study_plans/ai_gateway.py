@@ -18,9 +18,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.entitlements.services import entitlement_decision
 
-from .v3_models import CohortRolloutRule, StudyPlanAIBudget
-from .v3_services import active_planner_config
+from .v3_models import StudyPlanAIBudget
+from .v3_services import active_planner_config, is_v3_enabled_for_user
 
 DEFAULT_MODEL = "@cf/google/gemma-4-26b-a4b-it"
 MAX_RESPONSE_BYTES = 32768
@@ -98,8 +99,13 @@ def is_ai_permitted(*, user: User, purpose: str) -> tuple[bool, str]:
     if not bool(cfg.get("ai_monthly_budget_approved", False)):
         return False, "ai_budget_not_approved"
 
+    enabled, rule = is_v3_enabled_for_user(user)
+    if (
+        not enabled
+        or not entitlement_decision(user=user, entitlement_code="content.premium").allowed
+    ):
+        return False, "planner_not_eligible"
     if user.cohort_id is not None:
-        rule = CohortRolloutRule.objects.filter(cohort_id=user.cohort_id).first()
         if rule is not None:
             if purpose == "assistant" and not rule.assistant_enabled:
                 return False, "cohort_assistant_disabled"

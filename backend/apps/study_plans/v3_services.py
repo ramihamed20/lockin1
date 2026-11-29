@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Min, Q
+from django.db.models import Exists, F, Min, OuterRef, Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
@@ -293,6 +293,10 @@ def save_availability(user: User, data: dict[str, Any]) -> dict[str, Any]:
 
     profile.revision = current_rev + 1
     profile.save()
+    if StudyPlan.objects.filter(user=user, status__in=_ACTIVE_PLAN_STATUSES).exists():
+        from .runner_v3 import replan_user_v3
+
+        replan_user_v3(user, trigger=PlanRevision.Trigger.SETTINGS_CHANGE)
     return availability_payload(profile)
 
 
@@ -837,7 +841,50 @@ def update_study_plan(user: User, plan_id: UUID, data: dict[str, Any]) -> dict[s
     if "scopes" in data or "exclusions" in data:
         _apply_scopes_and_exclusions(user, plan, data.get("scopes"), data.get("exclusions"))
 
+    schedule_fields = {
+        "scopes",
+        "exclusions",
+        "mode",
+        "edition",
+        "intensity",
+        "target_date",
+        "status",
+    }
+    if schedule_fields.intersection(data):
+        if plan.status not in _ACTIVE_PLAN_STATUSES:
+            _withdraw_future_plan_items(plan, today, status=StudyPlanItem.Status.SUPERSEDED)
+        from .runner_v3 import replan_user_v3
+
+        replan_user_v3(user, trigger=PlanRevision.Trigger.SETTINGS_CHANGE)
     return _serialize_plan(_fetch_plan_for_serialization(plan.id, user))
+
+
+def _withdraw_future_plan_items(plan: StudyPlan, today: date, *, status: str) -> None:
+    """Withdraw the exclusive automatic schedule while preserving fixed and shared work."""
+    other_active_plans = PlanTaskLink.objects.filter(
+        pool_item_id=OuterRef("pool_item_id"),
+        plan__status__in=_ACTIVE_PLAN_STATUSES,
+        suppressed_for_plan=False,
+    ).exclude(plan=plan)
+    now = timezone.now()
+    StudyPlanItem.objects.filter(
+        user_id=plan.user_id,
+        scheduled_date__gte=today,
+        pool_item__plan_links__plan=plan,
+        auto_assigned=True,
+        pinned=False,
+        locked_by_user=False,
+        status__in=(
+            StudyPlanItem.Status.PLANNED,
+            StudyPlanItem.Status.DEFERRED,
+            StudyPlanItem.Status.PAUSED,
+        ),
+    ).filter(~Exists(other_active_plans)).exclude(status=status).update(
+        status=status,
+        status_changed_at=now,
+        updated_at=now,
+        revision=F("revision") + 1,
+    )
 
 
 @transaction.atomic
@@ -852,6 +899,9 @@ def pause_study_plan(
     plan.paused_until = paused_until
     plan.revision += 1
     plan.save(update_fields=["status", "paused_until", "revision", "updated_at"])
+    _withdraw_future_plan_items(
+        plan, plan_today(profile_for(user)), status=StudyPlanItem.Status.PAUSED
+    )
     return _serialize_plan(_fetch_plan_for_serialization(plan.id, user))
 
 
@@ -865,6 +915,20 @@ def resume_study_plan(user: User, plan_id: UUID) -> dict[str, Any]:
     plan.paused_until = None
     plan.revision += 1
     plan.save(update_fields=["status", "paused_until", "revision", "updated_at"])
+    now = timezone.now()
+    StudyPlanItem.objects.filter(
+        user=user,
+        pool_item__plan_links__plan=plan,
+        status=StudyPlanItem.Status.PAUSED,
+    ).update(
+        status=StudyPlanItem.Status.SUPERSEDED,
+        status_changed_at=now,
+        updated_at=now,
+        revision=F("revision") + 1,
+    )
+    from .runner_v3 import replan_user_v3
+
+    replan_user_v3(user, trigger=PlanRevision.Trigger.SETTINGS_CHANGE)
     return _serialize_plan(_fetch_plan_for_serialization(plan.id, user))
 
 
@@ -1656,7 +1720,37 @@ def update_v3_task(
     ):
         raise ValidationError({"task": "Only open tasks can be pinned or rescheduled."})
 
-    today = plan_today(profile_for(user))
+    profile = profile_for(user)
+    today = plan_today(profile)
+    if scheduled_date is not None or duration_minutes is not None or pinned is True:
+        from .runner_v3 import available_study_minutes
+
+        day = scheduled_date or item.scheduled_date
+        entered_m = duration_minutes if duration_minutes is not None else item.duration_minutes
+        active_plans = StudyPlan.objects.filter(user=user, status__in=_ACTIVE_PLAN_STATUSES)
+        capacity = available_study_minutes(profile, day=day, plans=active_plans)
+        occupied = (
+            StudyPlanItem.objects.filter(
+                user=user,
+                scheduled_date=day,
+                status__in=(
+                    StudyPlanItem.Status.COMPLETED,
+                    StudyPlanItem.Status.IN_PROGRESS,
+                    StudyPlanItem.Status.PLANNED,
+                ),
+            )
+            .exclude(pk=item.pk)
+            .aggregate(total=Sum("duration_minutes"))["total"]
+            or 0
+        )
+        deadline = effective_deadline_for_pool_item(item.pool_item) if item.pool_item else None
+        if deadline is not None and day > deadline:
+            raise ValidationError({"scheduled_date": "Choose a date before the task deadline."})
+        if occupied + entered_m > capacity:
+            raise ValidationError(
+                {"scheduled_date": "The task exceeds available study time on that date."},
+                code="daily_capacity_exceeded",
+            )
     if scheduled_date is not None:
         if scheduled_date < today:
             raise ValidationError({"scheduled_date": "Scheduled date must be today or later."})
@@ -1736,7 +1830,13 @@ def v3_today_payload(user: User) -> dict[str, Any]:
             user=user,
             scheduled_date=today,
         )
-        .exclude(status__in=(StudyPlanItem.Status.SUPERSEDED, StudyPlanItem.Status.DISMISSED))
+        .exclude(
+            status__in=(
+                StudyPlanItem.Status.SUPERSEDED,
+                StudyPlanItem.Status.DISMISSED,
+                StudyPlanItem.Status.PAUSED,
+            )
+        )
         .select_related(
             "catalog_subject",
             "planner_run",

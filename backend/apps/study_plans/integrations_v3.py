@@ -17,15 +17,16 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.content.models import CatalogSubject, LearningObject, StudyAssistanceIdea
 from apps.entitlements.services import entitlement_decision
-from apps.focus.events import ActiveStudyExamPassed
+from apps.focus.events import ActiveStudyCheckpointFailed, ActiveStudyExamPassed
 from apps.focus.models import ActiveStudyAttempt
 from apps.questions.events import QuestionAnswerRecorded
 from apps.questions.models import Question, QuestionAnswer, QuestionRetryLog, WrittenQuestion
 from platform_core.events import domain_events
 
-from .models import StudyPlanItem
+from .models import StudyEvidence, StudyPlanItem
+from .services import plan_today, profile_for
 from .v3_models import PlanTaskLink, StudentLearningProfile, TaskPoolItem
-from .v3_services import _ACTIVE_PLAN_STATUSES, is_v3_enabled_for_user
+from .v3_services import _ACTIVE_PLAN_STATUSES, is_v3_enabled_for_user, upsert_pool_item
 
 SUPPORTED_V3_ACTIVITIES = frozenset(
     {
@@ -151,6 +152,7 @@ def register_learning_subscribers() -> None:
         return
     domain_events.subscribe(QuestionAnswerRecorded, _on_question_answer)
     domain_events.subscribe(ActiveStudyExamPassed, _on_active_study_pass)
+    domain_events.subscribe(ActiveStudyCheckpointFailed, _on_active_study_failure)
     _registered = True
 
 
@@ -217,6 +219,7 @@ def _complete_matching_task(item: StudyPlanItem) -> None:
     pool.evidence_source = TaskPoolItem.EvidenceSource.OBJECTIVE
     pool.remaining_minutes = 0
     pool.completed_minutes = pool.estimated_minutes
+    pool.consecutive_failures = 0
     pool.revision += 1
     pool.save(
         update_fields=[
@@ -224,6 +227,7 @@ def _complete_matching_task(item: StudyPlanItem) -> None:
             "evidence_source",
             "remaining_minutes",
             "completed_minutes",
+            "consecutive_failures",
             "revision",
             "updated_at",
         ]
@@ -273,22 +277,20 @@ def _on_question_answer(event: QuestionAnswerRecorded) -> None:
     reconcile_question_answer(user_id=event.user_id, answer_id=event.answer_id)
 
 
-@transaction.atomic
-def _on_active_study_pass(event: ActiveStudyExamPassed) -> None:
-    user = _eligible_student(event.user_id)
-    if user is None:
-        return
+def _matching_checkpoint_tasks(
+    user: User, *, attempt_id: UUID, run_id: UUID, sheet_id: UUID, passed: bool
+) -> QuerySet[StudyPlanItem]:
     attempt = ActiveStudyAttempt.objects.filter(
-        pk=event.attempt_id,
-        run_id=event.run_id,
+        pk=attempt_id,
+        run_id=run_id,
         run__user=user,
-        run__sheet_id=event.sheet_id,
-        passed=True,
+        run__sheet_id=sheet_id,
+        passed=passed,
         submitted_at__isnull=False,
         kind=ActiveStudyAttempt.Kind.CHECKPOINT,
     ).first()
     if attempt is None:
-        return
+        return StudyPlanItem.objects.none()
     anchor = attempt.source_evidence
     start, end, bank = (anchor.get(key) for key in ("page_start", "page_end", "bank_revision"))
     if (
@@ -296,8 +298,8 @@ def _on_active_study_pass(event: ActiveStudyExamPassed) -> None:
         or not anchor.get("study_source_version")
         or not anchor.get("study_source_file")
     ):
-        return
-    for task in _open_tasks(user, activity=StudyPlanItem.Activity.ACTIVE_STUDY).filter(
+        return StudyPlanItem.objects.none()
+    return _open_tasks(user, activity=StudyPlanItem.Activity.ACTIVE_STUDY).filter(
         content_version_id=anchor["study_source_version"],
         source_file_id=anchor["study_source_file"],
         edition=anchor["edition"],
@@ -305,5 +307,99 @@ def _on_active_study_pass(event: ActiveStudyExamPassed) -> None:
         page_start=start,
         page_end=end,
         bank_revision=bank,
+    )
+
+
+@transaction.atomic
+def _on_active_study_pass(event: ActiveStudyExamPassed) -> None:
+    user = _eligible_student(event.user_id)
+    if user is None:
+        return
+    for task in _matching_checkpoint_tasks(
+        user, attempt_id=event.attempt_id, run_id=event.run_id, sheet_id=event.sheet_id, passed=True
     ):
         _complete_matching_task(task)
+        if task.pool_item_id:
+            repairs = TaskPoolItem.objects.filter(
+                user=user,
+                canonical_key__startswith=f"remedial:checkpoint:{task.pool_item_id}:",
+                state__in=(TaskPoolItem.State.POOL_READY, TaskPoolItem.State.SCHEDULED),
+            )
+            now = timezone.now()
+            StudyPlanItem.objects.filter(
+                user=user,
+                pool_item__in=repairs,
+                status=StudyPlanItem.Status.PLANNED,
+            ).update(
+                status=StudyPlanItem.Status.SUPERSEDED,
+                status_changed_at=now,
+                revision=F("revision") + 1,
+                updated_at=now,
+            )
+            repairs.update(state=TaskPoolItem.State.ARCHIVED, updated_at=now)
+
+
+@transaction.atomic
+def _on_active_study_failure(event: ActiveStudyCheckpointFailed) -> None:
+    user = _eligible_student(event.user_id)
+    if (
+        user is None
+        or StudyEvidence.objects.filter(user=user, client_request_id=event.attempt_id).exists()
+    ):
+        return
+    match = _matching_checkpoint_tasks(
+        user,
+        attempt_id=event.attempt_id,
+        run_id=event.run_id,
+        sheet_id=event.sheet_id,
+        passed=False,
+    ).first()
+    if match is None or match.pool_item is None or not (match.page_start and match.page_end):
+        return
+    pool = match.pool_item
+    if pool.consecutive_failures >= 3:
+        return
+    pages = sorted(
+        {page for page in event.weak_pages if match.page_start <= page <= match.page_end}
+    )
+    if not pages:
+        return
+    pool.consecutive_failures += 1
+    pool.weak_pages = sorted(set(pool.weak_pages) | set(pages))
+    pool.revision += 1
+    pool.save(update_fields=["consecutive_failures", "weak_pages", "revision", "updated_at"])
+    StudyEvidence.objects.create(
+        user=user,
+        task=match,
+        client_request_id=event.attempt_id,
+        request_digest=event.attempt_id.hex,
+        activity=TaskPoolItem.Activity.ACTIVE_STUDY,
+        occurred_on=plan_today(profile_for(user)),
+        result={"failed_checkpoint": str(event.attempt_id)},
+    )
+    if pool.consecutive_failures >= 3:
+        return
+    links = pool.plan_links.filter(
+        plan__status__in=_ACTIVE_PLAN_STATUSES, suppressed_for_plan=False
+    ).select_related("plan")
+    for link in links:
+        for page in pages:
+            upsert_pool_item(
+                user,
+                plan=link.plan,
+                plan_deadline=link.plan_deadline,
+                canonical_key=f"remedial:checkpoint:{pool.pk}:{page}",
+                activity=TaskPoolItem.Activity.READING,
+                title=f"{pool.title} (p. {page})",
+                tier=TaskPoolItem.Tier.REMEDIAL,
+                sheet=pool.sheet,
+                catalog_subject=pool.catalog_subject,
+                content_version=pool.content_version,
+                source_file=pool.source_file,
+                catalog_document=pool.catalog_document,
+                edition=pool.edition,
+                page_start=page,
+                page_end=page,
+                estimated_minutes=5,
+                priority_reasons=["active_study_below_80"],
+            )

@@ -219,7 +219,12 @@ def test_active_study_checkpoint_completes_its_own_scheduled_range(
 ):
     from apps.content.active_study import plan_payload
     from apps.content.models import ActiveStudyQuestionContent, ActiveStudySettings
-    from apps.focus.managed_active_study import complete_part_reading
+    from apps.focus.managed_active_study import (
+        complete_part_reading,
+        questions,
+        study_again,
+        submit,
+    )
     from apps.focus.tests.test_managed_active_study import _question
     from apps.focus.tests.test_page_active_study import custom_start, pass_test
 
@@ -273,6 +278,32 @@ def test_active_study_checkpoint_completes_its_own_scheduled_range(
     assert task.bank_revision == 1
     run, _ = custom_start(user, sheet, page_start=task.page_start, page_end=task.page_end)
     complete_part_reading(user=user, run_id=run.pk)
+    checks_after_failure = []
+    for failure_number in range(1, 4):
+        bank = questions(user=user, run_id=run.pk)
+        with django_capture_on_commit_callbacks(execute=True):
+            _, failed = submit(
+                user=user,
+                run_id=run.pk,
+                attempt_id=bank["attempt_id"],
+                answers=[
+                    {"position": q["position"], "selected_answer": "A"} for q in bank["questions"]
+                ],
+            )
+        assert failed["passed"] is False
+        assert failed["xp_awarded"] == 0
+        task.pool_item.refresh_from_db()
+        assert task.pool_item.consecutive_failures == failure_number
+        checks_after_failure.append(
+            TaskPoolItem.objects.filter(
+                user=user,
+                canonical_key__startswith=f"remedial:checkpoint:{task.pool_item_id}:",
+            ).count()
+        )
+        study_again(user=user, run_id=run.pk)
+        complete_part_reading(user=user, run_id=run.pk)
+    assert checks_after_failure[0] > 0
+    assert checks_after_failure[-1] == checks_after_failure[-2]
     with django_capture_on_commit_callbacks(execute=True):
         _, result = pass_test(user, run)
     assert result["passed"] is True
@@ -282,3 +313,47 @@ def test_active_study_checkpoint_completes_its_own_scheduled_range(
     assert not StudyPlanItem.objects.filter(
         pk__in=[item.pk for item in tasks[1:]], status="completed"
     ).exists()
+
+
+def test_pause_hides_exclusive_schedule_and_resume_replans_under_new_capacity(curriculum):
+    user = curriculum["user"]
+    today = plan_today(setup_catalog_plan(curriculum, pages=8))
+    _enable_v3_for_user(user)
+    client = authenticated_client(user)
+    response = client.post(
+        f"{BASE}/plans",
+        {
+            "title": "Rest and resume",
+            "goal_type": "custom_date",
+            "target_date": (today + timedelta(days=7)).isoformat(),
+            "scopes": [{"catalog_subject_id": str(curriculum["subject"].pk)}],
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.json()
+    plan_id = response.json()["id"]
+    reading = StudyPlanItem.objects.filter(user=user, activity="reading", status="planned").first()
+    assert reading is not None
+    conflict = client.patch(
+        f"{BASE}/tasks/{reading.pk}",
+        {"expected_revision": reading.revision, "pinned": True, "duration_minutes": 60},
+        format="json",
+    )
+    assert conflict.status_code == 400, conflict.json()
+    assert client.post(f"{BASE}/plans/{plan_id}/pause", {}, format="json").status_code == 200
+    assert client.get(f"{BASE}/today").json()["today_tasks"] == []
+    assert StudyPlanItem.objects.filter(user=user, status="paused").exists()
+
+    assert (
+        client.put(
+            f"{BASE}/availability",
+            {"daily_minutes": 30, "date_minutes": {str(today): 0}},
+            format="json",
+        ).status_code
+        == 200
+    )
+    assert client.post(f"{BASE}/plans/{plan_id}/resume", {}, format="json").status_code == 200
+    assert not StudyPlanItem.objects.filter(user=user, status="paused").exists()
+    scheduled = StudyPlanItem.objects.filter(user=user, activity="reading", status="planned")
+    assert scheduled.exists()
+    assert all(task.scheduled_date > today for task in scheduled)

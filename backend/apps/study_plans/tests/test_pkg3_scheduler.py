@@ -8,6 +8,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from apps.content.models import CatalogDocument
 from apps.operations_integrations.management.commands.run_operations_scheduler import JOBS
 
 from ..models import StudyPlanItem
@@ -29,7 +30,7 @@ from ..v3_models import (
     StudyPlan,
     default_planner_config,
 )
-from ..v3_services import attach_reading_range_to_plan, create_study_plan
+from ..v3_services import create_study_plan
 from ..workload_v3 import (
     bayesian_speed_multiplier,
     compute_residual_delta_h,
@@ -376,6 +377,13 @@ def test_t21_replan_runner_staggered_tick_pull_next_and_job_ordering(curriculum)
     version = sheet.published_version
     today = plan_today(profile_for(user))
 
+    CatalogDocument.objects.create(
+        material_slug=subject.material_slug,
+        sheet_slug="task-runner-pdf",
+        version=version,
+        managed_file=version.assets.get(role="primary").managed_file,
+    )
+
     # Scheduler job ordering: study_plan_replan_tick MUST come AFTER email & web_push!
     codes = [j.code for j in JOBS]
     assert "study_plan_replan_tick" in codes
@@ -400,7 +408,7 @@ def test_t21_replan_runner_staggered_tick_pull_next_and_job_ordering(curriculum)
     assert body["suggested_daily_minutes"] <= 480
     assert len(queries) <= 20
 
-    # Create plan + attach reading range + mark due for tick.
+    # Create from published content and mark the plan due for the next tick.
     created = create_study_plan(
         user,
         {
@@ -410,17 +418,6 @@ def test_t21_replan_runner_staggered_tick_pull_next_and_job_ordering(curriculum)
         },
     )
     plan = StudyPlan.objects.get(pk=created["id"])
-    attach_reading_range_to_plan(
-        user,
-        plan=plan,
-        plan_deadline=plan.target_date,
-        catalog_subject=subject,
-        sheet=sheet,
-        content_version=version,
-        edition="university",
-        page_start=1,
-        page_end=12,
-    )
     plan.next_replan_at = timezone.now() - timedelta(minutes=5)
     plan.save(update_fields=["next_replan_at"])
 
@@ -483,3 +480,23 @@ def test_t21_replan_runner_staggered_tick_pull_next_and_job_ordering(curriculum)
     wb_res = replan_user_v3(user)
     assert wb_res["welcome_back_triggered"] is True
     assert wb_res["trigger"] == PlanRevision.Trigger.WELCOME_BACK
+
+
+def test_early_exam_shortfall_cannot_be_hidden_by_later_free_days():
+    capacities = (
+        V3DayCapacity(day=TODAY, minutes=10),
+        V3DayCapacity(day=TODAY + timedelta(days=1), minutes=120),
+    )
+    work = (
+        V3WorkUnit(
+            key="first-exam",
+            minutes=40,
+            earliest=TODAY,
+            deadline=TODAY,
+            activity="reading",
+        ),
+    )
+    result = build_schedule_v3(work, capacities)
+    assert result.feasibility_ratio == 0.25
+    assert result.rescue_active
+    assert result.unscheduled[0].key == "first-exam"

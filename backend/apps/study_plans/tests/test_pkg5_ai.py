@@ -300,3 +300,23 @@ def test_t20_concurrent_assistant_quota_cannot_exceed_5():
 
     assert outcomes == ["ok", "rate_limited"]
     assert AssistantActionLog.objects.filter(user=user, quota_charged=True).count() == 5
+
+
+def test_second_analysis_request_reuses_the_in_flight_window(curriculum):
+    user = curriculum["user"]
+    _enable_v3_with_ai(user)
+
+    def simulated_provider(**kwargs):
+        repeated = run_student_analysis_48h(user, force=True)
+        assert repeated["status"] == AnalysisRun.Status.RUNNING
+        assert repeated["reused"] is True
+        raise AIGatewayError("provider_timeout")
+
+    with patch(
+        "apps.study_plans.analysis_v3.call_cloudflare_json",
+        side_effect=simulated_provider,
+    ) as provider:
+        result = run_student_analysis_48h(user)
+    assert provider.call_count == 1
+    assert result["status"] == AnalysisRun.Status.FALLBACK
+    assert AnalysisRun.objects.filter(user=user).count() == 1

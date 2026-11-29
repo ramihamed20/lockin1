@@ -12,7 +12,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Exists, Min, OuterRef, Q, Sum
+from django.db.models import Exists, Min, OuterRef, Q, QuerySet, Sum
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -20,7 +20,7 @@ from apps.entitlements.services import entitlement_decision
 
 from .curriculum_v3 import refresh_curriculum
 from .exam_models import ExamSchedule
-from .models import StudyPlanItem
+from .models import StudyPlanItem, StudyPlanProfile
 from .scheduler_v3 import (
     V3FixedWork,
     V3WorkUnit,
@@ -128,7 +128,7 @@ def replan_user_v3(
         start=today,
         end=horizon_end,
         daily_minutes=profile.daily_minutes,
-        weekdays=list(profile.weekdays or [0, 1, 2, 3, 4]),
+        weekdays=list(profile.weekdays),
         weekly_minutes=dict(profile.weekly_minutes or {}),
         date_minutes=dict(profile.date_minutes or {}),
         exam_days=exam_days,
@@ -382,6 +382,33 @@ def replan_user_v3(
     }
 
 
+def available_study_minutes(
+    profile: StudyPlanProfile, *, day: date, plans: QuerySet[StudyPlan]
+) -> int:
+    """Maximum capacity for a manual move on an ordinary or examination day."""
+    capacity = build_horizon_capacities(
+        start=day,
+        end=day,
+        daily_minutes=profile.daily_minutes,
+        weekdays=profile.weekdays,
+        weekly_minutes=profile.weekly_minutes,
+        date_minutes=profile.date_minutes,
+    )[0].minutes
+    exams = ExamSchedule.objects.filter(
+        period_id__in=plans.values("exam_period_id"),
+        scheduled_on=day,
+        status__in=("confirmed", "tentative"),
+    )
+    if exams.exists():
+        if not profile.post_exam_study_enabled or exams.filter(ends_at__isnull=True).exists():
+            return 0
+        capacity = capacity * profile.post_exam_capacity_pct // 100
+    if plans.order_by("target_date", "id").values_list("mode", flat=True).first() == "beginning":
+        completed_days = beginner_progress(profile.user, plan_today(profile))["completed_days"]
+        capacity = min(capacity, beginner_daily_cap(completed_days))
+    return capacity
+
+
 @transaction.atomic
 def pull_next_available_task(user: User) -> dict[str, Any]:
     """Lightweight immediate pull of one upcoming task into today when student finishes early."""
@@ -400,18 +427,7 @@ def pull_next_available_task(user: User) -> dict[str, Any]:
     ).exists():
         return {"pulled": False, "item_id": None, "reason": "exam_day"}
 
-    capacity = build_horizon_capacities(
-        start=today,
-        end=today,
-        daily_minutes=profile.daily_minutes,
-        weekdays=profile.weekdays,
-        weekly_minutes=profile.weekly_minutes,
-        date_minutes=profile.date_minutes,
-    )[0].minutes
-    if active.order_by("target_date", "id").values_list("mode", flat=True).first() == "beginning":
-        capacity = min(
-            capacity, beginner_daily_cap(beginner_progress(user, today)["completed_days"])
-        )
+    capacity = available_study_minutes(profile, day=today, plans=active)
     occupied = (
         StudyPlanItem.objects.filter(
             user=user,

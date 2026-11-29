@@ -47,7 +47,7 @@ from apps.xp.services import award_xp
 from platform_core.events import publish_after_commit
 
 from .active_study import XP_BY_DIFFICULTY
-from .events import ActiveStudyExamPassed
+from .events import ActiveStudyCheckpointFailed, ActiveStudyExamPassed
 from .models import ActiveStudyAnswer, ActiveStudyAttempt, ActiveStudyRun
 from .pomodoro import close_range as close_pomodoro_range
 from .pomodoro import initial_ranges as pomodoro_initial_ranges
@@ -1148,6 +1148,7 @@ def submit(
             )
             run.xp_awarded = award.points if created else 0
     run.save()
+    review = _review_of(attempt, source)
     if passed:
         # Published rather than recorded here: the streak, XP and achievement
         # ledgers are fed through one integration boundary, so this stays the
@@ -1167,13 +1168,27 @@ def submit(
                 actor_id=user.id,
             )
         )
+    elif attempt.kind == ActiveStudyAttempt.Kind.CHECKPOINT and run.sheet_id is not None:
+        weak_pages = tuple(
+            sorted({row["page"] for row in review if "page" in row and not row["correct"]})
+        )
+        if weak_pages:
+            publish_after_commit(
+                ActiveStudyCheckpointFailed(
+                    attempt_id=attempt.pk,
+                    run_id=run.pk,
+                    user_id=user.pk,
+                    sheet_id=run.sheet_id,
+                    weak_pages=weak_pages,
+                )
+            )
     return run, {
         "score": score,
         "total": attempt.total,
         "passed": passed,
         "completed": run.status == ActiveStudyRun.Status.COMPLETED,
         "xp_awarded": run.xp_awarded,
-        "review": _review_of(attempt, source),
+        "review": review,
         **({"pomodoro_summary": pomodoro_summary(run)} if run.study_mode == "pomodoro" else {}),
     }
 

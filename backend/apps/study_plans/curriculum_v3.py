@@ -1,18 +1,14 @@
 """Resolve executable curriculum from the same published catalog as the reader."""
 
 from collections import defaultdict
-from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
 from apps.accounts.models import User
 from apps.content.added_subjects import student_subjects
-from apps.content.editions import UNIVERSITY, primary_role
-from apps.content.models import CatalogDocument, CatalogSubject, LearningObject
+from apps.content.models import CatalogDocument, CatalogSubject
 from apps.content.planning import published_planning_sheets
-from apps.files.models import ManagedFile
-from apps.files.services import managed_file_delivery_ready
 from apps.focus.planning import checkpoint_targets
 from apps.questions.models import Question, QuestionVersion
 
@@ -26,31 +22,7 @@ from .v3_models import (
     TaskPoolItem,
 )
 from .v3_services import attach_reading_range_to_plan, upsert_pool_item
-from .workload_v3 import estimate_sheet_workload, resolve_sheet_difficulty_map
-
-
-@dataclass(frozen=True)
-class ReadingTarget:
-    sheet: LearningObject
-    file: ManagedFile
-    pages: int
-
-
-def reading_target(sheet: LearningObject, edition: str) -> ReadingTarget | None:
-    version = sheet.published_version
-    if version is None:
-        return None
-    asset = next(
-        (asset for asset in version.assets.all() if asset.role == primary_role(edition)), None
-    )
-    if asset is None or not managed_file_delivery_ready(asset.managed_file):
-        return None
-    pages = asset.managed_file.pdf_page_count
-    if pages is None and edition == UNIVERSITY:
-        pages = version.page_count
-    if not pages:
-        return None
-    return ReadingTarget(sheet, asset.managed_file, pages)
+from .workload_v3 import estimate_sheet_workload, reading_target, resolve_sheet_difficulty_map
 
 
 def refresh_curriculum(

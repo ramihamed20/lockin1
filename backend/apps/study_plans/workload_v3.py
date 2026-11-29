@@ -16,11 +16,12 @@ from django.db.models import Count, Q
 
 from apps.accounts.models import User
 from apps.content.added_subjects import student_subjects
-from apps.content.editions import UNIVERSITY
-from apps.content.models import LearningObject
+from apps.content.editions import UNIVERSITY, primary_role
+from apps.content.models import CatalogDocument, LearningObject
 from apps.content.planning import published_planning_sheets
+from apps.files.models import ManagedFile
+from apps.files.services import managed_file_delivery_ready
 from apps.questions.models import Question, QuestionVersion
-from apps.review.models import ReviewItem
 
 from .models import StudySheetDifficulty
 from .services import plan_today, profile_for
@@ -33,6 +34,26 @@ from .v3_services import (
     DAILY_WARNING_MINUTES,
     active_planner_config,
 )
+
+
+@dataclass(frozen=True)
+class ReadingTarget:
+    file: ManagedFile
+    pages: int
+
+
+def reading_target(sheet: LearningObject, edition: str) -> ReadingTarget | None:
+    version = sheet.published_version
+    if version is None:
+        return None
+    role = primary_role(edition)
+    asset = next((asset for asset in version.assets.all() if asset.role == role), None)
+    if asset is None or not managed_file_delivery_ready(asset.managed_file):
+        return None
+    pages = asset.managed_file.pdf_page_count
+    if pages is None and edition == UNIVERSITY:
+        pages = version.page_count
+    return ReadingTarget(asset.managed_file, pages) if pages else None
 
 
 @dataclass(frozen=True)
@@ -291,7 +312,20 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
                     continue
                 sheet_objects.append(sheet)
 
-    sheet_ids = [s.pk for s in sheet_objects]
+    available_documents = set(
+        CatalogDocument.objects.filter(
+            is_active=True,
+            edition=edition,
+            version_id__in=[sheet.published_version_id for sheet in sheet_objects],
+        ).values_list("version_id", "managed_file_id")
+    )
+    reading_targets = {}
+    for sheet in sheet_objects:
+        target = reading_target(sheet, edition)
+        if target and (sheet.published_version_id, target.file.pk) in available_documents:
+            reading_targets[sheet.pk] = target
+
+    sheet_ids = list(reading_targets)
     diff_map = resolve_sheet_difficulty_map(sheet_ids)
 
     # Single batched aggregation of published questions per sheet & difficulty.
@@ -302,10 +336,17 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
                 published_version__source_learning_object_id__in=sheet_ids,
                 workflow_status=Question.WorkflowStatus.PUBLISHED,
                 published_version__isnull=False,
+                retired_at__isnull=True,
             )
             .values("published_version__source_learning_object_id")
             .annotate(
-                total=Count("id"),
+                normal=Count(
+                    "id",
+                    filter=Q(published_version__source_kind=QuestionVersion.SourceKind.AI_SHEET),
+                ),
+                past=Count(
+                    "id", filter=Q(published_version__source_kind=QuestionVersion.SourceKind.EXAM)
+                ),
                 hard=Count(
                     "id", filter=Q(published_version__difficulty=QuestionVersion.Difficulty.HARD)
                 ),
@@ -318,7 +359,8 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
             sid = row["published_version__source_learning_object_id"]
             if sid is not None:
                 q_stats[sid] = {
-                    "total": int(row["total"]),
+                    "normal": int(row["normal"]),
+                    "past": int(row["past"]),
                     "hard": int(row["hard"]),
                     "rated": int(row["rated"]),
                 }
@@ -328,16 +370,16 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     comp_practice = 0
     comp_companion = 0
     for sheet in sheet_objects:
-        version = sheet.published_version
-        pages = int(getattr(version, "page_count", 0) or 10)
-        stats = q_stats.get(sheet.pk, {"total": 0, "hard": 0, "rated": 0})
-        total_q = min(stats["total"], 40)
+        target = reading_targets.get(sheet.pk)
+        if target is None:
+            continue
+        stats = q_stats.get(sheet.pk, {"normal": 0, "past": 0, "hard": 0, "rated": 0})
         est = estimate_sheet_workload(
             sheet_id=str(sheet.pk),
-            pages=pages,
+            pages=target.pages,
             difficulty_level=diff_map.get(sheet.pk, SheetDifficultyProfile.Level.MEDIUM),
-            active_questions=min(10, pages),
-            normal_questions=total_q,
+            normal_questions=min(stats["normal"], 8),
+            past_years_questions=min(stats["past"], 8),
             rated_questions=stats["rated"],
             hard_questions=stats["hard"],
             include_companion=include_companion,
@@ -350,17 +392,12 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
         comp_practice += est.normal_questions_minutes + est.past_years_minutes
         comp_companion += est.companion_minutes
 
-    base_final = int(cfg.get("base_minutes", {}).get("final_review_subject", 90))
-    comp_final = len(selected_subjects) * base_final
-    due_reviews = ReviewItem.objects.filter(user=user, state=ReviewItem.State.ACTIVE).count()
-    comp_review = round(due_reviews * float(cfg.get("base_minutes", {}).get("review_item", 2.0)))
-
-    total_required = (
-        comp_read + comp_active + comp_practice + comp_final + comp_review + comp_companion
-    )
+    # The current curriculum produces executable reading and practice tasks.
+    # Reserve final/review time only when those activities join the generated inventory.
+    total_required = comp_read + comp_active + comp_practice + comp_companion
     low_m, high_m, conf_label = estimate_range_from_confidence(total_required, u_conf)
 
-    weekdays_set = set(int(w) for w in (profile.weekdays or [0, 1, 2, 3, 4]))
+    weekdays_set = set(int(w) for w in profile.weekdays)
     active_days, available_minutes = _count_study_days(
         start=today,
         end=max(today, target_date),
@@ -377,7 +414,8 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     )
     return {
         "edition": edition,
-        "sheets_count": len(sheet_objects),
+        "sheets_count": len(reading_targets),
+        "unavailable_sheets_count": len(sheet_objects) - len(reading_targets),
         "excluded_sheets_count": len(excluded_ids),
         "days_available": active_days,
         "daily_minutes": daily_m,
@@ -388,8 +426,8 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
             "reading": comp_read,
             "active_study": comp_active,
             "practice": comp_practice,
-            "final_review": comp_final,
-            "review": comp_review,
+            "final_review": 0,
+            "review": 0,
             "companion_optional": comp_companion,
         },
         "calibration": {
