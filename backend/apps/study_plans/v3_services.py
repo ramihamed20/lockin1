@@ -1525,6 +1525,7 @@ def commit_plan_revision(
             locked_by_user=bool(spec.get("locked_by_user", False)),
             pinned=bool(spec.get("pinned", False)),
             slice_index=int(spec.get("slice_index", 0)),
+            bank_revision=spec.get("bank_revision", pool_item.bank_revision if pool_item else None),
         )
         created_items.append(item)
         if pool_item_id is not None:

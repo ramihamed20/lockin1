@@ -10,15 +10,18 @@ Enforces strict separation:
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from django.db.models import F
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.content.added_subjects import student_subjects
+from apps.content.editions import PRIMARY_ROLE_BY_EDITION, UNIVERSITY
 from apps.content.models import CatalogSubject, LearningObject
 from apps.content.planning import published_planning_sheets
 from apps.focus.models import ActiveStudyAttempt
@@ -33,6 +36,7 @@ from .v3_models import (
     StudyPlan,
     TaskPoolItem,
 )
+from .v3_services import merge_page_intervals
 
 BAYESIAN_SHRINKAGE_C0 = 5.0
 RECENCY_HALF_SCALE_DAYS = 30.0
@@ -171,50 +175,86 @@ def compute_subject_mastery_snapshot(
         ).values_list("sheet_id", flat=True)
     )
 
-    # Objective question outcomes (QuestionAnswer + QuestionRetryLog).
-    answers = list(
-        QuestionAnswer.objects.filter(
-            user=user, version__source_learning_object_id__in=sheet_ids
-        ).values_list("is_correct", "answered_at", "version__source_learning_object_id")
-    )
-    retries = list(
-        QuestionRetryLog.objects.filter(
-            user=user, version__source_learning_object_id__in=sheet_ids
-        ).values_list("is_correct", "answered_at", "version__source_learning_object_id")
-    )
-    outcomes_all: list[tuple[bool, float]] = []
-    practiced_sheets: set[UUID] = set()
-    for is_ok, ts, sid in answers + retries:
-        age = max(0.0, (ref_now - ts).total_seconds() / 86400.0)
-        outcomes_all.append((bool(is_ok), age))
-        if sid is not None:
-            practiced_sheets.add(sid)
+    # Count the most recent graded outcome per current question, including practice retries.
+    attempts: dict[UUID, tuple[bool, datetime]] = {}
+    for model in (QuestionAnswer, QuestionRetryLog):
+        rows = model.objects.filter(
+            user=user,
+            version__source_learning_object_id__in=sheet_ids,
+            version_id=F("question__published_version_id"),
+            question__retired_at__isnull=True,
+            answered_at__lte=ref_now,
+        ).values_list("question_id", "is_correct", "answered_at")
+        for question_id, correct, answered_at in rows.iterator(chunk_size=1000):
+            current = attempts.get(question_id)
+            if current is None or answered_at > current[1]:
+                attempts[question_id] = (correct, answered_at)
+    outcomes_all = [
+        (correct, (ref_now - answered_at).total_seconds() / 86400.0)
+        for correct, answered_at in attempts.values()
+    ]
 
-    # Active Study passes (>=80% on new runs).
+    versions = {sheet.published_version_id: sheet for sheet in sheets if sheet.published_version_id}
     passed_active_sheets = set(
         ActiveStudyAttempt.objects.filter(
             run__user=user,
             run__sheet_id__in=sheet_ids,
+            submitted_at__lte=ref_now,
+            source_evidence__study_source_version__in=[str(version_id) for version_id in versions],
+            kind=ActiveStudyAttempt.Kind.FINAL,
             passed=True,
         ).values_list("run__sheet_id", flat=True)
     )
-    # Only the validated reading-evidence route contributes verified reading coverage.
-    # V3 progress receipts (including those created before the evidence-source fix)
-    # contain a pool_item key and are student declarations, not verified activity.
-    read_sheets = set(
+    targets: dict[tuple[UUID, UUID, str], int] = {}
+    for version_id, sheet in versions.items():
+        version = sheet.published_version
+        if version is None:
+            continue
+        for edition, role in PRIMARY_ROLE_BY_EDITION.items():
+            asset = next((asset for asset in version.assets.all() if asset.role == role), None)
+            if asset is None:
+                continue
+            pages = asset.managed_file.pdf_page_count
+            if pages is None and edition == UNIVERSITY:
+                pages = version.page_count
+            if pages:
+                targets[version_id, asset.managed_file_id, edition] = pages
+
+    reports: dict[tuple[UUID, UUID, str], list[tuple[int, int]]] = defaultdict(list)
+    reports_query = (
         StudyEvidence.objects.filter(
             user=user,
-            content_version__learning_object_id__in=sheet_ids,
+            content_version_id__in=versions,
             activity="reading",
+            page_start__isnull=False,
             page_end__isnull=False,
+            created_at__lte=ref_now,
         )
         .exclude(result__has_key="pool_item")
-        .values_list("content_version__learning_object_id", flat=True)
+        .values_list("content_version_id", "source_file_id", "edition", "page_start", "page_end")
     )
+    for version_id, file_id, edition, first, last in reports_query.iterator(chunk_size=1000):
+        if (
+            version_id is not None
+            and file_id is not None
+            and first is not None
+            and last is not None
+        ):
+            key = version_id, file_id, edition
+            if key in targets:
+                reports[key].append((max(1, first), min(last, targets[key])))
 
-    verified_covered_sheets = read_sheets | practiced_sheets | passed_active_sheets
+    coverage_by_sheet: dict[UUID, float] = defaultdict(float)
+    for key, intervals in reports.items():
+        sheet_id = versions[key[0]].pk
+        pages_read = sum(last - first + 1 for first, last in merge_page_intervals(intervals))
+        coverage_by_sheet[sheet_id] = max(coverage_by_sheet[sheet_id], pages_read / targets[key])
+    read_sheets = {sheet_id for sheet_id, fraction in coverage_by_sheet.items() if fraction > 0}
+    verified_covered_sheets = {
+        sheet_id for sheet_id, fraction in coverage_by_sheet.items() if fraction >= 1.0
+    }
     verified_cov_pct = (
-        round((len(verified_covered_sheets) / total_sheets) * 100.0, 1) if total_sheets else 0.0
+        round(sum(coverage_by_sheet.values()) * 100.0 / total_sheets, 1) if total_sheets else 0.0
     )
     declared_ext_pct = (
         round((len(excluded_sheet_ids) / total_sheets) * 100.0, 1) if total_sheets else 0.0

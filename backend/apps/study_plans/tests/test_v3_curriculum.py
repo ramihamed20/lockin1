@@ -158,3 +158,127 @@ def test_completing_one_reading_slice_keeps_remaining_pages_on_replan(curriculum
     assert pool.state == TaskPoolItem.State.COMPLETED
     assert pool.remaining_minutes == 0
     assert pool.evidence_source == TaskPoolItem.EvidenceSource.SELF_REPORTED
+
+
+def test_published_question_batch_is_issued_and_completed_by_real_answers(
+    curriculum, django_capture_on_commit_callbacks
+):
+    from apps.questions.models import Question
+    from apps.xp.models import XpTransaction
+
+    from .test_pkg4_integrations import _create_questions
+
+    user = curriculum["user"]
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=2))
+    _create_questions(curriculum, count_per_bucket=1)
+    client = authenticated_client(user)
+    response = client.post(
+        f"{BASE}/plans",
+        {
+            "title": "Question batch",
+            "goal_type": "custom_date",
+            "target_date": (today + timedelta(days=6)).isoformat(),
+            "scopes": [{"catalog_subject_id": str(curriculum["subject"].pk)}],
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.json()
+    exam = StudyPlanItem.objects.get(user=user, activity="questions", question_source="exam")
+    normal = StudyPlanItem.objects.get(user=user, activity="questions", question_source="ai-sheet")
+    reading = StudyPlanItem.objects.get(user=user, activity="reading")
+    assert reading.scheduled_date <= exam.scheduled_date <= normal.scheduled_date
+    assert len(exam.question_ids) == 3
+    assert set(exam.question_ids).isdisjoint(normal.question_ids)
+
+    path = f"/api/v1/catalog/sheets/{curriculum['sheet'].pk}/questions"
+    assert client.get(f"{path}?plan_task={uuid4()}").status_code == 404
+    launched = client.get(f"{path}?plan_task={exam.pk}").json()
+    assert [question["id"] for question in launched["results"]] == exam.question_ids
+    for question_id in exam.question_ids:
+        choice_id = (
+            Question.objects.get(pk=question_id).published_version.options.get(is_correct=True).pk
+        )
+        answer_path = f"{path}/{question_id}/answer"
+        payload = {"choice_ids": [str(choice_id)]}
+        with django_capture_on_commit_callbacks(execute=True):
+            assert client.post(answer_path, payload, format="json").status_code == 201
+        exam.refresh_from_db()
+        expected = "completed" if question_id == exam.question_ids[-1] else "planned"
+        assert exam.status == expected
+    assert exam.evidence_source == "objective"
+    before = XpTransaction.objects.filter(user=user).count()
+    assert client.post(answer_path, payload, format="json").status_code == 200
+    assert XpTransaction.objects.filter(user=user).count() == before
+    normal.refresh_from_db()
+    assert normal.status == "planned"
+
+
+def test_active_study_checkpoint_completes_its_own_scheduled_range(
+    curriculum, django_capture_on_commit_callbacks
+):
+    from apps.content.active_study import plan_payload
+    from apps.content.models import ActiveStudyQuestionContent, ActiveStudySettings
+    from apps.focus.managed_active_study import complete_part_reading
+    from apps.focus.tests.test_managed_active_study import _question
+    from apps.focus.tests.test_page_active_study import custom_start, pass_test
+
+    user, sheet, admin = (curriculum[key] for key in ("user", "sheet", "admin"))
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=22))
+    sheet.active_study_page_bank_enabled = True
+    sheet.save(update_fields=["active_study_page_bank_enabled"])
+    ActiveStudySettings.objects.create(
+        sheet=sheet, enabled=True, total_pdf_pages=22, excluded_start_pages=1
+    )
+    plan = plan_payload(total_pdf_pages=22, excluded_start_pages=1, excluded_end_pages=0)
+    medium = next(item for item in plan["difficulties"] if item["difficulty"] == "medium")
+    ActiveStudyQuestionContent.objects.create(
+        sheet=sheet,
+        difficulty="medium",
+        source_version=sheet.published_version,
+        plan_signature={
+            "number_of_parts": medium["number_of_parts"],
+            "page_ranges": medium["page_ranges"],
+        },
+        payload={
+            "pages": [
+                {"page": page, "questions": [_question(f"page-{page}-q-{q}") for q in range(15)]}
+                for page in range(2, 23)
+            ],
+            "final_exam": {"questions": [_question(f"final-{q}") for q in range(50)]},
+        },
+        checkpoint_question_count=315,
+        final_exam_question_count=50,
+        created_by=admin,
+        updated_by=admin,
+    )
+    client = authenticated_client(user)
+    response = client.post(
+        f"{BASE}/plans",
+        {
+            "title": "Exact checkpoints",
+            "goal_type": "custom_date",
+            "target_date": (today + timedelta(days=13)).isoformat(),
+            "scopes": [{"catalog_subject_id": str(curriculum["subject"].pk)}],
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.json()
+    tasks = list(
+        StudyPlanItem.objects.filter(user=user, activity="active_study").order_by("page_start")
+    )
+    assert len(tasks) > 1
+    task = tasks[0]
+    assert task.bank_revision == 1
+    run, _ = custom_start(user, sheet, page_start=task.page_start, page_end=task.page_end)
+    complete_part_reading(user=user, run_id=run.pk)
+    with django_capture_on_commit_callbacks(execute=True):
+        _, result = pass_test(user, run)
+    assert result["passed"] is True
+    task.refresh_from_db()
+    assert task.status == StudyPlanItem.Status.COMPLETED
+    assert task.evidence_source == "objective"
+    assert not StudyPlanItem.objects.filter(
+        pk__in=[item.pk for item in tasks[1:]], status="completed"
+    ).exists()

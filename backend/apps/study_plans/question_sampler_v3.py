@@ -61,6 +61,7 @@ def sample_stratified_questions(
     exclude_answered: bool = True,
     exclude_ids: set[UUID] | None = None,
     config: dict[str, Any] | None = None,
+    source_kind: str | None = None,
 ) -> SampledBatch:
     """Sample up to `batch_size` published questions for a sheet using indexed SQL queries."""
     cfg = config or active_planner_config(user)[0]
@@ -80,6 +81,8 @@ def sample_stratified_questions(
         published_version__isnull=False,
         published_version__source_learning_object_id=sheet_id,
     )
+    if source_kind is not None:
+        base_qs = base_qs.filter(published_version__source_kind=source_kind)
     if exclude_answered:
         answered_subquery = QuestionAnswer.objects.filter(user=user, question_id=OuterRef("pk"))
         base_qs = base_qs.annotate(_answered=Exists(answered_subquery)).filter(_answered=False)

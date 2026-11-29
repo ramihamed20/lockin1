@@ -13,10 +13,19 @@ from apps.content.models import CatalogDocument, CatalogSubject, LearningObject
 from apps.content.planning import published_planning_sheets
 from apps.files.models import ManagedFile
 from apps.files.services import managed_file_delivery_ready
+from apps.focus.planning import checkpoint_targets
+from apps.questions.models import Question, QuestionVersion
 
 from .learning_snapshot import student_exam_periods, student_exam_schedules
-from .v3_models import PlanTaskLink, SheetDifficultyProfile, StudentLearningProfile, StudyPlan
-from .v3_services import attach_reading_range_to_plan
+from .question_sampler_v3 import sample_stratified_questions
+from .v3_models import (
+    PlanTaskLink,
+    SheetDifficultyProfile,
+    StudentLearningProfile,
+    StudyPlan,
+    TaskPoolItem,
+)
+from .v3_services import attach_reading_range_to_plan, upsert_pool_item
 from .workload_v3 import estimate_sheet_workload, resolve_sheet_difficulty_map
 
 
@@ -58,6 +67,26 @@ def refresh_curriculum(
     grouped = published_planning_sheets(user=user, subjects=list(allowed.values()))
     sheet_ids = list({sheet.pk for sheets in grouped.values() for sheet in sheets})
     difficulty = resolve_sheet_difficulty_map(sheet_ids)
+    question_sources = set(
+        Question.objects.filter(
+            published_version__source_learning_object_id__in=sheet_ids,
+            workflow_status=Question.WorkflowStatus.PUBLISHED,
+            retired_at__isnull=True,
+        )
+        .order_by()
+        .values_list(
+            "published_version__source_learning_object_id", "published_version__source_kind"
+        )
+        .distinct()
+    )
+    existing_batches = {
+        item.canonical_key: item
+        for item in TaskPoolItem.objects.filter(
+            user=user,
+            canonical_key__startswith="curriculum:questions:",
+            content_version__learning_object_id__in=sheet_ids,
+        ).exclude(state=TaskPoolItem.State.ARCHIVED)
+    }
     documents = {
         (doc.version_id, doc.edition, doc.managed_file_id): doc
         for doc in CatalogDocument.objects.filter(
@@ -70,6 +99,7 @@ def refresh_curriculum(
         else {}
     )
     links_by_plan: dict[UUID, set[UUID]] = defaultdict(set)
+    checkpoints: dict[tuple[UUID, str], list[dict[str, Any]]] = {}
 
     for plan in plans:
         period = eligible_periods.get(plan.exam_period_id) if plan.exam_period_id else None
@@ -139,6 +169,107 @@ def refresh_curriculum(
                     chunk_pages=chunk_pages,
                 )
                 links_by_plan[plan.pk].update(item.pk for item in items)
+
+                if sheet.active_study_page_bank_enabled:
+                    lookup = (sheet.pk, plan.edition)
+                    if lookup not in checkpoints:
+                        checkpoints[lookup] = checkpoint_targets(
+                            user=user,
+                            sheet_ids=[sheet.pk],
+                            edition=plan.edition,
+                            difficulty="medium",
+                            page_bank_only=True,
+                        ).get(str(sheet.pk), [])
+                    for checkpoint in checkpoints[lookup]:
+                        first, last = checkpoint["start_page"], checkpoint["end_page"]
+                        bank = checkpoint["bank_revision"]
+                        if (
+                            checkpoint.get("study_source_version") != str(version.pk)
+                            or checkpoint.get("study_source_file") != str(target.file.pk)
+                            or not 1 <= first <= last <= target.pages
+                        ):
+                            continue
+                        duration = estimate_sheet_workload(
+                            sheet_id=str(sheet.pk),
+                            pages=0,
+                            difficulty_level=level,
+                            active_questions=checkpoint["question_count"],
+                            u_practice=learning.u_practice if learning else 1.0,
+                            config=config,
+                        ).active_study_minutes
+                        checkpoint_item, _, _ = upsert_pool_item(
+                            user,
+                            plan=plan,
+                            plan_deadline=deadline,
+                            canonical_key=(
+                                f"curriculum:active:{version.pk}:{target.file.pk}:"
+                                f"{plan.edition}:{bank}:{first}-{last}"
+                            ),
+                            activity=TaskPoolItem.Activity.ACTIVE_STUDY,
+                            title=version.title,
+                            catalog_subject=subject,
+                            sheet=sheet,
+                            content_version=version,
+                            catalog_document=document,
+                            source_file=target.file,
+                            edition=plan.edition,
+                            page_start=first,
+                            page_end=last,
+                            bank_revision=bank,
+                            estimated_minutes=max(5, duration),
+                        )
+                        links_by_plan[plan.pk].add(checkpoint_item.pk)
+
+                for source in (
+                    QuestionVersion.SourceKind.EXAM,
+                    QuestionVersion.SourceKind.AI_SHEET,
+                ):
+                    if (sheet.pk, source) not in question_sources:
+                        continue
+                    key = f"curriculum:questions:{version.pk}:{source}"
+                    existing = existing_batches.get(key)
+                    is_exam = source == QuestionVersion.SourceKind.EXAM
+                    if existing is None:
+                        batch = sample_stratified_questions(
+                            user=user,
+                            sheet_id=sheet.pk,
+                            batch_size=8,
+                            prefer_past_years=False,
+                            source_kind=source,
+                            config=config,
+                        )
+                        question_ids = list(batch.question_ids)
+                    else:
+                        question_ids = existing.question_ids
+                    if not question_ids:
+                        continue
+                    practice = estimate_sheet_workload(
+                        sheet_id=str(sheet.pk),
+                        pages=0,
+                        difficulty_level=level,
+                        normal_questions=0 if is_exam else len(question_ids),
+                        past_years_questions=len(question_ids) if is_exam else 0,
+                        u_practice=learning.u_practice if learning else 1.0,
+                        config=config,
+                    )
+                    batch_item, _, _ = upsert_pool_item(
+                        user,
+                        plan=plan,
+                        plan_deadline=deadline,
+                        canonical_key=key,
+                        activity=TaskPoolItem.Activity.QUESTIONS,
+                        title=version.title,
+                        catalog_subject=subject,
+                        sheet=sheet,
+                        content_version=version,
+                        question_ids=question_ids,
+                        question_source=source,
+                        is_past_years=is_exam,
+                        estimated_minutes=max(5, practice.total_minutes),
+                        difficulty=level,
+                    )
+                    existing_batches[key] = batch_item
+                    links_by_plan[plan.pk].add(batch_item.pk)
 
     for plan in plans:
         PlanTaskLink.objects.filter(

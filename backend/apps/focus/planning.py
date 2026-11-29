@@ -25,7 +25,12 @@ def source_anchor(sheet: Any, edition: str) -> dict[str, str]:
 
 
 def checkpoint_targets(
-    *, user: User, sheet_ids: list[UUID], edition: str, difficulty: str
+    *,
+    user: User,
+    sheet_ids: list[UUID],
+    edition: str,
+    difficulty: str,
+    page_bank_only: bool = False,
 ) -> dict[str, list[dict[str, Any]]]:
     from .managed_active_study import ManagedActiveStudyRuleError, _content, _sheet_for_user
 
@@ -35,6 +40,8 @@ def checkpoint_targets(
             sheet = _sheet_for_user(user=user, sheet_id=sheet_id)
             content, plan = _content(sheet=sheet, difficulty=difficulty, edition=edition)
         except ManagedActiveStudyRuleError:
+            continue
+        if page_bank_only and "pages" not in content.payload:
             continue
         anchor = source_anchor(sheet, edition)
         result[str(sheet_id)] = [

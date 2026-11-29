@@ -229,9 +229,16 @@ def build_schedule_v3(
         hi = min(len(free_cap) - 1, hi_idx)
         return prefix_free[hi + 1] - prefix_free[lo]
 
-    total_free = prefix_free[-1]
-    required_core_minutes = sum(u.minutes for u in units if u.tier != "optional" and u.minutes > 0)
-    feasibility = round(total_free / required_core_minutes, 4) if required_core_minutes > 0 else 1.0
+    core_by_deadline: dict[int, int] = defaultdict(int)
+    for unit in units:
+        if unit.tier != "optional" and unit.minutes > 0:
+            core_by_deadline[bisect_right(dates, unit.deadline)] += unit.minutes
+    ratios: list[float] = []
+    required = 0
+    for day_count, minutes in sorted(core_by_deadline.items()):
+        required += minutes
+        ratios.append(prefix_free[day_count] / required)
+    feasibility = round(min(ratios), 4) if ratios else 1.0
     rescue_active = evaluate_rescue_hysteresis(
         feasibility_ratio=feasibility,
         was_rescue_active=was_rescue_active,
@@ -271,6 +278,7 @@ def build_schedule_v3(
             tier_rank,
             past_rank,
             u.deadline,
+            0 if u.is_past_years else 1,
             -round(pressure, 4),
             -u.priority,
             u.key,

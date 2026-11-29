@@ -24,7 +24,9 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.xp.services import award_xp
+from platform_core.events import publish_after_commit
 
+from .events import QuestionAnswerRecorded
 from .models import Question, QuestionAnswer, QuestionVersion
 
 XP_BY_DIFFICULTY: dict[str, int] = {
@@ -180,6 +182,7 @@ def answer_question(
                 is_correct=is_correct,
                 answered_at=now,
             )
+            publish_after_commit(QuestionAnswerRecorded(user_id=user.pk, answer_id=answer.pk))
             if not is_correct:
                 _record_wrong(
                     user=user,

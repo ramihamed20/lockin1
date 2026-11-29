@@ -22,7 +22,7 @@ from apps.xp.models import XpTransaction
 
 from ..integrations_v3 import (
     SUPPORTED_V3_ACTIVITIES,
-    reconcile_learning_event_v3,
+    reconcile_question_answer,
     record_question_retry_zero_xp,
     resolve_sheet_capabilities,
 )
@@ -185,7 +185,7 @@ def test_t05_remediation_3_fail_cap_and_zero_xp_retry(curriculum):
     assert retry_res["xp_awarded"] == 0
     assert XpTransaction.objects.filter(user=user).count() == xp_before
 
-    # Event-driven reconciliation marks open matching item completed with objective evidence.
+    # A server answer cannot complete an unlinked task that has no exact batch.
     open_item = StudyPlanItem.objects.create(
         user=user,
         title="Sheet Questions",
@@ -195,11 +195,10 @@ def test_t05_remediation_3_fail_cap_and_zero_xp_retry(curriculum):
         scheduled_date=today,
         duration_minutes=20,
     )
-    rec = reconcile_learning_event_v3(user, activity="questions", sheet=sheet, passed=True)
-    assert rec["completed_tasks"] == 1
+    answer = QuestionAnswer.objects.get(question=q, user=user)
+    reconcile_question_answer(user_id=user.pk, answer_id=answer.pk)
     open_item.refresh_from_db()
-    assert open_item.status == StudyPlanItem.Status.COMPLETED
-    assert open_item.evidence_source == "objective"
+    assert open_item.status == StudyPlanItem.Status.PLANNED
 
 
 def test_t09_stratified_sampler_past_years_anti_join_and_exact_batch_route(curriculum):

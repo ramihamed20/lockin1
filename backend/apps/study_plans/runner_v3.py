@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 import uuid
 from collections import defaultdict
+from dataclasses import replace
 from datetime import date, timedelta
 from math import ceil
 from typing import Any
@@ -205,6 +206,10 @@ def replan_user_v3(
     reading_spans: dict[str, tuple[int, int]] = {}
     prior_reading: dict[tuple[UUID | None, UUID | None, str], str] = {}
     units: list[V3WorkUnit] = []
+    reading_keys_by_version: dict[UUID, list[str]] = defaultdict(list)
+    practice_units: list[V3WorkUnit] = []
+    checkpoint_units: list[V3WorkUnit] = []
+    checkpoint_keys_by_version: dict[UUID, list[str]] = defaultdict(list)
     for item in pool_qs.order_by(
         "content_version_id", "source_file_id", "edition", "page_start", "id"
     ):
@@ -224,14 +229,19 @@ def replan_user_v3(
         ):
             key = str(item.pk)
             pool_by_key[key] = item
-            units.append(
-                V3WorkUnit(
-                    key=key,
-                    minutes=max(1, item.remaining_minutes),
-                    atomic=True if item.question_ids else None,
-                    **common,
-                )
+            unit = V3WorkUnit(
+                key=key,
+                minutes=max(1, item.remaining_minutes),
+                atomic=True if item.question_ids else None,
+                **common,
             )
+            if item.activity == TaskPoolItem.Activity.QUESTIONS and item.content_version_id:
+                practice_units.append(unit)
+            elif item.activity == TaskPoolItem.Activity.ACTIVE_STUDY and item.content_version_id:
+                checkpoint_units.append(unit)
+                checkpoint_keys_by_version[item.content_version_id].append(key)
+            else:
+                units.append(unit)
             continue
 
         pages = item.page_end - item.page_start + 1
@@ -255,6 +265,28 @@ def replan_user_v3(
                 )
             )
             prior_reading[anchor] = key
+            if item.content_version_id:
+                reading_keys_by_version[item.content_version_id].append(key)
+    for unit in checkpoint_units:
+        target = pool_by_key[unit.key]
+        version_id = target.content_version_id
+        reading_keys = reading_keys_by_version.get(version_id, []) if version_id else []
+        required_keys = [
+            key
+            for key in reading_keys
+            if pool_by_key[key].source_file_id == target.source_file_id
+            and pool_by_key[key].edition == target.edition
+            and (pool_by_key[key].page_start or 0) <= (target.page_end or 0)
+        ]
+        units.append(replace(unit, requires=tuple(required_keys)))
+    for unit in practice_units:
+        version_id = pool_by_key[unit.key].content_version_id
+        prerequisites = (
+            reading_keys_by_version[version_id] + checkpoint_keys_by_version[version_id]
+            if version_id
+            else []
+        )
+        units.append(replace(unit, requires=tuple(prerequisites)))
 
     # Check 4-day silent absence for Welcome-Back Rebalance.
     days_absent = 0

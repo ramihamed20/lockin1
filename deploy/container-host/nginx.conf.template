@@ -145,14 +145,14 @@ server {
     }
 
     location = /index.html {
+        try_files $uri =404;
+        expires -1;
         # Only the static app shell is compressed here.
         gzip on;
         gzip_min_length 1024;
         gzip_comp_level 3;
         gzip_vary on;
         gzip_proxied any;
-        try_files $uri =404;
-        expires -1;
     }
 
     # BEGIN GENERATED PUBLIC KNOWLEDGE
