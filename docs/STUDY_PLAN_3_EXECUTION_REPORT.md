@@ -1,8 +1,10 @@
 # Study Plan 3.0 — Execution Report
 
+> The draft PR remains in repair. The initial create, study, grading, and replan paths received production code changes. The integrated release gate remains open. [Repair evidence](STUDY_PLAN_3_REPAIR_MATRIX.md).
+
 **Date:** 2026-11-29  
 **Repository / Branch:** `ramihamed20/lockin1` → `feat/study-plan-v3` (base: `fix/stage01-ci-baseline` @ `7d19bfd4`)  
-**Overall Readiness:** **READY FOR STAGING DEPLOYMENT & QA / NOT AUTHORIZED FOR PRODUCTION**
+**Overall Readiness:** **REPAIR IN PROGRESS / RELEASE GATE OPEN**
 
 ---
 

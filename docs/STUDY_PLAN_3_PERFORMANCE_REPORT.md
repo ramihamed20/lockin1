@@ -1,5 +1,7 @@
 # Study Plan 3.0 — Performance, SQL Plan & Bundle Report
 
+> The new reproducible scripts are `scripts/performance/study_plan_scheduler.py` and `scripts/performance/study_plan_question_sampler.py`. From the repository root use `PYTHONPATH=backend python scripts/performance/study_plan_scheduler.py`. The sampler also requires `DJANGO_SETTINGS_MODULE=config.settings.test` and an isolated, migrated PostgreSQL database. Latest synthetic results are recorded in the repair matrix. Historical figures below were produced on a different commit and fixture. [Repair evidence](STUDY_PLAN_3_REPAIR_MATRIX.md).
+
 **Date:** 2026-11-29  
 **Branch:** `feat/study-plan-v3` (verified at `4e5bd28`)  
 

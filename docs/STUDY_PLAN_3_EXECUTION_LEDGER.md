@@ -1,5 +1,7 @@
 # Study Plan 3.0 — Execution Ledger (SP01–SP40, F01–F32, T01–T24)
 
+> The rows below are historical. Use the repair matrix for the current PR head, repaired findings, and checks still open. [Repair evidence](STUDY_PLAN_3_REPAIR_MATRIX.md).
+
 **Repository:** `ramihamed20/lockin1`  
 **Branch:** `feat/study-plan-v3`  
 **Base Commit:** `7d19bfd419ce4fc25562fa3d2fe38f5198c282e2` (`fix/stage01-ci-baseline`)  

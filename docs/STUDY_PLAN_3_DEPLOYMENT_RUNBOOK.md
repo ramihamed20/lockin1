@@ -1,6 +1,8 @@
 # Study Plan 3.0 — Deployment, Migration, Pilot & Rollback Runbook
 
-**Status:** STAGING-READY CANDIDATE / PRODUCTION DEPLOYMENT NOT AUTHORIZED  
+> The current draft still has open code and CI gates. Deployment, rollout, and paid AI remain subject to the existing owner approvals and staging evidence. [Repair evidence](STUDY_PLAN_3_REPAIR_MATRIX.md).
+
+**Status:** REPAIR IN PROGRESS / RELEASE GATE OPEN  
 **Branch:** `feat/study-plan-v3`  
 **Base Branch:** `fix/stage01-ci-baseline` (`7d19bfd4`)  
 **Pilot Cohort Target:** Dentistry — Year 2 — University of Tripoli (verify exact production `StudentCohort.id` prior to enabling)
