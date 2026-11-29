@@ -391,7 +391,7 @@
     "lead": "Choose a timed reading session, then test your understanding with questions from the pages you studied.",
     "title": "Pomodoro reading and practice sessions | Lock-in",
     "description": "Use Lock-in Pomodoro to structure your reading time and connect focus sessions with practice.",
-    "image": "active-study",
+    "image": "pomodoro",
     "blocks": [
       {
         "heading": "A focus session inside the sheet",
@@ -484,7 +484,7 @@
     "lead": "Track activity, points and practice results to see what you have completed and what needs revision.",
     "title": "Study progress and XP points | Lock-in",
     "description": "Learn how Lock-in XP, activity tracking and available ranking views work.",
-    "image": "",
+    "image": "xp",
     "blocks": [
       {
         "heading": "What do XP points mean?",
@@ -546,7 +546,7 @@
     "lead": "Open multiple sheets in the reader to compare information without constant navigation.",
     "title": "Split-screen course-sheet reading | Lock-in",
     "description": "Learn how Lock-in split-screen reading lets you compare course sheets on compatible devices.",
-    "image": "",
+    "image": "split",
     "blocks": [
       {
         "heading": "Why use split screen?",
@@ -577,7 +577,7 @@
     "lead": "Read Arabic translations on prepared pages while keeping the original text and terminology available for reference.",
     "title": "Arabic course-sheet translation | Lock-in",
     "description": "Explore page-by-page Arabic sheet translation in Lock-in for subjects with published translations.",
-    "image": "",
+    "image": "translation",
     "blocks": [
       {
         "heading": "Translation linked to the sheet page",
@@ -623,7 +623,7 @@
     "lead": "Use sheet-linked cards that simplify concepts, highlight facts, connect ideas and support recall.",
     "title": "Study Companion and concept explanations | Lock-in",
     "description": "Explore Lock-in Study Companion: concept simplifications, facts and memory aids linked to published sheets.",
-    "image": "",
+    "image": "companion",
     "blocks": [
       {
         "heading": "What is Study Companion?",
@@ -669,7 +669,7 @@
     "lead": "Arrange reading, practice and revision tasks around subjects, available time and supported exam schedules.",
     "title": "Study planning and organisation | Lock-in",
     "description": "Learn how Lock-in study plans organise subject tasks and revision before exams.",
-    "image": "",
+    "image": "plan",
     "blocks": [
       {
         "heading": "From subjects to a study plan",
@@ -745,7 +745,7 @@
     "lead": "Follow activity standings under the points and path rules, using available privacy options.",
     "title": "Study standings and Rank Mode | Lock-in",
     "description": "Learn how to read Rank Mode standings, points, activity periods and privacy settings in Lock-in.",
-    "image": "",
+    "image": "challenges",
     "blocks": [
       {
         "heading": "What does Rank Mode show?",
