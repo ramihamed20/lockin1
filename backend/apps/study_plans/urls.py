@@ -1,5 +1,14 @@
 from django.urls import path
 
+from .admin_views import (
+    AdminStudyPlanAITelemetryView,
+    AdminStudyPlanConfigActionView,
+    AdminStudyPlanConfigsView,
+    AdminStudyPlanDifficultiesView,
+    AdminStudyPlanOperationsView,
+    AdminStudyPlanOverviewView,
+    AdminStudyPlanRolloutsView,
+)
 from .v2_views import (
     StudentExamListView,
     StudentLearningSnapshotView,
@@ -47,6 +56,42 @@ from .views import (
 app_name = "study_plans"
 
 urlpatterns = [
+    # Admin 3.0 Study Plan Control Center routes
+    path(
+        "operations/admin/study-plan/overview",
+        AdminStudyPlanOverviewView.as_view(),
+        name="admin-sp3-overview",
+    ),
+    path(
+        "operations/admin/study-plan/difficulties",
+        AdminStudyPlanDifficultiesView.as_view(),
+        name="admin-sp3-difficulties",
+    ),
+    path(
+        "operations/admin/study-plan/configs",
+        AdminStudyPlanConfigsView.as_view(),
+        name="admin-sp3-configs",
+    ),
+    path(
+        "operations/admin/study-plan/configs/<uuid:config_id>/<str:action_name>",
+        AdminStudyPlanConfigActionView.as_view(),
+        name="admin-sp3-config-action",
+    ),
+    path(
+        "operations/admin/study-plan/rollouts",
+        AdminStudyPlanRolloutsView.as_view(),
+        name="admin-sp3-rollouts",
+    ),
+    path(
+        "operations/admin/study-plan/ai-telemetry",
+        AdminStudyPlanAITelemetryView.as_view(),
+        name="admin-sp3-ai-telemetry",
+    ),
+    path(
+        "operations/admin/study-plan/operations",
+        AdminStudyPlanOperationsView.as_view(),
+        name="admin-sp3-operations",
+    ),
     # Study Plan 3.0 routes
     path("study-plan/v3/availability", V3AvailabilityView.as_view(), name="v3-availability"),
     path("study-plan/v3/plans", V3PlanCollectionView.as_view(), name="v3-plans"),
