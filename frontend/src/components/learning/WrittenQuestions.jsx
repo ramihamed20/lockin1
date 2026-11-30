@@ -65,7 +65,7 @@ function WrittenDirectory({ user }) {
   </DirectoryState>;
 }
 
-function WrittenSubject({ subject, kind, planTask = "", user, onBack }) {
+function WrittenSubject({ subject, kind = "", planTask = "", user, onBack }) {
   const label = useLabels();
   const path = `/written-questions/subjects/${encodeURIComponent(subject.id)}`;
   const search = planTask ? `?plan_task=${encodeURIComponent(planTask)}` : "";
