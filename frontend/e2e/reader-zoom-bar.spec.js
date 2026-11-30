@@ -162,3 +162,25 @@ for (const device of [
     await context.close();
   });
 }
+
+
+test("reading mode keeps the PDF mounted and hides writing tools while offering Active Study", async ({ page }) => {
+  await mockReader(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openReader(page);
+  const stage = page.locator(".workspace-v2-document-stage");
+  await stage.evaluate(node => { node.dataset.readingModeTest = "same-stage"; });
+  await page.getByRole("button", { name: "Reading mode", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Reading mode" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Exit reading mode" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Active Study", exact: true })).toBeVisible();
+  await expect(page.locator("[data-workspace-tool=pen]")).toHaveCount(0);
+  await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible();
+  await expect(stage).toHaveAttribute("data-reading-mode-test", "same-stage");
+  await page.keyboard.press("p");
+  await expect(stage).toHaveClass(/is-tool-hand/);
+  await page.getByRole("button", { name: "Exit reading mode" }).click();
+  await expect(page.getByRole("button", { name: "Reading mode", exact: true })).toBeVisible();
+  await expect(page.locator("[data-workspace-tool=pen]")).toBeVisible();
+  await expect(stage).toHaveAttribute("data-reading-mode-test", "same-stage");
+});
