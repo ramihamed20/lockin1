@@ -31,6 +31,7 @@ from .annotation_share_views import (
     AnnotationShareReportView,
 )
 from .assistance_import_views import AdminAssistanceImportView
+from .learn_from_others_views import LearnFromOthersOptionsView
 from .personal_sheet_views import (
     PersonalSheetCollectionView,
     PersonalSheetDeleteView,
@@ -192,6 +193,7 @@ urlpatterns = [
         AnnotationShareDismissView.as_view(),
         name="annotation-share-dismiss",
     ),
+    path("catalog/learn-from-others/options", LearnFromOthersOptionsView.as_view(), name="learn-from-others-options"),
     path("catalog/materials", CatalogMaterialListView.as_view(), name="catalog-materials"),
     path(
         "catalog/added-subjects",
