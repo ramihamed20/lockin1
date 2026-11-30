@@ -482,6 +482,57 @@ def test_t21_replan_runner_staggered_tick_pull_next_and_job_ordering(curriculum)
     assert wb_res["trigger"] == PlanRevision.Trigger.WELCOME_BACK
 
 
+@pytest.mark.django_db
+def test_pull_next_waits_for_reading_then_promotes_written_practice(curriculum):
+    from apps.questions.models import WrittenQuestion
+
+    from .test_pkg2_domain import _enable_v3_for_user
+    from .test_v3_curriculum import setup_catalog_plan
+
+    user, subject, admin = (curriculum[key] for key in ("user", "subject", "admin"))
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=2))
+    WrittenQuestion.objects.create(
+        subject=subject,
+        created_by=admin,
+        kind=WrittenQuestion.Kind.COMPLETE,
+        prompt="Complete the sentence",
+        reference_answer="Collagen",
+        is_published=True,
+    )
+    create_study_plan(
+        user,
+        {
+            "title": "Reading and writing",
+            "target_date": today + timedelta(days=6),
+            "scopes": [{"catalog_subject_id": subject.pk}],
+        },
+    )
+    tasks = StudyPlanItem.objects.filter(user=user, status=StudyPlanItem.Status.PLANNED)
+    reading = tasks.get(activity=StudyPlanItem.Activity.READING)
+    written = tasks.get(activity=StudyPlanItem.Activity.WRITTEN)
+    tasks.update(scheduled_date=today + timedelta(days=2))
+    tasks.filter(pk=reading.pk).update(pinned=True)
+    client = authenticated_client(user)
+    path = "/api/v1/study-plan/v3/today/pull-next"
+    response = client.post(path, {}, format="json")
+    assert response.status_code == 200, response.json()
+    assert response.json() == {"pulled": False, "item_id": None, "reason": "prerequisite_pending"}
+    complete = client.post(
+        f"/api/v1/study-plan/v3/tasks/{reading.pk}/complete-manual", {}, format="json"
+    )
+    assert complete.status_code == 200, complete.json()
+    promoted = client.post(path, {}, format="json")
+    assert promoted.status_code == 200, promoted.json()
+    assert promoted.json() == {
+        "pulled": True,
+        "item_id": str(written.pk),
+        "scheduled_date": str(today),
+    }
+    written.refresh_from_db()
+    assert written.scheduled_date == today
+
+
 def test_early_exam_shortfall_cannot_be_hidden_by_later_free_days():
     capacities = (
         V3DayCapacity(day=TODAY, minutes=10),

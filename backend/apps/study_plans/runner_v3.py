@@ -548,12 +548,47 @@ def pull_next_available_task(user: User) -> dict[str, Any]:
         plan_deadline__gte=today,
         suppressed_for_plan=False,
     )
-    upcoming = (
+    activity = StudyPlanItem.Activity
+    pending = StudyPlanItem.objects.filter(
+        user=user,
+        status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
+    ).filter(
+        Q(pool_item__isnull=True)
+        | (Q(pool_item__state__in=_OPEN_POOL_STATES) & Exists(eligible_link))
+    )
+    reading = pending.filter(
+        activity=activity.READING,
+        content_version_id=OuterRef("content_version_id"),
+        source_file_id=OuterRef("source_file_id"),
+        edition=OuterRef("edition"),
+    )
+    sheet_work = pending.filter(
+        activity__in=(activity.READING, activity.ACTIVE_STUDY),
+        content_version_id=OuterRef("content_version_id"),
+    )
+    subject_work = pending.filter(
+        activity__in=(
+            activity.READING,
+            activity.ACTIVE_STUDY,
+            activity.QUESTIONS,
+            activity.WRITTEN,
+        ),
+        catalog_subject_id=OuterRef("catalog_subject_id"),
+    )
+    candidates = (
         StudyPlanItem.objects.filter(
             user=user,
             scheduled_date__gt=today,
             status=StudyPlanItem.Status.PLANNED,
-            activity__in=(StudyPlanItem.Activity.READING, StudyPlanItem.Activity.REVIEW),
+            activity__in=(
+                activity.READING,
+                activity.REVIEW,
+                activity.COMPANION,
+                activity.ACTIVE_STUDY,
+                activity.QUESTIONS,
+                activity.WRITTEN,
+                activity.COMPREHENSIVE_EXAM,
+            ),
             pool_item__state__in=_OPEN_POOL_STATES,
             duration_minutes__lte=room,
             auto_assigned=True,
@@ -562,25 +597,28 @@ def pull_next_available_task(user: User) -> dict[str, Any]:
         )
         .filter(Exists(eligible_link))
         .filter(Q(pool_item__deferred_until__isnull=True) | Q(pool_item__deferred_until__lte=today))
+    )
+    upcoming = (
+        candidates.exclude(
+            Q(activity=activity.READING)
+            & Exists(reading.filter(page_start__lt=OuterRef("page_start")))
+        )
+        .exclude(
+            Q(activity=activity.ACTIVE_STUDY)
+            & Exists(reading.filter(page_start__lte=OuterRef("page_end")))
+        )
+        .exclude(Q(activity=activity.QUESTIONS) & Exists(sheet_work))
+        .exclude(
+            Q(activity=activity.WRITTEN) & Exists(subject_work.exclude(activity=activity.WRITTEN))
+        )
+        .exclude(Q(activity=activity.COMPREHENSIVE_EXAM) & Exists(subject_work))
         .order_by("scheduled_date", "created_at", "id")
         .first()
     )
     if upcoming is None:
+        if candidates.exists():
+            return {"pulled": False, "item_id": None, "reason": "prerequisite_pending"}
         return {"pulled": False, "item_id": None}
-    if (
-        upcoming.activity == StudyPlanItem.Activity.READING
-        and upcoming.page_start
-        and StudyPlanItem.objects.filter(
-            user=user,
-            activity=StudyPlanItem.Activity.READING,
-            content_version_id=upcoming.content_version_id,
-            source_file_id=upcoming.source_file_id,
-            edition=upcoming.edition,
-            page_start__lt=upcoming.page_start,
-            status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
-        ).exists()
-    ):
-        return {"pulled": False, "item_id": None, "reason": "prerequisite_pending"}
     upcoming.scheduled_date = today
     upcoming.revision += 1
     upcoming.save(update_fields=["scheduled_date", "revision", "updated_at"])
