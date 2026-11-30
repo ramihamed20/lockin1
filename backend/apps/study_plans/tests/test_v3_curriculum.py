@@ -214,6 +214,75 @@ def test_published_question_batch_is_issued_and_completed_by_real_answers(
     assert normal.status == "planned"
 
 
+def test_republished_question_requires_a_new_plan_batch(
+    curriculum, django_capture_on_commit_callbacks
+):
+    from apps.questions.models import Question, QuestionOption, QuestionVersion
+
+    from .test_pkg4_integrations import _create_questions
+
+    user = curriculum["user"]
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=2))
+    _create_questions(curriculum, count_per_bucket=1)
+    client = authenticated_client(user)
+    response = client.post(
+        f"{BASE}/plans",
+        {
+            "title": "Versioned batch",
+            "goal_type": "custom_date",
+            "target_date": (today + timedelta(days=6)).isoformat(),
+            "scopes": [{"catalog_subject_id": str(curriculum["subject"].pk)}],
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.json()
+    tasks = StudyPlanItem.objects.filter(user=user, activity="questions", question_source="exam")
+    old = tasks.get(status="planned")
+    path = f"/api/v1/catalog/sheets/{curriculum['sheet'].pk}/questions"
+    assert client.get(f"{path}?plan_task={old.pk}").status_code == 200
+    question = Question.objects.get(pk=old.question_ids[0])
+    current = question.published_version
+    replacement = QuestionVersion.objects.create(
+        question=question,
+        version_number=2,
+        academic_node=current.academic_node,
+        source_learning_object=current.source_learning_object,
+        question_type=current.question_type,
+        source_kind=current.source_kind,
+        difficulty=current.difficulty,
+        prompt="A revised question",
+        created_by=curriculum["admin"],
+    )
+    QuestionOption.objects.create(version=replacement, text="A", position=1, is_correct=True)
+    QuestionOption.objects.create(version=replacement, text="B", position=2, is_correct=False)
+    question.published_version = replacement
+    question.save(update_fields=["published_version"])
+
+    assert client.get(f"{path}?plan_task={old.pk}").status_code == 404
+    assert client.post(f"{BASE}/replan", {}, format="json").status_code == 200
+    new = tasks.get(status="planned")
+    assert new.pk != old.pk
+    assert new.pool_item.question_version_ids[str(question.pk)] == str(replacement.pk)
+    assert old.pool_item.question_version_ids[str(question.pk)] == str(current.pk)
+    assert client.get(f"{path}?plan_task={new.pk}").status_code == 200
+    assert str(old.pool_item_id) not in {
+        row["id"] for row in client.get(f"{BASE}/pool").json()["results"]
+    }
+
+    for qid in new.question_ids:
+        choice = Question.objects.get(pk=qid).published_version.options.get(is_correct=True)
+        with django_capture_on_commit_callbacks(execute=True):
+            response = client.post(
+                f"{path}/{qid}/answer", {"choice_ids": [str(choice.pk)]}, format="json"
+            )
+        assert response.status_code == 201, response.json()
+    new.refresh_from_db()
+    assert new.status == "completed"
+    assert new.evidence_source == "objective"
+    assert not tasks.filter(pk=old.pk, status="completed").exists()
+
+
 def test_active_study_checkpoint_completes_its_own_scheduled_range(
     curriculum, django_capture_on_commit_callbacks
 ):

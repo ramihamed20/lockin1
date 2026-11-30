@@ -372,6 +372,7 @@ def upsert_pool_item(
     page_start: int | None = None,
     page_end: int | None = None,
     question_ids: list[str] | None = None,
+    question_version_ids: dict[str, str] | None = None,
     question_source: str = "",
     bank_revision: int | None = None,
     difficulty: str = "medium",
@@ -411,6 +412,7 @@ def upsert_pool_item(
             page_start=page_start,
             page_end=page_end,
             question_ids=list(question_ids or []),
+            question_version_ids=dict(question_version_ids or {}),
             question_source=question_source,
             bank_revision=bank_revision,
             difficulty=difficulty,
@@ -1948,7 +1950,16 @@ def v3_pool_payload(
     offset: int = 0,
 ) -> dict[str, Any]:
     """Pure read-only paginated shared Task Pool view."""
-    qs = TaskPoolItem.objects.filter(user=user).exclude(state=TaskPoolItem.State.ARCHIVED)
+    linked = PlanTaskLink.objects.filter(pool_item_id=OuterRef("pk"))
+    qs = (
+        TaskPoolItem.objects.filter(user=user)
+        .exclude(state=TaskPoolItem.State.ARCHIVED)
+        .filter(
+            ~Q(canonical_key__startswith="curriculum:")
+            | Q(state__in=(TaskPoolItem.State.COMPLETED, TaskPoolItem.State.DISMISSED))
+            | Exists(linked)
+        )
+    )
     if tier:
         qs = qs.filter(tier=tier)
     if state:

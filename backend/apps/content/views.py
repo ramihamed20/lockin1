@@ -775,6 +775,7 @@ class CatalogSheetQuestionListView(APIView):
         sheet, subject = _owned_question_sheet(user, sheet_id)
         source = _question_source(request)
         ordered_ids: list[UUID] = []
+        pinned_versions: dict[str, str] = {}
         plan_task_raw = (request.query_params.get("plan_task") or "").strip()
         if plan_task_raw:
             from apps.study_plans.models import StudyPlanItem
@@ -783,17 +784,21 @@ class CatalogSheetQuestionListView(APIView):
                 task_uuid = UUID(plan_task_raw)
             except ValueError as error:
                 raise NotFound("Question batch is unavailable.") from error
-            task = StudyPlanItem.objects.filter(
-                pk=task_uuid,
-                user=user,
-                content_version_id=sheet.published_version_id,
-                activity=StudyPlanItem.Activity.QUESTIONS,
-                status__in=(
-                    StudyPlanItem.Status.PLANNED,
-                    StudyPlanItem.Status.IN_PROGRESS,
-                    StudyPlanItem.Status.COMPLETED,
-                ),
-            ).first()
+            task = (
+                StudyPlanItem.objects.filter(
+                    pk=task_uuid,
+                    user=user,
+                    content_version_id=sheet.published_version_id,
+                    activity=StudyPlanItem.Activity.QUESTIONS,
+                    status__in=(
+                        StudyPlanItem.Status.PLANNED,
+                        StudyPlanItem.Status.IN_PROGRESS,
+                        StudyPlanItem.Status.COMPLETED,
+                    ),
+                )
+                .select_related("pool_item")
+                .first()
+            )
             if task is None or not task.question_ids:
                 raise NotFound("Question batch is unavailable.")
             try:
@@ -801,8 +806,12 @@ class CatalogSheetQuestionListView(APIView):
             except ValueError as error:
                 raise NotFound("Question batch is unavailable.") from error
             source = task.question_source
+            if task.pool_item_id:
+                pinned_versions = task.pool_item.question_version_ids
 
-        qs = _sheet_questions(sheet, source)
+        qs = _sheet_questions(sheet, "" if plan_task_raw else source)
+        if plan_task_raw and source:
+            qs = qs.filter(published_version__source_kind=source)
         raw_qids = (request.query_params.get("question_ids") or "").strip()
         if raw_qids and not ordered_ids:
             for part in raw_qids.split(",")[:100]:
@@ -819,6 +828,10 @@ class CatalogSheetQuestionListView(APIView):
 
         questions = [question for question in qs if question.published_version is not None]
         if plan_task_raw and len(questions) != len(ordered_ids):
+            raise NotFound("Question batch is unavailable.")
+        if pinned_versions and pinned_versions != {
+            str(question.pk): str(question.published_version_id) for question in questions
+        }:
             raise NotFound("Question batch is unavailable.")
         if ordered_ids:
             order_pos = {qid: idx for idx, qid in enumerate(ordered_ids)}

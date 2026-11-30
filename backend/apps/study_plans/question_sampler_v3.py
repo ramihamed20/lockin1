@@ -28,6 +28,7 @@ DEFAULT_MIX_BY_LEVEL: dict[str, dict[str, float]] = {
 @dataclass(frozen=True)
 class SampledBatch:
     question_ids: tuple[str, ...]
+    question_version_ids: dict[str, str]
     counts_by_difficulty: dict[str, int]
     counts_by_source: dict[str, int]
     requested: int
@@ -90,6 +91,7 @@ def sample_stratified_questions(
         base_qs = base_qs.exclude(pk__in=excluded)
 
     selected: list[UUID] = []
+    version_ids: dict[str, str] = {}
     seen: set[UUID] = set()
     counts_diff: dict[str, int] = {"easy": 0, "medium": 0, "hard": 0}
     counts_src: dict[str, int] = {"exam": 0, "ai-sheet": 0, "lab": 0, "other": 0}
@@ -113,14 +115,18 @@ def sample_stratified_questions(
         # Indexed scan on QuestionVersion(source_learning_object, source_kind, difficulty, id)
         rows = list(
             qs.order_by("published_version_id").values_list(
-                "id", "published_version__difficulty", "published_version__source_kind"
+                "id",
+                "published_version_id",
+                "published_version__difficulty",
+                "published_version__source_kind",
             )[:limit]
         )
-        for qid, diff, src in rows:
+        for qid, version_id, diff, src in rows:
             if qid in seen:
                 continue
             seen.add(qid)
             selected.append(qid)
+            version_ids[str(qid)] = str(version_id)
             counts_diff[str(diff)] = counts_diff.get(str(diff), 0) + 1
             counts_src[str(src)] = counts_src.get(str(src), 0) + 1
         return len(rows)
@@ -158,6 +164,7 @@ def sample_stratified_questions(
 
     return SampledBatch(
         question_ids=tuple(str(qid) for qid in selected),
+        question_version_ids=version_ids,
         counts_by_difficulty=counts_diff,
         counts_by_source=counts_src,
         requested=target,

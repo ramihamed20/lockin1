@@ -479,6 +479,7 @@ class TaskPoolItem(models.Model):
     page_end = models.PositiveIntegerField(null=True, blank=True)
     completed_page_end = models.PositiveIntegerField(null=True, blank=True)
     question_ids = models.JSONField(default=list, blank=True)
+    question_version_ids = models.JSONField(default=dict, blank=True)
     question_source = models.CharField(max_length=16, default="", blank=True)
     bank_revision = models.PositiveIntegerField(null=True, blank=True)
     difficulty = models.CharField(max_length=12, default="medium")

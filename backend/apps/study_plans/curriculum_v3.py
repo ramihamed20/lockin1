@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from datetime import date, timedelta
+from hashlib import sha256
 from math import ceil
 from typing import Any
 from uuid import UUID
@@ -58,14 +59,44 @@ def refresh_curriculum(
         )
         .distinct()
     )
-    existing_batches = {
-        item.canonical_key: item
-        for item in TaskPoolItem.objects.filter(
+    question_batches = list(
+        TaskPoolItem.objects.filter(
             user=user,
             canonical_key__startswith="curriculum:questions:",
             content_version__learning_object_id__in=sheet_ids,
-        ).exclude(state=TaskPoolItem.State.ARCHIVED)
+        )
+        .exclude(state=TaskPoolItem.State.ARCHIVED)
+        .order_by("-created_at", "id")
+    )
+    pinned_ids = {qid for item in question_batches for qid in item.question_version_ids}
+    published_versions = {
+        str(qid): str(vid)
+        for qid, vid in Question.objects.filter(
+            pk__in=pinned_ids,
+            workflow_status=Question.WorkflowStatus.PUBLISHED,
+            retired_at__isnull=True,
+        ).values_list("pk", "published_version_id")
     }
+    existing_batches: dict[tuple[UUID, str], TaskPoolItem] = {}
+    for item in question_batches:
+        batch_key = (item.content_version_id, item.question_source)
+        if item.state in (TaskPoolItem.State.COMPLETED, TaskPoolItem.State.DISMISSED):
+            existing_batches[batch_key] = item
+        elif (
+            set(item.question_version_ids) == set(item.question_ids)
+            and item.question_version_ids
+            and all(
+                published_versions.get(qid) == vid for qid, vid in item.question_version_ids.items()
+            )
+        ):
+            existing_batches.setdefault(batch_key, item)
+    suppressed_batches = set(
+        PlanTaskLink.objects.filter(
+            plan__in=plans,
+            pool_item__in=question_batches,
+            suppressed_for_plan=True,
+        ).values_list("plan_id", "pool_item__content_version_id", "pool_item__question_source")
+    )
     documents = {
         (doc.version_id, doc.edition, doc.managed_file_id): doc
         for doc in CatalogDocument.objects.filter(
@@ -362,8 +393,10 @@ def refresh_curriculum(
                 ):
                     if (sheet.pk, source) not in question_sources:
                         continue
-                    key = f"curriculum:questions:{version.pk}:{source}"
-                    existing = existing_batches.get(key)
+                    if (plan.pk, version.pk, source) in suppressed_batches:
+                        continue
+                    batch_key = (version.pk, source)
+                    existing = existing_batches.get(batch_key)
                     is_exam = source == QuestionVersion.SourceKind.EXAM
                     if existing is None:
                         batch = sample_stratified_questions(
@@ -375,8 +408,15 @@ def refresh_curriculum(
                             config=config,
                         )
                         question_ids = list(batch.question_ids)
+                        version_ids = batch.question_version_ids
+                        digest = sha256(
+                            ",".join(version_ids[qid] for qid in question_ids).encode()
+                        ).hexdigest()
+                        key = f"curriculum:questions:{version.pk}:{source}:{digest}"
                     else:
                         question_ids = existing.question_ids
+                        version_ids = existing.question_version_ids
+                        key = existing.canonical_key
                     if not question_ids:
                         continue
                     practice = estimate_sheet_workload(
@@ -399,12 +439,13 @@ def refresh_curriculum(
                         sheet=sheet,
                         content_version=version,
                         question_ids=question_ids,
+                        question_version_ids=version_ids,
                         question_source=source,
                         is_past_years=is_exam,
                         estimated_minutes=max(5, practice.total_minutes),
                         difficulty=level,
                     )
-                    existing_batches[key] = batch_item
+                    existing_batches[batch_key] = batch_item
                     links_by_plan[plan.pk].add(batch_item.pk)
 
     for plan in plans:

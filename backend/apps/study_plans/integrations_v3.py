@@ -273,16 +273,18 @@ def reconcile_question_answer(*, user_id: UUID, answer_id: UUID) -> None:
         if str(answer.question_id) not in expected:
             continue
         graded = {
-            str(question_id)
-            for question_id in QuestionAnswer.objects.filter(
+            str(question_id): str(version_id)
+            for question_id, version_id in QuestionAnswer.objects.filter(
                 user=user,
                 question_id__in=expected,
                 question__retired_at__isnull=True,
+                question__workflow_status=Question.WorkflowStatus.PUBLISHED,
                 version_id=F("question__published_version_id"),
                 version__source_learning_object_id=sheet.pk,
-            ).values_list("question_id", flat=True)
+            ).values_list("question_id", "version_id")
         }
-        if expected and graded == expected:
+        pinned = task.pool_item.question_version_ids if task.pool_item else {}
+        if graded.keys() == expected and (not pinned or graded == pinned):
             _complete_matching_task(task)
 
 
