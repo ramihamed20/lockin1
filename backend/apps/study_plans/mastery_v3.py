@@ -206,7 +206,7 @@ def compute_subject_mastery_snapshot(
         ).values_list("run__sheet_id", flat=True)
     )
     targets: dict[tuple[UUID, UUID, str], int] = {}
-    for version_id, sheet in versions.items():
+    for sheet in versions.values():
         version = sheet.published_version
         if version is None:
             continue
@@ -218,35 +218,37 @@ def compute_subject_mastery_snapshot(
             if pages is None and edition == UNIVERSITY:
                 pages = version.page_count
             if pages:
-                targets[version_id, asset.managed_file_id, edition] = pages
+                targets[sheet.pk, asset.managed_file_id, edition] = pages
 
     reports: dict[tuple[UUID, UUID, str], list[tuple[int, int]]] = defaultdict(list)
     reports_query = (
         StudyEvidence.objects.filter(
             user=user,
-            content_version_id__in=versions,
+            content_version__learning_object_id__in=sheet_ids,
+            source_file_id__in={file_id for _, file_id, _ in targets},
             activity="reading",
             page_start__isnull=False,
             page_end__isnull=False,
             created_at__lte=ref_now,
         )
         .exclude(result__has_key="pool_item")
-        .values_list("content_version_id", "source_file_id", "edition", "page_start", "page_end")
+        .values_list(
+            "content_version__learning_object_id",
+            "source_file_id",
+            "edition",
+            "page_start",
+            "page_end",
+        )
     )
-    for version_id, file_id, edition, first, last in reports_query.iterator(chunk_size=1000):
-        if (
-            version_id is not None
-            and file_id is not None
-            and first is not None
-            and last is not None
-        ):
-            key = version_id, file_id, edition
+    for sheet_id, file_id, edition, first, last in reports_query.iterator(chunk_size=1000):
+        if sheet_id is not None and file_id is not None and first is not None and last is not None:
+            key = sheet_id, file_id, edition
             if key in targets:
                 reports[key].append((max(1, first), min(last, targets[key])))
 
     coverage_by_sheet: dict[UUID, float] = defaultdict(float)
     for key, intervals in reports.items():
-        sheet_id = versions[key[0]].pk
+        sheet_id = key[0]
         pages_read = sum(last - first + 1 for first, last in merge_page_intervals(intervals))
         coverage_by_sheet[sheet_id] = max(coverage_by_sheet[sheet_id], pages_read / targets[key])
     read_sheets = {sheet_id for sheet_id, fraction in coverage_by_sheet.items() if fraction > 0}

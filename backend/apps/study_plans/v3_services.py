@@ -479,7 +479,7 @@ def attach_reading_range_to_plan(
 
     - Any existing active/completed reading `TaskPoolItem` overlapping `[page_start, page_end]`
       for the same PDF edition, version and file is linked without duplication.
-    - Any already-evidenced page ranges in `StudyEvidence` are also treated as covered.
+    - Explicit `StudyEvidence` carries forward for the same sheet, edition and file.
     - Only genuinely uncovered gaps create new `TaskPoolItem` rows.
     """
     User.objects.select_for_update().get(pk=user.pk)
@@ -516,7 +516,7 @@ def attach_reading_range_to_plan(
     if content_version is not None and source_file is not None:
         evidence_rows = StudyEvidence.objects.filter(
             user=user,
-            content_version=content_version,
+            content_version__learning_object=sheet,
             source_file=source_file,
             edition=edition,
             activity=StudyPlanItem.Activity.READING,

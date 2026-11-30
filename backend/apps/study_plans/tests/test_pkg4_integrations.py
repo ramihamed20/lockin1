@@ -339,6 +339,82 @@ def test_t15_pdf_page_fingerprinting_and_strict_1_to_1_version_map(curriculum):
     assert mapped["requires_confirmation"] is True
 
 
+def test_reading_evidence_follows_the_same_pdf_across_catalog_revisions(curriculum):
+    from apps.content.models import CatalogDocument, LearningObjectAsset, LearningObjectVersion
+
+    from ..models import StudyEvidence
+    from .test_pkg2_domain import _enable_v3_for_user
+    from .test_v3_curriculum import setup_catalog_plan
+
+    user, sheet, subject, admin = (curriculum[key] for key in ("user", "sheet", "subject", "admin"))
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=4))
+    original = sheet.published_version
+    original_file = original.assets.get(role="primary").managed_file
+    StudyEvidence.objects.create(
+        user=user,
+        content_version=original,
+        source_file=original_file,
+        page_start=1,
+        page_end=2,
+        client_request_id=uuid4(),
+        occurred_on=today,
+    )
+
+    def publish_revision(number, file):
+        version = LearningObjectVersion.objects.create(
+            learning_object=sheet,
+            version_number=number,
+            academic_node=original.academic_node,
+            content_type=original.content_type,
+            page_count=4,
+            title=f"Sheet version {number}",
+            created_by=admin,
+        )
+        LearningObjectAsset.objects.create(version=version, role="primary", managed_file=file)
+        CatalogDocument.objects.create(
+            material_slug=subject.material_slug,
+            sheet_slug=f"test-v{number}",
+            version=version,
+            managed_file=file,
+        )
+        sheet.current_version = sheet.published_version = version
+        sheet.save(update_fields=["current_version", "published_version"])
+
+    publish_revision(2, original_file)
+    create_study_plan(
+        user,
+        {
+            "title": "Edition coverage",
+            "target_date": today + timedelta(days=6),
+            "scopes": [{"catalog_subject_id": subject.pk}],
+        },
+    )
+    scheduled_reading = StudyPlanItem.objects.filter(
+        user=user, activity="reading", status="planned"
+    )
+    assert list(scheduled_reading.values_list("page_start", "page_end")) == [(3, 4)]
+    snapshot = compute_subject_mastery_snapshot(user=user, subject=subject, sheets=[sheet])
+    assert snapshot["verified_coverage_pct"] == 50.0
+
+    new_file = ManagedFile.objects.create(
+        owner=admin,
+        kind=ManagedFile.Kind.PDF,
+        blob=f"managed/pdf/replacement-{uuid4().hex}.pdf",
+        original_name="replacement.pdf",
+        content_type="application/pdf",
+        size_bytes=100,
+        checksum_sha256="c" * 64,
+        pdf_page_count=4,
+    )
+    publish_revision(3, new_file)
+    client = authenticated_client(user)
+    assert client.post("/api/v1/study-plan/v3/replan", {}, format="json").status_code == 200
+    assert list(scheduled_reading.values_list("page_start", "page_end")) == [(1, 4)]
+    snapshot = compute_subject_mastery_snapshot(user=user, subject=subject, sheets=[sheet])
+    assert snapshot["verified_coverage_pct"] == 0.0
+
+
 def test_t06_t24_mastery_separation_and_zero_flashcards_in_capabilities(curriculum):
     setup_plan(curriculum, pages=10)
     user = curriculum["user"]
