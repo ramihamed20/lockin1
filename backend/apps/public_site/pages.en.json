@@ -2,7 +2,7 @@
   "home": {
     "label": "Home",
     "heading": "Everything in sync.",
-    "lead": "Lock-in is an independent educational platform for university students in Libya. It brings together course sheets, a PDF reader, Active Study, practice questions, mistake review and study planning.",
+    "lead": "Lock-in is an independent educational platform for students, currently available in Libya. It brings together course sheets, a PDF reader, Active Study, practice questions, mistake review and study planning.",
     "title": "Lock-in | Educational platform for students in Libya",
     "description": "Read course sheets, annotate PDFs, practise with Active Study and available past questions, revisit mistakes and plan your study on Lock-in in Libya.",
     "image": "workspace",
@@ -197,7 +197,7 @@
     "blocks": [
       {
         "heading": "What is Lock-in?",
-        "text": "Lock-in is an independent educational platform for university students in Libya. It brings together course sheets, a PDF reader, Active Study, practice questions, mistake review and study planning."
+        "text": "Lock-in is an independent educational platform for students, currently available in Libya. It brings together course sheets, a PDF reader, Active Study, practice questions, mistake review and study planning."
       },
       {
         "heading": "Who can use Lock-in today?",
