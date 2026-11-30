@@ -5912,7 +5912,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
 
   usePlannedSourceNavigation({ search: searchParams, source: catalogDocument, limit: accessiblePageCount,
     ready: workspaceReady && pdfDocumentReady && paneActive && (!modeDialogOpen || searchParams.get("studyActivity") === "active_study"),
-    onActive: difficulty => { setActiveDifficulty(difficulty); setModeDialogOpen(true); },
+    onActive: (difficulty, range) => { setActiveDifficulty(difficulty); if (range?.pageStart && range?.pageEnd) setActiveCustomization((current) => ({ ...current, pageStart: range.pageStart, pageEnd: range.pageEnd })); setModeDialogOpen(true); },
     onRead: jumpToPagePosition, onUnavailable: () => setFocusMessage(t("knowledge.lockedSource")),
     onExplain: questionId => {
       if (!STUDY_TOOLS_ENABLED || COMING_SOON_STUDY_TOOLS.includes("explain")) return;

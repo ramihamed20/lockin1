@@ -302,5 +302,51 @@ export const adminControlApi = {
       body: { confirmation_token: confirmationToken },
       responseType: "blob"
     });
-  }
+  },
+
+  // Admin 3.0 Study Plan Control Center (`/api/v1/operations/admin/study-plan/*`)
+  studyPlanOverview: () => request("/operations/admin/study-plan/overview"),
+  studyPlanDifficulties: () => request("/operations/admin/study-plan/difficulties"),
+  updateStudyPlanDifficulties({ items, changeReason }) {
+    return request("/operations/admin/study-plan/difficulties", {
+      method: "POST",
+      body: { items, reason: reason(changeReason) }
+    });
+  },
+  studyPlanConfigs: () => request("/operations/admin/study-plan/configs"),
+  createStudyPlanConfigDraft({ config, notes = "" }) {
+    return request("/operations/admin/study-plan/configs", {
+      method: "POST",
+      body: { config, notes: String(notes || "").trim() }
+    });
+  },
+  studyPlanConfigAction(configId, actionName, changeReason) {
+    return request(`/operations/admin/study-plan/configs/${id(configId, "config identifier")}/${encodeURIComponent(actionName)}`, {
+      method: "POST",
+      body: { reason: reason(changeReason) }
+    });
+  },
+  studyPlanRollouts: () => request("/operations/admin/study-plan/rollouts"),
+  updateStudyPlanRollout({ cohortId, enabled, shadowMode, aiEnabled, assistantEnabled, configVersionId = null, changeReason }) {
+    return request("/operations/admin/study-plan/rollouts", {
+      method: "PUT",
+      body: {
+        cohort_id: id(cohortId, "cohort identifier"),
+        enabled: Boolean(enabled),
+        shadow_mode: Boolean(shadowMode),
+        ai_enabled: Boolean(aiEnabled),
+        assistant_enabled: Boolean(assistantEnabled),
+        ...(configVersionId ? { config_version_id: id(configVersionId, "config version identifier") } : {}),
+        reason: reason(changeReason)
+      }
+    });
+  },
+  studyPlanAiTelemetry: () => request("/operations/admin/study-plan/ai-telemetry"),
+  updateStudyPlanAiControl({ aiMonthlyBudgetApproved = undefined, assistantDailyQuota = undefined, changeReason }) {
+    const body = { reason: reason(changeReason) };
+    if (aiMonthlyBudgetApproved !== undefined) body.ai_monthly_budget_approved = Boolean(aiMonthlyBudgetApproved);
+    if (assistantDailyQuota !== undefined) body.assistant_daily_quota = Number(assistantDailyQuota);
+    return request("/operations/admin/study-plan/ai-telemetry", { method: "POST", body });
+  },
+  studyPlanOperations: () => request("/operations/admin/study-plan/operations")
 };

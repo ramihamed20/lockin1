@@ -63,12 +63,24 @@ class StudyPlanView(APIView):
                 user=user,
                 scheduled_date__range=(start, end),
                 status__in=("planned", "completed"),
-            ).select_related("catalog_document", "review_item", "planner_run", "catalog_subject")
+            ).select_related(
+                "catalog_document",
+                "review_item",
+                "planner_run",
+                "catalog_subject",
+                "content_version__learning_object",
+            )
         )
         today = plan_today(profile)
         overdue = StudyPlanItem.objects.filter(
             user=user, status="planned", scheduled_date__lt=today
-        ).select_related("catalog_document", "review_item", "planner_run", "catalog_subject")
+        ).select_related(
+            "catalog_document",
+            "review_item",
+            "planner_run",
+            "catalog_subject",
+            "content_version__learning_object",
+        )
         completed_count = 0
         planned_minutes = 0
         completed_minutes = 0
@@ -168,7 +180,9 @@ class StudyPlanItemCollectionView(APIView):
 class StudyPlanItemDetailView(APIView):
     def _item(self, request: Request, item_id: UUID) -> StudyPlanItem:
         return get_object_or_404(
-            StudyPlanItem.objects.exclude(status="superseded"), id=item_id, user=_user(request)
+            StudyPlanItem.objects.exclude(status__in=("superseded", "dismissed")),
+            id=item_id,
+            user=_user(request),
         )
 
     @transaction.atomic
@@ -208,7 +222,19 @@ class StudyPlanItemDetailView(APIView):
         if item.scheduled_date != previous_date or item.duration_minutes > previous_minutes:
             validate_day(user, item.scheduled_date, item.duration_minutes, exclude=item.pk)
         if previous_status == "completed" and item.status == "planned":
-            item.completed_page_end = None
+            from django.db.models import Max
+
+            from .models import StudyEvidence
+
+            confirmed_end = StudyEvidence.objects.filter(
+                user=user, task=item, page_end__isnull=False
+            ).aggregate(max_end=Max("page_end"))["max_end"]
+            if confirmed_end is None:
+                item.completed_page_end = None
+            else:
+                item.completed_page_end = (
+                    min(confirmed_end, item.page_end) if item.page_end else confirmed_end
+                )
         if item.status != previous_status:
             item.status_changed_at = timezone.now()
             item.completed_at = (
@@ -225,7 +251,24 @@ class StudyPlanItemDetailView(APIView):
         expected = request.query_params.get("revision")
         if expected is not None and expected != str(item.revision):
             raise PlanChanged()
-        item.delete()
+        # Planner-managed tasks become explicit tombstones so replanning never
+        # silently resurrects deleted work (T16); manual items preserve v1 delete.
+        if item.planning_key:
+            item.status = StudyPlanItem.Status.DISMISSED
+            item.status_changed_at = timezone.now()
+            item.generated_slot = None
+            item.revision += 1
+            item.save(
+                update_fields=[
+                    "status",
+                    "status_changed_at",
+                    "generated_slot",
+                    "revision",
+                    "updated_at",
+                ]
+            )
+        else:
+            item.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

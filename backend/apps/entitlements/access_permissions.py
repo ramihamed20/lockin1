@@ -27,6 +27,7 @@ PROTECTED_APP_ENTITLEMENTS = {
     "discovery": "content.premium",
     "progress": "content.premium",
     "review": "content.premium",
+    "biweekly": "content.premium",
     "study_plans": "content.premium",
     "questions": "content.premium",
     "assessments": "content.premium",
@@ -136,7 +137,7 @@ class SubscriptionProtectedPermission(BasePermission):
             return subscription_access_decision(
                 user=user, entitlement_code="questions.access"
             ).allowed
-        if app_name in {"assessments", "review"} or (
+        if app_name in {"assessments", "review", "biweekly"} or (
             app_name == "content"
             and match is not None
             and match.url_name in QUESTION_CONTENT_ROUTES

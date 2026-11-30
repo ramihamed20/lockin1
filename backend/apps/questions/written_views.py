@@ -9,7 +9,7 @@ from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers, status
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -19,8 +19,10 @@ from apps.audit.services import record_audit
 from apps.content.added_subjects import student_subjects
 from apps.content.models import CatalogSubject
 from platform_core.api.serializers import StrictSerializer
+from platform_core.events import publish_after_commit
 
 from .admin_views import _AssessmentPermissionView
+from .events import WrittenAttemptGraded
 from .models import WrittenAIBudget, WrittenAttempt, WrittenQuestion
 from .written_grading import (
     ProviderUnavailable,
@@ -223,7 +225,38 @@ class WrittenSubjectView(APIView):
     def get(self, request: Request, subject_id: UUID) -> Response:
         user = user_for(request)
         subject = get_object_or_404(student_subjects(user), pk=subject_id)
-        rows = list(available_questions(user).filter(subject=subject)[:200])
+        questions = available_questions(user).filter(subject=subject)
+        task_id = request.query_params.get("plan_task")
+        if task_id:
+            from apps.study_plans.models import StudyPlanItem
+
+            try:
+                task_uuid = UUID(task_id)
+            except ValueError as error:
+                raise NotFound("Written question batch is unavailable.") from error
+            task = StudyPlanItem.objects.filter(
+                pk=task_uuid,
+                user=user,
+                catalog_subject=subject,
+                activity=StudyPlanItem.Activity.WRITTEN,
+                status__in=(
+                    StudyPlanItem.Status.PLANNED,
+                    StudyPlanItem.Status.IN_PROGRESS,
+                    StudyPlanItem.Status.COMPLETED,
+                ),
+            ).first()
+            if task is None or not task.question_ids:
+                raise NotFound("Written question batch is unavailable.")
+            try:
+                expected = [UUID(str(item)) for item in task.question_ids]
+            except ValueError as error:
+                raise NotFound("Written question batch is unavailable.") from error
+            available = {row.pk: row for row in questions.filter(pk__in=expected)}
+            if len(available) != len(expected):
+                raise NotFound("Written question batch is unavailable.")
+            rows = [available[key] for key in expected]
+        else:
+            rows = list(questions[:200])
         attempts = {
             row.question_id: row
             for row in WrittenAttempt.objects.filter(user=user, question__in=rows)
@@ -307,6 +340,8 @@ class WrittenAnswerView(APIView):
                     attempt.score_tenths = score(snapshot["rubric"], verdicts)
                     attempt.status = "review" if "uncertain" in verdicts else "final"
                     attempt.save(update_fields=["verdicts", "score_tenths", "status"])
+        if attempt.status == "final":
+            publish_after_commit(WrittenAttemptGraded(user_id=user.pk, attempt_id=attempt.pk))
         return Response(result_payload(attempt), status=status.HTTP_201_CREATED)
 
 
@@ -437,4 +472,5 @@ class AdminWrittenGradeView(_AssessmentPermissionView):
         item.status = "final"
         item.save(update_fields=["verdicts", "score_tenths", "status"])
         audit(user_for(request), "reviewed", item.id, data["reason"])
+        publish_after_commit(WrittenAttemptGraded(user_id=item.user_id, attempt_id=item.pk))
         return Response(result_payload(item, staff=True))

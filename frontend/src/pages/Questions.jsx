@@ -1,7 +1,7 @@
 import { WrittenCategory, WrittenTile } from "../components/learning/WrittenQuestions.jsx";
 import { SearchableDirectory } from "../components/learning/SearchableDirectory.jsx";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { catalogWorkspaceApi } from "../api/catalogWorkspace.js";
 import { getCohortQuestionCategories } from "../lib/materialCatalog.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
@@ -203,9 +203,21 @@ export function QuestionSheetQuestions({ user = null }) {
 
 function ExamSheetQuestions({ user = null }) {
   const { categoryId, subjectId, sheetId } = useParams();
+  const [searchParams] = useSearchParams();
+  const planTask = searchParams.get("plan_task") || "";
+  const questionIds = searchParams.get("question_ids") || "";
   const { t } = useI18n();
   const category = cohortCategories(user).find((item) => item.id === categoryId);
-  const data = useAsyncData((signal) => catalogWorkspaceApi.sheetQuestions(sheetId, { signal, source: sourceForCategory(categoryId), userId: user?.id }), [sheetId, categoryId, user?.id]);
+  const data = useAsyncData(
+    (signal) => catalogWorkspaceApi.sheetQuestions(sheetId, {
+      signal,
+      source: sourceForCategory(categoryId),
+      userId: user?.id,
+      planTask,
+      questionIds
+    }),
+    [sheetId, categoryId, user?.id, planTask, questionIds]
+  );
   const questions = useMemo(() => (Array.isArray(data.data?.results) ? data.data.results : []), [data.data]);
   const sheetTitle = data.data?.sheet?.title || t("questions.aiSheet");
 
@@ -222,7 +234,7 @@ function ExamSheetQuestions({ user = null }) {
       <section className="question-session-shell" aria-labelledby="question-sheet-heading">
         <QuestionDirectoryHeader id="question-sheet-heading" title={sheetTitle} subtitle={subjectTitle} backTo={backTo} backLabel={subjectTitle} breadcrumbs={<QuestionBreadcrumbs category={category} material={{ slug: subjectId, title: subjectTitle }} sheetTitle={sheetTitle} />} />
         <QuestionPlayer
-          key={`${categoryId}:${sheetId}`}
+          key={`${categoryId}:${sheetId}:${planTask}:${questionIds}`}
           sheetId={sheetId}
           userId={user?.id}
           source={sourceForCategory(categoryId)}

@@ -847,7 +847,17 @@ def dispatch_notification_campaign(
                 )
                 in_app_status = "delivered" if notification is not None else "suppressed"
             if campaign.send_email:
-                if not _email_is_configured():
+                from apps.notifications.models import NotificationPreference
+
+                email_disabled = NotificationPreference.objects.filter(
+                    user=recipient,
+                    category=Notification.Category.PLATFORM,
+                    channel=NotificationPreference.Channel.EMAIL,
+                    enabled=False,
+                ).exists()
+                if email_disabled:
+                    email_status = "suppressed"
+                elif not _email_is_configured():
                     email_status = "unavailable"
                 else:
                     send_mail(

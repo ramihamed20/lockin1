@@ -339,8 +339,18 @@ test("large optional assets are delivered but not retained in runtime cache", as
 test("public app shell and card compression do not extend to protected APIs", async () => {
   for (const path of ["../nginx/default.conf", "../../deploy/container-host/nginx.conf.template"]) {
     const config = await readFile(new URL(path, import.meta.url), "utf8");
-    assert.match(config, /location \/ \{\s*# Compress only public static responses[^\n]*\n\s*gzip on;/);
-    assert.match(config, /location \^~ \/card\/ \{\s*# Compress only public static responses[^\n]*\n\s*gzip on;/);
+    for (const location of [
+      /location = \/index\.html \{([^}]+)\}/,
+      /location = \/card\/ \{([^}]+)\}/,
+      /location \^~ \/card\/ \{([\s\S]*?)\n    \}/
+    ]) {
+      const match = config.match(location);
+      assert.ok(match, `Missing public compression location: ${location}`);
+      assert.match(match[1], /\bgzip on;/);
+    }
+    for (const fallback of config.matchAll(/location \/ \{([\s\S]*?)\n    \}/g)) {
+      assert.doesNotMatch(fallback[1], /\bgzip on;/);
+    }
     const api = [...config.matchAll(/location \/api\/[^\n]*\{([\s\S]*?)\n    \}/g)];
     assert.ok(api.length);
     assert.ok(api.every((match) => !/gzip on;/.test(match[1])));

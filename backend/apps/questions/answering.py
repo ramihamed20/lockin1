@@ -17,15 +17,17 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import datetime
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.xp.services import award_xp
+from platform_core.events import publish_after_commit
 
-from .models import Question, QuestionAnswer, QuestionVersion
+from .events import QuestionAnswerRecorded
+from .models import Question, QuestionAnswer, QuestionRetryLog, QuestionVersion
 
 XP_BY_DIFFICULTY: dict[str, int] = {
     QuestionVersion.Difficulty.EASY.value: 5,
@@ -105,6 +107,7 @@ def _record_wrong(
     )
 
 
+@transaction.atomic
 def retry_question(
     *, user: User, question: Question, choice_ids: Iterable[UUID], retry_key: UUID
 ) -> tuple[bool, QuestionVersion, set[UUID], int]:
@@ -119,13 +122,29 @@ def retry_question(
 
     if not QuestionAnswer.objects.filter(user=user, question=question).exists():
         raise AnswerRejected("Answer this question first.")
-    version = question.published_version
+    receipt_id = uuid5(NAMESPACE_URL, f"lockin:question-retry:{user.pk}:{question.pk}:{retry_key}")
+    previous = QuestionRetryLog.objects.select_related("version").filter(pk=receipt_id).first()
+    version = previous.version if previous else question.published_version
     if version is None or question.retired_at is not None:
         raise AnswerRejected("This question is not available.")
     selected = _selection(version, choice_ids)
     correct = {option.id for option in version.options.all() if option.is_correct}
-    is_correct = set(selected) == correct
-    if not is_correct:
+    selected_ids = sorted(str(choice_id) for choice_id in selected)
+    receipt, created = QuestionRetryLog.objects.get_or_create(
+        pk=receipt_id,
+        defaults={
+            "user": user,
+            "question": question,
+            "version": version,
+            "selected_option_ids": selected_ids,
+            "is_correct": set(selected) == correct,
+            "source_context": "question_retry",
+        },
+    )
+    if sorted(receipt.selected_option_ids) != selected_ids or receipt.version_id != version.pk:
+        raise AnswerRejected("That retry key already belongs to a different submission.")
+    is_correct = receipt.is_correct
+    if created and not is_correct:
         _record_wrong(
             user=user,
             question=question,
@@ -133,7 +152,7 @@ def retry_question(
             selected=selected,
             correct=correct,
             event_key=f"normal-question-retry:{retry_key}",
-            now=timezone.now(),
+            now=receipt.answered_at,
         )
     from apps.review.models import ReviewItem
 
@@ -180,6 +199,7 @@ def answer_question(
                 is_correct=is_correct,
                 answered_at=now,
             )
+            publish_after_commit(QuestionAnswerRecorded(user_id=user.pk, answer_id=answer.pk))
             if not is_correct:
                 _record_wrong(
                     user=user,

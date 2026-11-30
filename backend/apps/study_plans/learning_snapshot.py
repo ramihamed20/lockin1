@@ -91,6 +91,21 @@ def student_exam_schedules(*, user: User, period: ExamPeriod) -> list[ExamSchedu
     return student_exam_schedules_for_periods(user=user, periods=[period])
 
 
+def exam_plan_default_scopes(*, user: User, period: ExamPeriod) -> list[dict[str, Any]]:
+    return [
+        {
+            "catalog_subject_id": scope.subject_id,
+            "include_future_sheets": scope.include_future_sheets,
+            "sheet_ids": [sheet.pk for sheet in scope.sheets.all()],
+        }
+        for scope in exam_scopes(user=user, period=period)
+    ]
+
+
+def exam_plan_target_date(period: ExamPeriod, schedules: list[ExamSchedule]) -> date:
+    return max([period.ends_on or period.starts_on, *(entry.scheduled_on for entry in schedules)])
+
+
 def student_exam_schedules_for_periods(
     *, user: User, periods: list[ExamPeriod]
 ) -> list[ExamSchedule]:
