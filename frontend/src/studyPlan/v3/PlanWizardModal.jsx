@@ -78,20 +78,14 @@ export default function PlanWizardModal({
     }));
   }
 
-  function effectiveTargetDate() {
-    if (goalType === "exam_period") {
-      const selected = examPeriods.find((e) => e.id === examPeriodId);
-      if (selected?.starts_on) return selected.starts_on;
-    }
-    return targetDate;
-  }
-
   async function runPreview() {
     setError("");
     setBusy(true);
     try {
       const result = await studyPlanV3Api.previewFeasibility({
-        target_date: effectiveTargetDate(),
+        ...(goalType === "exam_period" && examPeriodId
+          ? { exam_period_id: examPeriodId }
+          : { target_date: targetDate }),
         daily_minutes: dailyMinutes,
         edition,
         scopes: buildScopes(),
@@ -131,7 +125,7 @@ export default function PlanWizardModal({
       if (goalType === "exam_period" && examPeriodId) {
         body.exam_period_id = examPeriodId;
       } else {
-        body.target_date = effectiveTargetDate();
+        body.target_date = targetDate;
       }
       const requestKey = JSON.stringify(body);
       if (attempt.current?.key !== requestKey) {

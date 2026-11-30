@@ -7,22 +7,41 @@ k-anonymity cohort prior (>=20), and never includes Flash Cards.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
-from django.db.models import Count, Q
+from django.contrib.postgres.expressions import ArraySubquery
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
+from django.db.models.functions import JSONObject
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
 from apps.content.added_subjects import student_subjects
 from apps.content.editions import UNIVERSITY, primary_role
-from apps.content.models import CatalogDocument, LearningObject
+from apps.content.models import CatalogDocument, LearningObject, StudyAssistanceIdea
 from apps.content.planning import published_planning_sheets
 from apps.files.models import ManagedFile
 from apps.files.services import managed_file_delivery_ready
-from apps.questions.models import Question, QuestionVersion
+from apps.focus.planning import published_checkpoint_targets
+from apps.questions.models import Question, QuestionAnswer, QuestionVersion
 
+from .curriculum_sources_v3 import (
+    available_mastery_quizzes,
+    due_review_items,
+    mastery_quiz_minutes,
+    unattempted_written_questions,
+)
+from .learning_snapshot import (
+    exam_plan_default_scopes,
+    exam_plan_target_date,
+    student_exam_periods,
+    student_exam_schedules,
+)
 from .models import StudySheetDifficulty
 from .services import plan_today, profile_for
 from .v3_models import (
@@ -249,6 +268,7 @@ def _count_study_days(
     daily_minutes: int,
     weekly_minutes: dict[str, int],
     date_minutes: dict[str, int],
+    exam_capacity_pct: dict[date, int],
 ) -> tuple[int, int]:
     """Return `(active_days, total_available_minutes)` over `[start, end]` inclusive."""
     total_days = max(1, (end - start).days + 1)
@@ -265,6 +285,7 @@ def _count_study_days(
             cap = daily_minutes
         else:
             cap = 0
+        cap = cap * exam_capacity_pct.get(day, 100) // 100
         if cap > 0:
             active_days += 1
             total_minutes += cap
@@ -272,7 +293,7 @@ def _count_study_days(
 
 
 def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, Any]:
-    """Bounded-query feasibility preview for wizard/plan creation (<=15 queries)."""
+    """Estimate workload from the published activities available to the student."""
     cfg, _ = active_planner_config(user)
     profile = profile_for(user)
     learning = StudentLearningProfile.objects.filter(user=user).first()
@@ -281,46 +302,107 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     u_conf = learning.u_confidence if learning is not None else 0.15
 
     today = plan_today(profile)
-    target_date: date = data["target_date"]
+    target_date: date | None = data.get("target_date")
     daily_m = int(data.get("daily_minutes") or profile.daily_minutes)
     edition = str(data.get("edition") or UNIVERSITY)
     include_companion = bool(data.get("include_companion", False))
     scopes_input: list[dict[str, Any]] = list(data.get("scopes") or [])
     excluded_ids = {entry["sheet_id"] for entry in (data.get("exclusions") or [])}
+    exam_deadlines: dict[UUID, date] = {}
+    exam_capacity_pct: dict[date, int] = {}
+    fallback_exam_deadline: date | None = None
+    if period_id := data.get("exam_period_id"):
+        period = student_exam_periods(user=user).filter(pk=period_id).first()
+        if period is None:
+            raise ValidationError({"exam_period_id": "Exam period is not available for you."})
+        schedules = student_exam_schedules(user=user, period=period)
+        target_date = target_date or exam_plan_target_date(period, schedules)
+        scopes_input = scopes_input or exam_plan_default_scopes(user=user, period=period)
+        fallback_exam_deadline = period.starts_on - timedelta(days=1)
+        for exam in schedules:
+            day = exam.scheduled_on
+            exam_deadlines.setdefault(exam.subject_id, day - timedelta(days=1))
+            post_exam_capacity = (
+                profile.post_exam_capacity_pct
+                if profile.post_exam_study_enabled and exam.ends_at is not None
+                else 0
+            )
+            exam_capacity_pct[day] = min(exam_capacity_pct.get(day, 100), post_exam_capacity)
+    if target_date is None:
+        raise ValidationError({"target_date": "Choose a date or exam period."})
 
-    allowed_subjects = {s.pk: s for s in student_subjects(user).select_related("source_node")}
-    selected_subjects = [
-        allowed_subjects[s["catalog_subject_id"]]
-        for s in scopes_input
-        if s["catalog_subject_id"] in allowed_subjects
-    ]
-    explicit_sheets_by_subj = {
-        s["catalog_subject_id"]: set(s.get("sheet_ids") or [])
-        for s in scopes_input
-        if s.get("sheet_ids")
+    scopes = {scope["catalog_subject_id"]: scope for scope in scopes_input}
+    written_counts = (
+        unattempted_written_questions(user)
+        .filter(subject_id=OuterRef("pk"))
+        .order_by()
+        .values("subject_id")
+        .annotate(total=Count("id"))
+        .values("total")
+    )
+    mastery_quizzes = (
+        available_mastery_quizzes(user)
+        .filter(published_version__academic_node_id=OuterRef("source_node_id"))
+        .order_by()
+        .values(
+            preview=JSONObject(
+                duration="published_version__duration_seconds",
+                questions="published_version__question_count",
+                closes="published_version__available_until",
+            )
+        )
+    )
+    due_reviews = (
+        due_review_items(user)
+        .filter(subject_id=OuterRef("source_node_id"))
+        .values(preview=JSONObject(due="next_review_at", id="pk"))[:80]
+    )
+    selected_subjects = list(
+        student_subjects(user)
+        .filter(pk__in=scopes)
+        .select_related("source_node")
+        .annotate(
+            preview_written=Subquery(written_counts),
+            preview_quizzes=ArraySubquery(mastery_quizzes),
+            preview_reviews=ArraySubquery(due_reviews),
+        )
+    )
+    subject_deadlines = {
+        subject.pk: min(
+            target_date,
+            scopes[subject.pk].get("subject_deadline") or target_date,
+            exam_deadlines.get(subject.pk, fallback_exam_deadline or target_date),
+        )
+        for subject in selected_subjects
     }
 
-    sheet_objects: list[LearningObject] = []
+    sheet_objects: dict[UUID, LearningObject] = {}
+    sheet_deadlines: dict[UUID, date] = {}
     if selected_subjects:
         by_subject = published_planning_sheets(user=user, subjects=selected_subjects)
         for subj in selected_subjects:
-            chosen = explicit_sheets_by_subj.get(subj.pk)
+            scope = scopes[subj.pk]
+            chosen = set(scope.get("sheet_ids") or [])
             for sheet in by_subject.get(subj.pk, []):
                 if sheet.pk in excluded_ids:
                     continue
-                if chosen and sheet.pk not in chosen:
+                if sheet.pk not in chosen and (
+                    chosen or not scope.get("include_future_sheets", True)
+                ):
                     continue
-                sheet_objects.append(sheet)
+                sheet_objects[sheet.pk] = sheet
+                deadline = subject_deadlines[subj.pk]
+                sheet_deadlines[sheet.pk] = min(deadline, sheet_deadlines.get(sheet.pk, deadline))
 
     available_documents = set(
         CatalogDocument.objects.filter(
             is_active=True,
             edition=edition,
-            version_id__in=[sheet.published_version_id for sheet in sheet_objects],
+            version_id__in=[sheet.published_version_id for sheet in sheet_objects.values()],
         ).values_list("version_id", "managed_file_id")
     )
     reading_targets = {}
-    for sheet in sheet_objects:
+    for sheet in sheet_objects.values():
         target = reading_target(sheet, edition)
         if target and (sheet.published_version_id, target.file.pk) in available_documents:
             reading_targets[sheet.pk] = target
@@ -331,6 +413,7 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     # Single batched aggregation of published questions per sheet & difficulty.
     q_stats: dict[UUID, dict[str, int]] = {}
     if sheet_ids:
+        answered = QuestionAnswer.objects.filter(user=user, question_id=OuterRef("pk"))
         rows = (
             Question.objects.filter(
                 published_version__source_learning_object_id__in=sheet_ids,
@@ -338,6 +421,7 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
                 published_version__isnull=False,
                 retired_at__isnull=True,
             )
+            .filter(~Exists(answered))
             .values("published_version__source_learning_object_id")
             .annotate(
                 normal=Count(
@@ -365,48 +449,136 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
                     "rated": int(row["rated"]),
                 }
 
+    checkpoint_parts = published_checkpoint_targets(
+        sheets=[sheet_objects[sid] for sid in reading_targets], edition=edition
+    )
+    companion_versions = (
+        set(
+            StudyAssistanceIdea.objects.filter(
+                source_version_id__in=[
+                    sheet_objects[sid].published_version_id for sid in reading_targets
+                ],
+                edition=edition,
+                view="study",
+                is_published=True,
+            )
+            .order_by()
+            .values_list("source_version_id", flat=True)
+            .distinct()
+        )
+        if include_companion and reading_targets
+        else set()
+    )
+    minutes_by_deadline: dict[date, int] = defaultdict(int)
     comp_read = 0
     comp_active = 0
     comp_practice = 0
     comp_companion = 0
-    for sheet in sheet_objects:
-        target = reading_targets.get(sheet.pk)
-        if target is None:
-            continue
+    for sheet_id, target in reading_targets.items():
+        sheet = sheet_objects[sheet_id]
         stats = q_stats.get(sheet.pk, {"normal": 0, "past": 0, "hard": 0, "rated": 0})
+        difficulty = diff_map.get(sheet.pk, SheetDifficultyProfile.Level.MEDIUM)
         est = estimate_sheet_workload(
             sheet_id=str(sheet.pk),
             pages=target.pages,
-            difficulty_level=diff_map.get(sheet.pk, SheetDifficultyProfile.Level.MEDIUM),
+            difficulty_level=difficulty,
             normal_questions=min(stats["normal"], 8),
             past_years_questions=min(stats["past"], 8),
             rated_questions=stats["rated"],
             hard_questions=stats["hard"],
-            include_companion=include_companion,
             u_reading=u_read,
             u_practice=u_prac,
             config=cfg,
         )
         comp_read += est.reading_minutes
-        comp_active += est.active_study_minutes
-        comp_practice += est.normal_questions_minutes + est.past_years_minutes
-        comp_companion += est.companion_minutes
+        practice = sum(
+            max(5, minutes)
+            for kind, minutes in (
+                ("normal", est.normal_questions_minutes),
+                ("past", est.past_years_minutes),
+            )
+            if stats[kind]
+        )
+        comp_practice += practice
+        active = sum(
+            max(
+                5,
+                estimate_sheet_workload(
+                    sheet_id=str(sheet.pk),
+                    pages=0,
+                    difficulty_level=difficulty,
+                    active_questions=part["question_count"],
+                    u_practice=u_prac,
+                    config=cfg,
+                ).active_study_minutes,
+            )
+            for part in checkpoint_parts.get(sheet.pk, [])
+            if 1 <= part["start_page"] <= part["end_page"] <= target.pages
+        )
+        comp_active += active
+        companion = 5 if sheet.published_version_id in companion_versions else 0
+        comp_companion += companion
+        minutes_by_deadline[sheet_deadlines[sheet.pk]] += (
+            est.reading_minutes + practice + active + companion
+        )
 
-    # The current curriculum produces executable reading and practice tasks.
-    # Reserve final/review time only when those activities join the generated inventory.
-    total_required = comp_read + comp_active + comp_practice + comp_companion
+    comp_written = 0
+    comp_exam = 0
+    reviews: list[tuple[str, str, date]] = []
+    seen_nodes: set[UUID] = set()
+    for subject in sorted(selected_subjects, key=lambda item: subject_deadlines[item.pk]):
+        deadline = subject_deadlines[subject.pk]
+        if written := getattr(subject, "preview_written", None):
+            minutes = max(5, min(3, written) * 4)
+            minutes_by_deadline[deadline] += minutes
+            comp_written += minutes
+        if subject.source_node_id is None or subject.source_node_id in seen_nodes:
+            continue
+        seen_nodes.add(subject.source_node_id)
+        for quiz in subject.preview_quizzes:
+            closes = parse_datetime(quiz["closes"]) if quiz["closes"] else None
+            quiz_deadline = (
+                min(deadline, timezone.localdate(closes) - timedelta(days=1))
+                if closes
+                else deadline
+            )
+            minutes = mastery_quiz_minutes(quiz["duration"], quiz["questions"])
+            minutes_by_deadline[quiz_deadline] += minutes
+            comp_exam += minutes
+        reviews.extend((item["due"], item["id"], deadline) for item in subject.preview_reviews)
+
+    comp_review = 0
+    review_minutes = max(1, round(float(cfg["base_minutes"]["review_item"])))
+    for _, _, deadline in sorted(reviews)[:80]:
+        minutes_by_deadline[deadline] += review_minutes
+        comp_review += review_minutes
+
+    total_required = sum(minutes_by_deadline.values())
     low_m, high_m, conf_label = estimate_range_from_confidence(total_required, u_conf)
 
     weekdays_set = set(int(w) for w in profile.weekdays)
-    active_days, available_minutes = _count_study_days(
-        start=today,
-        end=max(today, target_date),
-        weekdays=weekdays_set,
-        daily_minutes=daily_m,
-        weekly_minutes=dict(profile.weekly_minutes or {}),
-        date_minutes=dict(profile.date_minutes or {}),
-    )
-    ratio = round(available_minutes / max(1, total_required), 3) if total_required > 0 else 1.0
+
+    def capacity_through(end: date) -> tuple[int, int]:
+        if end < today:
+            return 0, 0
+        return _count_study_days(
+            start=today,
+            end=min(end, today + timedelta(days=365)),
+            weekdays=weekdays_set,
+            daily_minutes=daily_m,
+            weekly_minutes=profile.weekly_minutes or {},
+            date_minutes=profile.date_minutes or {},
+            exam_capacity_pct=exam_capacity_pct,
+        )
+
+    active_days, available_minutes = capacity_through(target_date)
+    ratio = available_minutes / total_required if total_required else 1.0
+    due_minutes = 0
+    for deadline, required in sorted(minutes_by_deadline.items()):
+        due_minutes += required
+        if due_minutes:
+            ratio = min(ratio, capacity_through(deadline)[1] / due_minutes)
+    ratio = round(ratio, 3)
     rescue_enter = float(cfg.get("rescue_enter_feasibility", 0.90))
     recommended_daily = min(
         DAILY_WARNING_MINUTES,
@@ -414,6 +586,7 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     )
     return {
         "edition": edition,
+        "target_date": target_date,
         "sheets_count": len(reading_targets),
         "unavailable_sheets_count": len(sheet_objects) - len(reading_targets),
         "excluded_sheets_count": len(excluded_ids),
@@ -426,8 +599,9 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
             "reading": comp_read,
             "active_study": comp_active,
             "practice": comp_practice,
-            "final_review": 0,
-            "review": 0,
+            "written": comp_written,
+            "final_review": comp_exam,
+            "review": comp_review,
             "companion_optional": comp_companion,
         },
         "calibration": {

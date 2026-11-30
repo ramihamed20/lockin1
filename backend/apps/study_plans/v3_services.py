@@ -30,7 +30,12 @@ from apps.content.planning import published_planning_sheets
 from apps.review.models import ReviewItem
 
 from .exam_models import ExamPeriod
-from .learning_snapshot import exam_scopes, student_exam_periods, student_exam_schedules
+from .learning_snapshot import (
+    exam_plan_default_scopes,
+    exam_plan_target_date,
+    student_exam_periods,
+    student_exam_schedules,
+)
 from .models import StudyEvidence, StudyPlanItem, StudyPlanProfile
 from .serializers import study_plan_item_payload
 from .services import PlanChanged, plan_today, profile_for
@@ -743,11 +748,9 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
         if exam_period is None:
             raise ValidationError({"exam_period_id": "Exam period is not available for you."})
         if target_date is None:
-            schedule_dates = [
-                entry.scheduled_on
-                for entry in student_exam_schedules(user=user, period=exam_period)
-            ]
-            target_date = max([exam_period.ends_on or exam_period.starts_on, *schedule_dates])
+            target_date = exam_plan_target_date(
+                exam_period, student_exam_schedules(user=user, period=exam_period)
+            )
     elif target_date is None:
         raise ValidationError({"target_date": "Target date is required for a custom plan."})
 
@@ -776,14 +779,7 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
 
     scopes_data = data.get("scopes") or []
     if not scopes_data and exam_period is not None:
-        scopes_data = [
-            {
-                "catalog_subject_id": scope.subject_id,
-                "include_future_sheets": scope.include_future_sheets,
-                "sheet_ids": [sheet.pk for sheet in scope.sheets.all()],
-            }
-            for scope in exam_scopes(user=user, period=exam_period)
-        ]
+        scopes_data = exam_plan_default_scopes(user=user, period=exam_period)
     _apply_scopes_and_exclusions(user, plan, scopes_data, data.get("exclusions", []))
     StudentLearningProfile.objects.get_or_create(user=user)
     from .runner_v3 import replan_user_v3

@@ -183,7 +183,8 @@ class V3RevisionRollbackSerializer(StrictSerializer):
 
 
 class V3FeasibilityPreviewSerializer(StrictSerializer):
-    target_date = serializers.DateField()
+    target_date = serializers.DateField(required=False)
+    exam_period_id = serializers.UUIDField(required=False)
     daily_minutes = serializers.IntegerField(
         min_value=10, max_value=DAILY_TECHNICAL_CAP_MINUTES, required=False
     )
@@ -193,3 +194,8 @@ class V3FeasibilityPreviewSerializer(StrictSerializer):
     scopes = V3PlanScopeInputSerializer(many=True, required=False, default=list)
     exclusions = V3PlanExclusionInputSerializer(many=True, required=False, default=list)
     include_companion = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if "target_date" not in attrs and "exam_period_id" not in attrs:
+            raise serializers.ValidationError({"target_date": "Choose a date or exam period."})
+        return attrs

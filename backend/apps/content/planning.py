@@ -1,5 +1,6 @@
 """Published content projection for planning; subject membership stays in Content."""
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from django.conf import settings
@@ -43,7 +44,7 @@ def planning_catalog_positions(
 
 
 def published_planning_sheets(
-    *, user: User, subjects: list[CatalogSubject]
+    *, user: User, subjects: Sequence[CatalogSubject]
 ) -> dict[UUID, list[LearningObject]]:
     grouped: dict[UUID, list[LearningObject]] = {subject.id: [] for subject in subjects}
     paths = {

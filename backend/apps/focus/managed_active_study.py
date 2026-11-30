@@ -196,7 +196,11 @@ def _synchronize_run_to_plan(
 
 
 def _content(
-    *, sheet: LearningObject, difficulty: str, edition: str = UNIVERSITY
+    *,
+    sheet: LearningObject,
+    difficulty: str,
+    edition: str = UNIVERSITY,
+    content: ActiveStudyQuestionContent | None = None,
 ) -> tuple[ActiveStudyQuestionContent, dict[str, Any]]:
     """The sheet's one question bank, with the plan of the chosen edition.
 
@@ -212,12 +216,13 @@ def _content(
         questions_per_checkpoint=cast(int, plan["questions_per_checkpoint"]),
         final_exam_questions=cast(int, plan["final_exam_questions"]),
     )
-    try:
-        content = ActiveStudyQuestionContent.objects.get(sheet=sheet, difficulty=difficulty)
-    except ActiveStudyQuestionContent.DoesNotExist as error:
-        raise ManagedActiveStudyRuleError(
-            "Active Study questions are not configured yet."
-        ) from error
+    if content is None:
+        try:
+            content = ActiveStudyQuestionContent.objects.get(sheet=sheet, difficulty=difficulty)
+        except ActiveStudyQuestionContent.DoesNotExist as error:
+            raise ManagedActiveStudyRuleError(
+                "Active Study questions are not configured yet."
+            ) from error
     # Questions are signed against the university plan, which is the structure
     # every edition inherits.
     imported_plan = plan

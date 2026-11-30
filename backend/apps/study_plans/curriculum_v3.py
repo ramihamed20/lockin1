@@ -3,23 +3,26 @@
 from collections import defaultdict
 from datetime import date, timedelta
 from hashlib import sha256
-from math import ceil
 from typing import Any
 from uuid import UUID
 
-from django.db.models import Count, Exists, F, OuterRef, Q
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.assessments.models import Attempt, AttemptResult, QuizVersion
-from apps.assessments.selectors import published_quizzes
+from apps.assessments.models import QuizVersion
 from apps.content.added_subjects import student_subjects
 from apps.content.models import CatalogDocument, CatalogSubject, StudyAssistanceIdea
 from apps.content.planning import published_planning_sheets
 from apps.focus.planning import checkpoint_targets
-from apps.questions.models import Question, QuestionVersion, WrittenAttempt, WrittenQuestion
+from apps.questions.models import Question, QuestionVersion
 from apps.review.models import ReviewItem
 
+from .curriculum_sources_v3 import (
+    available_mastery_quizzes,
+    due_review_items,
+    mastery_quiz_minutes,
+    unattempted_written_questions,
+)
 from .learning_snapshot import student_exam_periods, student_exam_schedules
 from .question_sampler_v3 import sample_stratified_questions
 from .v3_models import (
@@ -41,8 +44,15 @@ def refresh_curriculum(
     learning: StudentLearningProfile | None,
 ) -> None:
     """Update generated links without rewriting history or clearing explicit suppressions."""
+    scopes_by_plan = {plan.pk: list(plan.scopes.all()) for plan in plans}
+    subject_ids = {
+        scope.catalog_subject_id for scopes in scopes_by_plan.values() for scope in scopes
+    }
     allowed = {
-        subject.pk: subject for subject in student_subjects(user).select_related("source_node")
+        subject.pk: subject
+        for subject in student_subjects(user)
+        .filter(pk__in=subject_ids)
+        .select_related("source_node")
     }
     grouped = published_planning_sheets(user=user, subjects=list(allowed.values()))
     sheet_ids = list({sheet.pk for sheets in grouped.values() for sheet in sheets})
@@ -79,6 +89,8 @@ def refresh_curriculum(
     }
     existing_batches: dict[tuple[UUID, str], TaskPoolItem] = {}
     for item in question_batches:
+        if item.content_version_id is None:
+            continue
         batch_key = (item.content_version_id, item.question_source)
         if item.state in (TaskPoolItem.State.COMPLETED, TaskPoolItem.State.DISMISSED):
             existing_batches[batch_key] = item
@@ -104,48 +116,15 @@ def refresh_curriculum(
         )
     }
     mastery_assessments: dict[UUID, list[QuizVersion]] = defaultdict(list)
-    now = timezone.now()
-    prior_result = AttemptResult.objects.filter(
-        attempt__user=user,
-        attempt__quiz_version_id=OuterRef("published_version_id"),
-        attempt__status=Attempt.Status.SUBMITTED,
-        answered_count__gt=0,
-    )
-    quizzes = (
-        published_quizzes(mode=QuizVersion.Mode.MASTERY)
-        .filter(
-            published_version__academic_node_id__in=[
-                subject.source_node_id for subject in allowed.values() if subject.source_node_id
-            ],
-        )
-        .filter(
-            Q(published_version__available_from__isnull=True)
-            | Q(published_version__available_from__lte=now),
-            ~Exists(prior_result),
-        )
-        .annotate(
-            attempts_used=Count(
-                "attempts",
-                filter=Q(attempts__user=user) & ~Q(attempts__status=Attempt.Status.ACTIVE),
-            )
-        )
-        .filter(
-            Q(published_version__maximum_attempts=0)
-            | Q(published_version__maximum_attempts__gt=F("attempts_used"))
-        )
-    )
-    for quiz in quizzes:
+    node_ids = [subject.source_node_id for subject in allowed.values() if subject.source_node_id]
+    for quiz in available_mastery_quizzes(user).filter(
+        published_version__academic_node_id__in=node_ids
+    ):
         assessment_version = quiz.published_version
         if assessment_version is not None:
             mastery_assessments[assessment_version.academic_node_id].append(assessment_version)
     due_reviews: dict[UUID, list[ReviewItem]] = defaultdict(list)
-    review_rows = ReviewItem.objects.filter(
-        user=user,
-        state=ReviewItem.State.ACTIVE,
-        next_review_at__lte=timezone.now(),
-        subject_id__in=[subject.source_node_id for subject in allowed.values()],
-    ).order_by("next_review_at", "id")[:80]
-    for review_item in review_rows:
+    for review_item in due_review_items(user).filter(subject_id__in=node_ids)[:80]:
         if review_item.subject_id:
             due_reviews[review_item.subject_id].append(review_item)
     companion_sources = (
@@ -187,7 +166,7 @@ def refresh_curriculum(
                 schedules.setdefault(schedule.subject_id, schedule.scheduled_on)
 
         excluded = {entry.sheet_id for entry in plan.exclusions.all()}
-        for scope in plan.scopes.all():
+        for scope in scopes_by_plan[plan.pk]:
             subject: CatalogSubject | None = allowed.get(scope.catalog_subject_id)
             if subject is None:
                 continue
@@ -199,14 +178,10 @@ def refresh_curriculum(
                 deadlines.append(schedules.get(subject.pk, period.starts_on) - timedelta(days=1))
             deadline = min(deadlines)
             if subject.pk not in written_by_subject:
-                prior_attempt = WrittenAttempt.objects.filter(user=user, question_id=OuterRef("pk"))
                 written_by_subject[subject.pk] = [
                     str(question_id)
-                    for question_id in WrittenQuestion.objects.filter(
-                        subject=subject,
-                        is_published=True,
-                    )
-                    .filter(~Exists(prior_attempt))
+                    for question_id in unattempted_written_questions(user)
+                    .filter(subject=subject)
                     .values_list("id", flat=True)[:3]
                 ]
             written_ids = written_by_subject[subject.pk]
@@ -233,11 +208,6 @@ def refresh_curriculum(
                             quiz_deadline,
                             timezone.localdate(quiz_version.available_until) - timedelta(days=1),
                         )
-                    minutes = (
-                        ceil(quiz_version.duration_seconds / 60)
-                        if quiz_version.duration_seconds
-                        else quiz_version.question_count * 2
-                    )
                     exam, _, _ = upsert_pool_item(
                         user,
                         plan=plan,
@@ -247,7 +217,9 @@ def refresh_curriculum(
                         title=quiz_version.title,
                         catalog_subject=subject,
                         quiz_version=quiz_version,
-                        estimated_minutes=max(5, minutes),
+                        estimated_minutes=mastery_quiz_minutes(
+                            quiz_version.duration_seconds, quiz_version.question_count
+                        ),
                     )
                     links_by_plan[plan.pk].add(exam.pk)
                 for review_item in due_reviews[subject.source_node_id]:

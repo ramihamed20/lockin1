@@ -806,7 +806,7 @@ class CatalogSheetQuestionListView(APIView):
             except ValueError as error:
                 raise NotFound("Question batch is unavailable.") from error
             source = task.question_source
-            if task.pool_item_id:
+            if task.pool_item is not None:
                 pinned_versions = task.pool_item.question_version_ids
 
         qs = _sheet_questions(sheet, "" if plan_task_raw else source)

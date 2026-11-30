@@ -60,6 +60,7 @@ from .v3_services import (
     v3_today_payload,
 )
 from .views import _user
+from .workload_v3 import preview_plan_feasibility
 
 
 class StudyPlanV3Permission(BasePermission):
@@ -141,31 +142,7 @@ class V3PlanFeasibilityPreviewView(StudyPlanV3View):
         user = _user(request)
         serializer = V3FeasibilityPreviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        try:
-            workload_mod = importlib.import_module("apps.study_plans.workload_v3")
-            return Response(workload_mod.preview_plan_feasibility(user=user, data=data))
-        except ModuleNotFoundError:
-            profile = profile_for(user)
-            today = plan_today(profile)
-            target_date = data["target_date"]
-            days = max(1, (target_date - today).days + 1)
-            daily_m = int(data.get("daily_minutes") or profile.daily_minutes)
-            available_minutes = days * daily_m
-            scope_count = len(data.get("scopes") or [])
-            est_minutes = scope_count * 120
-            ratio = round(available_minutes / max(1, est_minutes), 2) if est_minutes else 1.0
-            return Response(
-                {
-                    "days_available": days,
-                    "daily_minutes": daily_m,
-                    "available_minutes": available_minutes,
-                    "estimated_required_minutes": est_minutes,
-                    "feasibility_ratio": ratio,
-                    "rescue_recommended": ratio < 0.90,
-                    "warning_over_8h": daily_m > 480,
-                }
-            )
+        return Response(preview_plan_feasibility(user=user, data=serializer.validated_data))
 
 
 class V3TodayView(StudyPlanV3View):

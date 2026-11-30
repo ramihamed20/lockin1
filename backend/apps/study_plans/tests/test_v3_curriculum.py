@@ -328,6 +328,15 @@ def test_active_study_checkpoint_completes_its_own_scheduled_range(
         updated_by=admin,
     )
     client = authenticated_client(user)
+    preview = client.post(
+        f"{BASE}/plans/preview-feasibility",
+        {
+            "target_date": str(today + timedelta(days=13)),
+            "scopes": [{"catalog_subject_id": str(curriculum["subject"].pk)}],
+        },
+        format="json",
+    )
+    assert preview.status_code == 200, preview.json()
     response = client.post(
         f"{BASE}/plans",
         {
@@ -341,6 +350,11 @@ def test_active_study_checkpoint_completes_its_own_scheduled_range(
     assert response.status_code == 201, response.json()
     tasks = list(
         StudyPlanItem.objects.filter(user=user, activity="active_study").order_by("page_start")
+    )
+    assert (
+        preview.json()["components"]["active_study"]
+        == sum(task.duration_minutes for task in tasks)
+        > 0
     )
     assert len(tasks) > 1
     task = tasks[0]
@@ -469,6 +483,19 @@ def test_exam_plan_issues_due_review_and_optional_companion(
         is_published=True,
     )
     client = authenticated_client(user)
+    preview = client.post(
+        f"{BASE}/plans/preview-feasibility",
+        {
+            "exam_period_id": str(period.pk),
+            "include_companion": True,
+            "scopes": [{"catalog_subject_id": str(subject.pk)}],
+        },
+        format="json",
+    )
+    assert preview.status_code == 200, preview.json()
+    assert preview.json()["target_date"] == str(exam_day)
+    assert preview.json()["components"]["review"] > 0
+    assert preview.json()["components"]["companion_optional"] == 5
     response = client.post(
         f"{BASE}/plans",
         {
@@ -520,6 +547,16 @@ def test_written_task_launches_only_its_batch_and_awards_progress_after_final_gr
         for index in range(2)
     ]
     client = authenticated_client(user)
+    preview = client.post(
+        f"{BASE}/plans/preview-feasibility",
+        {
+            "target_date": str(today + timedelta(days=6)),
+            "scopes": [{"catalog_subject_id": str(subject.pk)}],
+        },
+        format="json",
+    )
+    assert preview.status_code == 200, preview.json()
+    assert preview.json()["components"]["written"] == 8
     response = client.post(
         f"{BASE}/plans",
         {
@@ -568,6 +605,24 @@ def test_comprehensive_task_uses_published_subject_mastery_assessment(
     )
     ordinary_quiz = published_quiz(actor=admin, node=subject.source_node, questions=questions)
     client = authenticated_client(user)
+    preview = client.post(
+        f"{BASE}/plans/preview-feasibility",
+        {
+            "target_date": str(today + timedelta(days=6)),
+            "scopes": [
+                {
+                    "catalog_subject_id": str(subject.pk),
+                    "subject_deadline": str(today - timedelta(days=1)),
+                }
+            ],
+        },
+        format="json",
+    )
+    assert preview.status_code == 200, preview.json()
+    preview_payload = preview.json()
+    assert preview_payload["available_minutes"] > preview_payload["estimated_required_minutes"]
+    assert preview_payload["feasibility_ratio"] == 0
+    assert preview_payload["rescue_recommended"] is True
     response = client.post(
         f"{BASE}/plans",
         {
@@ -580,6 +635,7 @@ def test_comprehensive_task_uses_published_subject_mastery_assessment(
     )
     assert response.status_code == 201, response.json()
     task = StudyPlanItem.objects.get(user=user, activity="comprehensive_exam")
+    assert preview_payload["components"]["final_review"] == task.duration_minutes > 0
     assert task.pool_item.quiz_version_id == final_exam.published_version_id
     calendar = client.get(f"{BASE}/calendar").json()
     planned = next(
