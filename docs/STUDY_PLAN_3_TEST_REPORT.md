@@ -1,6 +1,6 @@
 # Study Plan 3.0 — Verification & Test Report
 
-> On the edited code and required dependencies from PR #130, the local lab ran 106 passing PostgreSQL 18.6 tests and a fresh-database question concurrency test. 53 frontend tests passed. The grouped concurrency test encountered a Django serialized-fixture setup conflict when it followed other transactional tests. The hosted PostgreSQL 18.4 results and real device checks remain open. [Repair evidence](STUDY_PLAN_3_REPAIR_MATRIX.md).
+> The repair matrix tracks verification on the current PR. The sections below preserve historical results for `4e5bd28`. GitHub blocked hosted jobs before startup due to account payments or a spending limit. [Repair evidence](STUDY_PLAN_3_REPAIR_MATRIX.md).
 
 **Date:** 2026-11-29  
 **Branch:** `feat/study-plan-v3`  

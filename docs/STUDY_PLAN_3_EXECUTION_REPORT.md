@@ -1,6 +1,6 @@
 # Study Plan 3.0 — Execution Report
 
-> The draft PR remains in repair. The initial create, study, grading, and replan paths received production code changes. The integrated release gate remains open. [Repair evidence](STUDY_PLAN_3_REPAIR_MATRIX.md).
+> The draft PR includes the repair batches recorded in the repair matrix. The sections below document earlier implementation and verification. Hosted CI and release acceptance remain open. [Repair evidence](STUDY_PLAN_3_REPAIR_MATRIX.md).
 
 **Date:** 2026-11-29  
 **Repository / Branch:** `ramihamed20/lockin1` → `feat/study-plan-v3` (base: `fix/stage01-ci-baseline` @ `7d19bfd4`)  
@@ -10,7 +10,7 @@
 
 ## 1. Executive Summary
 
-Study Plan 3.0 has been completed end-to-end across **PKG-1 through PKG-6** and lab-verified through **PKG-7 (`SP35–SP37` lab scope)** on real **PostgreSQL 18.4** and production **Vite/Workbox PWA** builds without introducing Redis, Celery, WebSockets, or any external heavy infrastructure.
+The earlier **PKG-1 through PKG-6** implementation and the **PKG-7 (`SP35–SP37`)** lab work used **PostgreSQL 18.4** and **Vite/Workbox PWA** builds. The repair matrix gives the evidence and acceptance status for the current draft.
 
 All owner-approved product invariants are preserved:
 - **Global 80% Active Study threshold** (`correct * 100 >= total * 80`) for new attempts across all evaluated modes without mutating historical completed attempts.
