@@ -6,12 +6,13 @@ reading, active_study, questions, written, comprehensive_exam, review, optional 
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Exists, F, OuterRef, QuerySet
+from django.db.models import Exists, F, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -180,17 +181,16 @@ def _eligible_student(user_id: UUID) -> User | None:
     return None
 
 
-def _open_tasks(user: User, *, activity: str) -> QuerySet[StudyPlanItem]:
+def _open_tasks(user: User, *, activity: str | None = None) -> QuerySet[StudyPlanItem]:
     active_link = PlanTaskLink.objects.filter(
         pool_item_id=OuterRef("pool_item_id"),
         plan__user=user,
         plan__status__in=_ACTIVE_PLAN_STATUSES,
         suppressed_for_plan=False,
     )
-    return (
+    tasks = (
         StudyPlanItem.objects.filter(
             user=user,
-            activity=activity,
             status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
         )
         .exclude(
@@ -203,6 +203,7 @@ def _open_tasks(user: User, *, activity: str) -> QuerySet[StudyPlanItem]:
         .filter(Exists(active_link))
         .select_related("pool_item")
     )
+    return tasks.filter(activity=activity) if activity is not None else tasks
 
 
 def _complete_matching_task(item: StudyPlanItem) -> None:
@@ -265,26 +266,42 @@ def reconcile_question_answer(*, user_id: UUID, answer_id: UUID) -> None:
     sheet = answer.version.source_learning_object if answer else None
     if answer is None or sheet is None or sheet.published_version_id is None:
         return
-    tasks = _open_tasks(user, activity=StudyPlanItem.Activity.QUESTIONS).filter(
-        content_version_id=sheet.published_version_id,
+    tasks = list(
+        _open_tasks(user, activity=StudyPlanItem.Activity.QUESTIONS)
+        .filter(content_version_id=sheet.published_version_id)
+        .select_related("content_version__learning_object")
     )
+    _complete_question_batches(
+        user, [task for task in tasks if str(answer.question_id) in task.question_ids]
+    )
+
+
+def _complete_question_batches(user: User, tasks: list[StudyPlanItem]) -> None:
+    graded_questions = {
+        str(question_id): (str(version_id), sheet_id)
+        for question_id, version_id, sheet_id in QuestionAnswer.objects.filter(
+            user=user,
+            question_id__in={qid for task in tasks for qid in task.question_ids},
+            question__retired_at__isnull=True,
+            question__workflow_status=Question.WorkflowStatus.PUBLISHED,
+            version_id=F("question__published_version_id"),
+        ).values_list("question_id", "version_id", "version__source_learning_object_id")
+    }
     for task in tasks:
-        expected = set(task.question_ids)
-        if str(answer.question_id) not in expected:
+        version = task.content_version
+        if (
+            not task.question_ids
+            or version is None
+            or version.learning_object.published_version_id != version.pk
+        ):
             continue
         graded = {
-            str(question_id): str(version_id)
-            for question_id, version_id in QuestionAnswer.objects.filter(
-                user=user,
-                question_id__in=expected,
-                question__retired_at__isnull=True,
-                question__workflow_status=Question.WorkflowStatus.PUBLISHED,
-                version_id=F("question__published_version_id"),
-                version__source_learning_object_id=sheet.pk,
-            ).values_list("question_id", "version_id")
+            qid: result[0]
+            for qid in task.question_ids
+            if (result := graded_questions.get(qid)) and result[1] == version.learning_object_id
         }
         pinned = task.pool_item.question_version_ids if task.pool_item else {}
-        if graded.keys() == expected and (not pinned or graded == pinned):
+        if graded.keys() == set(task.question_ids) and (not pinned or graded == pinned):
             _complete_matching_task(task)
 
 
@@ -345,26 +362,104 @@ def _on_written_grade(event: WrittenAttemptGraded) -> None:
     )
     if attempt is None:
         return
-    for task in _open_tasks(user, activity=StudyPlanItem.Activity.WRITTEN).filter(
-        catalog_subject_id=attempt.question.subject_id,
-    ):
-        expected = set(task.question_ids)
-        if str(attempt.question_id) not in expected:
-            continue
-        outcomes = WrittenAttempt.objects.filter(
+    tasks = _open_tasks(user, activity=StudyPlanItem.Activity.WRITTEN).filter(
+        catalog_subject_id=attempt.question.subject_id
+    )
+    _complete_written_batches(
+        user, [task for task in tasks if str(attempt.question_id) in task.question_ids]
+    )
+
+
+def _complete_written_batches(user: User, tasks: list[StudyPlanItem]) -> None:
+    graded = {
+        str(qid): subject_id
+        for qid, subject_id, revision, snapshot in WrittenAttempt.objects.filter(
             user=user,
-            question_id__in=expected,
-            question__subject_id=task.catalog_subject_id,
+            question_id__in={qid for task in tasks for qid in task.question_ids},
             question__is_published=True,
             status="final",
-        ).select_related("question")
-        graded = {
-            str(row.question_id)
-            for row in outcomes
-            if row.snapshot.get("revision") == row.question.revision
-        }
-        if graded == expected:
+        ).values_list(
+            "question_id", "question__subject_id", "question__revision", "snapshot__revision"
+        )
+        if snapshot == revision
+    }
+    for task in tasks:
+        if task.question_ids and all(
+            graded.get(qid) == task.catalog_subject_id and qid in graded
+            for qid in task.question_ids
+        ):
             _complete_matching_task(task)
+
+
+def reconcile_open_plan_evidence(user: User) -> None:
+    """Recover persisted grades before replacing projections, under the account lock."""
+    activity = StudyPlanItem.Activity
+    review_answer = ReviewAnswerLog.objects.filter(
+        user=user,
+        review_item_id=OuterRef("review_item_id"),
+        answered_at__gte=OuterRef("pool_item__created_at"),
+    )
+    mastery_result = AttemptResult.objects.filter(
+        attempt__user=user,
+        attempt__quiz_version_id=OuterRef("pool_item__quiz_version_id"),
+        attempt__status=Attempt.Status.SUBMITTED,
+        answered_count__gt=0,
+        submitted_at__gte=OuterRef("pool_item__created_at"),
+    )
+    tasks: dict[str, list[StudyPlanItem]] = defaultdict(list)
+    for task in (
+        _open_tasks(user)
+        .filter(
+            Q(activity__in=(activity.QUESTIONS, activity.WRITTEN, activity.ACTIVE_STUDY))
+            | Q(activity=activity.REVIEW) & Exists(review_answer)
+            | Q(activity=activity.COMPREHENSIVE_EXAM) & Exists(mastery_result)
+        )
+        .select_related("content_version__learning_object")
+    ):
+        tasks[task.activity].append(task)
+
+    _complete_question_batches(user, tasks[activity.QUESTIONS])
+    _complete_written_batches(user, tasks[activity.WRITTEN])
+    for task in tasks[activity.REVIEW] + tasks[activity.COMPREHENSIVE_EXAM]:
+        _complete_matching_task(task)
+
+    checkpoints = tasks[activity.ACTIVE_STUDY]
+    if not checkpoints:
+        return
+    anchors = (
+        "study_source_version",
+        "study_source_file",
+        "edition",
+        "difficulty",
+        "page_start",
+        "page_end",
+        "bank_revision",
+    )
+    passed = {
+        tuple(anchor.get(key) for key in anchors)
+        for anchor in ActiveStudyAttempt.objects.filter(
+            run__user=user,
+            kind=ActiveStudyAttempt.Kind.CHECKPOINT,
+            passed=True,
+            submitted_at__isnull=False,
+            source_evidence__study_source_version__in={
+                str(task.content_version_id) for task in checkpoints
+            },
+        )
+        .values_list("source_evidence", flat=True)
+        .iterator(chunk_size=500)
+    }
+    for task in checkpoints:
+        if (
+            str(task.content_version_id),
+            str(task.source_file_id),
+            task.edition,
+            task.difficulty,
+            task.page_start,
+            task.page_end,
+            task.bank_revision,
+        ) in passed:
+            _complete_checkpoint(task)
 
 
 def _matching_checkpoint_tasks(
@@ -408,25 +503,29 @@ def _on_active_study_pass(event: ActiveStudyExamPassed) -> None:
     for task in _matching_checkpoint_tasks(
         user, attempt_id=event.attempt_id, run_id=event.run_id, sheet_id=event.sheet_id, passed=True
     ):
-        _complete_matching_task(task)
-        if task.pool_item_id:
-            repairs = TaskPoolItem.objects.filter(
-                user=user,
-                canonical_key__startswith=f"remedial:checkpoint:{task.pool_item_id}:",
-                state__in=(TaskPoolItem.State.POOL_READY, TaskPoolItem.State.SCHEDULED),
-            )
-            now = timezone.now()
-            StudyPlanItem.objects.filter(
-                user=user,
-                pool_item__in=repairs,
-                status=StudyPlanItem.Status.PLANNED,
-            ).update(
-                status=StudyPlanItem.Status.SUPERSEDED,
-                status_changed_at=now,
-                revision=F("revision") + 1,
-                updated_at=now,
-            )
-            repairs.update(state=TaskPoolItem.State.ARCHIVED, updated_at=now)
+        _complete_checkpoint(task)
+
+
+def _complete_checkpoint(task: StudyPlanItem) -> None:
+    _complete_matching_task(task)
+    if task.pool_item_id:
+        repairs = TaskPoolItem.objects.filter(
+            user_id=task.user_id,
+            canonical_key__startswith=f"remedial:checkpoint:{task.pool_item_id}:",
+            state__in=(TaskPoolItem.State.POOL_READY, TaskPoolItem.State.SCHEDULED),
+        )
+        now = timezone.now()
+        StudyPlanItem.objects.filter(
+            user_id=task.user_id,
+            pool_item__in=repairs,
+            status=StudyPlanItem.Status.PLANNED,
+        ).update(
+            status=StudyPlanItem.Status.SUPERSEDED,
+            status_changed_at=now,
+            revision=F("revision") + 1,
+            updated_at=now,
+        )
+        repairs.update(state=TaskPoolItem.State.ARCHIVED, updated_at=now)
 
 
 @transaction.atomic

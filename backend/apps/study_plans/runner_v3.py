@@ -20,6 +20,7 @@ from apps.entitlements.services import entitlement_decision
 
 from .curriculum_v3 import refresh_curriculum
 from .exam_models import ExamSchedule
+from .integrations_v3 import reconcile_open_plan_evidence
 from .models import StudyPlanItem, StudyPlanProfile
 from .scheduler_v3 import (
     V3FixedWork,
@@ -114,6 +115,7 @@ def replan_user_v3(
             ).values_list("pool_item_id", flat=True)
         )
 
+    reconcile_open_plan_evidence(user)
     refresh_curriculum(user, plans_to_replan, config=cfg, learning=learning)
 
     horizon_end = max(max(p.target_date for p in active_plans), today + timedelta(days=14))

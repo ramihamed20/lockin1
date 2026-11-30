@@ -442,8 +442,9 @@ def test_pause_hides_exclusive_schedule_and_resume_replans_under_new_capacity(cu
     assert all(task.scheduled_date > today for task in scheduled)
 
 
+@pytest.mark.parametrize("deliver_review_event", [True, False])
 def test_exam_plan_issues_due_review_and_optional_companion(
-    curriculum, django_capture_on_commit_callbacks
+    curriculum, django_capture_on_commit_callbacks, deliver_review_event
 ):
     from django.utils import timezone
 
@@ -514,16 +515,23 @@ def test_exam_plan_issues_due_review_and_optional_companion(
     scheduled_review = StudyPlanItem.objects.get(
         user=user, review_item=review_item, activity="review"
     )
-    with django_capture_on_commit_callbacks(execute=True):
+    with django_capture_on_commit_callbacks(execute=deliver_review_event) as callbacks:
         answered = client.post(
             f"/api/v1/review-bank/items/{review_item.pk}/answer",
             {"idempotency_key": str(uuid4()), "selected_option_ids": ["b"]},
             format="json",
         )
     assert answered.status_code == 200, answered.json()
+    if not deliver_review_event:
+        scheduled_review.refresh_from_db()
+        assert scheduled_review.status == StudyPlanItem.Status.PLANNED
+        assert client.post(f"{BASE}/replan", {}, format="json").status_code == 200
+        for callback in callbacks:
+            callback()
     scheduled_review.refresh_from_db()
     assert scheduled_review.status == StudyPlanItem.Status.COMPLETED
     assert scheduled_review.evidence_source == "objective"
+    assert scheduled_review.revision == 2
 
 
 def test_written_task_launches_only_its_batch_and_awards_progress_after_final_grades(
