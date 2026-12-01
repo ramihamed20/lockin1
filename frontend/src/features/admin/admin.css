@@ -58,3 +58,163 @@
 @media (max-width:780px) {
   .admin3 .admin-content-shell :is(select,input[type="file"]) { min-height:44px; }
 }
+
+.a3-section-nav {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 18px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--edge, var(--border));
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.a3-section-nav-label,
+.a3-section-nav-links a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.a3-section-nav-label {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.a3-section-nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.a3-section-nav-links a {
+  min-height: 44px;
+  padding: 7px 12px;
+  border: 1px solid var(--edge, var(--border));
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.a3-section-nav-links a:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.a3-section-nav-links svg {
+  flex: none;
+  color: color-mix(in srgb, #ac98eb 65%, var(--text));
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) {
+  --a3-section-edge: color-mix(in srgb, #a48de8 22%, var(--border));
+  --a3-section-fill: color-mix(in srgb, #a48de8 9%, var(--surface));
+  --a3-section-radius: 16px;
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(
+  .creator-filter-bar, .ops-toolbar, .admin-content-filters, .admin-question-filters
+) {
+  padding: clamp(12px, 1.6vw, 20px);
+  border: 1px solid var(--a3-section-edge);
+  border-radius: var(--a3-section-radius);
+  background: var(--a3-section-fill);
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(
+  .creator-filter-bar, .ops-toolbar, .admin-content-filters, .admin-question-filters
+) :is(input:not([type="checkbox"]):not([type="radio"]), select) {
+  min-block-size: 44px;
+  min-inline-size: 0;
+  border-radius: 9px;
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(
+  .creator-panel, .ops-table-panel, .ops-metric, .admin-content-section, .admin2-work-card
+) {
+  border-color: var(--a3-section-edge);
+  border-radius: var(--a3-section-radius);
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(.creator-table, .ops-table) thead th {
+  color: var(--text);
+  background: var(--a3-section-fill);
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(.creator-table, .ops-table) tbody tr:focus-within {
+  background: var(--a3-section-fill);
+}
+
+.a3-body[data-admin-area] .admin-content-header {
+  padding: 8px;
+  border: 1px solid var(--a3-section-edge, var(--border));
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.a3-body[data-admin-area] .admin-content-header [role="tablist"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.a3-body[data-admin-area] .admin-content-header [role="tab"] {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding-inline: 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  white-space: normal;
+}
+
+.a3-body[data-admin-area] .admin-content-header [aria-selected="true"] {
+  color: var(--text);
+  border-color: var(--a3-section-edge, var(--border));
+  background: var(--a3-section-fill, var(--surface-2));
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(
+  .ops-chips, .admin-edition-tabs, .admin-sheet-control-tabs, .creator-detail-tabs
+) {
+  gap: 8px;
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(
+  .ops-chip, .admin-edition-tabs button, .admin-sheet-control-tabs button, .creator-detail-tabs [role="tab"]
+) {
+  min-block-size: 44px;
+  border-radius: 10px;
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(
+  .ops-chip.is-selected,
+  :is(.admin-edition-tabs, .admin-sheet-control-tabs) :is(.active, [aria-selected="true"]),
+  .creator-detail-tabs [aria-selected="true"]
+) {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+@media (max-width: 680px) {
+  .a3-section-nav {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+  }
+
+  .a3-section-nav-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+  }
+
+  .a3-section-nav-links a {
+    overflow-wrap: anywhere;
+  }
+}

@@ -3,21 +3,19 @@ import { canOpenStudioArea } from "../../lib/studioAreas.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { titles } from "../../features/admin/navigation.js";
 import { Icon } from "../../lib/icons.jsx";
-import "./admin-automation.css";
 
-/**
- * Capability-gated cross-functional shortcuts. These are real Studio routes,
- * not pretend automation or actions that bypass Django authorization.
- */
+// Related destinations for each administration workspace.
 const WORKFLOWS = {
   overview: ["automation", "purchases", "reports"],
   analytics: ["automation", "users", "content", "exports"],
   users: ["automation", "subscriptions", "purchases", "audit"],
   purchases: ["automation", "subscriptions", "users", "audit"],
   subscriptions: ["automation", "users", "purchases", "settings"],
-  content: ["automation", "questions", "audit"],
+  content: ["questions", "quality", "automation", "audit"],
   automation: ["content", "questions", "audit"],
-  questions: ["automation", "content", "audit"],
+  questions: ["content", "quality", "automation", "audit"],
+  quality: ["content", "questions", "analytics"],
+  roles: ["users", "audit", "settings"],
   notifications: ["automation", "feedback", "analytics", "audit"],
   feedback: ["automation", "reports", "notifications", "content"],
   reports: ["automation", "feedback", "users", "audit"],
@@ -42,6 +40,7 @@ const LABELS = {
   audit: ["Audit changes", "activity", "audit.view"],
   settings: ["Configuration", "settings", "configuration.view"],
   system: ["System health", "activity", "system_health.view"],
+  quality: ["Content readiness", "check", "content.view"],
   overview: ["Overview", "home", "overview.view"]
 };
 
@@ -50,10 +49,14 @@ export default function Admin2ActionBar({ active, operationsSession }) {
   const links = (WORKFLOWS[active] || WORKFLOWS.overview)
     .filter((key) => LABELS[key] && canOpenStudioArea(operationsSession, key, LABELS[key][2]));
   if (!links.length) return null;
-  return <nav className="admin2-actions" aria-label="Related administration workflows">
-    <span className="admin2-actions-title">{ar ? "إجراءات مرتبطة" : "Next actions"}</span>
-    {links.map((key) => <Link key={key} to={"/operations/admin/" + key}>
-      <Icon name={LABELS[key][1]} size={16}/>{ar ? titles[key][1] : LABELS[key][0]}
-    </Link>)}
+  const label = ar ? "أقسام مرتبطة" : "Related sections";
+  return <nav className="a3-section-nav" aria-label={label}>
+    <span className="a3-section-nav-label"><Icon name="layers" size={16} aria-hidden="true" />{label}</span>
+    <div className="a3-section-nav-links">
+      {links.map((key) => <Link key={key} to={`/operations/admin/${key}`}>
+        <Icon name={LABELS[key][1]} size={17} aria-hidden="true" />
+        <span>{ar ? titles[key][1] : LABELS[key][0]}</span>
+      </Link>)}
+    </div>
   </nav>;
 }
