@@ -2050,12 +2050,14 @@ def _pool_priority_key(item: TaskPoolItem) -> tuple[int, int, datetime, str]:
     )
 
 
+@transaction.atomic
 def promote_curriculum_backlog(
     user: User,
     *,
     max_active: int | None = None,
 ) -> list[TaskPoolItem]:
     """Promote highest-priority CURRICULUM_BACKLOG items to POOL_READY up to the active pool cap."""
+    User.objects.select_for_update().get(pk=user.pk)
     if max_active is None:
         cfg, _ = active_planner_config(user)
         max_active = max(1, int(cfg.get("max_active_task_pool_size", 80)))
@@ -2099,6 +2101,7 @@ def promote_curriculum_backlog(
     return promoted
 
 
+@transaction.atomic
 def enforce_active_task_pool_cap(
     user: User,
     *,
@@ -2111,6 +2114,7 @@ def enforce_active_task_pool_cap(
       into `CURRICULUM_BACKLOG` and supersedes their future unpinned scheduled slices.
     - When active count is below cap, promotes highest-priority `CURRICULUM_BACKLOG` items.
     """
+    User.objects.select_for_update().get(pk=user.pk)
     if max_active is None:
         cfg, _ = active_planner_config(user)
         max_active = max(1, int(cfg.get("max_active_task_pool_size", 80)))

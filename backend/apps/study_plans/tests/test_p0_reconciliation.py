@@ -117,9 +117,7 @@ def test_p0d_80_task_active_pool_cap_and_automatic_backlog_promotion(curriculum)
     assert summary["active_count"] == 80
     assert summary["demoted_to_backlog"] == 15
 
-    backlog_qs = TaskPoolItem.objects.filter(
-        user=user, state=TaskPoolItem.State.CURRICULUM_BACKLOG
-    )
+    backlog_qs = TaskPoolItem.objects.filter(user=user, state=TaskPoolItem.State.CURRICULUM_BACKLOG)
     assert backlog_qs.count() == 15
 
     # Protected items and all 5 URGENT items stay active.
@@ -150,9 +148,7 @@ def test_p0d_80_task_active_pool_cap_and_automatic_backlog_promotion(curriculum)
     )
     complete_manual_task(user, scheduled.pk)
     assert (
-        TaskPoolItem.objects.filter(
-            user=user, state=TaskPoolItem.State.CURRICULUM_BACKLOG
-        ).count()
+        TaskPoolItem.objects.filter(user=user, state=TaskPoolItem.State.CURRICULUM_BACKLOG).count()
         == 14
     )
 
@@ -163,9 +159,7 @@ def test_p0d_80_task_active_pool_cap_and_automatic_backlog_promotion(curriculum)
     assert dismiss_target is not None
     dismiss_task(user, dismiss_target.pk, reason="skip")
     assert (
-        TaskPoolItem.objects.filter(
-            user=user, state=TaskPoolItem.State.CURRICULUM_BACKLOG
-        ).count()
+        TaskPoolItem.objects.filter(user=user, state=TaskPoolItem.State.CURRICULUM_BACKLOG).count()
         == 13
     )
 
@@ -247,4 +241,244 @@ def test_p0d_universal_full_subscription_eligibility_across_universities(setting
     CohortRolloutRule.objects.create(cohort=cohort, enabled=False, reason="circuit_breaker")
     assert is_v3_enabled_for_user(student)[0] is False
     assert client.get("/api/v1/study-plan/v3/today").status_code == 403
+
+    # Existing entitlement restrictions remain enforced even when universal_premium_rollout=True:
+    # 1) Non-premium (questions-only) subscriber is blocked (403)
+    # 2) Unverified user without subscription/trial is blocked (403)
+    # 3) Expired full subscription user is blocked (403)
+    # 4) Canceled full subscription user is blocked (403)
+    CohortRolloutRule.objects.filter(cohort=cohort).delete()
+    q_user = create_user(email="p0d-qonly@example.com", username="p0d_qonly")
+    q_user.cohort = cohort
+    q_user.save(update_fields=["cohort"])
+    q_sub, _ = create_trial_for_user(user=q_user, source_reference="p0d-qonly")
+    q_plan = Plan.objects.select_related("current_version").get(code="tripoli_y2_questions_pre")
+    q_sub.plan_version = q_plan.current_version
+    q_sub.status = Subscription.Status.ACTIVE
+    q_sub.current_period_started_at = now
+    q_sub.current_period_ends_at = now + timedelta(days=30)
+    q_sub.grace_ends_at = q_sub.current_period_ends_at
+    q_sub.save()
+    sync_subscription_entitlements(subscription_id=q_sub.id)
+    assert authenticated_client(q_user).get("/api/v1/study-plan/v3/today").status_code == 403
+
+    unverified_user = create_user(
+        email="p0d-unverified@example.com", username="p0d_unverified", verified=False
+    )
+    unverified_user.cohort = cohort
+    unverified_user.save(update_fields=["cohort"])
+    assert (
+        authenticated_client(unverified_user).get("/api/v1/study-plan/v3/today").status_code == 403
+    )
+
+    exp_user = create_user(email="p0d-expired@example.com", username="p0d_expired")
+    exp_user.cohort = cohort
+    exp_user.save(update_fields=["cohort"])
+    exp_sub, _ = create_trial_for_user(user=exp_user, source_reference="p0d-expired")
+    exp_sub.plan_version = full_plan.current_version
+    exp_sub.status = Subscription.Status.EXPIRED
+    exp_sub.current_period_started_at = now - timedelta(days=40)
+    exp_sub.current_period_ends_at = now - timedelta(days=10)
+    exp_sub.grace_ends_at = now - timedelta(days=5)
+    exp_sub.save()
+    sync_subscription_entitlements(subscription_id=exp_sub.id)
+    assert authenticated_client(exp_user).get("/api/v1/study-plan/v3/today").status_code == 403
+
+    canceled_user = create_user(email="p0d-canceled@example.com", username="p0d_canceled")
+    canceled_user.cohort = cohort
+    canceled_user.save(update_fields=["cohort"])
+    can_sub, _ = create_trial_for_user(user=canceled_user, source_reference="p0d-canceled")
+    can_sub.plan_version = full_plan.current_version
+    can_sub.status = Subscription.Status.CANCELLED
+    can_sub.current_period_started_at = now - timedelta(days=10)
+    can_sub.current_period_ends_at = now - timedelta(days=1)
+    can_sub.grace_ends_at = now - timedelta(days=1)
+    can_sub.save()
+    sync_subscription_entitlements(subscription_id=can_sub.id)
+    assert authenticated_client(canceled_user).get("/api/v1/study-plan/v3/today").status_code == 403
     cfg_ver.delete()
+
+
+def test_p0d_48h_rebalancing_preserves_locked_tasks_and_disabled_auto_replan(curriculum):
+    user = curriculum["user"]
+    subject = curriculum["subject"]
+    CohortRolloutRule.objects.update_or_create(cohort=user.cohort, defaults={"enabled": True})
+    today = timezone.localdate()
+
+    # Plan 1: auto_replan_enabled=True, due for 48h rebalance.
+    p1_data = create_study_plan(
+        user,
+        {
+            "title": "Auto 48h Active Plan",
+            "target_date": today + timedelta(days=14),
+            "scopes": [{"catalog_subject_id": subject.pk}],
+        },
+    )
+    # Plan 2: auto_replan_enabled=False (user opted out of auto rebalance).
+    p2_data = create_study_plan(
+        user,
+        {
+            "title": "Manual Opt-Out Plan",
+            "target_date": today + timedelta(days=20),
+            "auto_replan_enabled": False,
+            "scopes": [{"catalog_subject_id": subject.pk}],
+        },
+    )
+    plan_auto = StudyPlan.objects.get(pk=p1_data["id"])
+    plan_manual = StudyPlan.objects.get(pk=p2_data["id"])
+    # Mark BOTH due AFTER creating p2 (creating p2 triggers an immediate initial plan).
+    plan_auto.next_replan_at = timezone.now() - timedelta(minutes=5)
+    plan_auto.save(update_fields=["next_replan_at"])
+    original_manual_replan = timezone.now() - timedelta(hours=2)
+    plan_manual.next_replan_at = original_manual_replan
+    plan_manual.save(update_fields=["next_replan_at"])
+
+    # User-locked & pinned task on today+2 must survive 48h rebalancing unchanged.
+    locked_date = today + timedelta(days=2)
+    locked_item = StudyPlanItem.objects.create(
+        user=user,
+        title="Student Locked Session",
+        scheduled_date=locked_date,
+        duration_minutes=30,
+        activity=StudyPlanItem.Activity.MANUAL,
+        status=StudyPlanItem.Status.PLANNED,
+        auto_assigned=True,
+        locked_by_user=True,
+        pinned=True,
+    )
+
+    stats = run_replan_tick(batch_size=10, max_seconds=10.0)
+    assert stats["processed_users"] >= 1
+    assert stats["errors"] == 0
+
+    locked_item.refresh_from_db()
+    assert locked_item.status == StudyPlanItem.Status.PLANNED
+    assert locked_item.scheduled_date == locked_date
+    assert locked_item.locked_by_user is True
+
+    plan_auto.refresh_from_db()
+    plan_manual.refresh_from_db()
+    assert plan_auto.next_replan_at is not None
+    assert plan_auto.next_replan_at > timezone.now() + timedelta(hours=47)
+    # Opt-out plan was not rebalanced by the 48h tick.
+    assert plan_manual.next_replan_at == original_manual_replan
+
+
+@pytest.mark.django_db(transaction=True)
+def test_p0d_concurrent_80_task_pool_cap_and_backlog_promotion():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import close_old_connections
+
+    user = create_user(email="p0d-concurrent@example.com", username="p0d_concurrent")
+    today = timezone.localdate()
+    plan = StudyPlan.objects.create(
+        user=user,
+        title="Concurrent Pool Cap Plan",
+        target_date=today + timedelta(days=30),
+        status=StudyPlan.Status.ACTIVE,
+    )
+
+    # Seed 80 active items + 20 backlog items (= 100 total).
+    active_ids = []
+    for idx in range(100):
+        state = TaskPoolItem.State.POOL_READY if idx < 80 else TaskPoolItem.State.CURRICULUM_BACKLOG
+        item = TaskPoolItem.objects.create(
+            user=user,
+            canonical_key=f"curriculum:p0d:conc:{idx}",
+            tier=TaskPoolItem.Tier.CORE,
+            activity=TaskPoolItem.Activity.MANUAL,
+            title=f"Concurrent Item {idx}",
+            estimated_minutes=20,
+            remaining_minutes=20,
+            state=state,
+        )
+        PlanTaskLink.objects.create(
+            plan=plan, pool_item=item, plan_deadline=today + timedelta(days=10 + (idx % 10))
+        )
+        if idx < 80:
+            active_ids.append(item.pk)
+
+    # Create 4 scheduled items for concurrent completion + 4 pool items for concurrent dismissal
+    # + 2 concurrent enforce_active_task_pool_cap workers (10 concurrent threads!).
+    sched_ids = []
+    for idx in range(4):
+        s_item = StudyPlanItem.objects.create(
+            user=user,
+            pool_item_id=active_ids[idx],
+            title=f"Scheduled {idx}",
+            scheduled_date=today,
+            duration_minutes=20,
+            activity=StudyPlanItem.Activity.MANUAL,
+            status=StudyPlanItem.Status.PLANNED,
+        )
+        sched_ids.append(s_item.pk)
+    dismiss_ids = active_ids[4:8]
+
+    barrier = Barrier(10)
+    errors: list[Exception] = []
+
+    def _complete(item_id):
+        close_old_connections()
+        try:
+            barrier.wait(timeout=10)
+            complete_manual_task(user, item_id)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+        finally:
+            close_old_connections()
+
+    def _dismiss(pool_id):
+        close_old_connections()
+        try:
+            barrier.wait(timeout=10)
+            dismiss_task(user, pool_id, reason="concurrent")
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+        finally:
+            close_old_connections()
+
+    def _enforce():
+        close_old_connections()
+        try:
+            barrier.wait(timeout=10)
+            enforce_active_task_pool_cap(user, max_active=80)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        futures = [pool.submit(_complete, sid) for sid in sched_ids]
+        futures += [pool.submit(_dismiss, pid) for pid in dismiss_ids]
+        futures += [pool.submit(_enforce), pool.submit(_enforce)]
+        for fut in futures:
+            fut.result()
+
+    assert errors == [], f"Concurrency errors: {errors}"
+    active_count = TaskPoolItem.objects.filter(
+        user=user,
+        state__in=(
+            TaskPoolItem.State.POOL_READY,
+            TaskPoolItem.State.SCHEDULED,
+            TaskPoolItem.State.IN_PROGRESS,
+            TaskPoolItem.State.DEFERRED,
+        ),
+    ).count()
+    backlog_count = TaskPoolItem.objects.filter(
+        user=user, state=TaskPoolItem.State.CURRICULUM_BACKLOG
+    ).count()
+    completed_count = TaskPoolItem.objects.filter(
+        user=user, state=TaskPoolItem.State.COMPLETED
+    ).count()
+    dismissed_count = TaskPoolItem.objects.filter(
+        user=user, state=TaskPoolItem.State.DISMISSED
+    ).count()
+
+    # Exact invariant under concurrent load: 4 completed + 4 dismissed -> 8 promoted from
+    # 20 backlog -> active pool stays strictly at 80 and backlog drops to exactly 12.
+    assert completed_count == 4
+    assert dismissed_count == 4
+    assert active_count == 80
+    assert backlog_count == 12

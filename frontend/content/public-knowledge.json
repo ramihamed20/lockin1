@@ -1837,7 +1837,7 @@
   "evidenceDigests": {
     "frontend/src/App.jsx": "644cbf4c69768d66c92991e3b03e1bf55d9786c780d129a37bd9c63db5bf5aa3",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
-    "frontend/tests/materials-catalog.test.js": "84ff97626053995f2fc0b58933b5697cd5770ddb2338c96d77acdd86f9f24723",
+    "frontend/tests/materials-catalog.test.js": "873c8cb457df4ca18d372cb908f164e86f5da4a149431f03728af0b84f2cff7c",
     "frontend/src/lib/i18n.js": "b49cba36683ae4896b0737825bce91bfac1113dddf33399aaec32f077599934f",
     "frontend/src/pages/Materials.jsx": "49875b1d417fee6ae9bfce97ca6924a510b20b899194db9ce59fc96109c4d4f7",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "073cb44bcbbf60d613b67a83d7c414d02ac1471bf827e669bba84c2d3ecef7ed",

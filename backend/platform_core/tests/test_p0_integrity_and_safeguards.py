@@ -443,3 +443,86 @@ def test_p0e_as1_active_study_bank_version_survives_live_bank_deletion():
         sheet=sheet, difficulty="easy", revision=1
     ).exists()
     assert callable(save_active_study_question_content)
+
+
+def test_p0e_legacy_unversioned_records_handled_safely():
+    """Verify legacy rows with NULL bank_version/question_version and empty snapshots never fail."""
+    from apps.focus.managed_active_study import _resolve_bank_version
+
+    user = create_user(email="legacy-unver@example.com", username="legacy_unver")
+    now = timezone.now()
+    start = now - timedelta(days=2)
+    end = now + timedelta(days=1)
+
+    # Legacy ActiveStudyRun without sheet FK and empty plan_signature -> bank_version resolves None.
+    legacy_run = ActiveStudyRun.objects.create(
+        user=user,
+        sheet=None,
+        material_slug="oral-surgery",
+        sheet_slug="legacy-sheet-1",
+        difficulty="hard",
+        page_count=12,
+        plan_signature={},
+        status=ActiveStudyRun.Status.ACTIVE,
+        stage=ActiveStudyRun.Stage.CHECKPOINT,
+        current_part=1,
+    )
+    assert _resolve_bank_version(legacy_run) is None
+
+    # Legacy submitted ActiveStudyAttempt with bank_version=None and empty answer snapshot.
+    legacy_attempt = ActiveStudyAttempt.objects.create(
+        run=legacy_run,
+        kind=ActiveStudyAttempt.Kind.CHECKPOINT,
+        part_number=1,
+        number=1,
+        total=1,
+        score=1,
+        passed=True,
+        bank_version=None,
+        submitted_at=now - timedelta(hours=1),
+    )
+    legacy_answer = ActiveStudyAnswer.objects.create(
+        attempt=legacy_attempt,
+        question_position=1,
+        question_uid="",
+        question_snapshot={},
+        selected_answer="b",
+        was_correct=True,
+    )
+    assert legacy_attempt.bank_version is None
+    assert legacy_answer.question_snapshot == {}
+
+    # Legacy ReviewAnswerLog with question_version=None and empty options_snapshot.
+    review_item = ReviewItem.objects.create(
+        user=user,
+        canonical_key=f"legacy:rev:{uuid4().hex}",
+        question=None,
+        last_question_version=None,
+        subject_key="catalog:oral-surgery",
+        subject_label_snapshot="Oral Surgery",
+        source_type=ReviewItem.SourceType.ACTIVE_STUDY,
+        prompt_snapshot="Legacy unversioned prompt",
+        options_snapshot=[{"id": "a", "text": "Yes"}, {"id": "b", "text": "No"}],
+        correct_option_ids_snapshot=["a"],
+        first_mistake_at=now - timedelta(days=1),
+        last_mistake_at=now - timedelta(days=1),
+        next_review_at=now - timedelta(hours=2),
+    )
+    legacy_log = ReviewAnswerLog.objects.create(
+        user=user,
+        review_item=review_item,
+        question_version=None,
+        idempotency_key=uuid4(),
+        context=ReviewAnswerLog.Context.REVIEW_BANK,
+        selected_option_ids=["a"],
+        options_snapshot=[],
+        was_correct=True,
+        answered_at=now - timedelta(minutes=30),
+    )
+    assert legacy_log.question_version is None
+
+    # Biweekly analytics handles legacy unversioned submitted rows cleanly.
+    report = analysis_data(user, start, end, previous=None)
+    assert report["metrics"]["questions_answered"] == 1
+    assert report["metrics"]["correct_answers"] == 1
+    assert [row["subject"] for row in report["subject_performance"]] == ["oral-surgery"]

@@ -18,6 +18,7 @@ const TABS = ["today", "plan", "pool", "analytics", "settings"];
 const TIERS = ["urgent", "core", "remedial", "review", "optional"];
 const POOL_STATES = [
   "pool_ready",
+  "curriculum_backlog",
   "scheduled",
   "in_progress",
   "completed",
