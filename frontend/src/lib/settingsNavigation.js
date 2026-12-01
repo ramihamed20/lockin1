@@ -8,6 +8,7 @@ export const SETTINGS_SECTIONS = [
   { id: "appearance", group: "preferences", labelKey: "common.appearance", icon: "palette" },
   { id: "notifications", group: "preferences", labelKey: "settings.notifications", icon: "bell" },
   { id: "offline", group: "preferences", labelKey: "offline.title", icon: "package" },
+  { id: "personalization", group: "preferences", labelKey: "pilot.personalization", icon: "book-open" },
   { id: "subjects", group: "preferences", labelKey: "subjects.section", icon: "book-open" },
   { id: "suggest", group: "help", labelKey: "settings.suggest.section", icon: "messages" },
   { id: "updates", group: "help", labelKey: "settings.updates.section", icon: "sparkles" },

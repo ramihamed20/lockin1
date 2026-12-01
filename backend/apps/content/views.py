@@ -58,6 +58,7 @@ from .models import (
     CatalogSubject,
     CatalogWorkspaceReceipt,
     CatalogWorkspaceSnapshot,
+    LearnFromOthersAnswer,
     LearningObject,
     LearningObjectVersion,
 )
@@ -699,7 +700,7 @@ def _sheet_questions(sheet: LearningObject, source: str = "") -> models.QuerySet
     )
 
 
-def _answer_payload(answer: QuestionAnswer) -> dict[str, object]:
+def _answer_payload(answer: QuestionAnswer | LearnFromOthersAnswer) -> dict[str, object]:
     """The graded result, revealed from the version the student answered."""
 
     options = list(answer.version.options.all())
@@ -708,12 +709,17 @@ def _answer_payload(answer: QuestionAnswer) -> dict[str, object]:
         "correct_choice_ids": [str(option.id) for option in options if option.is_correct],
         "is_correct": answer.is_correct,
         "explanation": answer.version.explanation,
-        "xp_awarded": answer.xp_awarded,
+        "xp_awarded": getattr(answer, "xp_awarded", 0),
         "answered_at": answer.answered_at.isoformat(),
     }
 
 
-def _student_question(question: Question, answer: QuestionAnswer | None) -> dict[str, object]:
+def _student_question(
+    question: Question,
+    answer: QuestionAnswer | LearnFromOthersAnswer | None,
+    *,
+    pilot: bool = False,
+) -> dict[str, object]:
     """A question as a student sees it.
 
     Correctness and the explanation are withheld until the server has graded
@@ -728,7 +734,7 @@ def _student_question(question: Question, answer: QuestionAnswer | None) -> dict
         "prompt": published.prompt,
         "topic": published.topic,
         "difficulty": published.difficulty,
-        "xp_value": XP_BY_DIFFICULTY.get(published.difficulty, 0),
+        "xp_value": 0 if pilot else XP_BY_DIFFICULTY.get(published.difficulty, 0),
         "source_page": published.source_page,
         "choices": [
             {"id": str(option.id), "text": option.text, "position": option.position}

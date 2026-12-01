@@ -31,7 +31,12 @@ from .annotation_share_views import (
     AnnotationShareReportView,
 )
 from .assistance_import_views import AdminAssistanceImportView
-from .learn_from_others_views import LearnFromOthersOptionsView
+from .learn_from_others_views import (
+    LearnFromOthersOptionsView,
+    LearnFromOthersQuestionAnswerView,
+    LearnFromOthersQuestionsView,
+    LearnFromOthersSheetsView,
+)
 from .personal_sheet_views import (
     PersonalSheetCollectionView,
     PersonalSheetDeleteView,
@@ -193,7 +198,36 @@ urlpatterns = [
         AnnotationShareDismissView.as_view(),
         name="annotation-share-dismiss",
     ),
-    path("catalog/learn-from-others/options", LearnFromOthersOptionsView.as_view(), name="learn-from-others-options"),
+    path(
+        "catalog/learn-from-others/<uuid:destination_id>/sheets",
+        LearnFromOthersSheetsView.as_view(),
+        name="learn-from-others-sheets",
+    ),
+    path(
+        "catalog/learn-from-others/<uuid:destination_id>/sheets/<uuid:document_id>/view",
+        LearnFromOthersSheetsView.as_view(),
+        name="learn-from-others-sheet-file",
+    ),
+    path(
+        "catalog/learn-from-others/<uuid:destination_id>/questions/<str:source>",
+        LearnFromOthersQuestionsView.as_view(),
+        name="learn-from-others-questions",
+    ),
+    path(
+        "catalog/learn-from-others/<uuid:destination_id>/questions/<str:source>/<uuid:sheet_id>",
+        LearnFromOthersQuestionsView.as_view(),
+        name="learn-from-others-sheet-questions",
+    ),
+    path(
+        "catalog/learn-from-others/<uuid:destination_id>/questions/<str:source>/<uuid:sheet_id>/<uuid:question_id>/answer",
+        LearnFromOthersQuestionAnswerView.as_view(),
+        name="learn-from-others-question-answer",
+    ),
+    path(
+        "catalog/learn-from-others/options",
+        LearnFromOthersOptionsView.as_view(),
+        name="learn-from-others-options",
+    ),
     path("catalog/materials", CatalogMaterialListView.as_view(), name="catalog-materials"),
     path(
         "catalog/added-subjects",
