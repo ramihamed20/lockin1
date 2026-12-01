@@ -6,16 +6,102 @@ import { useAsyncData, useDebouncedValue } from "../../hooks/useAsyncData.js";
 import { AdminDrawer } from "../../components/shared/AdminDrawer.jsx";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel, Tab, TabList } from "../../components/ui/index.jsx";
+import { useI18n } from "../../components/I18nProvider.jsx";
 import { formatNumber } from "../../lib/i18n.js";
 import { humanize, money, shortDate, Notice, Pager, FormButton } from "./shared.jsx";
 
+const ACCOUNT_FILTERS = [
+  ["status", "Status", "الحالة", [
+    ["", "All statuses", "كل الحالات"], ["active", "Active", "نشط"],
+    ["suspended", "Suspended", "موقوف"], ["deleted", "Deactivated", "معطّل"]
+  ]],
+  ["role", "Role", "الدور", [
+    ["", "All roles", "كل الأدوار"], ["student", "Student", "طالب"], ["creator", "Creator", "منشئ محتوى"],
+    ["moderator", "Moderator", "مشرف"], ["administrator", "Administrator", "مدير"]
+  ]],
+  ["order", "Sort", "الترتيب", [
+    ["-date_joined", "Newest", "الأحدث"], ["date_joined", "Oldest", "الأقدم"],
+    ["full_name", "Name", "الاسم"], ["email", "Email", "البريد الإلكتروني"]
+  ]]
+];
+
 export function Users({ operationsSession, initialQuery = "" }) {
-  const [query, setQuery] = useState(initialQuery); const [status, setStatus] = useState(""); const [role, setRole] = useState(""); const [ordering, setOrdering] = useState("-date_joined"); const [page, setPage] = useState(1); const [selected, setSelected] = useState(null);
+  const ar = useI18n().locale === "ar";
+  const t = (en, arabic) => ar ? arabic : en;
+  const [query, setQuery] = useState(initialQuery);
+  const [status, setStatus] = useState("");
+  const [role, setRole] = useState("");
+  const [ordering, setOrdering] = useState("-date_joined");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState(null);
+
   useEffect(() => { setQuery(initialQuery); setPage(1); }, [initialQuery]);
   const searchQuery = useDebouncedValue(query.trim());
-  const list = useAsyncData((signal) => adminControlApi.users({ page, query: searchQuery, status, role, ordering, signal }), [page, searchQuery, status, role, ordering], { keepPreviousData: true, retainOnError: true });
-  return <section className="operations-workspace"><div className="creator-filter-bar"><SearchBar label="Search students" value={query} onChange={(value) => { setQuery(value); setPage(1); }} placeholder="Name or email" /><label className="field"><span>Status</span><select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deleted">Deactivated</option></select></label><label className="field"><span>Role</span><select value={role} onChange={(event) => { setRole(event.target.value); setPage(1); }}><option value="">All roles</option><option value="student">Student</option><option value="creator">Creator</option><option value="moderator">Moderator</option><option value="administrator">Administrator</option></select></label><label className="field"><span>Sort</span><select value={ordering} onChange={(event) => { setOrdering(event.target.value); setPage(1); }}><option value="-date_joined">Newest</option><option value="date_joined">Oldest</option><option value="full_name">Name</option><option value="email">Email</option></select></label></div>
-    {list.loading ? <LoadingPanel variant="admin-list" /> : list.error && !list.data ? <ErrorPanel message={list.errorDetails || list.error} onRetry={list.reload} /> : <>{list.error && <ErrorPanel message={list.errorDetails || list.error} onRetry={list.reload} />}<section className="creator-panel creator-table-panel"><div className="creator-panel-heading"><div><p>Directory</p><h2>Students</h2></div><span>{formatNumber(list.data.count)} records</span></div>{list.data.results.length ? <div className={`creator-table-wrap${list.refreshing ? " is-refreshing" : ""}`} aria-busy={list.refreshing || undefined}><table className="creator-table"><thead><tr><th>Student</th><th>Status</th><th>Cohort</th><th>Roles</th><th>Joined</th><th><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{list.data.results.map((user) => <tr key={user.id}><td className="is-identity"><strong>{user.full_name || "Unnamed account"}</strong><small>{user.email}</small></td><td data-label="Status"><span className={`creator-badge is-${user.status}`}>{humanize(user.status)}</span></td><td data-label="Cohort">{user.cohort?.title || "—"}</td><td data-label="Roles">{user.product_roles.join(", ") || "Student"}</td><td data-label="Joined">{shortDate(user.date_joined)}</td><td className="is-actions"><button className="btn btn-soft compact" type="button" onClick={(event) => { event.currentTarget.focus(); setSelected(user.id); }}>View <Icon name="chevron-right" size={15} /></button></td></tr>)}</tbody></table></div> : <EmptyState title="No students found" text="No account matched these server-side filters." />}</section><Pager page={page} count={list.data.count} onPage={setPage} /></>}
+  const list = useAsyncData((signal) => adminControlApi.users({ page, query: searchQuery, status, role, ordering, signal }),
+    [page, searchQuery, status, role, ordering], { keepPreviousData: true, retainOnError: true });
+
+  const directory = t("Student directory", "دليل الطلبة");
+  const filterValues = { status: [status, setStatus], role: [role, setRole], order: [ordering, setOrdering] };
+  function updateFilter(setter, value) {
+    setter(value);
+    setPage(1);
+  }
+
+  return <section className="a3-roster" aria-label={directory}>
+    <div className="a3-roster-tools">
+      <label className="field a3-roster-search">
+        <span>{t("Search students", "البحث عن طالب")}</span>
+        <span className="a3-roster-searchbox">
+          <Icon name="search" size={18} aria-hidden="true" />
+          <input type="search" value={query} onChange={event => updateFilter(setQuery, event.target.value)}
+            placeholder={t("Name or email", "الاسم أو البريد الإلكتروني")} />
+        </span>
+      </label>
+      {ACCOUNT_FILTERS.map(([key, en, arabic, options]) => <label className="field" key={key}>
+        <span>{t(en, arabic)}</span>
+        <select value={filterValues[key][0]} onChange={event => updateFilter(filterValues[key][1], event.target.value)}>
+          {options.map(([value, label, translated]) => <option key={value} value={value}>{t(label, translated)}</option>)}
+        </select>
+      </label>)}
+    </div>
+    {list.error && <ErrorPanel message={list.errorDetails || list.error} onRetry={list.reload} />}
+    {list.loading && <LoadingPanel variant="admin-list" />}
+    {list.data && <section aria-busy={list.refreshing || undefined} aria-label={directory}>
+      <div className="a3-roster-count">
+        <h2>{directory}</h2>
+        <span>{formatNumber(list.data.count)} {t("accounts", "حساب")}</span>
+      </div>
+      {list.data.results.length ? <ul className="a3-roster-grid">
+        {list.data.results.map(user => {
+          const name = user.full_name || t("Unnamed account", "حساب بلا اسم");
+          const statusLabel = ACCOUNT_FILTERS[0][3].find(([code]) => code === user.status);
+          const roles = (user.product_roles ?? []).map(code => {
+            const roleLabel = ACCOUNT_FILTERS[1][3].find(([value]) => value === code);
+            return roleLabel ? t(roleLabel[1], roleLabel[2]) : humanize(code);
+          }).join(ar ? "، " : ", ");
+          return <li key={user.id}>
+            <button className="a3-student-card" type="button" onClick={event => {
+              event.currentTarget.focus();
+              setSelected(user.id);
+            }}>
+              <span className="a3-student-card-top">
+                <span className="a3-student-avatar" aria-hidden="true">{Array.from(name.trim())[0] || "?"}</span>
+                <span className={`creator-badge is-${user.status}`}>{statusLabel ? t(statusLabel[1], statusLabel[2]) : humanize(user.status)}</span>
+              </span>
+              <strong dir="auto">{name}</strong>
+              <small dir="ltr">{user.email}</small>
+              <span className="a3-student-meta">
+                <span>{user.cohort?.title || t("No cohort assigned", "بدون دفعة")}</span>
+                <small>{roles || t("Student", "طالب")} · {shortDate(user.date_joined)}</small>
+              </span>
+              <span className="a3-student-open">{t("View account", "عرض الحساب")}<Icon name="chevron-right" size={15} aria-hidden="true" /></span>
+            </button>
+          </li>;
+        })}
+      </ul> : <EmptyState title={t("No students found", "لا توجد نتائج")}
+        text={t("Try another search or change the filters.", "جرّب بحثًا مختلفًا أو عدّل الفلاتر.")} />}
+      <Pager page={page} count={list.data.count} onPage={setPage} />
+    </section>}
     {selected && <UserDetail key={selected} userId={selected} operationsSession={operationsSession} onClose={() => setSelected(null)} />}
   </section>;
 }
@@ -40,4 +126,3 @@ function RoleAccessManager({ user, onUpdated }) { const data = useAsyncData(() =
 
 function EntitlementInspector({ userId, canManage }) { const data = useAsyncData(() => adminControlApi.userEntitlements(userId), [userId]); const [entitlementCode, setEntitlementCode] = useState("focus.workspace"); const [endsAt, setEndsAt] = useState(""); const [reason, setReason] = useState(""); const [error, setError] = useState(null); const [pending, setPending] = useState(false); const [confirm, setConfirm] = useState(false); async function grant() { setPending(true); setError(null); try { await adminControlApi.grantEntitlement(userId, { entitlement_code: entitlementCode, ends_at: endsAt ? new Date(endsAt).toISOString() : null, reason }); setReason(""); setConfirm(false); data.reload(); } catch (requestError) { setError(requestError); } finally { setPending(false); } } if (data.loading) return <LoadingPanel />; if (data.error) return <ErrorPanel message={data.errorDetails || data.error} onRetry={data.reload} />; return <section className="operations-inline-panel"><div className="panel-title"><h3>Focus and entitlement inspector</h3><span>Server authority</span></div>{data.data.effective_permissions.map((entry) => <p key={entry.code}><b>{entry.code}</b>: {entry.allowed ? "Allowed" : "Denied"} · {entry.reason}{entry.expires_at ? ` · ends ${shortDate(entry.expires_at)}` : ""}</p>)}<details><summary>Active and historical grants ({data.data.grants.length})</summary>{data.data.grants.map((grant) => <p key={grant.id}>{grant.entitlement?.code || grant.entitlement_code} · {humanize(grant.status)} · {humanize(grant.source_type)}{grant.ends_at ? ` · ends ${shortDate(grant.ends_at)}` : ""}</p>)}</details>{canManage && <form className="operations-form" onSubmit={(event) => { event.preventDefault(); setConfirm(true); }}><label className="field"><span>Entitlement code</span><input value={entitlementCode} onChange={(event) => setEntitlementCode(event.target.value)} required /></label><label className="field"><span>Expiry (optional)</span><input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} /></label><label className="field"><span>Administrative reason</span><input minLength={8} value={reason} onChange={(event) => setReason(event.target.value)} required /></label><Notice error={error} /><FormButton pending={pending}>Grant entitlement</FormButton></form>}<ConfirmDialog busy={Boolean(pending)} open={confirm} title="Confirm entitlement grant" message="Lock-in will validate the entitlement definition, calculate effective access, and record an immutable audit event." confirmLabel={pending ? "Working…" : "Grant access"} onCancel={() => setConfirm(false)} onConfirm={grant} /></section>; }
 
-function SearchBar({ label, value, onChange, placeholder }) { return <label className="field operations-search"><span>{label}</span><input type="search" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} /></label>; }

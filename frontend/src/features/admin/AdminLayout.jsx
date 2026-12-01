@@ -8,6 +8,7 @@ import { Icon } from "../../lib/icons.jsx";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { departments, titles } from "./navigation.js";
 import "./admin.css";
+import "./admin-workspace.css";
 
 const path = key => "/operations/admin/" + key;
 
@@ -83,7 +84,7 @@ export default function AdminLayout({ active, allowed, theme, onThemeChange, onL
       <button aria-label={tr("Change theme", "تغيير المظهر")} onClick={() => onThemeChange(theme === "night" ? "day" : "night")}>{theme === "night" ? <Sun size={17}/> : <Moon size={17}/>}</button>
       <button aria-label={tr("Sign out", "تسجيل الخروج")} onClick={onLogout}><LogOut size={17}/></button>
     </header>
-    <main className="a3-body creator-studio-frame" data-admin-area={active}><h1>{titles[active][lang]}</h1><Page title={titles[active][lang]} headingHandled><div className="creator-studio">{children}</div></Page></main></div>
+    <main className="a3-body creator-studio-frame" data-admin-area={active}>{active === "overview" && <h1>{titles[active][lang]}</h1>}<Page title={titles[active][lang]} headingHandled><div className="creator-studio">{children}</div></Page></main></div>
     <nav className="a3-mobile-links" aria-label={tr("Quick access", "وصول سريع")}>
       {["overview", "content", "purchases", "users"].filter(k => iconFor.has(k)).map(k =>
         <Link key={k} to={path(k)} aria-current={active === k ? "page" : undefined}><Icon name={iconFor.get(k)} size={17}/><span>{titles[k][lang]}</span></Link>)}

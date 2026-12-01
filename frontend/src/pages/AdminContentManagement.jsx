@@ -129,6 +129,8 @@ function HierarchyBreadcrumb({ subject, onBack = null, sheetTitle = "" }) {
 }
 
 export default function AdminContentManagement({ operationsSession, initialArea = "sheets" }) {
+  const ar = useI18n().locale === "ar";
+  const labels = { sheets: "الشيتات", questions: "الأسئلة", practice: "التدريب", imports: "سجل الاستيراد" };
   const visible = CONTENT_AREAS.filter(([, , capability]) => hasOperationalCapability(operationsSession, capability));
   const [area, setArea] = useState(initialArea);
   const active = visible.some(([key]) => key === area) ? area : visible[0]?.[0];
@@ -136,7 +138,7 @@ export default function AdminContentManagement({ operationsSession, initialArea 
   return <section className="admin-content-shell">
     <header className="admin-content-header">
       {/* The Studio top bar already names this area and owns the page h1. */}
-      <TabList label="Content management areas" variant="tint" value={active} onChange={setArea}>{visible.map(([key, label, , icon]) => <Tab key={key} value={key}><Icon name={icon} size={17} />{label}</Tab>)}</TabList>
+      <TabList label={ar ? "أدوات المحتوى" : "Content management areas"} variant="tint" value={active} onChange={setArea}>{visible.map(([key, label, , icon]) => <Tab key={key} value={key}><Icon name={icon} size={17} />{ar ? labels[key] ?? label : label}</Tab>)}</TabList>
     </header>
     {active === "sheets" && <SheetsArea canManage={hasOperationalCapability(operationsSession, "content.manage")} canManageQuestions={hasOperationalCapability(operationsSession, "assessments.manage")} />}
     {active === "questions" && <QuestionsArea canManage={hasOperationalCapability(operationsSession, "assessments.manage")} />}

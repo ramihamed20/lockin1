@@ -1,3 +1,4 @@
+import { useI18n } from "../../components/I18nProvider.jsx";
 import { revenueAmount } from "../../features/admin/shared.jsx";
 import { RefundRequests } from "../../components/subscription/RefundRequests.jsx";
 /**
@@ -588,6 +589,7 @@ function PaymentDetail({ paymentId, canManage, onReviewed, onClose }) {
 }
 
 export default function PaymentsConsole({ canManage, canViewAnalytics, initialQuery = "" }) {
+  const ar = useI18n().locale === "ar";
   const [status, setStatus] = useState(initialQuery ? "" : "pending_review");
   const [query, setQuery] = useState(initialQuery);
   const [sort, setSort] = useState("newest");
@@ -619,7 +621,6 @@ export default function PaymentsConsole({ canManage, canViewAnalytics, initialQu
 
   return (
     <section className="operations-workspace">
-      {canManage && <RefundRequests finance onChanged={reload} />}
       <section className="ops-metrics" aria-label="Payment summary">
         <Metric
           label="Awaiting review"
@@ -707,6 +708,11 @@ export default function PaymentsConsole({ canManage, canViewAnalytics, initialQu
           )}
         </section>
       )}
+
+      {canManage && <details className="a3-refund-panel">
+        <summary>{ar ? "طلبات الاسترداد والتعويض" : "Refund and credit requests"}</summary>
+        <RefundRequests finance onChanged={reload} />
+      </details>}
 
       {selected && (
         <PaymentDetail
