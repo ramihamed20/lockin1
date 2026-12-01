@@ -127,6 +127,7 @@ export function canAccessRoute(userOrSession, path, operationsSession) {
     // Every student-facing view of one catalog sheet: the sheet itself, its
     // Sheet Summary, and its Focus workspace. Django still authorises the PDF
     // behind each of them.
+    /^\/materials\/extra\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/workspace$/i.test(currentPath) ||
     /^\/materials\/catalog\/[^/]+(?:\/sheets\/[^/]+(?:\/(?:workspace|summary))?)?$/.test(currentPath) ||
     // The student's own sheets in a subject, and one of them in Focus. Django
     // only ever returns the signed-in student's own sheets.

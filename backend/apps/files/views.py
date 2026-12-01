@@ -139,6 +139,13 @@ class ManagedFileDeliveryView(APIView):
         # already decided -- and everything else still needs the entitlement.
         if managed_file.kind != ManagedFile.Kind.AVATAR:
             require_subscription_access(user=user, entitlement_code="content.premium")
+        return self.deliver(request, managed_file=managed_file, is_download=is_download)
+
+    @staticmethod
+    def deliver(
+        request: Request, *, managed_file: ManagedFile, is_download: bool
+    ) -> HttpResponseBase:
+        """Stream a managed file after the calling view authorizes this request."""
         if managed_file.validation_status != ManagedFile.ValidationStatus.READY:
             raise NotFound("File not found.")
         blocked_scan_states = {

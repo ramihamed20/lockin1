@@ -13,7 +13,7 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.generics import ListAPIView
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -29,7 +29,13 @@ from apps.content.editions import (
     normalize_edition,
     normalize_view,
 )
-from apps.content.models import LearningObject, LearningObjectAsset, LearningObjectVersion
+from apps.content.learn_from_others import selected_route
+from apps.content.models import (
+    LearnFromOthersRoute,
+    LearningObject,
+    LearningObjectAsset,
+    LearningObjectVersion,
+)
 from apps.content.policies import can_view_learning_object, is_version_available
 from apps.education.policies import is_content_administrator
 from apps.entitlements.services import require_entitlement
@@ -98,6 +104,7 @@ from .managed_active_study import (
     submit as submit_managed_active_study,
 )
 from .models import (
+    ActiveStudyRun,
     FocusSession,
     FocusSessionNote,
     FocusSessionParticipant,
@@ -265,16 +272,52 @@ def _view(request: Request) -> str:
         raise FocusRejected(str(error)) from error
 
 
-class ManagedActiveStudyAvailabilityView(APIView):
+class _ManagedStudyView(APIView):
+    pilot = False
+
+    def finalize_response(
+        self, request: Request, response: Response, *args: Any, **kwargs: Any
+    ) -> Response:
+        result = super().finalize_response(request, response, *args, **kwargs)
+        if self.pilot:
+            result["Cache-Control"] = "private, no-store"
+        return result
+
+    def study_scope(
+        self, request: Request, run_id: UUID | None = None
+    ) -> tuple[User, LearnFromOthersRoute | None]:
+        if not self.pilot:
+            return _authorize(request), None
+        user = _user(request)
+        try:
+            destination_id = UUID(request.query_params.get("curriculum", ""))
+        except ValueError as error:
+            raise NotFound("This curriculum is unavailable.") from error
+        route = selected_route(user, destination_id, "sheets")
+        if (
+            run_id is not None
+            and not ActiveStudyRun.objects.filter(
+                pk=run_id,
+                user=user,
+                pilot_route=route,
+            ).exists()
+        ):
+            raise NotFound("Active Study session not found.")
+        return user, route
+
+
+class ManagedActiveStudyAvailabilityView(_ManagedStudyView):
     @extend_schema(
         operation_id="managed_active_study_availability",
         responses={200: OpenApiTypes.OBJECT},
     )
     def get(self, request: Request, sheet_id: UUID) -> Response:
+        user, route = self.study_scope(request)
         try:
             return Response(
                 managed_active_study_availability(
-                    user=_authorize(request),
+                    user=user,
+                    route=route,
                     sheet_id=sheet_id,
                     edition=_edition(request),
                 )
@@ -283,17 +326,19 @@ class ManagedActiveStudyAvailabilityView(APIView):
             raise FocusRejected(str(error)) from error
 
 
-class ManagedActiveStudyStartView(APIView):
+class ManagedActiveStudyStartView(_ManagedStudyView):
     @extend_schema(
         operation_id="managed_active_study_start",
         request=ManagedActiveStudyStartSerializer,
     )
     def post(self, request: Request) -> Response:
+        user, route = self.study_scope(request)
         serializer = ManagedActiveStudyStartSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
             run, created = start_managed_active_study(
-                user=_authorize(request),
+                user=user,
+                route=route,
                 sheet_id=serializer.validated_data["sheet_id"],
                 difficulty=str(serializer.validated_data["difficulty"]),
                 replace_existing=serializer.validated_data["replace_existing"],
@@ -312,7 +357,7 @@ class ManagedActiveStudyStartView(APIView):
         )
 
 
-class ManagedActiveStudyRunView(APIView):
+class ManagedActiveStudyRunView(_ManagedStudyView):
     @extend_schema(
         request=ManagedActiveStudyReadingSerializer,
         description=(
@@ -321,7 +366,7 @@ class ManagedActiveStudyRunView(APIView):
         ),
     )
     def post(self, request: Request, run_id: UUID, action: str) -> Response:
-        user = _authorize(request)
+        user, _ = self.study_scope(request, run_id)
         try:
             if action == "complete-reading":
                 serializer = ManagedActiveStudyReadingSerializer(data=request.data)
@@ -358,22 +403,26 @@ class ManagedActiveStudyRunView(APIView):
         raise FocusRejected("Active Study action is invalid.")
 
 
-class ManagedActiveStudyQuestionsView(APIView):
+class ManagedActiveStudyQuestionsView(_ManagedStudyView):
     def get(self, request: Request, run_id: UUID) -> Response:
         try:
-            return Response(managed_active_study_questions(user=_authorize(request), run_id=run_id))
+            return Response(
+                managed_active_study_questions(
+                    user=self.study_scope(request, run_id)[0], run_id=run_id
+                )
+            )
         except ManagedActiveStudyRuleError as error:
             raise FocusRejected(str(error)) from error
 
 
-class ManagedActiveStudyAnswerView(APIView):
+class ManagedActiveStudyAnswerView(_ManagedStudyView):
     def post(self, request: Request, run_id: UUID) -> Response:
         serializer = ManagedActiveStudyAnswerSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
             return Response(
                 answer_managed_active_study(
-                    user=_authorize(request),
+                    user=self.study_scope(request, run_id)[0],
                     run_id=run_id,
                     **serializer.validated_data,
                 )
@@ -382,13 +431,13 @@ class ManagedActiveStudyAnswerView(APIView):
             raise FocusRejected(str(error)) from error
 
 
-class ManagedActiveStudySubmitView(APIView):
+class ManagedActiveStudySubmitView(_ManagedStudyView):
     def post(self, request: Request, run_id: UUID) -> Response:
         serializer = ManagedActiveStudySubmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
             run, result = submit_managed_active_study(
-                user=_authorize(request),
+                user=self.study_scope(request, run_id)[0],
                 run_id=run_id,
                 attempt_id=serializer.validated_data["attempt_id"],
                 answers=serializer.validated_data.get("answers", ()),

@@ -48,7 +48,7 @@ def xp_source_key(*, user_id: UUID, question_id: UUID) -> str:
     return f"question-answer:{user_id}:{question_id}"
 
 
-def _selection(version: QuestionVersion, choice_ids: Iterable[UUID]) -> list[UUID]:
+def validate_choice_selection(version: QuestionVersion, choice_ids: Iterable[UUID]) -> list[UUID]:
     offered = {option.id for option in version.options.all()}
     selected = list(dict.fromkeys(choice_ids))
     if not selected:
@@ -127,7 +127,7 @@ def retry_question(
     version = previous.version if previous else question.published_version
     if version is None or question.retired_at is not None:
         raise AnswerRejected("This question is not available.")
-    selected = _selection(version, choice_ids)
+    selected = validate_choice_selection(version, choice_ids)
     correct = {option.id for option in version.options.all() if option.is_correct}
     selected_ids = sorted(str(choice_id) for choice_id in selected)
     receipt, created = QuestionRetryLog.objects.get_or_create(
@@ -181,7 +181,7 @@ def answer_question(
     version = question.published_version
     if version is None or question.retired_at is not None:
         raise AnswerRejected("This question is not available.")
-    selected = _selection(version, choice_ids)
+    selected = validate_choice_selection(version, choice_ids)
     correct = {option.id for option in version.options.all() if option.is_correct}
     is_correct = set(selected) == correct
     points = XP_BY_DIFFICULTY.get(version.difficulty, XP_BY_DIFFICULTY["medium"])

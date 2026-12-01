@@ -496,6 +496,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
  *   pageDirection?: "vertical" | "horizontal",
  *   stageRef: import("react").RefObject<HTMLDivElement>,
  *   documentRootRef: import("react").RefObject<HTMLDivElement>,
+ *   onlineOnly?: boolean,
  *   onPageCount: (count: number) => void,
  *   onDocumentReady?: () => void,
  *   onDocumentLoaded?: (documentProxy: any) => void,
@@ -507,6 +508,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
  */
 export function ContinuousA4Pdf({
   pdfUrl,
+  onlineOnly = false,
   pageCount,
   visiblePageStart = 1,
   visiblePageCount = pageCount,
@@ -891,9 +893,9 @@ export function ContinuousA4Pdf({
         const [pdfjs, { pdfDocumentSource, downloadedPdfSource, isPdfNetworkFailure, rememberOpenedPdf, beginReaderPdfLoad }] = await Promise.all([loadPdfLibrary(), import("../../offline/pdfSource.js")]);
         const libraryReady = measureLoad ? window.performance.now() : 0;
         if (cancelled) return;
-        finishPdfRead = beginReaderPdfLoad(pdfUrl);
+        if (!onlineOnly) finishPdfRead = beginReaderPdfLoad(pdfUrl);
         // A downloaded PDF arrives as its stored bytes, read for this open only.
-        const source = await pdfDocumentSource(pdfUrl, assetPath);
+        const source = onlineOnly ? { url: assetPath(pdfUrl) } : await pdfDocumentSource(pdfUrl, assetPath);
         let usingStoredBytes = "data" in source;
         if (cancelled) return;
         const sourceReady = measureLoad ? window.performance.now() : 0;
@@ -904,7 +906,7 @@ export function ContinuousA4Pdf({
         } catch (error) {
           // A server URL resolved while online stays on this sheet after the
           // connection goes; an unreachable server then opens the stored copy.
-          const stored = !cancelled && isPdfNetworkFailure(error) ? await downloadedPdfSource(pdfUrl) : null;
+          const stored = !cancelled && !onlineOnly && isPdfNetworkFailure(error) ? await downloadedPdfSource(pdfUrl) : null;
           if (!stored || cancelled) throw error;
           await loadingTask.destroy().catch(() => undefined);
           if (cancelled) return;
@@ -926,7 +928,7 @@ export function ContinuousA4Pdf({
         applyMeasuredGeometry(geometry);
         setDocumentProxy(nextDocument);
         // Reuse PDF.js's transport, then save all bytes in the background.
-        if (!usingStoredBytes) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
+        if (!onlineOnly && !usingStoredBytes) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
         onPageCount(nextDocument.numPages);
         setStatus("");
       } catch (error) {
@@ -944,7 +946,7 @@ export function ContinuousA4Pdf({
       renderQueueRef.current?.clear();
       void loadingTask?.destroy().catch(() => undefined);
     };
-  }, [applyMeasuredGeometry, loadRevision, onPageCount, pdfUrl]);
+  }, [applyMeasuredGeometry, loadRevision, onPageCount, onlineOnly, pdfUrl]);
 
   useEffect(() => {
     if (documentProxy || pdfError) {
