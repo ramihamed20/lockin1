@@ -1846,7 +1846,7 @@
     "backend/apps/focus/annotation_services.py": "f69372630ac361d91b813f3746df864e0977c77dc4f406d91b46fc852dc840e2",
     "backend/apps/focus/tests/test_annotation_document_scope.py": "f3e6728a5fc81fe587f22ad6f720c7ced9b8ceadbf4d50be8e8219bf5fca2939",
     "frontend/e2e/focus-workspace-persistence.spec.js": "43a37b2ae87954a928f1806f377077d4565a510c226d2114305daba0389dcdaa",
-    "backend/apps/focus/managed_active_study.py": "a6c164ebbf9460aae8afd8a1769448ebf446499ee6d761a8af0e906d6ad33713",
+    "backend/apps/focus/managed_active_study.py": "7ea574baf85ce68dfee6ff6a33f4397650e7282f0c157482bf69112540e355a7",
     "backend/apps/focus/tests/test_managed_active_study.py": "7f97af2c1e48258c13f7d9f5e54d221e58beef046af036f6d5061d24994e7da8",
     "frontend/src/pages/Questions.jsx": "3d17615c157c7dd773030440d61b302863d5058b55a9908feb863c955bf1ee00",
     "frontend/src/components/learning/PracticeQuestions.jsx": "04b923829b098684b5671a2f7ed6ffceb6b1e340e82b2f9f729d8a9f71070d63",

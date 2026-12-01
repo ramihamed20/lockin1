@@ -232,6 +232,63 @@ test("Admin 3.0 Knowledge Graph & Content Quality Quarantine workflows with cycl
     if (pathname.endsWith("/relations") && req.method() === "POST") {
       return json({ detail: "Cycle detected in prerequisite graph." }, 409);
     }
+    if (pathname.endsWith("/coverage") && req.method() === "GET") {
+      return json({
+        question_bank: {
+          total_questions: 10,
+          approved_mapped: 6,
+          draft_mapped: 1,
+          unmapped: 3,
+          coverage_pct: 60.0
+        },
+        sheets_summary: {
+          total_sheets: 4,
+          mapped_sheets: 3,
+          unmapped_sheets: 1,
+          coverage_pct: 75.0
+        },
+        by_subject: [
+          {
+            academic_node_id: "subj-physio",
+            title: "Physiology",
+            total_questions: 10,
+            approved_mapped: 6,
+            draft_mapped: 1,
+            unmapped: 3,
+            coverage_pct: 60.0
+          }
+        ],
+        unmapped_questions: [{ question_version_id: "qv-unmapped-1", prompt_preview: "Define preload" }],
+        unmapped_sheets: [{ sheet_id: "sheet-unmapped-1", title: "Renal Clearance" }]
+      });
+    }
+    if (pathname.endsWith("/anchors/suggest") && req.method() === "POST") {
+      return json({
+        method: "deterministic_metadata_terminology_match",
+        paid_ai_used: false,
+        auto_published: false,
+        suggestions_count: 1,
+        created_pending_anchors: 1,
+        suggestions: [
+          {
+            anchor_id: "anc-draft-1",
+            concept_id: concepts[0].id,
+            canonical_key: concepts[0].canonical_key,
+            target_type: "question_version",
+            target_id: "qv-unmapped-1",
+            match_method: "terminology_match",
+            confidence: 0.85,
+            review_status: "pending"
+          }
+        ]
+      });
+    }
+    if (pathname.endsWith("/anchors/bulk-review") && req.method() === "POST") {
+      return json({ updated: 1, review_status: "approved" });
+    }
+    if (pathname.endsWith("/bulk-import") && req.method() === "POST") {
+      return json({ concepts_created: 1, aliases_created: 1, relations_created: 0 });
+    }
     return json({ ...concepts[concepts.length - 1], outgoing_relations: [], incoming_relations: [], anchors: [] });
   });
 
@@ -272,9 +329,10 @@ test("Admin 3.0 Knowledge Graph & Content Quality Quarantine workflows with cycl
     return json({ items: [] });
   });
 
-  // 1) Admin 3.0 Knowledge Graph: create draft, publish, verify cycle rejection banner
+  // 1) Admin 3.0 Knowledge Graph: create draft, publish, deterministic anchor suggestion, bulk approve, batch import
   await page.goto("/#/operations/admin/knowledge-graph");
   await expect(page.getByTestId("admin-knowledge-graph")).toBeVisible();
+  await expect(page.getByTestId("kg-mapping-coverage")).toContainText("60%");
   await page.getByTestId("kg-input-key").fill("med.physio.cardiac_output");
   await page.getByTestId("kg-input-title-en").fill("Cardiac Output");
   await page.getByTestId("kg-input-title-ar").fill("النتاج القلبي");
@@ -282,6 +340,17 @@ test("Admin 3.0 Knowledge Graph & Content Quality Quarantine workflows with cycl
   await expect(page.getByTestId("kg-row-med.physio.cardiac_output")).toContainText("draft");
   await page.getByTestId("kg-publish-med.physio.cardiac_output").click();
   await expect(page.getByTestId("kg-row-med.physio.cardiac_output")).toContainText("published");
+
+  await page.getByTestId("kg-suggest-drafts-btn").click();
+  await expect(page.getByTestId("kg-bulk-approve-anchors-btn")).toBeVisible();
+  await page.getByTestId("kg-bulk-approve-anchors-btn").click();
+  await expect(page.getByTestId("kg-status-msg")).toBeVisible();
+
+  await page.getByTestId("kg-bulk-import-input").fill(
+    JSON.stringify({ concepts: [{ canonical_key: "med.renal.gfr", title_en: "GFR", title_ar: "معدل الترشيح" }] })
+  );
+  await page.getByTestId("kg-bulk-import-submit").click();
+  await expect(page.getByTestId("kg-status-msg")).toBeVisible();
 
   await page.screenshot({ path: `${SCREENSHOT_DIR}/p1_admin_knowledge_graph.png`, fullPage: true });
 
@@ -293,4 +362,23 @@ test("Admin 3.0 Knowledge Graph & Content Quality Quarantine workflows with cycl
   await expect(page.getByTestId("cq-status-msg")).toContainText("Invalidated 4 evidence rows");
 
   await page.screenshot({ path: `${SCREENSHOT_DIR}/p1_admin_content_quality.png`, fullPage: true });
+});
+
+test("Admin 3.0 Knowledge Graph & Content Quality Arabic RTL responsive matrix (390px, 768px, 1280px)", async ({ page }) => {
+  await mockAdmin(page, { locale: "ar" });
+  for (const vp of [
+    { width: 390, height: 844 },
+    { width: 768, height: 1024 },
+    { width: 1280, height: 860 }
+  ]) {
+    await page.setViewportSize(vp);
+    await page.goto("/#/operations/admin/knowledge-graph");
+    await expect(page.getByTestId("admin-knowledge-graph")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+
+    await page.goto("/#/operations/admin/content-quality");
+    await expect(page.getByTestId("admin-content-quality")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
 });

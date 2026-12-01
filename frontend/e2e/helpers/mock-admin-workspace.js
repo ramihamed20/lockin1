@@ -62,7 +62,17 @@ export async function mockAdmin(page, { locale = "en", detailGate = null, detail
       });
     }
     if (pathname.endsWith("/lofi-scenes")) return json({ scenes: [], max_scenes: 12, min_seconds: 2, max_seconds: 300, max_bytes: 50 * 1024 * 1024, recommended: { width: 1920, height: 1080, alternative: "1280×720" } });
-    if (pathname.endsWith("/operations/admin/knowledge/concepts")) return json({ items: [] });
+    if (pathname.endsWith("/operations/admin/knowledge/concepts")) return json({ results: [], items: [] });
+    if (pathname.endsWith("/operations/admin/knowledge/coverage")) {
+      return json({
+        question_bank: { total_questions: 10, approved_mapped: 4, draft_mapped: 2, unmapped: 4, coverage_pct: 40.0 },
+        sheets_summary: { total_sheets: 3, mapped_sheets: 1, unmapped_sheets_count: 2, coverage_pct: 33.3 },
+        by_subject: [{ academic_node_id: "node-1", title: "Physiology", slug: "physiology", total_questions: 10, approved_mapped: 4, draft_mapped: 2, unmapped: 4, coverage_pct: 40.0 }],
+        by_sheet: [],
+        unmapped_questions: [{ question_id: "q-1", question_version_id: "qv-1", academic_node_id: "node-1", academic_node_title: "Physiology", sheet_id: null, topic: "ECG", source_page: 4, prompt_preview: "Which wave represents ventricular depolarization?" }],
+        unmapped_sheets: [],
+      });
+    }
     if (pathname.endsWith("/operations/admin/intelligence/overview")) {
       return json({
         flags: {

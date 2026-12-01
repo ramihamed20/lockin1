@@ -32,6 +32,7 @@ export default function LearningMemory() {
   const [query, setQuery] = useState("");
   const [domainFilter, setDomainFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -46,6 +47,8 @@ export default function LearningMemory() {
         domain: domainFilter || undefined,
         status: statusFilter || undefined,
         q: query.trim() || undefined,
+        page,
+        page_size: 25,
       });
       setData(res);
     } catch (err) {
@@ -53,7 +56,7 @@ export default function LearningMemory() {
     } finally {
       setLoading(false);
     }
-  }, [domainFilter, statusFilter, query, tr]);
+  }, [domainFilter, statusFilter, query, page, tr]);
 
   useEffect(() => {
     void loadMemory();
@@ -381,6 +384,37 @@ export default function LearningMemory() {
                   );
                 })}
               </section>
+            )}
+
+            {data?.pagination && data.pagination.total_pages > 1 && (
+              <nav
+                className="lm-actions"
+                aria-label={tr("Memory pagination", "تصفح صفحات الذاكرة")}
+                data-testid="lm-pagination"
+              >
+                <button
+                  type="button"
+                  className="lm-btn"
+                  disabled={!data.pagination.has_previous || loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  {tr("Previous", "السابق")}
+                </button>
+                <span className="lm-concept-meta" style={{ alignSelf: "center" }}>
+                  {tr(
+                    `Page ${data.pagination.page} of ${data.pagination.total_pages} (${data.pagination.total})`,
+                    `الصفحة ${data.pagination.page} من ${data.pagination.total_pages} (${data.pagination.total})`
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="lm-btn"
+                  disabled={!data.pagination.has_next || loading}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  {tr("Next", "التالي")}
+                </button>
+              </nav>
             )}
 
             <section className="lm-privacy-card" aria-label={tr("Privacy & Preferences", "الخصوصية والتفضيلات")}>

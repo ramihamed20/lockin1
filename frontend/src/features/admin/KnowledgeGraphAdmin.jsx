@@ -28,16 +28,23 @@ export default function KnowledgeGraphAdmin({ canManage = false }) {
 
   const [anchorTargetId, setAnchorTargetId] = useState("");
   const [anchorTargetType, setAnchorTargetType] = useState("question_version");
+  const [coverage, setCoverage] = useState(null);
+  const [suggestions, setSuggestions] = useState([]);
+  const [bulkJson, setBulkJson] = useState("");
 
   const loadConcepts = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const res = await intelligenceApi.adminListConcepts({
-        q: query.trim() || undefined,
-        status: statusFilter || undefined,
-      });
-      setItems(res.items || []);
+      const [res, cov] = await Promise.all([
+        intelligenceApi.adminListConcepts({
+          q: query.trim() || undefined,
+          status: statusFilter || undefined,
+        }),
+        intelligenceApi.adminMappingCoverage().catch(() => null),
+      ]);
+      setItems(res.results || res.items || []);
+      if (cov) setCoverage(cov);
     } catch (err) {
       setError(err?.message || tr("Failed to load concepts.", "تعذر تحميل المفاهيم."));
     } finally {
@@ -164,8 +171,70 @@ export default function KnowledgeGraphAdmin({ canManage = false }) {
       await intelligenceApi.adminReviewAnchor(anchorId, { review_status: "approved" });
       setStatusMessage(tr("Content anchor approved.", "تم اعتماد رابط المحتوى."));
       if (selected?.id) await refreshSelected(selected.id);
+      await loadConcepts();
     } catch (err) {
       setError(err?.message || tr("Anchor review failed.", "تعذر اعتماد الرابط."));
+    }
+  }
+
+  async function handleSuggestMappings(createDrafts) {
+    setError("");
+    setStatusMessage("");
+    try {
+      const res = await intelligenceApi.adminSuggestAnchors({
+        limit: 50,
+        create_drafts: createDrafts,
+      });
+      setSuggestions(res.suggestions || []);
+      setStatusMessage(
+        tr(
+          `Found ${res.suggestions_count || 0} deterministic mapping suggestions (${res.drafts_created || 0} saved as DRAFT).`,
+          `تم العثور على ${res.suggestions_count || 0} اقتراح ربط حتمي (${res.drafts_created || 0} مسودة).`
+        )
+      );
+      if (createDrafts) await loadConcepts();
+    } catch (err) {
+      setError(err?.message || tr("Could not generate suggestions.", "تعذر توليد الاقتراحات."));
+    }
+  }
+
+  async function handleBulkReviewSuggestions(reviewStatus) {
+    const anchorIds = suggestions.map((s) => s.anchor_id).filter(Boolean);
+    if (!anchorIds.length) return;
+    setError("");
+    setStatusMessage("");
+    try {
+      const res = await intelligenceApi.adminBulkReviewAnchors(anchorIds, reviewStatus);
+      setStatusMessage(
+        tr(
+          `Bulk ${reviewStatus}: ${res.updated_count || 0} content anchors updated.`,
+          `تم تحديث ${res.updated_count || 0} رابط محتوى (${reviewStatus}).`
+        )
+      );
+      setSuggestions([]);
+      await loadConcepts();
+    } catch (err) {
+      setError(err?.message || tr("Bulk anchor review failed.", "تعذرت المراجعة الجماعية."));
+    }
+  }
+
+  async function handleBulkImport(e) {
+    e.preventDefault();
+    setError("");
+    setStatusMessage("");
+    try {
+      const parsed = JSON.parse(bulkJson);
+      const res = await intelligenceApi.adminBulkImportConcepts(parsed);
+      setBulkJson("");
+      setStatusMessage(
+        tr(
+          `Batch import complete: ${res.created_concepts || 0} draft concepts, ${res.created_aliases || 0} pending aliases, ${res.created_relations || 0} draft relations.`,
+          `اكتمل الاستيراد الجماعي: ${res.created_concepts || 0} مفهوم مسودة، ${res.created_aliases || 0} مرادف، ${res.created_relations || 0} علاقة.`
+        )
+      );
+      await loadConcepts();
+    } catch (err) {
+      setError(err?.message || tr("Batch import failed (check JSON or cycle guard).", "تعذر الاستيراد الجماعي."));
     }
   }
 
@@ -427,6 +496,170 @@ export default function KnowledgeGraphAdmin({ canManage = false }) {
               </button>
             </form>
           )}
+        </div>
+      )}
+
+      {coverage && (
+        <div className="a3-card" data-testid="kg-mapping-coverage">
+          <h3>{tr("Mapping Coverage & Unmapped Content", "تغطية الربط والمحتوى غير المربوط")}</h3>
+          <p style={{ margin: "0 0 0.75rem", opacity: 0.85 }}>
+            {tr("Question Bank:", "بنك الأسئلة:")}{" "}
+            <strong>
+              {coverage.question_bank?.approved_mapped ?? 0}/
+              {coverage.question_bank?.total_questions ?? 0} (
+              {coverage.question_bank?.coverage_pct ?? 0}%)
+            </strong>{" "}
+            · {tr("Drafts:", "مسودات:")} {coverage.question_bank?.draft_mapped ?? 0} ·{" "}
+            {tr("Unmapped:", "غير مربوط:")} {coverage.question_bank?.unmapped ?? 0} ·{" "}
+            {tr("Sheets:", "الشيتات:")}{" "}
+            <strong>
+              {coverage.sheets_summary?.mapped_sheets ?? 0}/
+              {coverage.sheets_summary?.total_sheets ?? 0} (
+              {coverage.sheets_summary?.coverage_pct ?? 0}%)
+            </strong>
+          </p>
+
+          {(coverage.by_subject || []).length > 0 && (
+            <div style={{ overflowX: "auto", marginBottom: "0.75rem" }}>
+              <table className="a3-table">
+                <thead>
+                  <tr>
+                    <th>{tr("Subject", "المادة")}</th>
+                    <th>{tr("Approved", "معتمد")}</th>
+                    <th>{tr("Draft", "مسودة")}</th>
+                    <th>{tr("Unmapped", "غير مربوط")}</th>
+                    <th>{tr("Coverage", "التغطية")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {coverage.by_subject.map((s) => (
+                    <tr key={s.academic_node_id}>
+                      <td>{s.title}</td>
+                      <td>{s.approved_mapped}</td>
+                      <td>{s.draft_mapped}</td>
+                      <td>{s.unmapped}</td>
+                      <td>{s.coverage_pct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {(coverage.unmapped_questions || []).length > 0 && (
+            <details>
+              <summary>
+                {tr(
+                  `Unmapped Questions (${coverage.unmapped_questions.length} shown)`,
+                  `الأسئلة غير المربوطة (${coverage.unmapped_questions.length})`
+                )}
+              </summary>
+              <ul>
+                {coverage.unmapped_questions.slice(0, 15).map((q) => (
+                  <li key={q.question_version_id}>
+                    <strong>{q.academic_node_title}</strong>
+                    {q.source_page ? ` · p.${q.source_page}` : ""} · {q.prompt_preview}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+
+      {canManage && (
+        <div className="a3-grid-2">
+          <div className="a3-card" data-testid="kg-deterministic-suggest">
+            <h3>{tr("Deterministic Mapping Assistant (No AI)", "مساعد الربط الحتمي (بدون ذكاء اصطناعي)")}</h3>
+            <p style={{ margin: "0 0 0.75rem", opacity: 0.85 }}>
+              {tr(
+                "Matches verified ConceptSources, source pages, topics, and bilingual aliases into reviewable DRAFT anchors. Nothing is auto-published.",
+                "يطابق المصادر الموثقة وأرقام الصفحات والمرادفات ثنائية اللغة إلى مسودات قابلة للمراجعة. لا يتم نشر أي ربط تلقائياً."
+              )}
+            </p>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => handleSuggestMappings(false)}
+                data-testid="kg-suggest-preview-btn"
+              >
+                {tr("Preview Suggestions", "معاينة الاقتراحات")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => handleSuggestMappings(true)}
+                data-testid="kg-suggest-drafts-btn"
+              >
+                {tr("Generate Draft Anchors", "توليد مسودات الربط")}
+              </button>
+              {suggestions.some((s) => s.anchor_id) && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => handleBulkReviewSuggestions("approved")}
+                    data-testid="kg-bulk-approve-anchors-btn"
+                  >
+                    {tr("Bulk Approve Drafts", "اعتماد جماعي")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => handleBulkReviewSuggestions("rejected")}
+                    data-testid="kg-bulk-reject-anchors-btn"
+                  >
+                    {tr("Bulk Reject Drafts", "رفض جماعي")}
+                  </button>
+                </>
+              )}
+            </div>
+            {suggestions.length > 0 && (
+              <div style={{ overflowX: "auto" }}>
+                <table className="a3-table">
+                  <thead>
+                    <tr>
+                      <th>{tr("Concept", "المفهوم")}</th>
+                      <th>{tr("Target", "المصدر")}</th>
+                      <th>{tr("Method", "الطريقة")}</th>
+                      <th>{tr("Conf.", "الثقة")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {suggestions.slice(0, 20).map((s, i) => (
+                      <tr key={`${s.concept_id}-${s.target_id}-${i}`}>
+                        <td>{s.canonical_key}</td>
+                        <td>
+                          <code>{s.target_type}</code>
+                        </td>
+                        <td>{s.match_method}</td>
+                        <td>{Math.round((s.confidence || 0) * 100)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <form className="a3-card" onSubmit={handleBulkImport} data-testid="kg-bulk-import-form">
+            <h3>{tr("Batch Import Concepts & Aliases (JSON)", "استيراد جماعي للمفاهيم والمرادفات")}</h3>
+            <label style={{ display: "block", marginBottom: "0.5rem" }}>
+              <span>{tr("Structured JSON payload (all created as DRAFT)", "بيانات JSON منظمة")}</span>
+              <textarea
+                rows={4}
+                style={{ width: "100%", boxSizing: "border-box" }}
+                value={bulkJson}
+                onChange={(e) => setBulkJson(e.target.value)}
+                placeholder='{"concepts":[{"canonical_key":"med.cardio.ecg","title_en":"ECG","title_ar":"تخطيط القلب","domain":"cardiology","aliases":["electrocardiogram"]}]}'
+                data-testid="kg-bulk-import-input"
+              />
+            </label>
+            <button type="submit" className="btn btn-primary" data-testid="kg-bulk-import-submit">
+              {tr("Import Draft Batch", "استيراد الدفعة كمسودة")}
+            </button>
+          </form>
         </div>
       )}
     </div>

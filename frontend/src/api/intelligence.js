@@ -3,8 +3,9 @@ import { buildQueryString } from "./pagination.js";
 
 /**
  * @typedef {{ signal?: AbortSignal }} SignalOpts
- * @typedef {{ domain?: string, status?: string, q?: string, signal?: AbortSignal }} ConceptFilterOpts
+ * @typedef {{ domain?: string, status?: string, q?: string, page?: number, page_size?: number, signal?: AbortSignal }} ConceptFilterOpts
  * @typedef {{ status?: string, severity?: string, reason_code?: string, signal?: AbortSignal }} FlagFilterOpts
+ * @typedef {{ subject_id?: string, unmapped_limit?: number, signal?: AbortSignal }} CoverageOpts
  */
 
 /** P1 Lock-in Intelligence Student & Admin 3.0 API client. */
@@ -19,6 +20,8 @@ export const intelligenceApi = {
         domain: options.domain,
         status: options.status,
         q: options.q,
+        page: options.page,
+        page_size: options.page_size,
       })}`,
       { signal: options.signal }
     ),
@@ -37,7 +40,7 @@ export const intelligenceApi = {
   conceptDetail: (conceptId, options = {}) =>
     request(`/intelligence/concepts/${encodeURIComponent(conceptId)}`, { signal: options.signal }),
 
-  // --- Admin 3.0 Knowledge Graph ---
+  // --- Admin 3.0 Knowledge Graph & Content Mapping Assistance ---
   /** @param {ConceptFilterOpts} [options] */
   adminListConcepts: (options = {}) =>
     request(
@@ -51,6 +54,9 @@ export const intelligenceApi = {
   /** @param {Record<string, unknown>} payload */
   adminCreateConcept: (payload) =>
     request("/operations/admin/knowledge/concepts", { method: "POST", body: payload }),
+  /** @param {Record<string, unknown>} payload */
+  adminBulkImportConcepts: (payload) =>
+    request("/operations/admin/knowledge/concepts/bulk-import", { method: "POST", body: payload }),
   /**
    * @param {string} conceptId
    * @param {SignalOpts} [options]
@@ -71,7 +77,7 @@ export const intelligenceApi = {
   adminMergeConcept: (conceptId, targetConceptId) =>
     request(`/operations/admin/knowledge/concepts/${encodeURIComponent(conceptId)}/merge`, {
       method: "POST",
-      body: { target_concept_id: targetConceptId },
+      body: { to_concept_id: targetConceptId },
     }),
   /**
    * @param {string} conceptId
@@ -90,6 +96,12 @@ export const intelligenceApi = {
     request(`/operations/admin/knowledge/relations/${encodeURIComponent(relationId)}/approve`, {
       method: "POST",
     }),
+  /** @param {string[]} relationIds */
+  adminBulkApproveRelations: (relationIds) =>
+    request("/operations/admin/knowledge/relations/bulk-approve", {
+      method: "POST",
+      body: { relation_ids: relationIds },
+    }),
   /** @param {string} relationId */
   adminRejectRelation: (relationId) =>
     request(`/operations/admin/knowledge/relations/${encodeURIComponent(relationId)}/reject`, {
@@ -98,6 +110,18 @@ export const intelligenceApi = {
   /** @param {Record<string, unknown>} payload */
   adminCreateAnchor: (payload) =>
     request("/operations/admin/knowledge/anchors", { method: "POST", body: payload }),
+  /** @param {Record<string, unknown>} [payload] */
+  adminSuggestAnchors: (payload = {}) =>
+    request("/operations/admin/knowledge/anchors/suggest", { method: "POST", body: payload }),
+  /**
+   * @param {string[]} anchorIds
+   * @param {"approved"|"rejected"} reviewStatus
+   */
+  adminBulkReviewAnchors: (anchorIds, reviewStatus) =>
+    request("/operations/admin/knowledge/anchors/bulk-review", {
+      method: "POST",
+      body: { anchor_ids: anchorIds, review_status: reviewStatus },
+    }),
   /**
    * @param {string} anchorId
    * @param {Record<string, unknown>} payload
@@ -107,6 +131,15 @@ export const intelligenceApi = {
       method: "POST",
       body: payload,
     }),
+  /** @param {CoverageOpts} [options] */
+  adminMappingCoverage: (options = {}) =>
+    request(
+      `/operations/admin/knowledge/coverage${buildQueryString({
+        subject_id: options.subject_id,
+        unmapped_limit: options.unmapped_limit,
+      })}`,
+      { signal: options.signal }
+    ),
 
   // --- Admin 3.0 Content Quality & Outbox Observability ---
   /** @param {SignalOpts} [options] */
