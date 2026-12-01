@@ -37,7 +37,12 @@ from platform_core.events import domain_events
 from .models import StudyEvidence, StudyPlanItem
 from .services import plan_today, profile_for
 from .v3_models import PlanTaskLink, StudentLearningProfile, TaskPoolItem
-from .v3_services import _ACTIVE_PLAN_STATUSES, is_v3_enabled_for_user, upsert_pool_item
+from .v3_services import (
+    _ACTIVE_PLAN_STATUSES,
+    is_v3_enabled_for_user,
+    promote_curriculum_backlog,
+    upsert_pool_item,
+)
 
 SUPPORTED_V3_ACTIVITIES = frozenset(
     {
@@ -246,6 +251,7 @@ def _complete_matching_task(item: StudyPlanItem) -> None:
             "updated_at",
         ]
     )
+    promote_curriculum_backlog(pool.user)
 
 
 @transaction.atomic

@@ -54,6 +54,12 @@ _OPEN_POOL_STATES = (
 )
 
 
+_AUTO_REPLAN_TRIGGERS = (
+    PlanRevision.Trigger.AUTO_48H,
+    PlanRevision.Trigger.AUTO_24H,
+)
+
+
 @transaction.atomic
 def replan_user_v3(
     user: User,
@@ -63,7 +69,7 @@ def replan_user_v3(
 ) -> dict[str, Any]:
     """Run Study Plan 3.0 scheduler across all active plans for `user` and commit a PlanRevision."""
     user = User.objects.select_for_update().get(pk=user.pk)
-    if trigger == PlanRevision.Trigger.AUTO_24H and (
+    if trigger in _AUTO_REPLAN_TRIGGERS and (
         not is_v3_enabled_for_user(user)[0]
         or not entitlement_decision(user=user, entitlement_code="content.premium").allowed
     ):
@@ -95,7 +101,7 @@ def replan_user_v3(
         return {"replanned": False, "reason": "no_active_plans"}
     plans_to_replan = active_plans
     protected_pool_ids: set[UUID] = set()
-    if trigger == PlanRevision.Trigger.AUTO_24H:
+    if trigger in _AUTO_REPLAN_TRIGGERS:
         # Eligibility and due dates are rechecked after the account lock is acquired.
         plans_to_replan = [
             plan
@@ -457,8 +463,9 @@ def replan_user_v3(
         preserve_pool_ids=protected_pool_ids,
     )
 
-    # Update staggered next_replan_at (+24h) and rescue state across active plans.
-    next_due = now + timedelta(hours=24)
+    # Update staggered next_replan_at (+48h default) and rescue state across active plans.
+    replan_hours = int(cfg.get("auto_replan_interval_hours", 48))
+    next_due = now + timedelta(hours=replan_hours)
     new_status = StudyPlan.Status.RESCUE_ACTIVE if result.rescue_active else StudyPlan.Status.ACTIVE
     StudyPlan.objects.filter(pk__in=[p.pk for p in plans_to_replan]).update(
         rescue_active=result.rescue_active,
@@ -628,7 +635,7 @@ def pull_next_available_task(user: User) -> dict[str, Any]:
 
 
 def run_replan_tick(*, batch_size: int = 25, max_seconds: float = 20.0) -> dict[str, Any]:
-    """Bounded staggered 24h auto-replan tick using skip_locked (safe in operations-scheduler)."""
+    """Bounded staggered 48h auto-replan tick using skip_locked (safe in operations-scheduler)."""
     started = time.monotonic()
     now = timezone.now()
     processed = 0
@@ -657,7 +664,7 @@ def run_replan_tick(*, batch_size: int = 25, max_seconds: float = 20.0) -> dict[
             break
         try:
             user = User.objects.get(pk=uid)
-            result = replan_user_v3(user, trigger=PlanRevision.Trigger.AUTO_24H)
+            result = replan_user_v3(user, trigger=PlanRevision.Trigger.AUTO_48H)
             if result["replanned"]:
                 processed += 1
         except Exception:  # noqa: BLE001
