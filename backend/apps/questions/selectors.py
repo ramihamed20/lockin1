@@ -4,13 +4,14 @@ from django.db.models import Q, QuerySet
 
 from apps.accounts.models import User
 from apps.education.models import CreatorScope
-from apps.education.policies import is_assessment_administrator
+from apps.education.policies import filter_queryset_by_cohort_path, is_assessment_administrator
 
 from .models import Question
 
 
 def published_questions(
     *,
+    user: User | None = None,
     academic_path: str | None = None,
     difficulties: tuple[str, ...] = (),
 ) -> QuerySet[Question]:
@@ -19,6 +20,12 @@ def published_questions(
         retired_at__isnull=True,
         published_version__academic_node__is_discoverable=True,
     )
+    if user is not None:
+        queryset = filter_queryset_by_cohort_path(
+            queryset,
+            user=user,
+            path_field="published_version__academic_node__path",
+        )
     if academic_path:
         queryset = queryset.filter(published_version__academic_node__path__startswith=academic_path)
     if difficulties:
@@ -28,8 +35,8 @@ def published_questions(
     ).prefetch_related("published_version__options")
 
 
-def published_question(*, question_id: UUID) -> Question:
-    return published_questions().get(id=question_id)
+def published_question(*, question_id: UUID, user: User | None = None) -> Question:
+    return published_questions(user=user).get(id=question_id)
 
 
 def manageable_questions(*, user: User) -> QuerySet[Question]:

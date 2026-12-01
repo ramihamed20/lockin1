@@ -1,4 +1,7 @@
-from django.db.models import QuerySet
+from typing import TypeVar
+
+from django.conf import settings
+from django.db.models import Model, Q, QuerySet
 
 from apps.accounts.models import User
 from apps.accounts.roles import Role, user_has_role
@@ -6,6 +9,8 @@ from apps.administration.catalog import Capability
 from apps.administration.permissions import has_operational_capability
 
 from .models import CreatorScope, EducationNode
+
+_ModelT = TypeVar("_ModelT", bound=Model)
 
 
 def ancestor_paths(path: str) -> tuple[str, ...]:
@@ -24,6 +29,61 @@ def is_content_administrator(user: User) -> bool:
 
 def is_assessment_administrator(user: User) -> bool:
     return is_administrator(user) or has_operational_capability(user, Capability.ASSESSMENTS_MANAGE)
+
+
+def allowed_cohort_node_paths(*, user: User) -> tuple[str, ...] | None:
+    """Return allowed cohort academic node path prefixes, or None when unrestricted.
+
+    Returns an empty tuple (fail-closed) when cohort enforcement is active and the user has
+    no active cohort or no mapped content nodes.
+    """
+    if not getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False):
+        return None
+    if not bool(getattr(user, "is_authenticated", False)):
+        return ()
+    if is_content_administrator(user) or is_assessment_administrator(user):
+        return None
+    cohort = user.cohort
+    if cohort is None or not cohort.is_active:
+        return ()
+    cohort_paths = list(cohort.content_nodes.values_list("path", flat=True))
+    from apps.content.added_subjects import added_subjects
+
+    added_paths = list(added_subjects(user).values_list("source_node__path", flat=True))
+    return tuple(dict.fromkeys([*cohort_paths, *added_paths]))
+
+
+def can_view_academic_path(*, user: User, academic_path: str) -> bool:
+    allowed = allowed_cohort_node_paths(user=user)
+    if allowed is None:
+        return True
+    if not allowed:
+        return False
+    ancestors = set(ancestor_paths(academic_path))
+    return any(prefix in ancestors for prefix in allowed)
+
+
+def can_view_academic_node(*, user: User, node: EducationNode) -> bool:
+    if not bool(getattr(user, "is_authenticated", False)) or not node.is_discoverable:
+        return False
+    return can_view_academic_path(user=user, academic_path=node.path)
+
+
+def filter_queryset_by_cohort_path(
+    queryset: QuerySet[_ModelT],
+    *,
+    user: User,
+    path_field: str,
+) -> QuerySet[_ModelT]:
+    allowed = allowed_cohort_node_paths(user=user)
+    if allowed is None:
+        return queryset
+    if not allowed:
+        return queryset.none()
+    condition = Q()
+    for prefix in allowed:
+        condition |= Q(**{f"{path_field}__startswith": prefix})
+    return queryset.filter(condition)
 
 
 def _scopes_for_node(*, user: User, node: EducationNode) -> QuerySet[CreatorScope]:

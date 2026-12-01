@@ -81,8 +81,13 @@ def learning_dashboard(*, user: User) -> dict[str, object]:
     next_progress = resumable_progress(user=user).first()
     recent_bookmark = bookmarks_for_user(user=user).filter(learning_object__isnull=False).first()
     from apps.content.selectors import published_learning_objects
+    from apps.education.policies import filter_queryset_by_cohort_path
 
-    recent_content = published_learning_objects()[:4]
+    recent_content = filter_queryset_by_cohort_path(
+        published_learning_objects(),
+        user=user,
+        path_field="published_version__academic_node__path",
+    )[:4]
     next_item = None
     if next_progress is not None:
         version = next_progress.learning_object.published_version

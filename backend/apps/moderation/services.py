@@ -131,7 +131,7 @@ def _resolve_target(*, user: User, target_type: str, target_id: UUID) -> TargetS
         from apps.questions.selectors import published_question
 
         try:
-            question = published_question(question_id=target_id)
+            question = published_question(question_id=target_id, user=user)
         except Question.DoesNotExist as error:
             raise ModerationRuleError("Report target not found.") from error
         question_version = question.published_version
@@ -160,6 +160,7 @@ def _resolve_target(*, user: User, target_type: str, target_id: UUID) -> TargetS
         )
     if target_type == Report.TargetType.LEARNING_OBJECT:
         from apps.content.models import LearningObject
+        from apps.content.policies import can_view_learning_object
         from apps.content.selectors import published_learning_object
 
         try:
@@ -167,7 +168,9 @@ def _resolve_target(*, user: User, target_type: str, target_id: UUID) -> TargetS
         except LearningObject.DoesNotExist as error:
             raise ModerationRuleError("Report target not found.") from error
         content_version = content.published_version
-        if content_version is None:
+        if content_version is None or not can_view_learning_object(
+            user=user, learning_object=content
+        ):
             raise ModerationRuleError("Report target not found.")
         return TargetSnapshot(
             target_type,
