@@ -1,11 +1,14 @@
 import { useLocation } from "react-router-dom";
-import { Icon } from "../../lib/icons.jsx";
+import { AlertTriangle, Sparkles } from "lucide-react";
 import { useI18n } from "../I18nProvider.jsx";
 import { usePwaUpdates } from "../../pwa/usePwaUpdates.js";
 import { UPDATE_STATUS } from "../../pwa/updateManager.js";
 import { isFeatureComingSoon } from "../../lib/featureAvailability.js";
-import { whatsNewText } from "../../lib/whatsNew.js";
 import { usePendingRelease } from "../../pwa/usePendingRelease.js";
+
+function localizedReleaseText(value, locale) {
+  return value?.[locale === "ar" ? "ar" : "en"] || value?.en || "";
+}
 
 /**
  * A quiet card, never a modal: finding an update must not interrupt a reader
@@ -30,12 +33,16 @@ export function PwaUpdatePrompt({ deferred = false }) {
   if (checkingPendingRelease && (pending === undefined || pending?.silentUpdate)) return null;
 
   const title = reloadRequired ? t("pwa.update.reloadTitle") : activationFailed ? t("pwa.update.paused") : pending ? t("pwa.update.titleVersion", { version: pending.version }) : t("pwa.update.title");
-  const body = reloadRequired ? t("pwa.update.reloadBody") : activationFailed ? t("pwa.update.error") : updating ? t("pwa.update.applying") : pending ? whatsNewText(pending.summary, locale) : t("pwa.update.body");
+  const body = reloadRequired ? t("pwa.update.reloadBody") : activationFailed ? t("pwa.update.error") : updating ? t("pwa.update.applying") : pending ? localizedReleaseText(pending.summary, locale) : t("pwa.update.body");
 
   return (
     <aside className="pwa-update-prompt" role="status" aria-live="polite" data-update-status={status}>
       <div className="pwa-update-prompt__content">
-        <span className="stat-icon pwa-update-prompt__icon"><Icon name={activationFailed ? "alert-triangle" : "sparkles"} size={20} /></span>
+        <span className="stat-icon pwa-update-prompt__icon">
+          {activationFailed
+            ? <AlertTriangle size={20} strokeWidth={1.8} aria-hidden="true" />
+            : <Sparkles size={20} strokeWidth={1.8} aria-hidden="true" />}
+        </span>
         <div>
           <h2>{title}</h2>
           <p>{body}</p>

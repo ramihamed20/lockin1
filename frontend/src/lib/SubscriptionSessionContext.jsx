@@ -16,6 +16,22 @@ const RETRY_BASE_DELAY_MS = 1_000;
 const RETRY_MAX_DELAY_MS = 30_000;
 const SubscriptionSessionContext = createContext(null);
 
+const STEADY_POLL_INTERVAL_MS = 300_000;
+const ACTIVE_WATCH_POLL_INTERVAL_MS = 30_000;
+
+function sameSubscriptionState(current, next) {
+  if (current === next) return true;
+  if (current.ready !== next.ready || current.error !== next.error) return false;
+  try {
+    return (
+      JSON.stringify(current.subscription) === JSON.stringify(next.subscription)
+      && JSON.stringify(current.entitlements) === JSON.stringify(next.entitlements)
+    );
+  } catch {
+    return false;
+  }
+}
+
 function initialState(userId) {
   const cached = readSubscriptionSnapshot(userId);
   return cached
@@ -32,6 +48,8 @@ export function SubscriptionSessionProvider({ user, children }) {
   const retryAttemptRef = useRef(0);
   const directAccess = hasDirectStudyAccess(state.entitlements);
   const accessExempt = hasSubscriptionExemption(state.subscription);
+  const accessAllowed = Boolean(state.subscription?.access_allowed || directAccess);
+  const pendingManual = hasPendingManualPayment(state.subscription);
 
   const commit = useCallback((subscription, entitlements) => {
     const next = writeSubscriptionSnapshot(
@@ -41,11 +59,13 @@ export function SubscriptionSessionProvider({ user, children }) {
     );
     if (!isSubscriptionSnapshotFresh(next, userId)) {
       retryAttemptRef.current += 1;
-      setState({ ready: false, error: "Subscription access did not include a valid expiration.", ...next });
+      const failedState = { ready: false, error: "Subscription access did not include a valid expiration.", ...next };
+      setState((current) => (sameSubscriptionState(current, failedState) ? current : failedState));
       return null;
     }
     retryAttemptRef.current = 0;
-    setState({ ready: true, error: "", ...next });
+    const readyState = { ready: true, error: "", ...next };
+    setState((current) => (sameSubscriptionState(current, readyState) ? current : readyState));
     return next;
   }, [state.entitlements, userId]);
 
@@ -75,12 +95,16 @@ export function SubscriptionSessionProvider({ user, children }) {
           throw new Error("Subscription access did not include a valid expiration.");
         }
         retryAttemptRef.current = 0;
-        setState({ ready: true, error: "", ...next });
+        const readyState = { ready: true, error: "", ...next };
+        setState((current) => (sameSubscriptionState(current, readyState) ? current : readyState));
         return next;
       } catch (error) {
         if (requestRef.current === requestId) {
           retryAttemptRef.current += 1;
-          setState((current) => ({ ...current, ready: !operation.blocking && current.ready, error: error?.message || "Subscription access could not be loaded." }));
+          setState((current) => {
+            const failed = { ...current, ready: !operation.blocking && current.ready, error: error?.message || "Subscription access could not be loaded." };
+            return sameSubscriptionState(current, failed) ? current : failed;
+          });
         }
         return null;
       } finally {
@@ -138,19 +162,19 @@ export function SubscriptionSessionProvider({ user, children }) {
   }, [refresh, state]);
 
   // Polled for every signed-in reader, not only for one who currently has
-  // access. The reader who most needs the next answer is the one waiting on an
-  // administrator to approve a recharge card: gating this on `access_allowed`
-  // meant that reader was the only one never asking, so an approval landed in
-  // the database and nowhere else until they reopened the tab. A reader whose
-  // access is stable and unbounded — a manual grant, a Founder exemption — has
-  // nothing to learn from the poll and is left alone.
+  // access. Keep fast 30s polling while a reader is waiting for payment
+  // approval or has no active access; once access is active and steady, back
+  // off to 5 minutes while still revalidating on tab focus and exact expiry.
   const polls = Boolean(state.ready && !directAccess && !accessExempt);
+  const pollIntervalMs = (!accessAllowed || pendingManual)
+    ? ACTIVE_WATCH_POLL_INTERVAL_MS
+    : STEADY_POLL_INTERVAL_MS;
   useEffect(() => {
     if (!polls) return undefined;
     const refreshIfVisible = () => {
       if (document.visibilityState !== "hidden") void refresh({ blocking: false });
     };
-    const timer = window.setInterval(refreshIfVisible, 30_000);
+    const timer = window.setInterval(refreshIfVisible, pollIntervalMs);
     window.addEventListener("focus", refreshIfVisible);
     document.addEventListener("visibilitychange", refreshIfVisible);
     return () => {
@@ -158,7 +182,7 @@ export function SubscriptionSessionProvider({ user, children }) {
       window.removeEventListener("focus", refreshIfVisible);
       document.removeEventListener("visibilitychange", refreshIfVisible);
     };
-  }, [polls, refresh]);
+  }, [pollIntervalMs, polls, refresh]);
 
   const value = useMemo(() => ({
     ...state,

@@ -61,12 +61,14 @@ function releaseCanvas(canvas) {
  * scroll position that never moved, so the reader slid forward through pages it
  * was never asked to turn.
  */
-async function measureEveryPage(documentProxy, isCancelled) {
-  const total = documentProxy.numPages;
+async function measurePageRange(documentProxy, startPage, endPage, isCancelled) {
+  const first = Math.max(1, startPage);
+  const last = Math.min(documentProxy.numPages, endPage);
   const geometry = new Map();
-  let nextPage = 1;
+  if (first > last) return geometry;
+  let nextPage = first;
   async function measure() {
-    while (nextPage <= total) {
+    while (nextPage <= last) {
       const pageNumber = nextPage;
       nextPage += 1;
       if (isCancelled()) return;
@@ -76,7 +78,7 @@ async function measureEveryPage(documentProxy, isCancelled) {
       geometry.set(pageNumber, { width: viewport.width, height: viewport.height });
     }
   }
-  const workers = Math.max(1, Math.min(GEOMETRY_MEASURE_CONCURRENCY, total));
+  const workers = Math.max(1, Math.min(GEOMETRY_MEASURE_CONCURRENCY, last - first + 1));
   await Promise.all(Array.from({ length: workers }, measure));
   return geometry;
 }
@@ -892,6 +894,7 @@ export function ContinuousA4Pdf({
     let cancelled = false;
     let loadingTask;
     let finishPdfRead = () => {};
+    let rememberTimer = 0;
     async function load() {
       const measureLoad = import.meta.env.VITE_WORKSPACE_BENCHMARK === "1";
       const started = measureLoad ? window.performance.now() : 0;
@@ -928,10 +931,17 @@ export function ContinuousA4Pdf({
         }
         if (cancelled) return;
         const parsed = measureLoad ? window.performance.now() : 0;
-        const geometry = await measureEveryPage(nextDocument, () => cancelled);
+        // Measure short/medium PDFs completely up front (eliminates mixed-height
+        // scroll shifts). For large textbooks (>16 pages), measure the opening
+        // window up front so page 1 paints immediately, then measure the rest in
+        // the background.
+        const total = nextDocument.numPages;
+        const targetStart = Math.max(1, Math.min(total, primaryPageRef.current || 1));
+        const immediateLimit = total <= 16 ? total : Math.min(total, Math.max(12, targetStart + 4));
+        const geometry = await measurePageRange(nextDocument, 1, immediateLimit, () => cancelled);
         if (cancelled) return;
         if (measureLoad) recordWorkspacePdfLoadTiming({
-          pageCount: nextDocument.numPages,
+          pageCount: total,
           libraryMs: libraryReady - started,
           sourceMs: sourceReady - libraryReady,
           parseMs: parsed - sourceReady,
@@ -939,10 +949,25 @@ export function ContinuousA4Pdf({
         });
         applyMeasuredGeometry(geometry);
         setDocumentProxy(nextDocument);
-        // Reuse PDF.js's transport, then save all bytes in the background.
-        if (!usingStoredBytes) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
-        onPageCount(nextDocument.numPages);
+        onPageCount(total);
         setStatus("");
+        if (immediateLimit < total) {
+          void measurePageRange(nextDocument, immediateLimit + 1, total, () => cancelled)
+            .then((rest) => {
+              if (cancelled || !rest.size) return;
+              const merged = new Map(geometry);
+              rest.forEach((value, key) => merged.set(key, value));
+              applyMeasuredGeometry(merged);
+            })
+            .catch(() => undefined);
+        }
+        // Defer full-file offline capture slightly so page-1 byte-range fetches
+        // and canvas rasterization complete uncontested.
+        if (!usingStoredBytes) {
+          rememberTimer = window.setTimeout(() => {
+            if (!cancelled) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
+          }, 1500);
+        }
       } catch (error) {
         if (!cancelled) {
           const message = error.message || "This PDF could not be displayed.";
@@ -954,6 +979,7 @@ export function ContinuousA4Pdf({
     load();
     return () => {
       cancelled = true;
+      window.clearTimeout(rememberTimer);
       finishPdfRead();
       renderQueueRef.current?.clear();
       void loadingTask?.destroy().catch(() => undefined);

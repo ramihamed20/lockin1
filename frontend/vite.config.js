@@ -117,8 +117,10 @@ function localeChunks() {
       if (!literal.test(code) || code.split(loaded).length !== 2) {
         this.error("lib/i18n.js no longer has the shape localeChunks rewrites; update the plugin.");
       }
+      const messageImports = /^(?:import\s+\{\s*[A-Za-z]+Messages\s*\}\s+from\s+"\.\/[A-Za-z]+Messages\.js";\r?\n)+/;
       return {
         code: code
+          .replace(messageImports, "")
           .replace(loaded, "const loadedLocales = new Set();")
           .replace(literal, `const messages = { en: ${JSON.stringify(routeNames)}, ar: {} };`),
         map: null
@@ -154,17 +156,28 @@ export default defineConfig(async ({ mode, command }) => {
   // Browser CI serves the built dist, not Vite dev. Compile the fixture entry
   // pages in E2E-only builds so they exercise the production React bundle.
   // These pages are never emitted by an ordinary production build.
-  build: process.env.LOCKIN_E2E_CATALOG === "1" ? {
+  build: {
     rollupOptions: {
-      input: {
-        app: fileURLToPath(new URL("./index.html", import.meta.url)),
-        ...Object.fromEntries(["companion-ready", "companion-import", "profile-companion"].map(name => [
-          `e2e/fixtures/${name}/index`,
-          fileURLToPath(new URL(`./e2e/fixtures/${name}/index.html`, import.meta.url))
-        ]))
+      ...(process.env.LOCKIN_E2E_CATALOG === "1" ? {
+        input: {
+          app: fileURLToPath(new URL("./index.html", import.meta.url)),
+          ...Object.fromEntries(["companion-ready", "companion-import", "profile-companion"].map(name => [
+            `e2e/fixtures/${name}/index`,
+            fileURLToPath(new URL(`./e2e/fixtures/${name}/index.html`, import.meta.url))
+          ]))
+        }
+      } : {}),
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (/\/node_modules\/(?:react|react-dom|scheduler|react-router|react-router-dom)\//.test(id)) {
+            return "react-vendor";
+          }
+          return undefined;
+        }
       }
     }
-  } : undefined,
+  },
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_SEMVER__: JSON.stringify(appSemver),

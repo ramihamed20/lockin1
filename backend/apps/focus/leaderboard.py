@@ -170,6 +170,7 @@ def rankings(*, period: str, metric: str, cohort_id: UUID | None) -> dict[str, o
             team=False,
         )
         .annotate(
+            longest_span=Subquery(_longest_span(period, cohort_id), output_field=DurationField()),
             hide_identity=Exists(
                 FocusSession.objects.filter(
                     team__isnull=True,
@@ -187,10 +188,6 @@ def rankings(*, period: str, metric: str, cohort_id: UUID | None) -> dict[str, o
             )
         )
     )
-    if metric == "continuous":
-        solo = solo.annotate(
-            longest_span=Subquery(_longest_span(period, cohort_id), output_field=DurationField())
-        )
     if metric == "accuracy":
         teams = teams.filter(answered_count__gte=ACCURACY_MIN_ANSWERS)
         solo = solo.filter(answered_count__gte=ACCURACY_MIN_ANSWERS)
@@ -202,20 +199,6 @@ def rankings(*, period: str, metric: str, cohort_id: UUID | None) -> dict[str, o
             teams = teams.filter(completed_sheets__gt=0)
         if metric == "continuous":
             solo = solo.filter(longest_span__isnull=False)
-
-    solo_rows = list(solo.order_by(solo_order, "-total_active_seconds", "pk")[:10])
-    spans_by_user: dict[UUID, timedelta | None] = {}
-    if metric != "continuous" and solo_rows:
-        span_qs = (
-            User.objects.filter(pk__in=[row.pk for row in solo_rows])
-            .annotate(
-                longest_span=Subquery(
-                    _longest_span(period, cohort_id), output_field=DurationField()
-                )
-            )
-            .values_list("pk", "longest_span")
-        )
-        spans_by_user = dict(span_qs)
 
     def metrics(row: Any) -> dict[str, object]:
         return {
@@ -248,19 +231,11 @@ def rankings(*, period: str, metric: str, cohort_id: UUID | None) -> dict[str, o
                 "anonymous": row.hide_identity,
                 "avatar": None if row.hide_identity else avatar_payload(row),
                 "longest_focus_seconds": (
-                    int(span.total_seconds())
-                    if (
-                        span := (
-                            row.longest_span
-                            if metric == "continuous"
-                            else spans_by_user.get(row.pk)
-                        )
-                    )
-                    else None
+                    int(row.longest_span.total_seconds()) if row.longest_span else None
                 ),
                 **metrics(row),
             }
-            for row in solo_rows
+            for row in solo.order_by(solo_order, "-total_active_seconds", "pk")[:10]
         ],
         "accuracy_min_answers": ACCURACY_MIN_ANSWERS,
         "metric": metric,
