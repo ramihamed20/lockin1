@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { request } from "../../api/client.js";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { useI18n } from "../I18nProvider.jsx";
@@ -27,6 +28,22 @@ export function WrittenTile({ user }) {
 }
 
 export function WrittenCategory({ user }) {
+  const [params, setParams] = useSearchParams();
+  const plannedSubject = params.get("subject");
+  const planTask = params.get("plan_task");
+  if (plannedSubject && planTask) {
+    return <WrittenSubject
+      key={planTask}
+      subject={{ id: plannedSubject }}
+      planTask={planTask}
+      user={user}
+      onBack={() => setParams({})}
+    />;
+  }
+  return <WrittenDirectory user={user} />;
+}
+
+function WrittenDirectory({ user }) {
   const label = useLabels();
   const [kind, setKind] = useState("");
   const [subject, setSubject] = useState(null);
@@ -48,14 +65,16 @@ export function WrittenCategory({ user }) {
   </DirectoryState>;
 }
 
-function WrittenSubject({ subject, kind, user, onBack }) {
+function WrittenSubject({ subject, kind = "", planTask = "", user, onBack }) {
   const label = useLabels();
-  const data = useAsyncData((signal) => request("/written-questions/subjects/" + subject.id, { signal }), [subject.id, user?.id]);
+  const path = `/written-questions/subjects/${encodeURIComponent(subject.id)}`;
+  const search = planTask ? `?plan_task=${encodeURIComponent(planTask)}` : "";
+  const data = useAsyncData((signal) => request(path + search, { signal }), [path, search, user?.id]);
   const [index, setIndex] = useState(0);
-  const rows = (data.data?.results || []).filter((row) => row.kind === kind);
+  const rows = (data.data?.results || []).filter((row) => !kind || row.kind === kind);
   const current = rows[Math.min(index, Math.max(0, rows.length - 1))];
   const answered = rows.filter((row) => row.result).length;
-  return <DirectoryState title={subject.title} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
+  return <DirectoryState title={data.data?.title || subject.title || label("Written Questions", "الأسئلة الكتابية")} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
     <button type="button" className="btn btn-soft" onClick={onBack}>{label("All subjects in this section", "جميع مواد هذا القسم")}</button>
     {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : !current ? <EmptyState title={label("No questions", "لا توجد أسئلة")} text={label("No published questions in this section.", "لا توجد أسئلة منشورة في هذا القسم.")} /> : <>
       <div className="written-progress"><span>{answered} / {rows.length} {label("answered", "تمت الإجابة")}</span><progress aria-label={label("Study progress", "تقدم الدراسة")} value={answered} max={rows.length} /></div>

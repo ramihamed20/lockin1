@@ -342,6 +342,7 @@ test("public app shell and card compression do not extend to protected APIs", as
     const config = await readFile(new URL(path, import.meta.url), "utf8");
     assert.match(config, /absolute_redirect off;/);
     for (const publicBlock of [
+      /location = \/index\.html \{[^}]*?gzip on;/,
       /location \/assets\/ \{[\s\S]*?gzip on;/,
       /location \^~ \/public-site\/ \{[\s\S]*?gzip on;/,
       /location = \/card\/ \{[\s\S]*?gzip on;/,
@@ -352,6 +353,9 @@ test("public app shell and card compression do not extend to protected APIs", as
     }
     assert.match(config, /location = \/card \{\s*return 308 \/card\/\$is_args\$args;/, `${path}: /card redirect must preserve query`);
     assert.match(config, /location = \/en\/card \{\s*return 308 \/en\/card\/\$is_args\$args;/, `${path}: /en/card redirect must preserve query`);
+    for (const fallback of config.matchAll(/location \/ \{([\s\S]*?)\n    \}/g)) {
+      assert.doesNotMatch(fallback[1], /\bgzip on;/);
+    }
     const api = [...config.matchAll(/location \/api\/[^\n]*\{([\s\S]*?)\n    \}/g)];
     assert.ok(api.length);
     assert.ok(api.every((match) => !/gzip on;/.test(match[1])), `${path}: protected API location must not enable gzip`);

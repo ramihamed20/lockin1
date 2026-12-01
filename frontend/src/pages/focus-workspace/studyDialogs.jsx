@@ -97,9 +97,9 @@ export const ACTIVE_DIFFICULTIES = [
   ["hard", "questions.difficulty.hard", "materials.activeDifficulty.hard"]
 ];
 
-export function StudyModeDialog({ customization, setCustomization, availability, difficulty, setDifficulty, activeAvailable, restartProgress, completed = [], busy, checking = false, error, onNormal, onActive, onRestart, activeOnly = false }) {
+export function StudyModeDialog({ customization, setCustomization, availability, difficulty, setDifficulty, activeAvailable, restartProgress, completed = [], busy, checking = false, error, onNormal, onActive, onRestart, activeOnly = false, onCancel }) {
   const { t } = useI18n();
-  const dialogRef = useDialogFocus();
+  const dialogRef = useDialogFocus(busy ? null : onCancel);
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [confirmCustom, setConfirmCustom] = useState(false);
   // Active Study and Pomodoro are separate choices. Once Pomodoro is offered the
@@ -165,6 +165,7 @@ export function StudyModeDialog({ customization, setCustomization, availability,
             </div>}
           </div>}
         </div>
+        {onCancel && <button type="button" className="btn" onClick={onCancel} disabled={busy}>{t("common.cancel")}</button>}
         {error && <p className="workspace-v2-mode-error" role="alert">{error}</p>}
       </section>
     </div>

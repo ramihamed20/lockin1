@@ -965,3 +965,80 @@ class SheetPageTranslation(models.Model):
 
     def __str__(self) -> str:
         return f"{self.managed_file_id}:{self.page}:ar"
+
+
+class LearnFromOthersCampaign(models.Model):
+    """One switch for all cross-cohort access."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    enabled = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="content_learning_pilot_singleton"),
+        ]
+
+    def __str__(self) -> str:
+        return "Learn from Others"
+
+
+class LearnFromOthersRoute(models.Model):
+    """The administrator-approved direction and content for one pair of cohorts."""
+
+    source = models.ForeignKey(StudentCohort, on_delete=models.CASCADE, related_name="+")
+    destination = models.ForeignKey(
+        "education.StudentCohort", on_delete=models.CASCADE, related_name="+"
+    )
+    enabled = models.BooleanField(default=False)
+    sheets = models.BooleanField(default=False)
+    normal_questions = models.BooleanField(default=False)
+    past_exam_questions = models.BooleanField(default=False)
+    lab_questions = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("source", "destination"), name="content_learning_pilot_route_unique"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(source=models.F("destination")),
+                name="content_learning_pilot_distinct_cohorts",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"{self.source.program} ({self.source}) → "
+            f"{self.destination.program} ({self.destination})"
+        )
+
+
+class LearnFromOthersPreference(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    route = models.ForeignKey(LearnFromOthersRoute, on_delete=models.CASCADE)
+    enabled = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Preference {self.pk}"
+
+
+class LearnFromOthersAnswer(models.Model):
+    """Practice history kept outside the primary answer, review and XP models."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    route = models.ForeignKey(LearnFromOthersRoute, on_delete=models.PROTECT)
+    version = models.ForeignKey("questions.QuestionVersion", on_delete=models.PROTECT)
+    selected_option_ids = models.JSONField(default=list)
+    is_correct = models.BooleanField()
+    answered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "route", "version"), name="content_learning_pilot_first_answer"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Practice answer {self.pk}"

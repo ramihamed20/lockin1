@@ -1,4 +1,5 @@
 import { CompanionCard } from "../components/profile/CompanionCard.jsx";
+import LearnFromOthersSettings from "../components/settings/LearnFromOthersSettings.jsx";
 import EmailChangeSettings from "../components/settings/EmailChangeSettings.jsx";
 import AccountDataExport from "../components/settings/AccountDataExport.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -314,6 +315,8 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
           </section>}
 
           {activeSection === "offline" && user?.id && <OfflineSettings userId={user.id} />}
+
+          {activeSection === "personalization" && user?.id && <LearnFromOthersSettings key={user.id} userId={user.id} />}
 
           {activeSection === "subjects" && canAddSubjects(user) && <AddedSubjectsSettings />}
 

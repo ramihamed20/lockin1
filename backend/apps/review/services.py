@@ -7,8 +7,10 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.education.models import EducationNode
+from platform_core.events import publish_after_commit
 
 from .contracts import QuestionAttemptEvent
+from .events import ReviewAnswerRecorded
 from .models import (
     MistakeEvent,
     ReviewAnswerLog,
@@ -363,6 +365,7 @@ def answer_review_item(
         weekly_question.save(update_fields=("selected_option_ids", "was_correct", "answered_at"))
         _complete_weekly_session_if_ready(weekly_session, answered_at)
         weekly_session.refresh_from_db()
+    publish_after_commit(ReviewAnswerRecorded(user_id=user.pk, answer_id=answer_log.pk))
     return ReviewAnswerResult(answer_log, item, mistake, weekly_session)
 
 

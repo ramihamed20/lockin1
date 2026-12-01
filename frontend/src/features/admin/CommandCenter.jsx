@@ -1,132 +1,336 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { jsx, jsxs } from "react/jsx-runtime";
 import { Link } from "react-router-dom";
 import { adminControlApi } from "../../api/adminControl.js";
-import { hasOperationalCapability } from "../../lib/authz.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
-import { canOpenStudioArea } from "../../lib/studioAreas.js";
-import { Icon } from "../../lib/icons.jsx";
+import { LoadingPanel } from "../../components/ui/index.jsx";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
-import { EmptyState, ErrorPanel, LoadingPanel } from "../../components/ui/index.jsx";
+import { hasOperationalCapability } from "../../lib/authz.js";
 import { formatNumber } from "../../lib/i18n.js";
-import { revenueAmount, humanize, dateWindow, shortDate, RangePicker, ActivityChart } from "./shared.jsx";
+import { Icon } from "../../lib/icons.jsx";
+import { canOpenStudioArea } from "../../lib/studioAreas.js";
+import { ActivityChart, dateWindow, humanize, RangePicker, revenueAmount, shortDate } from "./shared.jsx";
+import "./command-center.css";
 
-function AttentionItem({ label, count, hint, to, icon, tone = "accent", priority = false }) {
-  const ar = useI18n().locale === "ar";
-  const waiting = Number(count) > 0;
-  return <Link className={`ov-attention-item${waiting ? ` is-waiting tone-${tone}` : ""}${priority ? " is-primary" : ""}`} to={to}>
-    <span className="ov-attention-icon"><Icon name={icon} size={17} /></span>
-    <span className="ov-attention-copy"><strong>{label}</strong><small>{waiting ? hint : (ar ? "لا توجد مهام معلقة" : "Nothing waiting")}</small></span>
-    <b>{formatNumber(count || 0)}</b>
-    <Icon className="ov-attention-chevron" name="chevron-right" size={16} />
-  </Link>;
+const path = (area) => `/operations/admin/${area}`;
+const safeCount = (value) => value != null && Number.isFinite(Number(value)) ? formatNumber(value) : '—';
+const percentage = (value) => value != null && Number.isFinite(Number(value)) ? `${formatNumber(value)}%` : '—';
+const numeric = (value) => Math.max(0, Number(value) || 0);
+const rowsOf = (value) => Array.isArray(value) ? value : Array.isArray(value?.results) ? value.results : [];
+
+function symbol(name, size = 18) {
+  return jsx(Icon, { name, size, 'aria-hidden': true });
 }
 
-function GlanceStat({ label, value, detail = "" }) {
-  return <div className="ui-stat"><span>{label}</span><strong>{value}</strong>{detail && <small>{detail}</small>}</div>;
+function forward() {
+  return jsx(Icon, { name: 'chevron-right', size: 16, className: 'a3-direction-icon', 'aria-hidden': true });
 }
 
-// Content health from the subject list the Content area already serves: no
-// extra endpoint, and every number links to where it is fixed.
+function textLink(to, label) {
+  return jsxs(Link, { className: 'a3-section-link', to, children: [label, forward()] });
+}
 
-function contentHealth(subjects) {
-  const list = Array.isArray(subjects) ? subjects : [];
-  const withSheets = list.filter((subject) => Number(subject.sheet_count) > 0);
+function Panel({ title, icon, action, className = '', children }) {
+  return jsxs('section', { className: `a3-overview-panel ${className}`, 'aria-label': title, children: [
+    jsxs('header', { className: 'a3-section-head', children: [
+      jsxs('div', { className: 'a3-section-title', children: [jsx('span', { children: symbol(icon) }), jsx('h2', { children: title })] }),
+      action,
+    ] }),
+    children,
+  ] });
+}
+
+function LoadIssue({ state, label, retry }) {
+  if (!state.error) return null;
+  return jsxs('div', { className: 'a3-load-issue', role: 'status', children: [
+    jsx('span', { children: label }),
+    jsx('button', { type: 'button', onClick: state.reload, children: retry }),
+  ] });
+}
+
+function Empty({ children }) {
+  return jsx('p', { className: 'a3-empty', children });
+}
+
+function Facts({ items, stacked = false }) {
+  return jsx('dl', { className: stacked ? 'a3-facts is-stacked' : 'a3-facts', children: items.map(([label, value]) =>
+    jsxs('div', { children: [jsx('dt', { children: label }), jsx('dd', { children: value })] }, label)) });
+}
+
+function Metric({ label, value, detail, icon, tone, to }) {
+  const children = [
+    jsxs('div', { className: 'a3-metric-top', children: [jsx('span', { className: 'a3-metric-icon', children: symbol(icon, 19) }), to && forward()] }),
+    jsx('span', { className: 'a3-metric-label', children: label }),
+    jsx('strong', { children: value }),
+    detail && jsx('small', { children: detail }),
+  ];
+  return to
+    ? jsxs(Link, { className: 'a3-metric is-linked', 'data-tone': tone, to, children })
+    : jsxs('article', { className: 'a3-metric', 'data-tone': tone, children });
+}
+
+function getQueues({ tr, can, overview, analytics, subjects, jobs }) {
+  const queue = overview?.queues ?? {};
+  const pending = [
+    ['purchases', 'payments.view', queue.pending_payment_reviews, tr('Payments awaiting approval', 'مدفوعات تنتظر الاعتماد'), 'coins', 'gold'],
+    ['reports', 'moderation.view', queue.moderation, tr('Student reports', 'بلاغات الطلبة'), 'messages', 'purple'],
+    ['questions', 'assessments.view', analytics?.creators?.content_awaiting_review, tr('Content awaiting review', 'محتوى بانتظار المراجعة'), 'file-question', 'blue'],
+    ['automation', 'content.view', jobs?.status_counts?.needs_review, tr('Automation jobs to review', 'مهام أتمتة تحتاج مراجعة'), 'sparkles', 'purple'],
+    ['content', 'content.view', subjects?.draftRows.length, tr('Subjects with draft sheets', 'مواد فيها شيتات مسودة'), 'file', 'blue'],
+    ['purchases', 'payments.view', queue.failed_payments ?? analytics?.revenue?.failed_payments, tr('Failed payments', 'مدفوعات فشلت'), 'alert-triangle', 'red'],
+    ['notifications', 'notifications.view', queue.failed_notifications ?? analytics?.operations?.failed_notification_deliveries, tr('Undelivered notifications', 'إشعارات تعذّر تسليمها'), 'bell', 'red'],
+    ['subscriptions', 'subscriptions.view', analytics?.subscriptions?.upcoming_expirations, tr('Subscriptions ending in 14 days', 'اشتراكات تنتهي خلال 14 يومًا'), 'layers', 'gold'],
+  ];
+  return pending.filter(([area, permission, count]) => count != null && can(area, permission))
+    .map(([area, , count, label, icon, tone]) => ({ area, count: numeric(count), label, icon, tone }));
+}
+
+function Hero({ tr, queues, refreshed, refreshing, reload, canAnalytics }) {
+  const next = queues.find(({ count }) => count > 0);
+  const active = queues.filter(({ count }) => count > 0).length;
+  const summary = queues.length
+    ? active ? tr(`${safeCount(active)} queues need attention`, `${safeCount(active)} قوائم تحتاج متابعة`) : tr('No open queues shown', 'لا توجد مهام معلّقة في القوائم المعروضة')
+    : tr('Review platform activity', 'تابع نشاط المنصة');
+  return jsxs('section', { className: 'a3-hero', 'aria-label': tr('Operations summary', 'ملخص الإدارة'), children: [
+    jsxs('div', { className: 'a3-hero-copy', children: [
+      jsxs('div', { className: 'a3-hero-brand', children: [jsx('span', { className: 'a3-hero-mark', children: jsx('img', { src: '/icons/lockin-logo-transparent.svg', alt: '', width: 32, height: 32 }) }), jsx('span', { dir: 'ltr', translate: 'no', children: 'Lock-in Admin 3.0' })] }),
+      jsx('h2', { children: tr('Operations dashboard', 'لوحة متابعة المنصة') }),
+      jsx('p', { children: tr('Track study activity and pick up the work waiting for you.', 'تابع نشاط الدراسة وابدأ بالمهام التي تحتاج إجراءً.') }),
+      jsxs('div', { className: 'a3-hero-actions', children: [
+        next && jsxs(Link, { className: 'a3-hero-primary', to: path(next.area), children: [next.label, forward()] }),
+        jsxs('button', { className: 'a3-hero-refresh', type: 'button', onClick: reload, disabled: refreshing, children: [symbol('reset', 16), refreshing ? tr('Refreshing…', 'جارٍ التحديث…') : tr('Refresh data', 'تحديث البيانات')] }),
+      ] }),
+    ] }),
+    jsxs('div', { className: 'a3-hero-summary', children: [
+      jsxs('div', { className: 'a3-hero-summary-head', children: [jsx('span', { className: 'a3-hero-live', 'data-active': active > 0 }), tr('Follow-up', 'المتابعة')] }),
+      jsx('strong', { children: summary }),
+      refreshed && jsxs('time', { dateTime: refreshed, children: [tr('Updated', 'آخر تحديث'), ' ', shortDate(refreshed)] }),
+      !next && canAnalytics && textLink(path('analytics'), tr('Open analytics', 'فتح التحليلات')),
+    ] }),
+  ] });
+}
+
+function WorkQueue({ tr, queues }) {
+  const [showAll, setShowAll] = useState(false);
+  const active = queues.filter(({ count }) => count > 0);
+  const visible = showAll ? [...active, ...queues.filter(({ count }) => count === 0)] : active;
+  return jsx(Panel, { title: tr('Needs attention', 'تحتاج متابعة'), icon: 'alert-triangle', className: 'a3-task-panel',
+    action: jsx('button', { className: 'a3-subtle-button', type: 'button', 'aria-pressed': showAll, onClick: () => setShowAll((value) => !value), children: showAll ? tr('Open only', 'المعلّقة فقط') : tr('Show all', 'عرض الكل') }),
+    children: visible.length ? jsx('ul', { className: 'a3-task-list', children: visible.map(({ area, label, count, icon, tone }) =>
+      jsx('li', { children: jsxs(Link, { className: 'a3-task', to: path(area), 'data-tone': count ? tone : 'neutral', children: [
+        jsx('span', { className: 'a3-task-icon', children: symbol(icon, 17) }),
+        jsx('strong', { className: 'a3-task-name', children: label }),
+        jsx('b', { className: 'a3-task-count', children: safeCount(count) }), forward(),
+      ] }) }, label)) }) : jsx(Empty, { children: tr('You have no open items in these queues.', 'لا توجد عناصر معلّقة في هذه القوائم.') }),
+  });
+}
+
+function StudyActivity({ tr, analytics, days, onChange, updating, canAnalytics }) {
+  const learning = analytics?.learning;
+  return jsx(Panel, { title: tr('Study activity', 'نشاط الدراسة'), icon: 'activity', className: 'a3-activity-panel',
+    action: jsx(RangePicker, { days, onChange }),
+    children: jsxs(Fragment, { children: [
+      updating && jsx('p', { className: 'a3-inline-status', role: 'status', children: tr('Updating the period…', 'جارٍ تحديث الفترة…') }),
+      learning && jsxs(Fragment, { children: [
+        jsxs('div', { className: 'a3-chart-value', children: [jsx('strong', { children: safeCount(learning.focus_sessions) }), jsx('span', { children: tr('Focus sessions', 'جلسات تركيز') })] }),
+        numeric(learning.focus_sessions) > 0
+          ? jsx(ActivityChart, { points: learning.focus_activity ?? [], days: analytics.days })
+          : jsx(Empty, { children: tr('No sessions recorded in this period.', 'لا توجد جلسات مسجّلة في هذه الفترة.') }),
+        jsx(Facts, { items: [
+          [tr('Active learners', 'الطلبة النشطون'), safeCount(learning.active_learners)],
+          [tr('Focus hours', 'ساعات التركيز'), learning.focus_seconds == null ? '—' : safeCount(Math.round(numeric(learning.focus_seconds) / 3600))],
+          [tr('Completed materials', 'مواد أُكملت'), safeCount(learning.material_completions)],
+        ] }),
+      ] }),
+      canAnalytics && jsx('div', { className: 'a3-panel-footer', children: textLink(path('analytics'), tr('View analytics', 'عرض التحليلات')) }),
+    ] }),
+  });
+}
+
+function summarizeSubjects(records) {
+  const sorted = [...records].sort((left, right) => numeric(right.draft_count) - numeric(left.draft_count));
   return {
-    subjects: withSheets.length,
-    published: withSheets.reduce((total, subject) => total + (Number(subject.published_count) || 0), 0),
-    drafts: withSheets.reduce((total, subject) => total + (Number(subject.draft_count) || 0), 0),
-    subjectsWithDrafts: withSheets.filter((subject) => Number(subject.draft_count) > 0),
-    empty: list.filter((subject) => !Number(subject.sheet_count)).length
+    published: records.reduce((total, row) => total + numeric(row.published_count), 0),
+    drafts: records.reduce((total, row) => total + numeric(row.draft_count), 0),
+    empty: records.filter((row) => !numeric(row.sheet_count)).length,
+    total: records.length,
+    draftRows: sorted.filter((row) => numeric(row.draft_count)),
   };
 }
 
-function ServicePulse({ automation, health, tr }) {
-  const jobs = useAsyncData(signal => automation ? adminControlApi.automationJobs({ page_size: 1 }, signal) : Promise.resolve(null), [automation]);
-  const services = useAsyncData(() => health ? adminControlApi.systemHealth() : Promise.resolve(null), [health]);
-  return <div className="a3-pulse">{automation && <section className="creator-panel"><h3>{tr("Automation", "الأتمتة")}</h3>
-    {jobs.loading ? <LoadingPanel /> : jobs.error ? <ErrorPanel message={jobs.error} onRetry={jobs.reload}/> : <>
-      <div className="ui-stat-row">{[["queued", tr("Queued","في الانتظار")], ["needs_review", tr("Needs review","قيد المراجعة")], ["failed", tr("Failed","فشلت")]].map(([key, label]) =>
-        <GlanceStat key={key} label={label} value={formatNumber(jobs.data?.status_counts?.[key] ?? 0)} />)}</div>
-      <Link to="/operations/admin/automation">{tr("Open jobs", "فتح المهام")}</Link></>}</section>}
-    {health && <section className="creator-panel"><h3>{tr("Service health", "حالة الخدمات")}</h3>
-      {services.loading ? <LoadingPanel /> : services.error ? <ErrorPanel message={services.error} onRetry={services.reload}/> :
-        <><p>{services.data?.status === "ok" ? tr("Core services operational", "الخدمات الأساسية تعمل") : tr("Check service status", "تحقّق من حالة الخدمات")}</p>
-          <Link to="/operations/admin/system">{tr("Service details", "تفاصيل الخدمات")}</Link></>}</section>}</div>;
+function Content({ tr, subjects }) {
+  return jsx(Panel, { title: tr('Content status', 'حالة المحتوى'), icon: 'book-open', action: textLink(path('content'), tr('Open content', 'فتح المحتوى')), children: jsxs(Fragment, { children: [
+    jsx(Facts, { items: [
+      [tr('Published sheets', 'شيتات منشورة'), safeCount(subjects.published)],
+      [tr('Draft sheets', 'شيتات مسودة'), safeCount(subjects.drafts)],
+      [tr('Subjects without sheets', 'مواد بلا شيتات'), safeCount(subjects.empty)],
+    ] }),
+    subjects.draftRows.length ? jsxs(Fragment, { children: [
+      jsx('h3', { className: 'a3-subhead', children: tr('Subjects with the most drafts', 'المواد الأكثر مسودات') }),
+      jsx('ul', { className: 'a3-task-list', children: subjects.draftRows.slice(0, 4).map((row) => jsx('li', { children:
+        jsxs(Link, { className: 'a3-record a3-record-link', to: `${path('content')}?subject=${encodeURIComponent(row.id)}`, children: [
+          jsx('span', { className: 'a3-task-icon', 'data-tone': 'blue', children: symbol('file', 16) }),
+          jsxs('span', { className: 'a3-task-copy', children: [jsx('strong', { children: row.title }), jsx('small', { children: [row.college_title, row.academic_year_title].filter(Boolean).join(' · ') })] }),
+          jsx('b', { className: 'a3-task-count', 'data-tone': 'blue', children: safeCount(row.draft_count) }), forward(),
+        ] }) }, row.id)) }),
+    ] }) : jsx(Empty, { children: subjects.total ? tr('No subjects have draft sheets.', 'لا توجد مواد فيها شيتات مسودة.') : tr('No subjects are available.', 'لا توجد مواد متاحة.') }),
+  ] }) });
+}
+
+function Assessments({ tr, learning, can }) {
+  return jsx(Panel, { title: tr('Assessment results', 'نتائج التقييم'), icon: 'file-question', action: textLink(path('questions'), tr('Open assessments', 'فتح التقييمات')), children: jsxs(Fragment, { children: [
+    jsx(Facts, { stacked: true, items: [
+      [tr('Quiz attempts', 'محاولات الاختبارات'), safeCount(learning.quiz_attempts)],
+      [tr('Submitted attempts', 'المحاولات المسلّمة'), safeCount(learning.exam_attempts)],
+      [tr('Average score', 'متوسط الدرجات'), percentage(learning.average_score == null ? null : Math.round(learning.average_score))],
+      [tr('Pass rate', 'نسبة الاجتياز'), numeric(learning.exam_attempts) ? percentage(learning.pass_rate) : '—'],
+    ] }),
+    can('written', 'assessments.view') && jsx('div', { className: 'a3-panel-footer', children: textLink(path('written'), tr('Written questions', 'الأسئلة الكتابية')) }),
+  ] }) });
+}
+
+function Subscriptions({ tr, analytics, snapshot }) {
+  const sub = analytics ?? snapshot;
+  const statuses = [['active', tr('Active', 'فعّالة'), 'green'], ['trial', tr('Trial', 'تجريبية'), 'purple'], ['expired', tr('Expired', 'منتهية'), 'gold'], ['cancelled', tr('Cancelled', 'ملغاة'), 'neutral']]
+    .filter(([key]) => sub[key] != null);
+  const total = statuses.reduce((sum, [key]) => sum + numeric(sub[key]), 0);
+  return jsx(Panel, { title: tr('Subscriptions', 'الاشتراكات'), icon: 'layers', action: textLink(path('subscriptions'), tr('Manage subscriptions', 'إدارة الاشتراكات')), children: jsxs(Fragment, { children: [
+    total > 0 && jsx('div', { className: 'a3-segments', 'aria-hidden': true, children: statuses.map(([key, , tone]) => jsx('span', { 'data-tone': tone, style: { flexGrow: numeric(sub[key]) }, hidden: !numeric(sub[key]) }, key)) }),
+    statuses.length ? jsx('dl', { className: 'a3-status-list', children: statuses.map(([key, label, tone]) => jsxs('div', { 'data-tone': tone, children: [jsx('dt', { children: label }), jsx('dd', { children: safeCount(sub[key]) })] }, key)) })
+      : jsx(Empty, { children: tr('No subscription status is available.', 'لا تتوفر حالات الاشتراكات حاليًا.') }),
+    analytics?.renewals != null && jsx(Facts, { items: [
+      [tr('New subscriptions', 'اشتراكات جديدة'), safeCount(analytics.new)],
+      [tr('Renewals', 'تجديدات'), safeCount(analytics.renewals)],
+      [tr('Ending in 14 days', 'تنتهي خلال 14 يومًا'), safeCount(analytics.upcoming_expirations)],
+    ] }),
+  ] }) });
+}
+
+function Finance({ tr, revenue }) {
+  return jsx(Panel, { title: tr('Payments and revenue', 'المدفوعات والإيرادات'), icon: 'coins', action: textLink(path('purchases'), tr('Open payments', 'فتح المدفوعات')), children: jsxs(Fragment, { children: [
+    jsxs('div', { className: 'a3-finance-total', children: [jsx('span', { children: tr('Net revenue for period', 'صافي الإيرادات خلال الفترة') }), jsx('strong', { children: revenueAmount(revenue, 'net_minor') })] }),
+    jsx(Facts, { stacked: true, items: [
+      [tr('Gross revenue', 'إجمالي الإيرادات'), revenueAmount(revenue, 'gross_minor')],
+      [tr('Refunds', 'المبالغ المستردّة'), revenueAmount(revenue, 'refund_total_minor')],
+      [tr('Paying students', 'طلبة دفعوا'), safeCount(revenue.paying_users)],
+      [tr('Failed payments in period', 'المدفوعات الفاشلة خلال الفترة'), safeCount(revenue.failed_payments)],
+    ] }),
+  ] }) });
+}
+
+function Services({ tr, jobs, health }) {
+  const statuses = jobs?.data?.status_counts;
+  const retry = tr('Retry', 'إعادة المحاولة');
+  return jsx(Panel, { title: tr('Automation and services', 'الأتمتة والخدمات'), icon: 'activity', children: jsxs(Fragment, { children: [
+    jobs && jsxs('div', { className: 'a3-service-part', children: [
+      jsxs('div', { className: 'a3-service-label', children: [jsx('h3', { children: tr('Automation jobs', 'مهام الأتمتة') }), textLink(path('automation'), tr('Open jobs', 'فتح المهام'))] }),
+      jobs.loading && jsx(LoadingPanel, {}),
+      jsx(LoadIssue, { state: jobs, retry, label: tr('Could not load jobs.', 'تعذّر تحميل مهام الأتمتة.') }),
+      statuses && jsx(Facts, { items: [
+        [tr('Queued', 'في الانتظار'), safeCount(statuses.queued)],
+        [tr('Needs review', 'تحتاج مراجعة'), safeCount(statuses.needs_review)],
+        [tr('Failed', 'فشلت'), safeCount(statuses.failed)],
+      ] }),
+    ] }),
+    health && jsxs('div', { className: 'a3-service-part', children: [
+      jsxs('div', { className: 'a3-service-label', children: [jsx('h3', { children: tr('Service health', 'حالة الخدمات') }), textLink(path('system'), tr('Service details', 'تفاصيل الخدمات'))] }),
+      health.loading && jsx(LoadingPanel, {}),
+      jsx(LoadIssue, { state: health, retry, label: tr('Could not load service status.', 'تعذّر تحميل حالة الخدمات.') }),
+      health.data && jsx('div', { className: 'a3-health', 'data-tone': health.data.status === 'ok' ? 'green' : 'gold', children: health.data.status === 'ok' ? tr('Core services operational', 'الخدمات الأساسية تعمل') : tr('Check service status', 'راجع حالة الخدمات') }),
+    ] }),
+  ] }) });
+}
+
+function Audit({ tr, records }) {
+  return jsx(Panel, { title: tr('Recent operations', 'آخر العمليات'), icon: 'clock', action: textLink(path('audit'), tr('Open audit log', 'فتح سجل التدقيق')),
+    children: records.length ? jsx('ul', { className: 'a3-task-list', children: records.slice(0, 6).map((row) => jsxs('li', { className: 'a3-record', children: [
+      jsx('span', { className: 'a3-task-icon', 'data-tone': 'purple', children: symbol('activity', 16) }),
+      jsxs('span', { className: 'a3-task-copy', children: [jsx('strong', { children: humanize(row.action) }), jsx('small', { children: row.actor_name || tr('System', 'النظام') })] }),
+      row.occurred_at && jsx('time', { dateTime: row.occurred_at, children: shortDate(row.occurred_at) }),
+    ] }, row.id)) }) : jsx(Empty, { children: tr('No administrative activity recorded.', 'لا يوجد نشاط إداري مسجّل.') }),
+  });
+}
+
+function Shortcuts({ tr, can }) {
+  const shortcuts = [
+    ['users', 'users.view', 'user', 'blue', tr('Find a student', 'البحث عن طالب')],
+    ['content', 'content.view', 'book-open', 'green', tr('Browse sheets', 'تصفّح الشيتات')],
+    ['quality', 'content.view', 'list-checks', 'purple', tr('Check content readiness', 'مراجعة جاهزية المحتوى')],
+    ['purchases', 'payments.view', 'coins', 'gold', tr('Review payments', 'مراجعة المدفوعات')],
+    ['notifications', 'notifications.view', 'bell', 'blue', tr('Open campaigns', 'فتح الحملات')],
+    ['exports', 'reports.export', 'file', 'purple', tr('Export reports', 'تصدير التقارير')],
+  ].filter(([area, permission]) => can(area, permission));
+  if (!shortcuts.length) return null;
+  return jsx(Panel, { title: tr('Quick access', 'وصول سريع'), icon: 'layers', className: 'a3-shortcuts-panel', children: jsx('nav', {
+    className: 'a3-shortcuts', 'aria-label': tr('Quick access', 'وصول سريع'), children: shortcuts.map(([area, , icon, tone, name]) =>
+      jsxs(Link, { className: 'a3-shortcut', to: path(area), 'data-tone': tone, children: [jsx('span', { className: 'a3-task-icon', children: symbol(icon, 17) }), jsx('strong', { children: name }), forward()] }, area)),
+  }) });
 }
 
 export function Overview({ operationsSession }) {
-  const ar = useI18n().locale === "ar";
-  const tr = (en, arabic) => ar ? arabic : en;
-  const [pulse, setPulse] = useState(false);
+  const arabic = useI18n().locale === 'ar';
+  const tr = (en, ar) => arabic ? ar : en;
   const [days, setDays] = useState(30);
-  const period = useMemo(() => dateWindow(days), [days]);
-  const canSeeContent = hasOperationalCapability(operationsSession, "content.view");
-  const permitted = code => hasOperationalCapability(operationsSession, code);
-  const canSeeAnalytics = permitted("analytics.view");
-  const canSeeAudit = permitted("audit.view");
-  const canSeeJobs = canOpenStudioArea(operationsSession, "automation", "content.view");
-  const canSeeHealth = permitted("system_health.view");
-  const data = useAsyncData(() => Promise.all([
-    adminControlApi.overview(),
-    canSeeAnalytics ? adminControlApi.analytics(period) : null,
-    canSeeAudit ? adminControlApi.audit({ page: 1, pageSize: 5 }) : null,
-    canSeeContent ? adminControlApi.contentSubjects().catch(() => null) : Promise.resolve(null)
-  ]).then(([overview, analytics, audit, subjects]) => ({ overview, analytics, audit, subjects: subjects?.results || subjects })), [period.from, period.to, canSeeContent, canSeeAnalytics, canSeeAudit], { keepPreviousData: true });
-  if (data.loading) return <LoadingPanel variant="admin-overview" />;
-  if (data.error) return <ErrorPanel message={data.errorDetails || data.error} onRetry={data.reload} />;
-  const { analytics, overview, audit, subjects } = data.data;
-  const queues = overview.queues || {};
-  const health = subjects ? contentHealth(subjects) : null;
-  const attention = [
-    { label: tr("Payments awaiting approval", "مدفوعات تنتظر الاعتماد"), count: queues.pending_payment_reviews, hint: tr("Recharge cards to check and approve", "بانتظار مراجعة بطاقات الشحن"), to: "/operations/admin/purchases", icon: "coins", tone: "warning", priority: true },
-    { label: tr("Reports to review", "بلاغات تحتاج مراجعة"), count: queues.moderation, hint: tr("Raised by students", "أرسلها الطلبة"), to: "/operations/admin/reports", icon: "messages", tone: "warning" },
-    { label: tr("Content awaiting review", "محتوى بانتظار المراجعة"), count: analytics?.creators.content_awaiting_review, hint: tr("Submitted for publishing", "مقدّم للنشر"), to: "/operations/admin/questions", icon: "file-question" },
-    ...(health ? [{ label: tr("Subjects with draft sheets", "مواد فيها مسودات"), count: health.subjectsWithDrafts.length, hint: `${health.drafts} ${tr("draft sheets", "شيتات مسودة")}`, to: "/operations/admin/content", icon: "file" }] : []),
-    { label: tr("Failed payments", "مدفوعات فشلت"), count: queues.failed_payments ?? analytics?.revenue.failed_payments, hint: tr("Check the payment and contact the student", "راجع الدفعة وتواصل مع الطالب"), to: "/operations/admin/purchases", icon: "alert-triangle", tone: "danger" },
-    { label: tr("Failed notifications", "إشعارات تعذر تسليمها"), count: queues.failed_notifications ?? analytics?.operations.failed_notification_deliveries, hint: tr("Deliveries that did not reach students", "إشعارات لم تصل للطلبة"), to: "/operations/admin/notifications", icon: "bell", tone: "danger" },
-    { label: tr("Subscriptions ending within 14 days", "اشتراكات تنتهي خلال 14 يومًا"), count: analytics?.subscriptions.upcoming_expirations, hint: tr("Students who may need to renew", "طلبة قد يحتاجون إلى التجديد"), to: "/operations/admin/subscriptions", icon: "layers" }
-  ].filter(item => item.count != null && permitted(({ purchases: "payments.view", reports: "moderation.view", questions: "assessments.view", content: "content.view", notifications: "notifications.view", subscriptions: "subscriptions.view" })[item.to.split("/").at(-1)]));
-  // Anything waiting rises to the top. An empty queue stays listed so the
-  // operator can see it was checked, but it no longer competes for attention.
-  const isWaiting = (item) => Number(item.count) > 0;
-  const ordered = [...attention.filter(isWaiting), ...attention.filter((item) => !isWaiting(item))];
-  const waiting = attention.filter(isWaiting).length;
-  return <div className={`ov-layout${data.refreshing ? " is-refreshing" : ""}`}>
-    <section className="ui-section ov-attention" aria-labelledby="ov-attention-title">
-      <header className="ui-section-head"><h2 id="ov-attention-title">{tr("Needs your attention", "تحتاج تدخلك")}</h2><span className={`ui-badge ${waiting ? "tone-warning" : "tone-success"}`}>{waiting ? `${waiting} ${tr("waiting", "معلقة")}` : tr("All clear", "لا توجد مهام معلقة")}</span></header>
-      <div className="ov-attention-list">{ordered.map((item) => <AttentionItem key={item.label} {...item} />)}</div>
-    </section>
-    {analytics && <section className="ui-section ov-glance" aria-labelledby="ov-glance-title">
-      <header className="ui-section-head"><h2 id="ov-glance-title">{tr("At a glance", "أرقام المنصة")}</h2></header>
-      <div className="ui-stat-row">
-        {permitted("payments.view") && <GlanceStat label={tr("Net revenue", "صافي الإيرادات")} value={revenueAmount(analytics.revenue, "net_minor")} />}
-        <GlanceStat label={tr("Active subscriptions", "اشتراكات فعّالة")} value={formatNumber(analytics.subscriptions.active)} detail={`${formatNumber(analytics.subscriptions.trial)} ${tr("on trial", "في التجربة")}`} />
-        <GlanceStat label={tr("Students", "الطلبة")} value={formatNumber(analytics.users.total)} detail={`${formatNumber(analytics.users.new_week)} ${tr("new this week", "جدد هذا الأسبوع")}`} />
-        <GlanceStat label={tr("Online now", "متصلون الآن")} value={formatNumber(analytics.users.online_now)} detail={`${formatNumber(analytics.users.seen_today)} ${tr("seen today", "نشطون اليوم")}`} />
-        <GlanceStat label={tr("Study sessions today", "جلسات الدراسة اليوم")} value={formatNumber(analytics.learning.focus_sessions_today)} />
-      </div>
-    </section>}
-    {health && <section className="ui-section ov-health" aria-labelledby="ov-health-title">
-      <header className="ui-section-head"><h2 id="ov-health-title">{tr("Content health", "حالة المحتوى")}</h2><Link className="ui-section-link" to="/operations/admin/content">{tr("Open Content", "فتح المحتوى")}</Link></header>
-      <div className="ui-stat-row">
-        <GlanceStat label={tr("Published sheets", "شيتات منشورة")} value={formatNumber(health.published)} detail={`${health.subjects} ${tr("subjects", "مواد")}`} />
-        <GlanceStat label={tr("Draft sheets", "شيتات مسودة")} value={formatNumber(health.drafts)} detail={tr("Not visible to students", "غير ظاهرة للطلبة")} />
-        <GlanceStat label={tr("Subjects without sheets", "مواد بلا شيتات")} value={formatNumber(health.empty)} />
-      </div>
-      {health.subjectsWithDrafts.length > 0 && <ul className="ui-list ov-draft-list">{health.subjectsWithDrafts.slice(0, 4).map((subject) => <li key={subject.id}><Link className="ui-list-row is-link" to={`/operations/admin/content?subject=${encodeURIComponent(subject.id)}`}><div><strong>{subject.title}</strong><small>{subject.draft_count} {tr("draft sheets", "شيتات مسودة")}</small></div><Icon name="chevron-right" size={16} /></Link></li>)}</ul>}
-    </section>}
-    {analytics && <section className="ui-section ov-activity" aria-labelledby="ov-activity-title">
-      <header className="ui-section-head"><div><h2 id="ov-activity-title">{tr("Study activity", "نشاط الدراسة")}</h2><small>{analytics.period.from} — {analytics.period.to} · UTC</small></div><RangePicker days={days} onChange={setDays} /></header>
-      <ActivityChart points={analytics.learning.focus_activity || []} days={days} />
-      <div className="creator-chart-summary"><span><b>{formatNumber(analytics.learning.focus_sessions)}</b> {tr("sessions","جلسات")}</span><span><b>{formatNumber(analytics.learning.active_learners)}</b> {tr("learners","طلبة")}</span><span><b>{Math.round(analytics.learning.focus_seconds / 3600)}</b> {tr("hours focused","ساعات تركيز")}</span></div>
-    </section>}
-    {audit && <section className="ui-section ov-recent" aria-labelledby="ov-recent-title">
-      <header className="ui-section-head"><h2 id="ov-recent-title">{tr("Recent activity", "آخر العمليات")}</h2><Link className="ui-section-link" to="/operations/admin/audit">{tr("Open log", "فتح السجل")}</Link></header>
-      {audit.results.length ? <ul className="ui-list">{audit.results.slice(0, 5).map((record) => <li className="ui-list-row" key={record.id}><div><strong>{humanize(record.action)}</strong><small>{record.actor_name || "System"} · {shortDate(record.occurred_at)}</small></div></li>)}</ul> : <EmptyState title={tr("No administrative activity yet", "لا يوجد نشاط إداري مسجل")} text={tr("Approvals, publishing and account changes will be listed here with who made them.", "تظهر هنا عمليات الاعتماد والنشر وتغييرات الحسابات ومن نفذها.")} />}
-    </section>}
-    {(canSeeJobs || canSeeHealth) && <section className="ui-section a3-service-section">
-      <button type="button" className="btn btn-soft" aria-expanded={pulse} onClick={() => setPulse(!pulse)}>{tr("Automation and service status", "الأتمتة وحالة الخدمات")}</button>
-      {pulse && <ServicePulse automation={canSeeJobs} health={canSeeHealth} tr={tr}/>}
-    </section>}
-  </div>;
+  const range = useMemo(() => dateWindow(days), [days]);
+  const can = (area, permission) => canOpenStudioArea(operationsSession, area, permission);
+  const analyticsAllowed = hasOperationalCapability(operationsSession, 'analytics.view');
+  const subjectsAllowed = can('content', 'content.view');
+  const auditAllowed = can('audit', 'audit.view');
+  const jobsAllowed = can('automation', 'content.view');
+  const healthAllowed = can('system', 'system_health.view');
+  const overview = useAsyncData(() => adminControlApi.overview(), []);
+  const analytics = useAsyncData(async () => analyticsAllowed ? { ...await adminControlApi.analytics(range), days } : null, [analyticsAllowed, range.from, range.to], { keepPreviousData: true });
+  const catalog = useAsyncData((signal) => subjectsAllowed ? adminControlApi.contentSubjects({ signal }) : null, [subjectsAllowed]);
+  const audit = useAsyncData(() => auditAllowed ? adminControlApi.audit({ page: 1, pageSize: 6 }) : null, [auditAllowed]);
+  const jobs = useAsyncData((signal) => jobsAllowed ? adminControlApi.automationJobs({ page_size: 1 }, signal) : null, [jobsAllowed]);
+  const health = useAsyncData(() => healthAllowed ? adminControlApi.systemHealth() : null, [healthAllowed]);
+  const subjects = useMemo(() => catalog.data == null ? null : summarizeSubjects(rowsOf(catalog.data)), [catalog.data]);
+  const overviewData = overview.data;
+  const analyticsData = analyticsAllowed ? analytics.data : null;
+  const learning = analyticsData?.learning;
+  const users = analyticsData?.users;
+  const revenue = analyticsData?.revenue;
+  const subscriptions = analyticsData?.subscriptions;
+  const subscriptionSnapshot = overviewData?.subscriptions;
+  const canAnalytics = can('analytics', 'analytics.view');
+  const canPayments = can('purchases', 'payments.view');
+  const canSubscriptions = can('subscriptions', 'subscriptions.view');
+  const canUsers = can('users', 'users.view');
+  const canAssessments = can('questions', 'assessments.view');
+  const queues = getQueues({ tr, can, overview: overviewData, analytics: analyticsData, subjects, jobs: jobs.data });
+  const sources = [overview, analyticsAllowed && analytics, subjectsAllowed && catalog, auditAllowed && audit, jobsAllowed && jobs, healthAllowed && health].filter(Boolean);
+  const refreshing = sources.some((state) => state.refreshing || state.loading);
+  const retry = tr('Retry', 'إعادة المحاولة');
+  const activity = analyticsAllowed && (!!learning || analytics.loading || analytics.refreshing);
+  const metrics = [
+    users && { label: tr('Students', 'الطلبة'), value: safeCount(users.total), detail: users.new_week == null ? null : tr(`${safeCount(users.new_week)} new this week`, `${safeCount(users.new_week)} جدد هذا الأسبوع`), icon: 'user', tone: 'blue', to: canUsers ? path('users') : null },
+    canSubscriptions && (subscriptions || subscriptionSnapshot) && { label: tr('Active subscriptions', 'الاشتراكات الفعّالة'), value: safeCount((subscriptions ?? subscriptionSnapshot).active), detail: tr('Current subscriptions', 'الاشتراكات الحالية'), icon: 'layers', tone: 'purple', to: path('subscriptions') },
+    canPayments && revenue && { label: tr('Net revenue', 'صافي الإيرادات'), value: revenueAmount(revenue, 'net_minor'), detail: tr(`Last ${safeCount(analyticsData.days)} days`, `آخر ${safeCount(analyticsData.days)} يومًا`), icon: 'coins', tone: 'gold', to: path('purchases') },
+    users && { label: tr('Online now', 'متصلون الآن'), value: safeCount(users.online_now), detail: users.seen_today == null ? null : tr(`${safeCount(users.seen_today)} active today`, `${safeCount(users.seen_today)} نشطون اليوم`), icon: 'activity', tone: 'green' },
+    learning && { label: tr('Study sessions today', 'جلسات الدراسة اليوم'), value: safeCount(learning.focus_sessions_today), detail: tr('Focus sessions', 'جلسات التركيز'), icon: 'clock', tone: 'blue', to: canAnalytics ? path('analytics') : null },
+  ].filter(Boolean);
+  const panels = [
+    subjectsAllowed && subjects && jsx(Content, { tr, subjects }, 'content'),
+    canAssessments && learning && jsx(Assessments, { tr, learning, can }, 'assessment'),
+    canSubscriptions && (subscriptions || subscriptionSnapshot) && jsx(Subscriptions, { tr, analytics: subscriptions, snapshot: subscriptionSnapshot }, 'subscriptions'),
+    canPayments && revenue && jsx(Finance, { tr, revenue }, 'finance'),
+    (jobsAllowed || healthAllowed) && jsx(Services, { tr, jobs: jobsAllowed && jobs, health: healthAllowed && health }, 'services'),
+    auditAllowed && audit.data && jsx(Audit, { tr, records: rowsOf(audit.data) }, 'audit'),
+  ].filter(Boolean);
+
+  return jsxs('div', { className: 'a3-overview', children: [
+    jsx(Hero, { tr, queues, refreshed: overviewData?.generated_at, refreshing, reload: () => sources.forEach((state) => state.reload()), canAnalytics }),
+    jsx(LoadIssue, { state: overview, retry, label: tr('Could not load the operations summary.', 'تعذّر تحميل ملخص الإدارة.') }),
+    analyticsAllowed && jsx(LoadIssue, { state: analytics, retry, label: tr('Could not load analytics.', 'تعذّر تحميل التحليلات.') }),
+    subjectsAllowed && jsx(LoadIssue, { state: catalog, retry, label: tr('Could not load the content catalog.', 'تعذّر تحميل قائمة المحتوى.') }),
+    auditAllowed && jsx(LoadIssue, { state: audit, retry, label: tr('Could not load the audit log.', 'تعذّر تحميل سجل التدقيق.') }),
+    overview.loading && !overviewData && !analyticsData && jsx(LoadingPanel, { variant: 'admin-overview' }),
+    metrics.length > 0 && jsx('section', { className: 'a3-kpis', 'aria-label': tr('Platform metrics', 'مؤشرات المنصة'), children: metrics.map((metric) => jsx(Metric, metric, metric.label)) }),
+    (activity || queues.length > 0) && jsxs('div', { className: `a3-overview-grid a3-primary-grid${!activity || !queues.length ? ' is-single' : ''}`, children: [
+      activity && jsx(StudyActivity, { tr, analytics: analyticsData, days, onChange: setDays, updating: analytics.loading || analytics.refreshing || analyticsData?.days !== days, canAnalytics }),
+      queues.length > 0 && jsx(WorkQueue, { tr, queues }),
+    ] }),
+    jsx(Shortcuts, { tr, can }),
+    panels.length > 0 && jsx('div', { className: 'a3-overview-grid a3-detail-grid', children: panels }),
+  ] });
 }

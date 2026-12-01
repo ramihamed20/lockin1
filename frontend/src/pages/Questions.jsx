@@ -1,7 +1,8 @@
 import { WrittenCategory, WrittenTile } from "../components/learning/WrittenQuestions.jsx";
 import { SearchableDirectory } from "../components/learning/SearchableDirectory.jsx";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { learnFromOthersApi } from "../api/learnFromOthers.js";
 import { catalogWorkspaceApi } from "../api/catalogWorkspace.js";
 import { getCohortQuestionCategories } from "../lib/materialCatalog.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
@@ -61,19 +62,82 @@ function useQuestionMaterials(user, categoryId) {
 
 export default function Questions({ user = null }) {
   const { t } = useI18n();
+  const { direction } = useI18n();
+  const [params] = useSearchParams();
+  const pilot = useAsyncData(
+    (signal) => user?.id ? learnFromOthersApi.options(signal) : Promise.resolve(null), [user?.id]
+  );
+  const selected = pilot.data?.selected?.question_sources?.length ? pilot.data.selected : null;
+  const isPilot = Boolean(selected?.id && params.get("curriculum") === selected.id);
   const categories = cohortCategories(user);
+  const university = direction === "rtl" ? selected?.program_name_ar : selected?.program_name_en;
+  const universityPath = selected ? `/materials?curriculum=${selected.id}` : "";
 
   return (
-    <Page width="reading" title="Questions" headingHandled>
+    <Page width="reading" title={t("route.questions")} headingHandled>
       <section className="question-directory" aria-labelledby="question-sources-heading">
-        <QuestionDirectoryHeader id="question-sources-heading" title={t("route.questions")} />
-        <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
-          {categories.map((category) => <Fragment key={category.id}><CategoryCard category={category} />{category.id === "ai-sheet" && <WrittenTile user={user} />}</Fragment>)}
-          {!categories.some(category => category.id === "ai-sheet") && <WrittenTile user={user} />}
-        </section>
+        <QuestionDirectoryHeader id="question-sources-heading" title={t("route.questions")}
+          subtitle={isPilot ? university : ""} backTo={isPilot ? universityPath : ""}
+          backLabel={university || ""} />
+        {selected && !params.has("curriculum") && <Link className="btn btn-soft" to={universityPath}>
+          {t("materials.openNamed", { name: university })}
+        </Link>}
+        {isPilot ? <PilotQuestions key={`${user.id}/${selected.id}/${params.get("source")}/${params.get("sheet")}`}
+          destination={selected} source={params.get("source")} sheetId={params.get("sheet")} />
+          : params.has("curriculum")
+            ? pilot.loading ? <LoadingPanel /> : <ErrorPanel message={t("pilot.unavailable")} />
+            : <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
+              {categories.map((category) => <Fragment key={category.id}>
+                <CategoryCard category={category} />
+                {category.id === "ai-sheet" && <WrittenTile user={user} />}
+              </Fragment>)}
+              {!categories.some(category => category.id === "ai-sheet") && <WrittenTile user={user} />}
+            </section>}
       </section>
     </Page>
   );
+}
+
+function pilotQuestionPath(destination, source, sheetId) {
+  const params = new URLSearchParams({ curriculum: destination });
+  if (source) params.set("source", source);
+  if (sheetId) params.set("sheet", sheetId);
+  return `/questions?${params}`;
+}
+
+function PilotQuestions({ destination, source, sheetId }) {
+  const { t } = useI18n();
+  const sources = {
+    "ai-sheet": "questions.aiSheet",
+    exam: "questions.years",
+    lab: "questions.lab"
+  };
+  const allowed = destination.question_sources.includes(source);
+  const { data, loading, error } = useAsyncData(
+    (signal) => allowed ? learnFromOthersApi.questions(destination.id, source, sheetId, signal) : Promise.resolve(null),
+    [destination.id, source, sheetId, allowed]
+  );
+  const backTo = pilotQuestionPath(destination.id, source);
+  if (!allowed) return <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
+    {destination.question_sources.filter(item => sources[item]).map(item =>
+      <CatalogTile key={item} title={t(sources[item])} meta={t(`${sources[item]}Meta`)} kind="question" icon="book-open" to={pilotQuestionPath(destination.id, item)} />
+    )}
+  </section>;
+  if (loading) return <LoadingPanel />;
+  if (error) return <ErrorPanel message={error} />;
+  if (sheetId) return <section aria-label={data.title}>
+    <QuestionDirectoryHeader id="pilot-question-sheet" title={data.title} backTo={backTo} backLabel={t(sources[source])} />
+    <QuestionPlayer sheetId={sheetId} source={source} questions={data.results} backTo={backTo} pilotDestination={destination.id} />
+  </section>;
+  return <section aria-label={t(sources[source])}>
+    <QuestionDirectoryHeader id="pilot-question-source" title={t(sources[source])} backTo={pilotQuestionPath(destination.id)} backLabel={t("route.questions")} />
+    {data.results.length ? data.results.map(subject => <section key={subject.slug}>
+      <h3 dir="auto">{subject.title}</h3>
+      <div className="questions-category-grid">
+        {subject.sheets.map(sheet => <CatalogTile key={sheet.id} title={sheet.title} meta={t("questions.questionCount", { count: sheet.questionCount })} kind="question" icon="file-question" to={pilotQuestionPath(destination.id, source, sheet.id)} />)}
+      </div>
+    </section>) : <EmptyState title={t("questions.noQuestionsTitle")} text={t("questions.noSubjectsText")} />}
+  </section>;
 }
 
 function CategoryCard({ category }) {
@@ -203,9 +267,21 @@ export function QuestionSheetQuestions({ user = null }) {
 
 function ExamSheetQuestions({ user = null }) {
   const { categoryId, subjectId, sheetId } = useParams();
+  const [searchParams] = useSearchParams();
+  const planTask = searchParams.get("plan_task") || "";
+  const questionIds = searchParams.get("question_ids") || "";
   const { t } = useI18n();
   const category = cohortCategories(user).find((item) => item.id === categoryId);
-  const data = useAsyncData((signal) => catalogWorkspaceApi.sheetQuestions(sheetId, { signal, source: sourceForCategory(categoryId), userId: user?.id }), [sheetId, categoryId, user?.id]);
+  const data = useAsyncData(
+    (signal) => catalogWorkspaceApi.sheetQuestions(sheetId, {
+      signal,
+      source: sourceForCategory(categoryId),
+      userId: user?.id,
+      planTask,
+      questionIds
+    }),
+    [sheetId, categoryId, user?.id, planTask, questionIds]
+  );
   const questions = useMemo(() => (Array.isArray(data.data?.results) ? data.data.results : []), [data.data]);
   const sheetTitle = data.data?.sheet?.title || t("questions.aiSheet");
 
@@ -222,7 +298,7 @@ function ExamSheetQuestions({ user = null }) {
       <section className="question-session-shell" aria-labelledby="question-sheet-heading">
         <QuestionDirectoryHeader id="question-sheet-heading" title={sheetTitle} subtitle={subjectTitle} backTo={backTo} backLabel={subjectTitle} breadcrumbs={<QuestionBreadcrumbs category={category} material={{ slug: subjectId, title: subjectTitle }} sheetTitle={sheetTitle} />} />
         <QuestionPlayer
-          key={`${categoryId}:${sheetId}`}
+          key={`${categoryId}:${sheetId}:${planTask}:${questionIds}`}
           sheetId={sheetId}
           userId={user?.id}
           source={sourceForCategory(categoryId)}
@@ -238,7 +314,7 @@ function initialAnswers(questions) {
   return Object.fromEntries(questions.filter((question) => question.answer).map((question) => [question.id, question.answer]));
 }
 
-function QuestionPlayer({ sheetId, userId, source, questions, backTo }) {
+function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilotDestination = "" }) {
   const { t, direction: textDirection } = useI18n();
   const [answers, setAnswers] = useState(() => initialAnswers(questions));
   const [started, setStarted] = useState(false);
@@ -378,6 +454,7 @@ function QuestionPlayer({ sheetId, userId, source, questions, backTo }) {
         key={`${round}:${question.id}`}
         sheetId={question.sheet_id || sheetId}
         userId={userId}
+        pilotDestination={pilotDestination}
         source={source}
         question={question}
         answer={shown[question.id] || null}
@@ -428,7 +505,7 @@ function QuestionRail({ questions, answers, current }) {
  * complete, so only that type keeps a check button. The card locks while the
  * request is in flight and for good once the server has graded it.
  */
-function PracticeItem({ sheetId, userId, source, question, answer, recorded = null, onAnswered }) {
+function PracticeItem({ sheetId, userId, source, pilotDestination, question, answer, recorded = null, onAnswered }) {
   const { t } = useI18n();
   const [selected, setSelected] = useState([]);
   const [pending, setPending] = useState(false);
@@ -459,6 +536,15 @@ function PracticeItem({ sheetId, userId, source, question, answer, recorded = nu
 
   async function submit(choiceIds) {
     if (answer || inFlight.current || !choiceIds.length) return;
+    if (recorded && pilotDestination) {
+      const correctIds = recorded.correct_choice_ids;
+      answeredHere.current = true;
+      onAnswered(question.id, {
+        ...recorded, selected_choice_ids: choiceIds,
+        is_correct: choiceIds.length === correctIds.length && choiceIds.every(id => correctIds.includes(id))
+      }, true);
+      return;
+    }
     if (recorded) {
       // Practice round on a question the server already graded: worth no XP.
       // The server counts a wrong try as another mistake in Review; if it cannot
@@ -497,7 +583,9 @@ function PracticeItem({ sheetId, userId, source, question, answer, recorded = nu
     setPending(true);
     setError("");
     try {
-      const response = await catalogWorkspaceApi.answerQuestion(sheetId, question.id, choiceIds, { userId, source });
+      const response = pilotDestination
+        ? await learnFromOthersApi.answer(pilotDestination, source, sheetId, question.id, choiceIds)
+        : await catalogWorkspaceApi.answerQuestion(sheetId, question.id, choiceIds, { userId, source });
       if (response?.answer) {
         answeredHere.current = true;
         onAnswered(question.id, response.answer);

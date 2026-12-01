@@ -46,7 +46,7 @@ export async function submitPlanProgress(userId, path, body) {
 registerOperationHandler("study_plan_progress", {
   async execute(userId, operation, assertCurrent) {
     const { path, body } = operation.payload;
-    if (!/^\/study-plan\/(?:items\/[a-f0-9-]{36}\/progress|v2\/exams\/[a-f0-9-]{36}\/reading-progress)$/.test(path)) {
+    if (!/^\/study-plan\/(?:items\/[a-f0-9-]{36}\/progress|v2\/exams\/[a-f0-9-]{36}\/reading-progress|v3\/tasks\/[a-f0-9-]{36}\/progress)$/.test(path)) {
       throw Object.assign(new Error("Invalid study progress destination."), { status: 400 });
     }
     assertCurrent();

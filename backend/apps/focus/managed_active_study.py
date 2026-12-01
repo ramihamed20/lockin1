@@ -11,6 +11,7 @@ from uuid import UUID
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from rest_framework.exceptions import NotFound
 
 from apps.accounts.models import User
 from apps.content.active_study import DIFFICULTIES, ActiveStudyDifficulty
@@ -29,7 +30,8 @@ from apps.content.active_study_readiness import (
     source_version_for,
 )
 from apps.content.editions import UNIVERSITY, normalize_edition
-from apps.content.models import ActiveStudyQuestionContent, LearningObject
+from apps.content.learn_from_others import destination_subjects, selected_route
+from apps.content.models import ActiveStudyQuestionContent, LearnFromOthersRoute, LearningObject
 from apps.content.page_question_bank import (
     MAX_CUSTOM_PAGES,
     MAX_CUSTOM_QUESTIONS,
@@ -39,7 +41,7 @@ from apps.content.page_question_bank import (
     page_question_counts,
     select_page_questions,
 )
-from apps.content.policies import can_view_learning_object
+from apps.content.policies import can_view_learning_object, is_version_available
 from apps.review.contracts import QuestionAttemptEvent
 from apps.review.models import ReviewItem
 from apps.review.services import record_question_attempt
@@ -47,7 +49,7 @@ from apps.xp.services import award_xp
 from platform_core.events import publish_after_commit
 
 from .active_study import XP_BY_DIFFICULTY
-from .events import ActiveStudyExamPassed
+from .events import ActiveStudyCheckpointFailed, ActiveStudyExamPassed
 from .models import ActiveStudyAnswer, ActiveStudyAttempt, ActiveStudyRun
 from .pomodoro import close_range as close_pomodoro_range
 from .pomodoro import initial_ranges as pomodoro_initial_ranges
@@ -61,8 +63,24 @@ class ManagedActiveStudyRuleError(ValueError):
 
 # Completion is awarded once per user/sheet/difficulty through the XP ledger's
 # unique source key. Difficulty reward values reuse the existing focus policy.
-CHECKPOINT_PASS = 10
-FINAL_EXAM_PASS = 35
+# Global Active Study pass threshold (80% across all new runs/modes/cohorts).
+ACTIVE_STUDY_PASS_PERCENT = 80
+CHECKPOINT_PASS = 12
+FINAL_EXAM_PASS = 40
+
+
+def required_pass_score(total: int, pass_percent: int = ACTIVE_STUDY_PASS_PERCENT) -> int:
+    """Minimum integer score required to pass (`score * 100 >= total * pass_percent`)."""
+    if total <= 0:
+        return 1
+    return ceil(total * pass_percent / 100)
+
+
+def passes_active_study(
+    score: int, total: int, pass_percent: int = ACTIVE_STUDY_PASS_PERCENT
+) -> bool:
+    """Exact integer percentage comparison avoiding floating-point rounding drift."""
+    return total > 0 and score * 100 >= total * pass_percent
 
 
 def _difficulty(key: str) -> ActiveStudyDifficulty:
@@ -72,7 +90,13 @@ def _difficulty(key: str) -> ActiveStudyDifficulty:
     raise ManagedActiveStudyRuleError("Choose easy, medium, or hard difficulty.")
 
 
-def _sheet_for_user(*, user: User, sheet_id: UUID) -> LearningObject:
+def _sheet_for_user(
+    *,
+    user: User,
+    sheet_id: UUID,
+    route: LearnFromOthersRoute | None = None,
+    edition: str = UNIVERSITY,
+) -> LearningObject:
     try:
         sheet = (
             LearningObject.objects.select_related(
@@ -85,7 +109,28 @@ def _sheet_for_user(*, user: User, sheet_id: UUID) -> LearningObject:
         )
     except LearningObject.DoesNotExist as error:
         raise ManagedActiveStudyRuleError("Sheet not found.") from error
-    if not can_view_learning_object(user=user, learning_object=sheet):
+    if route is not None:
+        version = sheet.published_version
+        if (
+            version is None
+            or sheet.archived_at is not None
+            or not version.academic_node.is_discoverable
+            or not is_version_available(version)
+        ):
+            raise ManagedActiveStudyRuleError("Active Study is not available for this sheet.")
+        slugs = [
+            subject.material_slug
+            for subject in destination_subjects(route)
+            if subject.source_node
+            and version.academic_node.path.startswith(subject.source_node.path)
+        ]
+        if not version.catalog_documents.filter(
+            edition=edition,
+            is_active=True,
+            material_slug__in=slugs,
+        ).exists():
+            raise ManagedActiveStudyRuleError("Active Study is not available for this sheet.")
+    elif not can_view_learning_object(user=user, learning_object=sheet):
         raise ManagedActiveStudyRuleError("Active Study is not available for this sheet.")
     return sheet
 
@@ -180,7 +225,11 @@ def _synchronize_run_to_plan(
 
 
 def _content(
-    *, sheet: LearningObject, difficulty: str, edition: str = UNIVERSITY
+    *,
+    sheet: LearningObject,
+    difficulty: str,
+    edition: str = UNIVERSITY,
+    content: ActiveStudyQuestionContent | None = None,
 ) -> tuple[ActiveStudyQuestionContent, dict[str, Any]]:
     """The sheet's one question bank, with the plan of the chosen edition.
 
@@ -196,12 +245,13 @@ def _content(
         questions_per_checkpoint=cast(int, plan["questions_per_checkpoint"]),
         final_exam_questions=cast(int, plan["final_exam_questions"]),
     )
-    try:
-        content = ActiveStudyQuestionContent.objects.get(sheet=sheet, difficulty=difficulty)
-    except ActiveStudyQuestionContent.DoesNotExist as error:
-        raise ManagedActiveStudyRuleError(
-            "Active Study questions are not configured yet."
-        ) from error
+    if content is None:
+        try:
+            content = ActiveStudyQuestionContent.objects.get(sheet=sheet, difficulty=difficulty)
+        except ActiveStudyQuestionContent.DoesNotExist as error:
+            raise ManagedActiveStudyRuleError(
+                "Active Study questions are not configured yet."
+            ) from error
     # Questions are signed against the university plan, which is the structure
     # every edition inherits.
     imported_plan = plan
@@ -303,9 +353,15 @@ def _runtime_plan(
     }
 
 
-def availability(*, user: User, sheet_id: UUID, edition: str = UNIVERSITY) -> dict[str, Any]:
+def availability(
+    *,
+    user: User,
+    sheet_id: UUID,
+    edition: str = UNIVERSITY,
+    route: LearnFromOthersRoute | None = None,
+) -> dict[str, Any]:
     edition = normalize_edition(edition)
-    sheet = _sheet_for_user(user=user, sheet_id=sheet_id)
+    sheet = _sheet_for_user(user=user, sheet_id=sheet_id, route=route, edition=edition)
     readiness = readiness_payload(sheet=sheet, edition=edition)
     rows: list[dict[str, Any]] = []
     # Counts only: no answers or full question banks in the availability response.
@@ -322,6 +378,7 @@ def availability(*, user: User, sheet_id: UUID, edition: str = UNIVERSITY) -> di
             ActiveStudyRun.objects.filter(
                 user=user,
                 sheet=sheet,
+                pilot_route=route,
                 difficulty=item["difficulty"],
                 edition=edition,
                 status=ActiveStudyRun.Status.ACTIVE,
@@ -333,6 +390,7 @@ def availability(*, user: User, sheet_id: UUID, edition: str = UNIVERSITY) -> di
         completed = ActiveStudyRun.objects.filter(
             user=user,
             sheet=sheet,
+            pilot_route=route,
             difficulty=item["difficulty"],
             edition=edition,
             status=ActiveStudyRun.Status.COMPLETED,
@@ -341,6 +399,7 @@ def availability(*, user: User, sheet_id: UUID, edition: str = UNIVERSITY) -> di
         custom = ActiveStudyRun.objects.filter(
             user=user,
             sheet=sheet,
+            pilot_route=route,
             difficulty=item["difficulty"],
             edition=edition,
             study_mode="custom",
@@ -349,6 +408,7 @@ def availability(*, user: User, sheet_id: UUID, edition: str = UNIVERSITY) -> di
         pomodoro = ActiveStudyRun.objects.filter(
             user=user,
             sheet=sheet,
+            pilot_route=route,
             difficulty=item["difficulty"],
             edition=edition,
             study_mode="pomodoro",
@@ -424,12 +484,14 @@ def _active_run(
     difficulty: str,
     edition: str = UNIVERSITY,
     study_mode: str = "standard",
+    route: LearnFromOthersRoute | None = None,
 ) -> ActiveStudyRun | None:
     return (
         ActiveStudyRun.objects.select_for_update()
         .filter(
             user=user,
             sheet=sheet,
+            pilot_route=route,
             difficulty=difficulty,
             edition=edition,
             study_mode=study_mode,
@@ -448,12 +510,15 @@ def start(
     difficulty: str,
     edition: str = UNIVERSITY,
     study_mode: str = "standard",
+    route: LearnFromOthersRoute | None = None,
     pages_per_checkpoint: int | None = None,
     questions_per_checkpoint: int | None = None,
     replace_existing: bool = False,
+    page_start: int | None = None,
+    page_end: int | None = None,
 ) -> tuple[ActiveStudyRun, bool]:
     edition = normalize_edition(edition)
-    sheet = _sheet_for_user(user=user, sheet_id=sheet_id)
+    sheet = _sheet_for_user(user=user, sheet_id=sheet_id, route=route, edition=edition)
     _difficulty(difficulty)
     content, plan = _content(sheet=sheet, difficulty=difficulty, edition=edition)
     plan = _runtime_plan(
@@ -465,6 +530,22 @@ def start(
         questions_per_checkpoint=questions_per_checkpoint,
         edition=edition,
     )
+    if page_start is not None and page_end is not None:
+        if page_start < 1 or page_end < page_start:
+            raise ManagedActiveStudyRuleError("Choose a valid Active Study page range.")
+        if "pages" in content.payload:
+            plan = {
+                **plan,
+                "number_of_parts": 1,
+                "page_ranges": [
+                    {
+                        "part": 1,
+                        "start_page": int(page_start),
+                        "end_page": int(page_end),
+                    }
+                ],
+                "source_page_offset": 0,
+            }
     # The edition's own configured count, or its PDF's count when a Lock-in
     # edition is following the University Sheet's settings.
     plan_total_pages, _ = resolve_total_pdf_pages(
@@ -475,7 +556,12 @@ def start(
     if plan_total_pages is None:
         raise ManagedActiveStudyRuleError("Active Study is not configured for this sheet.")
     existing = _active_run(
-        user=user, sheet=sheet, difficulty=difficulty, edition=edition, study_mode=study_mode
+        user=user,
+        sheet=sheet,
+        difficulty=difficulty,
+        edition=edition,
+        study_mode=study_mode,
+        route=route,
     )
     if study_mode == "custom" and (existing is None or replace_existing):
         # Use the least-stocked real checkpoint when creating a new run.
@@ -540,6 +626,7 @@ def start(
             run = ActiveStudyRun.objects.create(
                 user=user,
                 sheet=sheet,
+                pilot_route=route,
                 material_slug="managed-sheet",
                 sheet_slug=str(sheet.id),
                 edition=edition,
@@ -553,6 +640,12 @@ def start(
                 planning_source={
                     **source_anchor(sheet, edition),
                     "bank_revision": content.revision,
+                    "pass_percent": ACTIVE_STUDY_PASS_PERCENT,
+                    **(
+                        {"page_range_slice": [int(page_start), int(page_end)]}
+                        if page_start is not None and page_end is not None
+                        else {}
+                    ),
                 },
                 plan_signature={
                     **_signature(plan),
@@ -588,7 +681,12 @@ def start(
         # run is the one that exists, so this caller resumes it rather than
         # reporting a failure the reader did nothing to cause.
         concurrent = _active_run(
-            user=user, sheet=sheet, difficulty=difficulty, edition=edition, study_mode=study_mode
+            user=user,
+            sheet=sheet,
+            difficulty=difficulty,
+            edition=edition,
+            study_mode=study_mode,
+            route=route,
         )
         if concurrent is None:
             raise
@@ -605,16 +703,25 @@ def start(
 
 def _locked_run(*, user: User, run_id: UUID) -> ActiveStudyRun:
     try:
-        # Lock the run, then load and authorize its sheet exactly once.
-        # The authorized sheet already carries the settings and assets.
-        run = ActiveStudyRun.objects.select_for_update(of=("self",)).get(
-            id=run_id, user=user, sheet__isnull=False
+        run = (
+            ActiveStudyRun.objects.select_for_update(of=("self",))
+            .select_related("pilot_route")
+            .get(id=run_id, user=user, sheet__isnull=False)
         )
     except ActiveStudyRun.DoesNotExist as error:
         raise ManagedActiveStudyRuleError("Active Study session not found.") from error
     if run.sheet_id is None:
         raise ManagedActiveStudyRuleError("This is not a managed Active Study session.")
-    run.sheet = _sheet_for_user(user=user, sheet_id=run.sheet_id)
+    if run.pilot_route is not None:
+        try:
+            route = selected_route(user, run.pilot_route.destination_id, "sheets")
+        except NotFound as error:
+            raise ManagedActiveStudyRuleError("Active Study session not found.") from error
+        if route.pk != run.pilot_route_id:
+            raise ManagedActiveStudyRuleError("Active Study session not found.")
+    else:
+        route = None
+    run.sheet = _sheet_for_user(user=user, sheet_id=run.sheet_id, edition=run.edition, route=route)
     return run
 
 
@@ -850,16 +957,17 @@ def _record_answer(
             selected_answer=selected_answer,
             was_correct=correct,
         )
-        record_question_attempt(
-            event=_question_event(
-                run=run,
-                attempt=attempt,
-                question=question,
-                position=position,
-                selected=selected_answer,
-                correct=correct,
+        if run.pilot_route_id is None:
+            record_question_attempt(
+                event=_question_event(
+                    run=run,
+                    attempt=attempt,
+                    question=question,
+                    position=position,
+                    selected=selected_answer,
+                    correct=correct,
+                )
             )
-        )
     return {
         "position": position,
         "correct": correct,
@@ -905,6 +1013,8 @@ def _record_submitted_answers(
         held[position] = checked
         created.append(checked)
     ActiveStudyAnswer.objects.bulk_create(created)
+    if run.pilot_route_id is not None:
+        return
     for checked in created:
         record_question_attempt(
             event=_question_event(
@@ -1056,11 +1166,17 @@ def submit(
     if attempt.answers.count() != attempt.total:
         raise ManagedActiveStudyRuleError("Answer every question before submitting.")
     score = attempt.answers.filter(was_correct=True).count()
-    passed = score >= (
-        ceil(attempt.total * 7 / 10)
-        if attempt.kind == ActiveStudyAttempt.Kind.FINAL
-        else ceil(attempt.total * 2 / 3)
+    run_pass_pct = (run.planning_source or {}).get("pass_percent") or run.plan_signature.get(
+        "pass_percent"
     )
+    if isinstance(run_pass_pct, int) and 1 <= run_pass_pct <= 100:
+        passed = passes_active_study(score, attempt.total, run_pass_pct)
+    else:
+        passed = score >= (
+            ceil(attempt.total * 7 / 10)
+            if attempt.kind == ActiveStudyAttempt.Kind.FINAL
+            else ceil(attempt.total * 2 / 3)
+        )
     attempt.score, attempt.passed, attempt.submitted_at = score, passed, timezone.now()
     from .planning import scoring_anchor
 
@@ -1087,22 +1203,24 @@ def submit(
         run.stage = ActiveStudyRun.Stage.FINAL_RESULT
         if passed:
             run.status = ActiveStudyRun.Status.COMPLETED
-            award, created = award_xp(
-                user_id=user.id,
-                source_key=f"active-study-managed:{user.id}:{run.sheet_id}:{run.difficulty}",
-                source_event_id=None,
-                source_event_name="focus.active_study.completed",
-                source_object_id=run.id,
-                rule_code=f"active_study_{run.difficulty}_v1",
-                points=XP_BY_DIFFICULTY[run.difficulty],
-                category="learning",
-                reason=f"{run.difficulty.title()} Active Study completed",
-                occurred_at=attempt.submitted_at,
-                ranking_eligible=True,
-            )
-            run.xp_awarded = award.points if created else 0
+            if run.pilot_route_id is None:
+                award, created = award_xp(
+                    user_id=user.id,
+                    source_key=f"active-study-managed:{user.id}:{run.sheet_id}:{run.difficulty}",
+                    source_event_id=None,
+                    source_event_name="focus.active_study.completed",
+                    source_object_id=run.id,
+                    rule_code=f"active_study_{run.difficulty}_v1",
+                    points=XP_BY_DIFFICULTY[run.difficulty],
+                    category="learning",
+                    reason=f"{run.difficulty.title()} Active Study completed",
+                    occurred_at=attempt.submitted_at,
+                    ranking_eligible=True,
+                )
+                run.xp_awarded = award.points if created else 0
     run.save()
-    if passed:
+    review = _review_of(attempt, source)
+    if passed and run.pilot_route_id is None:
         # Published rather than recorded here: the streak, XP and achievement
         # ledgers are fed through one integration boundary, so this stays the
         # fact ("an exam was passed") and not a decision about what it earns.
@@ -1121,13 +1239,31 @@ def submit(
                 actor_id=user.id,
             )
         )
+    elif (
+        run.pilot_route_id is None
+        and attempt.kind == ActiveStudyAttempt.Kind.CHECKPOINT
+        and run.sheet_id is not None
+    ):
+        weak_pages = tuple(
+            sorted({row["page"] for row in review if "page" in row and not row["correct"]})
+        )
+        if weak_pages:
+            publish_after_commit(
+                ActiveStudyCheckpointFailed(
+                    attempt_id=attempt.pk,
+                    run_id=run.pk,
+                    user_id=user.pk,
+                    sheet_id=run.sheet_id,
+                    weak_pages=weak_pages,
+                )
+            )
     return run, {
         "score": score,
         "total": attempt.total,
         "passed": passed,
         "completed": run.status == ActiveStudyRun.Status.COMPLETED,
         "xp_awarded": run.xp_awarded,
-        "review": _review_of(attempt, source),
+        "review": review,
         **({"pomodoro_summary": pomodoro_summary(run)} if run.study_mode == "pomodoro" else {}),
     }
 
@@ -1257,6 +1393,7 @@ def restart(*, user: User, run_id: UUID) -> ActiveStudyRun:
         difficulty=difficulty,
         edition=edition,
         study_mode=current.study_mode,
+        route=current.pilot_route,
         **(
             {
                 key: current.plan_signature[key]
@@ -1330,8 +1467,13 @@ def offline_bundle(*, user: User, sheet_id: UUID, edition: str = UNIVERSITY) -> 
             "source_page_ranges": content.plan_signature["page_ranges"],
             **({"pages": payload["pages"]} if "pages" in payload else {}),
             "rules": {
-                "checkpoint_pass": ceil(cast(int, plan["questions_per_checkpoint"]) * 2 / 3),
-                "final_pass": ceil(cast(int, plan["final_exam_questions"]) * 7 / 10),
+                "pass_percent": ACTIVE_STUDY_PASS_PERCENT,
+                "checkpoint_pass": required_pass_score(
+                    cast(int, plan["questions_per_checkpoint"]), ACTIVE_STUDY_PASS_PERCENT
+                ),
+                "final_pass": required_pass_score(
+                    cast(int, plan["final_exam_questions"]), ACTIVE_STUDY_PASS_PERCENT
+                ),
             },
             "parts": [
                 {
@@ -1398,6 +1540,7 @@ def _completed_run_exists(
     return ActiveStudyRun.objects.filter(
         user=user,
         sheet=sheet,
+        pilot_route__isnull=True,
         difficulty=difficulty,
         edition=edition,
         status=ActiveStudyRun.Status.COMPLETED,
@@ -1471,6 +1614,7 @@ def replay_offline_attempt(
     if existing is not None:
         if (
             existing.run.user_id != user.id
+            or existing.run.pilot_route_id is not None
             or existing.run.sheet_id != sheet.id
             or existing.run.difficulty != difficulty
             or existing.run.edition != edition

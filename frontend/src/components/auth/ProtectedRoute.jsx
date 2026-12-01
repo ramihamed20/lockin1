@@ -17,7 +17,9 @@ const SUBSCRIPTION_PROTECTED_PATHS = [
   "/achievements", "/whiteboards"
 ];
 
-function requiresSubscription(pathname) {
+function requiresSubscription(pathname, search) {
+  if (/^\/materials\/extra\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/workspace$/i.test(pathname)) return false;
+  if ((pathname === "/questions" || pathname === "/materials") && new URLSearchParams(search).has("curriculum")) return false;
   if (pathname === "/") return true;
   return SUBSCRIPTION_PROTECTED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
@@ -25,6 +27,7 @@ function requiresSubscription(pathname) {
 export function ProtectedRoute({ user, loading = false, operationsSession = null, operationsSessionPending = false }) {
   const location = useLocation();
   const subscriptionSession = useSubscriptionSession();
+  const subscriptionRequired = requiresSubscription(location.pathname, location.search);
   const [offlineState, setOfflineState] = useState(null);
   const [checking, setChecking] = useState(false);
   // Only a definitive loss of connection switches to the offline lease. A
@@ -75,8 +78,8 @@ export function ProtectedRoute({ user, loading = false, operationsSession = null
     if (operationsSessionPending) return <LoadingPanel />;
     return <ForbiddenState />;
   }
-  if (requiresSubscription(location.pathname) && !online && !offlineState) return <LoadingPanel />;
-  if (requiresSubscription(location.pathname) && !online && offlineState && !offlineState.available) {
+  if (subscriptionRequired && !online && !offlineState) return <LoadingPanel />;
+  if (subscriptionRequired && !online && offlineState && !offlineState.available) {
     return <OfflineExpiredScreen reason={offlineState.reason} checking={checking} onCheck={() => {
       setChecking(true);
       void synchronizeOffline(user.id)
@@ -85,15 +88,15 @@ export function ProtectedRoute({ user, loading = false, operationsSession = null
         .finally(() => setChecking(false));
     }} />;
   }
-  if (requiresSubscription(location.pathname) && !online && offlineState?.available) return <Outlet />;
+  if (subscriptionRequired && !online && offlineState?.available) return <Outlet />;
   // Access is enforced by Django on every protected request. Do not replace a
   // restored route with a full-screen gate while its local access snapshot is
   // silently being refreshed; if the server says access is unavailable, the
   // normal expired-access state renders immediately afterward.
-  if (requiresSubscription(location.pathname) && !subscriptionSession.ready && subscriptionSession.error) {
+  if (subscriptionRequired && !subscriptionSession.ready && subscriptionSession.error) {
     return <FullScreenState message={subscriptionSession.error || "Checking your Lock-in access…"} actionLabel={subscriptionSession.error ? "Try again" : ""} onAction={subscriptionSession.error ? subscriptionSession.refresh : null} />;
   }
-  if (requiresSubscription(location.pathname) && subscriptionSession.ready && !subscriptionSession.canAccessNow()) {
+  if (subscriptionRequired && subscriptionSession.ready && !subscriptionSession.canAccessNow()) {
     return <ExpiredAccess />;
   }
   // Question-only subscribers arrive at a usable bank rather than landing in
@@ -102,7 +105,7 @@ export function ProtectedRoute({ user, loading = false, operationsSession = null
   const hasFullContentGrant = subscriptionSession.entitlements?.some((grant) => (
     grant.code === "content.premium"
   ));
-  if (questionsOnly && !hasFullContentGrant && !subscriptionSession.accessExempt && requiresSubscription(location.pathname)
+  if (questionsOnly && !hasFullContentGrant && !subscriptionSession.accessExempt && subscriptionRequired
       && !["/questions", "/review"].some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))) {
     return <Navigate to="/questions" replace />;
   }

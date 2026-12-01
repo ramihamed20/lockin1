@@ -383,7 +383,10 @@ const local = {
     const source = questionsFor(content, attempt.kind, attempt.part, run);
     if (Object.keys(attempt.answers).length !== source.length) throw new ActiveStudyRuleError("Answer every question before submitting.");
     const score = source.filter((question, index) => attempt.answers[String(index + 1)] === correctAnswer(question)).length;
-    const passed = score >= (attempt.kind === "final" ? rules.final_pass : Math.ceil(source.length * 2 / 3));
+    const passPct = Number.isInteger(rules?.pass_percent) ? rules.pass_percent : 80;
+    const passed = attempt.kind === "final"
+      ? (Number.isInteger(rules?.final_pass) ? score >= rules.final_pass : source.length > 0 && score * 100 >= source.length * passPct)
+      : (source.length > 0 && score * 100 >= source.length * passPct);
     let next = { ...run, open_attempt: null, last_score: score, last_outcome: passed ? "passed" : "failed", dirty: true };
     if (attempt.kind === "checkpoint") {
       next.checkpoint_attempts += 1;

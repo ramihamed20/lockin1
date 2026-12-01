@@ -42,6 +42,50 @@ def reading_estimate(user: User, version_ids: list[str], edition: str) -> dict[s
     }
 
 
+def reading_estimates_by_subject(
+    user: User, version_ids_by_subject: dict[str, list[str]], edition: str
+) -> dict[str, dict[str, Any]]:
+    """Compute per-subject reading pace estimates in a single batched query."""
+    all_version_ids = [vid for vids in version_ids_by_subject.values() for vid in vids]
+    version_to_subjects: dict[str, list[str]] = {}
+    for subject_id, vids in version_ids_by_subject.items():
+        for vid in vids:
+            version_to_subjects.setdefault(vid, []).append(subject_id)
+    rates_by_subject: dict[str, list[float]] = {sid: [] for sid in version_ids_by_subject}
+    if all_version_ids:
+        rows = (
+            StudyEvidence.objects.filter(
+                user=user,
+                content_version_id__in=all_version_ids,
+                activity="reading",
+                edition=edition,
+                minutes__gt=0,
+                page_start__isnull=False,
+                page_end__isnull=False,
+            )
+            .order_by("-created_at")
+            .values_list("content_version_id", "minutes", "page_start", "page_end")[:500]
+        )
+        for version_id, minutes, page_start, page_end in rows:
+            if page_end is None or page_start is None:
+                continue
+            rate = minutes / (page_end - page_start + 1)
+            if not (0.5 <= rate <= 30):
+                continue
+            for sid in version_to_subjects.get(str(version_id), ()):
+                if len(rates_by_subject[sid]) < 50:
+                    rates_by_subject[sid].append(rate)
+    result: dict[str, dict[str, Any]] = {}
+    for subject_id, rates in rates_by_subject.items():
+        result[subject_id] = {
+            "minutes_per_page": round(median(rates), 2) if len(rates) >= 3 else 5,
+            "source": "self_reported_samples" if len(rates) >= 3 else "bootstrap",
+            "confidence": "medium" if len(rates) >= 5 else "low",
+            "sample_count": len(rates),
+        }
+    return result
+
+
 def evidence_pages(user: User, version_id: str, file_id: str, edition: str) -> set[int]:
     result: set[int] = set()
     for first, last in StudyEvidence.objects.filter(
@@ -119,6 +163,14 @@ def report_progress(
     body.pop("period_id", None)
     minutes = body.get("minutes", 0)
     reserve = minutes
+    if task is None and minutes > 0:
+        already_confirmed = evidence_pages(user, str(version_id), str(file_id), edition)
+        reported_span = set(range(first, last + 1))
+        newly_covered = len(reported_span - already_confirmed)
+        if newly_covered == 0:
+            reserve = 0
+        elif newly_covered < len(reported_span):
+            reserve = max(1, ceil(minutes * newly_covered / len(reported_span)))
     if task and not minutes:
         reserve = max(
             1,

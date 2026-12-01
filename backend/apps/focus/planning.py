@@ -3,8 +3,11 @@
 from typing import Any
 from uuid import UUID
 
+from django.db.models import prefetch_related_objects
+
 from apps.accounts.models import User
 from apps.content.editions import PRIMARY_ROLE_BY_EDITION
+from apps.content.models import ActiveStudyQuestionContent, LearningObject
 
 from .models import ActiveStudyAttempt, ActiveStudyRun
 
@@ -25,7 +28,12 @@ def source_anchor(sheet: Any, edition: str) -> dict[str, str]:
 
 
 def checkpoint_targets(
-    *, user: User, sheet_ids: list[UUID], edition: str, difficulty: str
+    *,
+    user: User,
+    sheet_ids: list[UUID],
+    edition: str,
+    difficulty: str,
+    page_bank_only: bool = False,
 ) -> dict[str, list[dict[str, Any]]]:
     from .managed_active_study import ManagedActiveStudyRuleError, _content, _sheet_for_user
 
@@ -36,17 +44,50 @@ def checkpoint_targets(
             content, plan = _content(sheet=sheet, difficulty=difficulty, edition=edition)
         except ManagedActiveStudyRuleError:
             continue
-        anchor = source_anchor(sheet, edition)
-        result[str(sheet_id)] = [
-            {
-                **part,
-                "bank_revision": content.revision,
-                "question_count": plan.get("questions_per_checkpoint", 15),
-                **anchor,
-            }
-            for part in plan["page_ranges"]
-        ]
+        if page_bank_only and "pages" not in content.payload:
+            continue
+        result[str(sheet_id)] = _checkpoint_parts(sheet, content, plan, edition)
     return result
+
+
+def published_checkpoint_targets(
+    *, sheets: list[LearningObject], edition: str
+) -> dict[UUID, list[dict[str, Any]]]:
+    """Resolve medium page-bank checkpoints for sheets already scoped by Content."""
+    from .managed_active_study import ManagedActiveStudyRuleError, _content
+
+    candidates = {sheet.pk: sheet for sheet in sheets if sheet.active_study_page_bank_enabled}
+    if not candidates:
+        return {}
+    prefetch_related_objects(list(candidates.values()), "active_study_settings_set")
+    result = {}
+    for bank in ActiveStudyQuestionContent.objects.filter(
+        sheet_id__in=candidates, difficulty="medium"
+    ).iterator(chunk_size=50):
+        if "pages" not in bank.payload:
+            continue
+        sheet = candidates[bank.sheet_id]
+        try:
+            _, plan = _content(sheet=sheet, difficulty="medium", edition=edition, content=bank)
+        except ManagedActiveStudyRuleError:
+            continue
+        result[sheet.pk] = _checkpoint_parts(sheet, bank, plan, edition)
+    return result
+
+
+def _checkpoint_parts(
+    sheet: LearningObject, content: ActiveStudyQuestionContent, plan: dict[str, Any], edition: str
+) -> list[dict[str, Any]]:
+    anchor = source_anchor(sheet, edition)
+    return [
+        {
+            **part,
+            "bank_revision": content.revision,
+            "question_count": plan.get("questions_per_checkpoint", 15),
+            **anchor,
+        }
+        for part in plan["page_ranges"]
+    ]
 
 
 def scoring_anchor(run: ActiveStudyRun, attempt: ActiveStudyAttempt) -> dict[str, Any]:
@@ -77,6 +118,7 @@ def scored_checkpoints(*, user: User, version_ids: list[str]) -> list[dict[str, 
     rows = (
         ActiveStudyAttempt.objects.filter(
             run__user=user,
+            run__pilot_route__isnull=True,
             submitted_at__isnull=False,
             kind="checkpoint",
             source_evidence__study_source_version__in=version_ids,

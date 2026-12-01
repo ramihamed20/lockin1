@@ -112,7 +112,7 @@ def preview_plan(user: User, start: date) -> dict[str, Any]:
         )
     progress = beginner_progress(user, today)
     existing = list(
-        StudyPlanItem.objects.exclude(status="superseded").filter(
+        StudyPlanItem.objects.exclude(status__in=("superseded", "dismissed")).filter(
             user=user,
             scheduled_date__range=(start, start + timedelta(days=6)),
         )
@@ -188,7 +188,9 @@ def generate_plan(user: User, start: date, token: str) -> dict[str, Any]:
 
 
 def validate_day(user: User, day: date, minutes: int, exclude: Any = None) -> None:
-    items = StudyPlanItem.objects.filter(user=user, scheduled_date=day).exclude(status="superseded")
+    items = StudyPlanItem.objects.filter(user=user, scheduled_date=day).exclude(
+        status__in=("superseded", "dismissed")
+    )
     if exclude is not None:
         items = items.exclude(pk=exclude)
     if (

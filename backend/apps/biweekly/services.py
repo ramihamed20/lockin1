@@ -166,12 +166,14 @@ def analysis_data(
         }
     )
     checkpoint_count = ActiveStudyAttempt.objects.filter(
+        run__pilot_route__isnull=True,
         run__user=user,
         kind=ActiveStudyAttempt.Kind.CHECKPOINT,
         submitted_at__gte=start,
         submitted_at__lt=end,
     ).count()
     final_count = ActiveStudyAttempt.objects.filter(
+        run__pilot_route__isnull=True,
         run__user=user,
         kind=ActiveStudyAttempt.Kind.FINAL,
         submitted_at__gte=start,

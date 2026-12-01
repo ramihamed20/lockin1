@@ -159,6 +159,49 @@ for (const device of [
     await page.locator(".workspace-v2-page-number").click();
     await expect(page.locator(".workspace-v2-page-navigator .workspace-v2-zoom-control")).toBeHidden();
     await expect(page.locator(".workspace-v2-page-navigator .workspace-v4-zoom-presets")).toBeHidden();
+    await page.locator(".workspace-v2-page-number").click();
+    await page.getByRole("button", { name: "Reading mode", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Exit reading mode" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Active Study", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Exit reading mode" }).click();
+    await expect(page.getByRole("button", { name: "Reading mode", exact: true })).toBeVisible();
     await context.close();
   });
 }
+
+
+test("reading mode keeps the PDF mounted and hides writing tools while offering Active Study", async ({ page }) => {
+  await mockReader(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openReader(page);
+  const stage = page.locator(".workspace-v2-document-stage");
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  const zoom = await readerScale(page);
+  const scroll = await stage.evaluate(node => {
+    node.dataset.readingModeTest = "same-stage";
+    node.scrollTop = 960;
+    return node.scrollTop;
+  });
+  await page.getByRole("button", { name: "Reading mode", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Reading mode" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Exit reading mode" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Active Study", exact: true })).toBeVisible();
+  await expect(page.locator("[data-workspace-tool=pen]")).toHaveCount(0);
+  await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible();
+  await expect(stage).toHaveAttribute("data-reading-mode-test", "same-stage");
+  await page.keyboard.press("p");
+  await expect(stage).toHaveClass(/is-tool-hand/);
+  expect(await readerScale(page)).toBeCloseTo(zoom, 2);
+  expect(await stage.evaluate(node => node.scrollTop)).toBeCloseTo(scroll, 0);
+  await page.getByRole("button", { name: "Active Study", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Normal Study/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Exit reading mode" }).click();
+  await expect(page.getByRole("button", { name: "Reading mode", exact: true })).toBeVisible();
+  await expect(page.locator("[data-workspace-tool=pen]")).toBeVisible();
+  await expect(stage).toHaveAttribute("data-reading-mode-test", "same-stage");
+  expect(await readerScale(page)).toBeCloseTo(zoom, 2);
+  expect(await stage.evaluate(node => node.scrollTop)).toBeCloseTo(scroll, 0);
+});

@@ -16,6 +16,7 @@ export default function AdminLayout({ active, allowed, theme, onThemeChange, onL
   const lang = Number(locale === "ar");
   const tr = (en, ar) => lang ? ar : en;
   const dialog = useRef(null);
+  const drawer = useRef(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [compact, setCompact] = useState(false);
@@ -66,30 +67,70 @@ export default function AdminLayout({ active, allowed, theme, onThemeChange, onL
     buttons[(next + buttons.length) % buttons.length].focus();
   }
   function go(to) { dialog.current.close(); navigate(to); }
-  return <div className={'admin3' + (compact ? ' compact-nav' : '')}>
-    <aside className="a3-side"><div className="a3-brand"><b>Li</b><strong>Lock-in <small>Admin 3.0</small></strong></div>
-      <nav aria-label={tr("Administration", "الإدارة")}>{departments.map(([en, ar, keys]) => {
+  const title = titleFor(active);
+  const brand = <div className="a3-brand">
+    <span className="a3-brand-mark"><img src="/icons/lockin-logo-transparent.svg" alt="" width="27" height="27" /></span>
+    <span className="a3-brand-copy" dir="ltr"><strong>Lock-in</strong><small>Admin 3.0</small></span>
+  </div>;
+  function navigation(onNavigate) {
+    return <nav className="a3-nav" aria-label={tr("Administration", "الإدارة")}>
+      {departments.map(([en, ar, keys]) => {
         const visible = keys.filter(key => iconFor.has(key));
-        return visible.length > 0 && <section key={en}><h2>{tr(en, ar)}</h2>{visible.map(key =>
-          <Link key={key} to={path(key)} title={titleFor(key)} aria-label={titleFor(key)} aria-current={key === active ? "page" : undefined}>
-            <Icon name={iconFor.get(key)} size={17}/><span>{titleFor(key)}</span>
-          </Link>)}</section>;
-      })}</nav>
-      <Link className="a3-exit" to="/dashboard"><ArrowUpRight size={18}/><span>{tr("Student platform", "واجهة الطالب")}</span></Link>
-    </aside>
-    <div className="a3-work"><header className="a3-top">
-      <button className="a3-toggle" aria-label={tr("Toggle sidebar", "طي القائمة")} aria-expanded={!compact} onClick={() => setCompact(!compact)}><PanelLeft size={18}/></button>
-      <button className="a3-search" onClick={open}><Search size={16}/><span>{tr("Search administration", "بحث في الإدارة")}</span><kbd>⌘ K</kbd></button>
-      <button onClick={() => setLocale(lang ? "en" : "ar")}>{tr("العربية", "EN")}</button>
-      <button aria-label={tr("Change theme", "تغيير المظهر")} onClick={() => onThemeChange(theme === "night" ? "day" : "night")}>{theme === "night" ? <Sun size={17}/> : <Moon size={17}/>}</button>
-      <button aria-label={tr("Sign out", "تسجيل الخروج")} onClick={onLogout}><LogOut size={17}/></button>
-    </header>
-    <main className="a3-body creator-studio-frame"><h1>{titles[active][lang]}</h1><Page title={titles[active][lang]} headingHandled><div className="creator-studio">{children}</div></Page></main></div>
-    <nav className="a3-mobile-links" aria-label={tr("Quick access", "وصول سريع")}>
-      {["overview", "content", "purchases", "users"].filter(k => iconFor.has(k)).map(k =>
-        <Link key={k} to={path(k)} aria-current={active === k ? "page" : undefined}><Icon name={iconFor.get(k)} size={17}/><span>{titles[k][lang]}</span></Link>)}
-      <button onClick={open}><Search size={17}/>{tr("All sections", "كل الأقسام")}</button>
-    </nav>
+        return visible.length > 0 && <section key={en} className="a3-nav-group">
+          <h2>{tr(en, ar)}</h2>
+          <ul className="a3-nav-list">{visible.map(key => <li key={key}>
+            <Link to={path(key)} onClick={onNavigate} className="a3-nav-link" title={titleFor(key)}
+              aria-label={titleFor(key)} aria-current={key === active ? "page" : undefined}>
+              <Icon name={iconFor.get(key)} size={17} /><span>{titleFor(key)}</span>
+            </Link>
+          </li>)}</ul>
+        </section>;
+      })}
+    </nav>;
+  }
+  function studentLink(onNavigate) {
+    return <div className="a3-side-footer">
+      <Link className="a3-exit" to="/dashboard" onClick={onNavigate}
+        aria-label={tr("Student platform", "واجهة الطالب")}>
+        <ArrowUpRight size={18} /><span>{tr("Student platform", "واجهة الطالب")}</span>
+      </Link>
+    </div>;
+  }
+  const closeDrawer = () => drawer.current.close();
+  return <div className={compact ? "admin3 is-collapsed" : "admin3"}>
+    <a className="a3-skip" href="#admin-main" onClick={event => {
+      event.preventDefault();
+      document.getElementById("admin-main")?.focus();
+    }}>{tr("Skip to admin content", "انتقل إلى محتوى الإدارة")}</a>
+    <aside className="a3-side">{brand}{navigation()}{studentLink()}</aside>
+    <div className="a3-work">
+      <header className="a3-top">
+        <button type="button" className="a3-toggle" aria-label={tr("Toggle sidebar", "طي القائمة")}
+          aria-expanded={!compact} onClick={() => setCompact(!compact)}><PanelLeft size={18} /></button>
+        <button type="button" className="a3-menu" aria-label={tr("All sections", "كل الأقسام")}
+          onClick={() => drawer.current.showModal()}><PanelLeft size={18} /></button>
+        <div className="a3-context"><strong>{title}</strong></div>
+        <button type="button" className="a3-search" aria-label={tr("Search administration", "بحث في الإدارة")}
+          onClick={open}><Search size={16} /><span>{tr("Search administration", "بحث في الإدارة")}</span><kbd>⌘ K</kbd></button>
+        <div className="a3-tools">
+          <button type="button" onClick={() => setLocale(lang ? "en" : "ar")}>{tr("العربية", "EN")}</button>
+          <button type="button" aria-label={tr("Change theme", "تغيير المظهر")}
+            onClick={() => onThemeChange(theme === "night" ? "day" : "night")}>{theme === "night" ? <Sun size={17} /> : <Moon size={17} />}</button>
+          <button type="button" aria-label={tr("Sign out", "تسجيل الخروج")} onClick={onLogout}><LogOut size={17} /></button>
+        </div>
+      </header>
+      <main id="admin-main" tabIndex={-1} className="a3-body creator-studio-frame">
+        <div className="a3-pagehead"><h1>{title}</h1></div>
+        <Page title={title} headingHandled><div className="creator-studio">{children}</div></Page>
+      </main>
+    </div>
+    <dialog ref={drawer} className="a3-drawer" aria-label={tr("All sections", "كل الأقسام")}
+      onClick={event => { if (event.target === event.currentTarget) closeDrawer(); }}>
+      <div className="a3-drawer-head">{brand}
+        <button type="button" aria-label={tr("Close menu", "إغلاق القائمة")} onClick={closeDrawer}><X size={18} /></button>
+      </div>
+      {navigation(closeDrawer)}{studentLink(closeDrawer)}
+    </dialog>
     <dialog ref={dialog} onKeyDown={moveFocus} onClose={() => setSearchOpen(false)} className="a3-dialog" aria-label={tr("Quick navigation", "التنقل السريع")}><div className="a3-input"><Search size={18}/>
       <input aria-label={tr("Search commands", "ابحث عن وظيفة")} placeholder={tr("Find a workspace or student…", "ابحث عن قسم أو طالب…")} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && matches.length) go(matches[0].to); }}/>
       <button aria-label={tr("Close", "إغلاق")} onClick={() => dialog.current.close()}><X size={18}/></button></div>
