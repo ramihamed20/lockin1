@@ -79,7 +79,7 @@ for (const [device, width, height, touch] of VIEWPORTS) {
     test("detail controls fit and remain reachable after scrolling", async ({ page }, testInfo) => {
       await mockAdmin(page, { locale: "ar" });
       await page.goto("/#/operations/admin/users");
-      await page.getByRole("button", { name: /View/ }).first().click();
+      await page.getByRole("button", { name: /عرض الحساب/ }).first().click();
       const drawer = page.getByRole("dialog");
       await expect(drawer.getByRole("heading", { name: STUDENT.full_name })).toBeVisible();
       const close = drawer.getByRole("button", { name: "Close", exact: true });
