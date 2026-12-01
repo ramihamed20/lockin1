@@ -64,6 +64,7 @@ const SubjectReviewSession = lazyWithRecovery(() => import("./pages/Review.jsx")
 const WeeklyRecall = lazyWithRecovery(() => import("./pages/Review.jsx").then((module) => ({ default: module.WeeklyRecall })));
 const Bookmarks = lazyWithRecovery(() => import("./pages/Bookmarks.jsx"));
 const Progress = lazyWithRecovery(() => import("./pages/Progress.jsx"));
+const LearningMemory = lazyWithRecovery(() => import("./pages/LearningMemory.jsx"));
 const AnalysisPage = lazyWithRecovery(() => import("./pages/Biweekly.jsx").then((module) => ({ default: module.AnalysisPage })));
 const BiweeklyDetail = lazyWithRecovery(() => import("./pages/Biweekly.jsx").then((module) => ({ default: module.BiweeklyDetail })));
 const WeeklySummaryPage = lazyWithRecovery(() => import("./pages/Biweekly.jsx").then((module) => ({ default: module.WeeklySummaryPage })));
@@ -827,6 +828,7 @@ function App() {
                 <Route path="/ranked/*" element={<Ranked />} />
                 <Route path="/bookmarks" element={<Bookmarks />} />
                 <Route path="/progress" element={<Progress user={user} />} />
+                <Route path="/memory" element={<LearningMemory />} />
                 <Route path="/weekly-summary" element={<WeeklySummaryPage />} />
                 <Route path="/analysis" element={<AnalysisPage />} />
                 <Route path="/analysis/:id" element={<BiweeklyDetail type="analysis" />} />
