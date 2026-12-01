@@ -863,3 +863,93 @@ def test_batch_final_exam_preserves_pass_reward_review_and_idempotency() -> None
     _, again = submit(user=user, run_id=run.id, attempt_id=final["attempt_id"], answers=batch)
     assert again["already_submitted"] and again["review"] == result["review"]
     assert XpTransaction.objects.filter(user=user).count() == 1
+
+
+def test_curriculum_uses_managed_study_without_primary_rewards() -> None:
+    from apps.content.models import (
+        CatalogDocument,
+        CatalogSubject,
+        LearnFromOthersCampaign,
+        LearnFromOthersPreference,
+        LearnFromOthersRoute,
+    )
+    from apps.education.models import AcademicProgram, StudentCohort
+
+    user, sheet, _ = _setup()
+    primary = start(user=user, sheet_id=sheet.id, difficulty="medium")[0]
+    source_program = AcademicProgram.objects.create(
+        code="pilot-source", name_en="Source", name_ar="Source"
+    )
+    target_program = AcademicProgram.objects.create(
+        code="pilot-target", name_en="Target", name_ar="Target"
+    )
+    user.cohort = StudentCohort.objects.create(
+        program=source_program, code="year-2", name_en="Source", name_ar="Source"
+    )
+    user.save(update_fields=["cohort"])
+    target = StudentCohort.objects.create(
+        program=target_program, code="year-2", name_en="Target", name_ar="Target"
+    )
+    version = sheet.published_version
+    subject = CatalogSubject.objects.create(
+        cohort=target,
+        source_node=version.academic_node,
+        slug="pilot",
+        material_slug="pilot-target-year-2",
+        title="Pilot subject",
+    )
+    CatalogDocument.objects.create(
+        material_slug=subject.material_slug,
+        sheet_slug="pilot-sheet",
+        version=version,
+        managed_file=version.assets.get(role="primary").managed_file,
+    )
+    LearnFromOthersCampaign.objects.update_or_create(id=1, defaults={"enabled": True})
+    route = LearnFromOthersRoute.objects.create(
+        source=user.cohort, destination=target, sheets=True, enabled=True
+    )
+    preference = LearnFromOthersPreference.objects.create(user=user, route=route)
+
+    client = _client(user)
+    prefix = "/api/v1/focus/curriculum-study"
+    scope = f"?curriculum={target.id}"
+    body = {"sheet_id": str(sheet.id), "difficulty": "medium"}
+    available = client.get(f"{prefix}/sheets/{sheet.id}{scope}")
+    assert available.status_code == 200
+    assert available.headers["Cache-Control"] == "private, no-store"
+    assert client.get(f"{prefix}/{primary.id}/questions{scope}").status_code == 404
+    opened = client.post(f"{prefix}/start{scope}", body, format="json")
+    assert opened.status_code == 201, opened.json()
+    run_id = opened.json()["run"]["id"]
+    assert run_id != str(primary.id)
+    assert ActiveStudyRun.objects.get(pk=run_id).pilot_route == route
+    for _ in range(4):
+        assert (
+            client.post(f"{prefix}/{run_id}/complete-reading{scope}", {}, format="json").status_code
+            == 200
+        )
+        quiz = client.get(f"{prefix}/{run_id}/questions{scope}").json()
+        answers = [
+            {"position": item["position"], "selected_answer": "A" if index == 0 else "B"}
+            for index, item in enumerate(quiz["questions"])
+        ]
+        response = client.post(
+            f"{prefix}/{run_id}/submit{scope}",
+            {"attempt_id": quiz["attempt_id"], "answers": answers},
+            format="json",
+        )
+        assert response.status_code == 200, response.json()
+    quiz = client.get(f"{prefix}/{run_id}/questions{scope}").json()
+    answers = [{"position": item["position"], "selected_answer": "B"} for item in quiz["questions"]]
+    response = client.post(
+        f"{prefix}/{run_id}/submit{scope}",
+        {"attempt_id": quiz["attempt_id"], "answers": answers},
+        format="json",
+    )
+    assert response.status_code == 200, response.json()
+    assert response.json()["result"]["completed"]
+    assert not XpTransaction.objects.filter(user=user).exists()
+    assert not ReviewItem.objects.filter(user=user).exists()
+    preference.enabled = False
+    preference.save(update_fields=["enabled"])
+    assert client.get(f"{prefix}/{run_id}/questions{scope}").status_code == 404

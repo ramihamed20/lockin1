@@ -1580,10 +1580,3 @@ html.ix-hover .workspace-v2-action-popover .workspace-v3-menu-list > button:not(
   min-inline-size: 44px;
   min-block-size: 44px;
 }
-
-.workspace-v2.pilot-sheet-preview {
-  position: relative;
-  inset: auto;
-  block-size: min(75dvh, 62rem);
-  min-block-size: 18rem;
-}

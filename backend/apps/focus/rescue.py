@@ -54,6 +54,7 @@ def page_limit(user: User, document: CatalogDocument) -> int:
     if not count:
         raise ValidationError("The PDF page count is unavailable.")
     runs = ActiveStudyRun.objects.filter(
+        pilot_route__isnull=True,
         user=user,
         sheet_id=document.version.learning_object_id,
         edition=document.edition,

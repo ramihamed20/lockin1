@@ -130,6 +130,8 @@ class LearnFromOthersSheetsView(_LearnFromOthersView):
                     "id": str(document.id),
                     "title": document.version.title,
                     "edition": document.edition,
+                    "learningObjectId": str(document.version.learning_object_id),
+                    "pageCount": document.version.page_count,
                 }
                 for document in documents.get(subject.id, [])
                 if self._available(document)

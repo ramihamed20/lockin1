@@ -69,16 +69,18 @@ export default function Questions({ user = null }) {
   const selected = pilot.data?.selected?.question_sources?.length ? pilot.data.selected : null;
   const isPilot = Boolean(selected?.id && params.get("curriculum") === selected.id);
   const categories = cohortCategories(user);
-  const linkToPilot = selected ? pilotQuestionPath(selected.id) : "";
+  const university = direction === "rtl" ? selected?.program_name_ar : selected?.program_name_en;
+  const universityPath = selected ? `/materials?curriculum=${selected.id}` : "";
 
   return (
-    <Page width="reading" title="Questions" headingHandled>
+    <Page width="reading" title={t("route.questions")} headingHandled>
       <section className="question-directory" aria-labelledby="question-sources-heading">
-        <QuestionDirectoryHeader id="question-sources-heading" title={t("route.questions")} />
-        {selected && <nav className="button-row" aria-label={t("pilot.curriculum")}>
-          <Link className="btn btn-soft" aria-current={!isPilot ? "page" : undefined} to="/questions">{t("pilot.primary")}</Link>
-          <Link className="btn btn-soft" aria-current={isPilot ? "page" : undefined} to={linkToPilot}>{direction === "rtl" ? selected.program_name_ar : selected.program_name_en}</Link>
-        </nav>}
+        <QuestionDirectoryHeader id="question-sources-heading" title={t("route.questions")}
+          subtitle={isPilot ? university : ""} backTo={isPilot ? universityPath : ""}
+          backLabel={university || ""} />
+        {selected && !params.has("curriculum") && <Link className="btn btn-soft" to={universityPath}>
+          {t("materials.openNamed", { name: university })}
+        </Link>}
         {isPilot ? <PilotQuestions key={`${user.id}/${selected.id}/${params.get("source")}/${params.get("sheet")}`}
           destination={selected} source={params.get("source")} sheetId={params.get("sheet")} />
           : params.has("curriculum")

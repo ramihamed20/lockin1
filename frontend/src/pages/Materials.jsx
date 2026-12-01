@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { progressApi } from "../api/progress.js";
 import { learnFromOthersApi } from "../api/learnFromOthers.js";
@@ -19,12 +19,8 @@ import { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx
 
 export { PersonalSheetsPage } from "../components/learning/PersonalSheets.jsx";
 
-const PilotSheetReader = lazy(() => import("../components/learning/PilotSheetReader.jsx"));
-
-function pilotMaterialsPath(destination, documentId) {
-  const query = new URLSearchParams({ curriculum: destination });
-  if (documentId) query.set("sheet", documentId);
-  return `/materials?${query}`;
+function pilotMaterialsPath(destination) {
+  return `/materials?curriculum=${encodeURIComponent(destination)}`;
 }
 
 export default function Materials({ user = null }) {
@@ -35,46 +31,41 @@ export default function Materials({ user = null }) {
   );
   const destination = options.data?.selected;
   const showingPilot = params.has("curriculum");
-  const validPilot = destination?.sheets && params.get("curriculum") === destination.id;
+  const validPilot = destination && params.get("curriculum") === destination.id;
+  const university = direction === "rtl" ? destination?.program_name_ar : destination?.program_name_en;
   return <Page width="sheets" title={t("route.materials")} headingHandled>
     <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
-      <CatalogDirectoryHeader id="cohort-materials-heading" title={t("route.materials")} />
-      {destination?.sheets && <nav className="button-row" aria-label={t("pilot.curriculum")}>
-        <Link className="btn btn-soft" to="/materials" aria-current={!showingPilot ? "page" : undefined}>{t("pilot.primary")}</Link>
-        <Link className="btn btn-soft" to={pilotMaterialsPath(destination.id)} aria-current={validPilot ? "page" : undefined}>{direction === "rtl" ? destination.program_name_ar : destination.program_name_en}</Link>
-      </nav>}
+      <CatalogDirectoryHeader id="cohort-materials-heading" title={validPilot ? university : t("route.materials")}
+        backTo={validPilot ? "/materials" : ""} backLabel={t("pilot.primary")} />
+      {!showingPilot && destination && <Link className="btn btn-soft" to={pilotMaterialsPath(destination.id)}>
+        {t("materials.openNamed", { name: university })}
+      </Link>}
       {showingPilot ? options.loading ? <LoadingPanel /> : validPilot
-        ? <PilotMaterials key={`${user.id}/${destination.id}`} destination={destination.id} documentId={params.get("sheet")} />
+        ? <PilotMaterials key={`${user.id}/${destination.id}`} destination={destination} />
         : <ErrorPanel message={t("pilot.unavailable")} /> : <PrimaryMaterials user={user} />}
     </section>
   </Page>;
 }
 
-function PilotMaterials({ destination, documentId }) {
+function PilotMaterials({ destination }) {
   const { t } = useI18n();
   const { data, loading, error } = useAsyncData(
-    signal => learnFromOthersApi.sheets(destination, signal), [destination]
+    signal => destination.sheets ? learnFromOthersApi.sheets(destination.id, signal) : Promise.resolve(null),
+    [destination.id, destination.sheets]
   );
-  if (loading) return <LoadingPanel variant="sheet-library" />;
-  if (error) return <ErrorPanel message={error} />;
-  if (documentId) {
-    const sheet = data.results.flatMap(subject => subject.sheets).find(entry => entry.id === documentId);
-    return sheet ? <>
-      <CatalogDirectoryHeader id="pilot-sheet" title={sheet.title} backTo={pilotMaterialsPath(destination)} backLabel={t("route.materials")} />
-      <Suspense fallback={<LoadingPanel variant="sheet" />}>
-        <PilotSheetReader key={sheet.id} sheet={sheet} pdfUrl={learnFromOthersApi.pdfUrl(destination, sheet.id)} />
-      </Suspense>
-    </> : <ErrorPanel message={t("materials.sheetNotFoundText")} />;
-  }
-  return data.results.length ? data.results.map(subject => <section key={subject.slug}>
-    <h2 dir="auto">{subject.title}</h2>
-    <div className="sheet-grid catalog-sheet-grid">
-      {subject.sheets.map(sheet => <Link className="sheet-card catalog-sheet-card" key={sheet.id} to={pilotMaterialsPath(destination, sheet.id)}>
-        <strong dir="auto">{sheet.title}</strong>
-        <span>{t(sheet.edition === "lockin" ? "materials.lockinEdition" : "materials.edition.university")}</span>
-      </Link>)}
-    </div>
-  </section>) : <EmptyState title={t("materials.noSheetsTitle")} text={t("materials.noSheetsText")} />;
+  return <>
+    {destination.question_sources.length > 0 && <Link className="btn btn-soft" to={`/questions?curriculum=${destination.id}`}>{t("route.questions")}</Link>}
+    {destination.sheets && (loading ? <LoadingPanel variant="sheet-library" /> : error ? <ErrorPanel message={error} />
+      : data.results.length ? data.results.map(subject => <section key={subject.slug}>
+        <h2 dir="auto">{subject.title}</h2>
+        <div className="sheet-grid catalog-sheet-grid">
+          {subject.sheets.map(sheet => <Link className="sheet-card catalog-sheet-card" key={sheet.id} to={`/materials/extra/${destination.id}/${sheet.id}/workspace`}>
+            <strong dir="auto">{sheet.title}</strong>
+            <span>{t(sheet.edition === "lockin" ? "materials.lockinEdition" : "materials.edition.university")}</span>
+          </Link>)}
+        </div>
+      </section>) : <EmptyState title={t("materials.noSheetsTitle")} text={t("materials.noSheetsText")} />)}
+  </>;
 }
 
 function PrimaryMaterials({ user }) {

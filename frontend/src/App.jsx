@@ -773,6 +773,7 @@ function App() {
                 <Route path="/my-group" element={<MyGroup />} />
                 <Route path="/study-plan/*" element={<StudyPlanEntry key={`${user.id}-${user.cohort?.id || ""}`} user={user} />} />
                 <Route path="/materials" element={<Materials user={user} />} />
+                <Route path="/materials/extra/:destinationId/:documentId/workspace" element={<CatalogFocusWorkspace user={user} variant="curriculum" />} />
                 <Route path="/materials/summaries" element={<MySummariesPage />} />
                 <Route path="/materials/catalog" element={<NotFoundPage variant="material-catalog" />} />
                 <Route path="/materials/catalog/:materialSlug" element={<CatalogMaterialSheets user={user} />} />

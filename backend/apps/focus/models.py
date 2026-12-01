@@ -371,6 +371,12 @@ class ActiveStudyRun(models.Model):
         blank=True,
         related_name="active_study_runs",
     )
+    pilot_route = models.ForeignKey(
+        "content.LearnFromOthersRoute",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
     material_slug = models.SlugField(max_length=80)
     sheet_slug = models.SlugField(max_length=80)
     # Page numbers belong to one PDF, so reading position and unlocked pages
@@ -435,8 +441,13 @@ class ActiveStudyRun(models.Model):
             # NULLs as distinct, so they are untouched by this.
             models.UniqueConstraint(
                 fields=("user", "sheet", "difficulty", "edition", "study_mode"),
-                condition=Q(status="active"),
+                condition=Q(status="active", pilot_route__isnull=True),
                 name="active_study_one_active_run_per_sheet",
+            ),
+            models.UniqueConstraint(
+                fields=("user", "sheet", "difficulty", "edition", "study_mode", "pilot_route"),
+                condition=Q(status="active", pilot_route__isnull=False),
+                name="active_study_one_pilot_run_per_sheet",
             ),
         ]
 

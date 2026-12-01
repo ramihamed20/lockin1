@@ -55,6 +55,7 @@ import {
 
 } from "lucide-react";
 import { focusApi } from "../api/focus.js";
+import { curriculumStudyApi, learnFromOthersApi } from "../api/learnFromOthers.js";
 import { catalogWorkspaceApi } from "../api/catalogWorkspace.js";
 import { progressApi } from "../api/progress.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
@@ -272,9 +273,44 @@ import "./focus-toolbar-rhythm.css";
  * A whiteboard is the same reader too, over one lined page plus added pages.
  */
 export default function CatalogFocusWorkspace({ user = null, variant = "study" }) {
+  if (variant === "curriculum") return <CurriculumSheetWorkspace user={user} />;
   if (variant === "whiteboard") return <WhiteboardWorkspace user={user} />;
   if (variant === "personal") return <PersonalSheetWorkspace user={user} />;
   return <CatalogSheetWorkspace user={user} variant={variant} />;
+}
+
+function CurriculumSheetWorkspace({ user }) {
+  const { destinationId = "", documentId = "" } = useParams();
+  const { t } = useI18n();
+  const { data, loading, error, reload } = useAsyncData(
+    signal => learnFromOthersApi.sheets(destinationId, signal), [destinationId, user?.id]
+  );
+  const backTo = `/materials?curriculum=${encodeURIComponent(destinationId)}`;
+  const subject = data?.results?.find(item => item.sheets.some(sheet => sheet.id === documentId));
+  const document = subject?.sheets.find(sheet => sheet.id === documentId);
+  if (loading) return <Page title={t("route.materials")}><LoadingPanel variant="document" /></Page>;
+  if (!document) return <Page title={t("route.materials")}>
+    <ErrorPanel message={error || t("materials.sheetNotFoundText")} onRetry={reload} />
+  </Page>;
+
+  const materialSlug = `curriculum-${destinationId}`;
+  const materials = [{
+    slug: materialSlug,
+    title: subject.title,
+    sheets: [{
+      ...document,
+      slug: document.id,
+      editions: [{
+        edition: document.edition,
+        slug: document.id,
+        pageCount: document.pageCount,
+        pdfUrl: learnFromOthersApi.pdfUrl(destinationId, document.id)
+      }]
+    }]
+  }];
+  return <CatalogFocusWorkspaceView key={`${destinationId}/${document.id}`} user={user}
+    materials={materials} materialSlug={materialSlug} sheetSlug={document.id}
+    curriculum={destinationId} curriculumBackTo={backTo} preferredMode="normal" />;
 }
 
 const PERSONAL_SCOPE = Object.freeze({ edition: "university", view: "study" });
@@ -422,12 +458,13 @@ function CatalogSheetWorkspace({ user = null, variant = "study" }) {
   return <CatalogFocusWorkspaceView key={`${materialSlug}/${sheetSlug}/${documentScope.view}/${catalogDocument.document?.versionId || "fixture"}/${marks.marksSet?.id || "own"}`} marksSet={marks.marksSet} onSelectMarks={selectMarks} user={user} materials={resolvedMaterials} catalogDocument={catalogDocument.document} documentScope={documentScope} onDocumentChanged={catalogDocument.reload} summaryMode={summaryMode} preferredMode={preferredMode} />;
 }
 
-function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials = materials, materialSlug: materialSlugProp = "", sheetSlug: sheetSlugProp = "", whiteboard = false, personalBackTo = "", personalSubject = "", catalogDocument = null, documentScope = null, onDocumentChanged = () => {}, summaryMode = false, preferredMode = "", marksSet = null, onSelectMarks = /** @type {(marksId: string) => void} */ (() => {}) }) {
+function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", user = null, materials = [], tabMaterials = materials, materialSlug: materialSlugProp = "", sheetSlug: sheetSlugProp = "", whiteboard = false, personalBackTo = "", personalSubject = "", catalogDocument = null, documentScope = null, onDocumentChanged = () => {}, summaryMode = false, preferredMode = "", marksSet = null, onSelectMarks = /** @type {(marksId: string) => void} */ (() => {}) }) {
   // A student's own sheet: no Active Study and no reading credit.
   const personal = Boolean(personalBackTo);
+  const managedStudyApi = useMemo(() => curriculum ? curriculumStudyApi(curriculum) : focusApi, [curriculum]);
   // Personal sheets and the whiteboard are user-owned. The admin switch applies
   // only to managed catalog PDFs, including summaries and both editions.
-  const canExport = whiteboard || personal || catalogDocument?.allowExport !== false;
+  const canExport = !curriculum && (whiteboard || personal || catalogDocument?.allowExport !== false);
   // A catalog sheet shares under its own document; a copy of someone's marks
   // shares under the catalog document it was copied from.
   const shareDocumentId = whiteboard || summaryMode || personal ? "" : (catalogDocument?.id || "");
@@ -984,7 +1021,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   const measureViewPositionRef = useRef(null);
   const pageOffsetStaleRef = useRef(false);
 
-  const sheetRoute = whiteboard ? "/materials" : personal ? personalBackTo : `/materials/catalog/${materialSlug}/sheets/${sheetSlug}`;
+  const sheetRoute = curriculumBackTo || (whiteboard ? "/materials" : personal ? personalBackTo : `/materials/catalog/${materialSlug}/sheets/${sheetSlug}`);
   const activePageRange = studyMode === "active" && activeStudy?.status === "active" ? activeStudy.current_page_range : null;
   // Active Study unlocks cumulatively. Earlier pages remain available while
   // the server-owned current range continues to determine checkpoint content.
@@ -1017,7 +1054,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   const currentTab = (title) => (whiteboard
     ? null
     : personal ? personalTab({ materialSlug: personalSubject, personalId: sheetSlug, title }) : sheetTab({ materialSlug, sheetSlug, title }));
-  const showWorkspaceTabs = !summaryMode && Boolean(sheet);
+  const showWorkspaceTabs = !curriculum && !summaryMode && Boolean(sheet);
   const sheetTitle = sheet?.title || "";
   useEffect(() => {
     if (!showWorkspaceTabs || !paneActive) return;
@@ -1044,7 +1081,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (!saved) return;
     const { difficulty } = saved;
     // Only a move to another sheet abandons the check; a re-render does not.
-    focusApi.getManagedActiveStudyAvailability(sheet.learningObjectId, sheetEdition?.edition)
+    managedStudyApi.getManagedActiveStudyAvailability(sheet.learningObjectId, sheetEdition?.edition)
       .then((payload) => {
         if (activeEntryCheckedRef.current !== entryKey) return;
         setActiveStudyAvailability(payload);
@@ -1057,7 +1094,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         void chooseActiveStudyRef.current?.(difficulty, { resuming: true, settings: saved });
       })
       .catch(() => undefined);
-  }, [activeEntryKey, restored, sheet?.learningObjectId, sheetEdition?.edition, summaryMode]);
+  }, [activeEntryKey, managedStudyApi, restored, sheet?.learningObjectId, sheetEdition?.edition, summaryMode]);
 
   useEffect(() => {
     if (!user?.id) return undefined;
@@ -1084,7 +1121,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (summaryMode || !modeDialogOpen || !sheet?.learningObjectId) return undefined;
     let cancelled = false;
     setActiveStudyAvailabilityLoading(true);
-    focusApi.getManagedActiveStudyAvailability(sheet.learningObjectId, sheetEdition?.edition)
+    managedStudyApi.getManagedActiveStudyAvailability(sheet.learningObjectId, sheetEdition?.edition)
       .then((payload) => {
         if (cancelled) return;
         setActiveStudyAvailability(payload);
@@ -1099,7 +1136,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       .catch(() => { if (!cancelled) setActiveStudyAvailability(null); })
       .finally(() => { if (!cancelled) setActiveStudyAvailabilityLoading(false); });
     return () => { cancelled = true; };
-  }, [modeDialogOpen, sheet?.learningObjectId, sheetEdition?.edition, summaryMode]);
+  }, [managedStudyApi, modeDialogOpen, sheet?.learningObjectId, sheetEdition?.edition, summaryMode]);
   const pageAnnotations = useMemo(() => annotations.filter((item) => item.page === activePageKey), [activePageKey, annotations]);
   const annotationsByPage = useMemo(() => {
     const groups = new Map();
@@ -2430,6 +2467,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }, []);
 
   useEffect(() => {
+    if (curriculum) return undefined;
     let active = true;
     focusApi.getLockIn().then((bootstrap) => {
       if (!active) return;
@@ -2439,20 +2477,20 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       setNoteDraft("");
     }).catch((error) => { if (active) { setFocusStatusChecked(error?.status === 0); setFocusMessage(error.message || translateRef.current("focus.focusStatusFailed")); } });
     return () => { active = false; };
-  }, []);
+  }, [curriculum]);
 
   useEffect(() => {
     let active = true;
     setBookmarked(false);
     // Bookmarks name catalog sheets; a student's own sheet is not one.
-    if (personal) return undefined;
+    if (personal || curriculum) return undefined;
     progressApi.getCatalogBookmark(materialSlug, sheetSlug)
       .then(() => { if (active) setBookmarked(true); })
       .catch((error) => {
         if (active && error?.status !== 404) setFocusMessage(error.message || translateRef.current("focus.bookmarkStatusFailed"));
       });
     return () => { active = false; };
-  }, [materialSlug, personal, sheetSlug]);
+  }, [curriculum, materialSlug, personal, sheetSlug]);
 
   useEffect(() => {
     const sessionId = focusPayload?.session?.id;
@@ -5395,7 +5433,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       // The selected difficulty owns its own run.  Never substitute a different
       // in-progress difficulty here: it can already be at a checkpoint and
       // would make choosing Easy / Medium / Hard appear to open a quiz.
-      const payload = await focusApi.startManagedActiveStudy({ sheetId: sheet.learningObjectId, difficulty, edition: sheetEdition?.edition, ...settings, replaceExisting });
+      const payload = await managedStudyApi.startManagedActiveStudy({ sheetId: sheet.learningObjectId, difficulty, edition: sheetEdition?.edition, ...settings, replaceExisting });
       const run = /** @type {any} */ (payload.run);
       setActiveDifficulty(run.difficulty);
       setActiveCustomization({ studyMode: run.study_mode || "standard", pagesPerCheckpoint: run.pages_per_checkpoint || 3, questionsPerCheckpoint: run.questions_per_checkpoint || 5 });
@@ -5420,7 +5458,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   async function loadManagedQuestions(run) {
-    const payload = await focusApi.getManagedActiveStudyQuestions(run.id);
+    const payload = await managedStudyApi.getManagedActiveStudyQuestions(run.id);
     const existingAnswers = {};
     const questions = /** @type {any[]} */ (payload.questions).map((question) => {
       if (question.answered) existingAnswers[String(question.position)] = question.answered;
@@ -5458,7 +5496,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     setActiveStudyError("");
     try {
       const run = activeStudy.stage === "reading"
-        ? (await focusApi.managedActiveStudyAction(activeStudy.id, "complete-reading")).run
+        ? (await managedStudyApi.managedActiveStudyAction(activeStudy.id, "complete-reading")).run
         : activeStudy;
       await loadManagedQuestions(run);
     } catch (error) {
@@ -5474,7 +5512,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     setActiveStudyBusy(true);
     setActiveStudyError("");
     try {
-      const payload = await focusApi.managedActiveStudyAction(activeStudy.id, "complete-reading", choices);
+      const payload = await managedStudyApi.managedActiveStudyAction(activeStudy.id, "complete-reading", choices);
       const run = /** @type {any} */ (payload.run);
       // Keep the frozen boundary even if loading the questions then loses the connection.
       setActiveStudy(run);
@@ -5728,7 +5766,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       // One request saves and grades the whole attempt; answering each
       // question separately made a 50-question exam wait on 50 round trips.
       const held = activeQuiz.questions.map((question) => ({ position: question.position, selectedAnswer: activeAnswers[question.id] }));
-      const payload = await focusApi.submitManagedActiveStudy(activeStudy.id, activeQuiz.attempt_id, held);
+      const payload = await managedStudyApi.submitManagedActiveStudy(activeStudy.id, activeQuiz.attempt_id, held);
       const result = /** @type {any} */ (payload.result);
       const verdicts = new Map((Array.isArray(result.review) ? result.review : []).map((item) => [item.position, item]));
       const review = activeQuiz.questions.map((question) => {
@@ -5747,7 +5785,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       // server already holds) is resumed from the server's copy, so pressing
       // Submit again finishes the same attempt instead of being refused.
       const attemptId = activeQuiz.attempt_id;
-      const payload = /** @type {any} */ (await focusApi.getManagedActiveStudyQuestions(activeStudy.id).catch(() => null));
+      const payload = /** @type {any} */ (await managedStudyApi.getManagedActiveStudyQuestions(activeStudy.id).catch(() => null));
       if (payload?.attempt_id === attemptId) {
         const held = {};
         for (const question of payload.questions || []) if (question.answered) held[String(question.position)] = question.answered;
@@ -5763,7 +5801,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (!activeStudy || activeStudyBusy) return;
     setActiveStudyBusy(true);
     try {
-      const payload = await focusApi.managedActiveStudyAction(activeStudy.id, "continue");
+      const payload = await managedStudyApi.managedActiveStudyAction(activeStudy.id, "continue");
       const run = /** @type {any} */ (payload.run);
       setActiveStudy(run);
       setActiveQuiz(null);
@@ -5785,7 +5823,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     setActiveStudyBusy(true);
     try {
       const action = activeQuiz?.kind === "final" ? "retry-final" : "study-again";
-      const payload = await focusApi.managedActiveStudyAction(activeStudy.id, action);
+      const payload = await managedStudyApi.managedActiveStudyAction(activeStudy.id, action);
       const run = /** @type {any} */ (payload.run);
       setActiveStudy(run);
       setActiveQuiz(null);
@@ -5815,7 +5853,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     setActiveStudyBusy(true);
     try {
       clearActiveStudyDraft(activeQuiz.attempt_id);
-      const payload = await focusApi.managedActiveStudyAction(activeStudy.id, "discard-attempt");
+      const payload = await managedStudyApi.managedActiveStudyAction(activeStudy.id, "discard-attempt");
       const run = /** @type {any} */ (payload.run);
       done();
       if (restart) await loadManagedQuestions(run);
@@ -6075,7 +6113,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (activeStudyBusy || !activeStudy?.id) return;
     setActiveStudyBusy(true);
     try {
-      const payload = await focusApi.managedActiveStudyAction(activeStudy.id, "restart");
+      const payload = await managedStudyApi.managedActiveStudyAction(activeStudy.id, "restart");
       const fresh = /** @type {any} */ (payload.run);
       clearActiveStudyResume(activeStudy.id);
       clearActiveStudyEntry(activeEntryKey);
@@ -6096,7 +6134,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     setActiveStudyBusy(true);
     setActiveStudyError("");
     try {
-      const payload = await focusApi.managedActiveStudyAction(progress.id, "restart");
+      const payload = await managedStudyApi.managedActiveStudyAction(progress.id, "restart");
       const run = /** @type {any} */ (payload.run);
       setActiveStudyAvailability((current) => current ? {
         ...current,
@@ -6614,7 +6652,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
 
           <StudyMenu activeStudy={activeStudy} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} knowledgeNavigation={knowledgeNavigation} knowledgeOpen={knowledgeOpen} openStudyTool={openStudyTool} personal={personal} popover={popover} setMarksOpen={setMarksOpen} setModeDialogOpen={setModeDialogOpen} setOpenSurface={setOpenSurface} setSummaryDialogOpen={setSummaryDialogOpen} shareDocumentId={shareDocumentId} sheetSummaries={sheetSummaries} studyMode={studyMode} studyTools={studyTools} summariesEnabled={summariesEnabled} t={t} whiteboard={whiteboard} workspaceReady={workspaceReady} />
 
-          <MoreMenu canExport={canExport} openTranslation={() => setTranslationOpen(true)} openZoomWindow={openZoomWindow} activeVirtualPageId={activeVirtualPageId} allCoversRevealed={allCoversRevealed} annotationsHidden={annotationsHidden} bookmarkBusy={bookmarkBusy} bookmarked={bookmarked} chooseWritingTool={chooseWritingTool} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} coverIds={coverIds} deleteBlankPage={deleteBlankPage} documentSearch={documentSearch} exportBusy={exportBusy} openNewWhiteboard={openNewWhiteboard} page={page} personal={personal} popover={popover} searchDocumentProxy={searchDocumentProxy} selectTool={selectTool} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setExportForShare={setExportForShare} setExportRangeEnd={setExportRangeEnd} setExportRangeStart={setExportRangeStart} setMarksOpen={setMarksOpen} setOpenSurface={setOpenSurface} setSelectedIds={setSelectedIds} shareDocumentId={shareDocumentId} sheet={sheet} sheetEdition={sheetEdition} singleTab={singleTab} studyInProgress={studyInProgress} studyRangeLabel={studyRangeLabel} summaryMode={summaryMode} t={t} toggleAllCovers={toggleAllCovers} toggleBookmark={toggleBookmark} whiteboard={whiteboard} workspaceReady={workspaceReady} />
+          <MoreMenu canBookmark={!curriculum} canExport={canExport} openTranslation={() => setTranslationOpen(true)} openZoomWindow={openZoomWindow} activeVirtualPageId={activeVirtualPageId} allCoversRevealed={allCoversRevealed} annotationsHidden={annotationsHidden} bookmarkBusy={bookmarkBusy} bookmarked={bookmarked} chooseWritingTool={chooseWritingTool} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} coverIds={coverIds} deleteBlankPage={deleteBlankPage} documentSearch={documentSearch} exportBusy={exportBusy} openNewWhiteboard={openNewWhiteboard} page={page} personal={personal} popover={popover} searchDocumentProxy={searchDocumentProxy} selectTool={selectTool} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setExportForShare={setExportForShare} setExportRangeEnd={setExportRangeEnd} setExportRangeStart={setExportRangeStart} setMarksOpen={setMarksOpen} setOpenSurface={setOpenSurface} setSelectedIds={setSelectedIds} shareDocumentId={shareDocumentId} sheet={sheet} sheetEdition={sheetEdition} singleTab={singleTab} studyInProgress={studyInProgress} studyRangeLabel={studyRangeLabel} summaryMode={summaryMode} t={t} toggleAllCovers={toggleAllCovers} toggleBookmark={toggleBookmark} whiteboard={whiteboard} workspaceReady={workspaceReady} />
 
           <ExportMenu canExport={canExport} accessiblePageCount={accessiblePageCount} exportBusy={exportBusy} exportForShare={exportForShare} exportRangeEnd={exportRangeEnd} exportRangeStart={exportRangeStart} exportStudyDocument={exportStudyDocument} popover={popover} setExportRangeEnd={setExportRangeEnd} setExportRangeStart={setExportRangeStart} setOpenSurface={setOpenSurface} studyMode={studyMode} t={t} workspaceReady={workspaceReady} />
 
@@ -6651,7 +6689,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
             onLostPointerCapture={lostWorkspacePointer}
             onPointerLeave={() => { hideStylusHover(); hideEraserHitbox(); }}
           >
-            {sheet.pdfUrl ? <ContinuousA4Pdf pageDirection={pageDirection === "horizontal" ? "horizontal" : "vertical"} pdfUrl={sheet.pdfUrl} pageCount={pageCount} visiblePageStart={accessiblePageStart} visiblePageCount={accessiblePageCount} zoom={zoom} stageRef={stageRef} documentRootRef={documentRef} onPageCount={syncPdfPageCount} onDocumentReady={markPdfDocumentReady} onDocumentLoaded={handlePdfDocumentLoaded} onCurrentPageChange={handleCurrentWorkspacePage} virtualPages={readerVirtualPages} renderPageOverlay={renderPdfPageOverlay} onPdfPageRendered={recordPdfPageRender} documentFooter={whiteboard ? <div className="workspace-whiteboard-footer"><button type="button" onClick={addWhiteboardPage}><Plus size={18} /><span>{t("workspaceTabs.addPage")}</span></button></div> : null} /> : <article ref={documentRef} className="workspace-v2-document" onDoubleClick={smartZoom} style={cssVars({ "--workspace-document-width": `${PAGE_WIDTH * zoom}px`, "--workspace-document-min-height": `${760 * zoom}px`, "--workspace-document-max-width": "none" })}>
+            {sheet.pdfUrl ? <ContinuousA4Pdf pageDirection={pageDirection === "horizontal" ? "horizontal" : "vertical"} pdfUrl={sheet.pdfUrl} onlineOnly={Boolean(curriculum)} pageCount={pageCount} visiblePageStart={accessiblePageStart} visiblePageCount={accessiblePageCount} zoom={zoom} stageRef={stageRef} documentRootRef={documentRef} onPageCount={syncPdfPageCount} onDocumentReady={markPdfDocumentReady} onDocumentLoaded={handlePdfDocumentLoaded} onCurrentPageChange={handleCurrentWorkspacePage} virtualPages={readerVirtualPages} renderPageOverlay={renderPdfPageOverlay} onPdfPageRendered={recordPdfPageRender} documentFooter={whiteboard ? <div className="workspace-whiteboard-footer"><button type="button" onClick={addWhiteboardPage}><Plus size={18} /><span>{t("workspaceTabs.addPage")}</span></button></div> : null} /> : <article ref={documentRef} className="workspace-v2-document" onDoubleClick={smartZoom} style={cssVars({ "--workspace-document-width": `${PAGE_WIDTH * zoom}px`, "--workspace-document-min-height": `${760 * zoom}px`, "--workspace-document-max-width": "none" })}>
               <svg className={annotationLayerClass} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label={t("focus.documentAnnotations")}>
                 <AnnotationVisuals annotations={annotationsHidden ? [] : pageAnnotations} prefix={`document-${page}`} includeHitTargets={activeTool === "select" && !annotationsHidden} revealedIds={revealedCoverIds} />
                 <DraftAnnotationLayer ref={draftLayerRef} latest={draftAnnotationRef} />
@@ -6742,7 +6780,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         <button type="button" className={`workspace-v2-checkpoint-button${activeStudyButtonReady ? " is-ready" : ""}`} onClick={openActiveQuiz} disabled={activeStudyBusy || !activeStudyButtonReady} aria-label={activeStudyButtonReady ? t(activeStudy.stage.startsWith("final") ? "activeStudy.openFinal" : "activeStudy.openCheckpoint") : t("activeStudy.reachToUnlock", { page: accessiblePageCount })}>{!activeStudy.stage.startsWith("final") && activeStudy.number_of_parts > 1 && <span className="workspace-v9-step-part" aria-hidden="true">{t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page })}</span>}{activeStudyButtonReady ? <><CheckCircle2 size={20} /><span className="workspace-v2-checkpoint-copy">{t(activeStudy.stage.startsWith("final") ? "activeStudy.finalExam" : "activeStudy.checkpoint")}</span></> : <><CheckCircle2 size={20} /><span className="workspace-v2-checkpoint-copy">{t("activeStudy.reachPage", { page: accessiblePageCount })}</span></>}</button>
       </div>}
       {knowledgeVisited && shareDocumentId && user?.id && <Suspense fallback={null}><KnowledgeWorkspace key={`${user.id}/${shareDocumentId}`} userId={user.id} documentId={shareDocumentId} title={sheet.title} page={page} pageLimit={accessiblePageCount} onSaveState={setKnowledgeSaveStatus} navigation={knowledgeNavigation} visible={!readingMode && knowledgeOpen && paneActive} onClose={() => setKnowledgeOpen(false)} onRead={(target) => { if (target >= accessiblePageStart && target <= accessiblePageCount) jumpToPagePosition(target); }} /></Suspense>}
-      {studyMode === "active" && activeStudy?.study_mode === "pomodoro" && activeStudy?.status === "active" && <PomodoroStudy key={`${user?.id}:${activeStudy.id}`} userId={user?.id || ownerKey} run={activeStudy} page={page} virtualPage={activeVirtualPageId !== null} active={paneActive && workspaceReady && !modeDialogOpen && !activeExitOpen} blocked={Boolean(activeQuiz)} deferSetup={knowledgeOpen || marksOpen || sideOpen} busy={activeStudyBusy} onStartTest={openPomodoroQuiz} onOpenTest={openActiveQuiz} onSaveClock={(clock) => focusApi.savePomodoroClock(activeStudy.id, clock)} />}
+      {studyMode === "active" && activeStudy?.study_mode === "pomodoro" && activeStudy?.status === "active" && <PomodoroStudy key={`${user?.id}:${activeStudy.id}`} userId={user?.id || ownerKey} run={activeStudy} page={page} virtualPage={activeVirtualPageId !== null} active={paneActive && workspaceReady && !modeDialogOpen && !activeExitOpen} blocked={Boolean(activeQuiz)} deferSetup={knowledgeOpen || marksOpen || sideOpen} busy={activeStudyBusy} onStartTest={openPomodoroQuiz} onOpenTest={openActiveQuiz} onSaveClock={(clock) => managedStudyApi.savePomodoroClock(activeStudy.id, clock)} />}
       {!readingMode && translationOpen && shareDocumentId && paneActive && workspaceReady && !activeQuiz && !modeDialogOpen && <SheetTranslationPanel
         documentId={shareDocumentId} page={page} onClose={() => { setTranslationOpen(false); rootRef.current?.querySelector('[data-workspace-surface="more"]')?.focus(); }} />}
       {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && summaryPanelOpen && shownKeyboardSummaries.length > 0 && <SummaryTextPanel

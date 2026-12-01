@@ -18,6 +18,7 @@ const SUBSCRIPTION_PROTECTED_PATHS = [
 ];
 
 function requiresSubscription(pathname, search) {
+  if (/^\/materials\/extra\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/workspace$/i.test(pathname)) return false;
   if ((pathname === "/questions" || pathname === "/materials") && new URLSearchParams(search).has("curriculum")) return false;
   if (pathname === "/") return true;
   return SUBSCRIPTION_PROTECTED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));

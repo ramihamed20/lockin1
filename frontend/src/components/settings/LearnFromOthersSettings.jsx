@@ -41,10 +41,9 @@ export default function LearnFromOthersSettings({ userId }) {
               {options.map(option => <option key={option.id} value={option.id}>{direction === "rtl" ? option.program_name_ar : option.program_name_en}</option>)}
             </select>
           </label>}
-          {selected && <nav className="button-row" aria-label={t("pilot.curriculum")}>
-            {selected.sheets && <Link className="btn btn-soft" to={`/materials?curriculum=${selected.id}`}>{t("route.materials")}</Link>}
-            {selected.question_sources.length > 0 && <Link className="btn btn-soft" to={`/questions?curriculum=${selected.id}`}>{t("route.questions")}</Link>}
-          </nav>}
+          {selected && <Link className="btn btn-soft" to={`/materials?curriculum=${selected.id}`}>
+            {t("materials.openNamed", { name: direction === "rtl" ? selected.program_name_ar : selected.program_name_en })}
+          </Link>}
         </>
       ) : <p role="status">{t("pilot.unavailable")}</p>}
       {saveError && <ErrorPanel message={saveError} />}

@@ -25,7 +25,9 @@ def planning_active_study_evidence(
     """
     grouped: dict[UUID, list[dict[str, object]]] = {}
     rows = (
-        ActiveStudyRun.objects.filter(user_id=user_id, sheet_id__in=sheet_ids)
+        ActiveStudyRun.objects.filter(
+            pilot_route__isnull=True, user_id=user_id, sheet_id__in=sheet_ids
+        )
         .values("sheet_id", "edition", "difficulty")
         .annotate(
             run_count=Count("id", distinct=True),

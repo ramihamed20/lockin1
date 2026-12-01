@@ -18,6 +18,7 @@ def explain_links(user: User, document: CatalogDocument, attempt_id: UUID) -> di
     require_enabled()
     attempt = (
         ActiveStudyAttempt.objects.filter(
+            run__pilot_route__isnull=True,
             pk=attempt_id,
             run__user=user,
             run__sheet_id=document.version.learning_object_id,
@@ -83,6 +84,7 @@ def resumed_explain_links(user: User, document: CatalogDocument, run_id: UUID) -
     from apps.focus.models import ActiveStudyRun
 
     run = ActiveStudyRun.objects.filter(
+        pilot_route__isnull=True,
         pk=run_id,
         user=user,
         sheet_id=document.version.learning_object_id,

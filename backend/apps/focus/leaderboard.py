@@ -65,6 +65,7 @@ def _score_totals(period: str, cohort_id: UUID | None, *, team: bool) -> Any:
             user_id__exact=OuterRef("run__user_id"),
         )
     attempts = ActiveStudyAttempt.objects.filter(
+        run__pilot_route__isnull=True,
         run__user__cohort_id=cohort_id,
         submitted_at__isnull=False,
         score__isnull=False,

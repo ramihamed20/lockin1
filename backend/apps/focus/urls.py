@@ -1,4 +1,5 @@
 from django.urls import path
+from rest_framework.permissions import IsAuthenticated
 
 from .paper_workspace_views import (
     LofiSceneAdminView,
@@ -44,6 +45,32 @@ from .views import (
 app_name = "focus"
 
 urlpatterns = [
+    path(
+        "focus/curriculum-study/sheets/<uuid:sheet_id>",
+        ManagedActiveStudyAvailabilityView.as_view(
+            pilot=True, permission_classes=[IsAuthenticated]
+        ),
+    ),
+    path(
+        "focus/curriculum-study/start",
+        ManagedActiveStudyStartView.as_view(pilot=True, permission_classes=[IsAuthenticated]),
+    ),
+    path(
+        "focus/curriculum-study/<uuid:run_id>/questions",
+        ManagedActiveStudyQuestionsView.as_view(pilot=True, permission_classes=[IsAuthenticated]),
+    ),
+    path(
+        "focus/curriculum-study/<uuid:run_id>/answer",
+        ManagedActiveStudyAnswerView.as_view(pilot=True, permission_classes=[IsAuthenticated]),
+    ),
+    path(
+        "focus/curriculum-study/<uuid:run_id>/submit",
+        ManagedActiveStudySubmitView.as_view(pilot=True, permission_classes=[IsAuthenticated]),
+    ),
+    path(
+        "focus/curriculum-study/<uuid:run_id>/<str:action>",
+        ManagedActiveStudyRunView.as_view(pilot=True, permission_classes=[IsAuthenticated]),
+    ),
     path("focus/lock-in/invitations", TeamInvitationsView.as_view()),
     path(
         "focus/lock-in/invitations/<uuid:invitation_id>/<str:action>",

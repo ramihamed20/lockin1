@@ -21,3 +21,25 @@ export const learnFromOthersApi = {
     { method: "POST", body: { choice_ids: choiceIds }, allowOfflineQueue: false }
   )
 };
+
+/** The normal Active Study runtime, scoped to an online curriculum grant. */
+export function curriculumStudyApi(destination) {
+  const call = (path, body) => request(
+    `/focus/curriculum-study/${path}${path.includes("?") ? "&" : "?"}curriculum=${encodeURIComponent(destination)}`,
+    body === undefined ? {} : { method: "POST", body, allowOfflineQueue: false }
+  );
+  return {
+    getManagedActiveStudyAvailability: (sheetId, edition) => call(`sheets/${sheetId}?edition=${encodeURIComponent(edition)}`),
+    startManagedActiveStudy: ({ sheetId, difficulty, edition, studyMode, pagesPerCheckpoint, questionsPerCheckpoint, replaceExisting }) => call("start", {
+      sheet_id: sheetId, difficulty, edition, study_mode: studyMode, replace_existing: replaceExisting,
+      ...(studyMode === "custom" ? { pages_per_checkpoint: pagesPerCheckpoint, questions_per_checkpoint: questionsPerCheckpoint } : {})
+    }),
+    managedActiveStudyAction: (runId, action, body = {}) => call(`${runId}/${action}`, body),
+    savePomodoroClock: (runId, clock) => call(`${runId}/pomodoro-clock`, { clock }),
+    getManagedActiveStudyQuestions: runId => call(`${runId}/questions`),
+    submitManagedActiveStudy: (runId, attemptId, answers = []) => call(`${runId}/submit`, {
+      attempt_id: attemptId,
+      answers: answers.map(({ position, selectedAnswer }) => ({ position, selected_answer: selectedAnswer }))
+    })
+  };
+}
