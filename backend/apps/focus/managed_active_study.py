@@ -733,9 +733,7 @@ def _locked_run(*, user: User, run_id: UUID) -> ActiveStudyRun:
             raise ManagedActiveStudyRuleError("Active Study session not found.")
     else:
         route = None
-    run.sheet = _sheet_for_user(
-        user=user, sheet_id=run.sheet_id, edition=run.edition, route=route
-    )
+    run.sheet = _sheet_for_user(user=user, sheet_id=run.sheet_id, edition=run.edition, route=route)
     return run
 
 
@@ -871,36 +869,10 @@ def complete_part_reading(
         run.unlocked_pages = end_page
         run.stage = ActiveStudyRun.Stage.CHECKPOINT
         run.save(update_fields=("plan_signature", "unlocked_pages", "stage", "updated_at"))
-        if run.pilot_route_id is None:
-            from apps.intelligence.events import emit_learning_event
-            from apps.intelligence.models import LearningEvent
-
-            emit_learning_event(
-                user=user,
-                event_type=LearningEvent.EventType.READING_PROGRESS,
-                source_system="focus",
-                source_record_id=f"reading:{run.pk}:p{run.current_part}",
-                idempotency_key=f"focus:reading:{run.pk}:p{run.current_part}",
-                content_version_id=run.sheet.published_version_id if run.sheet_id else None,
-                session_id=run.pk,
-                payload={
-                    "target_type": "pdf_page_range",
-                    "target_id": str(run.sheet_id or run.sheet_slug),
-                    "part_number": int(run.current_part),
-                    "unlocked_pages": int(run.unlocked_pages),
-                },
-            )
-        return run
-    if part is not None or end_page is not None or question_count is not None:
-        raise ManagedActiveStudyRuleError("Page choices are available only in Pomodoro style.")
-    if run.status != ActiveStudyRun.Status.ACTIVE or run.stage != ActiveStudyRun.Stage.READING:
-        raise ManagedActiveStudyRuleError("This part is not ready for its checkpoint.")
-    run.stage = ActiveStudyRun.Stage.CHECKPOINT
-    run.save(update_fields=("stage", "updated_at"))
-    if run.pilot_route_id is None:
         from apps.intelligence.events import emit_learning_event
         from apps.intelligence.models import LearningEvent
 
+        is_pilot = run.pilot_route_id is not None
         emit_learning_event(
             user=user,
             event_type=LearningEvent.EventType.READING_PROGRESS,
@@ -914,8 +886,38 @@ def complete_part_reading(
                 "target_id": str(run.sheet_id or run.sheet_slug),
                 "part_number": int(run.current_part),
                 "unlocked_pages": int(run.unlocked_pages),
+                "learning_scope": "learn_from_others" if is_pilot else "primary_curriculum",
+                "counts_for_primary_curriculum": not is_pilot,
             },
         )
+        return run
+    if part is not None or end_page is not None or question_count is not None:
+        raise ManagedActiveStudyRuleError("Page choices are available only in Pomodoro style.")
+    if run.status != ActiveStudyRun.Status.ACTIVE or run.stage != ActiveStudyRun.Stage.READING:
+        raise ManagedActiveStudyRuleError("This part is not ready for its checkpoint.")
+    run.stage = ActiveStudyRun.Stage.CHECKPOINT
+    run.save(update_fields=("stage", "updated_at"))
+    from apps.intelligence.events import emit_learning_event
+    from apps.intelligence.models import LearningEvent
+
+    is_pilot = run.pilot_route_id is not None
+    emit_learning_event(
+        user=user,
+        event_type=LearningEvent.EventType.READING_PROGRESS,
+        source_system="focus",
+        source_record_id=f"reading:{run.pk}:p{run.current_part}",
+        idempotency_key=f"focus:reading:{run.pk}:p{run.current_part}",
+        content_version_id=run.sheet.published_version_id if run.sheet_id else None,
+        session_id=run.pk,
+        payload={
+            "target_type": "pdf_page_range",
+            "target_id": str(run.sheet_id or run.sheet_slug),
+            "part_number": int(run.current_part),
+            "unlocked_pages": int(run.unlocked_pages),
+            "learning_scope": "learn_from_others" if is_pilot else "primary_curriculum",
+            "counts_for_primary_curriculum": not is_pilot,
+        },
+    )
     return run
 
 
@@ -1045,11 +1047,11 @@ def _record_answer(
             selected_answer=selected_answer,
             was_correct=correct,
         )
-        if run.pilot_route_id is None:
-            from apps.intelligence.backfill import build_active_study_answer_event_kwargs
-            from apps.intelligence.events import emit_learning_event
+        from apps.intelligence.backfill import build_active_study_answer_event_kwargs
+        from apps.intelligence.events import emit_learning_event
 
-            emit_learning_event(**build_active_study_answer_event_kwargs(ans))
+        emit_learning_event(**build_active_study_answer_event_kwargs(ans))
+        if run.pilot_route_id is None:
             record_question_attempt(
                 event=_question_event(
                     run=run,
@@ -1110,8 +1112,6 @@ def _record_submitted_answers(
         held[position] = checked
         created.append(checked)
     ActiveStudyAnswer.objects.bulk_create(created)
-    if run.pilot_route_id is not None:
-        return
     from apps.intelligence.backfill import build_active_study_answer_event_kwargs
     from apps.intelligence.events import emit_learning_event
 
@@ -1119,16 +1119,17 @@ def _record_submitted_answers(
         if checked.answered_at is None:
             checked.answered_at = timezone.now()
         emit_learning_event(**build_active_study_answer_event_kwargs(checked))
-        record_question_attempt(
-            event=_question_event(
-                run=run,
-                attempt=attempt,
-                question=source[checked.question_position - 1],
-                position=checked.question_position,
-                selected=checked.selected_answer,
-                correct=checked.was_correct,
+        if run.pilot_route_id is None:
+            record_question_attempt(
+                event=_question_event(
+                    run=run,
+                    attempt=attempt,
+                    question=source[checked.question_position - 1],
+                    position=checked.question_position,
+                    selected=checked.selected_answer,
+                    correct=checked.was_correct,
+                )
             )
-        )
 
 
 @transaction.atomic

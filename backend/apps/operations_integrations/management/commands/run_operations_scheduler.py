@@ -64,6 +64,14 @@ JOBS = (
         min_interval_seconds=5,
     ),
     JobSpec(
+        "intelligence_suppression_sync",
+        "apply_privacy_suppression_ledger",
+        "INTELLIGENCE_SUPPRESSION_SYNC_INTERVAL_SECONDS",
+        60,
+        lambda: {"reconcile_auto": True},
+        min_interval_seconds=15,
+    ),
+    JobSpec(
         "lock_in_expiry",
         "settle_lock_in_sessions",
         "LOCKIN_EXPIRY_INTERVAL_SECONDS",

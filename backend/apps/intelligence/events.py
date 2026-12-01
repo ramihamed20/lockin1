@@ -1,19 +1,22 @@
 """WP-01 Unified LearningEvent emission & Transactional Outbox insertion.
 
 Enforces:
-- Strict feature-flag short-circuit (`intelligence_core` OFF -> O(1) no-op).
+- Strict feature-flag short-circuit (`intelligence_core` OFF -> O(1) cached no-op, 0 DB queries).
 - Strictly structured, PII-free payload validation (rejects raw student text/emails/names).
 - Deterministic canonical SHA-256 `payload_digest`.
 - Idempotent `(user, idempotency_key)` and `(source_system, source_record_id, event_type)`
   handling; identical key + different digest raises `EventConflictError` (HTTP 409).
 - Memory epoch & `memory_reset_at` anti-resurrection gate (drops stale offline/backfill events).
 - Runs inside the caller's existing `@transaction.atomic` for true ACID transactional outbox.
+- PostgreSQL 18.4 fast path collapses suppression gate + LearningEvent insert +
+  LearningOutboxEvent insert into ONE atomic data-modifying CTE (1 SQL roundtrip, 0 savepoints).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -22,7 +25,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException, ValidationError
@@ -135,10 +138,19 @@ def _is_suppressed_for_user(
     claimed_memory_epoch: int | None,
 ) -> tuple[bool, str]:
     """Check account deletion, memory_epoch mismatch, memory_reset_at, and suppression ledger."""
+    # Re-read live user status & memory_epoch to catch concurrent deletion/reset.
+    db_user = (
+        User.objects.filter(pk=user.pk).values_list("is_active", "status", "memory_epoch").first()
+    )
+    if db_user is None:
+        return True, "dropped_deleted"
+    db_active, db_status, db_epoch = db_user
+    if not db_active or db_status == User.Status.DELETED:
+        return True, "dropped_deleted"
     if not user.is_active or user.status == User.Status.DELETED:
         return True, "dropped_deleted"
 
-    current_epoch = int(getattr(user, "memory_epoch", 1))
+    current_epoch = max(int(getattr(user, "memory_epoch", 1)), int(db_epoch))
     if claimed_memory_epoch is not None and int(claimed_memory_epoch) < current_epoch:
         return True, "dropped_post_reset"
 
@@ -168,6 +180,147 @@ def _is_suppressed_for_user(
             return True, "dropped_post_reset"
 
     return False, ""
+
+
+_PG_EMIT_CTE_SQL = """
+WITH supp AS (
+    SELECT
+        COALESCE(
+            BOOL_OR(
+                s.action = %s
+                OR %s <= s.effective_at
+                OR (%s::integer IS NOT NULL AND %s::integer < s.min_memory_epoch)
+            ),
+            FALSE
+        ) AS blocked,
+        COALESCE(MAX(s.min_memory_epoch), 1) AS min_epoch
+    FROM accounts_privacysuppressionrecord s
+    WHERE s.subject_user_id = %s
+),
+ins_ev AS (
+    INSERT INTO intelligence_learningevent (
+        event_id, schema_version, user_id, memory_epoch, event_type,
+        occurred_at, received_at, source_system, source_record_id,
+        content_version_id, session_id, idempotency_key, payload_digest,
+        payload, provenance
+    )
+    SELECT
+        %s, %s, %s, GREATEST(%s, supp.min_epoch), %s,
+        %s, %s, %s, %s,
+        %s, %s, %s, %s,
+        %s::jsonb, %s
+    FROM supp
+    WHERE NOT supp.blocked
+      AND (%s::integer IS NULL OR %s::integer >= GREATEST(%s, supp.min_epoch))
+    ON CONFLICT DO NOTHING
+    RETURNING event_id, memory_epoch
+)
+INSERT INTO intelligence_learningoutboxevent (
+    id, event_id, user_id, memory_epoch, priority, status,
+    attempts, max_attempts, next_attempt_at, locked_until,
+    last_error, created_at, processed_at
+)
+SELECT
+    %s, ins_ev.event_id, %s, ins_ev.memory_epoch, %s, %s,
+    0, 5, %s, NULL,
+    '', %s, NULL
+FROM ins_ev
+RETURNING event_id, memory_epoch
+"""
+
+
+def _emit_postgres_fast(
+    *,
+    user: User,
+    event_type: str,
+    source_system: str,
+    source_record_id: str,
+    idempotency_key: str,
+    digest: str,
+    clean_payload: dict[str, Any],
+    payload_json: str,
+    ts: datetime,
+    now: datetime,
+    content_version_id: UUID | None,
+    session_id: UUID | None,
+    provenance: str,
+    priority: int,
+    schema_version: int,
+    claimed_memory_epoch: int | None,
+) -> EmitResult | None:
+    """Single-roundtrip PostgreSQL CTE for suppression gate + event + outbox ACID insert."""
+    new_event_id = uuid.uuid4()
+    new_outbox_id = uuid.uuid4()
+    src_sys = source_system[:32]
+    src_rec = str(source_record_id)[:128]
+    idem_key = str(idempotency_key)[:160]
+    user_epoch = int(getattr(user, "memory_epoch", 1))
+    claimed_int = int(claimed_memory_epoch) if claimed_memory_epoch is not None else None
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            _PG_EMIT_CTE_SQL,
+            [
+                # supp params
+                PrivacySuppressionRecord.Action.ACCOUNT_ERASURE,
+                ts,
+                claimed_int,
+                claimed_int,
+                user.pk,
+                # ins_ev params
+                new_event_id,
+                int(schema_version),
+                user.pk,
+                user_epoch,
+                event_type,
+                ts,
+                now,
+                src_sys,
+                src_rec,
+                content_version_id,
+                session_id,
+                idem_key,
+                digest,
+                payload_json,
+                provenance,
+                claimed_int,
+                claimed_int,
+                user_epoch,
+                # ins_outbox params
+                new_outbox_id,
+                user.pk,
+                int(priority),
+                LearningOutboxEvent.Status.PENDING,
+                now,
+                now,
+            ],
+        )
+        row = cursor.fetchone()
+
+    if row is None:
+        return None
+
+    inserted_event_id, live_epoch = row
+    event = LearningEvent(
+        event_id=inserted_event_id,
+        schema_version=schema_version,
+        user=user,
+        memory_epoch=int(live_epoch),
+        event_type=event_type,
+        occurred_at=ts,
+        received_at=now,
+        source_system=src_sys,
+        source_record_id=src_rec,
+        content_version_id=content_version_id,
+        session_id=session_id,
+        idempotency_key=idem_key,
+        payload_digest=digest,
+        payload=clean_payload,
+        provenance=provenance,
+    )
+    event._state.adding = False
+    event._state.db = connection.alias
+    return EmitResult(status="created", event=event)
 
 
 def emit_learning_event(
@@ -201,15 +354,11 @@ def emit_learning_event(
     if claimed_memory_epoch is None:
         claimed_memory_epoch = _CTX_CLAIMED_EPOCH.get()
 
-    ts = occurred_at or timezone.now()
-    suppressed, reason = _is_suppressed_for_user(
-        user=user,
-        occurred_at=ts,
-        claimed_memory_epoch=claimed_memory_epoch,
-    )
-    if suppressed:
-        return EmitResult(status=reason, event=None)
+    if not user.is_active or user.status == User.Status.DELETED:
+        return EmitResult(status="dropped_deleted", event=None)
 
+    now = timezone.now()
+    ts = occurred_at or now
     clean_payload = _validate_structured_payload(payload)
     digest = canonical_payload_digest(
         schema_version=schema_version,
@@ -220,7 +369,65 @@ def emit_learning_event(
         payload=clean_payload,
     )
 
-    # Check existing by (user, idempotency_key) first for explicit 409 conflict detection.
+    # PostgreSQL 18.4 single-roundtrip atomic CTE fast path (0 savepoints, 1 SQL call).
+    if connection.vendor == "postgresql":
+        payload_json = json.dumps(clean_payload, separators=(",", ":"), ensure_ascii=False)
+        fast = _emit_postgres_fast(
+            user=user,
+            event_type=event_type,
+            source_system=source_system,
+            source_record_id=source_record_id,
+            idempotency_key=idempotency_key,
+            digest=digest,
+            clean_payload=clean_payload,
+            payload_json=payload_json,
+            ts=ts,
+            now=now,
+            content_version_id=content_version_id,
+            session_id=session_id,
+            provenance=provenance,
+            priority=priority,
+            schema_version=schema_version,
+            claimed_memory_epoch=claimed_memory_epoch,
+        )
+        if fast is not None:
+            return fast
+
+        # Fast path inserted 0 rows -> disambiguate suppression vs duplicate vs 409 conflict.
+        suppressed, reason = _is_suppressed_for_user(
+            user=user,
+            occurred_at=ts,
+            claimed_memory_epoch=claimed_memory_epoch,
+        )
+        if suppressed:
+            return EmitResult(status=reason, event=None)
+
+        existing = (
+            LearningEvent.objects.filter(
+                user=user, idempotency_key=str(idempotency_key)[:160]
+            ).first()
+            or LearningEvent.objects.filter(
+                source_system=source_system[:32],
+                source_record_id=str(source_record_id)[:128],
+                event_type=event_type,
+            ).first()
+        )
+        if existing is not None:
+            if existing.payload_digest != digest:
+                raise EventConflictError()
+            return EmitResult(status="duplicate", event=existing)
+
+        return EmitResult(status="dropped_post_reset", event=None)
+
+    # Non-PostgreSQL unit runner fallback (SQLite convenience runs only).
+    suppressed, reason = _is_suppressed_for_user(
+        user=user,
+        occurred_at=ts,
+        claimed_memory_epoch=claimed_memory_epoch,
+    )
+    if suppressed:
+        return EmitResult(status=reason, event=None)
+
     existing_by_key = LearningEvent.objects.filter(
         user=user, idempotency_key=idempotency_key
     ).first()
@@ -240,7 +447,6 @@ def emit_learning_event(
         return EmitResult(status="duplicate", event=existing_by_source)
 
     current_epoch = int(getattr(user, "memory_epoch", 1))
-    now = timezone.now()
     try:
         with transaction.atomic():
             event = LearningEvent.objects.create(
@@ -268,7 +474,6 @@ def emit_learning_event(
             )
             return EmitResult(status="created", event=event)
     except IntegrityError:
-        # Handle concurrent duplicate emission racing on unique constraint cleanly.
         raced = (
             LearningEvent.objects.filter(user=user, idempotency_key=idempotency_key).first()
             or LearningEvent.objects.filter(

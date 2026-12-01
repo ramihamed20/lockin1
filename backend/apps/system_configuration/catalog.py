@@ -200,5 +200,20 @@ DEFINITIONS = {
             value_type="boolean",
             default=False,
         ),
+        ConfigurationDefinition(
+            key="intelligence_beta_v1_config",
+            name="Mastery model beta_v1 calibration thresholds (JSON)",
+            description=(
+                "Versioned, transparent JSON calibration thresholds for deterministic "
+                "4D mastery (tau_days, difficulty_mult, item_type_mult, status thresholds)."
+            ),
+            value_type="string",
+            default=(
+                '{"model_version":"beta_v1","min_evidence_count":4,"min_distinct_items":3,'
+                '"verification_gap_days":30.0,"good_evidence_score":0.78,'
+                '"good_evidence_confidence":0.60,"good_evidence_min_sessions":2,'
+                '"needs_practice_score":0.58}'
+            ),
+        ),
     )
 }

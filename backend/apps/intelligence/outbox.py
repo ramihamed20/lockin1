@@ -1,16 +1,22 @@
 """WP-01 Fast Outbox Processor & WP-03 Deterministic Memory Projection Engine.
 
 Guarantees:
-- Concurrency-safe batch claiming via `SELECT ... FOR UPDATE SKIP LOCKED` ordered by
-  `(priority ASC, next_attempt_at ASC, created_at ASC)`.
+- Concurrency-safe batch claiming via `SELECT ... FOR UPDATE SKIP LOCKED` using lean
+  partial indexes (`intel_outbox_pending_poll_idx` & `intel_outbox_lease_partial_idx`).
 - Per-consumer idempotency via `ProcessedEvent(consumer, event)` (10x replay safe).
 - Anti-resurrection under lock: re-validates `User.is_active`, `User.status != DELETED`,
   `event.memory_epoch == user.memory_epoch`, and `event.occurred_at > profile.memory_reset_at`.
-- Scientific integrity:
+- Scientific integrity (`beta_v1` Master Plan §9.1 exact compliance):
   - Exposure/skip/self-reported events carry `weight = 0.0` (never alter mastery alpha/beta).
-  - Quarantined items (`ContentQualityFlag`) are excluded (`is_valid=False`).
-  - Same-item (`item_key`) repeats within 24h decay weight (`1.0 -> 0.25 -> 0.0`) so repeating
-    the same question never inflates mastery or confidence.
+  - Quarantined items (`ContentQualityFlag`) are checked under target advisory lock and
+    excluded (`is_valid=False`) with exact flag-ID attribution.
+  - Same-item (`item_key`) repeats within 24h decay weight (`1.0 -> 0.25 -> 0.0`).
+  - Delayed recall (`>= 24h`) in review/weekly_recall applies `1.20` weight cleanly to
+    `retention` (daily/mistake review) or `recall` (`weekly_recall` / delayed recall).
+  - Difficulty & item-type multipliers (`easy=0.85, hard=1.25; true_false=0.70,
+    multiple_select=1.15, written_rubric=1.35`) are applied ONCE inside `compute_concept_state`
+    (never double-multiplied).
+  - Thresholds are versioned and configurable via `get_active_beta_v1_config()`.
 - Exponential backoff retry (`5 * 2**attempt`, capped 300s) and `dead_letter` escalation.
 - Zero-PII StatsD observability metrics.
 """
@@ -33,7 +39,8 @@ from apps.knowledge.graph_services import resolve_canonical_concept
 from apps.knowledge.models import CanonicalConcept, ContentAnchor
 from platform_core.observability import providers
 
-from .memory_model import EvidencePoint, compute_concept_state
+from .flags import get_active_beta_v1_config
+from .memory_model import BetaV1Config, EvidencePoint, compute_concept_state
 from .models import (
     LearnerConceptState,
     LearnerMemoryProfile,
@@ -42,7 +49,7 @@ from .models import (
     LearningOutboxEvent,
     ProcessedEvent,
 )
-from .quality import is_target_quarantined
+from .quality import acquire_quality_target_lock, active_quarantine_flag_for_target
 
 logger = logging.getLogger("lockin.intelligence.outbox")
 TRIPOLI_TZ = ZoneInfo("Africa/Tripoli")
@@ -63,6 +70,7 @@ _SELF_REPORTED_EVENT_TYPES = frozenset(
         LearningEvent.EventType.SUMMARY_SUBMITTED,
     }
 )
+_RECALL_REVIEW_CONTEXTS = frozenset({"weekly_recall", "recall", "delayed_recall"})
 
 
 def _tripoli_date(ts: datetime) -> date:
@@ -99,21 +107,28 @@ def _resolve_event_concepts(
             .order_by("-relevance_weight", "id")
         )
         for anchor in anchors:
-            canonical = resolve_canonical_concept(anchor.concept_id)
-            if canonical.status == CanonicalConcept.Status.PUBLISHED:
-                resolved.setdefault(canonical.pk, (canonical, anchor))
+            concept = anchor.concept
+            if concept.status == CanonicalConcept.Status.MERGED:
+                concept = resolve_canonical_concept(concept.pk)
+            if concept.status == CanonicalConcept.Status.PUBLISHED:
+                resolved.setdefault(concept.pk, (concept, anchor))
 
     # 2) Explicit canonical concept UUIDs (when supplied by an authoritative domain)
     raw_concept_ids = payload.get("concept_ids")
-    if isinstance(raw_concept_ids, list):
+    if isinstance(raw_concept_ids, list) and raw_concept_ids:
+        parsed_ids: list[UUID] = []
         for raw_id in raw_concept_ids:
             try:
-                cid = UUID(str(raw_id))
+                parsed_ids.append(UUID(str(raw_id)))
             except ValueError:
                 continue
-            found = CanonicalConcept.objects.filter(pk=cid).first()
-            if found is not None:
-                canonical = resolve_canonical_concept(found.pk)
+        if parsed_ids:
+            for found in CanonicalConcept.objects.filter(pk__in=parsed_ids):
+                canonical = (
+                    resolve_canonical_concept(found.pk)
+                    if found.status == CanonicalConcept.Status.MERGED
+                    else found
+                )
                 if canonical.status == CanonicalConcept.Status.PUBLISHED:
                     resolved.setdefault(canonical.pk, (canonical, None))
 
@@ -125,7 +140,14 @@ def _evidence_spec_for_event(
     event: LearningEvent,
     user_id: UUID,
 ) -> tuple[str, str, float | None, float, str, str, str]:
-    """Return `(dimension, evidence_kind, outcome, weight, difficulty, item_type, item_key)`."""
+    """Return `(dimension, evidence_kind, outcome, weight, difficulty, item_type, item_key)`.
+
+    Per Master Plan §9.1:
+    - `weight` here is strictly the attempt weight (`1.0` independent, `0.25` hint/retry/1st <24h
+      repeat, `0.0` >=2 <24h repeats or exposure/skip/self-reported, `1.20` delayed recall >=24h,
+      `1.10` high-confidence rubric written so `1.10 * 1.35 = 1.485 <= 1.50`).
+    - `difficulty_mult` and `item_type_mult` are applied ONCE inside `compute_concept_state()`.
+    """
     payload = event.payload if isinstance(event.payload, dict) else {}
     et = event.event_type
     difficulty = str(payload.get("difficulty", "medium")).lower()
@@ -184,20 +206,29 @@ def _evidence_spec_for_event(
             item_key,
         )
 
-    # Determine dimension & base weight
+    # Determine dimension & attempt base weight (NO double-multiplication of difficulty/type).
     dimension: str
     if et == LearningEvent.EventType.REVIEW_RECALLED:
-        dimension = LearningEvidence.Dimension.RETENTION
+        ctx = str(payload.get("context", "")).strip().lower()
+        dimension = (
+            LearningEvidence.Dimension.RECALL
+            if ctx in _RECALL_REVIEW_CONTEXTS
+            else LearningEvidence.Dimension.RETENTION
+        )
         base_weight = 1.20
         evidence_kind = LearningEvidence.EvidenceKind.OBJECTIVE
     elif et in (LearningEvent.EventType.WRITTEN_SUBMITTED, LearningEvent.EventType.GRADE_FINALIZED):
         dimension = LearningEvidence.Dimension.APPLICATION
-        base_weight = 1.35
+        # TYPE_MULT["written_rubric"] = 1.35 is applied in compute_concept_state().
+        # High-confidence rubric grades use 1.10 (1.10 * 1.35 = 1.485 <= 1.50 cap).
+        base_weight = 1.10 if payload.get("high_confidence_rubric") else 1.00
         item_type = "written_rubric"
         evidence_kind = LearningEvidence.EvidenceKind.RUBRIC_GRADED
     elif difficulty == "hard" or payload.get("clinical_application"):
         dimension = LearningEvidence.Dimension.APPLICATION
-        base_weight = 1.25
+        # DIFFICULTY_MULT["hard"] = 1.25 is applied in compute_concept_state();
+        # clinical_application on non-hard items receives 1.25 attempt weight.
+        base_weight = 1.00 if difficulty == "hard" else 1.25
         evidence_kind = LearningEvidence.EvidenceKind.OBJECTIVE
     elif et == LearningEvent.EventType.QUESTION_RETRIED:
         dimension = LearningEvidence.Dimension.UNDERSTANDING
@@ -246,27 +277,18 @@ def _evidence_spec_for_event(
     )
 
 
-@transaction.atomic
-def recompute_concept_state(
+def _recompute_concept_state_unlocked(
     *,
-    user_id: UUID,
+    user: User,
     concept_id: UUID,
-    now: datetime | None = None,
-    expected_memory_epoch: int | None = None,
-) -> LearnerConceptState | None:
-    """Deterministically recompute one `(user, concept)` state under User row lock."""
+    eval_now: datetime,
+    config: BetaV1Config,
+) -> LearnerConceptState:
+    """Recompute one `(user, concept)` state assuming caller holds `User` row lock."""
     started = time.monotonic()
-    user = User.objects.select_for_update().filter(pk=user_id).first()
-    if user is None or not user.is_active or user.status == User.Status.DELETED:
-        return None
     current_epoch = int(user.memory_epoch)
-    if expected_memory_epoch is not None and int(expected_memory_epoch) != current_epoch:
-        # Stale worker detected: discard projection without resurrecting wiped memory!
-        return None
-
-    eval_now = now or timezone.now()
     rows = list(
-        LearningEvidence.objects.filter(user_id=user_id, concept_id=concept_id)
+        LearningEvidence.objects.filter(user_id=user.pk, concept_id=concept_id)
         .order_by("occurred_at", "id")
         .only(
             "dimension",
@@ -296,9 +318,9 @@ def recompute_concept_state(
         )
         for r in rows
     ]
-    computed = compute_concept_state(points, now=eval_now)
+    computed = compute_concept_state(points, now=eval_now, config=config)
     state, _ = LearnerConceptState.objects.update_or_create(
-        user_id=user_id,
+        user_id=user.pk,
         concept_id=concept_id,
         defaults={
             "understanding_score": computed.scores["understanding"],
@@ -333,22 +355,86 @@ def recompute_concept_state(
     return state
 
 
+@transaction.atomic
+def recompute_concept_state(
+    *,
+    user_id: UUID,
+    concept_id: UUID,
+    now: datetime | None = None,
+    expected_memory_epoch: int | None = None,
+    config: BetaV1Config | None = None,
+) -> LearnerConceptState | None:
+    """Deterministically recompute one `(user, concept)` state under User row lock."""
+    user = User.objects.select_for_update().filter(pk=user_id).first()
+    if user is None or not user.is_active or user.status == User.Status.DELETED:
+        return None
+    current_epoch = int(user.memory_epoch)
+    if expected_memory_epoch is not None and int(expected_memory_epoch) != current_epoch:
+        # Stale worker detected: discard projection without resurrecting wiped memory!
+        return None
+    return _recompute_concept_state_unlocked(
+        user=user,
+        concept_id=concept_id,
+        eval_now=now or timezone.now(),
+        config=config or get_active_beta_v1_config(),
+    )
+
+
 def _project_event_locked(
     *,
     event: LearningEvent,
     consumer: str,
+    outbox_id: UUID | None = None,
+    config: BetaV1Config | None = None,
 ) -> dict[str, Any]:
     """Process one LearningEvent atomically under User row lock with epoch/idempotency checks."""
+    active_config = config or get_active_beta_v1_config()
+
+    def _finish_outbox(final_status: str, processed_at: datetime) -> None:
+        if outbox_id is not None:
+            LearningOutboxEvent.objects.filter(pk=outbox_id).update(
+                status=final_status,
+                locked_until=None,
+                processed_at=processed_at,
+                last_error="",
+            )
+
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    target_type_val = str(payload.get("target_type", "")) or None
+    target_id_val = (
+        str(payload.get("target_id", "")).strip()
+        or str(payload.get("item_key", "")).strip()
+        or str(payload.get("question_id", "")).strip()
+        or (str(event.content_version_id) if event.content_version_id else "")
+        or f"{event.source_system}:{event.source_record_id}"
+    )[:180]
+
     with transaction.atomic():
+        now = timezone.now()
+        # Strict global lock order: 1) quality_target_lock -> 2) accounts_user FOR UPDATE.
+        # Matches quality.quarantine_quality_flag() -> recompute_concept_state() so
+        # concurrent quarantine and outbox ingestion can NEVER deadlock (AB-BA free).
+        if event.event_type != LearningEvent.EventType.EVIDENCE_INVALIDATED:
+            acquire_quality_target_lock(
+                target_type=target_type_val,
+                target_id=target_id_val,
+                content_version_id=event.content_version_id,
+            )
         user = User.objects.select_for_update().filter(pk=event.user_id).first()
         if user is None or not user.is_active or user.status == User.Status.DELETED:
             providers.metric_sink.increment("intelligence.outbox.cancelled_epoch_stale")
+            _finish_outbox(LearningOutboxEvent.Status.CANCELLED, now)
             return {"status": "cancelled", "reason": "user_inactive_or_deleted"}
 
         current_epoch = int(user.memory_epoch)
-        profile = LearnerMemoryProfile.objects.filter(user_id=user.pk).first()
+        profile = (
+            LearnerMemoryProfile.objects.filter(user_id=user.pk)
+            .only("memory_reset_at", "memory_epoch")
+            .first()
+        )
         if event.memory_epoch < current_epoch:
             providers.metric_sink.increment("intelligence.outbox.cancelled_epoch_stale")
+            _finish_outbox(LearningOutboxEvent.Status.CANCELLED, now)
             return {"status": "cancelled", "reason": "memory_epoch_stale"}
         if (
             profile is not None
@@ -356,14 +442,15 @@ def _project_event_locked(
             and event.occurred_at <= profile.memory_reset_at
         ):
             providers.metric_sink.increment("intelligence.outbox.cancelled_epoch_stale")
+            _finish_outbox(LearningOutboxEvent.Status.CANCELLED, now)
             return {"status": "cancelled", "reason": "before_memory_reset_at"}
 
         # Strict per-consumer idempotency (safe under 10x replays).
         if ProcessedEvent.objects.filter(consumer=consumer, event=event).exists():
+            _finish_outbox(LearningOutboxEvent.Status.DONE, now)
             return {"status": "duplicate", "evidences": 0}
 
         if event.event_type == LearningEvent.EventType.EVIDENCE_INVALIDATED:
-            payload = event.payload if isinstance(event.payload, dict) else {}
             reason = str(payload.get("reason", "evidence_invalidated"))[:120]
             q = Q(user_id=user.pk, is_valid=True)
             if event.content_version_id is not None:
@@ -375,18 +462,17 @@ def _project_event_locked(
             affected_cids = list(
                 LearningEvidence.objects.filter(q).values_list("concept_id", flat=True).distinct()
             )
-            now = timezone.now()
             inv_count = LearningEvidence.objects.filter(q).update(
                 is_valid=False,
                 invalidated_reason=reason,
                 invalidated_at=now,
             )
             for cid in affected_cids:
-                recompute_concept_state(
-                    user_id=user.pk,
+                _recompute_concept_state_unlocked(
+                    user=user,
                     concept_id=cid,
-                    now=now,
-                    expected_memory_epoch=current_epoch,
+                    eval_now=now,
+                    config=active_config,
                 )
             summary = {
                 "status": "processed",
@@ -396,6 +482,7 @@ def _project_event_locked(
             ProcessedEvent.objects.create(
                 consumer=consumer, event=event, user=user, result_summary=summary
             )
+            _finish_outbox(LearningOutboxEvent.Status.DONE, now)
             return summary
 
         concepts = _resolve_event_concepts(event)
@@ -408,6 +495,7 @@ def _project_event_locked(
             ProcessedEvent.objects.create(
                 consumer=consumer, event=event, user=user, result_summary=summary
             )
+            _finish_outbox(LearningOutboxEvent.Status.DONE, now)
             return summary
 
         (
@@ -420,15 +508,19 @@ def _project_event_locked(
             item_key,
         ) = _evidence_spec_for_event(event=event, user_id=user.pk)
 
-        payload = event.payload if isinstance(event.payload, dict) else {}
-        quarantined = is_target_quarantined(
-            target_type=str(payload.get("target_type", "")) or None,
-            target_id=str(payload.get("target_id", "")) or item_key,
+        covering_flag = active_quarantine_flag_for_target(
+            target_type=target_type_val,
+            target_id=target_id_val,
             content_version_id=event.content_version_id,
+        )
+        quarantined = covering_flag is not None
+        quarantine_reason = (
+            f"quarantined_at_ingestion:{covering_flag.reason_code}:{covering_flag.pk}"[:120]
+            if covering_flag is not None
+            else ""
         )
 
         session_day = _tripoli_date(event.occurred_at)
-        now = timezone.now()
         created_count = 0
         for canonical, anchor in concepts:
             _, created = LearningEvidence.objects.get_or_create(
@@ -447,18 +539,18 @@ def _project_event_locked(
                     "item_key": item_key,
                     "session_day": session_day,
                     "is_valid": not quarantined,
-                    "invalidated_reason": "quarantined_at_ingestion" if quarantined else "",
+                    "invalidated_reason": quarantine_reason,
                     "invalidated_at": now if quarantined else None,
                     "occurred_at": event.occurred_at,
                 },
             )
             if created:
                 created_count += 1
-            recompute_concept_state(
-                user_id=user.pk,
+            _recompute_concept_state_unlocked(
+                user=user,
                 concept_id=canonical.pk,
-                now=now,
-                expected_memory_epoch=current_epoch,
+                eval_now=now,
+                config=active_config,
             )
 
         summary = {
@@ -470,6 +562,7 @@ def _project_event_locked(
         ProcessedEvent.objects.create(
             consumer=consumer, event=event, user=user, result_summary=summary
         )
+        _finish_outbox(LearningOutboxEvent.Status.DONE, now)
         return summary
 
 
@@ -488,18 +581,30 @@ def process_outbox_batch(
     duplicates = 0
     retried = 0
     dead_lettered = 0
+    limit = max(1, int(batch_size))
 
     with transaction.atomic():
-        claim_qs = (
+        # Primary claim hits the lean partial index `intel_outbox_pending_poll_idx`.
+        pending_rows = list(
             LearningOutboxEvent.objects.select_for_update(skip_locked=True)
-            .filter(
-                Q(status=LearningOutboxEvent.Status.PENDING, next_attempt_at__lte=now)
-                | Q(status=LearningOutboxEvent.Status.PROCESSING, locked_until__lte=now)
-            )
-            .order_by("priority", "next_attempt_at", "created_at")[: max(1, int(batch_size))]
+            .filter(status=LearningOutboxEvent.Status.PENDING, next_attempt_at__lte=now)
+            .order_by("priority", "next_attempt_at", "created_at")[:limit]
         )
-        claimed = list(claim_qs)
-        claim_ids = [row.pk for row in claimed]
+        claim_ids = [row.pk for row in pending_rows]
+        remaining_slots = limit - len(claim_ids)
+        if remaining_slots > 0:
+            # Reclaim expired leases via partial index `intel_outbox_lease_partial_idx`.
+            expired_rows = list(
+                LearningOutboxEvent.objects.select_for_update(skip_locked=True)
+                .filter(
+                    status=LearningOutboxEvent.Status.PROCESSING,
+                    locked_until__isnull=False,
+                    locked_until__lte=now,
+                )
+                .order_by("locked_until")[:remaining_slots]
+            )
+            claim_ids.extend(row.pk for row in expired_rows)
+
         if claim_ids:
             LearningOutboxEvent.objects.filter(pk__in=claim_ids).update(
                 status=LearningOutboxEvent.Status.PROCESSING,
@@ -517,25 +622,29 @@ def process_outbox_batch(
             "elapsed_ms": round((time.monotonic() - started) * 1000.0, 2),
         }
 
+    active_config = get_active_beta_v1_config()
     entries = list(
         LearningOutboxEvent.objects.select_related("event")
         .filter(pk__in=claim_ids)
         .order_by("priority", "next_attempt_at", "created_at")
     )
 
-    for entry in entries:
+    unprocessed_ids: list[UUID] = []
+    for idx, entry in enumerate(entries):
         if time.monotonic() - started >= max_seconds:
-            # Release remaining claimed entries immediately back to PENDING.
-            LearningOutboxEvent.objects.filter(
-                pk=entry.pk, status=LearningOutboxEvent.Status.PROCESSING
-            ).update(status=LearningOutboxEvent.Status.PENDING, locked_until=None)
-            continue
+            unprocessed_ids = [e.pk for e in entries[idx:]]
+            break
 
         lag_s = max(0.0, (timezone.now() - entry.created_at).total_seconds())
         providers.metric_sink.observe("intelligence.outbox.lag_seconds", value=lag_s)
 
         try:
-            outcome = _project_event_locked(event=entry.event, consumer=consumer)
+            outcome = _project_event_locked(
+                event=entry.event,
+                consumer=consumer,
+                outbox_id=entry.pk,
+                config=active_config,
+            )
         except Exception as exc:  # noqa: BLE001
             next_attempts = int(entry.attempts) + 1
             if next_attempts >= int(entry.max_attempts):
@@ -565,24 +674,18 @@ def process_outbox_batch(
 
         status_val = outcome.get("status")
         if status_val == "cancelled":
-            LearningOutboxEvent.objects.filter(pk=entry.pk).update(
-                status=LearningOutboxEvent.Status.CANCELLED,
-                locked_until=None,
-                processed_at=timezone.now(),
-            )
             cancelled += 1
-        else:
-            LearningOutboxEvent.objects.filter(pk=entry.pk).update(
-                status=LearningOutboxEvent.Status.DONE,
-                locked_until=None,
-                processed_at=timezone.now(),
-                last_error="",
-            )
-            if status_val == "duplicate":
-                duplicates += 1
-            else:
-                processed += 1
+        elif status_val == "duplicate":
+            duplicates += 1
             providers.metric_sink.increment("intelligence.outbox.processed")
+        else:
+            processed += 1
+            providers.metric_sink.increment("intelligence.outbox.processed")
+
+    if unprocessed_ids:
+        LearningOutboxEvent.objects.filter(
+            pk__in=unprocessed_ids, status=LearningOutboxEvent.Status.PROCESSING
+        ).update(status=LearningOutboxEvent.Status.PENDING, locked_until=None)
 
     return {
         "claimed": len(claim_ids),

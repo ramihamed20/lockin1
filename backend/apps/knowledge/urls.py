@@ -7,12 +7,17 @@ from .graph_views import (
     AdminCanonicalConceptPublishView,
     AdminConceptAliasCollectionView,
     AdminConceptAliasReviewView,
+    AdminConceptBulkImportView,
     AdminConceptRelationApproveView,
+    AdminConceptRelationBulkApproveView,
     AdminConceptRelationCollectionView,
     AdminConceptRelationRejectView,
+    AdminContentAnchorBulkReviewView,
     AdminContentAnchorCollectionView,
     AdminContentAnchorReviewView,
+    AdminContentAnchorSuggestView,
     AdminLegacyConceptLinkView,
+    AdminMappingCoverageView,
 )
 from .views import (
     ArtifactView,
@@ -60,6 +65,11 @@ urlpatterns = [
         name="admin-canonical-concepts",
     ),
     path(
+        "operations/admin/knowledge/concepts/bulk-import",
+        AdminConceptBulkImportView.as_view(),
+        name="admin-canonical-concepts-bulk-import",
+    ),
+    path(
         "operations/admin/knowledge/concepts/<uuid:concept_id>",
         AdminCanonicalConceptDetailView.as_view(),
         name="admin-canonical-concept-detail",
@@ -90,6 +100,11 @@ urlpatterns = [
         name="admin-concept-relations",
     ),
     path(
+        "operations/admin/knowledge/relations/bulk-approve",
+        AdminConceptRelationBulkApproveView.as_view(),
+        name="admin-concept-relations-bulk-approve",
+    ),
+    path(
         "operations/admin/knowledge/relations/<uuid:relation_id>/approve",
         AdminConceptRelationApproveView.as_view(),
         name="admin-concept-relation-approve",
@@ -105,9 +120,24 @@ urlpatterns = [
         name="admin-content-anchors",
     ),
     path(
+        "operations/admin/knowledge/anchors/suggest",
+        AdminContentAnchorSuggestView.as_view(),
+        name="admin-content-anchors-suggest",
+    ),
+    path(
+        "operations/admin/knowledge/anchors/bulk-review",
+        AdminContentAnchorBulkReviewView.as_view(),
+        name="admin-content-anchors-bulk-review",
+    ),
+    path(
         "operations/admin/knowledge/anchors/<uuid:anchor_id>/review",
         AdminContentAnchorReviewView.as_view(),
         name="admin-content-anchor-review",
+    ),
+    path(
+        "operations/admin/knowledge/coverage",
+        AdminMappingCoverageView.as_view(),
+        name="admin-knowledge-coverage",
     ),
     path(
         "operations/admin/knowledge/sheet-concepts/<uuid:sheet_concept_id>/link",

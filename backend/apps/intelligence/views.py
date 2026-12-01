@@ -28,7 +28,7 @@ from apps.knowledge.graph_services import (
 )
 from apps.knowledge.models import CanonicalConcept
 
-from .flags import all_p1_flags_status
+from .flags import all_p1_flags_status, serialize_beta_v1_config
 from .memory_model import CALIBRATION_NOTICE_AR, CALIBRATION_NOTICE_EN
 from .models import (
     BackfillJobCursor,
@@ -50,6 +50,7 @@ from .quality import (
     quarantine_quality_flag,
     resolve_quality_flag,
 )
+from .suppression_ledger import verify_external_ledger
 
 
 def _user(request: Request) -> User:
@@ -61,8 +62,8 @@ def _user(request: Request) -> User:
 
 def _has_active_subscription(user: User) -> bool:
     return bool(
-        entitlement_decision(user=user, entitlement_code="content.premium").allowed
-        or entitlement_decision(user=user, entitlement_code="questions.access").allowed
+        entitlement_decision(user=user, entitlement_code="questions.access").allowed
+        or entitlement_decision(user=user, entitlement_code="content.premium").allowed
     )
 
 
@@ -147,6 +148,7 @@ class IntelligenceStatusView(APIView):
         return Response(
             {
                 "flags": all_p1_flags_status(),
+                "model_config": serialize_beta_v1_config(),
                 "has_active_subscription": _has_active_subscription(user),
                 "memory_epoch": int(user.memory_epoch),
                 "memory_reset_at": profile.memory_reset_at.isoformat()
@@ -161,7 +163,7 @@ class IntelligenceStatusView(APIView):
 
 
 class StudentLearningMemoryView(APIView):
-    """Student Learning Memory overview & states (accessible after subscription expiry)."""
+    """Student Learning Memory overview & paginated states (subscription- & flag-independent)."""
 
     permission_classes = [IsAuthenticated]
 
@@ -172,8 +174,40 @@ class StudentLearningMemoryView(APIView):
         flags = all_p1_flags_status()
         has_sub = _has_active_subscription(user)
 
+        try:
+            page = max(1, int(request.query_params.get("page", 1)))
+        except (TypeError, ValueError):
+            page = 1
+        try:
+            page_size = max(1, min(int(request.query_params.get("page_size", 25)), 100))
+        except (TypeError, ValueError):
+            page_size = 25
+
         qs = (
             LearnerConceptState.objects.select_related("concept")
+            .only(
+                "id",
+                "concept_id",
+                "concept__canonical_key",
+                "concept__title_en",
+                "concept__title_ar",
+                "concept__domain",
+                "concept__academic_year",
+                "status",
+                "understanding_score",
+                "retention_score",
+                "application_score",
+                "recall_score",
+                "confidence",
+                "evidence_count",
+                "distinct_items",
+                "distinct_sessions",
+                "last_practiced_at",
+                "last_assessed_at",
+                "next_review_at",
+                "model_version",
+                "recomputed_at",
+            )
             .filter(user=user, concept__status=CanonicalConcept.Status.PUBLISHED)
             .order_by("concept__domain", "concept__canonical_key")
         )
@@ -191,29 +225,41 @@ class StudentLearningMemoryView(APIView):
                 | Q(concept__canonical_key__icontains=search)
             )
 
-        states = list(qs[:200])
-        status_counts = {
-            row["status"]: row["c"]
-            for row in LearnerConceptState.objects.filter(
-                user=user, concept__status=CanonicalConcept.Status.PUBLISHED
-            )
-            .values("status")
-            .annotate(c=Count("id"))
-        }
-        domains = list(
+        offset = (page - 1) * page_size
+        # Collapsed single query for summary status counts + distinct domains.
+        grouped = list(
             LearnerConceptState.objects.filter(
                 user=user, concept__status=CanonicalConcept.Status.PUBLISHED
             )
-            .values_list("concept__domain", flat=True)
-            .distinct()
-            .order_by("concept__domain")
+            .values("status", "concept__domain")
+            .annotate(c=Count("id"))
         )
-        valid_evidences = LearningEvidence.objects.filter(user=user, is_valid=True).count()
-        invalidated_evidences = LearningEvidence.objects.filter(user=user, is_valid=False).count()
+        status_counts: dict[str, int] = {}
+        domain_set: set[str] = set()
+        for row in grouped:
+            st_key = str(row["status"])
+            status_counts[st_key] = status_counts.get(st_key, 0) + int(row["c"])
+            if row["concept__domain"]:
+                domain_set.add(str(row["concept__domain"]))
+        total_tracked = sum(status_counts.values())
+        domains = sorted(domain_set)
+
+        has_filters = bool(domain or status_filter or search)
+        total_filtered = qs.count() if has_filters else total_tracked
+        states = list(qs[offset : offset + page_size]) if total_filtered > offset else []
+        total_pages = max(1, (total_filtered + page_size - 1) // page_size)
+
+        ev_agg = LearningEvidence.objects.filter(user=user).aggregate(
+            valid=Count("id", filter=Q(is_valid=True)),
+            invalid=Count("id", filter=Q(is_valid=False)),
+        )
+        valid_evidences = int(ev_agg["valid"] or 0)
+        invalidated_evidences = int(ev_agg["invalid"] or 0)
 
         return Response(
             {
                 "flags": flags,
+                "model_config": serialize_beta_v1_config(),
                 "has_active_subscription": has_sub,
                 "post_expiry_readonly_notice": not has_sub,
                 "calibration_notice": {
@@ -221,8 +267,16 @@ class StudentLearningMemoryView(APIView):
                     "ar": CALIBRATION_NOTICE_AR,
                 },
                 "profile": _serialize_profile(profile, user),
+                "pagination": {
+                    "page": page,
+                    "page_size": page_size,
+                    "total": total_filtered,
+                    "total_pages": total_pages,
+                    "has_next": (offset + len(states)) < total_filtered,
+                    "has_previous": page > 1,
+                },
                 "summary": {
-                    "total_concepts_tracked": sum(status_counts.values()),
+                    "total_concepts_tracked": total_tracked,
                     "by_status": {
                         "unassessed": status_counts.get("unassessed", 0),
                         "insufficient_data": status_counts.get("insufficient_data", 0),
@@ -233,7 +287,7 @@ class StudentLearningMemoryView(APIView):
                     },
                     "valid_evidence_count": valid_evidences,
                     "invalidated_evidence_count": invalidated_evidences,
-                    "domains": [d for d in domains if d],
+                    "domains": domains,
                 },
                 "concept_states": [_serialize_concept_state(st) for st in states],
             }
@@ -451,6 +505,8 @@ class AdminIntelligenceOverviewView(APIView):
         return Response(
             {
                 "flags": all_p1_flags_status(),
+                "model_config": serialize_beta_v1_config(),
+                "suppression_ledger": verify_external_ledger(),
                 "outbox": {
                     **counts,
                     "oldest_pending_age_seconds": outbox.get("oldest_pending_lag_seconds", 0.0),

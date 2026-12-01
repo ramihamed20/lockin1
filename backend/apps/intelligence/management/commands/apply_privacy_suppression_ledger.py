@@ -1,4 +1,4 @@
-"""Export or re-apply backup-gap-resilient Privacy Suppression Manifests."""
+"""Export, verify, reconcile, or re-apply backup-gap-resilient Privacy Suppression Ledgers."""
 
 from __future__ import annotations
 
@@ -13,14 +13,35 @@ from apps.intelligence.privacy import (
     apply_privacy_suppression_manifest,
     export_privacy_suppression_manifest,
 )
+from apps.intelligence.suppression_ledger import (
+    reconcile_external_suppression_ledger,
+    verify_external_ledger,
+)
 
 
 class Command(BaseCommand):
     help = (
-        "Export or replay external Privacy Suppression Manifests (post-restore anti-resurrection)."
+        "Reconcile, verify, export, or replay durable external Privacy Suppression Ledgers "
+        "(post-restore anti-resurrection)."
     )
 
     def add_arguments(self, parser: Any) -> None:
+        parser.add_argument(
+            "--reconcile-auto",
+            action="store_true",
+            help="Sync un-acked DB suppressions to external ledger and replay backup-gap entries.",
+        )
+        parser.add_argument(
+            "--verify-ledger",
+            action="store_true",
+            help="Verify SHA-256 hash-chain integrity of the external suppression ledger.",
+        )
+        parser.add_argument(
+            "--ledger-path",
+            type=str,
+            default=None,
+            help="Optional override path for the automatic external suppression ledger NDJSON.",
+        )
         parser.add_argument("--export", type=str, default=None, help="Write manifest JSON to path.")
         parser.add_argument(
             "--apply",
@@ -35,12 +56,28 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        if not any((options["export"], options["apply"], options["apply_db"])):
+        if not any(
+            (
+                options["reconcile_auto"],
+                options["verify_ledger"],
+                options["export"],
+                options["apply"],
+                options["apply_db"],
+            )
+        ):
             raise CommandError(
-                "Specify at least one of --export <path>, --apply <path>, or --apply-db."
+                "Specify at least one of --reconcile-auto, --verify-ledger, "
+                "--export <path>, --apply <path>, or --apply-db."
             )
 
+        ledger_override = Path(options["ledger_path"]) if options["ledger_path"] else None
         out: dict[str, Any] = {}
+        if options["verify_ledger"]:
+            out["verify_ledger"] = verify_external_ledger(ledger_path=ledger_override)
+        if options["reconcile_auto"]:
+            out["reconcile_auto"] = reconcile_external_suppression_ledger(
+                ledger_path=ledger_override
+            )
         if options["export"]:
             out["export"] = export_privacy_suppression_manifest(destination=Path(options["export"]))
         if options["apply"]:

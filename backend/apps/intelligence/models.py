@@ -84,15 +84,16 @@ class LearningEvent(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="learning_events",
+        db_index=False,
     )
     memory_epoch = models.PositiveIntegerField(default=1)
-    event_type = models.CharField(max_length=32, choices=EventType.choices, db_index=True)
-    occurred_at = models.DateTimeField(db_index=True)
+    event_type = models.CharField(max_length=32, choices=EventType.choices)
+    occurred_at = models.DateTimeField()
     received_at = models.DateTimeField(auto_now_add=True)
     source_system = models.CharField(max_length=32)
     source_record_id = models.CharField(max_length=128)
-    content_version_id = models.UUIDField(null=True, blank=True, db_index=True)
-    session_id = models.UUIDField(null=True, blank=True, db_index=True)
+    content_version_id = models.UUIDField(null=True, blank=True)
+    session_id = models.UUIDField(null=True, blank=True)
     idempotency_key = models.CharField(max_length=160)
     payload_digest = models.CharField(max_length=64)
     # Strictly structured numeric/enum fields only — NO raw student free text or PII.
@@ -101,20 +102,10 @@ class LearningEvent(models.Model):
         max_length=16,
         choices=Provenance.choices,
         default=Provenance.LIVE,
-        db_index=True,
     )
 
     class Meta:
-        indexes = [
-            models.Index(
-                fields=("user", "occurred_at"),
-                name="intel_event_user_occurred_idx",
-            ),
-            models.Index(
-                fields=("event_type", "occurred_at"),
-                name="intel_event_type_occurred_idx",
-            ),
-        ]
+        indexes = []
         constraints = [
             models.UniqueConstraint(
                 fields=("source_system", "source_record_id", "event_type"),
@@ -156,6 +147,8 @@ class LearningOutboxEvent(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="learning_outbox_events",
+        db_index=False,
+        db_constraint=False,
     )
     memory_epoch = models.PositiveIntegerField(default=1)
     priority = models.PositiveSmallIntegerField(
@@ -166,12 +159,11 @@ class LearningOutboxEvent(models.Model):
         max_length=16,
         choices=Status.choices,
         default=Status.PENDING,
-        db_index=True,
     )
     attempts = models.PositiveSmallIntegerField(default=0)
     max_attempts = models.PositiveSmallIntegerField(default=5)
-    next_attempt_at = models.DateTimeField(db_index=True)
-    locked_until = models.DateTimeField(null=True, blank=True, db_index=True)
+    next_attempt_at = models.DateTimeField()
+    locked_until = models.DateTimeField(null=True, blank=True)
     last_error = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     processed_at = models.DateTimeField(null=True, blank=True)
@@ -179,12 +171,19 @@ class LearningOutboxEvent(models.Model):
     class Meta:
         indexes = [
             models.Index(
-                fields=("status", "priority", "next_attempt_at"),
-                name="intel_outbox_poll_idx",
+                fields=("priority", "next_attempt_at", "created_at"),
+                condition=Q(status="pending"),
+                name="intel_outbox_pending_poll_idx",
             ),
             models.Index(
-                fields=("user", "status"),
-                name="intel_outbox_user_status_idx",
+                fields=("locked_until",),
+                condition=Q(status="processing", locked_until__isnull=False),
+                name="intel_outbox_lease_partial_idx",
+            ),
+            models.Index(
+                fields=("status", "created_at"),
+                condition=Q(status="dead_letter"),
+                name="intel_outbox_dlq_partial_idx",
             ),
         ]
 
@@ -504,3 +503,36 @@ class LearnerConceptState(models.Model):
 
     def __str__(self) -> str:
         return f"ConceptState({self.user_id}, {self.concept_id}, {self.status})"
+
+
+class PrivacySuppressionLedgerReceipt(models.Model):
+    """Durable external suppression ledger acknowledgement (pseudonymized personal-linked).
+
+    Records fsync-verified delivery of each `accounts.PrivacySuppressionRecord` to the
+    independent append-only hash-chained external ledger outside PostgreSQL backups.
+    NOTE: `subject_user_id` is pseudonymized personal-linked data — NEVER anonymous.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    suppression_record_id = models.UUIDField(unique=True)
+    subject_user_id = models.UUIDField(db_index=True)
+    ledger_seq = models.PositiveBigIntegerField()
+    prev_hash = models.CharField(max_length=64)
+    entry_hash = models.CharField(max_length=64)
+    ledger_path = models.CharField(max_length=255)
+    classification = models.CharField(
+        max_length=64,
+        default="pseudonymized_personal_linked_not_anonymous",
+    )
+    acked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=("ledger_seq",),
+                name="intel_supp_receipt_seq_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"LedgerReceipt(seq={self.ledger_seq}, rec={self.suppression_record_id})"

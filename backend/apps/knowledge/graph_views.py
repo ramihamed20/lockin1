@@ -413,3 +413,102 @@ class AdminLegacyConceptLinkView(_KnowledgeAdminView):
                 "canonical_concept_id": str(linked.canonical_concept_id),
             }
         )
+
+
+class AdminConceptBulkImportView(_KnowledgeAdminView):
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={201: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        from .mapping_services import bulk_import_concepts_and_aliases
+
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_items = data.get("concepts")
+        raw_rels = data.get("relations")
+        items: list[dict[str, Any]] = raw_items if isinstance(raw_items, list) else []
+        relations: list[dict[str, Any]] = raw_rels if isinstance(raw_rels, list) else []
+        res = bulk_import_concepts_and_aliases(
+            actor=_actor(request),
+            items=items,
+            relations=relations,
+        )
+        return Response(res, status=status.HTTP_201_CREATED)
+
+
+class AdminConceptRelationBulkApproveView(_KnowledgeAdminView):
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        from .mapping_services import bulk_approve_concept_relations
+
+        raw_ids = request.data.get("relation_ids") if isinstance(request.data, dict) else None
+        if not isinstance(raw_ids, list) or not raw_ids:
+            raise ValidationError({"relation_ids": ["Provide a non-empty list of relation IDs."]})
+        try:
+            parsed = [UUID(str(rid)) for rid in raw_ids]
+        except ValueError as exc:
+            raise ValidationError({"relation_ids": ["Invalid UUID in relation_ids."]}) from exc
+        res = bulk_approve_concept_relations(actor=_actor(request), relation_ids=parsed)
+        return Response(res)
+
+
+class AdminContentAnchorSuggestView(_KnowledgeAdminView):
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        from .mapping_services import suggest_content_anchors
+
+        data = request.data if isinstance(request.data, dict) else {}
+        subject_raw = data.get("subject_id")
+        sheet_raw = data.get("sheet_id")
+        try:
+            subject_id = UUID(str(subject_raw)) if subject_raw else None
+            sheet_id = UUID(str(sheet_raw)) if sheet_raw else None
+        except ValueError as exc:
+            raise ValidationError({"filter": ["Invalid subject_id or sheet_id UUID."]}) from exc
+        limit = int(data.get("limit", 50))
+        create_drafts = bool(data.get("create_drafts", False))
+        res = suggest_content_anchors(
+            subject_id=subject_id,
+            sheet_id=sheet_id,
+            limit=limit,
+            create_drafts=create_drafts,
+        )
+        return Response(res)
+
+
+class AdminContentAnchorBulkReviewView(_KnowledgeAdminView):
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        from .mapping_services import bulk_review_content_anchors
+
+        data = request.data if isinstance(request.data, dict) else {}
+        raw_ids = data.get("anchor_ids")
+        if not isinstance(raw_ids, list) or not raw_ids:
+            raise ValidationError({"anchor_ids": ["Provide a non-empty list of anchor IDs."]})
+        try:
+            parsed = [UUID(str(aid)) for aid in raw_ids]
+        except ValueError as exc:
+            raise ValidationError({"anchor_ids": ["Invalid UUID in anchor_ids."]}) from exc
+        review_status = str(data.get("review_status", ContentAnchor.ReviewStatus.APPROVED))
+        res = bulk_review_content_anchors(
+            actor=_actor(request),
+            anchor_ids=parsed,
+            review_status=review_status,
+        )
+        return Response(res)
+
+
+class AdminMappingCoverageView(_KnowledgeAdminView):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request) -> Response:
+        from .mapping_services import mapping_coverage_report
+
+        subject_raw = str(request.query_params.get("subject_id", "")).strip()
+        try:
+            subject_id = UUID(subject_raw) if subject_raw else None
+        except ValueError as exc:
+            raise ValidationError({"subject_id": ["Invalid subject_id UUID."]}) from exc
+        try:
+            unmapped_limit = int(request.query_params.get("unmapped_limit", 30))
+        except ValueError:
+            unmapped_limit = 30
+        return Response(
+            mapping_coverage_report(subject_id=subject_id, unmapped_limit=unmapped_limit)
+        )

@@ -29,13 +29,25 @@ def record_privacy_suppression(
     locked.memory_epoch = int(locked.memory_epoch) + 1
     locked.save(update_fields=["memory_epoch", "updated_at"])
     user.memory_epoch = locked.memory_epoch
-    return PrivacySuppressionRecord.objects.create(
+    record = PrivacySuppressionRecord.objects.create(
         subject_user_id=locked.pk,
         action=action,
         min_memory_epoch=locked.memory_epoch,
         effective_at=timezone.now(),
         reason=reason[:120],
     )
+
+    def _persist_external() -> None:
+        from django.apps import apps as django_apps
+
+        if not django_apps.is_installed("apps.intelligence"):
+            return
+        from apps.intelligence.suppression_ledger import persist_suppression_record_durably
+
+        persist_suppression_record_durably(record)
+
+    transaction.on_commit(_persist_external)
+    return record
 
 
 @transaction.atomic
