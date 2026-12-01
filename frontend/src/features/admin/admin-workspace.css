@@ -339,3 +339,63 @@
 }
 
 .a3-refund-panel[open] summary { border-block-end: 1px solid var(--admin-line); }
+
+.admin3 .a3-authoring {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+  padding: clamp(14px, 2.5vw, 24px);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius);
+  background: var(--admin-card);
+}
+
+.a3-authoring-heading, .a3-authoring-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.a3-authoring-heading h3 { margin: 0; font-size: 19px; }
+.a3-authoring-heading span { color: var(--admin-muted); }
+.a3-authoring-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  border-radius: 12px;
+  background: var(--admin-inset);
+}
+
+.a3-authoring-steps li { padding: 9px 11px; color: var(--admin-muted); border-radius: 9px; }
+.a3-authoring-steps [aria-current="step"] { background: var(--admin-blue-soft); color: var(--admin-blue); font-weight: 700; }
+.a3-authoring-fields { display: grid; gap: 12px; min-inline-size: 0; padding: 0; margin: 0; border: 0; }
+.a3-authoring-fields.is-hidden { display: none; }
+.a3-authoring-fields > button { justify-self: start; }
+.a3-authoring-options { padding: 10px 12px; border: 1px solid var(--admin-line); border-radius: 12px; }
+.a3-authoring-options summary { padding-block: 5px; cursor: pointer; font-weight: 650; }
+.a3-authoring-options[open] summary { margin-block-end: 12px; }
+.a3-authoring-options > :is(.field, .admin-count-grid, .admin-preset-list, .check-row) { margin-block-end: 12px; }
+.a3-pdf-pair, .a3-add-menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 10px; }
+.a3-upload-field, .a3-add-menu button {
+  display: grid;
+  gap: 7px;
+  min-inline-size: 0;
+  padding: 14px;
+  text-align: start;
+  color: var(--admin-ink);
+  background: var(--admin-inset);
+  border: 1px solid var(--admin-line);
+  border-radius: 13px;
+}
+
+.a3-upload-field { border-style: dashed; }
+.a3-upload-field input { max-inline-size: 100%; color: var(--admin-muted); }
+.a3-upload-field small, .a3-add-menu button small { color: var(--admin-muted); overflow-wrap: anywhere; }
+.a3-upload-field svg, .a3-add-menu button svg { color: var(--admin-blue); }
+.a3-add-menu button { font: inherit; cursor: pointer; }
+.a3-add-menu button[aria-pressed="true"] { border-color: var(--admin-blue); background: var(--admin-blue-soft); }
+.a3-review-context { display: grid; gap: 5px; padding: 12px; border-radius: 12px; background: var(--admin-inset); overflow-wrap: anywhere; }
