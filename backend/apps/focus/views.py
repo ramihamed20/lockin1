@@ -1,5 +1,5 @@
 import hashlib
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
@@ -771,9 +771,13 @@ def _solo_rankings_payload(
     )
     anonymous = FocusSession.objects.filter(team__isnull=True, anonymous=True)
     if period == "weekly":
-        week_start = timezone.localdate() - timedelta(days=6)
-        solo = solo.filter(ended_at__date__gte=week_start)
-        anonymous = anonymous.filter(started_at__date__gte=week_start)
+        week_start_date = timezone.localdate() - timedelta(days=6)
+        week_start_dt = timezone.make_aware(
+            datetime(week_start_date.year, week_start_date.month, week_start_date.day),
+            timezone.get_current_timezone(),
+        )
+        solo = solo.filter(ended_at__gte=week_start_dt)
+        anonymous = anonymous.filter(started_at__gte=week_start_dt)
     rows = list(
         solo.values("user_id", "user__full_name")
         .annotate(active_seconds=Coalesce(Sum("active_duration_seconds"), 0))
@@ -814,10 +818,15 @@ def _lock_in_payload(*, user: User, session: FocusSession) -> dict[str, object]:
             # A retired material remains historically visible through its session metadata.
             document = None
     today = timezone.localdate()
+    tz = timezone.get_current_timezone()
+    day_start = timezone.make_aware(datetime(today.year, today.month, today.day), tz)
+    tomorrow = today + timedelta(days=1)
+    day_end = timezone.make_aware(datetime(tomorrow.year, tomorrow.month, tomorrow.day), tz)
     daily = FocusSession.objects.filter(
         user=user,
         status=FocusSession.Status.COMPLETED,
-        ended_at__date=today,
+        ended_at__gte=day_start,
+        ended_at__lt=day_end,
     )
     daily_totals = daily.aggregate(
         active_seconds=Coalesce(Sum("active_duration_seconds"), 0), completed_sessions=Count("id")

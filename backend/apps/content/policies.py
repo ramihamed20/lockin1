@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from django.conf import settings
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -9,6 +9,63 @@ from apps.education.policies import ancestor_paths, can_create_content, is_conte
 from apps.files.models import ManagedFile
 
 from .models import LearningObject, LearningObjectAsset, LearningObjectVersion
+
+
+def _normalized_prefix(path: str) -> str:
+    return path if path.endswith("/") else f"{path}/"
+
+
+def viewable_content_node_paths(*, user: User) -> tuple[str, ...] | None:
+    """Return canonical academic-node path prefixes this user may view.
+
+    Returns ``None`` when no cohort restriction applies (enforcement disabled or
+    content administrator). Returns ``()`` when the user cannot view any
+    cohort-scoped content. Preserves cohort nodes and eligible AddedSubject
+    branches exactly like ``can_view_learning_object``.
+    """
+
+    if not getattr(user, "is_authenticated", False):
+        return ()
+    if not getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False):
+        return None
+    if is_content_administrator(user):
+        return None
+    cohort = user.cohort
+    if cohort is None or not cohort.is_active:
+        return ()
+    paths = [
+        _normalized_prefix(path)
+        for path in cohort.content_nodes.values_list("path", flat=True)
+        if path
+    ]
+    from .added_subjects import added_subjects, can_add_subjects
+
+    if can_add_subjects(user):
+        paths.extend(
+            _normalized_prefix(path)
+            for path in added_subjects(user).values_list("source_node__path", flat=True)
+            if path
+        )
+    return tuple(dict.fromkeys(paths))
+
+
+def viewable_academic_node_q(
+    *, user: User, path_field: str = "published_version__academic_node__path"
+) -> Q | None:
+    """Return a SQL ``Q`` filter restricting a queryset to viewable node paths.
+
+    Returns ``None`` when no additional restriction is required.
+    """
+
+    paths = viewable_content_node_paths(user=user)
+    if paths is None:
+        return None
+    if not paths:
+        return Q(pk__in=[])
+    condition = Q()
+    for path in paths:
+        condition |= Q(**{f"{path_field}__startswith": path})
+    return condition
 
 
 def is_version_available(version: LearningObjectVersion, *, at: datetime | None = None) -> bool:

@@ -1,9 +1,9 @@
 import hashlib
 import json
+import secrets
 from typing import Any, cast
 from uuid import UUID
 
-from django.conf import settings
 from django.db import models, transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -62,7 +62,7 @@ from .models import (
     LearningObject,
     LearningObjectVersion,
 )
-from .policies import can_view_learning_object
+from .policies import can_view_learning_object, viewable_academic_node_q
 from .selectors import (
     manageable_learning_objects,
     published_learning_object,
@@ -263,7 +263,15 @@ def _published_documents_by_subject(
                             sheet_id=models.OuterRef("sheet_id"), enabled=True
                         )
                     )
-                ).only("sheet_id", "difficulty", "payload", "plan_signature", "source_version_id"),
+                ).only(
+                    "id",
+                    "sheet_id",
+                    "difficulty",
+                    "revision",
+                    "updated_at",
+                    "plan_signature",
+                    "source_version_id",
+                ),
             )
         )
         .prefetch_related("version__assets__managed_file")
@@ -649,16 +657,24 @@ class CatalogMixedQuestionsView(APIView):
         sheet_ids = [sheet.id for sheets in eligible.values() for sheet in sheets]
         if not sheet_ids:
             return Response({"count": 0, "results": []})
-        questions = list(
+        question_ids = list(
             Question.objects.filter(
                 published_version__source_learning_object_id__in=sheet_ids,
                 published_version__isnull=False,
                 retired_at__isnull=True,
-            )
+            ).values_list("id", flat=True)
+        )
+        if not question_ids:
+            return Response({"count": 0, "results": []})
+        sample_size = min(40, len(question_ids))
+        sampled_ids = secrets.SystemRandom().sample(question_ids, sample_size)
+        questions_by_id = {
+            question.id: question
+            for question in Question.objects.filter(id__in=sampled_ids)
             .select_related("published_version")
             .prefetch_related("published_version__options")
-            .order_by("?")[:40]
-        )
+        }
+        questions = [questions_by_id[qid] for qid in sampled_ids if qid in questions_by_id]
         answers = {
             answer.question_id: answer
             for answer in QuestionAnswer.objects.filter(user=user, question__in=questions)
@@ -1084,14 +1100,10 @@ class PublicLearningObjectListView(ListAPIView[LearningObject]):
         # catalogue itself is an access surface too.
         user = _user(self.request)
         candidates = published_learning_objects(node_id=node_id, content_type=content_type)
-        if not getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False):
+        scope_q = viewable_academic_node_q(user=user)
+        if scope_q is None:
             return candidates
-        allowed_ids = [
-            item.id
-            for item in candidates
-            if can_view_learning_object(user=user, learning_object=item)
-        ]
-        return candidates.filter(id__in=allowed_ids)
+        return candidates.filter(scope_q)
 
     def get_serializer_context(self) -> dict[str, object]:
         context = super().get_serializer_context()

@@ -62,6 +62,16 @@ def add_active_units(
         if None in evidence_key[:4] or evidence_key[5] is None or evidence_key[6] is None:
             continue
         latest.setdefault(evidence_key, score)
+    units_by_version: dict[str, list[WorkUnit]] = {}
+    for unit in units:
+        ver_id = targets[unit.key].get("version_id")
+        if ver_id:
+            units_by_version.setdefault(ver_id, []).append(unit)
+    planned_dates_by_anchor: dict[tuple[str, str, str], list[date]] = {}
+    for item in anchored:
+        if item.status == "planned":
+            anchor_key = (str(item.content_version_id), item.edition, str(item.source_file_id))
+            planned_dates_by_anchor.setdefault(anchor_key, []).append(item.scheduled_date)
     for subject in snapshot["subjects"]:
         deadline = subject_exam_date(subject, period) - timedelta(days=1)
         for sheet in subject["sheets"]:
@@ -93,6 +103,10 @@ def add_active_units(
             ):
                 continue
             previous_active = None
+            sheet_units = units_by_version.setdefault(sheet["version_id"], [])
+            saved_reading = planned_dates_by_anchor.get(
+                (sheet["version_id"], edition, pdf["file_id"]), []
+            )
             for part in checkpoints.get(sheet["sheet_id"], []):
                 if (
                     part.get("study_source_file") != pdf["file_id"]
@@ -120,21 +134,12 @@ def add_active_units(
                     continue
                 dependencies = [
                     unit.key
-                    for unit in units
-                    if targets[unit.key].get("version_id") == sheet["version_id"]
-                    and targets[unit.key]["page_start"] <= last
+                    for unit in sheet_units
+                    if targets[unit.key]["page_start"] <= last
                     and targets[unit.key]["page_end"] >= first
                 ]
                 if previous_active:
                     dependencies.append(previous_active)
-                saved_reading = [
-                    item.scheduled_date
-                    for item in anchored
-                    if str(item.content_version_id) == sheet["version_id"]
-                    and item.edition == edition
-                    and str(item.source_file_id) == pdf["file_id"]
-                    and item.status == "planned"
-                ]
                 earliest = max([min(today, deadline), *saved_reading])
                 if earliest > deadline:
                     issues.append(
@@ -146,18 +151,18 @@ def add_active_units(
                     )
                     break
                 minutes = max(5, min(480, int(part["question_count"]) * 2))
-                units.append(
-                    WorkUnit(
-                        key,
-                        minutes,
-                        earliest,
-                        deadline,
-                        priority=10 if matching else 0,
-                        requires=tuple(dependencies),
-                        category="active_study",
-                        subject=subject["subject_id"],
-                    )
+                new_unit = WorkUnit(
+                    key,
+                    minutes,
+                    earliest,
+                    deadline,
+                    priority=10 if matching else 0,
+                    requires=tuple(dependencies),
+                    category="active_study",
+                    subject=subject["subject_id"],
                 )
+                units.append(new_unit)
+                sheet_units.append(new_unit)
                 targets[key] = {
                     "key": key,
                     "subject_id": subject["subject_id"],

@@ -180,7 +180,12 @@ def _synchronize_run_to_plan(
 
 
 def _content(
-    *, sheet: LearningObject, difficulty: str, edition: str = UNIVERSITY
+    *,
+    sheet: LearningObject,
+    difficulty: str,
+    edition: str = UNIVERSITY,
+    preloaded_content: ActiveStudyQuestionContent | None = None,
+    use_cached_validation: bool = False,
 ) -> tuple[ActiveStudyQuestionContent, dict[str, Any]]:
     """The sheet's one question bank, with the plan of the chosen edition.
 
@@ -196,12 +201,15 @@ def _content(
         questions_per_checkpoint=cast(int, plan["questions_per_checkpoint"]),
         final_exam_questions=cast(int, plan["final_exam_questions"]),
     )
-    try:
-        content = ActiveStudyQuestionContent.objects.get(sheet=sheet, difficulty=difficulty)
-    except ActiveStudyQuestionContent.DoesNotExist as error:
-        raise ManagedActiveStudyRuleError(
-            "Active Study questions are not configured yet."
-        ) from error
+    if preloaded_content is not None:
+        content = preloaded_content
+    else:
+        try:
+            content = ActiveStudyQuestionContent.objects.get(sheet=sheet, difficulty=difficulty)
+        except ActiveStudyQuestionContent.DoesNotExist as error:
+            raise ManagedActiveStudyRuleError(
+                "Active Study questions are not configured yet."
+            ) from error
     # Questions are signed against the university plan, which is the structure
     # every edition inherits.
     imported_plan = plan
@@ -230,6 +238,22 @@ def _content(
         raise ManagedActiveStudyRuleError(
             "Active Study questions need review because the source PDF changed."
         )
+    if use_cached_validation:
+        from apps.content.active_study_readiness import _validate_content_cached
+
+        validation_status, _ = _validate_content_cached(
+            content=content,
+            rule_key=difficulty_rule.key,
+            rule=difficulty_rule,
+            questions_per_checkpoint=difficulty_rule.questions_per_checkpoint,
+            final_exam_questions=difficulty_rule.final_exam_questions,
+            number_of_parts=cast(int, plan["number_of_parts"]),
+            page_ranges=cast(list[dict[str, int]], imported_plan["page_ranges"]),
+            question_format=str(imported_plan.get("question_format", "parts")),
+        )
+        if validation_status != "ready":
+            raise ManagedActiveStudyRuleError("Active Study questions are incomplete.")
+        return content, plan
     try:
         ensure_valid_active_study_questions(
             content.payload,

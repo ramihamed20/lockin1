@@ -27,13 +27,62 @@ def source_anchor(sheet: Any, edition: str) -> dict[str, str]:
 def checkpoint_targets(
     *, user: User, sheet_ids: list[UUID], edition: str, difficulty: str
 ) -> dict[str, list[dict[str, Any]]]:
-    from .managed_active_study import ManagedActiveStudyRuleError, _content, _sheet_for_user
+    from apps.content.models import ActiveStudyQuestionContent, LearningObject
+    from apps.content.policies import is_version_available, viewable_academic_node_q
+
+    from .managed_active_study import ManagedActiveStudyRuleError, _content
+
+    if not sheet_ids:
+        return {}
+    sheets_qs = (
+        LearningObject.objects.filter(
+            id__in=sheet_ids,
+            archived_at__isnull=True,
+            published_version__isnull=False,
+            published_version__academic_node__is_discoverable=True,
+        )
+        .select_related("published_version__academic_node", "current_version")
+        .prefetch_related("active_study_settings_set", "published_version__assets__managed_file")
+    )
+    scope_q = viewable_academic_node_q(user=user)
+    if scope_q is not None:
+        sheets_qs = sheets_qs.filter(scope_q)
+    sheets_by_id = {
+        sheet.id: sheet
+        for sheet in sheets_qs
+        if sheet.published_version is not None and is_version_available(sheet.published_version)
+    }
+    if not sheets_by_id:
+        return {}
+    contents_by_sheet = {
+        row.sheet_id: row
+        for row in ActiveStudyQuestionContent.objects.filter(
+            sheet_id__in=list(sheets_by_id.keys()), difficulty=difficulty
+        ).only(
+            "id",
+            "sheet_id",
+            "difficulty",
+            "revision",
+            "updated_at",
+            "plan_signature",
+            "source_version_id",
+        )
+    }
 
     result: dict[str, list[dict[str, Any]]] = {}
     for sheet_id in sheet_ids:
+        sheet = sheets_by_id.get(sheet_id)
+        preloaded_content = contents_by_sheet.get(sheet_id)
+        if sheet is None or preloaded_content is None:
+            continue
         try:
-            sheet = _sheet_for_user(user=user, sheet_id=sheet_id)
-            content, plan = _content(sheet=sheet, difficulty=difficulty, edition=edition)
+            content, plan = _content(
+                sheet=sheet,
+                difficulty=difficulty,
+                edition=edition,
+                preloaded_content=preloaded_content,
+                use_cached_validation=True,
+            )
         except ManagedActiveStudyRuleError:
             continue
         anchor = source_anchor(sheet, edition)
