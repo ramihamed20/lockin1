@@ -71,14 +71,16 @@ def reconcile_active_tasks(user: User) -> None:
     latest: dict[tuple[object, ...], dict[str, Any]] = {}
     for score in scores:
         key = (
-            score["study_source_version"],
-            score["study_source_file"],
-            score["edition"],
-            score["difficulty"],
-            score["page_start"],
-            score["page_end"],
+            score.get("study_source_version"),
+            score.get("study_source_file"),
+            score.get("edition"),
+            score.get("difficulty"),
+            score.get("page_start"),
+            score.get("page_end"),
             str(score.get("bank_revision")),
         )
+        if None in key[:6]:
+            continue
         latest.setdefault(key, score)
     changed = []
     for task in tasks:

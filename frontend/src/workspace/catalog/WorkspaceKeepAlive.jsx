@@ -43,6 +43,9 @@ export function nextSplitSlots(slots, primaryId, addedId, side = "end") {
 
 /** Never remount another PDF when the student focuses its pane. */
 export function WorkspaceKeepAlive({ user = null, Workspace }) {
+  useEffect(() => {
+    void import("./pdfJsAdapter.js").then(({ loadPdfLibrary }) => loadPdfLibrary()).catch(() => {});
+  }, []);
   const location = useLocation();
   const navigate = useNavigate();
   const ownerKey = useMemo(() => ownerStorageKey(user), [user]);

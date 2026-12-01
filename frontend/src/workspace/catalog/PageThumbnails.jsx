@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Lock, X } from "lucide-react";
-import { PdfRenderQueue } from "./pdfRenderQueue.js";
+import { PdfRenderQueue, releasePdfPageResources } from "./pdfRenderQueue.js";
 import "./PageThumbnails.css";
 
 const CELL_WIDTH = 92;
@@ -113,9 +113,10 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
         run: async (controls) => {
           let renderTask = null;
           let canvas = null;
+          let pdfPage = null;
           let retained = false;
           try {
-            const pdfPage = await pdf.getPage(pageNumber);
+            pdfPage = await pdf.getPage(pageNumber);
             if (controls.isCancelled()) return;
             const base = pdfPage.getViewport({ scale: 1 });
             const viewport = pdfPage.getViewport({ scale: Math.min(THUMB_PIXELS / base.width, THUMB_MAX_HEIGHT / base.height) });
@@ -137,6 +138,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
           } catch (error) {
             if (error?.name !== "RenderingCancelledException") console.warn("Thumbnail render failed", pageNumber);
           } finally {
+            releasePdfPageResources(pdfPage);
             if (!retained) releaseThumbnail(canvas);
             // An older cancelled render must not erase a replacement request.
             if (requested.get(pageNumber) === requestToken) requested.delete(pageNumber);
@@ -172,8 +174,8 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const rtl = typeof document !== "undefined" && window.getComputedStyle(scrollerRef.current || document.body).direction === "rtl";
   const onKeyDown = (event) => {
+    const rtl = typeof document !== "undefined" && (document.documentElement?.dir === "rtl" || window.getComputedStyle(scrollerRef.current || document.body).direction === "rtl");
     const horizontal = rtl ? -1 : 1;
     const moves = {
       ArrowRight: horizontal, ArrowLeft: -horizontal, ArrowDown: columns, ArrowUp: -columns,
@@ -183,6 +185,10 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
     if (event.key === "End") { event.preventDefault(); event.stopPropagation(); moveFocus(total); return; }
     if (moves[event.key] !== undefined) { event.preventDefault(); event.stopPropagation(); moveFocus(focusPage + moves[event.key]); }
   };
+
+  const handleActivate = useCallback((pageNumber, locked) => {
+    if (!locked) onJump(pageNumber);
+  }, [onJump]);
 
   const cells = [];
   for (let pageNumber = win.first; pageNumber <= win.last; pageNumber += 1) {
@@ -196,8 +202,8 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
         tabbable={pageNumber === focusPage}
         bitmap={locked ? null : cache.get(pageNumber)}
         label={locked ? labels.locked(pageNumber) : labels.page(pageNumber)}
-        onActivate={() => { if (!locked) onJump(pageNumber); }}
-        onFocus={() => setFocusPage(pageNumber)}
+        onActivate={handleActivate}
+        onFocus={setFocusPage}
       />
     );
   }
@@ -230,7 +236,19 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
   );
 }
 
-function Thumb({ pageNumber, locked, current, tabbable, bitmap, label, onActivate, onFocus }) {
+/**
+ * @param {{
+ *   pageNumber: number,
+ *   locked: boolean,
+ *   current: boolean,
+ *   tabbable: boolean,
+ *   bitmap: HTMLCanvasElement | undefined,
+ *   label: string,
+ *   onActivate: (pageNumber: number, locked: boolean) => void,
+ *   onFocus: (pageNumber: number) => void
+ * }} props
+ */
+function ThumbImpl({ pageNumber, locked, current, tabbable, bitmap, label, onActivate, onFocus }) {
   const canvasRef = useRef(null);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -251,8 +269,8 @@ function Thumb({ pageNumber, locked, current, tabbable, bitmap, label, onActivat
       aria-current={current ? "page" : undefined}
       aria-disabled={locked ? "true" : undefined}
       tabIndex={tabbable ? 0 : -1}
-      onClick={onActivate}
-      onFocus={onFocus}
+      onClick={() => onActivate(pageNumber, locked)}
+      onFocus={() => onFocus(pageNumber)}
     >
       <span className="workspace-page-thumb-frame">
         {locked ? <Lock size={18} aria-hidden="true" /> : bitmap ? <canvas ref={canvasRef} aria-hidden="true" /> : null}
@@ -261,3 +279,5 @@ function Thumb({ pageNumber, locked, current, tabbable, bitmap, label, onActivat
     </button>
   );
 }
+
+const Thumb = memo(ThumbImpl);

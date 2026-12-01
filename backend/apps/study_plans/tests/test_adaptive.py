@@ -370,3 +370,22 @@ def test_reconciliation_keeps_latest_exact_checkpoint_even_when_failed(curriculu
     reconcile_active_tasks(curriculum["user"])
     task.refresh_from_db()
     assert task.status == "completed"
+
+
+def test_reconciliation_skips_malformed_checkpoint_rows_without_key_error(curriculum, monkeypatch):
+    from apps.focus import planning
+
+    from ..task_progress import reconcile_active_tasks
+
+    setup_plan(curriculum)
+    configure_active(curriculum)
+    value = preview(curriculum, include_active_study=True).json()
+    assert apply(curriculum, value, include_active_study=True).status_code == 200
+    monkeypatch.setattr(
+        planning,
+        "scored_checkpoints",
+        lambda **kwargs: [{"passed": True}, {"edition": "university", "page_start": 1}],
+    )
+    reconcile_active_tasks(curriculum["user"])
+    assert preview(curriculum, include_active_study=True).status_code == 200
+

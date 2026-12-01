@@ -93,3 +93,11 @@ test("split readers limit speculative page buffers without changing single-reade
   assert.equal(catalogRenderOverscan(1, 4), 1);
   assert.equal(catalogRenderOverscan(2, 3), 1);
 });
+
+test("near-fit zoom quantizes upward within budget so fit-width does not spawn a redundant detail canvas", () => {
+  const fitWidthZoom = 834 / 794;
+  const base = catalogPageBitmapScale(794, 1123, fitWidthZoom, 1, 3_000_000);
+  assert.ok(base >= fitWidthZoom, `expected base scale ${base} >= ${fitWidthZoom}`);
+  assert.equal(pdfDetailNeeded(base, fitWidthZoom), false);
+});
+

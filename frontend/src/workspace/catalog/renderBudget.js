@@ -67,7 +67,10 @@ export function limitCatalogBitmapScale(width, height, desired, maximumPixels, m
 export function catalogPageBitmapScale(width, height, zoom, dpr, maximumPixels) {
   const desired = boundedOutputScale(width, height, dpr, zoom, maximumPixels);
   const limited = Math.min(desired, WORKSPACE_RENDER.maximumCatalogCanvasEdge / width, WORKSPACE_RENDER.maximumCatalogCanvasEdge / height);
-  const quantized = Math.max(1, Math.round(limited * 8) / 8);
+  // Quantize upward within the memory/edge cap so near-fit zooms (e.g. 1.05x
+  // on iPad) do not drop below screen density and trigger a redundant full-page
+  // detail canvas render on top of the base bitmap.
+  const quantized = Math.max(1, Math.ceil(limited * 8) / 8);
   return limitCatalogBitmapScale(width, height, quantized, maximumPixels);
 }
 

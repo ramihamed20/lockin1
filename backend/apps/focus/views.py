@@ -1521,10 +1521,10 @@ class FocusAnnotationsView(APIView):
         serializer = AnnotationSyncSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        previous_workspace = latest_workspace(user_id=user.id, document_id=document.document_id)
-        page_count = document.page_count or (
-            previous_workspace.page_count if previous_workspace is not None else None
-        )
+        page_count = document.page_count
+        if not page_count:
+            previous_workspace = latest_workspace(user_id=user.id, document_id=document.document_id)
+            page_count = previous_workspace.page_count if previous_workspace is not None else None
         annotations = tuple(
             AnnotationMutation(
                 annotation_id=item["id"],

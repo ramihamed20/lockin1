@@ -165,14 +165,19 @@ def fill(*, storage: Any, name: str, size: int, checksum: str) -> bool:
         _unwritable = True
         return False
     try:
-        if shutil.disk_usage(directory).free < MIN_FREE_DISK_BYTES + size:
-            return False
+        free_bytes = shutil.disk_usage(directory).free
+        needed_bytes = MIN_FREE_DISK_BYTES + size
+        if free_bytes < needed_bytes:
+            evict(extra_free_bytes=needed_bytes - free_bytes)
+            if shutil.disk_usage(directory).free < needed_bytes:
+                return False
     except OSError:
         return False
     final = directory / _key(name)
     partial = final.with_name(final.name + PARTIAL_SUFFIX)
     if final.exists() or not _claim(partial):
         return False
+    source = None
     try:
         # A fresh handle on this thread: the request's own provider object is
         # still streaming to its client and is not shared across threads.
@@ -190,6 +195,8 @@ def fill(*, storage: Any, name: str, size: int, checksum: str) -> bool:
             return False
         os.replace(partial, final)
     finally:
+        if source is not None:
+            source.close()
         with contextlib.suppress(OSError):
             partial.unlink()
     evict()
@@ -215,8 +222,8 @@ def _claim(partial: Path) -> bool:
     return False
 
 
-def evict() -> None:
-    """Delete the least recently read copies until the cache is under 90% of its limit."""
+def evict(*, extra_free_bytes: int = 0) -> None:
+    """Delete least-recently-read copies to stay under 90% of limit and free needed disk space."""
 
     limit = max_bytes()
     directory = cache_directory()
@@ -232,9 +239,11 @@ def evict() -> None:
                 total += stat.st_size
     except OSError:
         return
-    if total <= limit:
+    if total <= limit and extra_free_bytes <= 0:
         return
-    target = int(limit * 0.9)
+    target = int(limit * 0.9) if total > limit else total
+    if extra_free_bytes > 0:
+        target = min(target, max(0, total - extra_free_bytes))
     for _, entry_size, path in sorted(entries):
         if total <= target:
             break

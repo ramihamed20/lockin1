@@ -51,14 +51,16 @@ def add_active_units(
     latest: dict[tuple[object, ...], dict[str, Any]] = {}
     for score in scores:
         evidence_key = (
-            score["study_source_version"],
-            score["study_source_file"],
-            score["edition"],
-            score["difficulty"],
+            score.get("study_source_version"),
+            score.get("study_source_file"),
+            score.get("edition"),
+            score.get("difficulty"),
             score.get("bank_revision"),
-            score["page_start"],
-            score["page_end"],
+            score.get("page_start"),
+            score.get("page_end"),
         )
+        if None in evidence_key[:4] or evidence_key[5] is None or evidence_key[6] is None:
+            continue
         latest.setdefault(evidence_key, score)
     for subject in snapshot["subjects"]:
         deadline = subject_exam_date(subject, period) - timedelta(days=1)

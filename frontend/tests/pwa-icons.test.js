@@ -173,7 +173,7 @@ test("a slow start shows a delayed, motion-safe progress line", async () => {
   assert.match(styles, /prefers-reduced-motion: reduce[\s\S]*\.startup-progress > span \{\n    animation: none;/);
 });
 
-async function optionalWorker({ cache, open, fetch }) {
+async function optionalWorker({ cache, open, fetch, manifest = [] }) {
   const source = await readFile(new URL("../src/service-worker.js", import.meta.url), "utf8");
   const start = source.indexOf("const runtimeCachePrefix");
   const end = source.indexOf("// Version 1 of the replacement", start);
@@ -184,6 +184,7 @@ async function optionalWorker({ cache, open, fetch }) {
     __APP_VERSION__: "test",
     URL,
     workerScope: {
+      __WB_MANIFEST: manifest,
       location: { origin },
       registration: { scope: origin + "/" },
       addEventListener: (type, callback) => { if (type === "fetch") listener = callback; }
@@ -337,12 +338,35 @@ test("large optional assets are delivered but not retained in runtime cache", as
 
 
 test("public app shell and card compression do not extend to protected APIs", async () => {
-  for (const path of ["../nginx/default.conf", "../../deploy/container-host/nginx.conf.template"]) {
+  for (const path of ["../nginx/default.conf", "../../deploy/container-host/nginx.conf.template", "../../deploy/staging/nginx.conf"]) {
     const config = await readFile(new URL(path, import.meta.url), "utf8");
     assert.match(config, /location \/ \{\s*# Compress only public static responses[^\n]*\n\s*gzip on;/);
     assert.match(config, /location \^~ \/card\/ \{\s*# Compress only public static responses[^\n]*\n\s*gzip on;/);
     const api = [...config.matchAll(/location \/api\/[^\n]*\{([\s\S]*?)\n    \}/g)];
     assert.ok(api.length);
     assert.ok(api.every((match) => !/gzip on;/.test(match[1])));
+    const sw = config.match(/location = \/service-worker\.js \{([\s\S]*?)\n    \}/);
+    assert.ok(sw, path);
+    assert.match(sw[1], /add_header Content-Security-Policy /);
+    assert.match(sw[1], /add_header X-Content-Type-Options "nosniff" always;/);
+    assert.match(sw[1], /add_header Service-Worker-Allowed "\/" always;/);
   }
 });
+
+test("optional runtime fetch listener skips assets already precached by Workbox", async () => {
+  let fetches = 0;
+  const cache = { match: async () => undefined, put: async () => {}, keys: async () => [] };
+  const dispatch = await optionalWorker({
+    cache,
+    manifest: [{ url: "assets/index-abc123.js", revision: null }, "startup.css"],
+    fetch: async () => { fetches += 1; return assetResponse(); }
+  });
+  assert.equal(dispatch("/assets/index-abc123.js").response, undefined);
+  assert.equal(dispatch("/startup.css").response, undefined);
+  const optional = dispatch("/assets/runtime-only.webp");
+  assert.ok(optional.response);
+  await optional.response;
+  await optional.lifetime;
+  assert.equal(fetches, 1);
+});
+

@@ -126,6 +126,9 @@ export function createUpdateManager(overrides = {}) {
   let dismissedUntil = 0;
   let hadController = false;
   let controllerChanged = false;
+  /** @type {ServiceWorker | null} */
+  let initialActive = null;
+  const watchedWorkers = new WeakSet();
   /** @type {Array<() => void>} */
   const teardown = [];
 
@@ -153,17 +156,36 @@ export function createUpdateManager(overrides = {}) {
     environment().reload();
   }
 
+  function markExternalActivation() {
+    controllerChanged = true;
+    if (applying) return;
+    set({ status: UPDATE_STATUS.RELOAD_REQUIRED, dismissed: false, error: "" });
+  }
+
   function syncFromRegistration() {
     if (!registration) return;
+    if (registration.waiting) watchInstallingWorker(registration.waiting);
+    if (!initialActive && registration.active) initialActive = registration.active;
+    if (initialActive && registration.active && registration.active !== initialActive && hadController) {
+      markExternalActivation();
+      return;
+    }
     if (snapshot.status === UPDATE_STATUS.UPDATING || snapshot.status === UPDATE_STATUS.RELOAD_REQUIRED) return;
     if (hasUpdate()) set({ status: UPDATE_STATUS.AVAILABLE, error: "" });
   }
 
   function watchInstallingWorker(worker) {
-    if (!worker || typeof worker.addEventListener !== "function") return;
+    if (!worker || typeof worker.addEventListener !== "function" || watchedWorkers.has(worker)) return;
+    watchedWorkers.add(worker);
     worker.addEventListener("statechange", () => {
       if (worker.state === "installed") {
         syncFromRegistration();
+      } else if (worker.state === "activated") {
+        if (hadController && initialActive && worker !== initialActive) {
+          markExternalActivation();
+        } else {
+          initialActive = worker;
+        }
       } else if (worker.state === "redundant" && snapshot.status === UPDATE_STATUS.CHECKING && !inFlight) {
         // The download failed part-way. The running build is untouched.
         set({ status: hasUpdate() ? UPDATE_STATUS.AVAILABLE : UPDATE_STATUS.ERROR, error: hasUpdate() ? "" : "download-failed" });
@@ -393,7 +415,12 @@ export function createUpdateManager(overrides = {}) {
       refreshDismissal();
       void check();
     };
-    const onVisibility = () => { if (doc.visibilityState === "visible") automatic(); };
+    const onVisibility = () => {
+      if (doc.visibilityState === "visible") {
+        syncFromRegistration();
+        automatic();
+      }
+    };
     const onOnline = () => {
       if (snapshot.status === UPDATE_STATUS.OFFLINE) set({ status: UPDATE_STATUS.IDLE });
       refreshDismissal();
@@ -432,8 +459,10 @@ export function createUpdateManager(overrides = {}) {
     if (!nextRegistration || registration === nextRegistration) return;
     registration = nextRegistration;
     hadController = Boolean(environment().navigator.serviceWorker?.controller);
+    initialActive = nextRegistration.active || null;
     registration.addEventListener?.("updatefound", () => watchInstallingWorker(registration.installing));
     watchInstallingWorker(registration.installing);
+    watchInstallingWorker(registration.waiting);
     syncFromRegistration();
     installTriggers();
   }

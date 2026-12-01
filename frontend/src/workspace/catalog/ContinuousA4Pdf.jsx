@@ -466,6 +466,20 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
     return cancelQueuedRender;
   }, [documentProxy, evictionDelayMs, onPageGeometry, onPageOutcome, onPageRendered, pageNumber, paneActive, priority, qualityScale, maximumPixels, renderController, renderQueue, renderRevision, shouldRender, wakeToken]);
 
+  useLayoutEffect(() => {
+    const primaryCanvases = [...canvasRefs.current];
+    const detailCanvases = [...detailCanvasRefs.current];
+    return () => {
+      // Zero canvas backing stores before React detaches DOM nodes so WebKit /
+      // iPad Safari releases GPU memory immediately on tab switch or unmount.
+      for (const canvas of [...primaryCanvases, ...detailCanvases]) {
+        if (!canvas) continue;
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    };
+  }, []);
+
   useEffect(() => () => {
     renderQueue.cancel(`page:${pageNumber}`);
     releasePdfPageResources(loadedPageRef.current);
