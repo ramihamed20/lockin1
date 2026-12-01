@@ -1,5 +1,6 @@
 """Operator-reviewed erasure; no automatic production deletion is scheduled."""
 
+import re
 from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -7,6 +8,7 @@ from uuid import UUID, uuid4
 from django.apps import apps
 from django.conf import settings
 from django.db import models, transaction
+from django.db.models import Q
 from django.db.models.deletion import Collector, ProtectedError
 from django.utils import timezone
 
@@ -14,10 +16,35 @@ from apps.audit.services import record_audit
 from apps.files.models import ManagedFile
 from apps.subscriptions.models import SubscriptionAccount
 
-from .models import AccountDeletionRequest, AccountEmailDelivery, OneTimeToken, SocialIdentity, User
-from .personal_data import personal_queries
+from .models import (
+    AccountDeletionRequest,
+    AccountEmailDelivery,
+    Friendship,
+    OneTimeToken,
+    SocialIdentity,
+    User,
+)
+from .personal_data import OWNERSHIP_FK_FIELDS, personal_queries
 from .roles import Role, user_has_role
 from .services import invalidate_sessions
+
+_DISALLOWED_POLICY_TOKENS = frozenset(
+    {"pending", "draft", "tbd", "todo", "unapproved", "none", "null", "false", "0"}
+)
+_POLICY_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{4,63}$")
+
+
+def is_approved_deletion_policy_version(raw_policy: object) -> bool:
+    """Reject empty, whitespace, or placeholder policy strings before account erasure."""
+    cleaned = str(raw_policy or "").strip()
+    if not cleaned:
+        return False
+    lowered = cleaned.lower()
+    if lowered in _DISALLOWED_POLICY_TOKENS or any(
+        token in lowered for token in ("pending", "unapproved", "draft")
+    ):
+        return False
+    return bool(_POLICY_VERSION_RE.fullmatch(cleaned))
 
 
 def deletion_preview(request: AccountDeletionRequest) -> dict[str, Any]:
@@ -51,6 +78,19 @@ def _check_shared(user: User) -> None:
             raise ValueError(
                 f"Review/remove or transfer shared or published content first: {label}."
             )
+    shared_set_model = apps.get_model("content.SharedAnnotationSet")
+    shared_import_model = apps.get_model("content.SharedAnnotationImport")
+    if (
+        shared_import_model.objects.filter(
+            shared_set__in=shared_set_model.objects.filter(owner=user)
+        )
+        .exclude(user=user)
+        .exists()
+    ):
+        raise ValueError(
+            "Review/remove or transfer shared or published content first: "
+            "content.SharedAnnotationSet."
+        )
     team = apps.get_model("focus.FocusTeam")
     membership = apps.get_model("focus.FocusTeamMembership")
     if (
@@ -64,7 +104,7 @@ def _check_shared(user: User) -> None:
 def _delete_owned(query: models.QuerySet[Any], user: User) -> None:
     collector = Collector(using=query.db)
     collector.collect(list(query))
-    ownership = {"user", "owner", "author", "recipient", "requested_by"}
+    ownership = OWNERSHIP_FK_FIELDS
     for model, rows in collector.data.items():
         fields = [
             field
@@ -101,8 +141,13 @@ def begin_deletion(
         or not user_has_role(actor, Role.ADMINISTRATOR)
     ):
         raise ValueError("An administrator must review account erasure.")
-    policy = str(getattr(settings, "ACCOUNT_DELETION_POLICY_VERSION", ""))
-    if not policy or len(retention_reason.strip()) < 20 or retained_until <= timezone.now():
+    raw_policy = getattr(settings, "ACCOUNT_DELETION_POLICY_VERSION", "")
+    policy = str(raw_policy or "").strip()
+    if (
+        not is_approved_deletion_policy_version(policy)
+        or len(retention_reason.strip()) < 20
+        or retained_until <= timezone.now()
+    ):
         raise ValueError(
             "Approve the retention matrix and provide a specific legal basis and expiry first."
         )
@@ -182,6 +227,16 @@ def erase_personal_data(*, request_id: UUID, actor: User) -> AccountDeletionRequ
                 for field in file_fields
                 if getattr(row, field.name)
             )
+    # Remove explicit multi-user personal links and detach nullable actor/feedback links
+    # before traversing single-owner personal_queries cascades.
+    Friendship.objects.filter(Q(first=user) | Q(second=user)).delete()
+    apps.get_model("focus.FocusTeamInvitation").objects.filter(
+        Q(sender=user) | Q(recipient=user)
+    ).delete()
+    apps.get_model("feedback.FeedbackSuggestion").objects.filter(user=user).update(user=None)
+    apps.get_model("notifications.Notification").objects.filter(actor=user).update(actor=None)
+    apps.get_model("analytics.AnalyticsFact").objects.filter(actor_id=user.id).update(actor_id=None)
+    apps.get_model("analytics.DailyActiveLearner").objects.filter(user_id=user.id).delete()
     # Protected child rows are removed before their parents; never bypass PROTECT
     # against an unreviewed record outside this explicit boundary.
     remaining = {label: ids for label, ids in selected.items() if ids}
