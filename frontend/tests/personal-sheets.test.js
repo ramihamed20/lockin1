@@ -70,7 +70,7 @@ test("a personal sheet opens in Focus without Active Study or reading credit, wi
   assert.match(workspace, /if \(variant === "personal"\) return <PersonalSheetWorkspace user={user} \/>;/);
   assert.match(workspace, /hasActiveStudy: false/);
   assert.match(workspace, /useReadingSession\(catalogDocument\?\.versionId \|\| "", \{ enabled: !summaryMode && !whiteboard && !personal \}\)/);
-  assert.match(workspace, /const showWorkspaceTabs = !summaryMode && Boolean\(sheet\);/);
+  assert.match(workspace, /const showWorkspaceTabs = (?:!curriculum && )?!summaryMode && Boolean\(sheet\);/);
   assert.match(workspace, /!whiteboard && !summaryMode && !personal\) rememberLastOpenedCatalogSheet|!summaryMode && !whiteboard && !personal\) rememberLastOpenedCatalogSheet/);
   assert.match(workspace, /personalBackTo={`\/materials\/catalog\/\$\{subjectSlug\}\/mine`}/);
 });

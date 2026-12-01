@@ -271,7 +271,7 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
   assert.match(workspace, /"materials\.normalStudy"/);
   assert.match(workspace, /"materials\.activeStudy"/);
   assert.match(workspace, /ACTIVE_DIFFICULTIES/);
-  assert.match(workspace, /focusApi\.startManagedActiveStudy/);
+  assert.match(workspace, /(?:focusApi|managedStudyApi)\.startManagedActiveStudy/);
   assert.match(workspace, /getManagedActiveStudyQuestions/);
   assert.match(workspace, /submitManagedActiveStudy/);
   assert.doesNotMatch(workspace, /ActiveStudyPlayer|<iframe/);
