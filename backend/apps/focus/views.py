@@ -1585,18 +1585,26 @@ class LockInTeamImageView(APIView):
         upload = request.FILES.get("file")
         if not isinstance(upload, UploadedFile):
             raise ValidationError({"file": "Choose a JPEG, PNG or WebP image."})
-        with transaction.atomic():
-            team = (
-                FocusTeam.objects.select_for_update()
-                .filter(pk=team_id, owner=user, closed_at__isnull=True)
-                .first()
-            )
-            if team is None:
-                raise PermissionDenied("Only the team host can change its picture.")
-            try:
-                image = create_managed_file(owner=user, upload=upload, kind=ManagedFile.Kind.AVATAR)
-            except FileValidationError as error:
-                raise ValidationError({"file": str(error)}) from error
-            team.image = image
-            team.save(update_fields=("image", "updated_at"))
+        if not FocusTeam.objects.filter(pk=team_id, owner=user, closed_at__isnull=True).exists():
+            raise PermissionDenied("Only the team host can change its picture.")
+        try:
+            image = create_managed_file(owner=user, upload=upload, kind=ManagedFile.Kind.AVATAR)
+        except FileValidationError as error:
+            raise ValidationError({"file": str(error)}) from error
+        try:
+            with transaction.atomic():
+                team = (
+                    FocusTeam.objects.select_for_update()
+                    .filter(pk=team_id, owner=user, closed_at__isnull=True)
+                    .first()
+                )
+                if team is None:
+                    raise PermissionDenied("Only the team host can change its picture.")
+                team.image = image
+                team.save(update_fields=("image", "updated_at"))
+        except Exception:
+            if image.blob.name:
+                image.blob.delete(save=False)
+            ManagedFile.objects.filter(id=image.id).delete()
+            raise
         return Response({"team": _team_payload(user=user, team=team)}, status=201)

@@ -388,4 +388,3 @@ def test_reconciliation_skips_malformed_checkpoint_rows_without_key_error(curric
     )
     reconcile_active_tasks(curriculum["user"])
     assert preview(curriculum, include_active_study=True).status_code == 200
-

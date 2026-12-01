@@ -139,7 +139,11 @@ def apply_provider_refund_state(
     provider_event_id: UUID,
     failure_code: str = "",
 ) -> RefundTransitionResult:
-    refund = Refund.objects.select_for_update().select_related("payment__account").get(id=refund_id)
+    refund = (
+        Refund.objects.select_for_update(of=("self",))
+        .select_related("payment__account")
+        .get(id=refund_id)
+    )
     idempotency_key = f"provider-event:{provider_event_id}"
     if RefundTransition.objects.filter(refund=refund, idempotency_key=idempotency_key).exists():
         return RefundTransitionResult(refund=refund, changed=False)

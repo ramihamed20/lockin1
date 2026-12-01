@@ -299,4 +299,3 @@ def test_provider_handle_is_closed_if_opening_partial_file_fails(
     with pytest.raises(OSError, match="simulated partial open failure"):
         _fill(_TrackedStorage())
     assert closed["count"] == 1
-

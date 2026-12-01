@@ -1,10 +1,14 @@
 import logging
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from typing import TypeVar
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand, CommandError, CommandParser
+from django.db.models import Exists, OuterRef, Q
+from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.entitlements.models import EntitlementGrant
 from apps.entitlements.services import sync_subscription_entitlements
 from apps.invoices.services import issue_paid_invoice
 from apps.payments.models import Payment
@@ -27,8 +31,17 @@ class Command(BaseCommand):
 
     failures = 0
 
+    def add_arguments(self, parser: CommandParser) -> None:
+        parser.add_argument(
+            "--all",
+            action="store_true",
+            dest="reconcile_all",
+            help="Reconcile every historical subscription, including long-terminal rows.",
+        )
+
     def handle(self, *args: object, **options: object) -> None:
         self.failures = 0
+        reconcile_all = bool(options.get("reconcile_all"))
 
         trials = self._each(
             User.objects.filter(
@@ -41,8 +54,29 @@ class Command(BaseCommand):
             ),
         )
 
+        subscription_qs = Subscription.objects.select_related("plan_version")
+        if not reconcile_all:
+            recent_cutoff = timezone.now() - timedelta(hours=24)
+            active_grants = EntitlementGrant.objects.filter(
+                source_type=EntitlementGrant.SourceType.SUBSCRIPTION,
+                source_id=OuterRef("id"),
+                status=EntitlementGrant.Status.ACTIVE,
+            )
+            subscription_qs = subscription_qs.filter(
+                Q(
+                    status__in=(
+                        Subscription.Status.TRIALING,
+                        Subscription.Status.ACTIVE,
+                        Subscription.Status.GRACE,
+                        Subscription.Status.PENDING,
+                        Subscription.Status.SUSPENDED,
+                    )
+                )
+                | Q(updated_at__gte=recent_cutoff)
+                | Exists(active_grants)
+            )
         subscriptions = self._each(
-            Subscription.objects.select_related("plan_version").iterator(chunk_size=500),
+            subscription_qs.iterator(chunk_size=500),
             stage="subscription",
             identify=lambda subscription: str(subscription.id),
             handle=self._reconcile_subscription,

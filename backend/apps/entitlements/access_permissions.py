@@ -65,6 +65,12 @@ QUESTION_CONTENT_ROUTES = frozenset(
 )
 
 
+def _user_needs_trial_reconciliation(user: User) -> bool:
+    from apps.subscriptions.models import Subscription
+
+    return not Subscription.objects.filter(account__primary_user=user).exists()
+
+
 def subscription_access_decision(*, user: User, entitlement_code: str) -> EntitlementDecision:
     """Decide entitlement, reconciling the trial an eligible account should already hold.
 
@@ -75,6 +81,8 @@ def subscription_access_decision(*, user: User, entitlement_code: str) -> Entitl
 
     decision = entitlement_decision(user=user, entitlement_code=entitlement_code)
     if decision.allowed or not user.is_email_verified:
+        return decision
+    if not _user_needs_trial_reconciliation(user):
         return decision
     try:
         create_trial_for_user(user=user, source_reference="entitlement-policy-reconciliation")
@@ -126,16 +134,22 @@ class SubscriptionProtectedPermission(BasePermission):
         user = request.user
         if not isinstance(user, User) or not user.is_authenticated:
             return False
-        if subscription_access_decision(user=user, entitlement_code=entitlement).allowed:
-            return True
-        if app_name in {"assessments", "review"} or (
+        allows_questions_access = app_name in {"assessments", "review"} or (
             app_name == "content"
             and match is not None
             and match.url_name in QUESTION_CONTENT_ROUTES
+        )
+        if entitlement_decision(user=user, entitlement_code=entitlement).allowed:
+            return True
+        if (
+            allows_questions_access
+            and entitlement_decision(user=user, entitlement_code="questions.access").allowed
         ):
-            return subscription_access_decision(
-                user=user, entitlement_code="questions.access"
-            ).allowed
+            return True
+        if subscription_access_decision(user=user, entitlement_code=entitlement).allowed:
+            return True
+        if allows_questions_access:
+            return entitlement_decision(user=user, entitlement_code="questions.access").allowed
         return False
 
 

@@ -66,16 +66,12 @@ def _sample(items: list[T], count: int) -> list[T]:
     return secrets.SystemRandom().sample(items, count)
 
 
-def _active_quiz_for_update(*, quiz_id: UUID) -> tuple[Quiz, QuizVersion]:
+def _active_quiz(*, quiz_id: UUID) -> tuple[Quiz, QuizVersion]:
     try:
-        quiz = (
-            Quiz.objects.select_for_update(of=("self",))
-            .select_related("published_version__academic_node")
-            .get(
-                id=quiz_id,
-                retired_at__isnull=True,
-                published_version__isnull=False,
-            )
+        quiz = Quiz.objects.select_related("published_version__academic_node").get(
+            id=quiz_id,
+            retired_at__isnull=True,
+            published_version__isnull=False,
         )
     except Quiz.DoesNotExist as error:
         raise AttemptRuleError("Quiz not found.") from error
@@ -213,7 +209,7 @@ def start_attempt(
             _finalize_attempt(attempt=existing, submitted_at=started_at, expired=True)
         return AttemptStart(attempt=existing, resumed=True)
 
-    quiz, version = _active_quiz_for_update(quiz_id=quiz_id)
+    quiz, version = _active_quiz(quiz_id=quiz_id)
     _validate_availability(version=version, now=started_at)
     active = Attempt.objects.filter(user=user, quiz=quiz, status=Attempt.Status.ACTIVE).first()
     if active is not None:
@@ -294,6 +290,19 @@ def _answer_payload(answer: AttemptAnswer | None) -> tuple[list[str], int, int]:
     )
 
 
+def _lock_user_if_deadline_near(*, user: User, attempt_id: UUID, at: datetime) -> bool:
+    """Keep canonical User -> Attempt lock order whenever finalization may lock User."""
+    deadline = (
+        Attempt.objects.filter(id=attempt_id, user=user)
+        .values_list("deadline_at", flat=True)
+        .first()
+    )
+    if deadline is not None and at >= deadline - timedelta(seconds=5):
+        User.objects.select_for_update().only("id").get(id=user.id)
+        return True
+    return False
+
+
 @transaction.atomic
 def save_answer(
     *,
@@ -305,6 +314,7 @@ def save_answer(
     now: datetime | None = None,
 ) -> AttemptAnswer:
     saved_at = now or timezone.now()
+    user_locked = _lock_user_if_deadline_near(user=user, attempt_id=attempt_id, at=saved_at)
     try:
         attempt = (
             # The quiz version is shared by every student. Only this attempt
@@ -321,7 +331,8 @@ def save_answer(
     if attempt.status != Attempt.Status.ACTIVE:
         raise AttemptClosedError("This attempt is already closed.")
     if attempt.deadline_at and saved_at >= attempt.deadline_at:
-        _finalize_attempt(attempt=attempt, submitted_at=saved_at, expired=True)
+        if user_locked:
+            _finalize_attempt(attempt=attempt, submitted_at=saved_at, expired=True)
         raise AttemptClosedError("The server deadline has passed; the attempt was submitted.")
     try:
         attempt_question = AttemptQuestion.objects.get(
@@ -401,6 +412,7 @@ def save_attempt_resume(
 ) -> Attempt:
     """Persist the reader's position with the same monotonic retry contract as answers."""
     saved_at = now or timezone.now()
+    user_locked = _lock_user_if_deadline_near(user=user, attempt_id=attempt_id, at=saved_at)
     try:
         attempt = Attempt.objects.select_for_update().get(id=attempt_id, user=user)
     except Attempt.DoesNotExist as error:
@@ -408,7 +420,8 @@ def save_attempt_resume(
     if attempt.status != Attempt.Status.ACTIVE:
         raise AttemptClosedError("This attempt is already closed.")
     if attempt.deadline_at and saved_at >= attempt.deadline_at:
-        _finalize_attempt(attempt=attempt, submitted_at=saved_at, expired=True)
+        if user_locked:
+            _finalize_attempt(attempt=attempt, submitted_at=saved_at, expired=True)
         raise AttemptClosedError("The server deadline has passed; the attempt was submitted.")
 
     question_count = AttemptQuestion.objects.filter(attempt=attempt).count()

@@ -175,7 +175,8 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
   }, []);
 
   const onKeyDown = (event) => {
-    const rtl = typeof document !== "undefined" && (document.documentElement?.dir === "rtl" || window.getComputedStyle(scrollerRef.current || document.body).direction === "rtl");
+    const rtl = typeof window !== "undefined" && Boolean(scrollerRef.current)
+      && window.getComputedStyle(scrollerRef.current).direction === "rtl";
     const horizontal = rtl ? -1 : 1;
     const moves = {
       ArrowRight: horizontal, ArrowLeft: -horizontal, ArrowDown: columns, ArrowUp: -columns,

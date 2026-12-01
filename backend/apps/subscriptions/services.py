@@ -264,7 +264,7 @@ def transition_subscription(
     allow_out_of_order: bool = False,
 ) -> TransitionResult:
     subscription = (
-        Subscription.objects.select_for_update()
+        Subscription.objects.select_for_update(of=("self",))
         .select_related("account", "plan_version")
         .get(id=subscription_id)
     )

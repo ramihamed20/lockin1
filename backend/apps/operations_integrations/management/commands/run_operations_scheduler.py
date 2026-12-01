@@ -140,7 +140,10 @@ class Command(BaseCommand):
         run_once = bool(options["once"])
         self.stdout.write(f"Operations scheduler polling every {poll_seconds} seconds.")
 
+        from django.db import close_old_connections
+
         while not stopped.is_set():
+            close_old_connections()
             for job in JOBS:
                 interval = max(
                     60,
@@ -190,6 +193,8 @@ class Command(BaseCommand):
                         value=float(duration_ms),
                         attributes=attributes,
                     )
+                finally:
+                    close_old_connections()
             if run_once:
                 return
             stopped.wait(poll_seconds)

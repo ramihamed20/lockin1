@@ -21,7 +21,6 @@ from apps.entitlements.services import require_entitlement
 from apps.files.models import ManagedFile
 from apps.files.services import (
     managed_file_delivery_ready,
-    managed_file_delivery_size,
 )
 from apps.focus.selectors import annotation_collection_revision
 from apps.focus.services import touch_reading_session
@@ -151,7 +150,7 @@ def _catalog_document(*, user: User, material_slug: str, sheet_slug: str) -> Cat
         or not can_view_learning_object(user=user, learning_object=version.learning_object)
     ):
         raise PermissionDenied("You cannot access this catalog document.")
-    if managed_file_delivery_size(document.managed_file) is None:
+    if not managed_file_delivery_ready(document.managed_file):
         raise CatalogFileUnavailable()
     return document
 
@@ -189,7 +188,7 @@ class CatalogDocumentResolveView(APIView):
         )
         if asset is None:
             raise NotFound("This sheet has no summary.")
-        if managed_file_delivery_size(asset.managed_file) is None:
+        if not managed_file_delivery_ready(asset.managed_file):
             raise CatalogFileUnavailable()
         return Response(
             {
