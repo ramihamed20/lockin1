@@ -14,7 +14,7 @@ from apps.administration.permissions import HasOperationalCapability
 from apps.audit.services import record_audit
 from platform_core.api.serializers import StrictSerializer
 
-from .content import IMAGES, LANGUAGES, page_path, pages
+from .content import IMAGES, LANGUAGES, is_held_page, page_path, pages
 from .models import PublicPage
 from .views import render_page
 
@@ -52,13 +52,15 @@ def _default(key: str, language: str) -> dict[str, Any]:
 
 def _entry(key: str, language: str, page: PublicPage | None = None) -> dict[str, Any]:
     default = _default(key, language)
+    held = is_held_page(key)
     return {
         "key": key,
         "language": language,
         "label": default["label"],
         "path": page_path(key, language),
         "preview_path": f"/api/v1/operations/admin/public-site/{language}/{key}/preview",
-        "visible": page.visible if page else True,
+        "visible": False if held else (page.visible if page else True),
+        "held": held,
         "revision": page.revision if page else 0,
         "has_draft": bool(page and page.draft and page.draft != page.published),
     }
@@ -106,6 +108,16 @@ class PublicSiteEdition(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         action = data["action"]
+        if action == "publish" and is_held_page(key):
+            return Response(
+                {
+                    "detail": (
+                        "This feature is held by the public feature registry and cannot be "
+                        "published yet."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         page, _ = PublicPage.objects.select_for_update().get_or_create(key=key, language=language)
         if page.revision != data["revision"]:
             return Response(

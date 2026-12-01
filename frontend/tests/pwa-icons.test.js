@@ -175,15 +175,16 @@ test("a slow start shows a delayed, motion-safe progress line", async () => {
 
 async function optionalWorker({ cache, open, fetch }) {
   const source = await readFile(new URL("../src/service-worker.js", import.meta.url), "utf8");
-  const start = source.indexOf("const runtimeCachePrefix");
-  const end = source.indexOf("// Version 1 of the replacement", start);
-  assert.ok(start >= 0 && end > start);
   const origin = "https://example.test";
   let listener;
-  runInNewContext(source.slice(start, end), {
+  runInNewContext(source.replace(/^import .+;$/gm, ""), {
     __APP_VERSION__: "test",
     URL,
-    workerScope: {
+    cleanupOutdatedCaches() {},
+    clientsClaim() {},
+    precacheAndRoute() {},
+    self: {
+      __WB_MANIFEST: [],
       location: { origin },
       registration: { scope: origin + "/" },
       addEventListener: (type, callback) => { if (type === "fetch") listener = callback; }
@@ -339,20 +340,41 @@ test("large optional assets are delivered but not retained in runtime cache", as
 test("public app shell and card compression do not extend to protected APIs", async () => {
   for (const path of ["../nginx/default.conf", "../../deploy/container-host/nginx.conf.template"]) {
     const config = await readFile(new URL(path, import.meta.url), "utf8");
-    for (const location of [
-      /location = \/index\.html \{([^}]+)\}/,
-      /location = \/card\/ \{([^}]+)\}/,
-      /location \^~ \/card\/ \{([\s\S]*?)\n    \}/
+    assert.match(config, /absolute_redirect off;/);
+    for (const publicBlock of [
+      /location \/assets\/ \{[\s\S]*?gzip on;/,
+      /location \^~ \/public-site\/ \{[\s\S]*?gzip on;/,
+      /location = \/card\/ \{[\s\S]*?gzip on;/,
+      /location \^~ \/card\/ \{[\s\S]*?gzip on;/,
+      /location = \/en\/card\/ \{[\s\S]*?gzip on;/
     ]) {
-      const match = config.match(location);
-      assert.ok(match, `Missing public compression location: ${location}`);
-      assert.match(match[1], /\bgzip on;/);
+      assert.match(config, publicBlock, `${path}: missing public static gzip rule`);
     }
-    for (const fallback of config.matchAll(/location \/ \{([\s\S]*?)\n    \}/g)) {
-      assert.doesNotMatch(fallback[1], /\bgzip on;/);
-    }
+    assert.match(config, /location = \/card \{\s*return 308 \/card\/\$is_args\$args;/, `${path}: /card redirect must preserve query`);
+    assert.match(config, /location = \/en\/card \{\s*return 308 \/en\/card\/\$is_args\$args;/, `${path}: /en/card redirect must preserve query`);
     const api = [...config.matchAll(/location \/api\/[^\n]*\{([\s\S]*?)\n    \}/g)];
     assert.ok(api.length);
-    assert.ok(api.every((match) => !/gzip on;/.test(match[1])));
+    assert.ok(api.every((match) => !/gzip on;/.test(match[1])), `${path}: protected API location must not enable gzip`);
+  }
+});
+
+
+test("Card aliases use query-preserving relative redirects in every edge configuration", async () => {
+  const variants = [
+    "../nginx/default.conf",
+    "../../deploy/container-host/nginx.conf.template",
+    "../../deploy/staging/nginx.conf",
+    "../../deploy/staging/nginx.dev.conf"
+  ];
+  const arabic = ["/card", "/card/index.html"];
+  const english = ["/en/card", "/en/card/index.html", "/card/en", "/card/en/", "/card/en/index.html"];
+  for (const path of variants) {
+    const config = await readFile(new URL(path, import.meta.url), "utf8");
+    for (const alias of [...arabic, ...english]) {
+      const canonical = arabic.includes(alias) ? "/card/" : "/en/card/";
+      const match = config.split(`location = ${alias} {`)[1]?.split("}")[0]?.trim();
+      assert.equal(match, `return 308 ${canonical}$is_args$args;`, `${path}: ${alias}`);
+    }
+    assert.match(config, /absolute_redirect off;/);
   }
 });

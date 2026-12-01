@@ -1,3 +1,4 @@
+import { cardReleasePlugin } from "./scripts/card-release.mjs";
 import { writePublicKnowledge } from "./scripts/build-public-knowledge.mjs";
 import { prunePublicOriginalsPlugin } from "./scripts/prune-public-originals.mjs";
 import { publicKnowledgeInDevelopment } from "./scripts/public-knowledge-dev.mjs";
@@ -174,6 +175,7 @@ export default defineConfig(async ({ mode, command }) => {
   plugins: [
     react(),
     prunePublicOriginalsPlugin(),
+    cardReleasePlugin(),
     localeChunks(),
     releaseNotesFile(WHATS_NEW),
     publicKnowledgeInDevelopment(),
@@ -198,7 +200,7 @@ export default defineConfig(async ({ mode, command }) => {
         id: basePath,
         name: "Lock-in Study Workspace",
         short_name: "Lock-in",
-        description: "Modern study space for dental students.",
+        description: "Connected educational platform bringing study sheets, notes, Active Study, questions, review, and planning into one place.",
         lang: "en",
         theme_color: "#070b16",
         background_color: "#070b16",
@@ -252,12 +254,21 @@ export default defineConfig(async ({ mode, command }) => {
           "index.html",
           "manifest.webmanifest",
           // The QR presentation is public and self-contained.
-          "card/*.{html,css,js,webp,svg,woff2}",
+          "card/index.html",
           "en/card/index.html",
+          "card/release/**/*.{css,js,webp,svg,woff2}",
           "assets/*.js",
           "assets/*.mjs",
           "assets/*.css"
         ],
+        dontCacheBustURLsMatching: /^card\/release\/[a-f0-9]{16}\//,
+        manifestTransforms: [async (entries) => ({
+          manifest: entries.map((entry) =>
+            /^(?:en\/)?card\/index\.html$/.test(entry.url)
+              ? { ...entry, url: entry.url.replace(/index\.html$/, "") }
+              : entry
+          )
+        })],
         // The operations and moderation consoles are staff-only and work only
         // online, so every student device need not download them on each
         // release. They load from the network when opened, as before.

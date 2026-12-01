@@ -1,0 +1,329 @@
+{
+  "schema_version": 1,
+  "base_sha": "ca4bf951404c19fd32b6e2df127198d8af1865da",
+  "last_verified": "2026-11-28",
+  "production_verification": "not-recorded",
+  "owner": "product-engineering",
+  "features": [
+    {
+      "id": "active",
+      "page_key": "tool-active",
+      "status": "verified-in-code",
+      "public_indexable": true,
+      "name_ar": "الدراسة النشطة",
+      "name_en": "Active Study",
+      "public_route_ar": "/study-tools/active/",
+      "public_route_en": "/en/study-tools/active/",
+      "evidence_paths": [
+        "backend/apps/focus/active_study.py",
+        "frontend/src/pages/CatalogFocusWorkspace.jsx"
+      ],
+      "client_gate": "sheet availability payload",
+      "server_gate": "published sheet question bank and entitlement",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Available on sheets with a published Active Study question bank and authorized account access."
+    },
+    {
+      "id": "customize",
+      "page_key": "tool-customize",
+      "status": "verified-in-code",
+      "public_indexable": true,
+      "name_ar": "تخصيص الدراسة النشطة",
+      "name_en": "Customize Study",
+      "public_route_ar": "/study-tools/customize/",
+      "public_route_en": "/en/study-tools/customize/",
+      "evidence_paths": [
+        "frontend/src/components/shared/ActiveStudyCustomization.jsx",
+        "frontend/src/pages/focus-workspace/studyDialogs.jsx"
+      ],
+      "client_gate": "availability.customization_available",
+      "server_gate": "page-level active study question inventory",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Available on sheets that support customizable page intervals and checkpoint question counts."
+    },
+    {
+      "id": "pomodoro",
+      "page_key": "tool-pomodoro",
+      "status": "verified-in-code",
+      "public_indexable": true,
+      "name_ar": "مؤقت بومودورو",
+      "name_en": "Pomodoro Study",
+      "public_route_ar": "/study-tools/pomodoro/",
+      "public_route_en": "/en/study-tools/pomodoro/",
+      "evidence_paths": [
+        "frontend/src/lib/pomodoroStudy.js",
+        "frontend/src/components/shared/PomodoroStudy.jsx"
+      ],
+      "client_gate": "availability.pomodoro_available",
+      "server_gate": "sheet pomodoro readiness; presets 25/5, 45/10, 50/10; max 40 questions",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Supports 25/5, 45/10, and 50/10 presets with up to 40 post-session questions depending on published sheet inventory."
+    },
+    {
+      "id": "questions",
+      "page_key": "tool-questions",
+      "status": "verified-in-code",
+      "public_indexable": true,
+      "name_ar": "بنك الأسئلة وأسئلة السنوات",
+      "name_en": "Questions and Past Exams",
+      "public_route_ar": "/study-tools/questions/",
+      "public_route_en": "/en/study-tools/questions/",
+      "evidence_paths": [
+        "backend/apps/questions/models.py",
+        "frontend/src/pages/Questions.jsx"
+      ],
+      "client_gate": "authenticated cohort routes",
+      "server_gate": "cohort access, published questions, and entitlement",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Question sources (sheet, past exams, practical/lab, mixed) vary by supported cohort and published content."
+    },
+    {
+      "id": "review",
+      "page_key": "tool-review",
+      "status": "verified-in-code",
+      "public_indexable": true,
+      "name_ar": "مركز المراجعة والاستذكار",
+      "name_en": "Review Center",
+      "public_route_ar": "/study-tools/review/",
+      "public_route_en": "/en/study-tools/review/",
+      "evidence_paths": [
+        "backend/apps/review/models.py",
+        "frontend/src/pages/Review.jsx"
+      ],
+      "client_gate": "authenticated routes",
+      "server_gate": "eligible recorded mistakes and daily/weekly recall schedule",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Collects eligible mistakes from supported practice sources for daily review and weekly recall."
+    },
+    {
+      "id": "xp",
+      "page_key": "tool-xp",
+      "status": "verified-in-code",
+      "public_indexable": true,
+      "name_ar": "التقدم ونقاط XP",
+      "name_en": "Progress and XP",
+      "public_route_ar": "/study-tools/xp/",
+      "public_route_en": "/en/study-tools/xp/",
+      "evidence_paths": [
+        "backend/apps/achievements/models.py",
+        "frontend/src/pages/Progress.jsx"
+      ],
+      "client_gate": "authenticated routes",
+      "server_gate": "authoritative server-side activity and achievement events",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Tracks study streaks, points, and milestones derived from recorded qualifying activities."
+    },
+    {
+      "id": "reader",
+      "page_key": "tool-reader",
+      "status": "verified-in-code",
+      "public_indexable": true,
+      "name_ar": "قارئ الشيتات والملاحظات",
+      "name_en": "PDF Reader and Notes",
+      "public_route_ar": "/study-tools/reader/",
+      "public_route_en": "/en/study-tools/reader/",
+      "evidence_paths": [
+        "backend/apps/focus/models.py",
+        "frontend/src/pages/CatalogFocusWorkspace.jsx"
+      ],
+      "client_gate": "authenticated focus workspace",
+      "server_gate": "cohort access, entitlement, and file view/download permissions",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Provides PDF reading, pen/highlighter/text/shape annotations, and available sheet editions subject to file permissions."
+    },
+    {
+      "id": "split",
+      "page_key": "tool-split",
+      "status": "verified-in-code",
+      "public_indexable": true,
+      "name_ar": "تقسيم الشاشة",
+      "name_en": "Split Screen",
+      "public_route_ar": "/study-tools/split/",
+      "public_route_en": "/en/study-tools/split/",
+      "evidence_paths": [
+        "frontend/src/pages/CatalogFocusWorkspace.jsx"
+      ],
+      "client_gate": "workspace viewport and split pane controls",
+      "server_gate": "same access rules as opened source sheets",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Allows side-by-side comparison of study panes where screen size and content permit."
+    },
+    {
+      "id": "translation",
+      "page_key": "tool-translation",
+      "status": "conditional",
+      "public_indexable": true,
+      "name_ar": "ترجمة الشيتات",
+      "name_en": "Sheet Translation",
+      "public_route_ar": "/study-tools/translation/",
+      "public_route_en": "/en/study-tools/translation/",
+      "evidence_paths": [
+        "frontend/src/api/sheetTranslation.js",
+        "frontend/src/pages/CatalogFocusWorkspace.jsx"
+      ],
+      "client_gate": "sheet translation availability flag",
+      "server_gate": "published translation artifact for the sheet",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Available only on sheets where a reviewed translation has been published."
+    },
+    {
+      "id": "companion",
+      "page_key": "tool-companion",
+      "status": "conditional",
+      "public_indexable": true,
+      "name_ar": "رفيق الدراسة",
+      "name_en": "Study Companion",
+      "public_route_ar": "/study-tools/companion/",
+      "public_route_en": "/en/study-tools/companion/",
+      "evidence_paths": [
+        "frontend/src/workspace/assistance/StudyCompanion.jsx",
+        "frontend/src/api/studyAssistance.js"
+      ],
+      "client_gate": "sheet companion availability",
+      "server_gate": "published companion cards for the sheet",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Interactive page-linked explanation cards available on sheets with published companion decks."
+    },
+    {
+      "id": "plan",
+      "page_key": "tool-plan",
+      "status": "verified-in-code",
+      "public_indexable": true,
+      "name_ar": "خطة الدراسة",
+      "name_en": "Study Plan",
+      "public_route_ar": "/study-tools/plan/",
+      "public_route_en": "/en/study-tools/plan/",
+      "evidence_paths": [
+        "backend/apps/study_plans/models.py",
+        "frontend/src/studyPlan/StudyPlanEntry.jsx",
+        "frontend/src/lib/featureAvailability.js"
+      ],
+      "client_gate": "featureAvailability.js: study-plan (available)",
+      "server_gate": "cohort exam schedules and user study plan settings",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Organizes reading and review tasks around cohort exam schedules and user preferences."
+    },
+    {
+      "id": "challenges",
+      "page_key": "tool-challenges",
+      "status": "verified-in-code",
+      "public_indexable": true,
+      "name_ar": "وضع الترتيب",
+      "name_en": "Rank Mode",
+      "public_route_ar": "/study-tools/challenges/",
+      "public_route_en": "/en/study-tools/challenges/",
+      "evidence_paths": [
+        "backend/apps/rankings/models.py",
+        "frontend/src/pages/Ranked.jsx",
+        "frontend/src/lib/featureAvailability.js"
+      ],
+      "client_gate": "featureAvailability.js: rank (available)",
+      "server_gate": "published ranking snapshots and user privacy opt-in",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Describes Rank Mode standings and privacy controls; does not promise live team challenges."
+    },
+    {
+      "id": "lock-in",
+      "page_key": "tool-lock-in",
+      "status": "coming-soon",
+      "public_indexable": false,
+      "name_ar": "وضع Lock-in",
+      "name_en": "Lock-in Mode",
+      "public_route_ar": "/study-tools/lock-in/",
+      "public_route_en": "/en/study-tools/lock-in/",
+      "evidence_paths": [
+        "frontend/src/lib/featureAvailability.js"
+      ],
+      "client_gate": "featureAvailability.js: lock-in (coming-soon)",
+      "server_gate": "held from public release",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Held from public indexing, navigation, and sitemap until enabled for students."
+    },
+    {
+      "id": "friends",
+      "page_key": "tool-friends",
+      "status": "coming-soon",
+      "public_indexable": false,
+      "name_ar": "الدراسة مع الأصدقاء",
+      "name_en": "Study Friends",
+      "public_route_ar": "/study-tools/friends/",
+      "public_route_en": "/en/study-tools/friends/",
+      "evidence_paths": [
+        "frontend/src/lib/featureAvailability.js",
+        "frontend/playwright.config.js"
+      ],
+      "client_gate": "deferred with Lock-in Mode",
+      "server_gate": "held from public release",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Held from public indexing, navigation, and sitemap until social/Lock-in Mode launches."
+    },
+    {
+      "id": "flashcards",
+      "page_key": "tool-flashcards",
+      "status": "unverified",
+      "public_indexable": false,
+      "name_ar": "البطاقات التعليمية",
+      "name_en": "Flashcards",
+      "public_route_ar": "/study-tools/flashcards/",
+      "public_route_en": "/en/study-tools/flashcards/",
+      "evidence_paths": [
+        "frontend/src/lib/constants.js"
+      ],
+      "client_gate": "not exposed in student navigation",
+      "server_gate": "not released",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Held from public indexing, navigation, and sitemap because no standalone flashcards product is live."
+    },
+    {
+      "id": "ai",
+      "page_key": "tool-ai",
+      "status": "coming-soon",
+      "public_indexable": false,
+      "name_ar": "أدوات الشرح والمعرفة",
+      "name_en": "AI Explanations",
+      "public_route_ar": "/study-tools/ai/",
+      "public_route_en": "/en/study-tools/ai/",
+      "evidence_paths": [
+        "frontend/src/workspace/knowledge/model.js"
+      ],
+      "client_gate": "STUDY_TOOLS_ENABLED=false; COMING_SOON_STUDY_TOOLS=['explain']",
+      "server_gate": "held from public release",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Held from public indexing, navigation, and sitemap while knowledge/explain tools remain disabled."
+    },
+    {
+      "id": "rescue",
+      "page_key": "tool-rescue",
+      "status": "coming-soon",
+      "public_indexable": false,
+      "name_ar": "خطة الإنقاذ",
+      "name_en": "Start Rescue",
+      "public_route_ar": "/study-tools/rescue/",
+      "public_route_en": "/en/study-tools/rescue/",
+      "evidence_paths": [
+        "frontend/src/rescue/model.js"
+      ],
+      "client_gate": "RESCUE_ENABLED (VITE_START_RESCUE_ENABLED === 'true', false by default)",
+      "server_gate": "held from public release",
+      "last_verified": "2026-11-28",
+      "owner": "product-engineering",
+      "disclosure": "Held from public indexing, navigation, and sitemap while disabled by default."
+    }
+  ]
+}

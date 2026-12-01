@@ -1,7 +1,7 @@
 {
   "version": 1,
   "brand": {
-    "name": "Lockin",
+    "name": "Lock-in",
     "eyebrow": "بيئة دراسية مترابطة",
     "headline": "دراستك. بتناغم.",
     "english": "Everything in sync."
@@ -11,7 +11,7 @@
   "features": [
     {
       "id": "product",
-      "name": "Lockin",
+      "name": "Lock-in",
       "status": "available",
       "entry": "/#/",
       "requirements": "المحتوى يتحدد حسب المسار والصلاحيات؛ لا يعني توفر كل مادة لكل طالب.",
@@ -397,13 +397,13 @@
       "id": "what-is-lockin",
       "category": "getting-started",
       "relatedFeature": "product",
-      "question": "ما هي Lockin؟",
-      "shortAnswer": "Lockin بيئة دراسية مترابطة تجمع الشيتات والأسئلة والملاحظات والمراجعة في تجربة واحدة. وهي موجهة حاليًا لطلبة الطب البشري وطب الأسنان في ليبيا.",
+      "question": "ما هي منصة Lock-in؟",
+      "shortAnswer": "Lock-in منصة تعليمية مستقلة للطلاب في ليبيا على lockin.ly. تشمل قارئ الشيتات والدراسة النشطة وبنوك الأسئلة ومراجعة الأخطاء والخطة الدراسية حسب المسار.",
       "detailedSteps": [],
       "keywords": [
         "شنو لوكين",
         "Connected Study Ecosystem",
-        "medical study app Libya"
+        "educational platform Libya"
       ],
       "publicSourceUrl": "https://lockin.ly/help/what-is-lockin/",
       "featureAvailability": "available",
@@ -420,11 +420,11 @@
       "id": "who-is-lockin-for",
       "category": "getting-started",
       "relatedFeature": "product",
-      "question": "لمن تتوفر Lockin حاليًا؟",
-      "shortAnswer": "لطلبة الطب البشري في طرابلس، وطلبة طب الأسنان في السنة الأولى والثانية في طرابلس وبنغازي والزاوية. المواد والأسئلة التي تظهر لكل طالب مرتبطة بمساره وبالمحتوى المنشور له.",
+      "question": "لمن تتوفر Lock-in حاليًا؟",
+      "shortAnswer": "تعتمد إتاحة Lock-in على مسارك الدراسي. راجع صفحة الجامعات لمعرفة المسارات والدفعات المفتوحة حاليًا. تظهر لك المواد والأسئلة المنشورة لمسارك والمتاحة لحسابك.",
       "detailedSteps": [],
       "keywords": [
-        "لمن تتوفر Lockin حاليًا؟",
+        "لمن تتوفر Lock-in حاليًا؟",
         "Lockin"
       ],
       "publicSourceUrl": "https://lockin.ly/help/who-is-lockin-for/",
@@ -443,11 +443,11 @@
       "id": "supported-universities",
       "category": "getting-started",
       "relatedFeature": "product",
-      "question": "هل تشمل Lockin كل الجامعات والسنوات؟",
-      "shortAnswer": "ليس بعد. المسارات التي يمكن اختيارها حاليًا: طب الأسنان (سنة أولى وثانية) في طرابلس وبنغازي والزاوية، والطب البشري في طرابلس (دفعة 60 و61). المحتوى المنشور يختلف بين المسارات، وبقية الجامعات والسنوات غير مدعومة بعد.",
+      "question": "هل تشمل Lock-in كل الجامعات والسنوات؟",
+      "shortAnswer": "تجد الجامعات والدفعات التي يمكن اختيارها حاليًا في صفحة الجامعات. يختلف المحتوى المنشور باختلاف المسار الدراسي.",
       "detailedSteps": [],
       "keywords": [
-        "إتاحة تشمل Lockin كل الجامعات والسنوات؟",
+        "الجامعات والسنوات المدعومة",
         "Lockin"
       ],
       "publicSourceUrl": "https://lockin.ly/help/supported-universities/",
