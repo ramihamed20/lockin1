@@ -585,6 +585,56 @@ class ActiveStudyQuestionContent(models.Model):
         return f"{self.sheet_id}:{self.difficulty}:active-study-questions"
 
 
+class ActiveStudyBankVersion(models.Model):
+    """Immutable snapshot of an Active Study question bank revision (never overwritten/deleted)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sheet = models.ForeignKey(
+        LearningObject,
+        on_delete=models.CASCADE,
+        related_name="active_study_bank_versions",
+    )
+    difficulty = models.CharField(
+        max_length=12, choices=ActiveStudyQuestionContent.Difficulty.choices
+    )
+    revision = models.PositiveBigIntegerField()
+    payload = models.JSONField()
+    plan_signature = models.JSONField()
+    source_version = models.ForeignKey(
+        LearningObjectVersion,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="active_study_bank_version_sources",
+    )
+    checkpoint_question_count = models.PositiveIntegerField()
+    final_exam_question_count = models.PositiveIntegerField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_active_study_bank_versions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-revision", "-created_at")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("sheet", "difficulty", "revision"),
+                name="active_study_bank_ver_unique",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=("sheet", "difficulty", "-revision"),
+                name="active_study_bank_ver_idx",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.sheet_id}:{self.difficulty}:v{self.revision}"
+
+
 class PersonalSheet(models.Model):
     """A PDF a student added to one of their own subjects, visible only to them."""
 

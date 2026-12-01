@@ -1,9 +1,11 @@
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from math import floor
+from zoneinfo import ZoneInfo
 
 from .models import ReviewItem
 
+DEFAULT_REVIEW_TIMEZONE = ZoneInfo("Africa/Tripoli")
 MASTERY_INTERVAL_DAYS: dict[int, int] = {0: 0, 1: 7, 2: 14, 3: 30, 4: 90}
 STUDY_PLAN_REVIEW_INTERVALS: tuple[int, ...] = (1, 3, 7, 14)
 WEEKLY_RECALL_LIMIT = 12
@@ -17,18 +19,26 @@ PRIORITY_WEIGHTS = {
 }
 
 
+def _in_review_tz(value: datetime) -> datetime:
+    if value.tzinfo is not None:
+        return value.astimezone(DEFAULT_REVIEW_TIMEZONE)
+    return value
+
+
 def iso_week_key(value: datetime) -> str:
-    iso_year, iso_week, _ = value.date().isocalendar()
+    local = _in_review_tz(value)
+    iso_year, iso_week, _ = local.date().isocalendar()
     return f"{iso_year}-W{iso_week:02d}"
 
 
 def iso_week_start(value: datetime) -> datetime:
-    return value - timedelta(
-        days=value.weekday(),
-        hours=value.hour,
-        minutes=value.minute,
-        seconds=value.second,
-        microseconds=value.microsecond,
+    local = _in_review_tz(value)
+    return local - timedelta(
+        days=local.weekday(),
+        hours=local.hour,
+        minutes=local.minute,
+        seconds=local.second,
+        microseconds=local.microsecond,
     )
 
 

@@ -269,9 +269,17 @@ class ReviewAnswerLog(models.Model):
         blank=True,
         related_name="answer_logs",
     )
+    question_version = models.ForeignKey(
+        QuestionVersion,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="review_answer_logs",
+    )
     idempotency_key = models.UUIDField()
     context = models.CharField(max_length=16, choices=Context.choices)
     selected_option_ids = models.JSONField(default=list)
+    options_snapshot = models.JSONField(default=list, blank=True)
     was_correct = models.BooleanField()
     confidence = models.CharField(max_length=12, choices=Confidence.choices, blank=True, default="")
     active_seconds = models.PositiveSmallIntegerField(null=True, blank=True)

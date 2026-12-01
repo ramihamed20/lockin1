@@ -1,0 +1,47 @@
+# Opt-in PostgreSQL 18.4 tuning candidate overlay for 4 GB RAM / 2 vCPU VPS.
+#
+# IMPORTANT — DO NOT ACTIVATE IN PRODUCTION WITHOUT BENCHMARK SIGN-OFF:
+# `compose.production.yaml` intentionally keeps PostgreSQL default settings.
+# This file is a candidate overlay for isolated 4 GB / 2 vCPU benchmarking and
+# staged validation (`docker compose -f compose.production.yaml -f compose.production.pg-tuning-candidate.yaml ...`).
+#
+# Memory envelope inside `db` (`mem_limit: 1g`, `shm_size: 256mb`):
+# - shared_buffers = 256MB (25% of 1 GB container cap)
+# - effective_cache_size = 512MB
+# - work_mem = 4MB (safe under max_connections=40 -> worst-case <= 160 MB)
+# - maintenance_work_mem = 64MB
+# - max_connections = 40 (matches Gunicorn + workers + admin reserve)
+# - checkpoint_completion_target = 0.9
+# - random_page_cost = 1.1 (NVMe/SSD VPS storage)
+# - max_worker_processes = 2, max_parallel_workers = 2, max_parallel_workers_per_gather = 1
+
+services:
+  db:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - wal_buffers=8MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=100
+      - -c
+      - max_worker_processes=2
+      - -c
+      - max_parallel_workers=2
+      - -c
+      - max_parallel_workers_per_gather=1
+      - -c
+      - log_min_duration_statement=500

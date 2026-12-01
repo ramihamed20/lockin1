@@ -89,6 +89,13 @@ class OfflineSyncView(APIView):
                 "This offline access lease is too old to sync saved work.",
                 code="offline_lease_expired",
             )
+        lease_epoch = int(cast(int, claims.get("memory_epoch", 1)))
+        current_epoch = int(getattr(user, "memory_epoch", 1))
+        if lease_epoch < current_epoch:
+            raise PermissionDenied(
+                "Your learning memory was reset after this offline lease was issued.",
+                code="offline_memory_epoch_stale",
+            )
         result = replay_batch(user=user, operations=data["operations"])
         result["cursor"] = timezone.now().isoformat()
         return Response(result)

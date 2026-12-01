@@ -820,25 +820,34 @@ def save_all_questions(
     batch_id: str | None = None
     replaced_sheet_questions = 0
     if validation.sheet_question_import is not None:
-        # Replace, never accumulate: archive (soft-retire, as "Archive selected"
-        # does) the previous All Questions Normal Questions, then import the new
-        # batch. Attempts and history keep the archived versions. A run with no
-        # Normal Questions leaves the previous ones alone.
-        previous = (
-            list(all_questions_sheet_questions(sheet).values_list("id", flat=True))
+        # Preserve stable Question.id for matching prompts by revising in place;
+        # archive (soft-retire) only previous All Questions Normal Questions that
+        # are no longer present in the new batch. Attempts and history keep every
+        # archived or prior version.
+        previous_questions = (
+            list(all_questions_sheet_questions(sheet).select_related("current_version"))
             if draft_sheet_revision is None
             else []
         )
-        if previous:
-            bulk_question_action(actor=actor, question_ids=previous, action="archive")
-        replaced_sheet_questions = len(previous)
         batch, _ = import_questions(
             actor=actor,
             sheet=sheet,
             payload=validation.sheet_question_import,
             publish=publish_sheet_questions,
             metadata=ALL_QUESTIONS_ORIGIN,
+            reuse_existing=previous_questions,
         )
+        if previous_questions:
+            reused_ids = set(
+                Question.objects.filter(
+                    id__in=[q.id for q in previous_questions],
+                    import_batch=batch,
+                ).values_list("id", flat=True)
+            )
+            unmatched_ids = [q.id for q in previous_questions if q.id not in reused_ids]
+            if unmatched_ids:
+                bulk_question_action(actor=actor, question_ids=unmatched_ids, action="archive")
+            replaced_sheet_questions = len(unmatched_ids)
         batch_id = str(batch.id)
     summary = validation.summary
     record_audit(

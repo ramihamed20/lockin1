@@ -89,6 +89,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     is_staff = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
+    memory_epoch = models.PositiveIntegerField(default=1)
     date_joined = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -416,3 +417,35 @@ class Friendship(models.Model):
 
     def __str__(self) -> str:
         return f"{self.first_id}:{self.second_id}:{self.status}"
+
+
+class PrivacySuppressionRecord(models.Model):
+    """Durable suppression ledger keyed by opaque subject UUID to prevent resurrection.
+
+    Never stores PII or foreign keys to personal tables; retained independently so
+    post-restore replay can re-suppress erased accounts or reset learning memory.
+    """
+
+    class Action(models.TextChoices):
+        MEMORY_RESET = "memory_reset", "Memory reset"
+        ACCOUNT_ERASURE = "account_erasure", "Account erasure"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    subject_user_id = models.UUIDField(db_index=True)
+    action = models.CharField(max_length=32, choices=Action.choices)
+    min_memory_epoch = models.PositiveIntegerField()
+    effective_at = models.DateTimeField(default=timezone.now)
+    reason = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-effective_at", "-created_at")
+        indexes = [
+            models.Index(
+                fields=("subject_user_id", "action", "-min_memory_epoch"),
+                name="accounts_priv_supp_idx",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.subject_user_id}:{self.action}:e{self.min_memory_epoch}"

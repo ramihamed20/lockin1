@@ -11,7 +11,12 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.assessments.models import AttemptQuestion
 from apps.content.models import LearningObjectVersion
-from apps.focus.models import ActiveStudyAnswer, ActiveStudyAttempt, FocusSession
+from apps.focus.models import (
+    ActiveStudyAnswer,
+    ActiveStudyAttempt,
+    FocusSession,
+    FocusSessionParticipant,
+)
 from apps.progress.models import LearningProgress
 from apps.questions.models import QuestionAnswer, QuestionVersion
 from apps.review.models import MistakeEvent, ReviewItem
@@ -99,15 +104,27 @@ def _question_rows(user: User, start: datetime, end: datetime) -> list[dict[str,
         )
     active = ActiveStudyAnswer.objects.filter(
         attempt__run__user=user,
+        attempt__run__pilot_route__isnull=True,
+        attempt__submitted_at__isnull=False,
         answered_at__gte=start,
         answered_at__lt=end,
-    ).select_related("attempt__run")
+    ).select_related("attempt__run__sheet__published_version__academic_node__parent__parent")
     for active_answer in active:
+        run = active_answer.attempt.run
+        subject_label = "Active Study"
+        if (
+            run.sheet is not None
+            and run.sheet.published_version is not None
+            and run.sheet.published_version.academic_node is not None
+        ):
+            subject_label = _subject_label_for_node(run.sheet.published_version.academic_node)
+        elif run.material_slug and run.material_slug != "managed-sheet":
+            subject_label = run.material_slug
         rows.append(
             {
                 "correct": active_answer.was_correct,
-                "difficulty": active_answer.attempt.run.difficulty,
-                "subject": active_answer.attempt.run.material_slug or "Active Study",
+                "difficulty": run.difficulty,
+                "subject": subject_label,
                 "at": active_answer.answered_at,
             }
         )
@@ -117,7 +134,7 @@ def _question_rows(user: User, start: datetime, end: datetime) -> list[dict[str,
 def analysis_data(
     user: User, start: datetime, end: datetime, previous: dict[str, Any] | None
 ) -> dict[str, Any]:
-    sessions = list(
+    hosted_sessions = list(
         FocusSession.objects.filter(
             user=user,
             status=FocusSession.Status.COMPLETED,
@@ -125,6 +142,34 @@ def analysis_data(
             ended_at__lt=end,
         ).only("started_at", "ended_at", "active_duration_seconds", "context_type", "context_id")
     )
+    participations = list(
+        FocusSessionParticipant.objects.filter(
+            user=user,
+            session__status=FocusSession.Status.COMPLETED,
+            session__ended_at__gte=start,
+            session__ended_at__lt=end,
+        )
+        .exclude(session__user=user)
+        .select_related("session")
+    )
+    session_entries: list[tuple[datetime, int, str, Any]] = [
+        (s.started_at, s.active_duration_seconds, s.context_type, s.context_id)
+        for s in hosted_sessions
+    ]
+    for part in participations:
+        seconds = (
+            int(part.active_microseconds // 1_000_000)
+            if part.active_microseconds > 0
+            else part.session.active_duration_seconds
+        )
+        session_entries.append(
+            (
+                part.session.started_at,
+                seconds,
+                part.session.context_type,
+                part.session.context_id,
+            )
+        )
     questions = _question_rows(user, start, end)
     mistakes = list(
         MistakeEvent.objects.filter(
@@ -140,7 +185,9 @@ def analysis_data(
         ).values_list("qualified_on", flat=True)
     )
     activity_days = (
-        streak_days | {s.started_at.date() for s in sessions} | {r["at"].date() for r in questions}
+        streak_days
+        | {entry[0].date() for entry in session_entries}
+        | {r["at"].date() for r in questions}
     )
     correct = sum(bool(row["correct"]) for row in questions)
     subject_counts: defaultdict[str, list[int]] = defaultdict(lambda: [0, 0])
@@ -179,11 +226,11 @@ def analysis_data(
         submitted_at__gte=start,
         submitted_at__lt=end,
     ).count()
-    focus_seconds = sum(s.active_duration_seconds for s in sessions)
+    focus_seconds = sum(entry[1] for entry in session_entries)
     document_ids = {
-        session.context_id
-        for session in sessions
-        if session.context_type == FocusSession.ContextType.STUDY and session.context_id
+        context_id
+        for _, _, context_type, context_id in session_entries
+        if context_type == FocusSession.ContextType.STUDY and context_id
     }
     documents = {
         str(version.id): version
@@ -193,15 +240,13 @@ def analysis_data(
     }
     subject_time: Counter[str] = Counter()
     sheet_time: Counter[str] = Counter()
-    for session in sessions:
-        document = documents.get(str(session.context_id))
+    for _, duration_seconds, _, context_id in session_entries:
+        document = documents.get(str(context_id))
         if document:
-            subject_time[_subject_label_for_node(document.academic_node)] += (
-                session.active_duration_seconds
-            )
-            sheet_time[document.title] += session.active_duration_seconds
+            subject_time[_subject_label_for_node(document.academic_node)] += duration_seconds
+            sheet_time[document.title] += duration_seconds
         else:
-            subject_time["Unattributed Focus"] += session.active_duration_seconds
+            subject_time["Unattributed Focus"] += duration_seconds
     sheets_completed = LearningProgress.objects.filter(
         user=user,
         completed_at__gte=start,
@@ -217,8 +262,10 @@ def analysis_data(
         "accuracy": round(100 * correct / len(questions)) if questions else None,
         "xp_earned": sum(int(value) for value in xp.values_list("points", flat=True)),
         "active_days": len(activity_days),
-        "average_session_seconds": round(focus_seconds / len(sessions)) if sessions else None,
-        "longest_session_seconds": max((s.active_duration_seconds for s in sessions), default=None),
+        "average_session_seconds": round(focus_seconds / len(session_entries))
+        if session_entries
+        else None,
+        "longest_session_seconds": max((entry[1] for entry in session_entries), default=None),
         "mistakes_created": len(mistakes),
         "mistakes_repeated": sum(value - 1 for value in counts.values()),
         "mistakes_mastered": mastered,

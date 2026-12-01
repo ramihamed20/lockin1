@@ -114,13 +114,17 @@ def learning_dashboard(*, user: User) -> dict[str, object]:
     from apps.review.models import ReviewItem
 
     review_due_items = list(
-        ReviewItem.objects.filter(
+        filter_queryset_by_cohort_path(
+            ReviewItem.objects.filter(
+                user=user,
+                state=ReviewItem.State.ACTIVE,
+                next_review_at__lte=timezone.now(),
+                question__isnull=False,
+                question__retired_at__isnull=True,
+                question__published_version__isnull=False,
+            ),
             user=user,
-            state=ReviewItem.State.ACTIVE,
-            next_review_at__lte=timezone.now(),
-            question__isnull=False,
-            question__retired_at__isnull=True,
-            question__published_version__isnull=False,
+            path_field="question__published_version__academic_node__path",
         )
         .select_related("question__published_version__academic_node")
         .order_by("next_review_at", "id")[:4]

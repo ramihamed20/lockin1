@@ -752,17 +752,19 @@ def _student_question(
     """
 
     published = cast(QuestionVersion, question.published_version)
+    display_version = answer.version if answer is not None else published
     return {
         "id": str(question.id),
-        "question_type": published.question_type,
-        "prompt": published.prompt,
-        "topic": published.topic,
-        "difficulty": published.difficulty,
-        "xp_value": 0 if pilot else XP_BY_DIFFICULTY.get(published.difficulty, 0),
-        "source_page": published.source_page,
+        "version_id": str(display_version.id),
+        "question_type": display_version.question_type,
+        "prompt": display_version.prompt,
+        "topic": display_version.topic,
+        "difficulty": display_version.difficulty,
+        "xp_value": 0 if pilot else XP_BY_DIFFICULTY.get(display_version.difficulty, 0),
+        "source_page": display_version.source_page,
         "choices": [
             {"id": str(option.id), "text": option.text, "position": option.position}
-            for option in published.options.all()
+            for option in display_version.options.all()
         ],
         "answer": _answer_payload(answer) if answer is not None else None,
     }
