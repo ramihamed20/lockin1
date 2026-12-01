@@ -4,9 +4,10 @@ from uuid import UUID
 from apps.accounts.models import User
 from apps.accounts.roles import Role, user_has_role
 from apps.content.models import LearningObject
+from apps.content.policies import can_view_learning_object
 from apps.content.selectors import published_learning_object
 from apps.education.models import EducationNode
-from apps.education.policies import can_create_content, is_administrator
+from apps.education.policies import can_create_content, can_view_academic_node, is_administrator
 from apps.questions.models import Question
 from apps.questions.selectors import published_question
 
@@ -36,6 +37,8 @@ def resolve_context(*, user: User, context_type: str, context_id: UUID) -> Conte
             )
         except EducationNode.DoesNotExist as error:
             raise CommunityContextError("Learning context not found.") from error
+        if not can_view_academic_node(user=user, node=node):
+            raise CommunityContextError("Learning context not found.")
         return ContextSnapshot(context_type, node.id, node.title, f"/learn/nodes/{node.id}", node)
 
     if context_type == LearningContextType.LEARNING_OBJECT:
@@ -44,7 +47,9 @@ def resolve_context(*, user: User, context_type: str, context_id: UUID) -> Conte
         except LearningObject.DoesNotExist as error:
             raise CommunityContextError("Learning context not found.") from error
         content_version = learning_object.published_version
-        if content_version is None:
+        if content_version is None or not can_view_learning_object(
+            user=user, learning_object=learning_object
+        ):
             raise CommunityContextError("Learning context not found.")
         return ContextSnapshot(
             context_type,
@@ -56,7 +61,7 @@ def resolve_context(*, user: User, context_type: str, context_id: UUID) -> Conte
 
     if context_type == LearningContextType.QUESTION:
         try:
-            question = published_question(question_id=context_id)
+            question = published_question(question_id=context_id, user=user)
         except Question.DoesNotExist as error:
             raise CommunityContextError("Learning context not found.") from error
         question_version = question.published_version
@@ -75,7 +80,7 @@ def resolve_context(*, user: User, context_type: str, context_id: UUID) -> Conte
         from apps.assessments.selectors import published_quiz
 
         try:
-            quiz = published_quiz(quiz_id=context_id)
+            quiz = published_quiz(quiz_id=context_id, user=user)
         except Quiz.DoesNotExist as error:
             raise CommunityContextError("Learning context not found.") from error
         quiz_version = quiz.published_version

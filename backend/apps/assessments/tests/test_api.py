@@ -247,3 +247,150 @@ def test_public_quiz_list_query_count_is_bounded(
 
     assert response.status_code == 200
     assert response.json()["count"] == 4
+
+
+def test_sec01b_public_quiz_list_detail_and_start_attempt_enforce_cohort_isolation(
+    settings,
+) -> None:
+    from uuid import uuid4
+
+    from apps.assessments.models import Attempt
+    from apps.content.models import AddedCatalogSubject, CatalogSubject
+    from apps.education.models import AcademicProgram, EducationNode, StudentCohort
+    from apps.education.services import create_node, set_node_status
+
+    settings.COHORT_CONTENT_ENFORCEMENT = True
+    admin = create_admin()
+    program = AcademicProgram.objects.create(
+        code="dentistry-sec01b",
+        name_en="Dentistry",
+        name_ar="طب الأسنان",
+        is_active=True,
+    )
+    cohort_a = StudentCohort.objects.create(
+        program=program,
+        code="year-1",
+        name_en="First Year",
+        name_ar="السنة الأولى",
+        is_active=True,
+    )
+    cohort_b = StudentCohort.objects.create(
+        program=program,
+        code="year-2",
+        name_en="Second Year",
+        name_ar="السنة الثانية",
+        is_active=True,
+    )
+    cohort_off = StudentCohort.objects.create(
+        program=program,
+        code="third-year-off",
+        name_en="Inactive",
+        name_ar="غير نشط",
+        is_active=False,
+    )
+
+    inst = create_node(
+        actor=admin,
+        kind=EducationNode.Kind.INSTITUTION,
+        title="UOT",
+        slug="uot-sec01b",
+        parent=None,
+    )
+    subj_a = create_node(
+        actor=admin, kind=EducationNode.Kind.SUBJECT, title="Sub A", slug="sub-a", parent=inst
+    )
+    lesson_a = create_node(
+        actor=admin, kind=EducationNode.Kind.LESSON, title="Lesson A", slug="les-a", parent=subj_a
+    )
+    subj_b = create_node(
+        actor=admin, kind=EducationNode.Kind.SUBJECT, title="Sub B", slug="sub-b", parent=inst
+    )
+    lesson_b = create_node(
+        actor=admin, kind=EducationNode.Kind.LESSON, title="Lesson B", slug="les-b", parent=subj_b
+    )
+    for node in (inst, subj_a, lesson_a, subj_b, lesson_b):
+        set_node_status(
+            actor=admin,
+            node_id=node.id,
+            status=EducationNode.Status.PUBLISHED,
+            expected_revision=node.revision,
+        )
+    cohort_a.content_nodes.add(subj_a)
+    cohort_b.content_nodes.add(subj_b)
+
+    q_a = published_question(actor=admin, node=lesson_a)
+    q_b = published_question(actor=admin, node=lesson_b)
+    quiz_a = published_quiz(
+        actor=admin,
+        node=lesson_a,
+        questions=(q_a,),
+        mode=QuizVersion.Mode.PRACTICE,
+        title="Cohort A Quiz",
+    )
+    quiz_b = published_quiz(
+        actor=admin,
+        node=lesson_b,
+        questions=(q_b,),
+        mode=QuizVersion.Mode.PRACTICE,
+        title="Cohort B Quiz",
+    )
+
+    student_b = create_user(email="sec01b-b@example.com", cohort=cohort_b, with_trial=True)
+    student_none = create_user(email="sec01b-none@example.com", cohort=None, with_trial=True)
+    student_off = create_user(email="sec01b-off@example.com", cohort=cohort_off, with_trial=True)
+
+    client = APIClient()
+    client.force_authenticate(student_b)
+    listed = client.get("/api/v1/quizzes")
+    assert listed.status_code == 200
+    assert [row["id"] for row in listed.json()["results"]] == [str(quiz_b.id)]
+    assert client.get(f"/api/v1/quizzes?node={lesson_a.id}").json()["count"] == 0
+    assert client.get(f"/api/v1/quizzes/{quiz_a.id}").status_code == 403
+    start_denied = client.post(
+        f"/api/v1/quizzes/{quiz_a.id}/attempts",
+        {"idempotency_key": str(uuid4())},
+        format="json",
+    )
+    assert start_denied.status_code == 403
+    assert Attempt.objects.filter(user=student_b, quiz=quiz_a).count() == 0
+
+    # Own cohort quiz succeeds
+    start_ok = client.post(
+        f"/api/v1/quizzes/{quiz_b.id}/attempts",
+        {"idempotency_key": str(uuid4())},
+        format="json",
+    )
+    assert start_ok.status_code == 201
+
+    # Missing or inactive cohort fails closed
+    for isolated in (student_none, student_off):
+        client.force_authenticate(isolated)
+        assert client.get("/api/v1/quizzes").json()["count"] == 0
+        assert client.get(f"/api/v1/quizzes/{quiz_b.id}").status_code == 403
+        assert (
+            client.post(
+                f"/api/v1/quizzes/{quiz_b.id}/attempts",
+                {"idempotency_key": str(uuid4())},
+                format="json",
+            ).status_code
+            == 403
+        )
+
+    # Added first-year subject grants access to its quiz
+    cat_a = CatalogSubject.objects.create(
+        slug="sub-a-sec01b",
+        material_slug="sub-a-sec01b",
+        title="Sub A",
+        cohort=cohort_a,
+        source_node=subj_a,
+        is_active=True,
+    )
+    AddedCatalogSubject.objects.create(user=student_b, subject=cat_a)
+    client.force_authenticate(student_b)
+    assert client.get(f"/api/v1/quizzes/{quiz_a.id}").status_code == 200
+
+    # Admin retains cross-cohort visibility
+    client.force_authenticate(admin)
+    assert client.get(f"/api/v1/quizzes/{quiz_a.id}").status_code == 200
+    assert client.get(f"/api/v1/quizzes/{quiz_b.id}").status_code == 200
+

@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.education.models import EducationNode
 from apps.education.permissions import IsCreatorOrAdministrator
+from apps.education.policies import can_view_academic_node
 from apps.review.selectors import latest_mistakes
 from apps.review.serializers import mistake_event_payload
 
@@ -147,7 +148,7 @@ class PublicQuizListView(ListAPIView[Quiz]):
             except ValueError as error:
                 raise NotFound("Education node not found.") from error
         mode = self.request.query_params.get("mode") or None
-        return published_quizzes(node_id=node_id, mode=mode)
+        return published_quizzes(user=_user(self.request), node_id=node_id, mode=mode)
 
 
 class PublicQuizDetailView(APIView):
@@ -156,6 +157,11 @@ class PublicQuizDetailView(APIView):
             quiz = published_quiz(quiz_id=quiz_id)
         except Quiz.DoesNotExist as error:
             raise NotFound("Quiz not found.") from error
+        version = quiz.published_version
+        if version is None or not can_view_academic_node(
+            user=_user(request), node=version.academic_node
+        ):
+            raise PermissionDenied("You do not have access to this assessment.")
         return Response(QuizPublicSerializer(quiz).data)
 
 
