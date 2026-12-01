@@ -1,26 +1,26 @@
 .admin3 {
-  --admin-canvas: #f3f6fb;
+  --admin-canvas: #eef4f1;
   --admin-card: #fff;
-  --admin-inset: #f2f5fa;
-  --admin-line: #dbe3ef;
-  --admin-ink: #17243b;
-  --admin-muted: #546680;
-  --admin-blue: #285aab;
-  --admin-blue-soft: #e8f0ff;
+  --admin-inset: #edf5f1;
+  --admin-line: #cbded6;
+  --admin-ink: #142c25;
+  --admin-muted: #4a665c;
+  --admin-blue: #17634e;
+  --admin-blue-soft: #d8efe4;
   --admin-radius: 18px;
   background: var(--admin-canvas);
   color: var(--admin-ink);
 }
 
 [data-theme="night"] .admin3 {
-  --admin-canvas: #0d1627;
-  --admin-card: #15223a;
-  --admin-inset: #101c31;
-  --admin-line: #2a3c58;
-  --admin-ink: #f2f6ff;
-  --admin-muted: #b0c0d9;
-  --admin-blue: #a8c9ff;
-  --admin-blue-soft: #203c65;
+  --admin-canvas: #0a1c19;
+  --admin-card: #132b25;
+  --admin-inset: #0f241e;
+  --admin-line: #34564a;
+  --admin-ink: #effbf5;
+  --admin-muted: #b0cdbf;
+  --admin-blue: #a8e7cc;
+  --admin-blue-soft: #254b3e;
 }
 
 .admin3 :is(.a3-side, .a3-top, .a3-dialog, .a3-drawer, .a3-mobile-links) {

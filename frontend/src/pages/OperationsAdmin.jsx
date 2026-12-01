@@ -4,7 +4,6 @@ import { Navigate, useLocation } from "react-router-dom";
 import { hasOperationalCapability } from "../lib/authz.js";
 import { canOpenStudioArea, STUDIO_AREAS } from "../lib/studioAreas.js";
 import { ErrorPanel, LoadingPanel } from "../components/ui/index.jsx";
-import Admin2ActionBar from "./admin/Admin2ActionBar.jsx";
 import AdminLayout from "../features/admin/AdminLayout.jsx";
 import "./creator-studio.css";
 
@@ -56,7 +55,6 @@ export default function OperationsAdmin({ operationsSession, theme, onThemeChang
     quality: <Quality canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} />
   };
   return <AdminLayout active={active} allowed={allowed} theme={theme} onThemeChange={onThemeChange} onLogout={onLogout}>
-    <Admin2ActionBar active={active} operationsSession={operationsSession} />
     <Suspense fallback={<LoadingPanel variant="admin-list" />}>{screens[active]}</Suspense>
   </AdminLayout>;
 }
