@@ -275,6 +275,11 @@ def answer_review_item(
         active_seconds=active_seconds,
         answered_at=answered_at,
     )
+    if answer_log.question_version_id is not None:
+        from apps.intelligence.backfill import build_review_answer_event_kwargs
+        from apps.intelligence.events import emit_learning_event
+
+        emit_learning_event(**build_review_answer_event_kwargs(answer_log))
 
     mistake = None
     previous_state = item.state

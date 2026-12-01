@@ -1367,6 +1367,22 @@ def complete_manual_task(user: User, item_id: UUID) -> dict[str, Any]:
     )
     if item.pool_item is not None:
         _update_declared_pool_progress(item, item.pool_item, minutes=0)
+    from apps.intelligence.events import emit_learning_event
+    from apps.intelligence.models import LearningEvent
+
+    emit_learning_event(
+        user=user,
+        event_type=LearningEvent.EventType.PLAN_TASK_COMPLETED,
+        source_system="study_plans",
+        source_record_id=str(item.pk),
+        idempotency_key=f"study_plans:manual_complete:{item.pk}",
+        occurred_at=now,
+        payload={
+            "target_type": "study_plan_item",
+            "target_id": str(item.pk),
+            "evidence_source": "self_reported",
+        },
+    )
     return {
         "item": study_plan_item_payload(item),
         "evidence_source": "self_reported",

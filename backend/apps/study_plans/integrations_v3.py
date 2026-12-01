@@ -147,6 +147,10 @@ def record_question_retry_zero_xp(
         is_correct=is_correct,
         source_context=source_context[:32],
     )
+    from apps.intelligence.backfill import build_question_retry_event_kwargs
+    from apps.intelligence.events import emit_learning_event
+
+    emit_learning_event(**build_question_retry_event_kwargs(log))
     StudentLearningProfile.objects.update_or_create(
         user=user, defaults={"last_activity_at": timezone.now()}
     )

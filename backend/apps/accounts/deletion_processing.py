@@ -180,6 +180,11 @@ def begin_deletion(
     user.save(update_fields=("status", "is_active", "updated_at"))
     invalidate_sessions(user=user)
     OneTimeToken.objects.filter(user=user, used_at__isnull=True).update(used_at=timezone.now())
+    if apps.is_installed("apps.intelligence"):
+        apps.get_model("intelligence.LearningOutboxEvent").objects.filter(
+            user=user,
+            status__in=("pending", "processing"),
+        ).update(status="cancelled", locked_until=None, processed_at=timezone.now())
     record_audit(
         actor=actor,
         action="account.deletion.processing",

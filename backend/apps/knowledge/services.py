@@ -306,6 +306,29 @@ def save_attempt(
         },
         evaluation_status="self_review",
     )
+    from apps.intelligence.events import emit_learning_event
+    from apps.intelligence.models import LearningEvent
+
+    canonical_ids = [
+        str(cid)
+        for cid in question.concepts.filter(canonical_concept_id__isnull=False).values_list(
+            "canonical_concept_id", flat=True
+        )
+    ]
+    emit_learning_event(
+        user=user,
+        event_type=LearningEvent.EventType.EXPLAIN_SELF_REVIEWED,
+        source_system="knowledge",
+        source_record_id=str(item.pk),
+        idempotency_key=f"knowledge:explain:{item.pk}",
+        payload={
+            "target_type": "explain_question",
+            "target_id": str(question.pk),
+            "self_rating": str(item.self_rating or "")[:32],
+            "confidence": str(item.confidence or "")[:32],
+            "concept_ids": canonical_ids,
+        },
+    )
     return attempt_payload(item)
 
 

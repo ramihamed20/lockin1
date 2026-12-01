@@ -25,6 +25,7 @@ PERSONAL_APPS = {
     "offline",
     "knowledge",
     "notifications",
+    "intelligence",
 }
 PERSONAL_MODELS = {
     "content.PersonalSheet",
@@ -106,6 +107,13 @@ NON_PERSONAL_USER_MODEL_CLASSIFICATIONS: dict[str, str] = {
     "feedback.FeedbackSuggestion": "detached_on_erasure",
     "files.ManagedFile": "erased_explicitly_if_unreferenced",
     "focus.LofiScene": "operator_metadata",
+    "intelligence.BackfillJobCursor": "operator_metadata",
+    "intelligence.ContentQualityFlag": "operator_metadata",
+    "knowledge.CanonicalConcept": "operator_metadata",
+    "knowledge.ConceptAlias": "operator_metadata",
+    "knowledge.ConceptMergeRedirect": "operator_metadata",
+    "knowledge.ConceptRelation": "operator_metadata",
+    "knowledge.ContentAnchor": "operator_metadata",
     "moderation.ModerationAuditEntry": "retained_security_audit",
     "moderation.Report": "retained_moderation_evidence",
     "operational_actions.OperationalActionRun": "retained_security_audit",

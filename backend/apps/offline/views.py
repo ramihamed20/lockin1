@@ -96,7 +96,14 @@ class OfflineSyncView(APIView):
                 "Your learning memory was reset after this offline lease was issued.",
                 code="offline_memory_epoch_stale",
             )
-        result = replay_batch(user=user, operations=data["operations"])
+        from apps.intelligence.events import event_emission_context
+        from apps.intelligence.models import LearningEvent
+
+        with event_emission_context(
+            provenance=LearningEvent.Provenance.OFFLINE_REPLAY,
+            claimed_memory_epoch=lease_epoch,
+        ):
+            result = replay_batch(user=user, operations=data["operations"])
         result["cursor"] = timezone.now().isoformat()
         return Response(result)
 

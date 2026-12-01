@@ -341,6 +341,10 @@ class WrittenAnswerView(APIView):
                     attempt.status = "review" if "uncertain" in verdicts else "final"
                     attempt.save(update_fields=["verdicts", "score_tenths", "status"])
         if attempt.status == "final":
+            from apps.intelligence.backfill import build_written_attempt_event_kwargs
+            from apps.intelligence.events import emit_learning_event
+
+            emit_learning_event(**build_written_attempt_event_kwargs(attempt))
             publish_after_commit(WrittenAttemptGraded(user_id=user.pk, attempt_id=attempt.pk))
         return Response(result_payload(attempt), status=status.HTTP_201_CREATED)
 

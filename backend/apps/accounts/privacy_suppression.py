@@ -110,6 +110,23 @@ def apply_privacy_suppression_records(
         )
         profiles_reset += updated
 
+        from django.apps import apps as django_apps
+
+        if django_apps.is_installed("apps.intelligence"):
+            django_apps.get_model("intelligence.LearningOutboxEvent").objects.filter(
+                user_id=uid,
+                status__in=("pending", "processing"),
+            ).update(status="cancelled", locked_until=None, processed_at=now)
+            django_apps.get_model("intelligence.LearningEvidence").objects.filter(
+                user_id=uid
+            ).delete()
+            django_apps.get_model("intelligence.LearnerConceptState").objects.filter(
+                user_id=uid
+            ).delete()
+            django_apps.get_model("intelligence.LearnerMemoryProfile").objects.filter(
+                user_id=uid
+            ).update(memory_epoch=target_epoch, memory_reset_at=now, updated_at=now)
+
     return {
         "records_evaluated": len(rows),
         "users_updated": users_updated,

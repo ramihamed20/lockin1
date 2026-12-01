@@ -493,9 +493,20 @@ def _finalize_attempt(*, attempt: Attempt, submitted_at: datetime, expired: bool
     }
     source_type = source_type_by_mode[version.mode]
     subject = subject_for_node(version.academic_node)
+    from apps.intelligence.backfill import build_attempt_question_event_kwargs
+    from apps.intelligence.events import emit_learning_event
+
     for question, correct in outcomes:
         answer = getattr(question, "answer", None)
         selected_ids, _, _ = _answer_payload(answer)
+        if answer is not None and question.question_version_id is not None:
+            emit_learning_event(
+                **build_attempt_question_event_kwargs(
+                    question,
+                    selected_option_ids=selected_ids,
+                    submitted_at=submitted_at,
+                )
+            )
         record_question_attempt(
             event=QuestionAttemptEvent(
                 user=attempt.user,
@@ -716,6 +727,9 @@ def create_question_issue_report(
         details=details.strip(),
         evidence_snapshot=evidence,
     )
+    from apps.intelligence.quality import maybe_flag_from_question_issue_report
+
+    maybe_flag_from_question_issue_report(report)
     from apps.moderation.services import ingest_assessment_report
 
     ingest_assessment_report(
