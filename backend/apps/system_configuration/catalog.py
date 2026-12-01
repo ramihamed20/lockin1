@@ -160,5 +160,45 @@ DEFINITIONS = {
             value_type="boolean",
             default=True,
         ),
+        ConfigurationDefinition(
+            key="intelligence_core",
+            name="Lock-in Intelligence core pipeline",
+            description=(
+                "Enables unified LearningEvent emission, transactional outbox processing, "
+                "and deterministic LearnerConceptState memory updates. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="content_quality_quarantine",
+            name="Content quality quarantine & evidence invalidation",
+            description=(
+                "Enables question/content defect quarantine and deterministic memory "
+                "recomputation on evidence invalidation. Requires intelligence_core."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="history_backfill",
+            name="Historical learning event backfill",
+            description=(
+                "Enables resumable, idempotent administrative backfill of verified historical "
+                "learning records. Requires intelligence_core and content_quality_quarantine."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="knowledge_map",
+            name="Knowledge graph & learner memory map",
+            description=(
+                "Enables cross-year CanonicalConcept graph queries and the student "
+                "concept-level learning memory view. Requires intelligence_core."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
     )
 }

@@ -45,4 +45,5 @@ urlpatterns = [
     path("", include("apps.admin_control.urls")),
     path("operations/admin/public-site/", include("apps.public_site.editor_urls")),
     path("", include("apps.feedback.urls")),
+    path("", include("apps.intelligence.urls")),
 ]

@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "apps.admin_control.apps.AdminControlConfig",
     "apps.feedback.apps.FeedbackConfig",
     "apps.public_site",
+    "apps.intelligence.apps.IntelligenceConfig",
 ]
 
 MIDDLEWARE = [
