@@ -4,6 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from django.conf import settings
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
@@ -30,6 +31,8 @@ from .written_grading import (
     normalize,
     score,
 )
+
+REVIEW_PAGE_SIZE = 25
 
 
 class CriterionSerializer(StrictSerializer):
@@ -116,6 +119,17 @@ class ReviewSerializer(StrictSerializer):
         child=serializers.IntegerField(min_value=0, max_value=11), max_length=12
     )
     reason = serializers.CharField(max_length=500)
+    expected_verdicts = serializers.ListField(
+        child=serializers.ChoiceField(choices=["supported", "missing", "uncertain"]),
+        min_length=1,
+        max_length=12,
+        required=False,
+    )
+
+
+class ReviewListSerializer(StrictSerializer):
+    state = serializers.ChoiceField(choices=["pending", "final"], default="pending")
+    page = serializers.IntegerField(min_value=1, default=1)
 
 
 def user_for(request: Request) -> User:
@@ -175,15 +189,27 @@ def result_payload(item: WrittenAttempt, *, staff: bool = False) -> dict[str, An
     }
 
 
-def audit(user: User, action: str, target: UUID, reason: str) -> None:
+def audit(
+    user: User,
+    action: str,
+    target: UUID,
+    reason: str,
+    *,
+    previous_state: dict[str, Any] | None = None,
+    new_state: dict[str, Any] | None = None,
+) -> None:
     record_audit(
         actor=user,
         action=f"questions.written_{action}",
         domain="questions",
-        target_type="written_attempt" if action == "reviewed" else "written_question",
+        target_type="written_attempt"
+        if action in {"reviewed", "corrected"}
+        else "written_question",
         target_id=str(target),
         reason=reason,
         source="admin",
+        previous_state=previous_state,
+        new_state=new_state,
     )
 
 
@@ -404,15 +430,29 @@ class AdminWrittenPublicationView(_AssessmentPermissionView):
 class AdminWrittenReviewView(_AssessmentPermissionView):
     def get(self, request: Request, subject_id: UUID) -> Response:
         get_object_or_404(CatalogSubject, pk=subject_id)
-        rows = WrittenAttempt.objects.filter(
-            question__subject_id=subject_id, status__in=["review", "processing"]
-        )[:100]
+        query = ReviewListSerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        data = query.validated_data
+        rows = WrittenAttempt.objects.filter(question__subject_id=subject_id)
+        if data["state"] == "final":
+            rows = rows.filter(status="final").order_by("-created_at", "id")
+        else:
+            rows = rows.filter(status__in=["review", "processing"]).order_by("created_at", "id")
+        paginator = Paginator(rows, REVIEW_PAGE_SIZE)
+        page = paginator.get_page(data["page"])
         return Response(
             {
+                "count": paginator.count,
+                "page": page.number,
+                "pages": paginator.num_pages,
                 "results": [
-                    {**result_payload(row, staff=True), "prompt": row.snapshot["prompt"]}
-                    for row in rows
-                ]
+                    {
+                        **result_payload(row, staff=True),
+                        "prompt": row.snapshot["prompt"],
+                        "created_at": row.created_at.isoformat(),
+                    }
+                    for row in page
+                ],
             }
         )
 
@@ -424,17 +464,38 @@ class AdminWrittenGradeView(_AssessmentPermissionView):
         serializer = ReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if item.status == "final":
-            raise ValidationError("This answer already has a final grade.")
+        correcting = item.status == "final"
+        expected = data.get("expected_verdicts")
+        if correcting and expected is None:
+            raise ValidationError("Reload the final grade before correcting it.")
+        if expected is not None and expected != item.verdicts:
+            raise ValidationError("This grade changed. Reload before saving.")
         rubric = item.snapshot["rubric"]
         indices = set(data["supported_indices"])
         if any(index >= len(rubric) for index in indices):
             raise ValidationError("Unknown criterion.")
-        item.verdicts = [
-            "supported" if index in indices else "missing" for index in range(len(rubric))
-        ]
+        verdicts = ["supported" if index in indices else "missing" for index in range(len(rubric))]
+        if correcting and item.verdicts == verdicts:
+            return Response(result_payload(item, staff=True))
+        previous_state = {
+            "status": item.status,
+            "score_tenths": item.score_tenths,
+            "verdicts": item.verdicts,
+        }
+        item.verdicts = verdicts
         item.score_tenths = score(rubric, item.verdicts)
         item.status = "final"
         item.save(update_fields=["verdicts", "score_tenths", "status"])
-        audit(user_for(request), "reviewed", item.id, data["reason"])
+        audit(
+            user_for(request),
+            "corrected" if correcting else "reviewed",
+            item.id,
+            data["reason"],
+            previous_state=previous_state,
+            new_state={
+                "status": item.status,
+                "score_tenths": item.score_tenths,
+                "verdicts": item.verdicts,
+            },
+        )
         return Response(result_payload(item, staff=True))

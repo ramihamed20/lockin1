@@ -3,6 +3,7 @@ from unittest.mock import patch
 import pytest
 
 from apps.accounts.tests.helpers import create_user
+from apps.audit.models import AuditRecord
 from apps.content.tests.test_practice_sets import admin as admin  # noqa: F401
 from apps.content.tests.test_practice_sets import client_for
 from apps.content.tests.test_practice_sets import subjects as subjects  # noqa: F401
@@ -31,6 +32,16 @@ def test_weighted_local_score_and_boundaries():
     assert local_verdicts("oral cavityx", RUBRIC) == ["uncertain", "uncertain"]
     assert local_verdicts("It does not protect tissue.", RUBRIC) == ["uncertain", "uncertain"]
     assert normalize("تَجْوِيفُ الْفَم") == "تجويف الفم"
+
+
+def test_a_term_mentioned_in_prose_does_not_earn_local_credit():
+    rubric = [{"concept": "Enamel formation", "weight": 100, "phrases": ["ameloblasts"]}]
+    prose = "The question mentions ameloblasts."
+    assert local_verdicts(prose, rubric) == ["uncertain"]
+    assert local_verdicts("ameloblasts", rubric) == ["uncertain"]
+    assert grade_responses([prose], rubric, "enumerate")[0] == ["uncertain"]
+    assert grade_responses(["ameloblasts"], rubric, "enumerate")[0] == ["supported"]
+    assert grade_responses(["ameloblasts"], rubric, "complete")[0] == ["supported"]
 
 
 def test_ai_cannot_change_local_verdict_or_invent_evidence():
@@ -119,6 +130,50 @@ def test_written_scope_publication_grading_and_staff_review(subjects, admin):
     assert reviewed.status_code == 200, reviewed.content
     assert reviewed.json()["score"] == 4
     assert student.get(subject_url).json()["results"][0]["result"]["final"] is True
+
+
+@pytest.mark.django_db
+def test_review_queue_paginates_and_audits_final_grade_corrections(subjects, admin, monkeypatch):
+    monkeypatch.setattr("apps.questions.written_views.REVIEW_PAGE_SIZE", 1)
+    own, _ = subjects
+    student = client_for(create_user(email="written-regrade@example.com", cohort=own.cohort))
+    attempts = []
+    for _ in range(2):
+        question = create_bank_question(admin, own)
+        publish(admin, question)
+        url = f"/api/v1/written-questions/{question['id']}/answer"
+        response = student.post(url, {"answer": "oral cavity"}, format="json")
+        assert response.status_code == 201, response.content
+        attempts.append(response.json()["id"])
+    base = f"/api/v1/operations/admin/written/subjects/{own.id}/review"
+    assert student.get(base).status_code == 403
+    first = admin.get(base).json()
+    assert (first["count"], first["page"], first["pages"]) == (2, 1, 2)
+    assert [row["id"] for row in first["results"]] == attempts[:1]
+    assert [row["id"] for row in admin.get(base + "?page=2").json()["results"]] == attempts[1:]
+    assert admin.get(base + "?state=unknown").status_code == 400
+
+    attempt_id = attempts[0]
+    grade_url = f"/api/v1/operations/admin/written/attempts/{attempt_id}/grade"
+    initial = {"supported_indices": [0], "reason": "Location recognized"}
+    assert admin.post(grade_url, initial, format="json").status_code == 200
+    final = admin.get(base + "?state=final").json()
+    assert final["count"] == 1 and final["results"][0]["id"] == attempt_id
+    assert admin.get(base + "?page=2").json()["page"] == 1
+    correction = {"supported_indices": [0, 1], "reason": "Function accepted on second review"}
+    assert admin.post(grade_url, correction, format="json").status_code == 400
+    correction["expected_verdicts"] = ["supported", "missing"]
+    assert student.post(grade_url, correction, format="json").status_code == 403
+    response = admin.post(grade_url, correction, format="json")
+    assert response.status_code == 200, response.content
+    assert response.json()["score"] == 10
+    assert admin.post(grade_url, correction, format="json").status_code == 400
+    audit = AuditRecord.objects.get(action="questions.written_corrected", target_id=attempt_id)
+    assert audit.reason == correction["reason"]
+    assert audit.previous_state["score_tenths"] == 40
+    assert audit.new_state["score_tenths"] == 100
+    subject = student.get(f"/api/v1/written-questions/subjects/{own.id}").json()
+    assert subject["results"][0]["result"]["score"] == 10
 
 
 @pytest.mark.django_db

@@ -26,10 +26,10 @@ export function buildWrittenQuestionPrompt({ subject = "Selected subject", compl
       {
         kind: "explain", response_slots: 1,
         prompt: "Why is enamel highly resistant to wear?",
-        reference_answer: "It contains a high proportion of mineral, primarily hydroxyapatite.",
+        reference_answer: "It has a high mineral content and is rich in hydroxyapatite.",
         rubric: [
           { concept: "High mineral content", points: "6.0", phrases: ["high mineral content", "highly mineralized", "highly mineralised"] },
-          { concept: "Hydroxyapatite", points: "4.0", phrases: ["hydroxyapatite", "hydroxyapatite crystals"] }
+          { concept: "Hydroxyapatite-rich composition", points: "4.0", phrases: ["rich in hydroxyapatite", "mostly hydroxyapatite"] }
         ]
       }
     ]
@@ -47,7 +47,7 @@ export function buildWrittenQuestionPrompt({ subject = "Selected subject", compl
     "",
     "RUBRIC AND GRADING",
     "Each question is worth exactly 10.0 marks. Every criterion contains concept, points and phrases. Use positive decimal marks in increments of 0.1 totaling exactly 10.0. Use 1–6 accepted phrases per concept. Each phrase must convey the intended correct meaning rather than a generic keyword. Include textbook synonyms, equivalent English spellings and genuinely equivalent Arabic or mixed medical wording where appropriate.",
-    "Avoid overlapping or identical normalized phrases across criteria, ambiguous abbreviations and opposing medical terms. Do not add intentionally misspelled terms; Lock-in accepts clear minor typos without deducting marks and displays spelling corrections. Valid spelling variants may be listed. Distinct concepts earn marks once; repeated words or list entries do not earn extra marks.",
+    "For Explain/Mention, include multi-word phrases that express the idea or relationship being tested. Use Complete for a question answered by a single term. A single-term Explain/Mention phrase requires review and cannot earn local credit. Avoid overlapping or identical normalized phrases across criteria, ambiguous abbreviations and opposing medical terms. Do not add intentionally misspelled terms. Valid spelling variants may be listed. Distinct concepts earn marks once; repeated words or list entries do not earn extra marks.",
     "Unresolved paraphrases are evaluated selectively by AI or staff. The rubric is authoritative. Never instruct the grader to ignore it. Provide a complete model answer that a human reviewer can verify against the rubric. No invented facts, unsupported answers, duplicate questions, MCQ or true/false.",
     "Use the course language, normally English medical terminology. Prompt max 1200 characters; reference_answer max 2000; concept max 180; each phrase max 120. All strings must be nonempty. Do not include student identities, credentials, page IDs or unrelated material.",
     "",

@@ -3,6 +3,7 @@
 .written-card{padding:1rem;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:1rem;background:transparent;color:inherit;text-align:start}
 button.written-card{display:grid;gap:.5rem;cursor:pointer}
 .written-pagination,.written-criterion{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.5rem 0}
+.written-pagination{flex-wrap:wrap}
 .written-score{font-size:1.8rem;font-weight:700;margin:0}
 .written-score small{display:block;font-size:.9rem;font-weight:400}
 .written-response{white-space:pre-wrap;overflow-wrap:anywhere}
