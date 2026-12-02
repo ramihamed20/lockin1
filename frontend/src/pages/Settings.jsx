@@ -1,3 +1,4 @@
+import MotionPreferences from "../components/motion/MotionPreferences.jsx";
 import { CompanionCard } from "../components/profile/CompanionCard.jsx";
 import LearnFromOthersSettings from "../components/settings/LearnFromOthersSettings.jsx";
 import EmailChangeSettings from "../components/settings/EmailChangeSettings.jsx";
@@ -235,6 +236,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
           </section>}
 
           {activeSection === "appearance" && <section className="settings-v2-section" id="settings-appearance" aria-labelledby="settings-appearance-heading">
+            <MotionPreferences />
             <div className="ui-group-block settings-v2-block" id="settings-themes">
               <h3 className="ui-group-title" id="settings-themes-heading" tabIndex={-1}>{t("settings.themeLabel")}</h3>
               <div className="ui-group settings-v2-pad">

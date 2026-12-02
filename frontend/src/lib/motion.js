@@ -15,13 +15,10 @@
  * DOM is identical, and the glider only exists for the length of a move.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { currentMotion, MOTION_CHANGE, REDUCED_QUERY } from "./motionPolicy.js";
 
 export function prefersReducedMotion() {
-  try {
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    return false;
-  }
+  return currentMotion() === "reduced";
 }
 
 /** Box of `element` in `container`'s scrolled coordinate space. */
@@ -99,19 +96,24 @@ export function useGlide(containerRef, selector, key) {
     glider.classList.add("is-moving");
     glider.style.transform = glideTransform(to, to);
 
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const media = window.matchMedia?.(REDUCED_QUERY);
     const finish = () => {
       window.clearTimeout(timer);
       glider.removeEventListener("transitionend", finish);
-      media.removeEventListener("change", onMotionChange);
+      media?.removeEventListener?.("change", onMotionChange);
+      window.removeEventListener(MOTION_CHANGE, finish);
+      document.removeEventListener("visibilitychange", onVisibility);
       glider.remove();
       container.removeAttribute("data-gliding");
       running.current = null;
     };
-    const onMotionChange = () => { if (media.matches) finish(); };
+    const onMotionChange = () => { if (media?.matches) finish(); };
+    const onVisibility = () => { if (document.hidden) finish(); };
     const timer = window.setTimeout(finish, GLIDE_MS + 40);
     glider.addEventListener("transitionend", finish, { once: true });
-    media.addEventListener("change", onMotionChange);
+    media?.addEventListener?.("change", onMotionChange);
+    window.addEventListener(MOTION_CHANGE, finish);
+    document.addEventListener("visibilitychange", onVisibility);
     running.current = { element: glider, finish };
   }, [containerRef, key, selector]);
 

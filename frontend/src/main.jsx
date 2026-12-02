@@ -23,6 +23,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App.jsx";
+import { MotionProvider } from "./components/motion/MotionProvider.jsx";
 import { I18nProvider, initialAppLocale } from "./components/I18nProvider.jsx";
 import { RouteMetadataSync } from "./components/RouteMetadataSync.jsx";
 import { PwaUpdatePrompt } from "./components/shared/PwaUpdatePrompt.jsx";
@@ -64,11 +65,13 @@ function render() {
           not loaded yet now shows its own skeleton instead. */}
       <HashRouter useTransitions={false}>
         <I18nProvider>
-          <PwaLifecycleProvider>
-            <RouteMetadataSync />
-            <App />
-            <PwaUpdatePrompt />
-          </PwaLifecycleProvider>
+          <MotionProvider>
+            <PwaLifecycleProvider>
+              <RouteMetadataSync />
+              <App />
+              <PwaUpdatePrompt />
+            </PwaLifecycleProvider>
+          </MotionProvider>
         </I18nProvider>
       </HashRouter>
     </React.StrictMode>
