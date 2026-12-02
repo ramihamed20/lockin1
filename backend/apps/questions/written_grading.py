@@ -79,11 +79,18 @@ def grade_responses(
     matches: list[int | None] = [None] * len(rubric)
     candidates: list[tuple[int, int, int, list[dict[str, str]]]] = []
     for i, row in enumerate(rubric):
+        eligible_phrases = []
+        for phrase in row["phrases"]:
+            single_term = len(normalize(phrase).split()) == 1
+            # A term on its own does not demonstrate a free-writing concept.
+            if kind != "explain" or not single_term:
+                eligible_phrases.append((phrase, kind == "complete" or single_term))
         for j, response in enumerate(responses):
             if kind == "complete" and i != j:
                 continue
-            whole = kind == "complete"
-            choices = [match_phrase(response, phrase, whole=whole) for phrase in row["phrases"]]
+            choices = [
+                match_phrase(response, phrase, whole=whole) for phrase, whole in eligible_phrases
+            ]
             quality, fixes = max(choices, key=lambda item: item[0], default=(0, []))
             if quality:
                 candidates.append((quality, i, j, fixes))
