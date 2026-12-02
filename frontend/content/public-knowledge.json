@@ -1835,11 +1835,11 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "7101176a5b3abbc2f8f990305818ca534c53f4f5e007f2738c2968825ac2d88c",
+    "frontend/src/App.jsx": "af8127f25abe2164f2936f94d74680e961504cd111ebf90a3f87ac515e59a577",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
     "frontend/tests/materials-catalog.test.js": "4c8442c56372be87afb52079e13ff8ece895ef729c1867592b89c2d840074c83",
     "frontend/src/lib/i18n.js": "14f73ff316f9024a82a895fab9dc705fe1f8e1bdaf802c42ea8024d5fade03be",
-    "frontend/src/pages/Materials.jsx": "9afe27a6e6f6d23bb099eb2d4b3c4286bac45c5d883fc20725d15f76c474a966",
+    "frontend/src/pages/Materials.jsx": "c7d385859972b5ba9d39e4e642dfb4b86667ec2fcba3d59f773762cacb944ce8",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "073cb44bcbbf60d613b67a83d7c414d02ac1471bf827e669bba84c2d3ecef7ed",
     "backend/apps/content/tests/test_catalog_workspace.py": "690f59f8d3285dd07edb8b4420fc9d93a7ab3c196350dcbae7a4c3dcb812e6c8",
     "frontend/src/pages/CatalogFocusWorkspace.jsx": "afeaba7d28e8c212b7c76df7b6bb827dbf68f603ec46ce2e879bc1b87ee8b00d",
@@ -1864,7 +1864,7 @@
     "backend/apps/biweekly/services.py": "1dcef9fb3017bb4ba82101a0a7ef4cf46886e12c27995c43c47619b89cca419a",
     "backend/apps/biweekly/tests/test_biweekly.py": "7c72e6de21d58ff812244a013cceebd4b595bab0d71ca579f9e921225d48cabf",
     "frontend/src/components/auth/AuthPage.jsx": "4edbe6139652b3afaf4faf6c0d1bf92d301d883c0468177063cde4e002091648",
-    "frontend/src/pages/Settings.jsx": "0fcddf2c7241cedf81a9d72503ca8f44835688c8798023c7f5aea80abe88c500",
+    "frontend/src/pages/Settings.jsx": "6cda93010e4cae702694928225050b22e3e190775535bdf1b4afd4f0c5db8128",
     "frontend/src/api/accounts.js": "d61c3d459b2b0ad46ee0230a0f6f652c1557f8deb36975ef4665e99e946d4461",
     "backend/apps/accounts/tests/test_api.py": "d7e0571992881856b9dabe3728987070a693300de62b6ffe3b0ed77db96f3363",
     "frontend/src/pages/Feedback.jsx": "92204acf6852db18570eae60564de67c24ca68d118628fbdb1c8337087b4d4cb",
