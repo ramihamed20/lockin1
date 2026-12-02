@@ -1,3 +1,4 @@
+import { brandMotionPlugin } from "./scripts/brand-motion.mjs";
 import { cardReleasePlugin } from "./scripts/card-release.mjs";
 import { writePublicKnowledge } from "./scripts/build-public-knowledge.mjs";
 import { prunePublicOriginalsPlugin } from "./scripts/prune-public-originals.mjs";
@@ -187,6 +188,7 @@ export default defineConfig(async ({ mode, command }) => {
   },
   plugins: [
     react(),
+    brandMotionPlugin(),
     prunePublicOriginalsPlugin(),
     cardReleasePlugin(),
     localeChunks(),
@@ -207,7 +209,8 @@ export default defineConfig(async ({ mode, command }) => {
         "icons/lockin-light-192-v3.png",
         "icons/lockin-light-512-v3.png",
         "icons/lockin-light-maskable-512-v3.png",
-        "startup.css"
+        "startup.css",
+        "startup-motion.js"
       ],
       manifest: {
         id: basePath,

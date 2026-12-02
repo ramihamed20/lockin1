@@ -18,24 +18,16 @@
     <meta property="og:description" content="سجّل الدخول إلى Lock-in لفتح الشيتات والأسئلة وأدوات الدراسة المتاحة لمسارك في ليبيا." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preload" as="image" href="%BASE_URL%icons/lockin-logo.svg" fetchpriority="high" />
     <link rel="stylesheet" href="%BASE_URL%startup.css" />
+    <script defer src="%BASE_URL%startup-motion.js"></script>
     <link id="app-favicon-32" rel="icon" type="image/svg+xml" sizes="any" href="/icons/lockin-logo.svg" />
     <link id="app-favicon-16" rel="icon" type="image/svg+xml" sizes="any" href="/icons/lockin-logo.svg" />
     <link id="app-shortcut-icon" rel="shortcut icon" type="image/svg+xml" href="/icons/lockin-logo.svg" />
   </head>
   <body>
-    <div id="root">
-      <main class="startup-shell" aria-label="Opening Lock-in" aria-busy="true">
-        <span class="startup-emblem" aria-hidden="true">
-          <span class="startup-halo"></span>
-          <span class="startup-logo-frame">
-            <img class="startup-logo" src="%BASE_URL%icons/lockin-logo.svg" alt="" width="96" height="96" decoding="sync" fetchpriority="high" />
-          </span>
-        </span>
-        <p class="startup-message" role="status">Opening your study room...</p>
-        <span class="startup-progress" aria-hidden="true"><span></span></span>
-      </main>
+    <div id="root"></div>
+    <div id="startup-intro" class="signature-stage startup-intro" data-model="signature" aria-hidden="true">
+      <!-- lock-in:signature -->
     </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

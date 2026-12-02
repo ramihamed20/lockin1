@@ -35,6 +35,7 @@ import { loadLocaleMessages } from "./lib/i18n.js";
 import { authApi, prefetchSignInData } from "./lib/api.js";
 import { getSessionMarker } from "./api/client.js";
 import { startEarlySessionCheck } from "./lib/sessionBootstrap.js";
+import { installStartupHandoff } from "./lib/startupHandoff.js";
 
 installInteractionRuntime();
 // Installed before the first render so the keyboard token already has a value
@@ -56,7 +57,9 @@ loadLocaleMessages(initialAppLocale())
   .then(render);
 
 function render() {
-  createRoot(document.getElementById("root")).render(
+  const root = document.getElementById("root");
+  installStartupHandoff(root);
+  createRoot(root).render(
     <React.StrictMode>
       {/* Navigation commits at once. In a transition (the router's default) a
           tap on a page whose code was still arriving kept the previous page and

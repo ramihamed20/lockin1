@@ -3,6 +3,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { readFile, stat } from "node:fs/promises";
 import { setImmediate } from "node:timers/promises";
+import { inlineBrandMotion } from "../scripts/brand-motion.mjs";
 
 const iconFamilies = ["light", "midnight", "gold"];
 const iconSizes = [16, 32, 180, 192, 512];
@@ -133,7 +134,7 @@ test("manifest and runtime cache include Android installability safeguards", asy
   assert.match(nginx, /Service-Worker-Allowed/);
 });
 
-test("startup shell continues the Android splash frame before React mounts", async () => {
+test("the single static startup signature is available before React and offline", async () => {
   const [config, html, startupStyles, app, shared] = await Promise.all([
     readFile(new URL("../vite.config.js", import.meta.url), "utf8"),
     readFile(new URL("../index.html", import.meta.url), "utf8"),
@@ -141,36 +142,36 @@ test("startup shell continues the Android splash frame before React mounts", asy
     readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/shared/index.jsx", import.meta.url), "utf8")
   ]);
+  const opening = inlineBrandMotion(html);
 
   assert.match(config, /background_color: "#070b16"/);
   assert.match(config, /theme_color: "#070b16"/);
-  assert.match(config, /"startup\.css"/);
+  assert.match(config, /"startup\.css",\s*"startup-motion\.js"/);
   assert.match(html, /rel="stylesheet" href="%BASE_URL%startup\.css"/);
-  assert.match(html, /<main class="startup-shell"/);
-  assert.match(html, /lockin-logo\.svg/);
-  assert.match(startupStyles, /--startup-bg: #070b16/);
-  assert.match(startupStyles, /\.startup-shell--continuation/);
-  assert.match(startupStyles, /prefers-reduced-motion: reduce/);
-  assert.match(app, /FullScreenState message="Opening your study room\.\.\." startup/);
-  assert.match(shared, /startup-shell--\$\{startup \? "continuation" : "settled"\}/);
+  assert.match(opening, /<div id="root"><\/div>\s*<div id="startup-intro"/);
+  assert.equal((opening.match(/class="signature-mark"/g) || []).length, 1);
+  assert.match(opening, /<script defer src="%BASE_URL%startup-motion\.js"/);
+  assert.doesNotMatch(opening, /lock-in:signature|startup-progress|startup-message/);
+  assert.match(startupStyles, /prefers-reduced-motion: no-preference/);
+  assert.match(app, /if \(booting\) return <StartupPending \/>/);
+  assert.match(shared, /data-startup-pending aria-busy="true"/);
 
   for (const legacyIcon of ["pwa-192x192.png", "pwa-512x512.png", "apple-touch-icon.png", "maskable-icon.png"]) {
     await assert.rejects(stat(new URL(`../public/${legacyIcon}`, import.meta.url)), { code: "ENOENT" });
   }
 });
 
-test("a slow start shows a delayed, motion-safe progress line", async () => {
-  const [styles, page, shared] = await Promise.all([
-    readFile(new URL("../public/startup.css", import.meta.url), "utf8"),
-    readFile(new URL("../index.html", import.meta.url), "utf8"),
-    readFile(new URL("../src/components/shared/index.jsx", import.meta.url), "utf8")
-  ]);
-  assert.match(page, /<span class="startup-progress" aria-hidden="true">/);
-  assert.match(shared, /\{startup && <span className="startup-progress" aria-hidden="true">/);
-  // Invisible until loading has taken long enough to notice.
-  assert.match(styles, /animation: startup-progress-in 240ms 800ms/);
-  assert.match(styles, /\.startup-shell--settled \.startup-progress \{\n  display: none;/);
-  assert.match(styles, /prefers-reduced-motion: reduce[\s\S]*\.startup-progress > span \{\n    animation: none;/);
+test("the motion lockup includes the original logo coordinates and gold stops", async () => {
+  const source = await readFile(new URL("../public/icons/lockin-logo-transparent.svg", import.meta.url), "utf8");
+  const stockPaths = [...source.matchAll(/<path d="([^"]+)"/g)].map(([, path]) => path);
+  const stockStops = [...source.matchAll(/<stop [^>]+>/g)].map(([stop]) => stop);
+  const opening = inlineBrandMotion("<!-- lock-in:signature -->");
+  const motionPaths = [...opening.matchAll(/<path id="signature-[a-z]+" d="([^"]+)"/g)].map(([, path]) => path);
+  const gold = opening.match(/<linearGradient id="signature-gold"[\s\S]*?<\/linearGradient>/)?.[0] || "";
+
+  assert.equal(motionPaths.length, 5);
+  assert.deepEqual(motionPaths, stockPaths);
+  assert.deepEqual([...gold.matchAll(/<stop [^>]+>/g)].map(([stop]) => stop), stockStops);
 });
 
 async function optionalWorker({ cache, open, fetch, manifest = [] }) {
@@ -394,11 +395,12 @@ test("optional runtime fetch listener skips assets already precached by Workbox"
   const cache = { match: async () => undefined, put: async () => {}, keys: async () => [] };
   const dispatch = await optionalWorker({
     cache,
-    manifest: [{ url: "assets/index-abc123.js", revision: null }, "startup.css"],
+    manifest: [{ url: "assets/index-abc123.js", revision: null }, "startup.css", "startup-motion.js"],
     fetch: async () => { fetches += 1; return assetResponse(); }
   });
   assert.equal(dispatch("/assets/index-abc123.js").response, undefined);
   assert.equal(dispatch("/startup.css").response, undefined);
+  assert.equal(dispatch("/startup-motion.js").response, undefined);
   const optional = dispatch("/assets/runtime-only.webp");
   assert.ok(optional.response);
   await optional.response;

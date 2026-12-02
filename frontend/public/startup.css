@@ -239,3 +239,220 @@ body {
   }
 }
 }
+
+@layer startup {
+.startup-wait {
+  box-sizing: border-box;
+  min-block-size: 100vh;
+  min-block-size: 100lvh;
+  display: grid;
+  place-items: center;
+  color: var(--muted, var(--startup-muted));
+  padding: 24px;
+  text-align: center;
+}
+
+.signature-stage {
+  --signature-ground: #0d1016;
+  --signature-light: #1a1c23;
+  --signature-ink: #f4f0e8;
+  --signature-sheen: .42;
+  --signature-rate: 1;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 45%, var(--signature-light), var(--signature-ground) 72%);
+  color: var(--signature-ink);
+}
+
+@media (prefers-color-scheme: light) {
+  .signature-stage:not([data-theme="dark"]) {
+    --signature-ground: #f6f2ea;
+    --signature-light: #fffdf8;
+    --signature-ink: #202020;
+    --signature-sheen: .38;
+  }
+}
+
+.signature-stage[data-theme="light"] {
+  --signature-ground: #f6f2ea;
+  --signature-light: #fffdf8;
+  --signature-ink: #202020;
+  --signature-sheen: .38;
+}
+
+.startup-intro {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  padding:
+    max(18px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+  pointer-events: none;
+  transition: opacity 170ms cubic-bezier(.33, 0, .18, 1);
+}
+
+.startup-intro[data-exit] {
+  opacity: 0;
+}
+
+.signature-lockup {
+  display: grid;
+  justify-items: center;
+  gap: clamp(16px, 4vmin, 27px);
+}
+
+.signature-mark {
+  display: block;
+  inline-size: var(--signature-size, clamp(94px, 21vmin, 166px));
+  block-size: auto;
+  overflow: visible;
+}
+
+.signature-ink {
+  fill: currentColor;
+}
+
+.signature-wordmark {
+  display: block;
+  inline-size: var(--wordmark-size, clamp(99px, 20vmin, 145px));
+  block-size: auto;
+}
+
+.signature-reflection {
+  opacity: 0;
+}
+
+.signature-stage:not([data-motion="play"]) :is(.signature-l, .signature-arch) {
+  mask: none;
+}
+
+.signature-stage:not([data-motion="play"]) :is(.signature-cap, .signature-ribbon) {
+  clip-path: none;
+}
+
+.signature-tassel {
+  transform-box: fill-box;
+  transform-origin: 47% 2%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .startup-intro:not([data-motion]) .signature-lockup {
+    /* Defer the static fallback by one brief beat so a late script can never
+       jump from a fully formed logo backwards into its formation. */
+    animation: signature-static-frame 1ms 165ms steps(1, end) both;
+  }
+
+  [data-motion="play"] .signature-l-pen,
+  [data-motion="play"] .signature-arch-pen {
+    stroke-dasharray: 1;
+    animation: signature-trace calc(var(--stroke-duration) * var(--signature-rate))
+      calc(var(--stroke-delay) * var(--signature-rate)) cubic-bezier(.52, .08, .18, 1) both;
+  }
+
+  [data-motion="play"] .signature-l-pen {
+    --stroke-duration: 940ms;
+    --stroke-delay: 0ms;
+  }
+
+  [data-motion="play"] .signature-arch-pen {
+    --stroke-duration: 810ms;
+    --stroke-delay: 500ms;
+  }
+
+  [data-motion="play"] .signature-cap-gate {
+    animation: signature-cap calc(640ms * var(--signature-rate))
+      calc(925ms * var(--signature-rate)) cubic-bezier(.64, .08, .19, 1) both;
+  }
+
+  [data-motion="play"] .signature-ribbon-gate {
+    animation: signature-ribbon calc(635ms * var(--signature-rate))
+      calc(1210ms * var(--signature-rate)) cubic-bezier(.52, .05, .18, 1) both;
+  }
+
+  [data-motion="play"] .signature-tassel {
+    animation: signature-tassel-settle calc(970ms * var(--signature-rate))
+      calc(1380ms * var(--signature-rate)) ease-out both;
+  }
+
+  [data-motion="play"] .signature-reflection {
+    animation: signature-reflect calc(880ms * var(--signature-rate))
+      calc(1820ms * var(--signature-rate)) cubic-bezier(.28, .12, .61, 1) both;
+  }
+
+  [data-motion="play"] .signature-wordmark {
+    animation: signature-type calc(650ms * var(--signature-rate))
+      calc(1770ms * var(--signature-rate)) cubic-bezier(.26, .61, .3, 1) both;
+  }
+
+  [data-model="signature"][data-motion="play"] .signature-wordmark {
+    animation: none;
+  }
+
+  [data-model="signature"][data-motion="play"] .signature-wordmark path {
+    animation: signature-letter calc(380ms * var(--signature-rate))
+      calc((1660ms + var(--letter-offset, 0ms)) * var(--signature-rate))
+      cubic-bezier(.22, .62, .27, 1) both;
+  }
+
+  .signature-wordmark path:nth-child(2) { --letter-offset: 56ms; }
+  .signature-wordmark path:nth-child(3) { --letter-offset: 105ms; }
+  .signature-wordmark path:nth-child(4) { --letter-offset: 150ms; }
+  .signature-wordmark path:nth-child(5) { --letter-offset: 189ms; }
+  .signature-wordmark path:nth-child(6) { --letter-offset: 223ms; }
+  .signature-wordmark path:nth-child(7) { --letter-offset: 259ms; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .startup-intro { transition: none; }
+}
+
+@keyframes signature-static-frame {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes signature-trace {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes signature-cap {
+  from { transform: translateX(-474px) skewY(-6deg); }
+  to { transform: none; }
+}
+
+@keyframes signature-ribbon {
+  from { transform: translateY(-256px); }
+  to { transform: none; }
+}
+
+@keyframes signature-tassel-settle {
+  0% { opacity: 0; transform: rotate(-18deg); }
+  23% { opacity: 1; transform: rotate(7deg); }
+  49% { transform: rotate(-4deg); }
+  71% { transform: rotate(1.8deg); }
+  87% { transform: rotate(-.5deg); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes signature-reflect {
+  0% { transform: translateX(123px); opacity: 0; }
+  15%, 78% { opacity: var(--signature-sheen); }
+  100% { transform: translateX(1160px); opacity: 0; }
+}
+
+@keyframes signature-type {
+  0% { transform: translateY(6px); clip-path: inset(0 100% 0 0); opacity: 0; }
+  100% { transform: none; clip-path: inset(0); opacity: 1; }
+}
+
+@keyframes signature-letter {
+  0% { opacity: 0; transform: translateY(4px); }
+  100% { opacity: 1; transform: none; }
+}
+}
