@@ -1,3 +1,4 @@
+import { brandMotionPlugin } from "./scripts/brand-motion.mjs";
 import { cardReleasePlugin } from "./scripts/card-release.mjs";
 import { writePublicKnowledge } from "./scripts/build-public-knowledge.mjs";
 import { prunePublicOriginalsPlugin } from "./scripts/prune-public-originals.mjs";
@@ -152,6 +153,10 @@ export default defineConfig(async ({ mode, command }) => {
   const djangoProxyTarget = env.VITE_DJANGO_PROXY_TARGET || "http://127.0.0.1:8000";
   const djangoOrigin = new URL(djangoProxyTarget).origin;
 
+  const motionPreview = command === "serve" || (env.LOCKIN_MOTION_PREVIEW !== "0" && /^staging-[0-9a-f]{40}$/i.test(appVersion));
+  const motionLaunch = env.LOCKIN_MOTION_LAUNCH !== "0";
+  const signatureEnabled = motionLaunch && (motionPreview || process.env.LOCKIN_E2E_CATALOG === "1");
+
   return {
   base: basePath,
   // Browser CI serves the built dist, not Vite dev. Compile the fixture entry
@@ -180,8 +185,8 @@ export default defineConfig(async ({ mode, command }) => {
     }
   },
   define: {
-    __LOCKIN_MOTION_PREVIEW__: JSON.stringify(command === "serve" || (env.LOCKIN_MOTION_PREVIEW !== "0" && /^staging-[0-9a-f]{40}$/i.test(appVersion))),
-    __LOCKIN_MOTION_LAUNCH__: JSON.stringify(env.LOCKIN_MOTION_LAUNCH !== "0"),
+    __LOCKIN_MOTION_PREVIEW__: JSON.stringify(motionPreview),
+    __LOCKIN_MOTION_LAUNCH__: JSON.stringify(motionLaunch),
     __LOCKIN_MOTION_ROUTES__: JSON.stringify(env.LOCKIN_MOTION_ROUTES !== "0"),
     __LOCKIN_MOTION_SHOWCASE__: JSON.stringify(env.LOCKIN_MOTION_SHOWCASE !== "0"),
     __APP_VERSION__: JSON.stringify(appVersion),
@@ -191,6 +196,7 @@ export default defineConfig(async ({ mode, command }) => {
   },
   plugins: [
     react(),
+    brandMotionPlugin(signatureEnabled),
     prunePublicOriginalsPlugin(),
     cardReleasePlugin(),
     localeChunks(),
@@ -211,7 +217,8 @@ export default defineConfig(async ({ mode, command }) => {
         "icons/lockin-light-192-v3.png",
         "icons/lockin-light-512-v3.png",
         "icons/lockin-light-maskable-512-v3.png",
-        "startup.css"
+        "startup.css",
+        "startup-motion.js"
       ],
       manifest: {
         id: basePath,

@@ -379,12 +379,66 @@ test("forgot-password flow keeps its generic recovery response", async ({ page }
   await expect(page.getByText(/If this email is eligible, you’ll receive a message with the next steps.*check your spam folder too/)).toBeVisible();
 });
 
+test("the static signature hands off once when the first route is ready", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.setItem("lock-in.locale", "en"));
+  await mockAuth(page);
+  const session = Promise.withResolvers();
+  await page.route("**/api/v1/auth/session", async (route) => {
+    await session.promise;
+    await route.fallback();
+  });
+
+  await page.goto("/#/", { waitUntil: "domcontentloaded" });
+  const intro = page.locator("#startup-intro");
+  try {
+    await expect(intro).toHaveAttribute("data-motion", "still");
+    await expect(intro.locator(".signature-mark")).toHaveCount(1);
+    await expect(page.locator("[data-startup-pending]")).toBeAttached();
+    await expect(page.locator("#root .startup-shell")).toHaveCount(0);
+  } finally {
+    session.resolve();
+  }
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await expect(intro).toHaveCount(0);
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await expect(intro).toHaveCount(0);
+});
+
+test("the animated signature completes over a ready route and replays on reload", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => localStorage.setItem("lock-in.locale", "en"));
+  await mockAuth(page);
+
+  for (const reload of [false, true]) {
+    if (reload) await page.reload({ waitUntil: "domcontentloaded" });
+    else await page.goto("/#/", { waitUntil: "domcontentloaded" });
+
+    const intro = page.locator("#startup-intro");
+    const root = page.locator("#root");
+    const heading = root.getByRole("heading", { name: "Welcome back", includeHidden: true });
+    await expect(intro).toHaveAttribute("data-motion-started", /\d/);
+    await expect(heading).toBeAttached();
+    await expect(root).toHaveAttribute("inert", "");
+    await expect(intro).not.toHaveAttribute("data-exit", "");
+
+    const elapsed = await page.waitForFunction(() => {
+      const opening = document.getElementById("startup-intro");
+      return opening?.hasAttribute("data-exit") && performance.now() - Number(opening.dataset.motionStarted);
+    });
+    expect(await elapsed.jsonValue()).toBeGreaterThanOrEqual(3180);
+    await expect(root).not.toHaveAttribute("inert", "");
+    await expect(intro).toHaveCount(0);
+    await expect(heading).toBeVisible();
+  }
+});
+
 test("a transient session failure recovers on its own without asking the reader", async ({ page }) => {
   const captured = await mockAuth(page, { sessionUser: userPayload(), sessionFailures: 2 });
   await page.goto("/#/");
   // Two backed-off retries land inside the automatic budget, so the reader is
   // kept informed and is never asked to take an action.
-  const shell = page.locator(".startup-shell");
+  const shell = page.locator(".startup-shell, [data-startup-pending]");
   await expect(shell).toContainText(/Reconnecting|Opening your study room/, { timeout: 10_000 });
   await expect(shell.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await expect(shell).toHaveCount(0, { timeout: 20_000 });
@@ -416,7 +470,7 @@ test("a persistent session failure stops retrying and offers a retry that works"
 
   await retry.click();
   await expect(retry).toHaveCount(0, { timeout: 20_000 });
-  await expect(shell).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator(".startup-shell, [data-startup-pending]")).toHaveCount(0, { timeout: 20_000 });
   expect(captured.sessionRequests).toBe(5);
 });
 
@@ -442,7 +496,7 @@ test("an offline start explains itself and recovers when the connection returns"
     window.__forcedOffline = false;
     window.dispatchEvent(new Event("online"));
   });
-  await expect(page.locator(".startup-shell")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator(".startup-shell, [data-startup-pending]")).toHaveCount(0, { timeout: 20_000 });
   expect(captured.sessionRequests).toBe(2);
 });
 
@@ -464,7 +518,7 @@ test("the standalone PWA rechecks its session on foreground after a network hand
 
   disconnected = false;
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(shell).toHaveCount(0);
+  await expect(page.locator(".startup-shell, [data-startup-pending]")).toHaveCount(0);
   expect(captured.sessionRequests).toBe(2);
 });
 

@@ -10,7 +10,7 @@ import {
 import { hasOperationalCapability } from "./lib/authz.js";
 import { MOTION_SHOWCASE } from "./lib/motionPolicy.js";
 import { appIconOptions } from "./lib/constants.js";
-import { FullScreenState } from "./components/shared/index.jsx";
+import { FullScreenState, StartupPending } from "./components/shared/index.jsx";
 import { ConfirmDialog } from "./components/shared/ConfirmDialog.jsx";
 import { OFFLINE_PENDING_LOGOUT_KEY, bootFailureMessage, bootRetryDelayMs, shouldRetryBootAutomatically, takeEarlySessionCheck } from "./lib/sessionBootstrap.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
@@ -768,13 +768,13 @@ function App() {
 
   if (["/terms", "/privacy", "/refunds", "/support"].includes(location.pathname)) {
     return (
-      <Suspense fallback={<FullScreenState message="Opening your study room..." startup />}>
+      <Suspense fallback={<StartupPending />}>
         <PublicInfoPage page={location.pathname.slice(1)} />
       </Suspense>
     );
   }
 
-  if (booting) return <FullScreenState message="Opening your study room..." startup />;
+  if (booting) return <StartupPending />;
   if (bootError) {
     return (
       <FullScreenState
@@ -792,7 +792,7 @@ function App() {
   if (["/confirm-email", "/reset-password"].includes(location.pathname)) {
     const tokenType = location.pathname === "/confirm-email" ? "confirm-email" : "reset-password";
     return (
-      <Suspense fallback={<FullScreenState message="Opening your study room..." startup />}>
+      <Suspense fallback={<StartupPending />}>
         <TokenActionPage type={tokenType} onAccountChanged={refreshActiveAccount} />
       </Suspense>
     );
@@ -800,7 +800,7 @@ function App() {
 
   if (!user) {
     return (
-      <Suspense fallback={<FullScreenState message="Opening your study room..." startup />}>
+      <Suspense fallback={<StartupPending />}>
         <AuthPage
           onAuthed={applyAuthedUser}
           notice={sessionNotice}
@@ -813,7 +813,7 @@ function App() {
   if (user.onboardingRequired) {
     return (
       <>
-        <Suspense fallback={<FullScreenState message="Opening your study room..." startup />}>
+        <Suspense fallback={<StartupPending />}>
           <AuthPage
             key={user.usernameRequired ? "username" : user.requiredProfileFields.join("-")}
             completionUser={user}
@@ -828,7 +828,7 @@ function App() {
 
   if (user.welcomeRequired) {
     return (
-      <Suspense fallback={<FullScreenState message="Opening your study room..." startup />}>
+      <Suspense fallback={<StartupPending />}>
         <SubscriptionSessionProvider key={user.id} user={user}>
           <Suspense fallback={null}>
             <WelcomeOnboarding user={user} onUserUpdate={setUser} onThemeSettingsChange={updateThemeSettings} />
@@ -848,7 +848,7 @@ function App() {
 
   if (/^\/(admin|operations)(?:\/|$)/.test(location.pathname)) {
     return (
-      <Suspense fallback={<FullScreenState message="Opening your study room..." startup />}>
+      <Suspense fallback={<StartupPending />}>
         <SubscriptionSessionProvider key={user.id} user={user}>
           <Suspense fallback={null}>
             <PolicyNotice user={user} onAccepted={setUser} />
@@ -870,7 +870,7 @@ function App() {
   }
 
   return (
-    <Suspense fallback={<FullScreenState message="Opening your study room..." startup />}>
+    <Suspense fallback={<StartupPending />}>
     <SubscriptionSessionProvider key={user.id} user={user}>
       <>
       {/* The dashboard shows offline status inline, in its own content flow. */}
@@ -882,7 +882,7 @@ function App() {
       <Suspense fallback={null}>
         <WhatsNew user={user} suppressed={inFocusWorkspace} />
       </Suspense>
-      <Suspense fallback={<FullScreenState message="Opening your study room..." startup />}>
+      <Suspense fallback={<StartupPending />}>
       <Shell user={user} operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} onLogout={requestLogout} notificationVersion={notificationVersion} onNotificationsChanged={() => setNotificationVersion((version) => version + 1)} storeCartCount={storeCartCount} lockBalance={lockBalance} storeCommerceEnabled={false}>
         {!inFocusWorkspace && (
           <Suspense fallback={null}>

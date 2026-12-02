@@ -24,6 +24,7 @@ import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App.jsx";
 import { prepareMotionLaunch } from "./lib/motionLaunch.js";
+import { installStartupHandoff } from "./lib/startupHandoff.js";
 import { MotionProvider } from "./components/motion/MotionProvider.jsx";
 import { I18nProvider, initialAppLocale } from "./components/I18nProvider.jsx";
 import { RouteMetadataSync } from "./components/RouteMetadataSync.jsx";
@@ -60,7 +61,9 @@ loadLocaleMessages(initialAppLocale())
 
 function render() {
   handoffStartup();
-  createRoot(document.getElementById("root")).render(
+  const root = document.getElementById("root");
+  installStartupHandoff(root);
+  createRoot(root).render(
     <React.StrictMode>
       {/* Navigation commits at once. In a transition (the router's default) a
           tap on a page whose code was still arriving kept the previous page and

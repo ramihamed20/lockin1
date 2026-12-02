@@ -3,6 +3,14 @@ export { ForbiddenState } from "./ForbiddenState.jsx";
 export { PwaUpdatePrompt } from "./PwaUpdatePrompt.jsx";
 export { ConnectionStatus } from "./ConnectionStatus.jsx";
 
+export function StartupPending() {
+  return (
+    <main className="startup-wait" data-startup-pending aria-busy="true">
+      <p role="status">Opening your study room...</p>
+    </main>
+  );
+}
+
 export function FullScreenState({ message, actionLabel = "", onAction = null, startup = false }) {
   return (
     <main

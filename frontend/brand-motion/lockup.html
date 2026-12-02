@@ -1,0 +1,63 @@
+<div class="signature-lockup" aria-hidden="true">
+  <svg class="signature-mark" viewBox="{{viewBox}}" width="708" height="765" focusable="false">
+    <defs>
+      {{gold}}
+      <path id="signature-l" d="{{l}}" />
+      <path id="signature-arch" d="{{arch}}" />
+      <path id="signature-cap" d="{{cap}}" />
+      <path id="signature-ribbon" d="{{ribbon}}" />
+      <path id="signature-tassel" d="{{tassel}}" />
+      <mask id="signature-l-reveal" maskUnits="userSpaceOnUse" x="266" y="222" width="708" height="765">
+        <path class="signature-l-pen" pathLength="1" d="M 380 222 V 769 Q 380 892 502 892 H 728" stroke="white" stroke-width="204" fill="none" />
+      </mask>
+      <mask id="signature-arch-reveal" maskUnits="userSpaceOnUse" x="266" y="222" width="708" height="765">
+        <path class="signature-arch-pen" pathLength="1" d="M 666 889 V 665 C 666 601 719 552 782 552 C 847 552 900 600 900 669 V 970" stroke="white" stroke-width="122" fill="none" />
+      </mask>
+      <clipPath id="signature-cap-reveal">
+        <path class="signature-cap-gate" d="M 596 327 H 1036 L 958 546 H 518 Z" />
+      </clipPath>
+      <clipPath id="signature-ribbon-reveal">
+        <rect class="signature-ribbon-gate" x="733" y="616" width="102" height="251" />
+      </clipPath>
+      <clipPath id="signature-metal">
+        <use href="#signature-l" />
+        <use href="#signature-arch" />
+        <use href="#signature-cap" />
+        <use href="#signature-ribbon" />
+        <use href="#signature-tassel" />
+      </clipPath>
+      <linearGradient id="signature-reflection">
+        <stop stop-color="#ffe5ad" stop-opacity="0" />
+        <stop offset=".40" stop-color="#ffe5ad" stop-opacity=".09" />
+        <stop offset=".54" stop-color="#fff5d9" stop-opacity=".76" />
+        <stop offset=".66" stop-color="#ffdf9e" stop-opacity=".15" />
+        <stop offset="1" stop-color="#ffdf9e" stop-opacity="0" />
+      </linearGradient>
+    </defs>
+    <g class="signature-ink">
+      <g class="signature-l" mask="url(#signature-l-reveal)"><use href="#signature-l" /></g>
+      <g class="signature-arch" mask="url(#signature-arch-reveal)"><use href="#signature-arch" /></g>
+      <g class="signature-cap" clip-path="url(#signature-cap-reveal)"><use href="#signature-cap" /></g>
+    </g>
+    <g fill="url(#signature-gold)">
+      <g class="signature-ribbon" clip-path="url(#signature-ribbon-reveal)"><use href="#signature-ribbon" /></g>
+      <use class="signature-tassel" href="#signature-tassel" />
+    </g>
+    <g clip-path="url(#signature-metal)">
+      <g transform="matrix(1 0 -.36 1 80 0)">
+        <rect class="signature-reflection" x="8" y="230" width="315" height="750" fill="url(#signature-reflection)" />
+      </g>
+    </g>
+  </svg>
+  <svg class="signature-wordmark" viewBox="0 0 145 36" width="145" height="36" focusable="false">
+    <g fill="currentColor" fill-rule="evenodd">
+      <path d="M2 4h5v24h13v4H2z" />
+      <path d="M34 11c6.6 0 10.9 4.4 10.9 10.9S40.6 33 34 33s-11-4.5-11-11.1S27.4 11 34 11zm0 4.2c-3.8 0-6.1 2.8-6.1 6.7 0 4 2.3 6.9 6.1 6.9s6-2.9 6-6.9c0-3.9-2.2-6.7-6-6.7z" />
+      <path d="M59 11c3.7 0 6.6 1.5 8.5 4.1l-3.4 2.7c-1.3-1.7-2.9-2.6-5-2.6-3.8 0-6.2 2.8-6.2 6.7 0 4 2.4 6.8 6.2 6.8 2.2 0 3.8-.9 5.2-2.5l3.4 2.6c-2.1 2.8-5 4.2-8.8 4.2C52.3 33 48 28.5 48 21.9S52.4 11 59 11z" />
+      <path d="M72 3h4.8v17.2l8.4-8.7h5.9l-8.8 9 9.4 11.9h-6l-6.6-8.8-2.3 2.3v6.5H72z" />
+      <path d="M94 20h12v3.8H94z" />
+      <path d="M112 12h4.8v20.4H112zM114.4 3.4a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4z" />
+      <path d="M123.5 11.5h4.6v2.8c1.6-2.2 4-3.3 6.9-3.3 4.9 0 8 3.2 8 8.2v13.2h-4.8V20c0-3-1.5-4.8-4.4-4.8-3.3 0-5.5 2.4-5.5 5.6v11.6h-4.8z" />
+    </g>
+  </svg>
+</div>
