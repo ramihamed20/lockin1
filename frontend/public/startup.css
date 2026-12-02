@@ -239,3 +239,46 @@ body {
   }
 }
 }
+
+@layer startup {
+  [data-motion-launch] .startup-message { opacity: 1; transform: none; }
+  #startup-handoff {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    min-block-size: 0;
+    pointer-events: none;
+    transition: opacity 210ms cubic-bezier(.22,1,.36,1);
+  }
+  #startup-handoff[data-motion-leaving] { opacity: 0; }
+  :root[data-motion-launching] #root .startup-shell--continuation :is(.startup-emblem,.startup-message,.startup-progress) {
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-lockin-motion="full"] [data-motion-launch] .startup-logo {
+      animation: lockin-brand-assemble 460ms cubic-bezier(.22,1,.36,1) both;
+    }
+    :root[data-lockin-motion="full"] [data-motion-launch] .startup-halo {
+      animation: lockin-brand-outline 500ms cubic-bezier(.22,1,.36,1) both;
+    }
+    :root[data-lockin-motion="light"] #startup-handoff { transition-duration: 120ms; }
+  }
+  :root[data-lockin-motion="reduced"] #startup-handoff { transition: none; }
+  :root[data-lockin-motion="reduced"] .startup-shell--continuation :is(.startup-emblem,.startup-halo,.startup-message,.startup-progress,.startup-progress > span) {
+    animation: none;
+  }
+  :root[data-lockin-motion="reduced"] .startup-shell--continuation .startup-message { opacity: 1; transform: none; }
+  @keyframes lockin-brand-assemble {
+    0% { clip-path: inset(0 0 78% 0 round 22px); transform: translateY(12px) scale(.92); }
+    54% { clip-path: inset(0 0 21% 0 round 22px); transform: translateY(4px) scale(.98); }
+    100% { clip-path: inset(0 0 0 0 round 22px); transform: none; }
+  }
+  @keyframes lockin-brand-outline {
+    0% { opacity: 0; transform: scale(.88); }
+    55% { opacity: .58; }
+    100% { opacity: .38; transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #startup-handoff { transition: none; }
+  }
+}

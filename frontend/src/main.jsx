@@ -23,6 +23,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App.jsx";
+import { prepareMotionLaunch } from "./lib/motionLaunch.js";
 import { MotionProvider } from "./components/motion/MotionProvider.jsx";
 import { I18nProvider, initialAppLocale } from "./components/I18nProvider.jsx";
 import { RouteMetadataSync } from "./components/RouteMetadataSync.jsx";
@@ -37,6 +38,7 @@ import { authApi, prefetchSignInData } from "./lib/api.js";
 import { getSessionMarker } from "./api/client.js";
 import { startEarlySessionCheck } from "./lib/sessionBootstrap.js";
 
+const handoffStartup = prepareMotionLaunch();
 installInteractionRuntime();
 // Installed before the first render so the keyboard token already has a value
 // on the first painted frame. The application's height is owned by CSS, so the
@@ -57,6 +59,7 @@ loadLocaleMessages(initialAppLocale())
   .then(render);
 
 function render() {
+  handoffStartup();
   createRoot(document.getElementById("root")).render(
     <React.StrictMode>
       {/* Navigation commits at once. In a transition (the router's default) a

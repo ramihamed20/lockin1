@@ -42,7 +42,7 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
   // Continue already offers the latest sheet, so the list below starts with the
   // one before it; a student with no sheets sees Continue's invitation alone.
   const otherRecent = recent.slice(1);
-  return <Page title="Dashboard" showHeading={false}>
+  return <Page title="Dashboard" showHeading={false} motionStage={summaryLoading ? "pending" : "content"}>
     <div className="dashboard">
       <OfflineIndicator userId={user?.id} inline />
       <ContinueCard sheetEntry={recent[0] || null} user={user} character={themeSettings.character} theme={activeTheme} loading={recentStudy.loading && !recentStudy.data} />
@@ -52,12 +52,12 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
         <p role="status">{t("dashboard.summaryUnavailable")}</p>
         <button className="btn btn-soft compact" type="button" disabled={failedSummaries.some(section => section.refreshing)} onClick={() => failedSummaries.forEach(section => section.reload())}>{t("common.tryAgain")}</button>
       </div>}
-      <section className={`dashboard-secondary${recent.length ? "" : " is-single"}`} aria-label={t("dashboard.studyAndReview")}>
+      <section data-p2-route-unit className={`dashboard-secondary${recent.length ? "" : " is-single"}`} aria-label={t("dashboard.studyAndReview")}>
         <ReviewQueue dueCount={bank.data?.due_count || 0} items={review.data?.results || []} loading={review.loading} refreshing={review.refreshing} error={review.error} onRetry={review.reload} emptyState={emptyState} />
         {recent.length > 0 && <RecentContent sheetEntries={otherRecent} />}
       </section>
       {/* Preserve the timetable's existing request priority after summary reads. */}
-      {!summaryLoading && <MyGroupCard />}
+      {!summaryLoading && <div data-p2-stagger><MyGroupCard /></div>}
     </div>
   </Page>;
 }

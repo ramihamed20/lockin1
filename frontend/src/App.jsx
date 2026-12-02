@@ -7,6 +7,8 @@ import {
   normalizeThemeSettings,
   readLocalThemeSettings,
 } from "./lib/utils.js";
+import { hasOperationalCapability } from "./lib/authz.js";
+import { MOTION_SHOWCASE } from "./lib/motionPolicy.js";
 import { appIconOptions } from "./lib/constants.js";
 import { FullScreenState } from "./components/shared/index.jsx";
 import { ConfirmDialog } from "./components/shared/ConfirmDialog.jsx";
@@ -19,6 +21,7 @@ import { useI18n } from "./components/I18nProvider.jsx";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
 // --- Lazy-loaded conditional surfaces (kept out of the initial entry bundle) ---
+const MotionShowcase = MOTION_SHOWCASE ? lazyWithRecovery(() => import("./components/motion/MotionShowcase.jsx")) : null;
 const SubscriptionSessionProvider = lazyWithRecovery(() => import("./lib/SubscriptionSessionContext.jsx").then((m) => ({ default: m.SubscriptionSessionProvider })));
 const Shell = lazyWithRecovery(() => import("./components/layout/index.jsx").then((m) => ({ default: m.Shell })));
 const ProtectedRoute = lazyWithRecovery(() => import("./components/auth/ProtectedRoute.jsx").then((m) => ({ default: m.ProtectedRoute })));
@@ -833,6 +836,14 @@ function App() {
         </SubscriptionSessionProvider>
       </Suspense>
     );
+  }
+
+  if (MotionShowcase && location.pathname === "/motion-showcase") {
+    if (operationsSessionPending) return <FullScreenState message="Checking preview access…" />;
+    if (!hasOperationalCapability(operationsSession, "overview.view")) return <Navigate to="/dashboard" replace />;
+    return <Suspense fallback={<FullScreenState message="Opening Motion Showcase…" />}>
+      <MotionShowcase />
+    </Suspense>;
   }
 
   if (/^\/(admin|operations)(?:\/|$)/.test(location.pathname)) {

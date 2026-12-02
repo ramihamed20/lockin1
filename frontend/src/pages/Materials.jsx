@@ -9,6 +9,8 @@ import { Icon } from "../lib/icons.jsx";
 import { rememberLastOpenedCatalogSheet, resolveSheetEdition } from "../lib/materialCatalog.js";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { preloadCatalogDocument } from "../hooks/useCatalogDocument.js";
+import { useMotionRouteRegion } from "../components/motion/useMotionRouteRegion.js";
+import { MOTION_ROUTES } from "../lib/motionPolicy.js";
 import { useMaterialTransition } from "../hooks/useMaterialTransition.js";
 import { LoadingPanel, EmptyState, ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
 import { CatalogSheetCard } from "../components/learning/CatalogSheetCard.jsx";
@@ -35,7 +37,7 @@ export default function Materials({ user = null }) {
   const showingPilot = params.has("curriculum");
   const validPilot = destination && params.get("curriculum") === destination.id;
   const university = direction === "rtl" ? destination?.program_name_ar : destination?.program_name_en;
-  return <Page width="sheets" title={t("route.materials")} headingHandled>
+  return <Page width="sheets" title={t("route.materials")} headingHandled motionStage="route">
     <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
       <CatalogDirectoryHeader id="cohort-materials-heading" title={validPilot ? university : t("route.materials")}
         backTo={validPilot ? "/materials" : ""} backLabel={t("pilot.primary")} />
@@ -73,11 +75,12 @@ function PilotMaterials({ destination }) {
 function PrimaryMaterials({ user }) {
   const { t } = useI18n();
   const { materials, loading, error, reload, refresh } = useCatalogMaterials(user);
+  const { ref: revealRef } = useMotionRouteRegion(loading || error ? "" : "content");
 
   // A directory that has not arrived is not a directory that is empty. Telling a
   // student "you have no subjects" while the request is still in flight -- or
   // because it failed -- is how a transient error reads as lost content.
-  if (loading) return <RouteLoadingPage />;
+  if (loading) return MOTION_ROUTES ? <LoadingPanel variant="sheet-library" routePending /> : <RouteLoadingPage />;
   if (error) return <ErrorPanel message={error} onRetry={reload} />;
 
   return (
@@ -85,7 +88,7 @@ function PrimaryMaterials({ user }) {
         {materials.length === 0
           ? <EmptyState icon="study" title={t("materials.noCohortMaterialsTitle")} text={t("materials.noCohortMaterialsText")} />
           : (
-            <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.catalogLabel")}>
+            <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.catalogLabel")} ref={revealRef}>
               {materials.map((material) => <CatalogMaterialCard key={material.slug} material={material} />)}
             </section>
           )}
@@ -101,7 +104,7 @@ function CatalogMaterialCard({ material }) {
   const count = t("materials.sheetCount", { count: material.sheets.length });
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
   return (
-    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to} onClick={animateOpen}>
+    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to} onClick={animateOpen} data-p2-stagger>
       <span className="sheet-library-cover subject-banner" data-tone={sheetCoverTone(material)} aria-hidden="true">
         <SubjectBanner material={material} />
       </span>
@@ -207,7 +210,7 @@ function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLab
     <header className={!backTo && !breadcrumb ? "visually-hidden" : "catalog-directory-header"}>
       {backTo && <Link className="catalog-back-link" to={backTo} onClick={onBackClick}><Icon name="arrow-left" size={18} aria-hidden="true" /><span dir="auto">{backLabel}</span></Link>}
       {breadcrumb}
-      <div className="catalog-directory-title"><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto" data-material-transition-title={materialSlug}>{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>
+      <div className="catalog-directory-title" data-p2-route-unit data-motion-exit><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto" data-material-transition-title={materialSlug}>{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>
     </header>
   );
 }
@@ -228,7 +231,7 @@ export function CatalogMaterialSheets({ user = null }) {
   if (!material) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={t("materials.notFoundText")} /></Page>;
 
   return (
-    <Page width="sheets" title={material.title} headingHandled>
+    <Page width="sheets" title={material.title} headingHandled motionStage="content">
       <section className="catalog-directory catalog-sheet-directory" aria-labelledby="catalog-subject-heading">
         <CatalogDirectoryHeader id="catalog-subject-heading" title={material.title} backTo="/materials" backLabel={t("route.materials")} onBackClick={animateBack} materialSlug={material.slug} />
         {/* The student's own sheets are a branch of every subject, so the

@@ -1,8 +1,10 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useState } from "react";
-import { effectiveMotion, motionPreference, readMotionPreference, storeMotionPreference, MOTION_KEY, MOTION_CHANGE, MOTION_PREVIEW, REDUCED_QUERY } from "../../lib/motionPolicy.js";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import { useLocation, useNavigationType } from "react-router-dom";
+import { useI18n } from "../I18nProvider.jsx";
+import { routeDirection, effectiveMotion, motionPreference, readMotionPreference, storeMotionPreference, MOTION_KEY, MOTION_CHANGE, MOTION_PREVIEW, REDUCED_QUERY } from "../../lib/motionPolicy.js";
 
 const MotionContext = createContext({
-  enabled: false, preference: "auto", effective: "full", systemReduced: false,
+  enabled: false, direction: 0, preference: "auto", effective: "full", systemReduced: false,
   setPreference: (/** @type {string} */ _value) => {}
 });
 
@@ -10,6 +12,15 @@ export function MotionProvider({ children }) {
   const [preference, setChoice] = useState(() => MOTION_PREVIEW ? readMotionPreference() : "auto");
   const [systemReduced, setSystemReduced] = useState(() => window.matchMedia?.(REDUCED_QUERY).matches ?? false);
   const effective = effectiveMotion(preference, systemReduced);
+  const { pathname } = useLocation();
+  const action = useNavigationType();
+  const { direction: localeDirection } = useI18n();
+  const history = useRef({ pathname: "", index: undefined, direction: 0 });
+  const index = window.history.state?.idx;
+  const direction = history.current.pathname === pathname ? history.current.direction : routeDirection({
+    action, index, previous: history.current.index, rtl: localeDirection === "rtl"
+  });
+  useLayoutEffect(() => { history.current = { pathname, index, direction }; }, [pathname, index, direction]);
 
   useLayoutEffect(() => {
     const media = window.matchMedia?.(REDUCED_QUERY);
@@ -39,7 +50,7 @@ export function MotionProvider({ children }) {
     storeMotionPreference(next);
   }, []);
 
-  return <MotionContext.Provider value={{ enabled: MOTION_PREVIEW, preference, effective, systemReduced, setPreference }}>
+  return <MotionContext.Provider value={{ enabled: MOTION_PREVIEW, preference, effective, systemReduced, setPreference, direction }}>
     {children}
   </MotionContext.Provider>;
 }

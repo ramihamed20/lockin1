@@ -1,5 +1,7 @@
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
+import { MOTION_ROUTES } from "../lib/motionPolicy.js";
+import { startMaterialTransition } from "./startMaterialTransition.js";
 import { prefersReducedMotion } from "../lib/motion.js";
 
 const TITLE_NAME = "lockin-material-title";
@@ -10,6 +12,7 @@ export function useMaterialTransition(materialSlug, to) {
   const navigate = useNavigate();
   /** @param {import("react").MouseEvent<HTMLAnchorElement>} event */
   return (event) => {
+    if (MOTION_ROUTES) return startMaterialTransition(event, materialSlug, () => navigate(to));
     if (
       event.defaultPrevented || event.button !== 0 || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey
       || !materialSlug || typeof document.startViewTransition !== "function" || prefersReducedMotion()

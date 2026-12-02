@@ -7,6 +7,7 @@ import { usePageTitle } from "../../hooks/usePageTitle.js";
 import { routeMetadata } from "../../lib/routeMetadata.js";
 import { translate } from "../../lib/i18n.js";
 import { useI18n } from "../I18nProvider.jsx";
+import { useMotionRouteRegion } from "../motion/useMotionRouteRegion.js";
 import { cssVars } from "../../lib/utils.js";
 
 /** @type {import("react").Context<boolean>} */
@@ -22,7 +23,8 @@ const ROUTE_SKELETON_DELAY = 160;
  * screens share (catalogue, questions, review, inbox, account). Pages that lay
  * content side by side (dashboard, progress, settings, workspaces) leave it off.
  */
-export function Page({ title, subtitle = "", children, showHeading = false, headingHandled = false, width = "" }) {
+export function Page({ title, subtitle = "", children, showHeading = false, headingHandled = false, width = "", motionStage = "" }) {
+  const motionRegion = useMotionRouteRegion(motionStage);
   usePageTitle(title);
   const location = useLocation();
   const { t } = useI18n();
@@ -32,7 +34,7 @@ export function Page({ title, subtitle = "", children, showHeading = false, head
   return (
     <PageIdentityContext.Provider value={true}>
       <PageHeadingContext.Provider value={Boolean(showHeading || headingHandled)}>
-        <div className={width ? `page page--${width}` : "page"}>
+        <div className={width ? `page page--${width}` : "page"} ref={motionRegion.ref} data-motion-route={motionRegion.active || undefined}>
           {showHeading && <header className="section-heading"><h1 dir="auto">{resolvedTitle}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</header>}
           {!showHeading && !headingHandled && <h1 className="visually-hidden" dir="auto">{resolvedTitle}</h1>}
           {children}
@@ -296,7 +298,7 @@ export function LoadingPanel({ variant = "auto", routePending = false }) {
   const metadata = routeMetadata(location.pathname, t);
   const resolvedVariant = variant === "auto" ? loadingVariant(location.pathname.replace(/\/+$/, "") || "/") : variant;
   const panel = (
-    <section className={`loading-panel loading-panel--${resolvedVariant}`} aria-label={t("common.loading")} aria-busy="true" data-skeleton-system="cupertino">
+    <section data-p2-route-unit={routePending || undefined} className={`loading-panel loading-panel--${resolvedVariant}`} aria-label={t("common.loading")} aria-busy="true" data-skeleton-system="cupertino">
       {!routePending && <span className="visually-hidden" role="status">{t("common.loading")}</span>}
       {!hasPageIdentity && <h1 className="visually-hidden">{metadata.h1}</h1>}
       {(!routePending || routeSkeletonVisible) && <StandardSkeleton variant={resolvedVariant} />}
@@ -332,7 +334,7 @@ export function RouteLoadingPage() {
     ?? (variant === "sheet" ? { width: "reading", titleKey: "materials.coreCatalogTitle" } : null)
     ?? (variant === "document" ? { width: "", titleKey: path.endsWith("/summary") ? "materials.sheetSummary" : "route.focus" } : null)
     ?? (path.startsWith("/questions/") ? { width: "reading" } : null);
-  return <Page width={frame?.width} title={frame?.titleKey ? t(frame.titleKey) : ""} showHeading={Boolean(frame && !frame.hideHeading)}>
+  return <Page width={frame?.width} title={frame?.titleKey ? t(frame.titleKey) : ""} motionStage="pending" showHeading={Boolean(frame && !frame.hideHeading)}>
     <LoadingPanel variant={variant} routePending />
   </Page>;
 }
