@@ -2,7 +2,7 @@
 
 The app uses **Signature Reveal**. The L is revealed around its bend, the arch follows, and the cap and bookmark are exposed by separate clipping shapes. The tassel settles around its attachment point. A single clipped reflection crosses the emblem as the Lock-in lettering appears. The complete preview uses a 3.60-second timeline, including the hold at the end.
 
-The production opening lives outside the React root and starts with pre-React CSS and a small deferred script. The final idle frame holds on a slow startup. When app content, the installation screen, or recovery UI commits, the opening immediately starts a short opacity transition. Input goes to the app throughout that transition. The tab session remembers the first animated visit, and reduced motion, data saving, offline starts and unavailable session storage use the still frame. Vite inlines the original transparent artwork at build time and Workbox precaches the startup CSS and script.
+The production opening plays on each full document load. React can restore the session and render its first route underneath the opening. The 3.20-second logo sequence and the first usable route must both be ready before the handoff. A 400 ms dissolve reveals the live route while the lockup lifts slightly. Slow loads hold on the complete mark. Recovery and installation UI can appear as soon as they commit. Reduced motion, data saving, and offline starts use the still mark and skip the minimum hold. Vite inlines the original transparent artwork and Workbox precaches the startup CSS and script.
 
 ## Independent review
 
@@ -37,7 +37,7 @@ The page includes model selection, a replay button, dark and light themes, norma
 | [Fancy SVG Letter Animation](https://github.com/codrops/FancyLetterAnimation) | The example informed overlapping letter timing. Its Codrops terms restrict redistribution of the demo as-is. |
 | [SVG CSS Logo Animation](https://github.com/vydimitrov/svg-css-logo-animation) | MIT. Demonstrates a logo reveal using CSS and separate vector parts. |
 | [Rough Notation](https://github.com/rough-stuff/rough-notation) | MIT. Reviewed its path reveal approach. Its hand-drawn treatment is outside Lock-in's precise geometry. |
-| [MDN SVG clipping](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/clipPath) and [web.dev animation performance](https://web.dev/articles/animations-overview) | Clipping confines the reflection to the emblem. The full-screen handoff animates only opacity. SVG mask painting is limited to the small logo surface. |
+| [MDN SVG clipping](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/clipPath) and [web.dev animation performance](https://web.dev/articles/animations-overview) | Clipping confines the reflection to the emblem. The handoff uses opacity on the backdrop and opacity and transform on the lockup. SVG mask painting is limited to the small logo surface. |
 
 The shipped markup and choreography are authored for Lock-in with SVG and CSS. The independent recording uses the Web Animations API to seek the same CSS timeline frame by frame. No animation package, player, video, or additional font is loaded on startup.
 
@@ -45,7 +45,7 @@ The shipped markup and choreography are authored for Lock-in with SVG and CSS. T
 
 ```sh
 node --test --test-name-pattern='single static startup|motion lockup|runtime fetch listener skips' tests/pwa-icons.test.js
-pnpm exec playwright test e2e/auth.spec.js --grep 'static signature|session failure|offline start'
+pnpm exec playwright test e2e/auth.spec.js --grep 'static signature|animated signature|session failure|offline start'
 ```
 
 The auth spec requires the repository's normal E2E build.

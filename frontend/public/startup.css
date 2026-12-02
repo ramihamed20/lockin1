@@ -285,7 +285,7 @@ body {
 
 .startup-intro {
   position: fixed;
-  z-index: 20;
+  z-index: 2147483647;
   inset: 0;
   padding:
     max(18px, env(safe-area-inset-top))
@@ -293,11 +293,25 @@ body {
     max(18px, env(safe-area-inset-bottom))
     max(18px, env(safe-area-inset-left));
   pointer-events: none;
-  transition: opacity 170ms cubic-bezier(.33, 0, .18, 1);
+  transition: opacity 400ms cubic-bezier(.42, 0, .22, 1);
+}
+
+.startup-intro[data-motion-started]:not([data-exit]) {
+  pointer-events: auto;
+  touch-action: none;
 }
 
 .startup-intro[data-exit] {
   opacity: 0;
+}
+
+.startup-intro .signature-lockup {
+  transition: transform 400ms cubic-bezier(.2, .7, .3, 1), opacity 280ms ease-out;
+}
+
+.startup-intro[data-exit] .signature-lockup {
+  opacity: 0;
+  transform: translateY(-10px) scale(.985);
 }
 
 .signature-lockup {
@@ -342,9 +356,9 @@ body {
 
 @media (prefers-reduced-motion: no-preference) {
   .startup-intro:not([data-motion]) .signature-lockup {
-    /* Defer the static fallback by one brief beat so a late script can never
-       jump from a fully formed logo backwards into its formation. */
-    animation: signature-static-frame 1ms 165ms steps(1, end) both;
+    /* Reserve the first paint for the animation. Keep a visible static
+       mark if the deferred startup script cannot load. */
+    animation: signature-static-frame 1ms 350ms steps(1, end) both;
   }
 
   [data-motion="play"] .signature-l-pen,
@@ -408,7 +422,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .startup-intro { transition: none; }
+  .startup-intro,
+  .startup-intro .signature-lockup { transition: none; }
 }
 
 @keyframes signature-static-frame {

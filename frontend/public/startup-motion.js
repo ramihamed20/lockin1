@@ -12,27 +12,13 @@
   const still = () => { intro.dataset.motion = "still"; };
   const connection = navigator.connection;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduced || document.hidden || navigator.onLine === false
+  if (reduced || navigator.onLine === false
       || connection?.saveData || ["slow-2g", "2g"].includes(connection?.effectiveType)) {
     still();
     return;
   }
 
-  try {
-    const key = "lock-in.signature-seen";
-    if (sessionStorage.getItem(key)) {
-      still();
-      return;
-    }
-    // A late script should leave the already visible artwork in place.
-    const lockup = intro.querySelector(".signature-lockup");
-    if (!lockup || Number(getComputedStyle(lockup).opacity) >= 1) {
-      still();
-      return;
-    }
-    sessionStorage.setItem(key, "1");
-  } catch {
-    // Without writable session storage, use the static mark on each visit.
+  if (!getComputedStyle(intro).getPropertyValue("--signature-rate").trim()) {
     still();
     return;
   }
