@@ -1,5 +1,5 @@
 import { useRef, useEffect, useId, useState } from "react";
-import { Icon } from "../../lib/icons.jsx";
+import { CircleHelp } from "lucide-react";
 import { useI18n } from "../I18nProvider.jsx";
 import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
 import { usePresence } from "../../lib/motion.js";
@@ -69,7 +69,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "", onConfi
       <button className="confirm-backdrop-dismiss" type="button" tabIndex={-1} aria-label={t("confirm.close")} disabled={busy} onClick={onCancel} />
       <div className="confirm-dialog" role="alertdialog" aria-modal="true" aria-busy={busy} aria-labelledby={titleId} aria-describedby={descId} ref={ref} tabIndex={-1}>
         <div className="confirm-icon">
-          <Icon name="help" size={24} />
+          <CircleHelp size={24} strokeWidth={1.8} aria-hidden="true" />
         </div>
         <h3 id={titleId} dir="auto">{title || t("confirm.title")}</h3>
         <p id={descId} dir="auto">{message || t("confirm.message")}</p>

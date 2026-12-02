@@ -1,10 +1,10 @@
 import { Link } from "react-router-dom";
-import { Icon } from "../../lib/icons.jsx";
+import { Lock } from "lucide-react";
 
 export function ForbiddenState() {
   return (
     <section className="panel error-panel" role="alert" aria-live="polite">
-      <span className="stat-icon"><Icon name="lock" /></span>
+      <span className="stat-icon"><Lock size={18} strokeWidth={1.8} aria-hidden="true" /></span>
       <div>
         <h2>Access unavailable</h2>
         <p>Your current account does not have access to this workspace.</p>

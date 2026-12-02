@@ -14,7 +14,7 @@ from .validation import validate_invoice_totals
 @transaction.atomic
 def issue_paid_invoice(*, payment_id: UUID) -> tuple[Invoice, bool]:
     payment = (
-        Payment.objects.select_for_update()
+        Payment.objects.select_for_update(of=("self",))
         .select_related("account", "subscription", "price")
         .get(id=payment_id, status=Payment.Status.SUCCEEDED)
     )
@@ -82,7 +82,9 @@ def issue_paid_invoice(*, payment_id: UUID) -> tuple[Invoice, bool]:
 @transaction.atomic
 def apply_invoice_refund(*, payment_id: UUID, refund_id: UUID, amount_minor: int) -> Invoice:
     invoice = (
-        Invoice.objects.select_for_update().select_related("account").get(payment_id=payment_id)
+        Invoice.objects.select_for_update(of=("self",))
+        .select_related("account")
+        .get(payment_id=payment_id)
     )
     if (
         amount_minor <= 0

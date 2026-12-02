@@ -430,6 +430,7 @@ function useLargeTitle(topbarRef, pathname) {
     let intersection = null;
     let observed = null;
     let frame = 0;
+    let headingFrame = 0;
 
     const publishScroll = () => {
       frame = 0;
@@ -441,6 +442,8 @@ function useLargeTitle(topbarRef, pathname) {
     };
 
     const watchHeading = () => {
+      headingFrame = 0;
+      if (observed && observed.isConnected && !observed.classList.contains("visually-hidden")) return;
       const heading = [...main.querySelectorAll("h1")].find((node) => !node.classList.contains("visually-hidden") && node.getClientRects().length > 0);
       if (heading === observed) return;
       intersection?.disconnect();
@@ -455,9 +458,13 @@ function useLargeTitle(topbarRef, pathname) {
       }, { rootMargin: `-${inset}px 0px 0px 0px` });
       intersection.observe(heading);
     };
+    const queueWatchHeading = () => {
+      if (observed && observed.isConnected && !observed.classList.contains("visually-hidden")) return;
+      if (!headingFrame) headingFrame = window.requestAnimationFrame(watchHeading);
+    };
 
     // Pages render their heading after their data arrives.
-    const mutations = new window.MutationObserver(watchHeading);
+    const mutations = new window.MutationObserver(queueWatchHeading);
     mutations.observe(main, { childList: true, subtree: true });
     watchHeading();
     publishScroll();
@@ -467,6 +474,7 @@ function useLargeTitle(topbarRef, pathname) {
       mutations.disconnect();
       intersection?.disconnect();
       window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(headingFrame);
       main.removeEventListener("scroll", onScroll);
       window.removeEventListener("scroll", onScroll);
       bar.removeAttribute("data-large-title");

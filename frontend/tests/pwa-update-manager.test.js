@@ -653,3 +653,20 @@ test("activation keeps retrying while installed within the bounded timeout", asy
   assert.equal(env.reloads, 1);
   manager.stop();
 });
+
+test("a background tab detects external waiting-worker activation even if controllerchange is missed", async () => {
+  const { env, manager, registration } = setup();
+  const update = publishUpdate(registration);
+  update.finishInstall();
+  await flush();
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.AVAILABLE);
+  // Simulate another tab calling SKIP_WAITING while this tab is hidden.
+  env.document.visibilityState = "hidden";
+  registration.waiting = null;
+  registration.active = update.worker;
+  update.worker.setState("activated");
+  await flush();
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.RELOAD_REQUIRED);
+  assert.equal(env.reloads, 0);
+  manager.stop();
+});

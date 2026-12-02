@@ -51,12 +51,9 @@ window.__LOCKIN_BUILD__ = BUILD_INFO;
 // cannot arrive at all, render anyway rather than hold the startup screen.
 startEarlySessionCheck(authApi.me);
 if (!getSessionMarker() && navigator.onLine !== false) prefetchSignInData();
-// Keep study-session styles available before first paint while loading them
-// in a separate CSS chunk, rather than inflating the global entry stylesheet.
-Promise.all([
-  loadLocaleMessages(initialAppLocale()).catch(() => undefined),
-  import("./styles/study-flow.css").catch(() => undefined)
-]).then(render);
+loadLocaleMessages(initialAppLocale())
+  .catch(() => undefined)
+  .then(render);
 
 function render() {
   createRoot(document.getElementById("root")).render(

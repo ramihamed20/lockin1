@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { canAccessRoute } from "../../lib/authz.js";
 import { useSubscriptionSession } from "../../lib/SubscriptionSessionContext.jsx";
 import { FullScreenState } from "../shared/index.jsx";
-import { LoadingPanel } from "../ui/index.jsx";
-import { ForbiddenState } from "../shared/ForbiddenState.jsx";
-import { ExpiredAccess } from "../subscription/ExpiredAccess.jsx";
-import { offlineAccessStatus } from "../../offline/lease.js";
-import { synchronizeOffline } from "../../offline/coordinator.js";
 import { isDefinitelyOffline, subscribeConnection } from "../../lib/connectionState.js";
-import OfflineExpiredScreen from "../../offline/OfflineExpiredScreen.jsx";
+import { lazyWithRecovery } from "../../lib/lazyWithRecovery.js";
+
+const LazyLoadingPanel = lazyWithRecovery(() => import("../ui/index.jsx").then((m) => ({ default: m.LoadingPanel })));
+function LoadingPanel() {
+  return <Suspense fallback={null}><LazyLoadingPanel /></Suspense>;
+}
+const ForbiddenState = lazyWithRecovery(() => import("../shared/ForbiddenState.jsx").then((m) => ({ default: m.ForbiddenState })));
+const ExpiredAccess = lazyWithRecovery(() => import("../subscription/ExpiredAccess.jsx").then((m) => ({ default: m.ExpiredAccess })));
+const OfflineExpiredScreen = lazyWithRecovery(() => import("../../offline/OfflineExpiredScreen.jsx"));
 
 const SUBSCRIPTION_PROTECTED_PATHS = [
   "/dashboard", "/study-plan", "/materials", "/materials/summaries", "/paper-workspace", "/lock-in", "/search",
@@ -24,6 +27,18 @@ function requiresSubscription(pathname, search) {
   return SUBSCRIPTION_PROTECTED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
+const MAX_TIMER_DELAY = 2_147_000_000;
+
+function sameOfflineState(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    Boolean(a.available) === Boolean(b.available)
+    && (a.reason || "") === (b.reason || "")
+    && (a.claims?.exp || 0) === (b.claims?.exp || 0)
+  );
+}
+
 export function ProtectedRoute({ user, loading = false, operationsSession = null, operationsSessionPending = false }) {
   const location = useLocation();
   const subscriptionSession = useSubscriptionSession();
@@ -36,15 +51,22 @@ export function ProtectedRoute({ user, loading = false, operationsSession = null
   const [online, setOnline] = useState(() => !isDefinitelyOffline());
   // The lease is read continuously, online too, so going offline never shows
   // a loading state that would unmount the page while the check runs.
+  const commitOfflineState = useCallback((next) => {
+    setOfflineState((current) => (sameOfflineState(current, next) ? current : next));
+  }, []);
   const checkOfflineLease = useCallback(() => {
-    if (!user?.id) { setOfflineState(null); return; }
-    void offlineAccessStatus(user.id).then(setOfflineState).catch(() => setOfflineState({ available: false }));
-  }, [user?.id]);
+    if (!user?.id) { commitOfflineState(null); return; }
+    void import("../../offline/lease.js")
+      .then(({ offlineAccessStatus }) => offlineAccessStatus(user.id))
+      .then(commitOfflineState)
+      .catch(() => commitOfflineState({ available: false }));
+  }, [commitOfflineState, user?.id]);
   useEffect(() => {
     checkOfflineLease();
     const handleConnection = () => { setOnline(!isDefinitelyOffline()); checkOfflineLease(); };
     const handleVisibility = () => { if (document.visibilityState === "visible") checkOfflineLease(); };
-    const timer = window.setInterval(checkOfflineLease, 30_000);
+    const pollIfVisible = () => { if (document.visibilityState !== "hidden") checkOfflineLease(); };
+    const timer = window.setInterval(pollIfVisible, 30_000);
     window.addEventListener("online", handleConnection);
     window.addEventListener("offline", handleConnection);
     window.addEventListener("pageshow", checkOfflineLease);
@@ -62,12 +84,27 @@ export function ProtectedRoute({ user, loading = false, operationsSession = null
   // Every navigation, including a deep link or a history step back into a
   // previously opened page, re-checks the lease before protected content shows.
   useEffect(() => { checkOfflineLease(); }, [checkOfflineLease, location.pathname]);
-  // Lock at the moment the lease ends rather than at the next poll.
+  // Lock at the moment the lease ends rather than at the next poll. Clamp to
+  // the 32-bit timer ceiling so long leases never overflow into a 1ms loop.
   const leaseExpiry = offlineState?.available ? offlineState.claims?.exp : 0;
   useEffect(() => {
     if (!leaseExpiry) return undefined;
-    const timer = window.setTimeout(checkOfflineLease, Math.max(0, leaseExpiry * 1000 - Date.now()) + 50);
-    return () => window.clearTimeout(timer);
+    let timer = 0;
+    let cancelled = false;
+    const schedule = () => {
+      if (cancelled) return;
+      const remaining = leaseExpiry * 1000 - Date.now() + 50;
+      if (remaining <= 0) {
+        checkOfflineLease();
+        return;
+      }
+      timer = window.setTimeout(schedule, Math.min(remaining, MAX_TIMER_DELAY));
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [checkOfflineLease, leaseExpiry]);
 
   if (loading) return <FullScreenState message="Opening your study room..." />;
@@ -76,17 +113,22 @@ export function ProtectedRoute({ user, loading = false, operationsSession = null
     // Capabilities arrive after the user on a restored session. Until they
     // do, a capability route is undecided, not forbidden.
     if (operationsSessionPending) return <LoadingPanel />;
-    return <ForbiddenState />;
+    return <Suspense fallback={<LoadingPanel />}><ForbiddenState /></Suspense>;
   }
   if (subscriptionRequired && !online && !offlineState) return <LoadingPanel />;
   if (subscriptionRequired && !online && offlineState && !offlineState.available) {
-    return <OfflineExpiredScreen reason={offlineState.reason} checking={checking} onCheck={() => {
-      setChecking(true);
-      void synchronizeOffline(user.id)
-        .then(() => { setOnline(!isDefinitelyOffline()); checkOfflineLease(); void subscriptionSession.refresh({ blocking: false }); })
-        .catch(checkOfflineLease)
-        .finally(() => setChecking(false));
-    }} />;
+    return (
+      <Suspense fallback={<LoadingPanel />}>
+        <OfflineExpiredScreen reason={offlineState.reason} checking={checking} onCheck={() => {
+          setChecking(true);
+          void import("../../offline/coordinator.js")
+            .then(({ synchronizeOffline }) => synchronizeOffline(user.id))
+            .then(() => { setOnline(!isDefinitelyOffline()); checkOfflineLease(); void subscriptionSession.refresh({ blocking: false }); })
+            .catch(checkOfflineLease)
+            .finally(() => setChecking(false));
+        }} />
+      </Suspense>
+    );
   }
   if (subscriptionRequired && !online && offlineState?.available) return <Outlet />;
   // Access is enforced by Django on every protected request. Do not replace a
@@ -97,7 +139,7 @@ export function ProtectedRoute({ user, loading = false, operationsSession = null
     return <FullScreenState message={subscriptionSession.error || "Checking your Lock-in access…"} actionLabel={subscriptionSession.error ? "Try again" : ""} onAction={subscriptionSession.error ? subscriptionSession.refresh : null} />;
   }
   if (subscriptionRequired && subscriptionSession.ready && !subscriptionSession.canAccessNow()) {
-    return <ExpiredAccess />;
+    return <Suspense fallback={<LoadingPanel />}><ExpiredAccess /></Suspense>;
   }
   // Question-only subscribers arrive at a usable bank rather than landing in
   // premium PDF/workspace screens that the server correctly refuses.

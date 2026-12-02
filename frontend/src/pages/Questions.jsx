@@ -1,4 +1,5 @@
 import { WrittenCategory, WrittenTile } from "../components/learning/WrittenQuestions.jsx";
+import "../styles/study-flow.css";
 import { SearchableDirectory } from "../components/learning/SearchableDirectory.jsx";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";

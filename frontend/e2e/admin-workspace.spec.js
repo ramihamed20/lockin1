@@ -30,10 +30,10 @@ for (const [device, width, height, touch] of VIEWPORTS) {
       await page.getByRole("combobox", { name: "Specialty", exact: true }).selectOption(SUBJECT.specialty_key);
       await page.getByRole("combobox", { name: "Year / batch", exact: true }).selectOption(SUBJECT.academic_year_key);
       await page.getByRole("button", { name: new RegExp(SUBJECT.title) }).click();
-      await page.getByRole("button", { name: "Add sheet", exact: true }).click();
-      await expect(page.getByRole("textbox", { name: "Sheet name", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "إضافة شيت", exact: true }).click();
+      await expect(page.getByRole("textbox", { name: "اسم الشيت", exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await page.getByRole("button", { name: "إغلاق", exact: true }).click();
       await page.locator(".admin-sheet-row summary").click();
       const tabs = page.getByRole("tablist", { name: "Sheet control center" });
       for (const tab of ["Files", "Questions", "Active Study", "Publication", "Danger Zone"]) {

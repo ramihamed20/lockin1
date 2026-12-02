@@ -48,6 +48,14 @@ def _date_filters(filters: dict[str, Any]) -> tuple[date, date]:
     return start, end
 
 
+def _date_bounds(start: date, end: date) -> tuple[datetime, datetime]:
+    tz = timezone.get_current_timezone()
+    start_dt = timezone.make_aware(datetime(start.year, start.month, start.day), tz)
+    end_next = end + timedelta(days=1)
+    end_dt = timezone.make_aware(datetime(end_next.year, end_next.month, end_next.day), tz)
+    return start_dt, end_dt
+
+
 def _query_rows(definition: ReportDefinition, filters: dict[str, Any]):  # type: ignore[no-untyped-def]
     if definition.code == "analytics_daily":
         start, end = _date_filters(filters)
@@ -72,7 +80,8 @@ def _query_rows(definition: ReportDefinition, filters: dict[str, Any]):  # type:
             payments = payments.filter(status=status)
         if "from" in filters or "to" in filters:
             start, end = _date_filters(filters)
-            payments = payments.filter(created_at__date__gte=start, created_at__date__lte=end)
+            start_dt, end_dt = _date_bounds(start, end)
+            payments = payments.filter(created_at__gte=start_dt, created_at__lt=end_dt)
         return payments.values(*definition.columns)
     if definition.code == "subscription_records":
         subscriptions = Subscription.objects.all()
@@ -83,15 +92,15 @@ def _query_rows(definition: ReportDefinition, filters: dict[str, Any]):  # type:
             subscriptions = subscriptions.filter(status=status)
         if "from" in filters or "to" in filters:
             start, end = _date_filters(filters)
-            subscriptions = subscriptions.filter(
-                created_at__date__gte=start, created_at__date__lte=end
-            )
+            start_dt, end_dt = _date_bounds(start, end)
+            subscriptions = subscriptions.filter(created_at__gte=start_dt, created_at__lt=end_dt)
         return subscriptions.values(*definition.columns)
     if definition.code == "focus_activity":
         start, end = _date_filters(filters)
-        return FocusSession.objects.filter(
-            started_at__date__gte=start, started_at__date__lte=end
-        ).values(*definition.columns)
+        start_dt, end_dt = _date_bounds(start, end)
+        return FocusSession.objects.filter(started_at__gte=start_dt, started_at__lt=end_dt).values(
+            *definition.columns
+        )
     if definition.code == "assessment_attempts":
         attempts = Attempt.objects.all()
         status = str(filters.get("status", ""))
@@ -101,7 +110,8 @@ def _query_rows(definition: ReportDefinition, filters: dict[str, Any]):  # type:
             attempts = attempts.filter(status=status)
         if "from" in filters or "to" in filters:
             start, end = _date_filters(filters)
-            attempts = attempts.filter(created_at__date__gte=start, created_at__date__lte=end)
+            start_dt, end_dt = _date_bounds(start, end)
+            attempts = attempts.filter(created_at__gte=start_dt, created_at__lt=end_dt)
         return attempts.values(*definition.columns)
     if definition.code == "audit_log":
         records = AuditRecord.objects.all()
@@ -110,7 +120,8 @@ def _query_rows(definition: ReportDefinition, filters: dict[str, Any]):  # type:
             records = records.filter(domain=domain)
         if "from" in filters or "to" in filters:
             start, end = _date_filters(filters)
-            records = records.filter(occurred_at__date__gte=start, occurred_at__date__lte=end)
+            start_dt, end_dt = _date_bounds(start, end)
+            records = records.filter(occurred_at__gte=start_dt, occurred_at__lt=end_dt)
         return records.values(*definition.columns)
     raise ReportingError("Unknown report definition.")
 

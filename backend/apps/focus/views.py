@@ -1,5 +1,5 @@
 import hashlib
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
@@ -822,9 +822,13 @@ def _solo_rankings_payload(
     )
     anonymous = FocusSession.objects.filter(team__isnull=True, anonymous=True)
     if period == "weekly":
-        week_start = timezone.localdate() - timedelta(days=6)
-        solo = solo.filter(ended_at__date__gte=week_start)
-        anonymous = anonymous.filter(started_at__date__gte=week_start)
+        week_start_date = timezone.localdate() - timedelta(days=6)
+        week_start_dt = timezone.make_aware(
+            datetime(week_start_date.year, week_start_date.month, week_start_date.day),
+            timezone.get_current_timezone(),
+        )
+        solo = solo.filter(ended_at__gte=week_start_dt)
+        anonymous = anonymous.filter(started_at__gte=week_start_dt)
     rows = list(
         solo.values("user_id", "user__full_name")
         .annotate(active_seconds=Coalesce(Sum("active_duration_seconds"), 0))
@@ -865,10 +869,15 @@ def _lock_in_payload(*, user: User, session: FocusSession) -> dict[str, object]:
             # A retired material remains historically visible through its session metadata.
             document = None
     today = timezone.localdate()
+    tz = timezone.get_current_timezone()
+    day_start = timezone.make_aware(datetime(today.year, today.month, today.day), tz)
+    tomorrow = today + timedelta(days=1)
+    day_end = timezone.make_aware(datetime(tomorrow.year, tomorrow.month, tomorrow.day), tz)
     daily = FocusSession.objects.filter(
         user=user,
         status=FocusSession.Status.COMPLETED,
-        ended_at__date=today,
+        ended_at__gte=day_start,
+        ended_at__lt=day_end,
     )
     daily_totals = daily.aggregate(
         active_seconds=Coalesce(Sum("active_duration_seconds"), 0), completed_sessions=Count("id")
@@ -1572,10 +1581,10 @@ class FocusAnnotationsView(APIView):
         serializer = AnnotationSyncSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        previous_workspace = latest_workspace(user_id=user.id, document_id=document.document_id)
-        page_count = document.page_count or (
-            previous_workspace.page_count if previous_workspace is not None else None
-        )
+        page_count = document.page_count
+        if not page_count:
+            previous_workspace = latest_workspace(user_id=user.id, document_id=document.document_id)
+            page_count = previous_workspace.page_count if previous_workspace is not None else None
         annotations = tuple(
             AnnotationMutation(
                 annotation_id=item["id"],
@@ -1636,18 +1645,26 @@ class LockInTeamImageView(APIView):
         upload = request.FILES.get("file")
         if not isinstance(upload, UploadedFile):
             raise ValidationError({"file": "Choose a JPEG, PNG or WebP image."})
-        with transaction.atomic():
-            team = (
-                FocusTeam.objects.select_for_update()
-                .filter(pk=team_id, owner=user, closed_at__isnull=True)
-                .first()
-            )
-            if team is None:
-                raise PermissionDenied("Only the team host can change its picture.")
-            try:
-                image = create_managed_file(owner=user, upload=upload, kind=ManagedFile.Kind.AVATAR)
-            except FileValidationError as error:
-                raise ValidationError({"file": str(error)}) from error
-            team.image = image
-            team.save(update_fields=("image", "updated_at"))
+        if not FocusTeam.objects.filter(pk=team_id, owner=user, closed_at__isnull=True).exists():
+            raise PermissionDenied("Only the team host can change its picture.")
+        try:
+            image = create_managed_file(owner=user, upload=upload, kind=ManagedFile.Kind.AVATAR)
+        except FileValidationError as error:
+            raise ValidationError({"file": str(error)}) from error
+        try:
+            with transaction.atomic():
+                team = (
+                    FocusTeam.objects.select_for_update()
+                    .filter(pk=team_id, owner=user, closed_at__isnull=True)
+                    .first()
+                )
+                if team is None:
+                    raise PermissionDenied("Only the team host can change its picture.")
+                team.image = image
+                team.save(update_fields=("image", "updated_at"))
+        except Exception:
+            if image.blob.name:
+                image.blob.delete(save=False)
+            ManagedFile.objects.filter(id=image.id).delete()
+            raise
         return Response({"team": _team_payload(user=user, team=team)}, status=201)

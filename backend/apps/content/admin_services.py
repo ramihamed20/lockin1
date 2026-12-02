@@ -19,11 +19,7 @@ from apps.discovery.indexing import remove_search_entry
 from apps.education.models import EducationNode
 from apps.education.policies import is_content_administrator
 from apps.files.models import ManagedFile
-from apps.files.services import (
-    managed_file_delivery_size,
-    store_validated_upload,
-    validate_upload,
-)
+from apps.files.services import managed_file_delivery_ready, store_validated_upload, validate_upload
 from apps.notifications.models import Notification
 from apps.notifications.services import create_notification
 
@@ -296,7 +292,7 @@ def is_student_visible(sheet: LearningObject) -> bool:
         .select_related("managed_file")
         .first()
     )
-    return bool(document and managed_file_delivery_size(document.managed_file) is not None)
+    return bool(document and managed_file_delivery_ready(document.managed_file))
 
 
 def _notify_students(*, actor: User, sheet: LearningObject) -> int:

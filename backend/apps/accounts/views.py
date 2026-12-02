@@ -1104,7 +1104,7 @@ class DashboardView(APIView):
 class AdminUserListView(ListAPIView[User]):
     permission_classes = [IsAdministrator]
     serializer_class = UserSerializer
-    queryset = User.objects.prefetch_related("groups").all()
+    queryset = User.objects.select_related("cohort__program").prefetch_related("groups").all()
 
 
 class AdminUserRolesView(APIView):

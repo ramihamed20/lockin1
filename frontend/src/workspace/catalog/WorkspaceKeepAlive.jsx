@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- An ARIA grid pane may be selected by pointer; dividers accept arrows and pointer drag. */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ownerStorageKey } from "../storage/workspaceSnapshot.js";
 import { FocusVideoPlayer } from "./FocusVideoPlayer.jsx";
@@ -8,10 +8,20 @@ import { personalTabId, sheetTabId, useWorkspaceTabs, whiteboardTabId, workspace
 import { currentAppLocale } from "../../lib/i18n.js";
 import { snapSplitPercent, splitPercentFromPointer, splitResizeKeyDelta } from "./splitSizing.js";
 import { X } from "lucide-react";
+import "../../styles/study-flow.css";
 import "./workspace-split.css";
 
 export const KEPT_WORKSPACE_PANES = 4;
 export const MAX_VISIBLE_WORKSPACE_SHEETS = 4;
+
+function effectiveKeptWorkspacePanes() {
+  const memory = Number(/** @type {any} */ (globalThis.navigator)?.deviceMemory);
+  if (Number.isFinite(memory) && memory > 0) {
+    if (memory <= 2) return 2;
+    if (memory <= 4) return 3;
+  }
+  return KEPT_WORKSPACE_PANES;
+}
 /** @type {{pattern:RegExp, toId:(parts:string[])=>string}[]} */
 const PATTERNS = [
   { pattern: /^\/whiteboards\/([^/]+)\/workspace$/, toId: ([boardId]) => whiteboardTabId(boardId) },
@@ -43,6 +53,9 @@ export function nextSplitSlots(slots, primaryId, addedId, side = "end") {
 
 /** Never remount another PDF when the student focuses its pane. */
 export function WorkspaceKeepAlive({ user = null, Workspace }) {
+  useEffect(() => {
+    void import("./pdfJsAdapter.js").then(({ loadPdfLibrary }) => loadPdfLibrary()).catch(() => {});
+  }, []);
   const location = useLocation();
   const navigate = useNavigate();
   const ownerKey = useMemo(() => ownerStorageKey(user), [user]);
@@ -94,9 +107,19 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     // Resizing a grid divider or dragging a tab is not a reader scroll.
     // Keep aligning near-top pages while the split layout settles; only actual
     // gestures inside a document stage stop automatic alignment.
+    let mutationObserver = null;
+    const stopObservingMutations = () => {
+      if (mutationObserver) {
+        mutationObserver.disconnect();
+        mutationObserver = null;
+      }
+    };
     const markInteraction = (event) => {
       if (event.target instanceof globalThis.Element &&
-          event.target.closest(".workspace-v2-document-stage")) studentInteracted = true;
+          event.target.closest(".workspace-v2-document-stage")) {
+        studentInteracted = true;
+        stopObservingMutations();
+      }
     };
     host.addEventListener("wheel", markInteraction, { passive: true, capture: true });
     host.addEventListener("touchstart", markInteraction, { passive: true, capture: true });
@@ -121,10 +144,11 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
       }
     };
     const queueAlign = () => {
+      if (studentInteracted) return;
       if (!frame) frame = globalThis.requestAnimationFrame(alignTopEdges);
     };
     const resizeObserver = new globalThis.ResizeObserver(queueAlign);
-    const mutationObserver = new globalThis.MutationObserver(queueAlign);
+    mutationObserver = new globalThis.MutationObserver(queueAlign);
     for (const pane of host.querySelectorAll(".workspace-pane[data-split-slot]")) {
       resizeObserver.observe(pane);
       const stage = pane.querySelector(".workspace-v2-document-stage");
@@ -140,11 +164,13 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     }
     queueAlign();
     const settling = [120, 360, 700].map((ms) => globalThis.setTimeout(queueAlign, ms));
+    const settleDisconnectTimer = globalThis.setTimeout(stopObservingMutations, 6000);
     return () => {
       resizeObserver.disconnect();
-      mutationObserver.disconnect();
+      stopObservingMutations();
       for (const [stage, onScroll] of observedStages) stage.removeEventListener("scroll", onScroll);
       settling.forEach(globalThis.clearTimeout);
+      globalThis.clearTimeout(settleDisconnectTimer);
       if (frame) globalThis.cancelAnimationFrame(frame);
       host.removeEventListener("wheel", markInteraction, true);
       host.removeEventListener("touchstart", markInteraction, true);
@@ -190,7 +216,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
   }
   for (const [path] of panes) if (!visiblePaths.has(path) && !openIds.has(workspaceTabIdForPath(path))) panes.delete(path);
   const kept = [...panes.entries()].filter(([path]) => !visiblePaths.has(path)).sort((a,b) => b[1].seen - a[1].seen);
-  kept.slice(KEPT_WORKSPACE_PANES).forEach(([path]) => panes.delete(path));
+  kept.slice(effectiveKeptWorkspacePanes()).forEach(([path]) => panes.delete(path));
 
   function dockSheet(id, side = "end") {
     if (!openIds.has(id) || tabs.tabs.length < 2 || !primaryId) return;
@@ -358,12 +384,27 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     </div>;
   });
 
+  const actionsRef = useRef({ dockSheet, closeSplit, tabs: tabs.tabs });
+  actionsRef.current = { dockSheet, closeSplit, tabs: tabs.tabs };
+  const dropSplitStable = useCallback((id, side) => actionsRef.current.dockSheet(id, side), []);
+  const closeSplitStable = useCallback(() => actionsRef.current.closeSplit(), []);
+  const focusSheetStable = useCallback((id) => {
+    const tab = actionsRef.current.tabs.find((item) => item.id === id);
+    if (tab) setFocusedPath(workspaceTabRoute(tab));
+  }, []);
+  const stableSplitIds = useMemo(() => liveSlots, [slotIdentity]); // eslint-disable-line react-hooks/exhaustive-deps
+  const splitContextValue = useMemo(() => ({
+    splitId: isMulti ? stableSplitIds[1] : "",
+    splitIds: stableSplitIds,
+    isMulti,
+    toolbarHost,
+    dropSplit: dropSplitStable,
+    closeSplit: closeSplitStable,
+    focusSheet: focusSheetStable
+  }), [closeSplitStable, dropSplitStable, focusSheetStable, isMulti, stableSplitIds, toolbarHost]);
+
   const splitStyle = isMulti ? /** @type {import("react").CSSProperties} */ ({ "--workspace-split-primary": `${splitPercent}%`, "--workspace-split-secondary": `${splitRowsPercent}%` }) : undefined;
-  const readers = <WorkspaceSplitContext.Provider value={{
-    splitId: isMulti ? liveSlots[1] : "", splitIds: liveSlots, isMulti,
-    toolbarHost, dropSplit: dockSheet, closeSplit,
-    focusSheet: (id) => { const tab = tabs.tabs.find((item) => item.id === id); if (tab) setFocusedPath(workspaceTabRoute(tab)); }
-  }}>
+  const readers = <WorkspaceSplitContext.Provider value={splitContextValue}>
     <div ref={layoutRef} className={`workspace-split-layout${isMulti ? " is-split" : ""}`}
       data-pane-count={isMulti ? liveSlots.length : 1} style={splitStyle}>
       {paneNodes}

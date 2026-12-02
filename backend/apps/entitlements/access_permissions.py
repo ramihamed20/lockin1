@@ -66,6 +66,15 @@ QUESTION_CONTENT_ROUTES = frozenset(
 )
 
 
+WRITTEN_QUESTION_ROUTES = frozenset({"written-directory", "written-subject", "written-answer"})
+
+
+def _user_needs_trial_reconciliation(user: User) -> bool:
+    from apps.subscriptions.models import Subscription
+
+    return not Subscription.objects.filter(account__primary_user=user).exists()
+
+
 def subscription_access_decision(*, user: User, entitlement_code: str) -> EntitlementDecision:
     """Decide entitlement, reconciling the trial an eligible account should already hold.
 
@@ -76,6 +85,8 @@ def subscription_access_decision(*, user: User, entitlement_code: str) -> Entitl
 
     decision = entitlement_decision(user=user, entitlement_code=entitlement_code)
     if decision.allowed or not user.is_email_verified:
+        return decision
+    if not _user_needs_trial_reconciliation(user):
         return decision
     try:
         create_trial_for_user(user=user, source_reference="entitlement-policy-reconciliation")
@@ -116,35 +127,33 @@ class SubscriptionProtectedPermission(BasePermission):
         match = request.resolver_match
         app_name = match.app_names[-1] if match and match.app_names else ""
         entitlement = PROTECTED_APP_ENTITLEMENTS.get(app_name)
-        if entitlement is None:
+        if match is None or entitlement is None:
             return True
         # Built from the app name rather than read from ``view_name``: these URLs
         # are included under the ``platform_core`` namespace, so ``view_name``
         # carries that prefix and would never match this set.
-        if match is not None and f"{app_name}:{match.url_name}" in PER_OBJECT_ENTITLEMENT_VIEWS:
+        if f"{app_name}:{match.url_name}" in PER_OBJECT_ENTITLEMENT_VIEWS:
             # The view owns this decision and must reach the same gate itself.
             return True
         user = request.user
         if not isinstance(user, User) or not user.is_authenticated:
             return False
-        if subscription_access_decision(user=user, entitlement_code=entitlement).allowed:
+        allows_questions_access = (
+            app_name in {"assessments", "review", "biweekly"}
+            or (app_name == "questions" and match.url_name in WRITTEN_QUESTION_ROUTES)
+            or (app_name == "content" and match.url_name in QUESTION_CONTENT_ROUTES)
+        )
+        if entitlement_decision(user=user, entitlement_code=entitlement).allowed:
             return True
         if (
-            app_name == "questions"
-            and match is not None
-            and match.url_name in {"written-directory", "written-subject", "written-answer"}
+            allows_questions_access
+            and entitlement_decision(user=user, entitlement_code="questions.access").allowed
         ):
-            return subscription_access_decision(
-                user=user, entitlement_code="questions.access"
-            ).allowed
-        if app_name in {"assessments", "review", "biweekly"} or (
-            app_name == "content"
-            and match is not None
-            and match.url_name in QUESTION_CONTENT_ROUTES
-        ):
-            return subscription_access_decision(
-                user=user, entitlement_code="questions.access"
-            ).allowed
+            return True
+        if subscription_access_decision(user=user, entitlement_code=entitlement).allowed:
+            return True
+        if allows_questions_access:
+            return entitlement_decision(user=user, entitlement_code="questions.access").allowed
         return False
 
 

@@ -241,7 +241,7 @@ function AddSheetForm({ subject, onCreated }) {
   const t = (en, arabic) => ar ? arabic : en;
   const [review, setReview] = useState(false);
   const [title, setTitle] = useState("");
-  const [position, setPosition] = useState(0);
+  const [position, setPosition] = useState("0");
   const [publish, setPublish] = useState(false);
   const [notify, setNotify] = useState(false);
   const [allowDownload, setAllowDownload] = useState(false);

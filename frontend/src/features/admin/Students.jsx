@@ -10,6 +10,7 @@ import { useI18n } from "../../components/I18nProvider.jsx";
 import { formatNumber } from "../../lib/i18n.js";
 import { humanize, money, shortDate, Notice, Pager, FormButton } from "./shared.jsx";
 
+/** @type {Array<[string, string, string, Array<[string, string, string]>]>} */
 const ACCOUNT_FILTERS = [
   ["status", "Status", "الحالة", [
     ["", "All statuses", "كل الحالات"], ["active", "Active", "نشط"],

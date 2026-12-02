@@ -19,6 +19,10 @@ class Command(BaseCommand):
         signal.signal(signal.SIGINT, stop)
         interval = max(60, int(getattr(settings, "SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS", 900)))
         self.stdout.write(f"Subscription scheduler running every {interval} seconds.")
+        from django.db import close_old_connections
+
         while not stopped.is_set():
+            close_old_connections()
             call_command("process_subscription_lifecycle")
+            close_old_connections()
             stopped.wait(interval)

@@ -41,21 +41,19 @@ export async function fetchPdfBlob(item, { signal: parentSignal, onProgress, ass
     check();
     if (!response.ok) throw Object.assign(new Error("Download failed."), { status: response.status });
     progress();
-    const chunks = [];
-    const prefix = new Uint8Array(PDF_SIGNATURE.length);
-    let received = 0, prefixSize = 0;
+    const bytes = new Uint8Array(expected);
+    let received = 0;
+    let signatureVerified = false;
     const accept = (value) => {
       if (!value.byteLength) return;
-      // Reject an oversized stream before retaining another chunk in memory.
+      // Reject an oversized stream before copying past the expected ceiling.
       if (received + value.byteLength > expected) throw integrityError();
-      if (prefixSize < prefix.length) {
-        const part = value.subarray(0, prefix.length - prefixSize);
-        prefix.set(part, prefixSize);
-        prefixSize += part.length;
-        if (prefixSize === prefix.length && PDF_SIGNATURE.some((byte, index) => prefix[index] !== byte)) throw integrityError();
-      }
-      chunks.push(value);
+      bytes.set(value, received);
       received += value.byteLength;
+      if (!signatureVerified && received >= PDF_SIGNATURE.length) {
+        if (PDF_SIGNATURE.some((byte, index) => bytes[index] !== byte)) throw integrityError();
+        signatureVerified = true;
+      }
       progress();
       onProgress(Math.min(1, received / expected));
     };
@@ -78,13 +76,12 @@ export async function fetchPdfBlob(item, { signal: parentSignal, onProgress, ass
     }
     check();
     globalThis.clearTimeout(timer);
-    if (prefixSize < prefix.length || received !== expected) throw integrityError();
-    const blob = new Blob(chunks, { type: "application/pdf" });
-    const digest = await globalThis.crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+    if (!signatureVerified || received !== expected) throw integrityError();
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
     check();
     const checksum = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
     if (checksum !== item.checksum.toLowerCase()) throw integrityError();
-    return blob;
+    return new Blob([bytes], { type: "application/pdf" });
   } catch (error) {
     controller.abort(error);
     throw error;

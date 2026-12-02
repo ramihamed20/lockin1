@@ -10,22 +10,102 @@ effective study range matters.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass, replace
+from threading import Lock
 from typing import cast
 from uuid import UUID
 
-from .active_study import DIFFICULTIES, ActiveStudyPlanError, plan_payload, unplanned_difficulty
+from django.db import connection
+
+from .active_study import (
+    DIFFICULTIES,
+    ActiveStudyDifficulty,
+    ActiveStudyPlanError,
+    plan_payload,
+    unplanned_difficulty,
+)
 from .active_study_questions import (
     ActiveStudyQuestionValidationError,
     ensure_valid_active_study_questions,
 )
 from .editions import LOCKIN, UNIVERSITY, normalize_edition, primary_role
 from .models import (
+    ActiveStudyQuestionContent,
     ActiveStudySettings,
     LearningObject,
     LearningObjectAsset,
     LearningObjectVersion,
 )
+
+_VALIDATION_CACHE_MAX = 2048
+_VALIDATION_CACHE_LOCK = Lock()
+_VALIDATION_CACHE: OrderedDict[tuple[object, ...], tuple[str, str]] = OrderedDict()
+
+
+def clear_readiness_validation_cache() -> None:
+    with _VALIDATION_CACHE_LOCK:
+        _VALIDATION_CACHE.clear()
+
+
+def _validate_content_cached(
+    *,
+    content: ActiveStudyQuestionContent,
+    rule_key: str,
+    rule: ActiveStudyDifficulty,
+    questions_per_checkpoint: int,
+    final_exam_questions: int,
+    number_of_parts: int,
+    page_ranges: list[dict[str, int]],
+    question_format: str,
+) -> tuple[str, str]:
+    use_cache = content.pk is not None and not connection.in_atomic_block
+    cache_key: tuple[object, ...] | None = None
+    if use_cache:
+        updated_marker = content.updated_at.isoformat() if content.updated_at else ""
+        range_key = tuple(
+            (item["part"], item["start_page"], item["end_page"]) for item in page_ranges
+        )
+        cache_key = (
+            content.pk,
+            content.revision,
+            updated_marker,
+            rule_key,
+            questions_per_checkpoint,
+            final_exam_questions,
+            number_of_parts,
+            range_key,
+            question_format,
+        )
+        with _VALIDATION_CACHE_LOCK:
+            cached = _VALIDATION_CACHE.get(cache_key)
+            if cached is not None:
+                _VALIDATION_CACHE.move_to_end(cache_key)
+                return cached
+    try:
+        ensure_valid_active_study_questions(
+            content.payload,
+            difficulty=replace(
+                rule,
+                questions_per_checkpoint=questions_per_checkpoint,
+                final_exam_questions=final_exam_questions,
+            ),
+            number_of_parts=number_of_parts,
+            page_ranges=page_ranges,
+            question_format=question_format,
+        )
+        result = ("ready", "Ready.")
+    except ActiveStudyQuestionValidationError as error:
+        detail = error.errors[0]["message"] if error.errors else "Questions are incomplete."
+        result = ("not_configured", f"Questions are incomplete: {detail}")
+    if cache_key is not None:
+        with _VALIDATION_CACHE_LOCK:
+            _VALIDATION_CACHE[cache_key] = result
+            _VALIDATION_CACHE.move_to_end(cache_key)
+            while len(_VALIDATION_CACHE) > _VALIDATION_CACHE_MAX:
+                _VALIDATION_CACHE.popitem(last=False)
+    return result
+
 
 # Shown wherever the Lock-in edition cannot be planned because the edition it
 # takes its structure from has not been configured.
@@ -422,22 +502,16 @@ def readiness_payload(*, sheet: LearningObject, edition: str = UNIVERSITY) -> di
                 "Page ranges changed; revalidate and reimport questions.",
             )
         else:
-            try:
-                ensure_valid_active_study_questions(
-                    content.payload,
-                    difficulty=replace(
-                        rule,
-                        questions_per_checkpoint=cast(int, row["questions_per_checkpoint"]),
-                        final_exam_questions=cast(int, row["final_exam_questions"]),
-                    ),
-                    number_of_parts=cast(int, plan_item["number_of_parts"]),
-                    page_ranges=cast(list[dict[str, int]], imported_plan["page_ranges"]),
-                    question_format=str(imported_plan.get("question_format", "parts")),
-                )
-                status, reason = "ready", "Ready."
-            except ActiveStudyQuestionValidationError as error:
-                detail = error.errors[0]["message"] if error.errors else "Questions are incomplete."
-                reason = f"Questions are incomplete: {detail}"
+            status, reason = _validate_content_cached(
+                content=content,
+                rule_key=rule.key,
+                rule=rule,
+                questions_per_checkpoint=cast(int, row["questions_per_checkpoint"]),
+                final_exam_questions=cast(int, row["final_exam_questions"]),
+                number_of_parts=cast(int, plan_item["number_of_parts"]),
+                page_ranges=cast(list[dict[str, int]], imported_plan["page_ranges"]),
+                question_format=str(imported_plan.get("question_format", "parts")),
+            )
         row["readiness"] = {"ready": status == "ready", "status": status, "reason": reason}
         rows.append(row)
 

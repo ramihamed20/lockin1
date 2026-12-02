@@ -12,7 +12,7 @@ import "./admin-shell.css";
 
 const adminPath = key => `/operations/admin/${key}`;
 
-function Navigation({ groups, active, label, onNavigate }) {
+function Navigation({ groups, active, label, onNavigate = undefined }) {
   return <nav className="studio-navigation" aria-label={label}>
     {groups.map(({ label: name, items }) => <section key={name}>
       <h2>{name}</h2>

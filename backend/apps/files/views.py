@@ -228,4 +228,10 @@ class ManagedFileDeliveryView(APIView):
         )
         if content_disposition is not None:
             response["Content-Disposition"] = content_disposition
+        from django.db import connection
+
+        # Release the PostgreSQL slot before streaming potentially large PDF/audio
+        # bytes to slow mobile clients. Skip inside atomic blocks (e.g. test cases).
+        if not connection.in_atomic_block:
+            connection.close()
         return response

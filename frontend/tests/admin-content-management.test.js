@@ -32,11 +32,15 @@ test("sheet and question administration use real Django endpoints", () => {
   assert.match(page, /Archive selected/);
   assert.match(page, /Move to/);
   assert.match(page, /Delete permanently/);
-  assert.match(page, /summary_file_id: summaryManaged\?\.id \|\| null/);
-  assert.match(page, /Choose Sheet Summary PDF/);
+  assert.match(page, /if \(!pdf\) return null/);
+  assert.match(page, /const summaryId = await upload\(summaryFile\)/);
+  assert.match(page, /summary_file_id: summaryId/);
+  assert.match(page, /Summary PDF \(optional\)/);
   assert.match(page, /replaceSheetSummaryPdf/);
   assert.match(page, /removeSheetSummaryPdf/);
-  assert.match(page, /Normal Mode only/);
+  const createSheetBody = page.match(/await adminControlApi\.createSheet\(subject\.id, \{([\s\S]*?)\}\)/);
+  assert.ok(createSheetBody, "new PDF sheets use the regular sheet creation endpoint");
+  assert.doesNotMatch(createSheetBody[1], /active_study_enabled|study_mode:/);
 });
 
 test("strict JSON import includes presets, validation, preview, and safe undo", () => {
@@ -46,7 +50,9 @@ test("strict JSON import includes presets, validation, preview, and safe undo", 
   assert.match(page, /Exam Style/);
   assert.match(page, /Multiple Select/);
   assert.match(page, /Validate JSON/);
-  assert.match(page, /Preview changed — validate again/);
+  assert.match(page, /function changeText\(next\) \{[\s\S]*?setValidation\(null\)/);
+  assert.match(page, /function editPreview\(next\) \{\s*changeText\(JSON\.stringify\(next/);
+  assert.match(page, /if \(!validation\?\.valid \|\| !payload \|\| requestRunning\.current\) return/);
   assert.match(page, /Undo import/);
 });
 

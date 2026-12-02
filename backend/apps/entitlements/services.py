@@ -180,26 +180,37 @@ def sync_subscription_entitlements(*, subscription_id: UUID) -> list[Entitlement
                 quantity_limit=rule.quantity_limit,
                 configuration=rule.configuration,
             )
+            changed = True
         else:
-            grant.status = EntitlementGrant.Status.ACTIVE
-            grant.starts_at = start
-            grant.ends_at = end
-            grant.quantity_limit = rule.quantity_limit
-            grant.configuration = rule.configuration
-            grant.revoked_at = None
-            grant.revision += 1
-            grant.save()
-        EntitlementGrantAudit.objects.create(
-            grant=grant,
-            action=(
-                EntitlementGrantAudit.Action.GRANTED
-                if created
-                else EntitlementGrantAudit.Action.UPDATED
-            ),
-            reason_code=f"subscription_{subscription.status}",
-            source_reference=str(subscription.id),
-            snapshot=_snapshot(grant),
-        )
+            changed = (
+                grant.status != EntitlementGrant.Status.ACTIVE
+                or grant.starts_at != start
+                or grant.ends_at != end
+                or grant.quantity_limit != rule.quantity_limit
+                or grant.configuration != rule.configuration
+                or grant.revoked_at is not None
+            )
+            if changed:
+                grant.status = EntitlementGrant.Status.ACTIVE
+                grant.starts_at = start
+                grant.ends_at = end
+                grant.quantity_limit = rule.quantity_limit
+                grant.configuration = rule.configuration
+                grant.revoked_at = None
+                grant.revision += 1
+                grant.save()
+        if changed:
+            EntitlementGrantAudit.objects.create(
+                grant=grant,
+                action=(
+                    EntitlementGrantAudit.Action.GRANTED
+                    if created
+                    else EntitlementGrantAudit.Action.UPDATED
+                ),
+                reason_code=f"subscription_{subscription.status}",
+                source_reference=str(subscription.id),
+                snapshot=_snapshot(grant),
+            )
         if created:
             publish_after_commit(
                 EntitlementGranted(

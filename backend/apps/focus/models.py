@@ -178,6 +178,16 @@ class FocusSession(models.Model):
                 fields=("user", "status", "-last_activity_at"),
                 name="focus_user_activity_idx",
             ),
+            models.Index(
+                fields=("user", "-ended_at"),
+                condition=Q(status="completed"),
+                name="focus_user_completed_ended_idx",
+            ),
+            models.Index(
+                fields=("-ended_at",),
+                condition=Q(status="completed"),
+                name="focus_completed_ended_idx",
+            ),
         ]
 
         constraints = [
@@ -482,6 +492,18 @@ class ActiveStudyAttempt(models.Model):
                 fields=("run", "kind", "part_number", "number"),
                 name="focus_active_attempt_unique",
             )
+        ]
+        indexes = [
+            models.Index(
+                fields=("run", "-submitted_at"),
+                condition=Q(submitted_at__isnull=False),
+                name="focus_active_att_run_sub_idx",
+            ),
+            models.Index(
+                fields=("kind", "-submitted_at"),
+                condition=Q(submitted_at__isnull=False),
+                name="focus_active_att_kind_sub_idx",
+            ),
         ]
 
     def __str__(self) -> str:

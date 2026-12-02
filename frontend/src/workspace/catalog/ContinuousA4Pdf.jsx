@@ -37,7 +37,7 @@ export function a4RenderQualityScale(renderZoom, devicePixelRatio = 1, pageAspec
   return catalogPageBitmapScale(A4_PAGE_WIDTH, pageHeight, renderZoom, devicePixelRatio, maximumPixels);
 }
 
-const GEOMETRY_MEASURE_CONCURRENCY = 8;
+const GEOMETRY_MEASURE_CONCURRENCY = 4;
 const MAX_DETAIL_CANVAS_EDGE = WORKSPACE_RENDER.maximumDetailCanvasEdge;
 
 function releaseCanvas(canvas) {
@@ -61,12 +61,14 @@ function releaseCanvas(canvas) {
  * scroll position that never moved, so the reader slid forward through pages it
  * was never asked to turn.
  */
-async function measureEveryPage(documentProxy, isCancelled) {
-  const total = documentProxy.numPages;
+async function measurePageRange(documentProxy, startPage, endPage, isCancelled) {
+  const first = Math.max(1, startPage);
+  const last = Math.min(documentProxy.numPages, endPage);
   const geometry = new Map();
-  let nextPage = 1;
+  if (first > last) return geometry;
+  let nextPage = first;
   async function measure() {
-    while (nextPage <= total) {
+    while (nextPage <= last) {
       const pageNumber = nextPage;
       nextPage += 1;
       if (isCancelled()) return;
@@ -76,7 +78,7 @@ async function measureEveryPage(documentProxy, isCancelled) {
       geometry.set(pageNumber, { width: viewport.width, height: viewport.height });
     }
   }
-  const workers = Math.max(1, Math.min(GEOMETRY_MEASURE_CONCURRENCY, total));
+  const workers = Math.max(1, Math.min(GEOMETRY_MEASURE_CONCURRENCY, last - first + 1));
   await Promise.all(Array.from({ length: workers }, measure));
   return geometry;
 }
@@ -466,6 +468,20 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
     return cancelQueuedRender;
   }, [documentProxy, evictionDelayMs, onPageGeometry, onPageOutcome, onPageRendered, pageNumber, paneActive, priority, qualityScale, maximumPixels, renderController, renderQueue, renderRevision, shouldRender, wakeToken]);
 
+  useLayoutEffect(() => {
+    const primaryCanvases = [...canvasRefs.current];
+    const detailCanvases = [...detailCanvasRefs.current];
+    return () => {
+      // Zero canvas backing stores before React detaches DOM nodes so WebKit /
+      // iPad Safari releases GPU memory immediately on tab switch or unmount.
+      for (const canvas of [...primaryCanvases, ...detailCanvases]) {
+        if (!canvas) continue;
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    };
+  }, []);
+
   useEffect(() => () => {
     renderQueue.cancel(`page:${pageNumber}`);
     releasePdfPageResources(loadedPageRef.current);
@@ -558,6 +574,7 @@ export function ContinuousA4Pdf({
     height: Math.max(1, stageRef.current?.clientHeight || window.innerHeight)
   }));
   const pageElementsRef = useRef(new Map());
+  const geometryAnchorRef = useRef(null);
   const pendingPageGeometryRef = useRef(new Map());
   const pendingNearbyPagesRef = useRef(null);
   const primaryPageRef = useRef(1);
@@ -650,10 +667,7 @@ export function ContinuousA4Pdf({
     });
   }, []);
 
-  /**
-   * Publishes a whole document worth of page boxes at once, so the reader never
-   * lays out against a mixture of measured and assumed page shapes.
-   */
+  // Apply each geometry batch together to minimize reader layout updates.
   const applyMeasuredGeometry = useCallback((geometry) => {
     const first = geometry.get(1);
     if (first) setDefaultPageAspectRatio(pdfPageAspectRatio(first.width, first.height));
@@ -665,6 +679,17 @@ export function ContinuousA4Pdf({
       return next;
     });
   }, []);
+
+  useLayoutEffect(() => {
+    const anchor = geometryAnchorRef.current;
+    geometryAnchorRef.current = null;
+    const stage = stageRef.current;
+    if (!anchor || !stage || pageElementsRef.current.get(anchor.key) !== anchor.element) return;
+    const pageOffset = anchor.element.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+    const delta = pageOffset - anchor.offset;
+    // Some engines already adjust the offset with native scroll anchoring.
+    if (Math.abs(delta) > 0.5) stage.scrollTop += delta;
+  }, [pageAspectRatios, stageRef]);
 
   const commitPageGeometry = useCallback((pageNumber, width, height) => {
     if (renderControllerRef.current.suspended) {
@@ -880,6 +905,8 @@ export function ContinuousA4Pdf({
     let cancelled = false;
     let loadingTask;
     let finishPdfRead = () => {};
+    let geometryFrame = 0;
+    let cancelOfflineCapture = () => {};
     async function load() {
       const measureLoad = import.meta.env.VITE_WORKSPACE_BENCHMARK === "1";
       const started = measureLoad ? window.performance.now() : 0;
@@ -889,6 +916,7 @@ export function ContinuousA4Pdf({
         setDocumentProxy(null);
         setFailedPages(new Set());
         setDefaultPageAspectRatio(A4_PAGE_RATIO);
+        geometryAnchorRef.current = null;
         setPageAspectRatios(new Map());
         const [pdfjs, { pdfDocumentSource, downloadedPdfSource, isPdfNetworkFailure, rememberOpenedPdf, beginReaderPdfLoad }] = await Promise.all([loadPdfLibrary(), import("../../offline/pdfSource.js")]);
         const libraryReady = measureLoad ? window.performance.now() : 0;
@@ -916,10 +944,20 @@ export function ContinuousA4Pdf({
         }
         if (cancelled) return;
         const parsed = measureLoad ? window.performance.now() : 0;
-        const geometry = await measureEveryPage(nextDocument, () => cancelled);
+        const total = nextDocument.numPages;
+        const target = Math.max(1, Math.min(total, primaryPageRef.current || 1));
+        const openingEnd = total <= 16 ? total : 4;
+        const resumeStart = Math.max(openingEnd + 1, target - 2);
+        const resumeEnd = Math.min(total, target + 4);
+        const isCancelled = () => cancelled;
+        const geometry = await measurePageRange(nextDocument, 1, openingEnd, isCancelled);
+        if (resumeStart <= resumeEnd && !cancelled) {
+          const resumeGeometry = await measurePageRange(nextDocument, resumeStart, resumeEnd, isCancelled);
+          resumeGeometry.forEach((size, page) => geometry.set(page, size));
+        }
         if (cancelled) return;
         if (measureLoad) recordWorkspacePdfLoadTiming({
-          pageCount: nextDocument.numPages,
+          pageCount: total,
           libraryMs: libraryReady - started,
           sourceMs: sourceReady - libraryReady,
           parseMs: parsed - sourceReady,
@@ -927,10 +965,50 @@ export function ContinuousA4Pdf({
         });
         applyMeasuredGeometry(geometry);
         setDocumentProxy(nextDocument);
-        // Reuse PDF.js's transport, then save all bytes in the background.
-        if (!onlineOnly && !usingStoredBytes) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
-        onPageCount(nextDocument.numPages);
+        onPageCount(total);
         setStatus("");
+        if (openingEnd < total) {
+          const measureRemaining = async () => {
+            const beforeResume = await measurePageRange(
+              nextDocument, openingEnd + 1, Math.min(total, resumeStart - 1), isCancelled
+            );
+            const afterResume = await measurePageRange(
+              nextDocument, Math.max(openingEnd + 1, resumeEnd + 1), total, isCancelled
+            );
+            if (cancelled || (!beforeResume.size && !afterResume.size)) return;
+            const merged = new Map([...geometry, ...beforeResume, ...afterResume]);
+            const applyWhenSettled = () => {
+              if (cancelled) return;
+              if (scrollingRef.current || renderControllerRef.current.suspended) {
+                geometryFrame = window.requestAnimationFrame(applyWhenSettled);
+                return;
+              }
+              const stage = stageRef.current;
+              const key = primaryPageKeyRef.current;
+              const element = pageElementsRef.current.get(key);
+              if (stage && element) {
+                geometryAnchorRef.current = {
+                  key, element, offset: element.getBoundingClientRect().top - stage.getBoundingClientRect().top
+                };
+              }
+              applyMeasuredGeometry(merged);
+            };
+            applyWhenSettled();
+          };
+          geometryFrame = window.requestAnimationFrame(() => void measureRemaining().catch(() => undefined));
+        }
+        if (!onlineOnly && !usingStoredBytes) {
+          const capture = () => {
+            if (!cancelled) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
+          };
+          if (typeof window.requestIdleCallback === "function") {
+            const idle = window.requestIdleCallback(capture, { timeout: 1500 });
+            cancelOfflineCapture = () => window.cancelIdleCallback(idle);
+          } else {
+            const frame = window.requestAnimationFrame(capture);
+            cancelOfflineCapture = () => window.cancelAnimationFrame(frame);
+          }
+        }
       } catch (error) {
         if (!cancelled) {
           const message = error.message || "This PDF could not be displayed.";
@@ -942,11 +1020,13 @@ export function ContinuousA4Pdf({
     load();
     return () => {
       cancelled = true;
+      window.cancelAnimationFrame(geometryFrame);
+      cancelOfflineCapture();
       finishPdfRead();
       renderQueueRef.current?.clear();
       void loadingTask?.destroy().catch(() => undefined);
     };
-  }, [applyMeasuredGeometry, loadRevision, onPageCount, onlineOnly, pdfUrl]);
+  }, [applyMeasuredGeometry, loadRevision, onPageCount, onlineOnly, pdfUrl, stageRef]);
 
   useEffect(() => {
     if (documentProxy || pdfError) {

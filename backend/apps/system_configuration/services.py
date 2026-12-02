@@ -1,6 +1,8 @@
 from typing import Any
 
+from django.core.cache import cache
 from django.db import transaction
+from django.db.models.signals import post_delete, post_save
 
 from apps.accounts.models import User
 from apps.audit.services import record_audit
@@ -8,9 +10,32 @@ from apps.audit.services import record_audit
 from .catalog import DEFINITIONS, ConfigurationDefinition
 from .models import ConfigurationEntry
 
+_CONFIG_CACHE_TTL_SECONDS = 5
+_CONFIG_CACHE_PREFIX = "lockin:sysconfig:v1:"
+_CACHE_MISS = object()
+
 
 class ConfigurationError(ValueError):
     pass
+
+
+def _config_cache_key(key: str) -> str:
+    return f"{_CONFIG_CACHE_PREFIX}{key}"
+
+
+def invalidate_configuration_cache(key: str) -> None:
+    cache.delete(_config_cache_key(key))
+
+
+def _on_configuration_entry_changed(
+    sender: object, instance: ConfigurationEntry, **kwargs: object
+) -> None:
+    del sender, kwargs
+    invalidate_configuration_cache(instance.key)
+
+
+post_save.connect(_on_configuration_entry_changed, sender=ConfigurationEntry, weak=False)
+post_delete.connect(_on_configuration_entry_changed, sender=ConfigurationEntry, weak=False)
 
 
 def validate_configuration_value(*, definition: ConfigurationDefinition, value: Any) -> Any:
@@ -34,13 +59,24 @@ def validate_configuration_value(*, definition: ConfigurationDefinition, value: 
 
 
 def get_configuration_value(key: str) -> Any:
+    from django.db import connection
+
     definition = DEFINITIONS.get(key)
     if definition is None:
         raise ConfigurationError("Unknown configuration key.")
+    use_cache = not connection.in_atomic_block
+    cache_key = _config_cache_key(key)
+    if use_cache:
+        cached = cache.get(cache_key, _CACHE_MISS)
+        if cached is not _CACHE_MISS:
+            return cached
     try:
-        return ConfigurationEntry.objects.only("value").get(key=key).value
+        value = ConfigurationEntry.objects.only("value").get(key=key).value
     except ConfigurationEntry.DoesNotExist:
-        return definition.default
+        value = definition.default
+    if use_cache:
+        cache.set(cache_key, value, _CONFIG_CACHE_TTL_SECONDS)
+    return value
 
 
 @transaction.atomic
@@ -66,6 +102,7 @@ def update_configuration(
     entry.version += 1
     entry.updated_by = actor
     entry.save(update_fields=("value", "value_type", "version", "updated_by", "updated_at"))
+    transaction.on_commit(lambda: invalidate_configuration_cache(key))
     record_audit(
         actor=actor,
         action="system_configuration.updated",

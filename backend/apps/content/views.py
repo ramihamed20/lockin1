@@ -1,11 +1,12 @@
 import hashlib
 import json
+import random
 from typing import Any, cast
 from uuid import UUID
 
-from django.conf import settings
 from django.db import models, transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.generics import ListAPIView
@@ -21,7 +22,6 @@ from apps.entitlements.services import require_entitlement
 from apps.files.models import ManagedFile
 from apps.files.services import (
     managed_file_delivery_ready,
-    managed_file_delivery_size,
 )
 from apps.focus.selectors import annotation_collection_revision
 from apps.focus.services import touch_reading_session
@@ -64,7 +64,7 @@ from .models import (
     LearningObject,
     LearningObjectVersion,
 )
-from .policies import can_view_learning_object
+from .policies import can_view_learning_object, viewable_academic_node_q
 from .selectors import (
     manageable_learning_objects,
     published_learning_object,
@@ -152,7 +152,7 @@ def _catalog_document(*, user: User, material_slug: str, sheet_slug: str) -> Cat
         or not can_view_learning_object(user=user, learning_object=version.learning_object)
     ):
         raise PermissionDenied("You cannot access this catalog document.")
-    if managed_file_delivery_size(document.managed_file) is None:
+    if not managed_file_delivery_ready(document.managed_file):
         raise CatalogFileUnavailable()
     return document
 
@@ -190,7 +190,7 @@ class CatalogDocumentResolveView(APIView):
         )
         if asset is None:
             raise NotFound("This sheet has no summary.")
-        if managed_file_delivery_size(asset.managed_file) is None:
+        if not managed_file_delivery_ready(asset.managed_file):
             raise CatalogFileUnavailable()
         return Response(
             {
@@ -265,7 +265,15 @@ def _published_documents_by_subject(
                             sheet_id=models.OuterRef("sheet_id"), enabled=True
                         )
                     )
-                ).only("sheet_id", "difficulty", "payload", "plan_signature", "source_version_id"),
+                ).only(
+                    "id",
+                    "sheet_id",
+                    "difficulty",
+                    "revision",
+                    "updated_at",
+                    "plan_signature",
+                    "source_version_id",
+                ),
             )
         )
         .prefetch_related("version__assets__managed_file")
@@ -651,23 +659,25 @@ class CatalogMixedQuestionsView(APIView):
         sheet_ids = [sheet.id for sheets in eligible.values() for sheet in sheets]
         if not sheet_ids:
             return Response({"count": 0, "results": []})
-        questions = list(
-            Question.objects.filter(
-                published_version__source_learning_object_id__in=sheet_ids,
-                published_version__isnull=False,
-                retired_at__isnull=True,
-            )
+        eligible = Question.objects.filter(
+            published_version__source_learning_object_id__in=sheet_ids,
+            published_version__isnull=False,
+            retired_at__isnull=True,
+        )
+        question_ids = list(eligible.order_by("id").values_list("id", flat=True)[:160])
+        if not question_ids:
+            return Response({"count": 0, "results": []})
+        sampled_ids = question_ids
+        if len(question_ids) > 40:
+            rng = random.Random(f"{user.pk}:{timezone.localdate().isoformat()}")  # noqa: S311
+            sampled_ids = rng.sample(question_ids, 40)
+        questions_by_id = {
+            question.id: question
+            for question in eligible.filter(id__in=sampled_ids)
             .select_related("published_version")
             .prefetch_related("published_version__options")
-            .order_by("id")[:160]
-        )
-        if len(questions) > 40:
-            import random
-
-            from django.utils import timezone
-
-            rng = random.Random(f"{user.pk}:{timezone.localdate().isoformat()}")  # noqa: S311
-            questions = rng.sample(questions, 40)
+        }
+        questions = [questions_by_id[qid] for qid in sampled_ids if qid in questions_by_id]
         answers = {
             answer.question_id: answer
             for answer in QuestionAnswer.objects.filter(user=user, question__in=questions)
@@ -1156,14 +1166,10 @@ class PublicLearningObjectListView(ListAPIView[LearningObject]):
         # catalogue itself is an access surface too.
         user = _user(self.request)
         candidates = published_learning_objects(node_id=node_id, content_type=content_type)
-        if not getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False):
+        scope_q = viewable_academic_node_q(user=user)
+        if scope_q is None:
             return candidates
-        allowed_ids = [
-            item.id
-            for item in candidates
-            if can_view_learning_object(user=user, learning_object=item)
-        ]
-        return candidates.filter(id__in=allowed_ids)
+        return candidates.filter(scope_q)
 
     def get_serializer_context(self) -> dict[str, object]:
         context = super().get_serializer_context()
