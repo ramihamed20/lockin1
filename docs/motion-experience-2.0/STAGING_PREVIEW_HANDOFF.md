@@ -11,3 +11,7 @@
 3. بعد إذن المالك بتشغيل المرشح، سجّل images المعمول بها وأخذ نسخة احتياطية وحالة Resources/Compose ونطاق preview كما هو. استعمل سكربت وإجراءات Staging القائمة وصور SHA المثبتة. ابق خوادم الإنتاج والبوتات خارج العملية.
 4. Smoke على sync/app build وlogin/roles وشعار/سكلتون ومسار المواد، ثم افتح Showcase بالحساب المصرح وجرب Reduced وRTL وحوار الحفظ. إكمال فيديو Before/After هو بوابة الموافقة.
 5. الرجوع بعد إذن النشر بإعادة تثبيت وسحب صورة Edge/Backend للـ SHA السابق في Compose نفسه وإعادة تشغيل الخدمات المعنية فقط. حافظ على volumes وبيانات الطالب وCloudflare. تأكد من بقاء assets القديمة متاحة وألا يفرض update على طالب أثناء الحفظ. بديل لشريحة واحدة إعادة بناء staging flags المعطلة. توثيق السبب ولقطة التحقق بعد الرجوع دون نشر Production.
+
+## Staging build request
+
+The approved P1/P2 baseline is `22796504753b16273ff5cad73cde2b610343e7dc`. This documentation-only commit requests the Staging Images workflow on the existing preview branch. Use the workflow head SHA for both GHCR image tags.
