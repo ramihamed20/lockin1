@@ -1,7 +1,9 @@
 name: Staging images (no production deployment)
 on:
   push:
-    branches: ["staging/**"]
+    branches:
+      - "staging/**"
+      - "preview/admin3-rebuild-20261201"
 permissions:
   contents: read
 concurrency:
