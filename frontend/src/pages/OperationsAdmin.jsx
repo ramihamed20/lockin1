@@ -5,6 +5,7 @@ import { hasOperationalCapability } from "../lib/authz.js";
 import { STUDIO_AREAS } from "../lib/studioAreas.js";
 import { Icon } from "../lib/icons.jsx";
 import { useAsyncData, useDebouncedValue } from "../hooks/useAsyncData.js";
+import { useContentReveal } from "../hooks/useContentReveal.js";
 import { AdminDrawer } from "../components/shared/AdminDrawer.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel, Page, RadioGroup, RadioOption, Tab, TabList } from "../components/ui/index.jsx";
@@ -156,7 +157,7 @@ function Overview({ operationsSession }) {
     adminControlApi.audit({ page: 1, pageSize: 5 }),
     canSeeContent ? adminControlApi.contentSubjects().catch(() => null) : Promise.resolve(null)
   ]).then(([overview, analytics, audit, subjects]) => ({ overview, analytics, audit, subjects: subjects?.results || subjects })), [period.from, period.to, canSeeContent], { keepPreviousData: true });
-  if (data.loading) return <LoadingPanel variant="admin-overview" />;
+  if (data.loading) return <LoadingPanel variant="admin-overview" routePending />;
   if (data.error) return <ErrorPanel message={data.errorDetails || data.error} onRetry={data.reload} />;
   const { analytics, overview, audit, subjects } = data.data;
   const queues = overview.queues || {};
@@ -364,8 +365,9 @@ export default function OperationsAdmin({ operationsSession }) {
   const requested = location.pathname.split("/").filter(Boolean).at(-1);
   const allowed = useMemo(() => TABS.filter(([, , capability]) => hasOperationalCapability(operationsSession, capability)), [operationsSession]);
   const active = allowed.some(([key]) => key === requested) ? requested : allowed[0]?.[0] || "overview";
+  const contentRef = useContentReveal(active);
   useEffect(() => { if (allowed.length && requested !== active) navigate(`/operations/admin/${active}`, { replace: true }); }, [active, allowed.length, navigate, requested]);
   const initialQuery = new URLSearchParams(location.search).get("q") || "";
   const content = active === "overview" ? <Overview operationsSession={operationsSession} /> : active === "analytics" ? <Analytics /> : active === "users" ? <Users operationsSession={operationsSession} initialQuery={initialQuery} /> : active === "content" ? <><AdminContentManagement operationsSession={operationsSession} initialArea="sheets" /><LofiScenesPanel canManage={hasOperationalCapability(operationsSession, "content.manage")} /></> : active === "questions" ? <AdminContentManagement operationsSession={operationsSession} initialArea="questions" /> : active === "purchases" ? <PaymentsConsole canManage={hasOperationalCapability(operationsSession, "payments.manage")} /> : active === "subscriptions" ? <><SubscriptionsConsole canManage={hasOperationalCapability(operationsSession, "subscriptions.manage")} /><Plans operationsSession={operationsSession} /></> : active === "notifications" ? <Notifications operationsSession={operationsSession} /> : active === "feedback" ? <><SubjectRequestsInbox canManage={hasOperationalCapability(operationsSession, "moderation.manage")} /><FeedbackInbox canManage={hasOperationalCapability(operationsSession, "moderation.manage")} /></> : active === "reports" ? <ReportsCenter operationsSession={operationsSession} /> : active === "audit" ? <AuditLog /> : active === "settings" ? <SettingsArea operationsSession={operationsSession} /> : active === "system" ? <SystemStatus /> : active === "exports" ? <Exports /> : <ErrorPanel message="This Creator Studio area is not available for the current server permission." />;
-  return <Page title="Creator Studio" showHeading={false} headingHandled><div className="creator-studio-frame"><div className="creator-studio"><StudioHeader active={active} allowed={allowed} /><div className="creator-studio-content">{content}</div></div></div></Page>;
+  return <Page title="Creator Studio" showHeading={false} headingHandled><div className="creator-studio-frame"><div className="creator-studio"><StudioHeader active={active} allowed={allowed} /><div className="creator-studio-content" ref={contentRef}>{content}</div></div></div></Page>;
 }

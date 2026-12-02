@@ -142,6 +142,31 @@ async function mockStudent(page, { directory = DIRECTORY, submissions = [], retr
   });
 }
 
+test("filtering subjects animates the cards without moving search focus", async ({ page }) => {
+  const titles = ["Oral Histology", "Anatomy", "Dental Materials", "Physiology", "Pathology", "Biochemistry"];
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      if (this.matches(".catalog-tile")) document.documentElement.dataset.animatedQuestionCards = "true";
+      return animate.apply(this, args);
+    };
+  });
+  await mockStudent(page, {
+    directory: {
+      count: titles.length,
+      results: titles.map((title, index) => ({ ...DIRECTORY.results[0], slug: `test-subject-${index}`, title }))
+    }
+  });
+  await page.goto("/#/questions/categories/ai-sheet");
+  const search = page.getByRole("searchbox");
+  await expect(page.locator(".catalog-tile")).toHaveCount(titles.length);
+  await search.fill("Oral");
+  await expect(search).toBeFocused();
+  await expect(page.getByRole("link", { name: /Oral Histology/ })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-animated-question-cards", "true");
+  await expect(page.locator(".catalog-tile")).toHaveCount(1);
+});
+
 test("a published sheet is reachable from Questions and its questions can be answered", async ({
   page
 }, testInfo) => {

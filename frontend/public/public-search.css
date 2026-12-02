@@ -50,6 +50,21 @@ p { text-wrap: pretty; }
 .site-footer nav a { display: inline-flex; align-items: center; min-block-size: var(--touch-target); }
 .skip-link { position: absolute; inset-inline-start: var(--space-4); inset-block-start: -10rem; padding: var(--space-2) var(--space-4); background: var(--surface); z-index: 1; }
 .skip-link:focus { inset-block-start: var(--space-2); }
+
+@keyframes public-title-enter {
+  from { opacity: .88; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-group(root) { animation-duration: var(--motion-micro-duration); }
+  .intro h1 { animation: public-title-enter var(--motion-micro-duration) var(--motion-enter-ease); }
+
+  .site-header a, .guide-list a, .site-footer a {
+    transition: color var(--motion-fast), background-color var(--motion-fast);
+  }
+}
 @media (hover: hover) {
   .site-header nav a:hover { background: var(--surface-2); color: var(--text); }
   .guide-list a:hover { background: var(--surface-2); }

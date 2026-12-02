@@ -66,10 +66,11 @@ test("a select inside a framed control does not draw a second frame", async () =
   assert.match(css, /:root :is\(\.progress-range-control, \.auth-v2-language\) select \{[^}]*border: 0;[^}]*background-color: transparent;/);
 });
 
-test("route chunks fall back to a deferred, route-shaped skeleton", async () => {
+test("route code and data share the route-shaped loading frame", async () => {
   const [app, ui] = await Promise.all([source("../src/App.jsx"), source("../src/components/ui/index.jsx")]);
-  assert.match(app, /<Suspense fallback=\{<DeferredLoadingPanel \/>\}>/);
-  assert.match(ui, /export function DeferredLoadingPanel\(\{ delay = 300 \}\)/);
+  assert.match(app, /<RouteLoadingBoundary>\s*<Routes>/);
+  assert.match(ui, /<Suspense fallback=\{<RouteLoadingPage \/>\}>\{children\}<\/Suspense>/);
+  assert.match(ui, /RouteSkeletonVisible\.Provider value=\{revealedLocation === location\}/);
 });
 
 test("the search placeholder leaves the keyboard hint to its key cap", async () => {

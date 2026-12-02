@@ -22,7 +22,7 @@ import { lazyWithRecovery } from "./lib/lazyWithRecovery.js";
 import { browserReportsOffline, getConnectionSnapshot, isDefinitelyOffline, reportBrowserOffline, reportConnectionFailure, retryConnectionNow, subscribeConnection } from "./lib/connectionState.js";
 import { useVisibleNow } from "./hooks/useVisibleNow.js";
 import { useI18n } from "./components/I18nProvider.jsx";
-import { DeferredLoadingPanel, NotFoundPage } from "./components/ui/index.jsx";
+import { NotFoundPage, RouteLoadingBoundary } from "./components/ui/index.jsx";
 import { PublicInfoPage } from "./components/PublicInfoPage.jsx";
 import { SubscriptionSessionProvider } from "./lib/SubscriptionSessionContext.jsx";
 import { clearSubscriptionSnapshots } from "./lib/subscriptionSession.js";
@@ -761,11 +761,8 @@ function App() {
       <Shell user={user} operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} onLogout={requestLogout} notificationVersion={notificationVersion} onNotificationsChanged={() => setNotificationVersion((version) => version + 1)} storeCartCount={storeCartCount} lockBalance={lockBalance} storeCommerceEnabled={false}>
         {!inFocusWorkspace && <PolicyNotice user={user} onAccepted={setUser} />}
         <ErrorBoundary resetKey={location.pathname}>
-        {/* Returning from background must keep the shell stable: navigations
-            are transitions, so a route chunk resolves in place and the screen
-            the reader is on stays up. The fallback is only reached on a cold
-            first render, and waits before showing the route's skeleton. */}
-        <Suspense fallback={<DeferredLoadingPanel />}>
+        {/* HashRouter commits at once while the shell keeps the navigation in place. */}
+        <RouteLoadingBoundary>
           <Routes>
               <Route element={<ProtectedRoute user={user} operationsSession={operationsSession} operationsSessionPending={operationsSessionPending} />}>
                 <Route path="/" element={<Dashboard user={user} themeSettings={themeSettings} activeTheme={activeTheme} />} />
@@ -832,7 +829,7 @@ function App() {
               </Route>
               <Route path="*" element={<NotFoundPage />} />
           </Routes>
-          </Suspense>
+          </RouteLoadingBoundary>
         </ErrorBoundary>
       </Shell>
       {!inLockInMode && !inFocusWorkspace && user && <WeeklyReadyToast />}

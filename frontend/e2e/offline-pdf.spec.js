@@ -85,6 +85,7 @@ async function mockServer(page, state) {
     }
     if (pathname === `/api/v1/files/${FILE_ID}/view` || state.extraFiles?.some((item) => pathname === item.download_url)) {
       state.fileRequests += 1;
+      await state.fileGate;
       return route.fulfill({ status: 200, contentType: "application/pdf", body: pdf });
     }
     if (pathname === "/api/v1/offline/review/") return json({ bank: { active_count: 0, mastered_this_week: 0, subjects: [] }, queue: { count: 0, results: [] }, subjects: {}, weekly: { available: false, session: null }, answer_keys: {}, version: "e2e" });
@@ -158,6 +159,42 @@ async function goToPage(page, pageNumber) {
 test.describe("under the production Content-Security-Policy", () => {
   // The worker would answer the shell from its cache without the header.
   test.use({ serviceWorkers: "block" });
+
+  test("the sheet download shows confirmation after the PDF is stored", async ({ page, baseURL }) => {
+    const gate = Promise.withResolvers();
+    const state = { ...newState(), fileGate: gate.promise };
+    await applyProductionPolicy(page, baseURL);
+    await mockServer(page, state);
+    await page.goto("/robots.txt");
+    await page.evaluate((userId) => new Promise((resolve, reject) => {
+      const opening = indexedDB.open(`lock-in-offline-v1-${userId}`, 1);
+      opening.onupgradeneeded = () => opening.result.createObjectStore("records");
+      opening.onerror = () => reject(opening.error);
+      opening.onsuccess = () => {
+        const database = opening.result;
+        const transaction = database.transaction("records", "readwrite");
+        transaction.objectStore("records").put({ automatic: false }, "preferences");
+        transaction.oncomplete = () => { database.close(); resolve(null); };
+        transaction.onerror = () => { database.close(); reject(transaction.error); };
+      };
+    }), USER_ID);
+    await page.goto(ROUTE.replace(/\/workspace$/, ""));
+    const shortcut = page.locator(".offline-sheet-action");
+    const button = shortcut.getByRole("button");
+    await expect(button).toHaveText("Download for Offline");
+    await button.click();
+    try {
+      await expect(button).toHaveAttribute("aria-busy", "true");
+      await expect(shortcut.locator(".action-confirmed-icon")).toHaveCount(0);
+    } finally {
+      gate.resolve();
+    }
+    await expect(button).toHaveText("Available Offline");
+    await expect(button).toBeDisabled();
+    await expect(shortcut.locator(".action-confirmed-icon")).toHaveClass(/lucide-check/);
+    await expect(shortcut.getByRole("status")).toHaveText("Available Offline");
+    expect(state.fileRequests).toBe(1);
+  });
 
   test("newly published PDFs download while the student stays on the same screen", async ({ page, baseURL }) => {
     test.setTimeout(90_000);

@@ -261,8 +261,6 @@ test.describe("keyboard", () => {
 });
 
 test.describe("keyboard on a category strip", () => {
-  // The store strip filters in place, so focus can be observed after an arrow
-  // key. The notifications filter refetches and remounts its own tabs.
   test.skip(!STOREFRONT_SHIPPED, "The storefront is withheld until commerce launches, so the category strip does not render.");
   test.use({ viewport: { width: 1440, height: 900 } });
 

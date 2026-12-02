@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../components/I18nProvider.jsx";
+import { Icon } from "../lib/icons.jsx";
 import { downloadOfflineItem, fetchOfflineManifest, offlineItemState, readOfflineManifest, sheetEditionItems } from "./downloads.js";
 
 /**
@@ -14,6 +15,9 @@ export default function OfflineSheetAction({ userId, materialSlug, sheetSlug, ed
   const [state, setState] = useState("loading");
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  const [confirmedEdition, setConfirmedEdition] = useState(null);
+  const editionKey = JSON.stringify([userId, materialSlug, sheetSlug, edition]);
 
   const refresh = useCallback(async () => {
     if (!userId) return;
@@ -21,11 +25,13 @@ export default function OfflineSheetAction({ userId, materialSlug, sheetSlug, ed
     if (!manifest && navigator.onLine) manifest = await fetchOfflineManifest(userId);
     const selected = sheetEditionItems(manifest, { materialSlug, sheetSlug, edition });
     setItems(selected);
-    if (!selected.length) { setState("unavailable"); return; }
+    if (!selected.length) { setState("unavailable"); return "unavailable"; }
     const states = await Promise.all(selected.map((item) => offlineItemState(userId, item, manifest)));
-    setState(states.every((value) => value === "downloaded") ? "downloaded"
+    const nextState = states.every((value) => value === "downloaded") ? "downloaded"
       : states.some((value) => value === "incomplete") || (states.some((value) => value === "downloaded") && states.some((value) => value === "download")) ? "incomplete"
-        : states.some((value) => value === "update") ? "update" : "download");
+        : states.some((value) => value === "update") ? "update" : "download";
+    setState(nextState);
+    return nextState;
   }, [userId, materialSlug, sheetSlug, edition]);
 
   useEffect(() => {
@@ -36,26 +42,44 @@ export default function OfflineSheetAction({ userId, materialSlug, sheetSlug, ed
   }, [refresh, userId]);
 
   async function download() {
-    if (!items.length || !userId) return;
-    setState("downloading");
+    if (!items.length || !userId || downloading) return;
+    setDownloading(true);
+    setConfirmedEdition(null);
     setError("");
-    const manifest = await readOfflineManifest(userId);
-    let failure = null;
-    for (const [index, item] of items.entries()) {
-      try {
-        await downloadOfflineItem(userId, item, (value) => setProgress((index + value) / items.length), { manual: true, manifest });
-      } catch (cause) { failure ||= cause; }
+    try {
+      const manifest = await readOfflineManifest(userId);
+      let failure = null;
+      for (const [index, item] of items.entries()) {
+        try {
+          await downloadOfflineItem(userId, item, (value) => setProgress((index + value) / items.length), { manual: true, manifest });
+        } catch (cause) { failure ||= cause; }
+      }
+      const nextState = await refresh();
+      if (failure) setError(failure.message);
+      else if (nextState === "downloaded") setConfirmedEdition(editionKey);
+    } catch (failure) {
+      setState("incomplete");
+      setError(failure.message || t("offline.incomplete"));
+    } finally {
+      setProgress(0);
+      setDownloading(false);
     }
-    setProgress(0);
-    await refresh().catch(() => setState("incomplete"));
-    if (failure) setError(failure.message);
   }
 
-  if (state === "loading" || state === "unavailable") return null;
-  const label = state === "downloaded" ? t("offline.availableOffline")
+  if (!downloading && (state === "loading" || state === "unavailable")) return null;
+  const availableOffline = !downloading && state === "downloaded";
+  const confirmed = availableOffline && confirmedEdition === editionKey;
+  const label = downloading ? `${t("offline.downloading")} ${Math.round(progress * 100)}%`
+    : availableOffline ? t("offline.availableOffline")
     : state === "incomplete" ? t("offline.incomplete")
       : state === "update" ? t("offline.updateAvailable")
-        : state === "downloading" ? `${t("offline.downloading")} ${Math.round(progress * 100)}%`
-          : t("offline.downloadForOffline");
-  return <span className="offline-sheet-action"><button type="button" className="btn btn-soft compact" onClick={download} disabled={state === "downloaded" || state === "downloading" || !navigator.onLine}>{label}</button>{error && <small role="alert">{error}</small>}</span>;
+        : t("offline.downloadForOffline");
+  return <span className="offline-sheet-action">
+    <button type="button" className="btn btn-soft compact" onClick={download} disabled={availableOffline || downloading || !navigator.onLine} aria-busy={downloading}>
+      {!downloading && <Icon name={availableOffline ? "tick" : "download"} size={15} className={confirmed ? "action-confirmed-icon" : undefined} />}
+      {label}
+    </button>
+    <span className="visually-hidden" role="status">{confirmed ? label : ""}</span>
+    {error && <small role="alert">{error}</small>}
+  </span>;
 }

@@ -10,6 +10,7 @@ import { useSubscriptionSession } from "../lib/SubscriptionSessionContext.jsx";
 import { appIconOptions, characterOptions, themeOptions } from "../lib/constants.js";
 import { assetPath, normalizeThemeSettings } from "../lib/utils.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
+import { useContentReveal } from "../hooks/useContentReveal.js";
 import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../components/account/AccountFormErrors.jsx";
 import { normalizeAuthError } from "../lib/authValidation.js";
 import { useI18n } from "../components/I18nProvider.jsx";
@@ -60,6 +61,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
   // list beside the default section. CSS decides which of the two is visible.
   const activeSection = resolved.section || DEFAULT_WIDE_SECTION;
   const view = resolved.section ? "detail" : "root";
+  const detailRef = useContentReveal(view + activeSection);
 
   const handleDeletionConfirmation = useCallback(() => {
     const search = new URLSearchParams(location.search);
@@ -183,7 +185,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
           <p className="settings-version" dir="ltr">Lockin · {BUILD_INFO.version}</p>
         </nav>
 
-        <div className="settings-v2-detail" id="settings-v2-detail">
+        <div className="settings-v2-detail" id="settings-v2-detail" ref={detailRef}>
           <header className="settings-v2-detail-head">
             <button type="button" className="settings-v2-back" onClick={backToList}>
               <Icon name="chevron-left" size={20} />

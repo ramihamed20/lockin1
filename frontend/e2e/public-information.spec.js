@@ -1,5 +1,17 @@
 import { expect, test } from "@playwright/test";
 
+test("public pages and the QR presentation respect reduced motion", async ({ page }) => {
+  for (const [path, animation] of [["/about/", "public-title-enter"], ["/card/", "card-title-enter"]]) {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(path);
+    const heading = page.getByRole("heading", { level: 1 }).first();
+    await expect(heading).toBeVisible();
+    await expect(heading).toHaveCSS("animation-name", animation);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(heading).toHaveCSS("animation-name", "none");
+  }
+});
+
 test("public legal and support pages are reachable without an account", async ({ page }) => {
   await page.goto("/#/terms");
   await expect(page.getByRole("heading", { name: "Terms and refund policy" })).toBeVisible();

@@ -290,7 +290,7 @@ export default function Profile({ user, onUserUpdate }) {
     finally { setChangingCohort(false); }
   }
 
-  if (profile.loading) return <Page title="Profile"><LoadingPanel variant="profile" /></Page>;
+  if (profile.loading) return <Page title="Profile"><LoadingPanel variant="profile" routePending /></Page>;
 
   const displayName = account?.name || t("profile.learner");
   const bestStreak = optionalNumber(streak.longest_days);

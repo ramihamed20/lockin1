@@ -342,6 +342,7 @@ test("Focus Workspace owns each production viewport and keeps panels contextual 
   const bookmark = page.getByRole("button", { name: "Save to Bookmarks" });
   await bookmark.click();
   await expect(page.getByRole("button", { name: "Remove from Bookmarks" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".workspace-v2-toast .action-confirmed-icon")).toHaveClass(/lucide-bookmark-check/);
   await page.getByRole("button", { name: "Remove from Bookmarks" }).click();
   await expect(page.getByRole("button", { name: "Save to Bookmarks" })).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: "More workspace actions" }).click();

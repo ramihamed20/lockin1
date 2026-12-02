@@ -7,7 +7,8 @@ import { Icon } from "../lib/icons.jsx";
 import { rememberLastOpenedCatalogSheet, resolveSheetEdition } from "../lib/materialCatalog.js";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { preloadCatalogDocument } from "../hooks/useCatalogDocument.js";
-import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
+import { useMaterialTransition } from "../hooks/useMaterialTransition.js";
+import { EmptyState, ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
 import { CatalogSheetCard } from "../components/learning/CatalogSheetCard.jsx";
 import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
 import { sheetCoverTone } from "../lib/sheetPresentation.js";
@@ -25,7 +26,7 @@ export default function Materials({ user = null }) {
   // A directory that has not arrived is not a directory that is empty. Telling a
   // student "you have no subjects" while the request is still in flight -- or
   // because it failed -- is how a transient error reads as lost content.
-  if (loading) return <Page width="sheets" title="Materials"><LoadingPanel variant="sheet-library" /></Page>;
+  if (loading) return <RouteLoadingPage />;
   if (error) return <Page width="reading" title="Materials"><ErrorPanel message={error} onRetry={reload} /></Page>;
 
   return (
@@ -47,15 +48,17 @@ export default function Materials({ user = null }) {
 
 function CatalogMaterialCard({ material }) {
   const { t } = useI18n();
+  const to = `/materials/catalog/${material.slug}`;
+  const animateOpen = useMaterialTransition(material.slug, to);
   const count = t("materials.sheetCount", { count: material.sheets.length });
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
   return (
-    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={`/materials/catalog/${material.slug}`}>
+    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to} onClick={animateOpen}>
       <span className="sheet-library-cover subject-banner" data-tone={sheetCoverTone(material)} aria-hidden="true">
         <SubjectBanner material={material} />
       </span>
       <span className="sheet-library-body">
-        <strong className="sheet-library-title" dir="auto">{material.title}</strong>
+        <strong className="sheet-library-title" dir="auto" data-material-transition-title={material.slug}>{material.title}</strong>
         <span className="sheet-library-footer">
           <span className="sheet-library-detail"><Icon name="layers" size={16} aria-hidden="true" /><span dir="auto">{meta}</span></span>
           <span className="sheet-library-open" aria-hidden="true"><span>{t("materials.openMaterial")}</span><Icon name="chevron-right" size={17} /></span>
@@ -151,18 +154,19 @@ function AddFirstYearSubject({ onChange }) {
   );
 }
 
-function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLabel = "", breadcrumb = null }) {
+function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLabel = "", breadcrumb = null, onBackClick = undefined, materialSlug = undefined }) {
   return (
     <header className={!backTo && !breadcrumb ? "visually-hidden" : "catalog-directory-header"}>
-      {backTo && <Link className="catalog-back-link" to={backTo}><Icon name="arrow-left" size={18} aria-hidden="true" /><span dir="auto">{backLabel}</span></Link>}
+      {backTo && <Link className="catalog-back-link" to={backTo} onClick={onBackClick}><Icon name="arrow-left" size={18} aria-hidden="true" /><span dir="auto">{backLabel}</span></Link>}
       {breadcrumb}
-      <div className="catalog-directory-title"><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto">{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>
+      <div className="catalog-directory-title"><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto" data-material-transition-title={materialSlug}>{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>
     </header>
   );
 }
 
 export function CatalogMaterialSheets({ user = null }) {
   const { materialSlug } = useParams();
+  const animateBack = useMaterialTransition(materialSlug, "/materials");
   const { t } = useI18n();
   const { materials, loading, error, reload } = useCatalogMaterials(user);
   const material = materials.find((item) => item.slug === materialSlug) || null;
@@ -171,14 +175,14 @@ export function CatalogMaterialSheets({ user = null }) {
   const readingFor = sheet => history.find(entry => entry.material_slug === materialSlug && (entry.sheet_slug === sheet.slug || sheet.editions?.some(edition => edition.slug === entry.sheet_slug)));
 
 
-  if (loading) return <Page width="sheets" title={t("materials.coreCatalogTitle")}><LoadingPanel variant="sheet-library" /></Page>;
+  if (loading) return <RouteLoadingPage />;
   if (error) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={error} onRetry={reload} /></Page>;
   if (!material) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={t("materials.notFoundText")} /></Page>;
 
   return (
     <Page width="sheets" title={material.title} headingHandled>
       <section className="catalog-directory catalog-sheet-directory" aria-labelledby="catalog-subject-heading">
-        <CatalogDirectoryHeader id="catalog-subject-heading" title={material.title} backTo="/materials" backLabel={t("route.materials")} />
+        <CatalogDirectoryHeader id="catalog-subject-heading" title={material.title} backTo="/materials" backLabel={t("route.materials")} onBackClick={animateBack} materialSlug={material.slug} />
         {/* The student's own sheets are a branch of every subject, so the
             subject is never a dead end even before anything is published. */}
         <PersonalSheetsBranch material={material} user={user} />
@@ -218,7 +222,7 @@ export function CatalogSheetStudy({ user = null }) {
     editions.forEach((item) => { void preloadCatalogDocument(material.slug, item.slug, "", user?.id || ""); });
   }, [editions, material, user?.id]);
 
-  if (loading) return <Page width="reading" title={t("materials.coreCatalogTitle")}><LoadingPanel variant="sheet" /></Page>;
+  if (loading) return <RouteLoadingPage />;
   if (error) return <Page width="reading" title={t("materials.sheetNotFoundTitle")}><ErrorPanel message={error} onRetry={reload} /></Page>;
   if (!material || !sheet || !edition) return <Page width="reading" title={t("materials.sheetNotFoundTitle")}><ErrorPanel message={t("materials.sheetNotFoundText")} /></Page>;
   if (edition.deliverable === false) return <Page width="reading" title={sheet.title}><ErrorPanel message={t("materials.sheetNotFoundText")} /></Page>;

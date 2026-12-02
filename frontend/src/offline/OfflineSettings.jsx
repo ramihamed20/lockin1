@@ -339,7 +339,7 @@ export default function OfflineSettings({ userId }) {
                   const ready = bundle.every((item) => itemStates.get(item.id) === "downloaded");
                   const key = `${sheet.id}:${edition}`;
                   return <div key={edition} className="offline-edition">
-                    <button type="button" className={`btn btn-soft compact${ready ? " is-ready" : ""}`} disabled={busy || !online || ready} onClick={() => downloadAll(key, bundle)}>{busyId === key ? `${t("offline.downloading")} ${Math.round(progress * 100)}%` : ready ? `${t(editionLabel)} · ${t("offline.availableOffline")}` : t("offline.downloadEdition", { edition: t(editionLabel) })}</button>
+                    <button type="button" className={`btn btn-soft compact${ready ? " is-ready" : ""}`} disabled={busy || !online || ready} onClick={() => downloadAll(key, bundle)}>{busyId === key ? `${t("offline.downloading")} ${Math.round(progress * 100)}%` : ready ? <><Icon name="tick" size={15} />{`${t(editionLabel)} · ${t("offline.availableOffline")}`}</> : t("offline.downloadEdition", { edition: t(editionLabel) })}</button>
                     {parts.sheet && itemButton(parts.sheet, t("offline.sheet"))}
                     {parts.summary && itemButton(parts.summary, t("offline.summary"))}
                     {parts.active_study && itemButton(parts.active_study, t("offline.activeStudy"))}

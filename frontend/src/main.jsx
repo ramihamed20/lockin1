@@ -1,7 +1,5 @@
-// Layer order must be declared before any stylesheet reaches the document: a
-// layer's position is fixed the first time it is named, so a component
-// stylesheet pulled in through App.jsx would otherwise register `app` first
-// and leave `primitives` ranked above it. Keep these imports at the top.
+// Keep the cascade declaration ahead of these source imports. The static
+// startup.css link registers the same order before the split build's CSS.
 import "./styles/layers.css";
 import "./styles.css";
 import "./responsive.css";
