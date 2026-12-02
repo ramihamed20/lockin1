@@ -8,13 +8,18 @@ import { Icon } from "../../lib/icons.jsx";
 export function BookmarkButton({ learningObjectId, isBookmarked, onChanged, compact = false }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(null);
+  const [confirmedBookmark, setConfirmedBookmark] = useState(null);
 
   async function toggleBookmark() {
     setPending(true);
     setError(null);
+    setConfirmedBookmark(null);
     try {
       if (isBookmarked) await progressApi.removeBookmark(learningObjectId);
-      else await progressApi.createBookmark(learningObjectId);
+      else {
+        await progressApi.createBookmark(learningObjectId);
+        setConfirmedBookmark(learningObjectId);
+      }
       onChanged?.(!isBookmarked);
     } catch (requestError) {
       setError(requestError);
@@ -31,9 +36,10 @@ export function BookmarkButton({ learningObjectId, isBookmarked, onChanged, comp
         type="button"
         onClick={() => void toggleBookmark()}
         disabled={pending}
+        aria-busy={pending}
         aria-label={label}
       >
-        <Icon name="bookmark" size={16} /> {pending ? "Saving…" : isBookmarked ? "Saved" : "Save"}
+        <Icon name={isBookmarked ? "bookmark-check" : "bookmark"} size={16} className={isBookmarked && confirmedBookmark === learningObjectId ? "action-confirmed-icon" : undefined} /> {pending ? "Saving…" : isBookmarked ? "Saved" : "Save"}
       </button>
       {error && <p className="inline-error" role="alert">{error.message}</p>}
     </div>

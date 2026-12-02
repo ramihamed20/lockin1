@@ -536,3 +536,17 @@ a:focus-visible,
     align-self: center;
   }
 }
+
+
+@keyframes card-title-enter {
+  from { opacity: .88; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-group(root) { animation-duration: 150ms; }
+  .scene.hero h1 {
+    animation: card-title-enter 150ms ease-out;
+  }
+}

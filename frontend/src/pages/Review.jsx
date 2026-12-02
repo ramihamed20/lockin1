@@ -142,7 +142,7 @@ function RecentMistake({ item }) {
 export function ReviewBank({ user = null }) {
   const { t } = useI18n();
   const bank = useAsyncData(() => reviewApi.getBank(user?.id || ""), [user?.id], { cacheKey: `review-bank:${user?.id || ""}` });
-  if (bank.loading) return <Page width="reading" title={t("review.bank")}><LoadingPanel variant="list" /></Page>;
+  if (bank.loading) return <Page width="reading" title={t("review.bank")}><LoadingPanel variant="list" routePending /></Page>;
   if (bank.error) return <Page width="reading" title={t("review.bank")}><ErrorPanel message={bank.errorDetails || bank.error} onRetry={bank.reload} /></Page>;
   return (
     <Page width="reading" title={t("review.bank")} subtitle={t("review.bankSubtitle")}>
@@ -150,7 +150,7 @@ export function ReviewBank({ user = null }) {
         <div><p className="eyebrow">{t("review.activeReview")}</p><h2 id="review-bank-overview-title" dir="auto">{bank.data.active_count ? t("review.questionsToReview", { count: bank.data.active_count }) : t("review.caughtUpTitle")}</h2><p dir="auto">{bank.data.active_count ? t("review.masteredCopy", { count: bank.data.mastered_this_week }) : t("review.caughtUpBankText")}</p></div>
         <Link className="btn btn-soft" to="/review">{t("review.backToCenter")}</Link>
       </section>
-      {bank.data.subjects.length ? <SearchableDirectory items={bank.data.subjects} getTitle={subject => subject.subject_label_snapshot}>{visible => <section className="review-bank-subjects" aria-label={t("review.bankSubjectsLabel")}>{visible.map(subject => <SubjectRow key={subject.subject_key} subject={subject} />)}</section>}</SearchableDirectory> : <EmptyState title={t("review.caughtUpTitle")} text={t("review.caughtUpText")} />}
+      {bank.data.subjects.length ? <SearchableDirectory items={bank.data.subjects} getTitle={subject => subject.subject_label_snapshot}>{(visible, listRef) => <section className="review-bank-subjects" ref={listRef} aria-label={t("review.bankSubjectsLabel")}>{visible.map(subject => <SubjectRow key={subject.subject_key} subject={subject} />)}</section>}</SearchableDirectory> : <EmptyState title={t("review.caughtUpTitle")} text={t("review.caughtUpText")} />}
     </Page>
   );
 }

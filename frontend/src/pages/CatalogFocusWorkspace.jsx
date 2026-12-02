@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   ArrowUp,
   ArrowDown,
+  BookmarkCheck,
   Brain,
   BookOpen,
   CheckCircle2,
@@ -224,7 +225,7 @@ import {
   pageSignatures,
   parseImportPayload
 } from "../workspace/storage/workspaceSnapshot.js";
-import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
+import { EmptyState, ErrorPanel, LoadingPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { formatDate } from "../lib/i18n.js";
 import { savedStudyProgress } from "../components/shared/ActiveStudyCustomization.jsx";
@@ -421,8 +422,7 @@ function CatalogSheetWorkspace({ user = null, variant = "study" }) {
     () => ({ edition: edition?.edition || "university", view: summaryMode ? "summary" : "study" }),
     [edition, summaryMode]
   );
-  const title = summaryMode ? t("materials.sheetSummary") : t("materials.coreCatalogTitle");
-  if (materialsLoading) return <Page title={title}><LoadingPanel variant="document" /></Page>;
+  if (materialsLoading) return <RouteLoadingPage />;
   if (materialsError) return <Page title={t("materials.sheetNotFoundTitle")}><ErrorPanel message={materialsError} onRetry={reloadMaterials} /></Page>;
   if (!material || !sheet) {
     // A named-but-unpublished edition says so, rather than being reported as a
@@ -432,11 +432,10 @@ function CatalogSheetWorkspace({ user = null, variant = "study" }) {
   }
   // The workspace sizes itself from the PDF when it first mounts, so it waits
   // for the document rather than mounting without one.
-  if (!sheet.pdfUrl && catalogDocument.loading) return <Page title={title}><LoadingPanel /></Page>;
-  if (marks.status === "loading") return <Page title={title}><LoadingPanel variant="document" /></Page>;
+  if ((!sheet.pdfUrl && catalogDocument.loading) || marks.status === "loading") return <RouteLoadingPage />;
   if (!sheet.pdfUrl && !catalogDocument.document) {
     if (summaryMode) {
-      return <Page title={title}><ErrorPanel message={t(sheet.summaryStatus === "processing" ? "materials.summaryProcessing" : "materials.summaryUnavailable")} onRetry={catalogDocument.reload} /></Page>;
+      return <Page title={t("materials.sheetSummary")}><ErrorPanel message={t(sheet.summaryStatus === "processing" ? "materials.summaryProcessing" : "materials.summaryUnavailable")} onRetry={catalogDocument.reload} /></Page>;
     }
     return <Page title={sheet.title}><ErrorPanel message={catalogDocument.error || t("materials.sheetNotFoundText")} onRetry={catalogDocument.reload} /></Page>;
   }
@@ -6736,7 +6735,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           {!readingMode && workspaceReady && zoomWindow && <ZoomWindow region={zoomWindow} onRegionChange={setZoomWindow} pageAspect={pageAspectFor(zoomWindow.page)} annotations={annotationsHidden ? NO_ANNOTATIONS : (annotationsByPage.get(zoomWindow.page) || NO_ANNOTATIONS)} pdfDocument={searchDocumentProxy} pen={zoomWindowPen} onCommit={commitZoomWindowStroke} onClose={() => setZoomWindow(null)} onHeightChange={setZoomWindowHeight} />}
           {sheet.pdfUrl && <output className={`workspace-v4-zoom-hud${zoomHud.visible ? " is-visible" : ""}`} aria-live="polite" aria-label={t("focus.currentZoom", { percent: Math.round(zoom * 100) })}><strong>{Math.round(zoom * 100)}%</strong><span>{zoomHud.label && !zoomHud.label.endsWith("%") ? zoomHud.label : pdfZoomModeRef.current === "fit" ? t("focus.fitWidth") : t("focus.zoom")}</span></output>}
           {saveState === "error" && <p className="workspace-v2-save-warning" role="alert"><Zap size={14} aria-hidden="true" />{saveErrorReason || t("errors.localSaveFailed")}</p>}
-          {!readingMode && focusMessage && !sideOpen && <p className="workspace-v2-toast" aria-hidden="true">{focusMessage}</p>}
+          {!readingMode && focusMessage && !sideOpen && <p className="workspace-v2-toast" aria-hidden="true">
+            {focusMessage === t("focus.sheetSavedToBookmarks") && <BookmarkCheck size={14} strokeWidth={1.9} className="action-confirmed-icon" />}
+            {focusMessage}
+          </p>}
           {!readingMode && workspaceReady && renderSelectionToolbar()}
           {!readingMode && workspaceReady && renderExportSheet()}
         </section>

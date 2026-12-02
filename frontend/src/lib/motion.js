@@ -36,10 +36,8 @@ function boxWithin(container, element) {
   };
 }
 
-function place(glider, box) {
-  glider.style.width = `${box.width}px`;
-  glider.style.height = `${box.height}px`;
-  glider.style.transform = `translate3d(${box.x}px, ${box.y}px, 0)`;
+function glideTransform(box, target) {
+  return `translate3d(${box.x}px, ${box.y}px, 0) scale(${box.width / target.width}, ${box.height / target.height})`;
 }
 
 const GLIDE_MS = 360;
@@ -55,19 +53,23 @@ const GLIDE_MS = 360;
  */
 export function useGlide(containerRef, selector, key) {
   const previous = useRef(/** @type {{ x: number, y: number, width: number, height: number } | null} */ (null));
-  const cleanup = useRef(/** @type {(() => void) | null} */ (null));
+  const running = useRef(/** @type {{ element: HTMLElement, finish: () => void } | null} */ (null));
 
   useLayoutEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
+    if (!container) {
+      running.current?.finish();
+      return;
+    }
     const active = /** @type {HTMLElement | null} */ (container.querySelector(selector));
-    const from = previous.current;
+    const current = running.current?.element;
+    const from = current?.parentElement === container ? boxWithin(container, current) : previous.current;
+    running.current?.finish();
     const to = active && active.offsetParent !== null ? boxWithin(container, active) : null;
     previous.current = to;
-    if (!from || !to || !active || prefersReducedMotion()) return;
-    if (Math.abs(from.x - to.x) < 1 && Math.abs(from.y - to.y) < 1) return;
+    if (!from || !to?.width || !to.height || !active || prefersReducedMotion()) return;
+    if (["x", "y", "width", "height"].every((key) => Math.abs(from[key] - to[key]) < 1)) return;
 
-    cleanup.current?.();
     // The item has only just become selected, so its own background is at the
     // start of a colour transition. Suspending the transition for one read
     // yields the resting colour the glider has to carry.
@@ -85,26 +87,35 @@ export function useGlide(containerRef, selector, key) {
     glider.setAttribute("aria-hidden", "true");
     glider.style.background = surface;
     glider.style.borderRadius = radius;
-    place(glider, from);
+    // Give the span the destination size once. Translation and scale animate
+    // the old rectangle without changing the span's layout on each frame.
+    glider.style.width = `${to.width}px`;
+    glider.style.height = `${to.height}px`;
+    glider.style.transform = glideTransform(from, to);
     container.appendChild(glider);
     container.setAttribute("data-gliding", "");
     // Commit the starting box before the transition to the new one.
     glider.getBoundingClientRect();
     glider.classList.add("is-moving");
-    place(glider, to);
+    glider.style.transform = glideTransform(to, to);
 
-    let timer = 0;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const finish = () => {
       window.clearTimeout(timer);
+      glider.removeEventListener("transitionend", finish);
+      media.removeEventListener("change", onMotionChange);
       glider.remove();
       container.removeAttribute("data-gliding");
-      cleanup.current = null;
+      running.current = null;
     };
-    timer = window.setTimeout(finish, GLIDE_MS + 40);
-    cleanup.current = finish;
+    const onMotionChange = () => { if (media.matches) finish(); };
+    const timer = window.setTimeout(finish, GLIDE_MS + 40);
+    glider.addEventListener("transitionend", finish, { once: true });
+    media.addEventListener("change", onMotionChange);
+    running.current = { element: glider, finish };
   }, [containerRef, key, selector]);
 
-  useEffect(() => () => cleanup.current?.(), []);
+  useEffect(() => () => running.current?.finish(), []);
 }
 
 /**

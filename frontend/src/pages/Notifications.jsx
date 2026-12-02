@@ -35,6 +35,7 @@ export default function Notifications({ user = null, onNotificationsChanged }) {
 
   const reloadFeed = feed.reload;
   const reloadSummary = summary.reload;
+  const refreshing = feed.refreshing || summary.refreshing;
 
   // Keep notifications current when the reader returns to the app.
   // Existing list rows remain on screen during refreshes.
@@ -53,11 +54,6 @@ export default function Notifications({ user = null, onNotificationsChanged }) {
       window.removeEventListener("online", onResume);
     };
   }, [reloadFeed, reloadSummary, user?.id]);
-
-  // Loading and failure keep the page's title and column, so nothing moves
-  // when the feed arrives.
-  if (feed.loading) return <Page width="reading" title="Notifications"><LoadingPanel variant="notifications" /></Page>;
-  if (feed.error) return <Page width="reading" title="Notifications"><ErrorPanel message={feed.errorDetails || feed.error} onRetry={feed.reload} /></Page>;
 
   function refresh() {
     feed.reload();
@@ -148,12 +144,14 @@ export default function Notifications({ user = null, onNotificationsChanged }) {
               className="notifications-refresh-link"
               type="button"
               onClick={refresh}
-              disabled={feed.refreshing || summary.refreshing}
+              disabled={feed.loading || refreshing}
+              aria-busy={refreshing}
               aria-label={t("notifications.refresh")}
               title={t("notifications.refresh")}
             >
               <Icon name="refresh-cw" size={16} />
             </button>
+            <span className="visually-hidden" role="status">{refreshing ? t("common.loading") : ""}</span>
             {summary.data?.unread_count > 0 && (
               <button className="notifications-v2-mark" type="button" onClick={() => { void markAllRead(); }} disabled={Boolean(busyId)}>
                 <Icon name="check" size={16} />
@@ -166,49 +164,57 @@ export default function Notifications({ user = null, onNotificationsChanged }) {
           </div>
         </div>
         {actionError && <ErrorPanel message={actionError} onRetry={feed.reload} />}
-        {!notifications.length ? <EmptyState title={t(unreadOnly ? "notifications.noUnreadTitle" : "notifications.emptyTitle")} text={t(unreadOnly ? "notifications.noUnreadText" : "notifications.emptyText")} /> : (
-          <div className="notification-feed">
-            {[...notificationsByDay].map(([day, items]) => (
-              <section className="notification-day" key={day}>
-                <h2>{day}</h2>
-                <ul>
-                  {items.map((notification) => {
-                    const presentation = notificationPresentation(notification.category);
-                    const isRead = Boolean(notification.read_at);
-                    const canActivate = !isRead || notification.has_target;
-                    const Row = canActivate ? "button" : "div";
-                    return (
-                      <li key={notification.id}>
-                        <Row
-                          className={`notification-row notification-tone-${presentation.tone}`}
-                          {...(canActivate ? {
-                            type: "button",
-                            disabled: Boolean(busyId),
-                            "aria-busy": busyId === notification.id,
-                            onClick: () => { void openNotification(notification); }
-                          } : {})}
-                        >
-                          <span className="notification-category-icon" aria-hidden="true"><Icon name={presentation.icon} size={16} /></span>
-                          <span className="notification-row-copy">
-                            <span className="visually-hidden">
-                              {t(presentation.labelKey)}{!isRead && ` · ${t("notifications.new")}`}
-                            </span>
-                            <strong dir="auto">{notification.title}</strong>
-                            {notification.body && <span className="notification-row-body" dir="auto">{notification.body}</span>}
-                            <time dateTime={notification.created_at}>{formatDateTime(notification.created_at, { dateStyle: undefined, timeStyle: "short" })}</time>
-                          </span>
-                          {!isRead && <span className="notification-unread-dot" aria-hidden="true" />}
-                        </Row>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
+        {feed.loading ? (
+          <LoadingPanel variant="notifications" routePending />
+        ) : feed.error ? (
+          <ErrorPanel message={feed.errorDetails || feed.error} onRetry={feed.reload} />
+        ) : (
+          <>
+            {!notifications.length ? <EmptyState title={t(unreadOnly ? "notifications.noUnreadTitle" : "notifications.emptyTitle")} text={t(unreadOnly ? "notifications.noUnreadText" : "notifications.emptyText")} /> : (
+              <div className="notification-feed">
+                {[...notificationsByDay].map(([day, items]) => (
+                  <section className="notification-day" key={day}>
+                    <h2>{day}</h2>
+                    <ul>
+                      {items.map((notification) => {
+                        const presentation = notificationPresentation(notification.category);
+                        const isRead = Boolean(notification.read_at);
+                        const canActivate = !isRead || notification.has_target;
+                        const Row = canActivate ? "button" : "div";
+                        return (
+                          <li key={notification.id}>
+                            <Row
+                              className={`notification-row notification-tone-${presentation.tone}`}
+                              {...(canActivate ? {
+                                type: "button",
+                                disabled: Boolean(busyId),
+                                "aria-busy": busyId === notification.id,
+                                onClick: () => { void openNotification(notification); }
+                              } : {})}
+                            >
+                              <span className="notification-category-icon" aria-hidden="true"><Icon name={presentation.icon} size={16} /></span>
+                              <span className="notification-row-copy">
+                                <span className="visually-hidden">
+                                  {t(presentation.labelKey)}{!isRead && ` · ${t("notifications.new")}`}
+                                </span>
+                                <strong dir="auto">{notification.title}</strong>
+                                {notification.body && <span className="notification-row-body" dir="auto">{notification.body}</span>}
+                                <time dateTime={notification.created_at}>{formatDateTime(notification.created_at, { dateStyle: undefined, timeStyle: "short" })}</time>
+                              </span>
+                              {!isRead && <span className="notification-unread-dot" aria-hidden="true" />}
+                            </Row>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+            {compactFeed && visibleCount < notifications.length && <button className="btn btn-soft compact notification-load-more" type="button" onClick={() => setVisibleCount((current) => current + 5)}>{t("notifications.showMore")}</button>}
+            {nextCursor && <button className="btn btn-soft compact notification-load-more" type="button" disabled={loadingMore} onClick={() => { void loadMore(); }}>{loadingMore ? t("notifications.loadingMore") : t("notifications.loadMore")}</button>}
+          </>
         )}
-        {compactFeed && visibleCount < notifications.length && <button className="btn btn-soft compact notification-load-more" type="button" onClick={() => setVisibleCount((current) => current + 5)}>{t("notifications.showMore")}</button>}
-        {nextCursor && <button className="btn btn-soft compact notification-load-more" type="button" disabled={loadingMore} onClick={() => { void loadMore(); }}>{loadingMore ? t("notifications.loadingMore") : t("notifications.loadMore")}</button>}
       </section>
     </Page>
   );

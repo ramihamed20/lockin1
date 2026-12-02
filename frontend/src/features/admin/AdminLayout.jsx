@@ -1,3 +1,4 @@
+import { useContentReveal } from "../../hooks/useContentReveal.js";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { adminControlApi } from "../../api/adminControl.js";
@@ -25,6 +26,7 @@ function Navigation({ groups, active, label, onNavigate }) {
 
 export default function AdminLayout({ active, allowed, theme, onThemeChange, onLogout, children }) {
   const { locale, setLocale } = useI18n();
+  const contentRef = useContentReveal(active);
   const ar = locale === "ar";
   const t = (en, arabic) => ar ? arabic : en;
   const dialog = useRef(null);
@@ -135,7 +137,7 @@ export default function AdminLayout({ active, allowed, theme, onThemeChange, onL
         {group?.items.length > 1 && <nav className="studio-section-nav" aria-label={t("Workspace sections", "أقسام مساحة العمل")}>
           {group.items.map(item => <Link key={item.key} to={adminPath(item.key)} aria-current={item.key === active ? "page" : undefined}><Icon name={item.icon} size={16} aria-hidden="true" />{item.label}</Link>)}
         </nav>}
-        <Page title={title} headingHandled><div className="creator-studio studio-workspace">{children}</div></Page>
+        <Page title={title} headingHandled><div className="creator-studio studio-workspace" ref={contentRef}>{children}</div></Page>
       </main>
     </div>
 

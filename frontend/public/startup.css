@@ -4,9 +4,11 @@
  * parsed before any other. An unlayered rule outranks every layered one, so
  * while this file sat outside the layers its `html`, `body` and `#root`
  * declarations silently overruled the application's own viewport ownership -
- * the opening screen, not the shell, decided how tall the document was. Naming
- * the layer first puts it underneath `primitives`, `app` and `interaction`,
- * which `styles/layers.css` appends after it. */
+ * the opening screen, not the shell, decided how tall the document was.
+ * Register the complete layer order before Vite's split stylesheets arrive.
+ * Keep it in sync with styles/layers.css, which also serves standalone entries. */
+@layer startup, primitives, app, tokens, system, interaction;
+
 @layer startup {
 :root {
   --startup-bg: #070b16;

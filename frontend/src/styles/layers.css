@@ -10,11 +10,9 @@
    Only cascade layers give that guarantee: page stylesheets are imported by
    lazily-loaded routes, so their source order changes with the navigation
    path the user happened to take. */
-/* `startup` is named first on purpose. `public/startup.css` is a plain
-   stylesheet in the document head, so it is parsed before this file and names
-   the layer itself; repeating it here is what keeps the order correct if that
-   sheet is ever absent, and records that the opening frame sits underneath the
-   application rather than over it. */
+/* Keep this order in sync with public/startup.css, which registers it
+   before any split CSS chunks on the application page. This import also
+   registers it on standalone entries that do not include the startup styles. */
 /* `tokens` and `system` sit above `app`: tokens.css owns every colour, space
    and type value, and system.css owns the shared components (shell, buttons,
    fields, panels, lists, skeletons, dialogs). The historical rules in `app`

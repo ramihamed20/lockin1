@@ -638,7 +638,6 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const googleUnavailable = providers.google === false;
   const signupForm = mode === "signup" && !signedUp;
   const studyPathVisible = mode === "complete" && !requiresUsername && requiresCohort;
-  const backIcon = direction === "rtl" ? "chevron-right" : "chevron-left";
 
   const nameField = (
     <div className="auth-v2-field">
@@ -873,7 +872,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               {mode === "signup" && signupStep === 2 ? (
                 <div className="auth-v2-actions">
                   <button className="auth-v2-secondary" type="button" disabled={busy} onClick={() => goToSignupStep(1)}>
-                    <Icon name={backIcon} size={18} aria-hidden="true" /><span>{t("auth.back")}</span>
+                    <Icon name="chevron-left" size={18} aria-hidden="true" /><span>{t("auth.back")}</span>
                   </button>
                   {submitButton}
                 </div>
@@ -888,7 +887,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               <p><a href={locale === "en" ? "/en/about/" : "/about/"}>{t("auth.aboutLockin")}</a></p>
               {mode === "login" && <p>{t("auth.noAccount")} <button type="button" onClick={() => changeMode("signup")}>{t("auth.create")}</button></p>}
               {mode === "signup" && (signupStep === 1 || signedUp) && <p>{t("auth.hasAccount")} <button type="button" onClick={() => changeMode("login")}>{t("auth.login")}</button></p>}
-              {mode === "forgot" && <button type="button" onClick={() => changeMode("login")}><Icon name={backIcon} size={17} />{t("auth.backToLogin")}</button>}
+              {mode === "forgot" && <button type="button" onClick={() => changeMode("login")}><Icon name="chevron-left" size={17} />{t("auth.backToLogin")}</button>}
               {mode === "complete" && onSignOut && <button type="button" onClick={onSignOut}>{t("auth.signOut")}</button>}
             </div>
           </div>

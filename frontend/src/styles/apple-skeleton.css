@@ -269,6 +269,19 @@
     isolation: isolate;
     animation: lockin-loading-appear 180ms ease-out 110ms both;
   }
+  .route-loading {
+    min-block-size: 4rem;
+  }
+  .route-loading[data-skeleton-visible="false"]::before {
+    display: block;
+    block-size: 1px;
+    background: var(--loading-hairline);
+    content: "";
+  }
+  .route-loading .loading-panel,
+  .route-loading .skeleton {
+    animation: none;
+  }
   .loading-panel .skeleton-page > :nth-child(even) .skeleton,
   .skeleton-grouped-row:nth-child(2n) .skeleton {
     animation-delay: -.45s;

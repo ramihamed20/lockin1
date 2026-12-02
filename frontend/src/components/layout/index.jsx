@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useRouteScroll } from "../../hooks/useRouteScroll.js";
 import { Icon } from "../../lib/icons.jsx";
 import { getStreakTier } from "../../lib/streakTier.js";
 import { motivationApi } from "../../api/motivation.js";
@@ -1063,11 +1064,13 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   const drawerCloseRef = useRef(null);
   const topbarMenuRef = useRef(null);
   const drawerTriggerRef = useRef(null);
+  const mainRef = useRef(null);
   const drawerGestureRef = useRef(null);
   const suppressDrawerClickRef = useRef(false);
   const restoreDrawerFocusRef = useRef(true);
   const drawerTabIndex = drawerOpen ? undefined : -1;
   const location = useLocation();
+  useRouteScroll(mainRef);
   // Finger placement can drift a few pixels during an ordinary tap. Starting
   // pointer capture too early steals the resulting click from drawer links,
   // which made destinations such as Materials and Ranked appear to need a
@@ -1199,13 +1202,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   useEffect(() => {
     restoreDrawerFocusRef.current = false;
     setDrawerOpen(false);
-    // Focus management: scroll to top and focus main content on navigation
-    window.scrollTo(0, 0);
-    const main = document.getElementById("main-content");
-    if (main) {
-      main.scrollTo(0, 0);
-      main.focus({ preventScroll: true });
-    }
+    mainRef.current?.focus({ preventScroll: true });
   }, [location.pathname]);
 
   useEffect(() => {
@@ -1280,7 +1277,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
             lockBalance={lockBalance}
             storeCommerceEnabled={storeCommerceEnabled}
           />
-          <main className="page-shell" id="main-content" tabIndex={-1} aria-label="Lock-in page content">{!studio && <HubTabs pathname={location.pathname} />}{children}</main>
+          <main ref={mainRef} className="page-shell" id="main-content" tabIndex={-1} aria-label="Lock-in page content">{!studio && <HubTabs pathname={location.pathname} />}{children}</main>
         </div>
         <BottomNav onMore={openDrawer} menuOpen={drawerOpen} inert={drawerOpen} studio={studio} operationsSession={operationsSession} />
         <div className={`dropdown-backdrop ${dropdownActive ? "open" : ""}`} />

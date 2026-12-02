@@ -41,23 +41,34 @@
     left: 0;
     z-index: -1;
     pointer-events: none;
-    will-change: transform, width, height;
+    transform-origin: top left;
+    will-change: transform;
   }
 
   .ix-glider.is-moving {
-    transition:
-      transform var(--glide-duration) var(--ease-spring),
-      width var(--glide-duration) var(--ease-spring),
-      height var(--glide-duration) var(--ease-spring);
+    transition: transform var(--glide-duration) var(--ease-spring);
   }
 
   /* While the glider travels it *is* the selection: the destination item
      stays clear so there is never a second highlight, and hands back the
      moment the glider is removed. */
-  [data-gliding] :is([aria-current="page"], [aria-current="location"], [aria-selected="true"]) {
-    background-color: transparent !important;
-    background-image: none !important;
-    box-shadow: none !important;
+  @media (prefers-reduced-motion: no-preference) {
+    [data-gliding] :is([aria-current="page"], [aria-current="location"], [aria-selected="true"]) {
+      background-color: transparent !important;
+      background-image: none !important;
+      box-shadow: none !important;
+    }
+  }
+
+  @keyframes action-confirmed {
+    from { opacity: .65; transform: scale(.76); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .action-confirmed-icon {
+      animation: action-confirmed var(--motion-control-duration) var(--ease-out-soft);
+    }
   }
 
   /* Labels change colour with the move rather than snapping. */
