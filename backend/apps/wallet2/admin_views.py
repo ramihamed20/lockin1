@@ -1,0 +1,151 @@
+"""Bounded, test-only financial console; no direct balance editing."""
+from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
+from django.db.models import Q, Sum
+from rest_framework import serializers
+from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.accounts.rate_limits import AttemptBudget, reserve_attempts
+from apps.accounts.services import auth_attempt_fingerprint
+from apps.administration.permissions import has_operational_capability
+from apps.audit.models import AuditRecord
+
+from .issuance import approve_funding, issue_voucher, request_funding
+from .models import PrepaidCode, TransferTopup, VoucherFunding, Wallet, WalletEntry
+from .transfers import approve_transfer, review_transfer
+
+
+def operator(request, *, write=False):
+    if (
+        getattr(settings, "ENVIRONMENT", "") != "testing"
+        or getattr(settings, "WALLET2_ENABLED", False) is not True
+        or getattr(settings, "WALLET2_ADMIN_API_ENABLED", False) is not True
+    ):
+        raise NotFound()
+    user = request.user
+    if not isinstance(user, User) or not user.is_active or user.status != User.Status.ACTIVE:
+        raise PermissionDenied()
+    if not has_operational_capability(user, "payments.view"):
+        raise PermissionDenied()
+    if write and not has_operational_capability(user, "payments.manage"):
+        raise PermissionDenied()
+    return user
+
+
+def total(queryset, field):
+    return str(queryset.aggregate(amount=Sum(field))["amount"] or 0)
+
+
+def no_store(data):
+    response = Response(data)
+    response["Cache-Control"] = "no-store, private"
+    return response
+
+
+class AdminActionSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=("review_transfer", "approve_transfer",
+        "request_funding", "approve_funding", "issue_voucher"))
+    topup_id = serializers.UUIDField(required=False)
+    funding_id = serializers.UUIDField(required=False)
+    reference = serializers.RegexField(r"^[a-z0-9][a-z0-9:._/-]{0,159}$", max_length=160, required=False)
+    amount_millimes = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
+    attested = serializers.BooleanField(required=True)
+
+    def validate(self, attrs):
+        required = {
+            "review_transfer": {"topup_id", "reference", "amount_millimes"},
+            "approve_transfer": {"topup_id"},
+            "request_funding": {"reference", "amount_millimes"},
+            "approve_funding": {"funding_id"},
+            "issue_voucher": {"funding_id"},
+        }
+        if attrs["attested"] is not True or set(attrs) != required[attrs["action"]] | {"action", "attested"}:
+            raise serializers.ValidationError("Explicit review confirmation required.")
+        return attrs
+
+
+class WalletAdminPilotView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = operator(request)
+        can_manage = has_operational_capability(user, "payments.manage")
+        wallets = Wallet.objects.all()
+        entries = WalletEntry.objects.all()
+        pending = TransferTopup.objects.filter(status__in=("pending", "review"))
+        codes = PrepaidCode.objects.all()
+        available_codes = codes.filter(redeemed_entry__isnull=True, revoked_at__isnull=True)
+        # Liability components are deliberately separate from purchase debits.
+        # These are diagnostic counters, not recognized revenue or a trial balance.
+        query = request.query_params.get("q", "").strip()[:100]
+        wallet_rows = wallets
+        if query:
+            wallet_rows = wallet_rows.filter(Q(account__display_name__icontains=query) | Q(account__primary_user__email__icontains=query))
+        return no_store({
+            "test_only": True,
+            "actor_id": str(user.pk),
+            "can_manage": can_manage,
+            "transfers_enabled": getattr(settings, "WALLET2_TRANSFERS_ENABLED", False) is True,
+            "issuance_enabled": getattr(settings, "WALLET2_ISSUANCE_ENABLED", False) is True,
+            "metrics": {
+                "wallet_count": wallets.count(), "frozen_count": wallets.filter(frozen=True).count(),
+                "wallet_balance_millimes": total(wallets, "balance_millimes"),
+                "unredeemed_voucher_face_value_millimes": total(available_codes, "amount_millimes"),
+                "purchase_debits_millimes": total(entries.filter(source="purchase", direction="debit"), "amount_millimes"),
+                "pending_count": pending.count(),
+            },
+            "wallets": [{"id": str(w.pk), "account_id": str(w.account_id),
+                "name": w.account.display_name, "balance_millimes": str(w.balance_millimes),
+                "frozen": w.frozen} for w in wallet_rows.select_related("account").order_by("-created_at", "-id")[:50]],
+            "topups": [{"id": str(t.pk), "account_id": str(t.account_id),
+                "owner_id": str(t.account.primary_user_id), "name": t.account.display_name,
+                "channel": t.channel, "status": t.status, "amount_millimes": str(t.amount_millimes),
+                "reviewed_by": str(t.reviewed_by_id) if t.reviewed_by_id else None,
+                "reference": t.settlement_id if can_manage else None,
+                "created_at": t.created_at.isoformat()} for t in pending.select_related("account").order_by("created_at", "id")[:50]],
+            "fundings": [{"id": str(f.pk), "amount_millimes": str(f.amount_millimes),
+                "requested_by": str(f.requested_by_id), "approved": f.approved_at is not None,
+                "issued": f.voucher_id is not None, "reference": f.reference if can_manage else None,
+                "created_at": f.created_at.isoformat()} for f in VoucherFunding.objects.order_by("-created_at", "-id")[:50]],
+            "entries": [{"id": str(e.pk), "account_id": str(e.wallet.account_id),
+                "source": e.source, "direction": e.direction, "amount_millimes": str(e.amount_millimes),
+                "created_at": e.created_at.isoformat()} for e in entries.select_related("wallet").order_by("-created_at", "-id")[:50]],
+            "audit": [{"id": str(a.pk), "action": a.action, "target_id": a.target_id,
+                "occurred_at": a.occurred_at.isoformat()} for a in AuditRecord.objects.filter(domain="wallet2").order_by("-occurred_at", "-id")[:50]]
+                if has_operational_capability(user, "audit.view") else [],
+        })
+
+    def post(self, request):
+        user = operator(request, write=True)
+        scope = "wallet2_admin"
+        key_hash = auth_attempt_fingerprint(scope=scope, identifier=str(user.pk), remote_address="")
+        if reserve_attempts([AttemptBudget(scope, key_hash, 300, 20)]) is None:
+            raise Throttled(wait=300)
+        serializer = AdminActionSerializer(data=request.data)
+        if not serializer.is_valid():
+            raise ValidationError({"detail": "Invalid financial action."})
+        d = serializer.validated_data
+        try:
+            if d["action"] == "review_transfer":
+                item = review_transfer(actor_id=user.pk, topup_id=d["topup_id"],
+                    reference=d["reference"], confirmed_amount_millimes=int(d["amount_millimes"]))
+                return no_store({"id": str(item.pk), "status": item.status})
+            if d["action"] == "approve_transfer":
+                item = approve_transfer(actor_id=user.pk, topup_id=d["topup_id"])
+                return no_store({"entry_id": str(item.pk)})
+            if d["action"] == "request_funding":
+                item = request_funding(actor_id=user.pk, reference=d["reference"],
+                    amount_millimes=int(d["amount_millimes"]))
+                return no_store({"id": str(item.pk)})
+            if d["action"] == "approve_funding":
+                item = approve_funding(actor_id=user.pk, funding_id=d["funding_id"])
+                return no_store({"id": str(item.pk), "approved": True})
+            item = issue_voucher(actor_id=user.pk, funding_id=d["funding_id"])
+            # One-time disclosure; never returned by GET or logged here.
+            return no_store({"voucher_id": str(item.voucher_id), "code": item.code})
+        except (ValueError, ObjectDoesNotExist):
+            raise ValidationError({"detail": "Action unavailable. Refresh and verify review state."}) from None
