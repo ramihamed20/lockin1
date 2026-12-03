@@ -8,7 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.subscriptions.models import SubscriptionAccount
-from .models import PrepaidCode, Wallet, WalletEntry
+from .models import PrepaidCode, VoucherFunding, Wallet, WalletEntry
 
 _CODE = re.compile(r"LK-[A-Z2-7]{26}", re.ASCII)
 MAX_AMOUNT = 9_223_372_036_854_775_807
@@ -66,6 +66,11 @@ def redeem_prepaid_code(*, account_id, authenticated_user_id, code: str) -> Wall
     digest = code_digest(code)
     voucher = PrepaidCode.objects.select_for_update().filter(digest=digest).first()
     if voucher is None:
+        raise InvalidCode("Invalid or unavailable code.")
+    if not VoucherFunding.objects.filter(
+        voucher=voucher, approved_at__isnull=False, approved_by__isnull=False,
+        reference=voucher.funding_reference, amount_millimes=voucher.amount_millimes,
+    ).exists():
         raise InvalidCode("Invalid or unavailable code.")
     if voucher.redeemed_entry_id is not None:
         existing = voucher.redeemed_entry
