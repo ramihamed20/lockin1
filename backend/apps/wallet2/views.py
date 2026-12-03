@@ -72,6 +72,11 @@ class ActionSerializer(serializers.Serializer):
 class WalletPilotView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "no-store, private"
+        return response
+
     def get(self, request):
         user = _user(request)
         account = _account(user)
