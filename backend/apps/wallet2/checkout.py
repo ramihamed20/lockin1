@@ -79,6 +79,7 @@ def purchase_subscription(
     quoted_millimes: int, idempotency_key: str,
     renewal_subscription_id: UUID | None = None, expected_revision: int | None = None,
     upgrade: bool = False, pay_in_installments: bool = False,
+    expected_schedule_millimes: list[str] | None = None,
 ) -> CheckoutResult:
     # Hard test-only boundary in addition to the independent feature flag.
     if (
@@ -94,10 +95,14 @@ def purchase_subscription(
     if type(upgrade) is not bool or type(pay_in_installments) is not bool:
         raise ValueError("Invalid checkout mode.")
     renewing = renewal_subscription_id is not None
-    if upgrade and not renewing or pay_in_installments and renewing:
+    if (upgrade and not renewing) or (pay_in_installments and renewing):
         raise WalletUnavailable("Unsupported checkout mode.")
     if upgrade and getattr(settings, "WALLET2_UPGRADES_ENABLED", False) is not True:
         raise WalletUnavailable("Wallet upgrades are disabled.")
+    if pay_in_installments and (not isinstance(expected_schedule_millimes, list) or len(expected_schedule_millimes) < 2):
+        raise WalletUnavailable("An explicit complete installment schedule is required.")
+    if not pay_in_installments and expected_schedule_millimes is not None:
+        raise WalletUnavailable("Unexpected installment schedule.")
     if pay_in_installments and getattr(settings, "WALLET2_INSTALLMENTS_ENABLED", False) is not True:
         raise WalletUnavailable("Wallet installments are disabled.")
     if renewing:
@@ -122,6 +127,8 @@ def purchase_subscription(
     context = {"mode": "upgrade" if upgrade else "renewal" if renewing else "installments" if pay_in_installments else "new",
                "subscription_id": str(renewal_subscription_id) if renewing else None,
                "expected_revision": expected_revision}
+    if pay_in_installments:
+        context["schedule_millimes"] = expected_schedule_millimes
     existing = Payment.objects.filter(account=account, idempotency_key=key).select_related("price__plan_version").first()
     if existing is not None:
         if (
@@ -189,6 +196,8 @@ def purchase_subscription(
             or any(type(n) is not int or n <= 0 for n in schedule)
             or sum(schedule) != price.amount_minor):
         raise WalletUnavailable("Installment schedule unavailable.")
+    if pay_in_installments and expected_schedule_millimes != [str(to_millimes(n, price.currency_exponent, price.currency)) for n in schedule]:
+        raise WalletUnavailable("Installment schedule changed.")
     charge_minor = schedule[0] if pay_in_installments else price.amount_minor
     amount = to_millimes(charge_minor, price.currency_exponent, price.currency)
     if amount != quoted_millimes:
