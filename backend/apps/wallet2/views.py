@@ -15,6 +15,8 @@ from apps.subscriptions.models import SubscriptionAccount
 from platform_core.network import client_ip
 
 from .checkout import purchase_subscription
+from .installment_checkout import pay_next_installment
+from .quotes import checkout_quotes
 from .models import TransferTopup, Wallet, WalletEntry
 from .services import redeem_prepaid_code
 from .transfers import cancel_topup, request_topup
@@ -53,7 +55,7 @@ def _budget(request, user):
 
 
 class ActionSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=("redeem", "request", "cancel", "purchase"))
+    action = serializers.ChoiceField(choices=("redeem", "request", "cancel", "purchase", "renewal", "upgrade", "installments", "next_installment"))
     code = serializers.CharField(max_length=29, required=False, trim_whitespace=False, write_only=True)
     channel = serializers.ChoiceField(choices=("libyana", "bank"), required=False)
     amount_millimes = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
@@ -61,9 +63,18 @@ class ActionSerializer(serializers.Serializer):
     plan_id = serializers.UUIDField(required=False)
     price_id = serializers.UUIDField(required=False)
 
+    subscription_id = serializers.UUIDField(required=False)
+    expected_revision = serializers.RegexField(r"^[1-9][0-9]{0,18}$", max_length=19, required=False)
+    agreement_id = serializers.UUIDField(required=False)
+    expected_number = serializers.IntegerField(min_value=2, required=False)
+
     def validate(self, attrs):
         fields = {"redeem": {"code"}, "request": {"channel", "amount_millimes"},
-                  "cancel": {"topup_id"}, "purchase": {"plan_id", "price_id", "amount_millimes"}}
+                  "cancel": {"topup_id"}, "purchase": {"plan_id", "price_id", "amount_millimes"},
+                  "renewal": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
+                  "upgrade": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
+                  "installments": {"plan_id", "price_id", "amount_millimes"},
+                  "next_installment": {"agreement_id", "expected_number", "amount_millimes"}}
         if set(attrs) != fields[attrs["action"]] | {"action"}:
             raise serializers.ValidationError("Invalid action fields.")
         return attrs
@@ -83,8 +94,10 @@ class WalletPilotView(APIView):
         wallet = Wallet.objects.filter(account=account).first() if account else None
         entries = WalletEntry.objects.filter(wallet=wallet).order_by("-created_at", "-id")[:50] if wallet else []
         topups = TransferTopup.objects.filter(account=account).order_by("-created_at", "-id")[:50] if account else []
+        can_purchase = bool(account and wallet and not wallet.frozen and getattr(settings, "WALLET2_CHECKOUT_ENABLED", False))
         return Response({
             "test_only": True,
+            "checkout_quotes": checkout_quotes(user, account) if can_purchase else [],
             "balance_millimes": str(wallet.balance_millimes if wallet else 0),
             "frozen": bool(wallet and wallet.frozen),
             "can_redeem": bool(account and not (wallet and wallet.frozen)),
@@ -118,8 +131,14 @@ class WalletPilotView(APIView):
             if data["action"] == "cancel":
                 topup = cancel_topup(account_id=account.pk, authenticated_user_id=user.pk, topup_id=data["topup_id"])
                 return Response({"topup_id": str(topup.pk), "status": topup.status})
-            result = purchase_subscription(authenticated_user_id=user.pk, plan_id=data["plan_id"],
-                quoted_price_id=data["price_id"], quoted_millimes=int(data["amount_millimes"]), idempotency_key=key)
+            if data["action"] == "next_installment":
+                result = pay_next_installment(authenticated_user_id=user.pk, agreement_id=data["agreement_id"],
+                    expected_number=data["expected_number"], quoted_millimes=int(data["amount_millimes"]), idempotency_key=key)
+            else:
+                result = purchase_subscription(authenticated_user_id=user.pk, plan_id=data["plan_id"],
+                    quoted_price_id=data["price_id"], quoted_millimes=int(data["amount_millimes"]), idempotency_key=key,
+                    renewal_subscription_id=data.get("subscription_id"), expected_revision=int(data["expected_revision"]) if "expected_revision" in data else None,
+                    upgrade=data["action"] == "upgrade", pay_in_installments=data["action"] == "installments")
             return Response({"payment_id": str(result.payment_id), "invoice_id": str(result.invoice_id),
                              "subscription_id": str(result.subscription_id), "created": result.created})
         except (ValueError, ObjectDoesNotExist):
