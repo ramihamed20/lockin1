@@ -23,6 +23,11 @@ class WalletPilotApiTests(APITestCase):
         self.user, self.account = self.make_account("pilot-reader@example.test", now)
         self.other, self.other_account = self.make_account("pilot-other@example.test", now)
         self.wallet = Wallet.objects.create(account=self.account, balance_millimes=10000)
+        self.own_entry = WalletEntry.objects.create(
+            wallet=self.wallet, direction="credit", source="transfer",
+            source_reference="synthetic-own-credit", amount_millimes=10000,
+            balance_after_millimes=10000,
+        )
         other_wallet = Wallet.objects.create(account=self.other_account, balance_millimes=99000)
         self.other_entry = WalletEntry.objects.create(
             wallet=other_wallet, direction="credit", source="transfer",
@@ -46,7 +51,7 @@ class WalletPilotApiTests(APITestCase):
         result = self.client.get(self.path)
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.data["balance_millimes"], "10000")
-        self.assertEqual(result.data["entries"], [])
+        self.assertEqual([e["id"] for e in result.data["entries"]], [str(self.own_entry.pk)])
         self.assertNotContains(result, str(self.other_entry.pk))
 
     def test_anonymous_denied(self):
