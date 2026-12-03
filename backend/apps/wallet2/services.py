@@ -50,10 +50,10 @@ def next_balance(current: int, amount: int, direction: str) -> int:
 def redeem_prepaid_code(*, account_id, authenticated_user_id, code: str) -> WalletEntry:
     """Internal pilot only; replay by same owner returns the original entry.
 
-    Future API must impose throttling, account authorization and audit policy.
-    No endpoint is exposed. The flag defaults to disabled.
+    The test API imposes throttling and account authorization. The flag defaults to disabled.
     """
-    if getattr(settings, "WALLET2_ENABLED", False) is not True:
+    if (getattr(settings, "ENVIRONMENT", "") != "testing"
+            or getattr(settings, "WALLET2_ENABLED", False) is not True):
         raise WalletUnavailable("Wallet is disabled.")
     if authenticated_user_id is None:
         raise WalletUnavailable("Wallet unavailable.")
