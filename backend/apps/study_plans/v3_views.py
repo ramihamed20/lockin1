@@ -14,7 +14,7 @@ from uuid import UUID
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -375,7 +375,11 @@ class V3PullNextView(StudyPlanV3View):
         return Response(pull_next_available_task(_user(request)))
 
 
-class V3ProfilePrivacyResetView(StudyPlanV3View):
+class V3ProfilePrivacyResetView(APIView):
+    """Always available to authenticated students regardless of flags or subscription state."""
+
+    permission_classes = (IsAuthenticated,)
+
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def post(self, request: Request) -> Response:
         from .analysis_v3 import reset_learning_profile_privacy

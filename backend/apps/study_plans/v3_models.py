@@ -79,6 +79,9 @@ def default_planner_config() -> dict[str, Any]:
         "daily_warning_minutes": 480,
         "daily_technical_cap_minutes": 960,
         "session_max_minutes": 480,
+        "max_active_task_pool_size": 80,
+        "auto_replan_interval_hours": 48,
+        "universal_premium_rollout": False,
         "assistant_daily_quota": 5,
         "assistant_retention_days": 90,
         "ai_timeout_seconds": 12,
@@ -402,6 +405,7 @@ class TaskPoolItem(models.Model):
 
     class State(models.TextChoices):
         POOL_READY = "pool_ready", "Pool ready"
+        CURRICULUM_BACKLOG = "curriculum_backlog", "Curriculum backlog"
         SCHEDULED = "scheduled", "Scheduled"
         IN_PROGRESS = "in_progress", "In progress"
         COMPLETED = "completed", "Completed"
@@ -568,6 +572,7 @@ class PlanRevision(models.Model):
     class Trigger(models.TextChoices):
         MANUAL_APPLY = "manual_apply", "Manual apply"
         AUTO_24H = "auto_24h", "Automatic 24h replan"
+        AUTO_48H = "auto_48h", "Automatic 48h replan"
         WELCOME_BACK = "welcome_back", "Welcome-back rebalance"
         ROLLBACK = "rollback", "Rollback"
         ASSISTANT = "assistant", "AI assistant action"

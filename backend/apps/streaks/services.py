@@ -28,7 +28,7 @@ def active_policy() -> StreakPolicy:
                 "assessment.passed",
                 "focus.deep_session",
             ],
-            boundary_timezone="UTC",
+            boundary_timezone="Africa/Tripoli",
             rules={"minimum_focus_seconds": 1200},
             is_active=True,
         )

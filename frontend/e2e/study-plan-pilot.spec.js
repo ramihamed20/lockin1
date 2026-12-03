@@ -30,6 +30,7 @@ async function mock(page, { locale = "en", examStatus = 200, periods = exams, pr
     if (path === "/api/v1/auth/session") return send({ user: studentSession({ id: "pilot-student", preferred_language: locale }) });
     if (path === "/api/v1/auth/csrf") return send({ csrf_token: "test-csrf" });
     if (path === "/api/v1/operations/session") return send({}, 403);
+    if (path === "/api/v1/study-plan/v3/today") return send({ detail: "Study Plan 3.0 not enabled." }, 403);
     if (path === "/api/v1/study-plan/v2/exams") return send({ enabled: true, schema_version: 1, results: periods }, examStatus);
     if (path.endsWith("/apply") && onApply) return onApply(route, send);
     if (path.endsWith("/reading-preview")) {

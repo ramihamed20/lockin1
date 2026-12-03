@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict, deque
+from collections.abc import Sequence
 from uuid import UUID
 
 from django.db import transaction
@@ -69,6 +70,10 @@ def _publish_current(*, actor: User, question: Question) -> Question:
     )
 
 
+def _normalized_prompt_key(prompt: str) -> str:
+    return " ".join(prompt.strip().lower().split())
+
+
 @transaction.atomic
 def import_questions(
     *,
@@ -77,6 +82,7 @@ def import_questions(
     payload: object,
     publish: bool,
     metadata: dict[str, object] | None = None,
+    reuse_existing: Sequence[Question] | None = None,
 ) -> tuple[QuestionImportBatch, ImportValidationResult]:
     """Import one validated batch.
 
@@ -84,6 +90,11 @@ def import_questions(
     uses it to mark the batches it owns so a later run can replace exactly
     those; the Question import uses it to file a batch as ``source: exam``
     (previous years' questions).
+
+    When ``reuse_existing`` is provided, questions whose normalized prompt
+    matches an existing non-retired question on the sheet are revised in place
+    via ``revise_question`` so ``Question.id``, student answer history, XP
+    locks, and review links remain stable across versions.
     """
     validation = validate_question_import(payload)
     node = _sheet_node(sheet)
@@ -99,29 +110,57 @@ def import_questions(
         type_counts=validation.type_counts,
         warnings=list(validation.warnings),
     )
+    reusable_by_prompt: dict[str, deque[Question]] = defaultdict(deque)
+    for existing in reuse_existing or ():
+        if existing.workflow_status in {
+            Question.WorkflowStatus.IN_REVIEW,
+            Question.WorkflowStatus.RETIRED,
+        }:
+            continue
+        current = existing.current_version
+        if current is not None:
+            reusable_by_prompt[_normalized_prompt_key(current.prompt)].append(existing)
+
+    reused_count = 0
     for imported in validation.questions:
-        question = create_question(
-            actor=actor,
-            data=QuestionInput(
-                academic_node=node,
-                source_learning_object=sheet,
-                import_batch=batch,
-                metadata=dict(metadata or {}),
-                question_type=imported.question_type,
-                prompt=imported.prompt,
-                explanation=imported.explanation,
-                difficulty=imported.difficulty,
-                topic=imported.topic,
-                source_page=imported.source_page,
-                options=tuple(
-                    QuestionOptionInput(
-                        text=choice,
-                        is_correct=choice in imported.correct_answers,
-                    )
-                    for choice in imported.choices
-                ),
+        question_input = QuestionInput(
+            academic_node=node,
+            source_learning_object=sheet,
+            import_batch=batch,
+            metadata=dict(metadata or {}),
+            question_type=imported.question_type,
+            prompt=imported.prompt,
+            explanation=imported.explanation,
+            difficulty=imported.difficulty,
+            topic=imported.topic,
+            source_page=imported.source_page,
+            options=tuple(
+                QuestionOptionInput(
+                    text=choice,
+                    is_correct=choice in imported.correct_answers,
+                )
+                for choice in imported.choices
             ),
         )
+        prompt_key = _normalized_prompt_key(imported.prompt)
+        matched = (
+            reusable_by_prompt[prompt_key].popleft() if reusable_by_prompt[prompt_key] else None
+        )
+        if matched is not None:
+            question = revise_question(
+                actor=actor,
+                question_id=matched.id,
+                expected_revision=matched.revision,
+                data=question_input,
+            )
+            question.import_batch = batch
+            question.save(update_fields=("import_batch", "updated_at"))
+            reused_count += 1
+        else:
+            question = create_question(
+                actor=actor,
+                data=question_input,
+            )
         if publish:
             _publish_current(actor=actor, question=question)
     _audit(
@@ -132,6 +171,7 @@ def import_questions(
         metadata={
             "sheet_id": str(sheet.id),
             "question_count": batch.question_count,
+            "reused_question_count": reused_count,
             "type_counts": batch.type_counts,
             "published": publish,
         },

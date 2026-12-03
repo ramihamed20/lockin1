@@ -481,6 +481,13 @@ class ActiveStudyAttempt(models.Model):
     total = models.PositiveSmallIntegerField()
     passed = models.BooleanField(null=True, blank=True)
     continued_anyway = models.BooleanField(default=False)
+    bank_version = models.ForeignKey(
+        "content.ActiveStudyBankVersion",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="attempts",
+    )
     source_evidence = models.JSONField(default=dict, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -518,6 +525,8 @@ class ActiveStudyAnswer(models.Model):
         ActiveStudyAttempt, on_delete=models.CASCADE, related_name="answers"
     )
     question_position = models.PositiveSmallIntegerField()
+    question_uid = models.CharField(max_length=160, blank=True, default="")
+    question_snapshot = models.JSONField(default=dict, blank=True)
     selected_answer = models.CharField(max_length=1)
     was_correct = models.BooleanField()
     answered_at = models.DateTimeField(auto_now_add=True)

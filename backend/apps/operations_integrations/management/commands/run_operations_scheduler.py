@@ -28,6 +28,7 @@ class JobSpec:
     interval_setting: str
     default_interval_seconds: int
     options: Callable[[], dict[str, Any]]
+    min_interval_seconds: int = 60
 
 
 def _no_options() -> dict[str, Any]:
@@ -48,6 +49,8 @@ def _motivation_window_options() -> dict[str, int]:
 # for everything behind it. Account email goes first: a verification code is
 # only good for ten minutes and the reader is waiting on the screen for it,
 # while every other job here is background work that can start a little later.
+# The bounded Intelligence Fast Outbox Lane runs immediately second (capped to
+# 3.5s per tick) so learning events project promptly without ever starving email.
 JOBS = (
     JobSpec(
         "account_email_delivery",
@@ -55,6 +58,22 @@ JOBS = (
         "ACCOUNT_EMAIL_DELIVERY_INTERVAL_SECONDS",
         60,
         _no_options,
+    ),
+    JobSpec(
+        "intelligence_outbox_fast",
+        "process_intelligence_outbox",
+        "INTELLIGENCE_OUTBOX_FAST_INTERVAL_SECONDS",
+        10,
+        lambda: {"batch_size": 100, "max_seconds": 3.5, "max_batches": 2},
+        min_interval_seconds=5,
+    ),
+    JobSpec(
+        "intelligence_suppression_sync",
+        "apply_privacy_suppression_ledger",
+        "INTELLIGENCE_SUPPRESSION_SYNC_INTERVAL_SECONDS",
+        60,
+        lambda: {"reconcile_auto": True},
+        min_interval_seconds=15,
     ),
     JobSpec(
         "lock_in_expiry",
@@ -165,7 +184,7 @@ class Command(BaseCommand):
                 close_old_connections()
             for job in JOBS:
                 interval = max(
-                    60,
+                    job.min_interval_seconds,
                     int(
                         getattr(
                             settings,

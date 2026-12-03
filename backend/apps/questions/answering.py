@@ -144,6 +144,11 @@ def retry_question(
     if sorted(receipt.selected_option_ids) != selected_ids or receipt.version_id != version.pk:
         raise AnswerRejected("That retry key already belongs to a different submission.")
     is_correct = receipt.is_correct
+    if created:
+        from apps.intelligence.backfill import build_question_retry_event_kwargs
+        from apps.intelligence.events import emit_learning_event
+
+        emit_learning_event(**build_question_retry_event_kwargs(receipt))
     if created and not is_correct:
         _record_wrong(
             user=user,
@@ -199,6 +204,10 @@ def answer_question(
                 is_correct=is_correct,
                 answered_at=now,
             )
+            from apps.intelligence.backfill import build_question_answer_event_kwargs
+            from apps.intelligence.events import emit_learning_event
+
+            emit_learning_event(**build_question_answer_event_kwargs(answer))
             publish_after_commit(QuestionAnswerRecorded(user_id=user.pk, answer_id=answer.pk))
             if not is_correct:
                 _record_wrong(

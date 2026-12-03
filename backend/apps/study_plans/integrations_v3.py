@@ -37,7 +37,12 @@ from platform_core.events import domain_events
 from .models import StudyEvidence, StudyPlanItem
 from .services import plan_today, profile_for
 from .v3_models import PlanTaskLink, StudentLearningProfile, TaskPoolItem
-from .v3_services import _ACTIVE_PLAN_STATUSES, is_v3_enabled_for_user, upsert_pool_item
+from .v3_services import (
+    _ACTIVE_PLAN_STATUSES,
+    is_v3_enabled_for_user,
+    promote_curriculum_backlog,
+    upsert_pool_item,
+)
 
 SUPPORTED_V3_ACTIVITIES = frozenset(
     {
@@ -142,6 +147,10 @@ def record_question_retry_zero_xp(
         is_correct=is_correct,
         source_context=source_context[:32],
     )
+    from apps.intelligence.backfill import build_question_retry_event_kwargs
+    from apps.intelligence.events import emit_learning_event
+
+    emit_learning_event(**build_question_retry_event_kwargs(log))
     StudentLearningProfile.objects.update_or_create(
         user=user, defaults={"last_activity_at": timezone.now()}
     )
@@ -246,6 +255,7 @@ def _complete_matching_task(item: StudyPlanItem) -> None:
             "updated_at",
         ]
     )
+    promote_curriculum_backlog(pool.user)
 
 
 @transaction.atomic

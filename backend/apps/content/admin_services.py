@@ -54,6 +54,7 @@ from .editions import (
     summary_role,
 )
 from .models import (
+    ActiveStudyBankVersion,
     ActiveStudyQuestionContent,
     ActiveStudySettings,
     CatalogDocument,
@@ -1498,6 +1499,19 @@ def save_active_study_question_content(
             )
         )
         action = "content.active_study_questions_replaced"
+    ActiveStudyBankVersion.objects.get_or_create(
+        sheet=sheet,
+        difficulty=difficulty_key,
+        revision=content.revision,
+        defaults={
+            "payload": content.payload,
+            "plan_signature": content.plan_signature,
+            "source_version": content.source_version,
+            "checkpoint_question_count": content.checkpoint_question_count,
+            "final_exam_question_count": content.final_exam_question_count,
+            "created_by": actor,
+        },
+    )
     record_audit(
         actor=actor,
         action=action,
@@ -1578,6 +1592,21 @@ def delete_active_study_question_content(
     )
     if content.revision != expected_revision:
         raise ContentConflictError("This Active Study content changed. Reload and try again.")
+    # Preserve an immutable archive snapshot before removing the live mutable bank row
+    # so historical attempts and analytics never lose their source bank content.
+    ActiveStudyBankVersion.objects.get_or_create(
+        sheet=sheet,
+        difficulty=difficulty_key,
+        revision=content.revision,
+        defaults={
+            "payload": content.payload,
+            "plan_signature": content.plan_signature,
+            "source_version": content.source_version,
+            "checkpoint_question_count": content.checkpoint_question_count,
+            "final_exam_question_count": content.final_exam_question_count,
+            "created_by": content.updated_by,
+        },
+    )
     checkpoint_question_count = content.checkpoint_question_count
     final_exam_question_count = content.final_exam_question_count
     content.delete()

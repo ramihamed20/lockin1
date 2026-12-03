@@ -131,6 +131,11 @@ export default function Progress({ user = null }) {
         {streak && <article className="progress-stat-card progress-stat-card--streak"><span className="progress-stat-icon"><Icon name="flame" size={25} /></span><div><small>{t("progress.currentStreak")}</small><strong dir="auto">{currentDays} <em>{t("progress.dayCount", { count: currentDays })}</em></strong><p dir="auto">{t("progress.personalBest", { count: longestDays })}</p></div><Icon name="activity" size={26} /></article>}
         {streak && <article className="progress-stat-card progress-stat-card--policy"><span className="progress-stat-icon"><Icon name="calendar" size={25} /></span><div><small>{t("progress.streakPolicy")}</small><strong dir="auto">{!streak.policy?.title || streak.policy.title === "Meaningful learning days" ? t(streak.policy?.title ? "progress.meaningfulDays" : "progress.learningDays") : streak.policy.title}</strong><p dir="auto">{t("progress.graceDays", { count: streak?.policy?.grace_days ?? 0 })}</p></div><Icon name="help" size={19} /></article>}
       </section>
+      <div style={{ margin: "0.5rem 0 1rem" }}>
+        <a href="/memory" className="btn btn-secondary" data-testid="progress-memory-link">
+          {document.documentElement.dir === "rtl" ? "ذاكرة التعلّم طويلة المدى" : "Long-Term Learning Memory"}
+        </a>
+      </div>
 
       <section className="progress-detail-grid">
         <article className={`progress-ledger-panel progress-mobile-section ${progressSection === "history" ? "is-active" : ""}`}>

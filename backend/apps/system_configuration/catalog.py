@@ -160,5 +160,60 @@ DEFINITIONS = {
             value_type="boolean",
             default=True,
         ),
+        ConfigurationDefinition(
+            key="intelligence_core",
+            name="Lock-in Intelligence core pipeline",
+            description=(
+                "Enables unified LearningEvent emission, transactional outbox processing, "
+                "and deterministic LearnerConceptState memory updates. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="content_quality_quarantine",
+            name="Content quality quarantine & evidence invalidation",
+            description=(
+                "Enables question/content defect quarantine and deterministic memory "
+                "recomputation on evidence invalidation. Requires intelligence_core."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="history_backfill",
+            name="Historical learning event backfill",
+            description=(
+                "Enables resumable, idempotent administrative backfill of verified historical "
+                "learning records. Requires intelligence_core and content_quality_quarantine."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="knowledge_map",
+            name="Knowledge graph & learner memory map",
+            description=(
+                "Enables cross-year CanonicalConcept graph queries and the student "
+                "concept-level learning memory view. Requires intelligence_core."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="intelligence_beta_v1_config",
+            name="Mastery model beta_v1 calibration thresholds (JSON)",
+            description=(
+                "Versioned, transparent JSON calibration thresholds for deterministic "
+                "4D mastery (tau_days, difficulty_mult, item_type_mult, status thresholds)."
+            ),
+            value_type="string",
+            default=(
+                '{"model_version":"beta_v1","min_evidence_count":4,"min_distinct_items":3,'
+                '"verification_gap_days":30.0,"good_evidence_score":0.78,'
+                '"good_evidence_confidence":0.60,"good_evidence_min_sessions":2,'
+                '"needs_practice_score":0.58}'
+            ),
+        ),
     )
 }

@@ -1,0 +1,813 @@
+"""WP-03 Resumable, Idempotent Historical Backfill & Canonical Payload Builders.
+
+Design invariants:
+- Both live domain hooks and historical backfill call the SAME payload/key builders so
+  `(source_system, source_record_id, event_type)` and `payload_digest` match 100%:
+  re-running backfill over live-emitted rows is strictly idempotent (`duplicate`), never
+  creating double evidence or 409 digest conflicts.
+- Supports ALL approved historical sources:
+  `questions`, `question_retries`, `assessments`, `active_study`, `learn_from_others`,
+  `review`, `written`, `explain_attempts`, `focus_sessions` (incl. `FocusSessionParticipant`).
+- Legacy unversioned rows are NEVER reconstructed from mutable live content; they are
+  explicitly skipped and counted under `skipped_unversioned`.
+- Automatically reconciles the external Privacy Suppression Ledger BEFORE scanning
+  historical rows on live runs so post-restore gaps can NEVER resurrect erased/reset users.
+- Suppressed, memory-reset (`occurred_at <= memory_reset_at`), and deleted users are
+  strictly skipped (`skipped_suppressed`) and never resurrected.
+- Persists resumable keyset cursors in `BackfillJobCursor` (non-personal metadata) and
+  supports `--dry-run` for exact reconciliation before writing a single row.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from apps.assessments.models import Attempt, AttemptQuestion
+from apps.content.models import LearnFromOthersAnswer
+from apps.focus.models import ActiveStudyAnswer, FocusSession, FocusSessionParticipant
+from apps.knowledge.models import ExplainAttempt
+from apps.questions.models import QuestionAnswer, QuestionRetryLog, WrittenAttempt
+from apps.review.models import ReviewAnswerLog
+
+from .events import _is_suppressed_for_user, emit_learning_event
+from .flags import is_flag_enabled
+from .models import BackfillJobCursor, LearningEvent, LearningOutboxEvent
+from .suppression_ledger import reconcile_external_suppression_ledger
+
+ALL_BACKFILL_SOURCES = (
+    "questions",
+    "question_retries",
+    "assessments",
+    "active_study",
+    "learn_from_others",
+    "review",
+    "written",
+    "explain_attempts",
+    "focus_sessions",
+)
+
+
+def _normalize_option_set(raw: Any) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    return sorted(str(item) for item in raw if item is not None)
+
+
+def build_question_answer_event_kwargs(answer: QuestionAnswer) -> dict[str, Any]:
+    """Canonical event parameters for `questions.QuestionAnswer` (live & backfill)."""
+    version = answer.version
+    return {
+        "user": answer.user,
+        "event_type": LearningEvent.EventType.QUESTION_ANSWERED,
+        "source_system": "questions",
+        "source_record_id": str(answer.pk),
+        "idempotency_key": f"questions:answer:{answer.pk}",
+        "occurred_at": answer.answered_at,
+        "content_version_id": answer.version_id,
+        "payload": {
+            "target_type": "question_version",
+            "target_id": str(answer.version_id),
+            "question_id": str(answer.question_id),
+            "item_key": f"question:{answer.question_id}",
+            "was_correct": bool(answer.is_correct),
+            "difficulty": str(getattr(version, "difficulty", "medium") or "medium").lower(),
+            "item_type": str(
+                getattr(version, "question_type", "single_choice") or "single_choice"
+            ).lower(),
+            "learning_scope": "primary_curriculum",
+            "counts_for_primary_curriculum": True,
+        },
+    }
+
+
+def build_question_retry_event_kwargs(retry: QuestionRetryLog) -> dict[str, Any]:
+    """Canonical event parameters for `questions.QuestionRetryLog`."""
+    version = retry.version
+    return {
+        "user": retry.user,
+        "event_type": LearningEvent.EventType.QUESTION_RETRIED,
+        "source_system": "questions",
+        "source_record_id": str(retry.pk),
+        "idempotency_key": f"questions:retry:{retry.pk}",
+        "occurred_at": retry.answered_at,
+        "content_version_id": retry.version_id,
+        "payload": {
+            "target_type": "question_version",
+            "target_id": str(retry.version_id),
+            "question_id": str(retry.question_id),
+            "item_key": f"question:{retry.question_id}",
+            "was_correct": bool(retry.is_correct),
+            "source_context": str(retry.source_context or "study_plan")[:32],
+            "difficulty": str(getattr(version, "difficulty", "medium") or "medium").lower(),
+            "item_type": str(
+                getattr(version, "question_type", "single_choice") or "single_choice"
+            ).lower(),
+            "learning_scope": "primary_curriculum",
+            "counts_for_primary_curriculum": True,
+        },
+    }
+
+
+def build_learn_from_others_answer_event_kwargs(
+    answer: LearnFromOthersAnswer,
+) -> dict[str, Any]:
+    """Canonical event for authorized cross-university `content.LearnFromOthersAnswer`.
+
+    Contributes to concept-level learning memory when mapped to verified CanonicalConcepts,
+    while strictly keeping `counts_for_primary_curriculum=False` to preserve Study Plan
+    and primary curriculum isolation.
+    """
+    version = answer.version
+    return {
+        "user": answer.user,
+        "event_type": LearningEvent.EventType.QUESTION_ANSWERED,
+        "source_system": "learn_from_others",
+        "source_record_id": str(answer.pk),
+        "idempotency_key": f"learn_from_others:answer:{answer.pk}",
+        "occurred_at": answer.answered_at,
+        "content_version_id": answer.version_id,
+        "payload": {
+            "target_type": "question_version",
+            "target_id": str(answer.version_id),
+            "question_id": str(version.question_id),
+            "item_key": f"question:{version.question_id}",
+            "was_correct": bool(answer.is_correct),
+            "difficulty": str(getattr(version, "difficulty", "medium") or "medium").lower(),
+            "item_type": str(
+                getattr(version, "question_type", "single_choice") or "single_choice"
+            ).lower(),
+            "learning_scope": "learn_from_others",
+            "counts_for_primary_curriculum": False,
+            "pilot_route_id": str(answer.route_id),
+        },
+    }
+
+
+def build_attempt_question_event_kwargs(
+    aq: AttemptQuestion,
+    *,
+    selected_option_ids: list[Any],
+    submitted_at: datetime,
+) -> dict[str, Any]:
+    """Canonical event parameters for graded `assessments.AttemptQuestion`."""
+    was_correct = _normalize_option_set(selected_option_ids) == _normalize_option_set(
+        aq.correct_option_ids
+    )
+    return {
+        "user": aq.attempt.user,
+        "event_type": LearningEvent.EventType.QUIZ_QUESTION_ANSWERED,
+        "source_system": "assessments",
+        "source_record_id": str(aq.pk),
+        "idempotency_key": f"assessments:aq:{aq.pk}",
+        "occurred_at": submitted_at,
+        "content_version_id": aq.question_version_id,
+        "session_id": aq.attempt_id,
+        "payload": {
+            "target_type": "question_version",
+            "target_id": str(aq.question_version_id),
+            "attempt_id": str(aq.attempt_id),
+            "quiz_id": str(aq.attempt.quiz_id),
+            "item_key": f"qv:{aq.question_version_id}",
+            "was_correct": bool(was_correct),
+            "difficulty": str(aq.difficulty or "medium").lower(),
+            "item_type": str(aq.question_type or "single_choice").lower(),
+            "learning_scope": "primary_curriculum",
+            "counts_for_primary_curriculum": True,
+        },
+    }
+
+
+def build_active_study_answer_event_kwargs(answer: ActiveStudyAnswer) -> dict[str, Any]:
+    """Canonical event parameters for `focus.ActiveStudyAnswer` (primary & Learn From Others)."""
+    attempt = answer.attempt
+    run = attempt.run
+    snapshot = answer.question_snapshot if isinstance(answer.question_snapshot, dict) else {}
+    difficulty = str(snapshot.get("difficulty") or run.difficulty or "medium").lower()
+    if difficulty not in ("easy", "medium", "hard"):
+        difficulty = "medium"
+    item_key = (
+        f"active_study:{answer.question_uid}"
+        if answer.question_uid
+        else (
+            f"active_study:{attempt.bank_version_id}:{attempt.kind}:"
+            f"{attempt.part_number or 0}:{answer.question_position}"
+        )
+    )
+    target_id = answer.question_uid or str(attempt.bank_version_id or attempt.pk)
+    is_pilot = run.pilot_route_id is not None
+    payload: dict[str, Any] = {
+        "target_type": "active_study_question",
+        "target_id": target_id[:160],
+        "item_key": item_key[:180],
+        "kind": str(attempt.kind),
+        "was_correct": bool(answer.was_correct),
+        "difficulty": difficulty,
+        "item_type": "single_choice",
+        "learning_scope": "learn_from_others" if is_pilot else "primary_curriculum",
+        "counts_for_primary_curriculum": not is_pilot,
+    }
+    if is_pilot:
+        payload["pilot_route_id"] = str(run.pilot_route_id)
+    return {
+        "user": run.user,
+        "event_type": LearningEvent.EventType.ACTIVE_STUDY_ANSWERED,
+        "source_system": "focus",
+        "source_record_id": str(answer.pk),
+        "idempotency_key": f"focus:active_answer:{answer.pk}",
+        "occurred_at": answer.answered_at,
+        "content_version_id": attempt.bank_version_id,
+        "session_id": attempt.pk,
+        "payload": payload,
+    }
+
+
+def build_review_answer_event_kwargs(log: ReviewAnswerLog) -> dict[str, Any]:
+    """Canonical event parameters for `review.ReviewAnswerLog`."""
+    qv = log.question_version
+    return {
+        "user": log.user,
+        "event_type": LearningEvent.EventType.REVIEW_RECALLED,
+        "source_system": "review",
+        "source_record_id": str(log.pk),
+        "idempotency_key": f"review:log:{log.pk}",
+        "occurred_at": log.answered_at,
+        "content_version_id": log.question_version_id,
+        "payload": {
+            "target_type": "question_version",
+            "target_id": str(log.question_version_id),
+            "review_item_id": str(log.review_item_id),
+            "item_key": f"review:{log.review_item_id}",
+            "context": str(log.context),
+            "was_correct": bool(log.was_correct),
+            "confidence": str(log.confidence or ""),
+            "difficulty": str(getattr(qv, "difficulty", "medium") or "medium").lower(),
+            "item_type": str(
+                getattr(qv, "question_type", "single_choice") or "single_choice"
+            ).lower(),
+            "learning_scope": "primary_curriculum",
+            "counts_for_primary_curriculum": True,
+        },
+    }
+
+
+def build_written_attempt_event_kwargs(attempt: WrittenAttempt) -> dict[str, Any]:
+    """Canonical event for `questions.WrittenAttempt` — NEVER includes raw answer text."""
+    score = round(max(0.0, min(1.0, float(attempt.score_tenths) / 100.0)), 4)
+    return {
+        "user": attempt.user,
+        "event_type": LearningEvent.EventType.GRADE_FINALIZED,
+        "source_system": "written",
+        "source_record_id": str(attempt.pk),
+        "idempotency_key": f"written:attempt:{attempt.pk}",
+        "occurred_at": attempt.created_at,
+        "content_version_id": None,
+        "payload": {
+            "target_type": "written_question",
+            "target_id": str(attempt.question_id),
+            "item_key": f"written:{attempt.question_id}",
+            "score": score,
+            "grading_status": str(attempt.status or "review")[:24],
+            "difficulty": "medium",
+            "item_type": "written_rubric",
+            "learning_scope": "primary_curriculum",
+            "counts_for_primary_curriculum": True,
+        },
+    }
+
+
+def build_explain_attempt_event_kwargs(item: ExplainAttempt) -> dict[str, Any]:
+    """Canonical event for `knowledge.ExplainAttempt` (weight=0.0 self-reported, zero free text)."""
+    canonical_ids = sorted(
+        {
+            str(cid)
+            for cid in item.question.concepts.filter(
+                canonical_concept_id__isnull=False
+            ).values_list("canonical_concept_id", flat=True)
+        }
+    )
+    return {
+        "user": item.owner,
+        "event_type": LearningEvent.EventType.EXPLAIN_SELF_REVIEWED,
+        "source_system": "knowledge",
+        "source_record_id": str(item.pk),
+        "idempotency_key": f"knowledge:explain:{item.pk}",
+        "occurred_at": item.created_at,
+        "content_version_id": None,
+        "payload": {
+            "target_type": "explain_question",
+            "target_id": str(item.question_id),
+            "self_rating": str(item.self_rating or "")[:32],
+            "confidence": str(item.confidence or "")[:32],
+            "concept_ids": canonical_ids,
+        },
+    }
+
+
+def build_focus_session_event_kwargs(session: FocusSession) -> dict[str, Any]:
+    """Canonical exposure-only event for completed `focus.FocusSession` (weight=0.0)."""
+    ts = session.ended_at or session.last_activity_at or session.started_at
+    return {
+        "user": session.user,
+        "event_type": LearningEvent.EventType.SESSION_COMPLETED,
+        "source_system": "focus_session",
+        "source_record_id": f"session:{session.pk}",
+        "idempotency_key": f"focus:session:{session.pk}",
+        "occurred_at": ts,
+        "content_version_id": None,
+        "session_id": session.pk,
+        "payload": {
+            "role": "owner",
+            "session_type": str(session.session_type)[:24],
+            "context_type": str(session.context_type)[:24],
+            "planned_duration_seconds": int(session.planned_duration_seconds or 0),
+            "counts_for_mastery": False,
+        },
+    }
+
+
+def build_focus_participant_event_kwargs(
+    participant: FocusSessionParticipant,
+) -> dict[str, Any]:
+    """Canonical exposure-only event for `focus.FocusSessionParticipant` (weight=0.0)."""
+    ts = (
+        participant.credited_at
+        or participant.left_at
+        or participant.last_seen_at
+        or participant.joined_at
+    )
+    return {
+        "user": participant.user,
+        "event_type": LearningEvent.EventType.SESSION_COMPLETED,
+        "source_system": "focus_participant",
+        "source_record_id": f"participant:{participant.pk}",
+        "idempotency_key": f"focus:participant:{participant.pk}",
+        "occurred_at": ts,
+        "content_version_id": None,
+        "session_id": participant.session_id,
+        "payload": {
+            "role": "participant",
+            "active_seconds": int(participant.active_microseconds // 1_000_000),
+            "completed_pages": int(participant.completed_pages or 0),
+            "counts_for_mastery": False,
+        },
+    }
+
+
+@dataclass
+class SourceBackfillStats:
+    source_name: str
+    dry_run: bool
+    scanned: int = 0
+    emitted: int = 0
+    duplicates: int = 0
+    skipped_suppressed: int = 0
+    skipped_unversioned: int = 0
+    completed: bool = False
+
+
+def _keyset_filter(ts_field: str, last_ts: datetime | None, last_id: str) -> Q:
+    if last_ts is None:
+        return Q()
+    if last_id:
+        return Q(**{f"{ts_field}__gt": last_ts}) | (Q(**{ts_field: last_ts}) & Q(id__gt=last_id))
+    return Q(**{f"{ts_field}__gt": last_ts})
+
+
+def _record_backfill_candidate(
+    *,
+    kwargs: dict[str, Any],
+    stats: SourceBackfillStats,
+    dry_run: bool,
+) -> None:
+    user = kwargs["user"]
+    occurred_at = kwargs["occurred_at"]
+    suppressed, _reason = _is_suppressed_for_user(
+        user=user,
+        occurred_at=occurred_at,
+        claimed_memory_epoch=None,
+    )
+    if suppressed:
+        stats.skipped_suppressed += 1
+        return
+
+    if dry_run:
+        exists = LearningEvent.objects.filter(
+            Q(user=user, idempotency_key=kwargs["idempotency_key"])
+            | Q(
+                source_system=kwargs["source_system"],
+                source_record_id=kwargs["source_record_id"],
+                event_type=kwargs["event_type"],
+            )
+        ).exists()
+        if exists:
+            stats.duplicates += 1
+        else:
+            stats.emitted += 1
+        return
+
+    res = emit_learning_event(
+        **kwargs,
+        provenance=LearningEvent.Provenance.BACKFILL,
+        priority=LearningOutboxEvent.Priority.RECOMPUTE,
+        bypass_flag_check=True,
+    )
+    if res.status == "created":
+        stats.emitted += 1
+    elif res.status == "duplicate":
+        stats.duplicates += 1
+    elif res.status in ("dropped_post_reset", "dropped_deleted"):
+        stats.skipped_suppressed += 1
+
+
+def _run_single_source(
+    *,
+    source_name: str,
+    batch_size: int,
+    max_batches: int | None,
+    dry_run: bool,
+    reset_cursor: bool,
+    user_id: UUID | None,
+) -> SourceBackfillStats:
+    stats = SourceBackfillStats(source_name=source_name, dry_run=dry_run)
+    cursor = None
+    if not dry_run:
+        cursor, _ = BackfillJobCursor.objects.get_or_create(source_name=source_name)
+        if reset_cursor:
+            cursor.last_cursor_ts = None
+            cursor.last_cursor_id = ""
+            cursor.status = BackfillJobCursor.Status.IDLE
+            cursor.total_scanned = 0
+            cursor.total_emitted = 0
+            cursor.total_skipped_suppressed = 0
+            cursor.total_skipped_unversioned = 0
+            cursor.total_duplicates = 0
+            cursor.last_error = ""
+            cursor.save()
+        cursor.status = BackfillJobCursor.Status.RUNNING
+        cursor.save(update_fields=["status", "updated_at"])
+        last_ts = cursor.last_cursor_ts
+        last_id = cursor.last_cursor_id
+    else:
+        existing = BackfillJobCursor.objects.filter(source_name=source_name).first()
+        last_ts = None if (reset_cursor or existing is None) else existing.last_cursor_ts
+        last_id = "" if (reset_cursor or existing is None) else existing.last_cursor_id
+
+    batches_done = 0
+    try:
+        while True:
+            if max_batches is not None and batches_done >= max_batches:
+                break
+
+            rows: list[tuple[datetime, str, dict[str, Any] | None]] = []
+
+            if source_name == "questions":
+                qa_qs = (
+                    QuestionAnswer.objects.select_related("user", "version")
+                    .filter(_keyset_filter("answered_at", last_ts, last_id))
+                    .order_by("answered_at", "id")
+                )
+                if user_id is not None:
+                    qa_qs = qa_qs.filter(user_id=user_id)
+                for qa_item in qa_qs[:batch_size]:
+                    if not getattr(qa_item, "version_id", None):
+                        rows.append((qa_item.answered_at, str(qa_item.pk), None))
+                    else:
+                        rows.append(
+                            (
+                                qa_item.answered_at,
+                                str(qa_item.pk),
+                                build_question_answer_event_kwargs(qa_item),
+                            )
+                        )
+
+            elif source_name == "question_retries":
+                qr_qs = (
+                    QuestionRetryLog.objects.select_related("user", "version")
+                    .filter(_keyset_filter("answered_at", last_ts, last_id))
+                    .order_by("answered_at", "id")
+                )
+                if user_id is not None:
+                    qr_qs = qr_qs.filter(user_id=user_id)
+                for qr_item in qr_qs[:batch_size]:
+                    if not getattr(qr_item, "version_id", None):
+                        rows.append((qr_item.answered_at, str(qr_item.pk), None))
+                    else:
+                        rows.append(
+                            (
+                                qr_item.answered_at,
+                                str(qr_item.pk),
+                                build_question_retry_event_kwargs(qr_item),
+                            )
+                        )
+
+            elif source_name == "assessments":
+                aq_qs = (
+                    AttemptQuestion.objects.select_related("attempt__user", "answer")
+                    .filter(
+                        attempt__status__in=(
+                            Attempt.Status.SUBMITTED,
+                            Attempt.Status.EXPIRED,
+                        ),
+                        attempt__completed_at__isnull=False,
+                        answer__isnull=False,
+                    )
+                    .filter(_keyset_filter("attempt__completed_at", last_ts, last_id))
+                    .order_by("attempt__completed_at", "id")
+                )
+                if user_id is not None:
+                    aq_qs = aq_qs.filter(attempt__user_id=user_id)
+                for aq_item in aq_qs[:batch_size]:
+                    ts = aq_item.attempt.completed_at or aq_item.attempt.updated_at
+                    if not getattr(aq_item, "question_version_id", None):
+                        rows.append((ts, str(aq_item.pk), None))
+                    else:
+                        rows.append(
+                            (
+                                ts,
+                                str(aq_item.pk),
+                                build_attempt_question_event_kwargs(
+                                    aq_item,
+                                    selected_option_ids=list(
+                                        aq_item.answer.selected_option_ids or []
+                                    ),
+                                    submitted_at=ts,
+                                ),
+                            )
+                        )
+
+            elif source_name == "active_study":
+                as_qs = (
+                    ActiveStudyAnswer.objects.select_related("attempt__run__user")
+                    .filter(_keyset_filter("answered_at", last_ts, last_id))
+                    .order_by("answered_at", "id")
+                )
+                if user_id is not None:
+                    as_qs = as_qs.filter(attempt__run__user_id=user_id)
+                for as_item in as_qs[:batch_size]:
+                    has_immutable_id = bool(as_item.question_uid) or (
+                        as_item.attempt.bank_version_id is not None
+                    )
+                    if not has_immutable_id:
+                        rows.append((as_item.answered_at, str(as_item.pk), None))
+                    else:
+                        rows.append(
+                            (
+                                as_item.answered_at,
+                                str(as_item.pk),
+                                build_active_study_answer_event_kwargs(as_item),
+                            )
+                        )
+
+            elif source_name == "learn_from_others":
+                lfo_qs = (
+                    LearnFromOthersAnswer.objects.select_related("user", "version")
+                    .filter(_keyset_filter("answered_at", last_ts, last_id))
+                    .order_by("answered_at", "id")
+                )
+                if user_id is not None:
+                    lfo_qs = lfo_qs.filter(user_id=user_id)
+                for lfo_item in lfo_qs[:batch_size]:
+                    if not getattr(lfo_item, "version_id", None):
+                        rows.append((lfo_item.answered_at, str(lfo_item.pk), None))
+                    else:
+                        rows.append(
+                            (
+                                lfo_item.answered_at,
+                                str(lfo_item.pk),
+                                build_learn_from_others_answer_event_kwargs(lfo_item),
+                            )
+                        )
+
+            elif source_name == "review":
+                rev_qs = (
+                    ReviewAnswerLog.objects.select_related("user", "question_version")
+                    .filter(_keyset_filter("answered_at", last_ts, last_id))
+                    .order_by("answered_at", "id")
+                )
+                if user_id is not None:
+                    rev_qs = rev_qs.filter(user_id=user_id)
+                for rev_item in rev_qs[:batch_size]:
+                    if rev_item.question_version_id is None:
+                        rows.append((rev_item.answered_at, str(rev_item.pk), None))
+                    else:
+                        rows.append(
+                            (
+                                rev_item.answered_at,
+                                str(rev_item.pk),
+                                build_review_answer_event_kwargs(rev_item),
+                            )
+                        )
+
+            elif source_name == "written":
+                wr_qs = (
+                    WrittenAttempt.objects.select_related("user")
+                    .filter(_keyset_filter("created_at", last_ts, last_id))
+                    .order_by("created_at", "id")
+                )
+                if user_id is not None:
+                    wr_qs = wr_qs.filter(user_id=user_id)
+                for wr_item in wr_qs[:batch_size]:
+                    if not isinstance(wr_item.snapshot, dict) or not wr_item.snapshot:
+                        rows.append((wr_item.created_at, str(wr_item.pk), None))
+                    else:
+                        rows.append(
+                            (
+                                wr_item.created_at,
+                                str(wr_item.pk),
+                                build_written_attempt_event_kwargs(wr_item),
+                            )
+                        )
+
+            elif source_name == "explain_attempts":
+                ex_qs = (
+                    ExplainAttempt.objects.select_related("owner", "question")
+                    .prefetch_related("question__concepts")
+                    .filter(_keyset_filter("created_at", last_ts, last_id))
+                    .order_by("created_at", "id")
+                )
+                if user_id is not None:
+                    ex_qs = ex_qs.filter(owner_id=user_id)
+                for ex_item in ex_qs[:batch_size]:
+                    rows.append(
+                        (
+                            ex_item.created_at,
+                            str(ex_item.pk),
+                            build_explain_attempt_event_kwargs(ex_item),
+                        )
+                    )
+
+            elif source_name == "focus_sessions":
+                # Completed FocusSessions + credited FocusSessionParticipants (both weight=0.0).
+                fs_qs = (
+                    FocusSession.objects.select_related("user")
+                    .filter(status=FocusSession.Status.COMPLETED)
+                    .filter(_keyset_filter("started_at", last_ts, last_id))
+                    .order_by("started_at", "id")
+                )
+                if user_id is not None:
+                    fs_qs = fs_qs.filter(user_id=user_id)
+                session_batch = list(fs_qs[:batch_size])
+                for fs_item in session_batch:
+                    rows.append(
+                        (
+                            fs_item.started_at,
+                            str(fs_item.pk),
+                            build_focus_session_event_kwargs(fs_item),
+                        )
+                    )
+                # Also include FocusSessionParticipant credited participations for those sessions
+                # (or standalone participant rows where the user is not the session owner).
+                fp_qs = FocusSessionParticipant.objects.select_related("user", "session").filter(
+                    Q(credited_at__isnull=False) | Q(session__status=FocusSession.Status.COMPLETED),
+                )
+                if session_batch:
+                    fp_qs = fp_qs.filter(session_id__in=[s.pk for s in session_batch])
+                elif last_ts is None:
+                    fp_qs = fp_qs.order_by("joined_at", "id")[:batch_size]
+                else:
+                    fp_qs = FocusSessionParticipant.objects.none()
+                if user_id is not None:
+                    fp_qs = fp_qs.filter(user_id=user_id)
+                for fp_item in fp_qs:
+                    if fp_item.user_id == fp_item.session.user_id:
+                        continue
+                    rows.append(
+                        (
+                            fp_item.session.started_at,
+                            str(fp_item.session_id),
+                            build_focus_participant_event_kwargs(fp_item),
+                        )
+                    )
+            else:
+                raise ValueError(f"Unknown backfill source: {source_name}")
+
+            if not rows:
+                stats.completed = True
+                break
+
+            with transaction.atomic():
+                batch_emitted = 0
+                batch_dup = 0
+                batch_sup = 0
+                batch_unv = 0
+                for row_ts, row_id, kwargs in rows:
+                    stats.scanned += 1
+                    last_ts = row_ts
+                    last_id = row_id
+                    if kwargs is None:
+                        stats.skipped_unversioned += 1
+                        batch_unv += 1
+                        continue
+                    prev_emitted = stats.emitted
+                    prev_dup = stats.duplicates
+                    prev_sup = stats.skipped_suppressed
+                    _record_backfill_candidate(kwargs=kwargs, stats=stats, dry_run=dry_run)
+                    batch_emitted += stats.emitted - prev_emitted
+                    batch_dup += stats.duplicates - prev_dup
+                    batch_sup += stats.skipped_suppressed - prev_sup
+
+                if not dry_run and cursor is not None:
+                    cursor.last_cursor_ts = last_ts
+                    cursor.last_cursor_id = last_id
+                    cursor.total_scanned += len(rows)
+                    cursor.total_emitted += batch_emitted
+                    cursor.total_duplicates += batch_dup
+                    cursor.total_skipped_suppressed += batch_sup
+                    cursor.total_skipped_unversioned += batch_unv
+                    cursor.save()
+
+            batches_done += 1
+            source_batch_len = len(session_batch) if source_name == "focus_sessions" else len(rows)
+            if source_batch_len < batch_size:
+                stats.completed = True
+                break
+
+        if not dry_run and cursor is not None:
+            cursor.status = (
+                BackfillJobCursor.Status.COMPLETED
+                if stats.completed
+                else BackfillJobCursor.Status.IDLE
+            )
+            cursor.last_error = ""
+            cursor.save(update_fields=["status", "last_error", "updated_at"])
+    except Exception as exc:
+        if not dry_run and cursor is not None:
+            cursor.status = BackfillJobCursor.Status.FAILED
+            cursor.last_error = f"{type(exc).__name__}: {exc}"[:1500]
+            cursor.save(update_fields=["status", "last_error", "updated_at"])
+        raise
+
+    return stats
+
+
+def run_historical_backfill(
+    *,
+    sources: list[str] | tuple[str, ...] | None = None,
+    batch_size: int = 200,
+    max_batches: int | None = None,
+    dry_run: bool = False,
+    reset_cursor: bool = False,
+    user_id: UUID | None = None,
+    bypass_flag_check: bool = False,
+) -> dict[str, Any]:
+    """Run resumable, idempotent historical backfill across selected sources."""
+    if not bypass_flag_check and not is_flag_enabled("history_backfill"):
+        return {
+            "enabled": False,
+            "dry_run": dry_run,
+            "message": "Feature flag 'history_backfill' (or parent 'intelligence_core') is OFF.",
+            "sources": {},
+        }
+
+    # Always reconcile external durable suppression ledger BEFORE scanning historical rows
+    # on live runs so older-backup restorations can never resurrect erased/reset accounts.
+    if not dry_run:
+        reconcile_external_suppression_ledger()
+
+    selected = list(sources) if sources else list(ALL_BACKFILL_SOURCES)
+    for src in selected:
+        if src not in ALL_BACKFILL_SOURCES:
+            raise ValueError(
+                f"Unsupported backfill source '{src}'. Choose from {ALL_BACKFILL_SOURCES}."
+            )
+
+    started_at = timezone.now()
+    per_source: dict[str, dict[str, Any]] = {}
+    totals = {
+        "scanned": 0,
+        "emitted": 0,
+        "duplicates": 0,
+        "skipped_suppressed": 0,
+        "skipped_unversioned": 0,
+    }
+    for src in selected:
+        st = _run_single_source(
+            source_name=src,
+            batch_size=max(1, min(batch_size, 1000)),
+            max_batches=max_batches,
+            dry_run=dry_run,
+            reset_cursor=reset_cursor,
+            user_id=user_id,
+        )
+        per_source[src] = asdict(st)
+        totals["scanned"] += st.scanned
+        totals["emitted"] += st.emitted
+        totals["duplicates"] += st.duplicates
+        totals["skipped_suppressed"] += st.skipped_suppressed
+        totals["skipped_unversioned"] += st.skipped_unversioned
+
+    return {
+        "enabled": True,
+        "dry_run": dry_run,
+        "started_at": started_at.isoformat(),
+        "finished_at": timezone.now().isoformat(),
+        "totals": totals,
+        "sources": per_source,
+    }

@@ -123,8 +123,11 @@ def is_ai_permitted(*, user: User, purpose: str) -> tuple[bool, str]:
 
 
 @transaction.atomic
-def reserve_site_ai_budget(*, purpose: str, config: dict[str, Any]) -> bool:
-    """Atomically reserve one site-wide daily AI call strictly BEFORE any network call."""
+def reserve_site_ai_budget(
+    *, purpose: str, config: dict[str, Any], attempts: int = 1
+) -> bool:
+    """Atomically reserve site-wide daily AI calls (including retries) BEFORE network I/O."""
+    reserved_calls = max(1, min(5, int(attempts)))
     today = timezone.localdate()
     budget, _ = StudyPlanAIBudget.objects.select_for_update().get_or_create(day=today)
 
@@ -134,16 +137,16 @@ def reserve_site_ai_budget(*, purpose: str, config: dict[str, Any]) -> bool:
 
     if purpose == "analysis":
         cap = int(config.get("ai_site_daily_analysis_cap", 500))
-        if budget.analysis_calls >= cap:
+        if budget.analysis_calls + reserved_calls > cap:
             return False
-        budget.analysis_calls += 1
+        budget.analysis_calls += reserved_calls
         budget.save(update_fields=["analysis_calls", "updated_at"])
         return True
 
     cap = int(config.get("ai_site_daily_assistant_cap", 1000))
-    if budget.assistant_calls >= cap:
+    if budget.assistant_calls + reserved_calls > cap:
         return False
-    budget.assistant_calls += 1
+    budget.assistant_calls += reserved_calls
     budget.save(update_fields=["assistant_calls", "updated_at"])
     return True
 

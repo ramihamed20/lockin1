@@ -265,14 +265,21 @@ def answer_review_item(
         user=user,
         review_item=item,
         weekly_question=weekly_question,
+        question_version=item.last_question_version,
         idempotency_key=idempotency_key,
         context=context,
         selected_option_ids=list(selected_option_ids),
+        options_snapshot=list(item.options_snapshot or []),
         was_correct=was_correct,
         confidence=confidence,
         active_seconds=active_seconds,
         answered_at=answered_at,
     )
+    if answer_log.question_version_id is not None:
+        from apps.intelligence.backfill import build_review_answer_event_kwargs
+        from apps.intelligence.events import emit_learning_event
+
+        emit_learning_event(**build_review_answer_event_kwargs(answer_log))
 
     mistake = None
     previous_state = item.state

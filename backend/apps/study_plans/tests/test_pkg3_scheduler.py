@@ -421,17 +421,17 @@ def test_t21_replan_runner_staggered_tick_pull_next_and_job_ordering(curriculum)
     plan.next_replan_at = timezone.now() - timedelta(minutes=5)
     plan.save(update_fields=["next_replan_at"])
 
-    # Staggered tick processes the due user and advances next_replan_at by +24h.
+    # Staggered tick processes the due user and advances next_replan_at by +48h.
     tick_stats = run_replan_tick(batch_size=10, max_seconds=10.0)
     assert tick_stats["processed_users"] >= 1
     assert tick_stats["errors"] == 0
     plan.refresh_from_db()
     assert plan.next_replan_at is not None
-    assert plan.next_replan_at > timezone.now() + timedelta(hours=23)
-    assert PlanRevision.objects.filter(user=user, trigger=PlanRevision.Trigger.AUTO_24H).exists()
+    assert plan.next_replan_at > timezone.now() + timedelta(hours=47)
+    assert PlanRevision.objects.filter(user=user, trigger=PlanRevision.Trigger.AUTO_48H).exists()
     # A second worker that selected the same due account cannot create another revision.
     revision_count = PlanRevision.objects.filter(user=user).count()
-    repeated = replan_user_v3(user, trigger=PlanRevision.Trigger.AUTO_24H)
+    repeated = replan_user_v3(user, trigger=PlanRevision.Trigger.AUTO_48H)
     assert repeated == {"replanned": False, "reason": "not_due"}
     assert PlanRevision.objects.filter(user=user).count() == revision_count
 

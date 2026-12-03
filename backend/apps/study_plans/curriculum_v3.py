@@ -32,7 +32,11 @@ from .v3_models import (
     StudyPlan,
     TaskPoolItem,
 )
-from .v3_services import attach_reading_range_to_plan, upsert_pool_item
+from .v3_services import (
+    attach_reading_range_to_plan,
+    enforce_active_task_pool_cap,
+    upsert_pool_item,
+)
 from .workload_v3 import estimate_sheet_workload, reading_target, resolve_sheet_difficulty_map
 
 
@@ -426,3 +430,8 @@ def refresh_curriculum(
             pool_item__canonical_key__startswith="curriculum:",
             suppressed_for_plan=False,
         ).exclude(pool_item_id__in=links_by_plan[plan.pk]).delete()
+
+    enforce_active_task_pool_cap(
+        user,
+        max_active=int(config.get("max_active_task_pool_size", 80)),
+    )

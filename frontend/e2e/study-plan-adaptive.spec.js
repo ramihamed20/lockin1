@@ -19,6 +19,7 @@ async function setup(page, locale) {
     if (path === "/api/v1/auth/session") return send({ user: studentSession({ id: "adaptive-student", preferred_language: locale }) });
     if (path === "/api/v1/auth/csrf") return send({ csrf_token: "test-csrf" });
     if (path === "/api/v1/operations/session") return route.fulfill({ status: 403, body: "{}" });
+    if (path === "/api/v1/study-plan/v3/today") return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ detail: "Study Plan 3.0 not enabled." }) });
     if (path.endsWith("/v2/exams")) return send({ enabled: true, schema_version: 1, results: [{ id: exam, title: "Midterm", starts_on: "2027-01-02", status: "tentative" }] });
     if (req.method() !== "GET" && path.startsWith("/api/v1/study-plan")) {
       const body = req.postDataJSON(); writes.push({ path, body });

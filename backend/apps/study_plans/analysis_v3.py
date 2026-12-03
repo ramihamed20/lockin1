@@ -44,9 +44,18 @@ def reset_learning_profile_privacy(user: User) -> dict[str, Any]:
     profile.last_ai_input_fingerprint = ""
     profile.privacy_reset_at = now
     profile.save()
+    from apps.accounts.models import PrivacySuppressionRecord
+    from apps.accounts.privacy_suppression import record_privacy_suppression
+
+    suppression = record_privacy_suppression(
+        user=user,
+        action=PrivacySuppressionRecord.Action.MEMORY_RESET,
+        reason="student_privacy_reset",
+    )
     return {
         "reset": True,
         "privacy_reset_at": now,
+        "memory_epoch": suppression.min_memory_epoch,
         "u_reading": profile.u_reading,
         "u_practice": profile.u_practice,
     }

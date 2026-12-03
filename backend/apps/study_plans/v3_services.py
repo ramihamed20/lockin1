@@ -68,8 +68,29 @@ _OPEN_ITEM_STATUSES = (
 )
 
 
+_ACTIVE_POOL_STATES = (
+    TaskPoolItem.State.POOL_READY,
+    TaskPoolItem.State.SCHEDULED,
+    TaskPoolItem.State.IN_PROGRESS,
+    TaskPoolItem.State.DEFERRED,
+)
+_POOL_TIER_PRIORITY: dict[str, int] = {
+    TaskPoolItem.Tier.URGENT: 0,
+    TaskPoolItem.Tier.REMEDIAL: 1,
+    TaskPoolItem.Tier.REVIEW: 2,
+    TaskPoolItem.Tier.CORE: 3,
+    TaskPoolItem.Tier.OPTIONAL: 4,
+}
+
+
 def is_v3_enabled_for_user(user: User) -> tuple[bool, CohortRolloutRule | None]:
-    """Return `(enabled, rollout_rule)` for Study Plan 3.0 cohort/settings gating."""
+    """Return `(enabled, rollout_rule)` for Study Plan 3.0 universal/cohort gating.
+
+    Supports all eligible `content.premium` subscribers across universities, programs,
+    and academic years when `STUDY_PLAN_V3_ENABLED=True` or the published
+    `PlannerConfigVersion` sets `universal_premium_rollout=True`. An explicit
+    `CohortRolloutRule` still acts as a per-cohort override or circuit breaker.
+    """
     if not getattr(user, "is_authenticated", False):
         return False, None
     rule: CohortRolloutRule | None = None
@@ -88,6 +109,17 @@ def is_v3_enabled_for_user(user: User) -> tuple[bool, CohortRolloutRule | None]:
         not pilot_users or str(user.pk) in pilot_users
     ):
         return True, rule
+    if not pilot_users:
+        published_cfg = (
+            PlannerConfigVersion.objects.filter(status=PlannerConfigVersion.Status.PUBLISHED)
+            .order_by("-version_number")
+            .values_list("config", flat=True)
+            .first()
+        )
+        if isinstance(published_cfg, dict) and bool(
+            published_cfg.get("universal_premium_rollout", False)
+        ):
+            return True, rule
     return False, rule
 
 
@@ -145,6 +177,18 @@ def validate_planner_config(config: dict[str, Any]) -> dict[str, Any]:
         errors["daily_technical_cap_minutes"] = "Must be an integer between 480 and 960."
     if isinstance(warning_m, int) and isinstance(cap_m, int) and warning_m > cap_m:
         errors["daily_warning_minutes"] = "Warning threshold cannot exceed technical cap."
+
+    max_pool = merged.get("max_active_task_pool_size", 80)
+    if isinstance(max_pool, bool) or not isinstance(max_pool, int) or not (20 <= max_pool <= 200):
+        errors["max_active_task_pool_size"] = "Must be an integer between 20 and 200."
+
+    replan_hours = merged.get("auto_replan_interval_hours", 48)
+    if (
+        isinstance(replan_hours, bool)
+        or not isinstance(replan_hours, int)
+        or not (12 <= replan_hours <= 168)
+    ):
+        errors["auto_replan_interval_hours"] = "Must be an integer between 12 and 168."
 
     quota = merged.get("assistant_daily_quota", 5)
     if not isinstance(quota, int) or not (0 <= quota <= 50):
@@ -757,9 +801,11 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
     if target_date < today:
         raise ValidationError({"target_date": "Target date must be today or later."})
 
-    # Stagger automatic 24h replans across accounts deterministically using user UUID hash.
+    # Stagger automatic 48h replans across accounts deterministically using user UUID hash.
+    cfg, _ = active_planner_config(user)
+    replan_hours = int(cfg.get("auto_replan_interval_hours", 48))
     offset_minutes = int(uuid.UUID(str(user.pk)).int % 360)
-    next_replan = timezone.now() + timedelta(hours=24, minutes=offset_minutes % 60)
+    next_replan = timezone.now() + timedelta(hours=replan_hours, minutes=offset_minutes % 60)
 
     plan = StudyPlan.objects.create(
         user=user,
@@ -1041,6 +1087,7 @@ def dismiss_task(
             scheduled_date__gte=today,
             status__in=_OPEN_ITEM_STATUSES,
         ).update(status=StudyPlanItem.Status.DISMISSED, status_changed_at=now, updated_at=now)
+        promote_curriculum_backlog(user)
         return {
             "dismissed": True,
             "pool_item": _serialize_pool_item(pool_item),
@@ -1279,6 +1326,8 @@ def _update_declared_pool_progress(
             "updated_at",
         ]
     )
+    if complete:
+        promote_curriculum_backlog(pool.user)
 
 
 @transaction.atomic
@@ -1318,6 +1367,22 @@ def complete_manual_task(user: User, item_id: UUID) -> dict[str, Any]:
     )
     if item.pool_item is not None:
         _update_declared_pool_progress(item, item.pool_item, minutes=0)
+    from apps.intelligence.events import emit_learning_event
+    from apps.intelligence.models import LearningEvent
+
+    emit_learning_event(
+        user=user,
+        event_type=LearningEvent.EventType.PLAN_TASK_COMPLETED,
+        source_system="study_plans",
+        source_record_id=str(item.pk),
+        idempotency_key=f"study_plans:manual_complete:{item.pk}",
+        occurred_at=now,
+        payload={
+            "target_type": "study_plan_item",
+            "target_id": str(item.pk),
+            "evidence_source": "self_reported",
+        },
+    )
     return {
         "item": study_plan_item_payload(item),
         "evidence_source": "self_reported",
@@ -1987,6 +2052,148 @@ def v3_pool_payload(
             _serialize_pool_item(row, effective_deadline=getattr(row, "effective_deadline", None))
             for row in rows
         ],
+    }
+
+
+def _pool_priority_key(item: TaskPoolItem) -> tuple[int, int, datetime, str]:
+    deadline = getattr(item, "effective_deadline", None)
+    deadline_ord = deadline.toordinal() if isinstance(deadline, date) else date.max.toordinal()
+    return (
+        _POOL_TIER_PRIORITY.get(item.tier, 3),
+        deadline_ord,
+        item.created_at,
+        str(item.pk),
+    )
+
+
+@transaction.atomic
+def promote_curriculum_backlog(
+    user: User,
+    *,
+    max_active: int | None = None,
+) -> list[TaskPoolItem]:
+    """Promote highest-priority CURRICULUM_BACKLOG items to POOL_READY up to the active pool cap."""
+    User.objects.select_for_update().get(pk=user.pk)
+    if max_active is None:
+        cfg, _ = active_planner_config(user)
+        max_active = max(1, int(cfg.get("max_active_task_pool_size", 80)))
+    active_count = TaskPoolItem.objects.filter(
+        user=user,
+        state__in=_ACTIVE_POOL_STATES,
+    ).count()
+    slots = max(0, max_active - active_count)
+    if slots <= 0:
+        return []
+    backlog = list(
+        TaskPoolItem.objects.filter(
+            user=user,
+            state=TaskPoolItem.State.CURRICULUM_BACKLOG,
+            plan_links__plan__status__in=_ACTIVE_PLAN_STATUSES,
+            plan_links__suppressed_for_plan=False,
+        )
+        .annotate(
+            effective_deadline=Min(
+                "plan_links__plan_deadline",
+                filter=Q(
+                    plan_links__plan__status__in=_ACTIVE_PLAN_STATUSES,
+                    plan_links__suppressed_for_plan=False,
+                ),
+            )
+        )
+        .distinct()
+    )
+    if not backlog:
+        return []
+    backlog.sort(key=_pool_priority_key)
+    promoted: list[TaskPoolItem] = list(backlog[:slots])
+    now = timezone.now()
+    TaskPoolItem.objects.filter(pk__in=[item.pk for item in promoted]).update(
+        state=TaskPoolItem.State.POOL_READY,
+        revision=F("revision") + 1,
+        updated_at=now,
+    )
+    for item in promoted:
+        item.state = TaskPoolItem.State.POOL_READY
+    return promoted
+
+
+@transaction.atomic
+def enforce_active_task_pool_cap(
+    user: User,
+    *,
+    max_active: int | None = None,
+) -> dict[str, int]:
+    """Enforce the approved maximum active task pool size (default 80) with backlog overflow.
+
+    - Never demotes `IN_PROGRESS` or user-locked (`locked_by_user=True`) items.
+    - Demotes lowest-priority active items (`OPTIONAL`/`CORE`, farthest deadline first)
+      into `CURRICULUM_BACKLOG` and supersedes their future unpinned scheduled slices.
+    - When active count is below cap, promotes highest-priority `CURRICULUM_BACKLOG` items.
+    """
+    User.objects.select_for_update().get(pk=user.pk)
+    if max_active is None:
+        cfg, _ = active_planner_config(user)
+        max_active = max(1, int(cfg.get("max_active_task_pool_size", 80)))
+
+    active_items = list(
+        TaskPoolItem.objects.filter(
+            user=user,
+            state__in=_ACTIVE_POOL_STATES,
+        )
+        .annotate(
+            effective_deadline=Min(
+                "plan_links__plan_deadline",
+                filter=Q(
+                    plan_links__plan__status__in=_ACTIVE_PLAN_STATUSES,
+                    plan_links__suppressed_for_plan=False,
+                ),
+            )
+        )
+        .distinct()
+    )
+    demoted_count = 0
+    if len(active_items) > max_active:
+        excess = len(active_items) - max_active
+        demotable = [
+            item
+            for item in active_items
+            if item.state != TaskPoolItem.State.IN_PROGRESS and not item.locked_by_user
+        ]
+        # Highest priority comes first; reverse to demote lowest priority first.
+        demotable.sort(key=_pool_priority_key, reverse=True)
+        to_demote = demotable[:excess]
+        if to_demote:
+            demote_ids = [item.pk for item in to_demote]
+            now = timezone.now()
+            today = plan_today(profile_for(user))
+            TaskPoolItem.objects.filter(pk__in=demote_ids).update(
+                state=TaskPoolItem.State.CURRICULUM_BACKLOG,
+                revision=F("revision") + 1,
+                updated_at=now,
+            )
+            StudyPlanItem.objects.filter(
+                user=user,
+                pool_item_id__in=demote_ids,
+                scheduled_date__gte=today,
+                status__in=_OPEN_ITEM_STATUSES,
+                auto_assigned=True,
+                pinned=False,
+                locked_by_user=False,
+            ).update(
+                status=StudyPlanItem.Status.SUPERSEDED,
+                status_changed_at=now,
+                revision=F("revision") + 1,
+                updated_at=now,
+            )
+            demoted_count = len(demote_ids)
+
+    promoted = promote_curriculum_backlog(user, max_active=max_active)
+    final_active = TaskPoolItem.objects.filter(user=user, state__in=_ACTIVE_POOL_STATES).count()
+    return {
+        "max_active": max_active,
+        "active_count": final_active,
+        "demoted_to_backlog": demoted_count,
+        "promoted_from_backlog": len(promoted),
     }
 
 

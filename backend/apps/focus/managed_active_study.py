@@ -31,7 +31,12 @@ from apps.content.active_study_readiness import (
 )
 from apps.content.editions import UNIVERSITY, normalize_edition
 from apps.content.learn_from_others import destination_subjects, selected_route
-from apps.content.models import ActiveStudyQuestionContent, LearnFromOthersRoute, LearningObject
+from apps.content.models import (
+    ActiveStudyBankVersion,
+    ActiveStudyQuestionContent,
+    LearnFromOthersRoute,
+    LearningObject,
+)
 from apps.content.page_question_bank import (
     MAX_CUSTOM_PAGES,
     MAX_CUSTOM_QUESTIONS,
@@ -44,7 +49,7 @@ from apps.content.page_question_bank import (
 from apps.content.policies import can_view_learning_object, is_version_available
 from apps.review.contracts import QuestionAttemptEvent
 from apps.review.models import ReviewItem
-from apps.review.services import record_question_attempt
+from apps.review.services import record_question_attempt, subject_for_node
 from apps.xp.services import award_xp
 from platform_core.events import publish_after_commit
 
@@ -783,6 +788,31 @@ def _questions_for(run: ActiveStudyRun, *, kind: str, part: int | None) -> list[
     return cast(list[dict[str, Any]], selected["questions"])
 
 
+def _resolve_bank_version(run: ActiveStudyRun) -> ActiveStudyBankVersion | None:
+    if run.sheet_id is None:
+        return None
+    qs = ActiveStudyBankVersion.objects.filter(sheet_id=run.sheet_id, difficulty=run.difficulty)
+    raw_rev = (
+        run.plan_signature.get("bank_revision") if isinstance(run.plan_signature, dict) else None
+    )
+    if isinstance(raw_rev, int) and not isinstance(raw_rev, bool):
+        exact = qs.filter(revision=raw_rev).first()
+        if exact is not None:
+            return exact
+        return qs.filter(revision__lte=raw_rev).order_by("-revision").first()
+    return qs.order_by("-revision").first()
+
+
+def _answer_snapshot(question: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "question": cast(str, question["question"]),
+        "options": _display_options(question),
+        "correct_answer": _correct_answer(question),
+        "explanation": cast(str, question.get("explanation") or ""),
+        "source_key": str(question.get("source_key") or ""),
+    }
+
+
 def _active_attempt(
     run: ActiveStudyRun, *, kind: str, part: int | None, total: int
 ) -> ActiveStudyAttempt:
@@ -791,7 +821,12 @@ def _active_attempt(
         return existing
     number = run.attempts.filter(kind=kind, part_number=part).count() + 1
     return ActiveStudyAttempt.objects.create(
-        run=run, kind=kind, part_number=part, number=number, total=total
+        run=run,
+        kind=kind,
+        part_number=part,
+        number=number,
+        total=total,
+        bank_version=_resolve_bank_version(run),
     )
 
 
@@ -844,6 +879,27 @@ def complete_part_reading(
         run.unlocked_pages = end_page
         run.stage = ActiveStudyRun.Stage.CHECKPOINT
         run.save(update_fields=("plan_signature", "unlocked_pages", "stage", "updated_at"))
+        from apps.intelligence.events import emit_learning_event
+        from apps.intelligence.models import LearningEvent
+
+        is_pilot = run.pilot_route_id is not None
+        emit_learning_event(
+            user=user,
+            event_type=LearningEvent.EventType.READING_PROGRESS,
+            source_system="focus",
+            source_record_id=f"reading:{run.pk}:p{run.current_part}",
+            idempotency_key=f"focus:reading:{run.pk}:p{run.current_part}",
+            content_version_id=run.sheet.published_version_id if run.sheet_id else None,
+            session_id=run.pk,
+            payload={
+                "target_type": "pdf_page_range",
+                "target_id": str(run.sheet_id or run.sheet_slug),
+                "part_number": int(run.current_part),
+                "unlocked_pages": int(run.unlocked_pages),
+                "learning_scope": "learn_from_others" if is_pilot else "primary_curriculum",
+                "counts_for_primary_curriculum": not is_pilot,
+            },
+        )
         return run
     if part is not None or end_page is not None or question_count is not None:
         raise ManagedActiveStudyRuleError("Page choices are available only in Pomodoro style.")
@@ -851,6 +907,27 @@ def complete_part_reading(
         raise ManagedActiveStudyRuleError("This part is not ready for its checkpoint.")
     run.stage = ActiveStudyRun.Stage.CHECKPOINT
     run.save(update_fields=("stage", "updated_at"))
+    from apps.intelligence.events import emit_learning_event
+    from apps.intelligence.models import LearningEvent
+
+    is_pilot = run.pilot_route_id is not None
+    emit_learning_event(
+        user=user,
+        event_type=LearningEvent.EventType.READING_PROGRESS,
+        source_system="focus",
+        source_record_id=f"reading:{run.pk}:p{run.current_part}",
+        idempotency_key=f"focus:reading:{run.pk}:p{run.current_part}",
+        content_version_id=run.sheet.published_version_id if run.sheet_id else None,
+        session_id=run.pk,
+        payload={
+            "target_type": "pdf_page_range",
+            "target_id": str(run.sheet_id or run.sheet_slug),
+            "part_number": int(run.current_part),
+            "unlocked_pages": int(run.unlocked_pages),
+            "learning_scope": "learn_from_others" if is_pilot else "primary_curriculum",
+            "counts_for_primary_curriculum": not is_pilot,
+        },
+    )
     return run
 
 
@@ -919,6 +996,7 @@ def _question_event(
     if run.sheet is None or run.sheet.published_version is None:
         raise ManagedActiveStudyRuleError("The sheet is no longer available.")
     node = run.sheet.published_version.academic_node
+    subject_node = subject_for_node(node)
     options = _display_options(question)
     from apps.review.source_reference import active_study_reference
 
@@ -928,8 +1006,8 @@ def _question_event(
         canonical_key=question_key(
             run, attempt.kind, attempt.part_number, position, question.get("source_key")
         ),
-        subject_key=f"content:{node.id}",
-        subject_label=node.title,
+        subject_key=f"node:{subject_node.id}",
+        subject_label=subject_node.title,
         source_type=ReviewItem.SourceType.ACTIVE_STUDY,
         source_id=str(run.sheet_id),
         source_label=run.sheet.published_version.title,
@@ -941,7 +1019,7 @@ def _question_event(
         correct_option_ids=(_correct_answer(question),),
         is_correct=correct,
         answered_at=timezone.now(),
-        subject=node,
+        subject=subject_node,
         source_reference=active_study_reference(run=run, question=question) if not correct else {},
     )
 
@@ -968,12 +1046,21 @@ def _record_answer(
             raise ManagedActiveStudyRuleError("This answer was already submitted.")
         correct = existing.was_correct
     else:
-        ActiveStudyAnswer.objects.create(
+        uid = question_key(
+            run, attempt.kind, attempt.part_number, position, question.get("source_key")
+        )[:160]
+        ans = ActiveStudyAnswer.objects.create(
             attempt=attempt,
             question_position=position,
+            question_uid=uid,
+            question_snapshot=_answer_snapshot(question),
             selected_answer=selected_answer,
             was_correct=correct,
         )
+        from apps.intelligence.backfill import build_active_study_answer_event_kwargs
+        from apps.intelligence.events import emit_learning_event
+
+        emit_learning_event(**build_active_study_answer_event_kwargs(ans))
         if run.pilot_route_id is None:
             record_question_attempt(
                 event=_question_event(
@@ -1021,28 +1108,38 @@ def _record_submitted_answers(
             if existing.selected_answer != selected:
                 raise ManagedActiveStudyRuleError("This answer was already submitted.")
             continue
+        uid = question_key(
+            run, attempt.kind, attempt.part_number, position, question.get("source_key")
+        )[:160]
         checked = ActiveStudyAnswer(
             attempt=attempt,
             question_position=position,
+            question_uid=uid,
+            question_snapshot=_answer_snapshot(question),
             selected_answer=selected,
             was_correct=selected == _correct_answer(question),
         )
         held[position] = checked
         created.append(checked)
     ActiveStudyAnswer.objects.bulk_create(created)
-    if run.pilot_route_id is not None:
-        return
+    from apps.intelligence.backfill import build_active_study_answer_event_kwargs
+    from apps.intelligence.events import emit_learning_event
+
     for checked in created:
-        record_question_attempt(
-            event=_question_event(
-                run=run,
-                attempt=attempt,
-                question=source[checked.question_position - 1],
-                position=checked.question_position,
-                selected=checked.selected_answer,
-                correct=checked.was_correct,
+        if checked.answered_at is None:
+            checked.answered_at = timezone.now()
+        emit_learning_event(**build_active_study_answer_event_kwargs(checked))
+        if run.pilot_route_id is None:
+            record_question_attempt(
+                event=_question_event(
+                    run=run,
+                    attempt=attempt,
+                    question=source[checked.question_position - 1],
+                    position=checked.question_position,
+                    selected=checked.selected_answer,
+                    correct=checked.was_correct,
+                )
             )
-        )
 
 
 @transaction.atomic
@@ -1257,7 +1354,8 @@ def submit(
             )
         )
     elif (
-        run.pilot_route_id is None
+        not passed
+        and run.pilot_route_id is None
         and attempt.kind == ActiveStudyAttempt.Kind.CHECKPOINT
         and run.sheet_id is not None
     ):
@@ -1718,7 +1816,13 @@ def replay_offline_attempt(
         run.attempts.filter(kind=kind, part_number=part, submitted_at__isnull=True).delete()
         number = run.attempts.filter(kind=kind, part_number=part).count() + 1
         ActiveStudyAttempt.objects.create(
-            id=attempt_id, run=run, kind=kind, part_number=part, number=number, total=len(source)
+            id=attempt_id,
+            run=run,
+            kind=kind,
+            part_number=part,
+            number=number,
+            total=len(source),
+            bank_version=_resolve_bank_version(run),
         )
     for position, selected in validated:
         answer(

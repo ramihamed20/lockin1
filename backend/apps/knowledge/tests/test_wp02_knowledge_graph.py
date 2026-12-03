@@ -1,0 +1,358 @@
+"""WP-02 Knowledge Graph tests: cycle prevention, concurrency, publishing, cohorts."""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+from django.db import close_old_connections, connection
+from rest_framework.exceptions import ValidationError
+from rest_framework.test import APIClient
+
+from apps.accounts.models import User
+from apps.administration.catalog import Capability
+from apps.administration.models import OperationalCapability, OperationalCapabilityAssignment
+from apps.education.models import AcademicProgram, EducationNode, StudentCohort
+from apps.entitlements.models import EntitlementDefinition, EntitlementGrant
+from apps.knowledge.graph_services import (
+    PrerequisiteCycleError,
+    approve_concept_relation,
+    authorized_anchors_for_student,
+    create_canonical_concept,
+    create_concept_relation,
+    create_content_anchor,
+    merge_canonical_concepts,
+    prerequisite_neighborhood,
+    publish_canonical_concept,
+    resolve_canonical_concept,
+    review_content_anchor,
+)
+from apps.knowledge.models import CanonicalConcept, ConceptRelation, ContentAnchor
+
+
+def _make_admin(email: str = "kg_admin@example.com") -> User:
+    user = User.objects.create_user(
+        email=email,
+        password="AdminPassword123!",
+        full_name="KG Admin",
+        is_active=True,
+        is_staff=True,
+    )
+    for code in (Capability.CONTENT_VIEW, Capability.CONTENT_MANAGE):
+        cap, _ = OperationalCapability.objects.get_or_create(
+            code=code, defaults={"name": code, "description": code}
+        )
+        OperationalCapabilityAssignment.objects.create(
+            user=user,
+            capability=cap,
+            granted_by=user,
+            reason="WP-02 test",
+        )
+    return user
+
+
+def _make_student(email: str, cohort: StudentCohort | None = None) -> User:
+    return User.objects.create_user(
+        email=email,
+        password="StudentPassword123!",
+        full_name="KG Student",
+        is_active=True,
+        cohort=cohort,
+    )
+
+
+@pytest.mark.django_db
+def test_concepts_and_relations_never_auto_publish_and_enforce_admin_permissions():
+    """Draft concepts/relations require explicit human publishing; students get 403 on Admin API."""
+    admin = _make_admin("kg_pub_admin@example.com")
+    student = _make_student("kg_pub_student@example.com")
+
+    c1 = create_canonical_concept(
+        actor=admin,
+        canonical_key="med.path.inflammation",
+        title_en="Acute Inflammation",
+        title_ar="الالتهاب الحاد",
+        domain="pathology",
+        academic_year=2,
+    )
+    assert c1.status == CanonicalConcept.Status.DRAFT
+    assert c1.approved_by is None
+
+    # Student cannot access Admin 3.0 Concept Graph endpoints
+    client = APIClient()
+    client.force_authenticate(user=student)
+    resp = client.get("/api/v1/operations/admin/knowledge/concepts")
+    assert resp.status_code == 403
+
+    # Admin with CONTENT_MANAGE can publish explicitly
+    admin_client = APIClient()
+    admin_client.force_authenticate(user=admin)
+    pub_resp = admin_client.post(f"/api/v1/operations/admin/knowledge/concepts/{c1.pk}/publish")
+    assert pub_resp.status_code == 200
+    c1.refresh_from_db()
+    assert c1.status == CanonicalConcept.Status.PUBLISHED
+    assert c1.approved_by_id == admin.pk
+
+
+@pytest.mark.django_db
+def test_unbounded_15_hop_prerequisite_cycle_rejected():
+    """Cycle prevention must catch deep cycles far beyond the 2-hop recommendation depth limit."""
+    admin = _make_admin("kg_cycle15@example.com")
+    concepts: list[CanonicalConcept] = []
+    for i in range(15):
+        c = create_canonical_concept(
+            actor=admin,
+            canonical_key=f"med.chain.node_{i:02d}",
+            title_en=f"Chain Node {i}",
+            title_ar=f"عقدة {i}",
+            domain="physiology",
+            academic_year=1 if i < 7 else 2,
+        )
+        publish_canonical_concept(actor=admin, concept_id=c.pk)
+        concepts.append(c)
+
+    # Create directed path 0 -> 1 -> 2 -> ... -> 14
+    for i in range(14):
+        rel = create_concept_relation(
+            from_concept_id=concepts[i].pk,
+            to_concept_id=concepts[i + 1].pk,
+            relation_type=ConceptRelation.RelationType.PREREQUISITE,
+        )
+        approve_concept_relation(actor=admin, relation_id=rel.pk)
+
+    # Closing edge 14 -> 0 creates a 15-hop cycle and MUST be rejected with 409!
+    with pytest.raises(PrerequisiteCycleError) as exc:
+        create_concept_relation(
+            from_concept_id=concepts[14].pk,
+            to_concept_id=concepts[0].pk,
+            relation_type=ConceptRelation.RelationType.PREREQUISITE,
+        )
+    assert exc.value.status_code == 409
+
+    # Meanwhile bounded prerequisite_neighborhood respects max_depth=2 for recommendations
+    hood = prerequisite_neighborhood(concept_id=concepts[14].pk, max_depth=2)
+    assert len(hood) == 2
+    assert [item["depth"] for item in hood] == [1, 2]
+    assert [item["canonical_key"] for item in hood] == [
+        "med.chain.node_13",
+        "med.chain.node_12",
+    ]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_opposing_prerequisite_edges_never_form_cycle():
+    """Two concurrent transactions inserting A->B and B->A allow at most one."""
+    if connection.vendor != "postgresql":
+        pytest.skip("pg_advisory_xact_lock concurrency test requires PostgreSQL")
+
+    admin = _make_admin("kg_race_admin@example.com")
+    a = create_canonical_concept(
+        actor=admin,
+        canonical_key="med.race.alpha",
+        title_en="Alpha",
+        title_ar="ألفا",
+        domain="anatomy",
+    )
+    b = create_canonical_concept(
+        actor=admin,
+        canonical_key="med.race.beta",
+        title_en="Beta",
+        title_ar="بيتا",
+        domain="anatomy",
+    )
+    publish_canonical_concept(actor=admin, concept_id=a.pk)
+    publish_canonical_concept(actor=admin, concept_id=b.pk)
+
+    def _insert_edge(pair: tuple) -> str:
+        close_old_connections()
+        src, dst = pair
+        try:
+            create_concept_relation(
+                from_concept_id=src,
+                to_concept_id=dst,
+                relation_type=ConceptRelation.RelationType.PREREQUISITE,
+            )
+            return "created"
+        except PrerequisiteCycleError:
+            return "cycle_rejected"
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(_insert_edge, [(a.pk, b.pk), (b.pk, a.pk)]))
+
+    assert sorted(outcomes) == ["created", "cycle_rejected"]
+    assert (
+        ConceptRelation.objects.filter(
+            from_concept_id__in=(a.pk, b.pk),
+            to_concept_id__in=(a.pk, b.pk),
+            relation_type=ConceptRelation.RelationType.PREREQUISITE,
+        ).count()
+        == 1
+    )
+
+
+@pytest.mark.django_db
+def test_concept_merge_redirect_and_cycle_guard():
+    """Merging duplicate concepts creates redirect, migrates anchors, and blocks cyclic merges."""
+    admin = _make_admin("kg_merge@example.com")
+    src = create_canonical_concept(
+        actor=admin,
+        canonical_key="med.merge.dup",
+        title_en="MI Duplicate",
+        title_ar="احتشاء مكرر",
+        domain="cardiology",
+    )
+    tgt = create_canonical_concept(
+        actor=admin,
+        canonical_key="med.merge.canonical",
+        title_en="Myocardial Infarction",
+        title_ar="احتشاء عضلة القلب",
+        domain="cardiology",
+    )
+    publish_canonical_concept(actor=admin, concept_id=src.pk)
+    publish_canonical_concept(actor=admin, concept_id=tgt.pk)
+
+    anchor = create_content_anchor(
+        concept_id=src.pk,
+        target_type=ContentAnchor.TargetType.QUESTION_VERSION,
+        target_id="qv-merge-1",
+    )
+    review_content_anchor(
+        actor=admin,
+        anchor_id=anchor.pk,
+        review_status=ContentAnchor.ReviewStatus.APPROVED,
+    )
+
+    merge_canonical_concepts(
+        actor=admin,
+        from_concept_id=src.pk,
+        to_concept_id=tgt.pk,
+        reason="Duplicate cardiology concept",
+    )
+    assert resolve_canonical_concept(src.pk).pk == tgt.pk
+    anchor.refresh_from_db()
+    assert anchor.concept_id == tgt.pk
+
+    # Reject merging into a concept if a prerequisite path exists between them
+    p1 = create_canonical_concept(
+        actor=admin, canonical_key="med.mcyc.1", title_en="P1", title_ar="1", domain="bio"
+    )
+    p2 = create_canonical_concept(
+        actor=admin, canonical_key="med.mcyc.2", title_en="P2", title_ar="2", domain="bio"
+    )
+    create_concept_relation(
+        from_concept_id=p1.pk,
+        to_concept_id=p2.pk,
+        relation_type=ConceptRelation.RelationType.PREREQUISITE,
+    )
+    with pytest.raises((PrerequisiteCycleError, ValidationError)):
+        merge_canonical_concepts(
+            actor=admin,
+            from_concept_id=p1.pk,
+            to_concept_id=p2.pk,
+            reason="Cyclic merge attempt",
+        )
+
+
+@pytest.mark.django_db
+def test_student_anchors_enforce_cohort_isolation_and_entitlements(settings):
+    """Students only see approved anchors matching cohort & active entitlements."""
+    from uuid import uuid4
+
+    from django.utils import timezone
+
+    settings.COHORT_CONTENT_ENFORCEMENT = True
+    admin = _make_admin("kg_cohort_admin@example.com")
+    root_a = EducationNode.objects.create(
+        slug="uni-a",
+        title="University A",
+        kind=EducationNode.Kind.INSTITUTION,
+        status=EducationNode.Status.PUBLISHED,
+        is_discoverable=True,
+        path="/uni-a/",
+        depth=1,
+    )
+    root_b = EducationNode.objects.create(
+        slug="uni-b",
+        title="University B",
+        kind=EducationNode.Kind.INSTITUTION,
+        status=EducationNode.Status.PUBLISHED,
+        is_discoverable=True,
+        path="/uni-b/",
+        depth=1,
+    )
+    program = AcademicProgram.objects.create(
+        code="med-a",
+        name_en="Medicine A",
+        name_ar="الطب أ",
+    )
+    cohort_a = StudentCohort.objects.create(
+        program=program,
+        code="uni-a-y1",
+        name_en="Uni A Year 1",
+        name_ar="السنة الأولى أ",
+    )
+    cohort_a.content_nodes.add(root_a)
+    student_a = _make_student("student_a@example.com", cohort=cohort_a)
+    expired_student = _make_student("student_expired@example.com", cohort=cohort_a)
+
+    ent_def, _ = EntitlementDefinition.objects.get_or_create(
+        code="content.premium",
+        defaults={"title": "Premium Content"},
+    )
+    EntitlementGrant.objects.create(
+        user=student_a,
+        entitlement=ent_def,
+        status=EntitlementGrant.Status.ACTIVE,
+        source_type=EntitlementGrant.SourceType.MANUAL,
+        source_id=uuid4(),
+        starts_at=timezone.now(),
+    )
+
+    concept = create_canonical_concept(
+        actor=admin,
+        canonical_key="med.cohort.nephron",
+        title_en="Nephron Physiology",
+        title_ar="فسيولوجيا النفرون",
+        domain="physiology",
+    )
+    publish_canonical_concept(actor=admin, concept_id=concept.pk)
+
+    anchor_a = create_content_anchor(
+        concept_id=concept.pk,
+        target_type=ContentAnchor.TargetType.SHEET_PAGE,
+        target_id="sheet-uni-a",
+        academic_node_id=root_a.pk,
+        page_start=1,
+        page_end=3,
+    )
+    review_content_anchor(
+        actor=admin, anchor_id=anchor_a.pk, review_status=ContentAnchor.ReviewStatus.APPROVED
+    )
+    anchor_b = create_content_anchor(
+        concept_id=concept.pk,
+        target_type=ContentAnchor.TargetType.SHEET_PAGE,
+        target_id="sheet-uni-b",
+        academic_node_id=root_b.pk,
+        page_start=4,
+        page_end=6,
+    )
+    review_content_anchor(
+        actor=admin, anchor_id=anchor_b.pk, review_status=ContentAnchor.ReviewStatus.APPROVED
+    )
+    # Unapproved draft anchor must never be visible
+    create_content_anchor(
+        concept_id=concept.pk,
+        target_type=ContentAnchor.TargetType.SHEET_PAGE,
+        target_id="sheet-draft-a",
+        academic_node_id=root_a.pk,
+    )
+
+    # Entitled student in Cohort A sees ONLY Cohort A approved anchor (zero Cohort B leak!)
+    visible_a = authorized_anchors_for_student(user=student_a, concept_id=concept.pk)
+    assert [a.target_id for a in visible_a] == ["sheet-uni-a"]
+
+    # Expired / unentitled student sees ZERO premium anchors
+    visible_expired = authorized_anchors_for_student(user=expired_student, concept_id=concept.pk)
+    assert visible_expired == []

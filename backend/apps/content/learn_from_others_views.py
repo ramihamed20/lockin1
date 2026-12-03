@@ -351,13 +351,23 @@ class LearnFromOthersQuestionAnswerView(LearnFromOthersQuestionsView):
         except (AnswerRejected, ValueError) as error:
             raise AnswerInvalid(str(error)) from error
         correct = {option.id for option in version.options.all() if option.is_correct}
-        answer, created = LearnFromOthersAnswer.objects.get_or_create(
-            user=user,
-            route=route,
-            version=version,
-            defaults={
-                "selected_option_ids": [str(choice) for choice in selected],
-                "is_correct": set(selected) == correct,
-            },
-        )
+        from django.db import transaction
+
+        with transaction.atomic():
+            answer, created = LearnFromOthersAnswer.objects.get_or_create(
+                user=user,
+                route=route,
+                version=version,
+                defaults={
+                    "selected_option_ids": [str(choice) for choice in selected],
+                    "is_correct": set(selected) == correct,
+                },
+            )
+            if created:
+                from apps.intelligence.backfill import (
+                    build_learn_from_others_answer_event_kwargs,
+                )
+                from apps.intelligence.events import emit_learning_event
+
+                emit_learning_event(**build_learn_from_others_answer_event_kwargs(answer))
         return Response({"answer": _answer_payload(answer)}, status=201 if created else 200)

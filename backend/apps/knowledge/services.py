@@ -321,6 +321,10 @@ def save_attempt(
         },
         evaluation_status="self_review",
     )
+    from apps.intelligence.backfill import build_explain_attempt_event_kwargs
+    from apps.intelligence.events import emit_learning_event
+
+    emit_learning_event(**build_explain_attempt_event_kwargs(item))
     return attempt_payload(item)
 
 
