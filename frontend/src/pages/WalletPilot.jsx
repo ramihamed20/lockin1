@@ -1,0 +1,189 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { walletApi } from "../api/wallet.js";
+import { generateIdempotencyKey } from "../api/pagination.js";
+import { useI18n } from "../components/I18nProvider.jsx";
+import "./wallet-pilot.css";
+
+const copy = {
+  ar: {
+    title: "محفظتي", subtitle: "رصيدك للدراسة في Lock-in", pilot: "بيئة اختبار فقط — لا تحوّل أموالًا حقيقية",
+    balance: "الرصيد المتاح", frozen: "المحفظة مجمّدة", refresh: "تحديث", loading: "جاري تحميل المحفظة…",
+    unavailable: "المحفظة غير متاحة حاليًا.", retry: "إعادة المحاولة", back: "الاشتراكات",
+    redeem: "كود Lock-in", redeemHint: "أدخل كودًا تجريبيًا مدفوعًا مسبقًا.", code: "الكود", apply: "إضافة الرصيد",
+    transfer: "طلب تعبئة", channel: "طريقة التعبئة", libyana: "ليبيانا", bank: "تحويل مصرفي",
+    amount: "المبلغ بالدينار", transferHint: "إنشاء طلب فقط؛ لا يتم إضافة الرصيد قبل المراجعة.", submit: "إنشاء طلب",
+    requests: "طلبات التعبئة", history: "سجل المعاملات", empty: "لا توجد معاملات بعد.", noRequests: "لا توجد طلبات.",
+    cancel: "إلغاء الطلب", pending: "بانتظار المراجعة", review: "قيد الاعتماد", credited: "تمت التعبئة", cancelled: "ملغى",
+    prepaid_code: "كود Lock-in", purchase: "شراء اشتراك", reversal: "تسوية", buy: "الدفع من المحفظة",
+    choose: "اختر اشتراكًا", buyHint: "متاح تجريبيًا للاشتراكات الجديدة المؤهلة بالسعر العام فقط.",
+    confirm: "تأكيد عملية الشراء", close: "رجوع", insufficient: "الرصيد غير كافٍ", done: "تم تسجيل العملية. راجع السجل.",
+    fail: "تعذر تأكيد النتيجة. حدّث السجل ثم أعد المحاولة بنفس الطلب.", busy: "جاري التنفيذ…",
+    recent: "آخر 50 عملية", transferSource: "تحويل", noOffers: "لا توجد عروض مؤهلة في الاختبار.",
+    noReal: "لا توجد بيانات تحويل فعلية في هذه النسخة.", locked: "لا يمكن تنفيذ العملية الآن.",
+  },
+  en: {
+    title: "My wallet", subtitle: "Your balance for studying with Lock-in", pilot: "Test environment only — do not transfer real money",
+    balance: "Available balance", frozen: "Wallet frozen", refresh: "Refresh", loading: "Loading wallet…",
+    unavailable: "Wallet is currently unavailable.", retry: "Try again", back: "Subscriptions",
+    redeem: "Lock-in code", redeemHint: "Enter a prepaid test code.", code: "Code", apply: "Add balance",
+    transfer: "Top-up request", channel: "Method", libyana: "Libyana", bank: "Bank transfer",
+    amount: "Amount in dinars", transferHint: "Creates a request only; credit requires review.", submit: "Create request",
+    requests: "Top-up requests", history: "Transactions", empty: "No transactions yet.", noRequests: "No requests yet.",
+    cancel: "Cancel request", pending: "Pending review", review: "Awaiting approval", credited: "Credited", cancelled: "Cancelled",
+    prepaid_code: "Lock-in code", purchase: "Subscription purchase", reversal: "Adjustment", buy: "Pay from wallet",
+    choose: "Choose a subscription", buyHint: "Test only: eligible new subscriptions at general prices.",
+    confirm: "Confirm purchase", close: "Back", insufficient: "Insufficient balance", done: "Action recorded. Check your history.",
+    fail: "Result could not be confirmed. Refresh history, then retry the same request.", busy: "Working…",
+    recent: "Latest 50 records", transferSource: "Transfer", noOffers: "No eligible test offers.",
+    noReal: "No real transfer details are provided in this version.", locked: "Action unavailable.",
+  }
+};
+
+function parseAmount(text) {
+  if (!/^[0-9]{1,6}(?:\.[0-9]{1,3})?$/.test(text)) return null;
+  const [whole, fraction = ""] = text.split(".");
+  const value = BigInt(whole) * 1000n + BigInt(fraction.padEnd(3, "0"));
+  return value > 0n ? value.toString() : null;
+}
+function validMoney(value) { return typeof value === "string" && /^[0-9]{1,19}$/.test(value); }
+function money(value, locale) {
+  if (!validMoney(value)) return "—";
+  const n = BigInt(value);
+  const whole = new Intl.NumberFormat(locale === "ar" ? "ar-LY-u-nu-latn" : "en-LY").format(n / 1000n);
+  return whole + "." + String(n % 1000n).padStart(3, "0") + (locale === "ar" ? " د.ل" : " LYD");
+}
+function offersFrom(payload) {
+  return (payload?.results || []).flatMap(product => (product.plans || []).flatMap(plan => {
+    const version = plan.current_version;
+    const price = version?.prices?.find(p => p.currency === "LYD");
+    if (!price || price.eligibility || price.first_subscription_only || price.purchase_blocked_reason || version.availability === "coming_soon") return [];
+    if (!Number.isSafeInteger(Number(price.amount_minor)) || Number(price.amount_minor) <= 0) return [];
+    const exponent = Number(price.currency_exponent);
+    if (!Number.isInteger(exponent) || exponent < 0 || exponent > 4) return [];
+    const raw = BigInt(price.amount_minor);
+    if (exponent === 4 && raw % 10n !== 0n) return [];
+    const millimes = exponent === 4 ? raw / 10n : raw * 10n ** BigInt(3 - exponent);
+    return [{ planId: plan.id, priceId: price.id, title: version.title, amount: String(millimes) }];
+  }));
+}
+function dateLabel(value, locale) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+export default function WalletPilot() {
+  const { locale, direction } = useI18n();
+  const t = copy[locale === "ar" ? "ar" : "en"];
+  const [data, setData] = useState(null);
+  const [offers, setOffers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [code, setCode] = useState("");
+  const [channel, setChannel] = useState("libyana");
+  const [amount, setAmount] = useState("");
+  const [selected, setSelected] = useState("");
+  const [confirm, setConfirm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const attempts = useRef(new Map());
+  const running = useRef(false);
+  const controller = useRef(null);
+  const refresh = useCallback(async () => {
+    controller.current?.abort();
+    const next = new AbortController();
+    controller.current = next;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const summary = await walletApi.summary(next.signal);
+      if (summary?.test_only !== true || !validMoney(summary.balance_millimes) ||
+          !Array.isArray(summary.entries) || !Array.isArray(summary.topups)) throw new Error("Invalid wallet response");
+      if (next.signal.aborted) return;
+      setData(summary);
+      if (summary.can_purchase) {
+        try {
+          const catalog = await walletApi.catalog(next.signal);
+          if (!next.signal.aborted) setOffers(offersFrom(catalog));
+        } catch { if (!next.signal.aborted) setOffers([]); }
+      } else setOffers([]);
+    } catch {
+      if (!next.signal.aborted) { setFailed(true); setData(null); setOffers([]); }
+    } finally { if (!next.signal.aborted) setLoading(false); }
+  }, []);
+  useEffect(() => { refresh(); return () => controller.current?.abort(); }, [refresh]);
+
+  async function submit(body) {
+    if (running.current || !data || failed || loading) return;
+    running.current = true; setBusy(true); setNotice("");
+    // Do not retain raw vouchers in the attempt map.
+    const fingerprint = body.action === "redeem" ? "redeem" : JSON.stringify(body);
+    try {
+      if (!attempts.current.has(fingerprint)) attempts.current.set(fingerprint, generateIdempotencyKey());
+      await walletApi.action(body, attempts.current.get(fingerprint));
+      attempts.current.delete(fingerprint);
+      if (body.action === "redeem") setCode("");
+      if (body.action === "request") setAmount("");
+      if (body.action === "purchase") { setConfirm(null); setSelected(""); }
+      setNotice("done");
+      await refresh();
+    } catch { setNotice("fail"); await refresh(); }
+    finally { running.current = false; setBusy(false); }
+  }
+
+  const quote = offers.find(o => o.priceId === selected);
+  const amountMinor = parseAmount(amount);
+  const withinLimit = amountMinor && BigInt(amountMinor) >= 1000n && BigInt(amountMinor) <= (channel === "libyana" ? 50000n : 100000n);
+  const disabled = busy || loading || failed || !data;
+  const affordable = quote && data && BigInt(data.balance_millimes) >= BigInt(quote.amount);
+  return <main className="wallet-pilot" dir={direction}>
+    <header className="wallet-pilot-header">
+      <div><p className="wallet-eyebrow">LOCK-IN / WALLET</p><h1>{t.title}</h1><p>{t.subtitle}</p></div>
+      <Link className="wallet-link" to="/subscription">{t.back}</Link>
+    </header>
+    <aside className="wallet-warning" role="note">{t.pilot}</aside>
+    {loading && !data && <p role="status">{t.loading}</p>}
+    {failed && <section className="wallet-panel" role="alert"><p>{t.unavailable}</p><button type="button" onClick={refresh}>{t.retry}</button></section>}
+    {data && !failed && <>
+      <section className="wallet-hero">
+        <div className="wallet-hero-top"><span>LOCK-IN WALLET</span><button type="button" disabled={busy || loading} onClick={refresh}>{t.refresh}</button></div>
+        <p>{t.balance}</p><strong className="wallet-amount" dir="ltr">{money(data.balance_millimes, locale)}</strong>
+        {data.frozen && <p role="status">{t.frozen}</p>}
+      </section>
+      {notice && <p className="wallet-notice" role={notice === "fail" ? "alert" : "status"}>{t[notice]}</p>}
+      <div className="wallet-pilot-grid">
+        <form className="wallet-panel" onSubmit={e => { e.preventDefault(); submit({ action: "redeem", code }); }}>
+          <h2>{t.redeem}</h2><p>{t.redeemHint}</p>
+          <label>{t.code}<input dir="ltr" type="password" autoComplete="off" spellCheck={false} maxLength={29} value={code} disabled={disabled || !data.can_redeem} onChange={e => setCode(e.target.value.toUpperCase())} /></label>
+          <button type="submit" disabled={disabled || !data.can_redeem || !/^LK-[A-Z2-7]{26}$/.test(code)}>{busy ? t.busy : t.apply}</button>
+        </form>
+        <form className="wallet-panel" onSubmit={e => { e.preventDefault(); if (withinLimit) submit({ action: "request", channel, amount_millimes: amountMinor }); }}>
+          <h2>{t.transfer}</h2><p>{t.transferHint}</p>
+          <label>{t.channel}<select disabled={disabled || !data.can_transfer} value={channel} onChange={e => setChannel(e.target.value)}><option value="libyana">{t.libyana}</option><option value="bank">{t.bank}</option></select></label>
+          <label>{t.amount}<input dir="ltr" inputMode="decimal" value={amount} disabled={disabled || !data.can_transfer} onChange={e => setAmount(e.target.value)} maxLength={10} /></label>
+          <small>{t.noReal}</small>
+          <button type="submit" disabled={disabled || !data.can_transfer || !withinLimit}>{t.submit}</button>
+        </form>
+      </div>
+      <section className="wallet-panel">
+        <h2>{t.buy}</h2><p>{t.buyHint}</p>
+        {data.can_purchase && offers.length ? <>
+          <label>{t.choose}<select value={selected} disabled={disabled || !!confirm} onChange={e => setSelected(e.target.value)}><option value="">{t.choose}</option>{offers.map(o => <option key={o.priceId} value={o.priceId}>{o.title} — {money(o.amount, locale)}</option>)}</select></label>
+          {quote && !affordable && <p role="status">{t.insufficient}</p>}
+          {!confirm && <button type="button" disabled={disabled || !affordable} onClick={() => setConfirm(quote)}>{t.buy}</button>}
+          {confirm && <div className="wallet-confirm"><strong>{t.confirm}</strong><p>{confirm.title} — {money(confirm.amount, locale)}</p><div><button type="button" disabled={disabled || !affordable} onClick={() => submit({ action: "purchase", plan_id: confirm.planId, price_id: confirm.priceId, amount_millimes: confirm.amount })}>{t.confirm}</button><button type="button" className="wallet-secondary" disabled={busy} onClick={() => setConfirm(null)}>{t.close}</button></div></div>}
+        </> : <p>{t.noOffers}</p>}
+      </section>
+      <section className="wallet-panel">
+        <h2>{t.requests}</h2><small>{t.recent}</small>
+        {!data.topups.length && <p>{t.noRequests}</p>}
+        <ul className="wallet-list">{data.topups.map(item => <li key={item.id}><div><strong>{t[item.channel] || item.channel}</strong><small>{t[item.status] || item.status} · {dateLabel(item.created_at, locale)}</small></div><div><strong dir="ltr">{money(item.amount_millimes, locale)}</strong>{item.status === "pending" && data.can_transfer && <button type="button" className="wallet-secondary" disabled={disabled} onClick={() => submit({ action: "cancel", topup_id: item.id })}>{t.cancel}</button>}</div></li>)}</ul>
+      </section>
+      <section className="wallet-panel">
+        <h2>{t.history}</h2><small>{t.recent}</small>
+        {!data.entries.length && <p>{t.empty}</p>}
+        <ul className="wallet-list">{data.entries.map(item => <li key={item.id}><div><strong>{item.source === "transfer" ? t.transferSource : t[item.source] || item.source}</strong><small>{dateLabel(item.created_at, locale)}</small></div><strong className={item.direction === "credit" ? "wallet-credit" : ""} dir="ltr">{item.direction === "credit" ? "+" : "−"}{money(item.amount_millimes, locale)}</strong></li>)}</ul>
+      </section>
+    </>}
+  </main>;
+}
