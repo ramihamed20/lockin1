@@ -107,7 +107,7 @@ export default function WalletAdminPilot() {
         ].map(([label, value]) => <article className="wallet-panel" key={label}><small>{label}</small><strong>{value}</strong></article>)}
       </div>
       <p className="wallet-admin-note">Diagnostic totals, not an audited financial statement. Lists show at most 50 records.</p>
-      <nav aria-label="Financial sections" className="wallet-admin-tabs">{["transfers", "vouchers", "wallets", "transactions", "audit"].map(name =>
+      <nav aria-label="Financial sections" className="wallet-admin-tabs">{["transfers", "vouchers", "wallets", "transactions", "refunds", "audit"].map(name =>
         <button type="button" key={name} aria-pressed={tab === name} className={tab === name ? "" : "wallet-secondary"} onClick={() => setTab(name)}>{name}</button>)}</nav>
       {tab === "wallets" && <section className="wallet-panel"><h2>Student wallets</h2><form className="wallet-admin-form" onSubmit={e => { e.preventDefault(); setSearch(query); }}><label>Search name or email<input maxLength={100} value={query} onChange={e => setQuery(e.target.value)} /></label><button type="submit" disabled={loading || busy}>Search</button></form>
         {!data.wallets.length && <p>No wallets found.</p>}
@@ -136,6 +136,7 @@ export default function WalletAdminPilot() {
           {ready && data.issuance_enabled && f.approved && !f.issued && <button type="button" onClick={() => confirm("Issue voucher", "Create one synthetic code. It is displayed only once and cannot be recovered.", {action:"issue_voucher",funding_id:f.id})}>Issue code</button>}
         </div></li>)}</ul></section>}
       {tab === "transactions" && <section className="wallet-panel"><h2>Ledger movements</h2>{!data.entries.length && <p>No transactions.</p>}<ul className="wallet-list">{data.entries.map(e => <li key={e.id}><div><strong>{e.source}</strong><small>{e.account_id} · {date(e.created_at)}</small></div><strong>{e.direction === "credit" ? "+" : "−"}{money(e.amount_millimes)}</strong></li>)}</ul></section>}
+      {tab === "refunds" && <section className="wallet-panel"><h2>Approved wallet refunds</h2><p>Only consented single-payment test claims can be completed here. Other claims remain in the existing refund queue.</p><ul className="wallet-list">{(data.refund_claims || []).map(r => <li key={r.id}><div><strong>{r.name}</strong><small>{r.id}</small></div><div><strong>{money(r.amount_millimes)}</strong>{ready && r.owner_id !== data.actor_id && r.reviewer_id && r.reviewer_id !== data.actor_id && <button type="button" onClick={() => confirm("Complete wallet refund", "Confirm the approved test refund and student consent. This creates a ledger reversal.", {action:"complete_refund", claim_id:r.id, reason:"Independent review of approved wallet refund and student consent."})}>Complete refund</button>}</div></li>)}</ul></section>}
       {tab === "audit" && <section className="wallet-panel"><h2>Wallet audit</h2>{!data.audit.length && <p>No visible audit records.</p>}<ul className="wallet-list">{data.audit.map(a => <li key={a.id}><div><strong>{a.action}</strong><small>{a.target_id}</small></div><small>{date(a.occurred_at)}</small></li>)}</ul></section>}
     </>}
     <ConfirmDialog open={!!confirmation} busy={busy} title={confirmation?.title} message={confirmation?.message}
