@@ -12427,7 +12427,6 @@ html {
 }
 
 .notification-item {
-  --notification-tone: var(--color-primary);
   width: 100%;
   min-width: 0;
   display: grid;

@@ -1,220 +1,151 @@
-import { useEffect, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { motivationApi } from "../api/motivation.js";
-import { isApiError } from "../api/client.js";
-import { isKnownNotificationRoute } from "../lib/notificationRoutes.js";
+import { Check, CheckCheck, ChevronRight, RefreshCw, Settings } from "lucide-react";
 import { notificationPresentation } from "../lib/notificationPresentation.js";
 import { Icon } from "../lib/icons.jsx";
-import { useAsyncData } from "../hooks/useAsyncData.js";
-import { EmptyState, ErrorPanel, LoadingPanel, Page, Tab, TabList } from "../components/ui/index.jsx";
+import { EmptyState, LoadingPanel, Page, Tab, TabList } from "../components/ui/index.jsx";
 import { formatDate, formatDateTime, formatNumber } from "../lib/i18n.js";
 import { useMediaQuery } from "../hooks/useMediaQuery.js";
 import { useI18n } from "../components/I18nProvider.jsx";
+import { useNotificationAction, useNotificationInbox } from "../components/notifications/NotificationInboxProvider.jsx";
 import "./notifications-inbox.css";
 
-export default function Notifications({ user = null, onNotificationsChanged }) {
-  const { t } = useI18n();
+export default function Notifications() {
+  const { t, locale } = useI18n();
   const navigate = useNavigate();
-  const [unreadOnly, setUnreadOnly] = useState(false);
-  const feed = useAsyncData(() => motivationApi.listNotifications({ unreadOnly }), [user?.id, unreadOnly], { cacheKey: `notifications:${user?.id}:${unreadOnly}` });
-  const summary = useAsyncData(() => motivationApi.notificationSummary(), [user?.id], { cacheKey: `notification-summary:${user?.id}` });
-  const [notifications, setNotifications] = useState([]);
-  const [nextCursor, setNextCursor] = useState(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [busyId, setBusyId] = useState("");
-  const [actionError, setActionError] = useState("");
-  const [visibleCount, setVisibleCount] = useState(5);
-  const compactFeed = useMediaQuery("(max-width: 639px)");
+  const [mode, setMode] = useState("all");
+  const [limits, setLimits] = useState({ all: 5, unread: 5 });
+  const card = useRef(null);
+  const { inbox, feed, unread, busy, act } = useNotificationInbox(mode);
+  const action = useNotificationAction(act);
+  const compact = useMediaQuery("(max-width: 639px)");
+  const limit = compact ? limits[mode] : Infinity;
 
-  useEffect(() => {
-    if (!feed.data) return;
-    setNotifications(feed.data.results);
-    setNextCursor(feed.data.nextCursor);
-    setVisibleCount(5);
-  }, [feed.data]);
-
-  const reloadFeed = feed.reload;
-  const reloadSummary = summary.reload;
-  const refreshing = feed.refreshing || summary.refreshing;
-
-  // Keep notifications current when the reader returns to the app.
-  // Existing list rows remain on screen during refreshes.
-  useEffect(() => {
-    const onResume = () => {
-      if (document.visibilityState !== "visible") return;
-      reloadFeed();
-      reloadSummary();
-    };
-    const interval = window.setInterval(onResume, 60_000);
-    document.addEventListener("visibilitychange", onResume);
-    window.addEventListener("online", onResume);
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", onResume);
-      window.removeEventListener("online", onResume);
-    };
-  }, [reloadFeed, reloadSummary, user?.id]);
+  const days = useMemo(() => {
+    const groups = new Map();
+    (feed.items || []).slice(0, limit).forEach((item, index) => {
+      const date = formatDate(item.created_at, { dateStyle: "full" }, locale);
+      const label = date === "—" ? t("notifications.dateFallback") : date;
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push({ item, index });
+    });
+    return [...groups];
+  }, [feed.items, limit, locale, t]);
 
   function refresh() {
-    feed.reload();
-    summary.reload();
+    void inbox.load(mode, { force: true });
+    void inbox.checkSummary({ force: true });
   }
 
-  const visibleNotifications = compactFeed ? notifications.slice(0, visibleCount) : notifications;
-  const notificationsByDay = new Map();
-  for (const notification of visibleNotifications) {
-    const date = formatDate(notification.created_at, { dateStyle: "full" });
-    const label = date === "—" ? t("notifications.dateFallback") : date;
-    if (!notificationsByDay.has(label)) notificationsByDay.set(label, []);
-    notificationsByDay.get(label).push(notification);
-  }
-
-  async function loadMore() {
-    if (!nextCursor || loadingMore) return;
-    setLoadingMore(true);
-    setActionError("");
-    try {
-      const next = await motivationApi.listNotifications({ cursor: nextCursor, unreadOnly });
-      setNotifications((current) => [...current, ...next.results.filter((item) => !current.some((existing) => existing.id === item.id))]);
-      setNextCursor(next.nextCursor);
-    } catch (error) {
-      setActionError(error.message || t("notifications.loadMoreError"));
-    } finally {
-      setLoadingMore(false);
+  async function handleItem(item, open) {
+    const focused = document.activeElement;
+    const row = focused?.closest(".notification-feed-row");
+    const openButton = row?.querySelector("button.notification-row");
+    const result = await action.perform(item, { open });
+    if (!result) return;
+    if (result.route) {
+      navigate(result.route);
+    } else if (row && result.status !== "error") {
+      window.requestAnimationFrame(() => {
+        if (focused?.isConnected || document.activeElement !== document.body) return;
+        const control = openButton?.isConnected ? openButton : card.current?.querySelector("[role='tab'][aria-selected='true']");
+        if (control instanceof HTMLElement) control.focus({ preventScroll: true });
+      });
     }
   }
 
-  async function markAllRead() {
-    setBusyId("all");
-    setActionError("");
-    try {
-      await motivationApi.markAllNotificationsRead();
-      onNotificationsChanged?.();
-      refresh();
-    } catch (error) {
-      setActionError(error.message || t("notifications.markAllError"));
-    } finally {
-      setBusyId("");
-    }
-  }
+  const count = formatNumber(unread, {}, locale);
+  const canMarkAll = unread > 0 || Boolean(feed.items?.some((item) => !item.read_at));
+  const marked = action.status === "notifications.allRead" && !canMarkAll;
+  const revealMore = Boolean(feed.items && feed.items.length > limit);
 
-  async function openNotification(notification) {
-    setBusyId(notification.id);
-    setActionError("");
-    try {
-      if (notification.has_target) {
-        const result = await motivationApi.openNotification(notification.id);
-        onNotificationsChanged?.();
-        refresh();
-        if (!isKnownNotificationRoute(result.route)) {
-          setActionError(t("notifications.unknownRoute"));
-          return;
-        }
-        navigate(result.route);
-      } else {
-        await motivationApi.markNotificationRead(notification.id);
-        onNotificationsChanged?.();
-        refresh();
-        // A notice without a destination is acknowledged in place.
-      }
-    } catch (error) {
-      if (isApiError(error) && error.status === 410) {
-        setActionError(t("notifications.targetGone"));
-        onNotificationsChanged?.();
-        refresh();
-      } else {
-        setActionError(error.message || t("notifications.openError"));
-      }
-    } finally {
-      setBusyId("");
+  async function showMore() {
+    if (revealMore) {
+      setLimits((current) => ({ ...current, [mode]: current[mode] + 5 }));
+    } else if (feed.cursor) {
+      await inbox.load(mode, { append: true });
+      if (compact) setLimits((current) => ({ ...current, [mode]: current[mode] + 5 }));
     }
   }
 
   return (
-    <Page width="reading" title="Notifications">
-      {summary.error && <ErrorPanel message={summary.errorDetails || summary.error} onRetry={summary.reload} />}
-      <section className="notifications-inbox-card notifications-v2 notifications-inbox-refined">
+    <Page width="reading" title={t("common.notifications")}>
+      <section className="notifications-inbox-card notifications-v2 notifications-inbox-refined" ref={card}>
         <div className="notifications-v2-bar">
-          <TabList className="notification-filter-actions ui-segmented" label={t("notifications.filterLabel")} variant="thumb" value={unreadOnly ? "unread" : "all"} onChange={(next) => setUnreadOnly(next === "unread")}>
+          <TabList className="notification-filter-actions ui-segmented" label={t("notifications.filterLabel")} variant="thumb" value={mode} onChange={setMode}>
             <Tab value="all">{t("notifications.all")}</Tab>
-            <Tab value="unread">{summary.data?.unread_count ? t("notifications.unreadCount", { count: formatNumber(summary.data.unread_count) }) : t("notifications.unread")}</Tab>
+            <Tab value="unread">{unread ? t("notifications.unreadCount", { count }) : t("notifications.unread")}</Tab>
           </TabList>
           <div className="notifications-toolbar-actions">
-            <button
-              className="notifications-refresh-link"
-              type="button"
-              onClick={refresh}
-              disabled={feed.loading || refreshing}
-              aria-busy={refreshing}
-              aria-label={t("notifications.refresh")}
-              title={t("notifications.refresh")}
-            >
-              <Icon name="refresh-cw" size={16} />
+            <button className="notifications-refresh-link" type="button" onClick={refresh}
+              disabled={feed.loading || Boolean(busy)} aria-busy={feed.loading}
+              aria-label={t("notifications.refresh")} title={t("notifications.refresh")}>
+              <RefreshCw size={16} aria-hidden="true" />
             </button>
-            <span className="visually-hidden" role="status">{refreshing ? t("common.loading") : ""}</span>
-            {summary.data?.unread_count > 0 && (
-              <button className="notifications-v2-mark" type="button" onClick={() => { void markAllRead(); }} disabled={Boolean(busyId)}>
-                <Icon name="check" size={16} />
-                {busyId === "all" ? t("notifications.marking") : t("common.markAllRead")}
-              </button>
-            )}
+            <button className="notifications-v2-mark notification-mark-all" type="button"
+              aria-disabled={Boolean(busy) || !canMarkAll} aria-busy={busy === "all"}
+              onClick={() => { if (!busy && canMarkAll) void action.perform(); }}>
+              <CheckCheck size={16} aria-hidden="true" />
+              <span>{t(marked ? "notifications.allRead" : busy === "all" ? "notifications.marking" : "common.markAllRead")}</span>
+            </button>
             <Link className="notifications-settings-link" to="/settings?section=notifications" aria-label={t("notifications.manage")}>
-              <Icon name="settings" size={16} />
+              <Settings size={16} aria-hidden="true" />
             </Link>
           </div>
         </div>
-        {actionError && <ErrorPanel message={actionError} onRetry={feed.reload} />}
-        {feed.loading ? (
-          <LoadingPanel variant="notifications" routePending />
-        ) : feed.error ? (
-          <ErrorPanel message={feed.errorDetails || feed.error} onRetry={feed.reload} />
-        ) : (
-          <>
-            {!notifications.length ? <EmptyState title={t(unreadOnly ? "notifications.noUnreadTitle" : "notifications.emptyTitle")} text={t(unreadOnly ? "notifications.noUnreadText" : "notifications.emptyText")} /> : (
-              <div className="notification-feed">
-                {[...notificationsByDay].map(([day, items]) => (
-                  <section className="notification-day" key={day}>
-                    <h2>{day}</h2>
-                    <ul>
-                      {items.map((notification) => {
-                        const presentation = notificationPresentation(notification.category);
-                        const isRead = Boolean(notification.read_at);
-                        const canActivate = !isRead || notification.has_target;
-                        const Row = canActivate ? "button" : "div";
-                        return (
-                          <li key={notification.id}>
-                            <Row
-                              className={`notification-row notification-tone-${presentation.tone}`}
-                              {...(canActivate ? {
-                                type: "button",
-                                disabled: Boolean(busyId),
-                                "aria-busy": busyId === notification.id,
-                                onClick: () => { void openNotification(notification); }
-                              } : {})}
-                            >
-                              <span className="notification-category-icon" aria-hidden="true"><Icon name={presentation.icon} size={16} /></span>
-                              <span className="notification-row-copy">
-                                <span className="visually-hidden">
-                                  {t(presentation.labelKey)}{!isRead && ` · ${t("notifications.new")}`}
-                                </span>
-                                <strong dir="auto">{notification.title}</strong>
-                                {notification.body && <span className="notification-row-body" dir="auto">{notification.body}</span>}
-                                <time dateTime={notification.created_at}>{formatDateTime(notification.created_at, { dateStyle: undefined, timeStyle: "short" })}</time>
-                              </span>
-                              {!isRead && <span className="notification-unread-dot" aria-hidden="true" />}
-                            </Row>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            )}
-            {compactFeed && visibleCount < notifications.length && <button className="btn btn-soft compact notification-load-more" type="button" onClick={() => setVisibleCount((current) => current + 5)}>{t("notifications.showMore")}</button>}
-            {nextCursor && <button className="btn btn-soft compact notification-load-more" type="button" disabled={loadingMore} onClick={() => { void loadMore(); }}>{loadingMore ? t("notifications.loadingMore") : t("notifications.loadMore")}</button>}
-          </>
-        )}
+        <span className="visually-hidden" role="status">{action.status ? t(action.status) : ""}</span>
+        {action.error && <p className="notification-panel-error" role="status">{t(action.error)}</p>}
+        {feed.error && feed.error !== "notifications.loadMoreError" && <div className="notification-panel-error" role="status">
+          <span>{t(feed.error)}</span>
+          <button className="text-link" type="button" onClick={refresh}>{t("common.tryAgain")}</button>
+        </div>}
+        {feed.items === null && !feed.error ? <LoadingPanel variant="notifications" /> : feed.items?.length ? (
+          <div className="notification-feed" key={mode}>
+            {days.map(([day, items]) => (
+              <section className="notification-day" key={day}>
+                <h2>{day}</h2>
+                <ul>
+                  {items.map(({ item, index }) => {
+                    const presentation = notificationPresentation(item.category);
+                    const read = Boolean(item.read_at);
+                    const canOpen = item.has_target || !read;
+                    return (
+                      <li key={item.id} data-new-row={index < 6 || undefined} data-unread={!read || undefined} data-target={item.has_target || undefined}
+                        className={`notification-feed-row notification-tone-${presentation.tone}`}>
+                        <button className="notification-row" type="button"
+                          aria-disabled={Boolean(busy) || !canOpen} aria-busy={busy === item.id}
+                          onClick={() => { if (!busy && canOpen) void handleItem(item, true); }}>
+                          <span className="notification-category-icon" aria-hidden="true"><Icon name={presentation.icon} size={17} /></span>
+                          <span className="notification-row-copy">
+                            <strong dir="auto">{item.title}</strong>
+                            {item.body && <span className="notification-row-body" dir="auto">{item.body}</span>}
+                            <span className="notification-item-meta">
+                              <span>{t(presentation.labelKey)}</span>
+                              <time dateTime={item.created_at}>{formatDateTime(item.created_at, { dateStyle: undefined, timeStyle: "short" })}</time>
+                              {!read && <span className="visually-hidden">{t("notifications.unread")}</span>}
+                            </span>
+                          </span>
+                          {item.has_target && <ChevronRight className="notification-row-arrow" size={16} aria-hidden="true" />}
+                        </button>
+                        <span className="notification-unread-dot notification-status-dot" aria-hidden="true" />
+                        {item.has_target && (!read || busy === item.id) && <button className="notification-mark-one" type="button"
+                          aria-label={t("notifications.markItemRead", { title: item.title })} title={t("notifications.markRead")}
+                          aria-disabled={Boolean(busy)} onClick={() => { if (!busy) void handleItem(item, false); }}>
+                          <Check size={16} aria-hidden="true" />
+                        </button>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
+        ) : feed.items && <EmptyState title={t(mode === "unread" ? "notifications.noUnreadTitle" : "notifications.emptyTitle")} text={t(mode === "unread" ? "notifications.noUnreadText" : "notifications.emptyText")} />}
+        {feed.error === "notifications.loadMoreError" && <p className="notification-panel-error" role="status">{t(feed.error)}</p>}
+        {(revealMore || feed.cursor) && <button className="btn btn-soft compact notification-load-more" type="button"
+          disabled={feed.adding || feed.loading || Boolean(busy)} aria-busy={feed.adding} onClick={() => { void showMore(); }}>
+          {t(feed.adding ? "notifications.loadingMore" : revealMore ? "notifications.showMore" : "notifications.loadMore")}
+        </button>}
       </section>
     </Page>
   );

@@ -107,9 +107,9 @@ export const motivationApi = {
     );
   },
 
-  async listNotifications({ cursor = null, pageSize = 30, unreadOnly = false } = {}) {
+  async listNotifications({ cursor = null, pageSize = 30, unreadOnly = false, signal = /** @type {AbortSignal | undefined} */ (undefined) } = {}) {
     const payload = objectPayload(
-      await request("/notifications" + buildQueryString({ cursor, page_size: pageSize, unread: unreadOnly ? "true" : null })),
+      await request("/notifications" + buildQueryString({ cursor, page_size: pageSize, unread: unreadOnly ? "true" : null }), { signal }),
       "The notification response was incomplete."
     );
     if (!Array.isArray(payload.results)) {
@@ -122,9 +122,9 @@ export const motivationApi = {
     };
   },
 
-  async notificationSummary() {
+  async notificationSummary(signal = /** @type {AbortSignal | undefined} */ (undefined)) {
     return objectPayload(
-      await request("/notifications/summary"),
+      await request("/notifications/summary", { signal }),
       "The notification-summary response was incomplete."
     );
   },
