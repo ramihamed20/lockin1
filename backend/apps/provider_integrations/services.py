@@ -25,6 +25,8 @@ class IngestResult:
 
 @transaction.atomic
 def create_checkout_session(*, payment: Payment) -> dict[str, object]:
+    if payment.method == Payment.Method.WALLET:
+        raise ValueError("Wallet payments cannot use provider checkout.")
     provider = configured_provider()
     session = provider.create_checkout(payment_id=str(payment.id))
     external_id = str(session["reference"])
