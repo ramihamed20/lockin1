@@ -108,7 +108,7 @@ test("student dashboard follows the shared hidden visual-page-heading default an
     readFile(new URL("../src/components/ui/index.jsx", import.meta.url), "utf8")
   ]);
 
-  assert.match(dashboard, /<Page title="Dashboard" showHeading=\{false\}>/);
+  assert.match(dashboard, /<Page title="Dashboard" showHeading=\{false\}[^>]*>/);
   assert.doesNotMatch(dashboard, /title="Dashboard" subtitle=/);
   assert.match(pageComponent, /showHeading\s*=\s*false/);
   assert.match(pageComponent, /usePageTitle\(title\)/);

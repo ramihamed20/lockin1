@@ -1,4 +1,5 @@
 """No test calls a real AI provider or sends private student writing externally."""
+
 from unittest.mock import Mock  # noqa: I001
 from uuid import uuid4
 
@@ -89,9 +90,7 @@ def save_answer(document, user, question, answer="This explains the first point.
 @override_settings(KNOWLEDGE_ENABLED=True)
 def test_ai_disabled_even_when_explain_is_available(writing_setup):
     document, user, *_ = writing_setup
-    assert (
-        client_for(user).get(base(document)).json()["tools"]["ai_evaluation"] is False
-    )
+    assert client_for(user).get(base(document)).json()["tools"]["ai_evaluation"] is False
     assert (
         client_for(user).post(f"{base(document)}/attempts/{uuid4()}/ai-evaluation").status_code
         == 403
@@ -103,14 +102,16 @@ def test_ai_disabled_even_when_explain_is_available(writing_setup):
 def test_writing_feedback_is_optional_private_and_idempotent(writing_setup, monkeypatch):
     document, user, other, _, _, question = writing_setup
     attempt_id = save_answer(document, user, question)
-    provider = Mock(return_value={
-        "supported": [0],
-        "missing": [1],
-        "contradicted": [],
-        "uncertain": [],
-        "feedback": "Good explanation. Add the second point.",
-        "suggestion": "Describe the second concept.",
-    })
+    provider = Mock(
+        return_value={
+            "supported": [0],
+            "missing": [1],
+            "contradicted": [],
+            "uncertain": [],
+            "feedback": "Good explanation. Add the second point.",
+            "suggestion": "Describe the second concept.",
+        }
+    )
     monkeypatch.setattr("apps.knowledge.ai_evaluation._cloudflare_feedback", provider)
     path = f"{base(document)}/attempts/{attempt_id}/ai-evaluation"
 
@@ -139,14 +140,18 @@ def test_site_quota_is_shared_across_students(writing_setup, monkeypatch):
     document, user, other, _, _, question = writing_setup
     first = save_answer(document, user, question)
     second = save_answer(document, other, question)
-    provider = Mock(return_value={
-        "supported": [], "missing": [], "contradicted": [], "uncertain": [],
-        "feedback": "Needs more detail.",
-    })
+    provider = Mock(
+        return_value={
+            "supported": [],
+            "missing": [],
+            "contradicted": [],
+            "uncertain": [],
+            "feedback": "Needs more detail.",
+        }
+    )
     monkeypatch.setattr("apps.knowledge.ai_evaluation._cloudflare_feedback", provider)
     assert (
-        client_for(user).post(f"{base(document)}/attempts/{first}/ai-evaluation").status_code
-        == 200
+        client_for(user).post(f"{base(document)}/attempts/{first}/ai-evaluation").status_code == 200
     )
     resp = client_for(other).post(f"{base(document)}/attempts/{second}/ai-evaluation")
     assert resp.status_code == 429
@@ -160,12 +165,16 @@ def test_student_daily_quota_prevents_second_request(writing_setup, monkeypatch)
     second = save_answer(document, user, question, "Another written explanation")
     monkeypatch.setattr(
         "apps.knowledge.ai_evaluation._cloudflare_feedback",
-        lambda data: {"supported": [0], "missing": [], "contradicted": [], "uncertain": [],
-                      "feedback": "Partly understood."},
+        lambda data: {
+            "supported": [0],
+            "missing": [],
+            "contradicted": [],
+            "uncertain": [],
+            "feedback": "Partly understood.",
+        },
     )
     assert (
-        client_for(user).post(f"{base(document)}/attempts/{first}/ai-evaluation").status_code
-        == 200
+        client_for(user).post(f"{base(document)}/attempts/{first}/ai-evaluation").status_code == 200
     )
     assert (
         client_for(user).post(f"{base(document)}/attempts/{second}/ai-evaluation").status_code

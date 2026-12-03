@@ -156,6 +156,7 @@ class ExplainAttempt(models.Model):
 
 class ExplainAIDailyBudget(models.Model):
     """UTC daily site-wide reservations; never contains personal information."""
+
     day = models.DateField(primary_key=True)
     reserved_calls = models.PositiveIntegerField(default=0)
 
@@ -165,6 +166,7 @@ class ExplainAIDailyBudget(models.Model):
 
 class ExplainAIEvaluation(models.Model):
     """One optional, non-authoritative AI review per immutable written attempt."""
+
     attempt = models.OneToOneField(
         ExplainAttempt, on_delete=models.CASCADE, related_name="ai_review"
     )

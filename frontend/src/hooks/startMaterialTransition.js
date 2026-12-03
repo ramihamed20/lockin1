@@ -35,7 +35,7 @@ export function startMaterialTransition(event, slug, navigate) {
     cleanup();
   };
   const onClick = (nextEvent) => {
-    if (nextEvent.target instanceof Element && nextEvent.target.closest("a[href]")) cancel();
+    if (nextEvent.target instanceof globalThis.Element && nextEvent.target.closest("a[href]")) cancel();
   };
   const onVisibility = () => { if (document.hidden) cancel(); };
   const resetNames = () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useRouteScroll } from "../../hooks/useRouteScroll.js";
 import { Icon } from "../../lib/icons.jsx";
 import { getStreakTier } from "../../lib/streakTier.js";
@@ -24,7 +24,7 @@ import { GlobalSearch } from "../search/GlobalSearch.jsx";
 import { LockinIcon } from "../../lib/lockinIcons.jsx";
 import { getFeatureForNavigationPath, isFeatureComingSoon } from "../../lib/featureAvailability.js";
 import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
-import { useGlide, usePresence } from "../../lib/motion.js";
+import { useGlide } from "../../lib/motion.js";
 import { adminEntryPath, canOpenStudioArea, STUDIO_AREAS, STUDIO_GROUPS, STUDIO_PRIMARY_AREAS, isStudioRoute, studioAreaFromPath } from "../../lib/studioAreas.js";
 
 // --- Brand ---

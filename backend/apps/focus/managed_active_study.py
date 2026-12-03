@@ -840,6 +840,7 @@ def complete_part_reading(
     question_count: int | None = None,
 ) -> ActiveStudyRun:
     run = _locked_run(user=user, run_id=run_id)
+    sheet = run.sheet
     if run.study_mode == "pomodoro":
         if (
             run.status != ActiveStudyRun.Status.ACTIVE
@@ -856,7 +857,7 @@ def complete_part_reading(
             raise ManagedActiveStudyRuleError("Choose the Pomodoro page and question count.")
         # Enforce the pinned bank revision before committing a new reading boundary.
         content, _ = _content(
-            sheet=cast(LearningObject, run.sheet), difficulty=run.difficulty, edition=run.edition
+            sheet=cast(LearningObject, sheet), difficulty=run.difficulty, edition=run.edition
         )
         if content.revision != run.plan_signature.get("content_revision"):
             raise ManagedActiveStudyRuleError(
@@ -889,7 +890,7 @@ def complete_part_reading(
             source_system="focus",
             source_record_id=f"reading:{run.pk}:p{run.current_part}",
             idempotency_key=f"focus:reading:{run.pk}:p{run.current_part}",
-            content_version_id=run.sheet.published_version_id if run.sheet_id else None,
+            content_version_id=sheet.published_version_id if sheet else None,
             session_id=run.pk,
             payload={
                 "target_type": "pdf_page_range",
@@ -917,7 +918,7 @@ def complete_part_reading(
         source_system="focus",
         source_record_id=f"reading:{run.pk}:p{run.current_part}",
         idempotency_key=f"focus:reading:{run.pk}:p{run.current_part}",
-        content_version_id=run.sheet.published_version_id if run.sheet_id else None,
+        content_version_id=sheet.published_version_id if sheet else None,
         session_id=run.pk,
         payload={
             "target_type": "pdf_page_range",
@@ -1126,8 +1127,6 @@ def _record_submitted_answers(
     from apps.intelligence.events import emit_learning_event
 
     for checked in created:
-        if checked.answered_at is None:
-            checked.answered_at = timezone.now()
         emit_learning_event(**build_active_study_answer_event_kwargs(checked))
         if run.pilot_route_id is None:
             record_question_attempt(

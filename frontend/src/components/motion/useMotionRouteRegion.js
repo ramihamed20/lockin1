@@ -42,10 +42,10 @@ export function useMotionRouteRegion(stage) {
       if (stage === "pending" || light) return;
       const group = Array.from(surface.querySelectorAll("[data-p2-stagger]")).slice(0, motionTokens.groupLimit);
       if (!group.length) return;
-      const requested = performance.now();
+      const requested = globalThis.performance.now();
       // Content is already usable. Skip a motion chunk arriving late.
       void import("motion").then(({ animate }) => {
-        if (disposed || performance.now() - requested > 110 || currentMotion() !== "full") return;
+        if (disposed || globalThis.performance.now() - requested > 110 || currentMotion() !== "full") return;
         group.forEach((el, index) => {
           if (!el.isConnected || el.contains(document.activeElement) || el.hasAttribute("data-p2-route-unit")) return;
           const player = animate(el, { y: [9, 0], opacity: [.78, 1] }, {

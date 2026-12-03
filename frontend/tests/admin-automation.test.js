@@ -33,13 +33,13 @@ test("the exported agent instructions require a real PDF and treat references as
   assert.doesNotMatch(result, /auto[- ]?execute|skip permissions/i);
 });
 
-test("Admin 2.0 reuses real server imports, capability checks and a separate operator-driven AI handoff", async () => {
-  const [hub, areas, routes, operations, actionBar, review, dashboard] = await Promise.all([
+test("Admin 3 reuses real server imports, capability checks and a separate operator-driven AI handoff", async () => {
+  const [hub, areas, routes, operations, layout, review, dashboard] = await Promise.all([
     readFile(new URL("../src/pages/admin/AdminAutomationHub.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/lib/studioAreas.js", import.meta.url), "utf8"),
     readFile(new URL("../src/lib/authz.js", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/OperationsAdmin.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/pages/admin/Admin2ActionBar.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/features/admin/AdminLayout.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/admin/QuestionJobReview.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/admin/AutomationDashboard.jsx", import.meta.url), "utf8")
   ]);
@@ -54,6 +54,7 @@ test("Admin 2.0 reuses real server imports, capability checks and a separate ope
   assert.match(areas, /\["automation", "Automation", "content\.view"/);
   assert.match(routes, /path: "\/operations\/admin\/automation", capabilities: AUTOMATION_CAPABILITIES/);
   assert.match(operations, /AdminAutomationHub/);
-  assert.match(operations, /Admin2ActionBar/);
-  assert.match(actionBar, /canOpenStudioArea/);
+  assert.match(operations, /canOpenStudioArea\(operationsSession, key, capability\)/);
+  assert.match(operations, /<AdminLayout active=\{active\} allowed=\{allowed\}/);
+  assert.match(layout, /allowed\.map/);
 });

@@ -23,11 +23,13 @@ test("Creator Studio exposes the unified operational information architecture", 
 });
 
 test("overview uses stored analytics without fake metric fallbacks", () => {
-  assert.match(command, /analytics\.users\.online_now/);
-  assert.match(command, /analytics\.learning\.focus_sessions_today/);
-  assert.match(command, /analytics\.learning\.focus_activity/);
-  assert.match(command, /overview\.queues/);
-  assert.doesNotMatch(page, /Math\.random|mockMetric|fakeMetric/);
+  assert.match(command, /const report = analytics\.data/);
+  assert.match(command, /report\?\.users\?\.online_now/);
+  assert.match(command, /const learning = report\?\.learning/);
+  assert.match(command, /learning\?\.focus_sessions_today/);
+  assert.match(command, /learning\.focus_activity/);
+  assert.match(command, /overview\.data\?\.queues/);
+  assert.doesNotMatch(page + command, /Math\.random|mockMetric|fakeMetric/);
 });
 
 test("Creator Studio is responsive and keeps wide data inside bounded containers", () => {

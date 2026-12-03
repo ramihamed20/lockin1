@@ -32,13 +32,13 @@ from .annotation_share_views import (
     AnnotationShareReportView,
 )
 from .assistance_import_views import AdminAssistanceImportView
-from .page_coverage import AdminPageCoverageView
 from .learn_from_others_views import (
     LearnFromOthersOptionsView,
     LearnFromOthersQuestionAnswerView,
     LearnFromOthersQuestionsView,
     LearnFromOthersSheetsView,
 )
+from .page_coverage import AdminPageCoverageView
 from .personal_sheet_views import (
     PersonalSheetCollectionView,
     PersonalSheetDeleteView,

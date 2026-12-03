@@ -30,7 +30,7 @@ export function prepareMotionLaunch() {
     const onPolicy = () => {
       if (launch.hasAttribute("data-motion-leaving") && currentMotion() === "reduced") remove();
     };
-    const observer = new MutationObserver(() => {
+    const observer = new globalThis.MutationObserver(() => {
       if (!root.firstElementChild || root.querySelector(".startup-shell--continuation")) return;
       observer.disconnect();
       if (document.hidden || currentMotion() === "reduced") {

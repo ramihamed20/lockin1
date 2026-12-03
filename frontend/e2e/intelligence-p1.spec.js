@@ -4,8 +4,6 @@ import { mockAdmin } from "./helpers/mock-admin-workspace.js";
 
 test.use({ serviceWorkers: "block" });
 
-const SCREENSHOT_DIR = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/0c3b3b97-018c-4011-b40a-c7d91013c028";
-
 async function mountStudentMemory(page, { locale = "en", expired = true } = {}) {
   let memoryEpoch = 1;
   let states = [
@@ -145,7 +143,7 @@ async function mountStudentMemory(page, { locale = "en", expired = true } = {}) 
   });
 }
 
-test("Student Learning Memory desktop EN: 4D mastery, Unassessed null display, post-expiry access, export & reset", async ({ page }) => {
+test("Student Learning Memory desktop EN: 4D mastery, Unassessed null display, post-expiry access, export & reset", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await mountStudentMemory(page, { locale: "en", expired: true });
   await page.goto("/#/memory");
@@ -156,7 +154,7 @@ test("Student Learning Memory desktop EN: 4D mastery, Unassessed null display, p
   await expect(page.getByTestId("lm-concept-med.cardio.ecg_waves")).toContainText("84%");
   await expect(page.getByTestId("lm-concept-med.cardio.ecg_waves")).toContainText("Unassessed");
 
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/p1_student_memory_en_desktop.png`, fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("p1_student_memory_en_desktop.png"), fullPage: true });
 
   await page.getByTestId("lm-reset-btn").click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Reset Memory" }).click();
@@ -164,7 +162,7 @@ test("Student Learning Memory desktop EN: 4D mastery, Unassessed null display, p
   await expect(page.getByTestId("lm-action-notice")).toContainText("epoch 2");
 });
 
-test("Student Learning Memory Arabic RTL mobile 390px: zero horizontal overflow", async ({ page }) => {
+test("Student Learning Memory Arabic RTL mobile 390px: zero horizontal overflow", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mountStudentMemory(page, { locale: "ar", expired: true });
   await page.goto("/#/memory");
@@ -175,10 +173,10 @@ test("Student Learning Memory Arabic RTL mobile 390px: zero horizontal overflow"
   expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/p1_student_memory_ar_mobile.png`, fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("p1_student_memory_ar_mobile.png"), fullPage: true });
 });
 
-test("Admin 3.0 Knowledge Graph & Content Quality Quarantine workflows with cycle rejection", async ({ page }) => {
+test("Admin 3.0 Knowledge Graph & Content Quality Quarantine workflows with cycle rejection", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await mockAdmin(page, { locale: "en" });
 
@@ -331,6 +329,7 @@ test("Admin 3.0 Knowledge Graph & Content Quality Quarantine workflows with cycl
 
   // 1) Admin 3.0 Knowledge Graph: create draft, publish, deterministic anchor suggestion, bulk approve, batch import
   await page.goto("/#/operations/admin/knowledge-graph");
+  await expect(page.locator("#startup-intro")).toHaveCount(0);
   await expect(page.getByTestId("admin-knowledge-graph")).toBeVisible();
   await expect(page.getByTestId("kg-mapping-coverage")).toContainText("60%");
   await page.getByTestId("kg-input-key").fill("med.physio.cardiac_output");
@@ -352,7 +351,7 @@ test("Admin 3.0 Knowledge Graph & Content Quality Quarantine workflows with cycl
   await page.getByTestId("kg-bulk-import-submit").click();
   await expect(page.getByTestId("kg-status-msg")).toBeVisible();
 
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/p1_admin_knowledge_graph.png`, fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("p1_admin_knowledge_graph.png"), fullPage: true });
 
   // 2) Admin 3.0 Content Quality: 1-click quarantine & evidence invalidation
   await page.goto("/#/operations/admin/content-quality");
@@ -361,7 +360,7 @@ test("Admin 3.0 Knowledge Graph & Content Quality Quarantine workflows with cycl
   await page.getByTestId("cq-quarantine-qv-faulty-101").click();
   await expect(page.getByTestId("cq-status-msg")).toContainText("Invalidated 4 evidence rows");
 
-  await page.screenshot({ path: `${SCREENSHOT_DIR}/p1_admin_content_quality.png`, fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("p1_admin_content_quality.png"), fullPage: true });
 });
 
 test("Admin 3.0 Knowledge Graph & Content Quality Arabic RTL responsive matrix (390px, 768px, 1280px)", async ({ page }) => {

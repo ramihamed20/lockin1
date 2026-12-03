@@ -230,7 +230,8 @@ def attempt_payload(item: ExplainAttempt) -> dict[str, Any]:
                 "result": review.result if review.status == "completed" else None,
                 "created_at": review.created_at.isoformat(),
             }
-            if review else None
+            if review
+            else None
         ),
         "id": str(item.id),
         "question_id": str(item.question_id),

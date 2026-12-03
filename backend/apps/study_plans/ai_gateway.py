@@ -123,9 +123,7 @@ def is_ai_permitted(*, user: User, purpose: str) -> tuple[bool, str]:
 
 
 @transaction.atomic
-def reserve_site_ai_budget(
-    *, purpose: str, config: dict[str, Any], attempts: int = 1
-) -> bool:
+def reserve_site_ai_budget(*, purpose: str, config: dict[str, Any], attempts: int = 1) -> bool:
     """Atomically reserve site-wide daily AI calls (including retries) BEFORE network I/O."""
     reserved_calls = max(1, min(5, int(attempts)))
     today = timezone.localdate()

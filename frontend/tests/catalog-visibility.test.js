@@ -103,12 +103,11 @@ test("both production edges serve the PDF worker as JavaScript", async () => {
   }
 });
 
-test("a new sheet defaults to the state students can actually see", async () => {
+test("a new sheet defaults to an admin-only draft with an explicit publishing choice", async () => {
   const studio = await read("../src/pages/AdminContentManagement.jsx");
 
-  // A draft is visible in Content Studio and to no student. Defaulting to it
-  // made "I added the sheet" and "students have the sheet" different facts with
-  // nothing in the interface to say so.
-  assert.match(studio, /const \[status, setStatus\] = useState\("published"\)/);
-  assert.match(studio, /A draft is visible here and to no student/);
+  assert.match(studio, /const \[publish, setPublish\] = useState\(false\)/);
+  assert.match(studio, /Draft — admin only/);
+  assert.match(studio, /Publish to eligible students/);
+  assert.match(studio, /notify_students: publish && notify/);
 });

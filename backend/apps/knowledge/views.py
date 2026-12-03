@@ -53,7 +53,9 @@ class BootstrapView(APIView):
             ExplainAttempt.objects.filter(
                 owner=actor(request),
                 source__in=services.sources_for(document),
-            ).select_related("ai_review").order_by("-created_at")[:100]
+            )
+            .select_related("ai_review")
+            .order_by("-created_at")[:100]
             if flags["explain"]
             else []
         )
@@ -136,6 +138,7 @@ class AttemptView(APIView):
 
 class AIEvaluationView(APIView):
     """Opt-in AI feedback for an already saved written response."""
+
     throttle_classes = [StudyWriteThrottle]
 
     @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})

@@ -659,12 +659,12 @@ class CatalogMixedQuestionsView(APIView):
         sheet_ids = [sheet.id for sheets in eligible.values() for sheet in sheets]
         if not sheet_ids:
             return Response({"count": 0, "results": []})
-        eligible = Question.objects.filter(
+        eligible_questions = Question.objects.filter(
             published_version__source_learning_object_id__in=sheet_ids,
             published_version__isnull=False,
             retired_at__isnull=True,
         )
-        question_ids = list(eligible.order_by("id").values_list("id", flat=True)[:160])
+        question_ids = list(eligible_questions.order_by("id").values_list("id", flat=True)[:160])
         if not question_ids:
             return Response({"count": 0, "results": []})
         sampled_ids = question_ids
@@ -673,7 +673,7 @@ class CatalogMixedQuestionsView(APIView):
             sampled_ids = rng.sample(question_ids, 40)
         questions_by_id = {
             question.id: question
-            for question in eligible.filter(id__in=sampled_ids)
+            for question in eligible_questions.filter(id__in=sampled_ids)
             .select_related("published_version")
             .prefetch_related("published_version__options")
         }

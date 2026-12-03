@@ -140,9 +140,7 @@ def personal_queries(user: User) -> dict[str, QuerySet[Any]]:
     models = [
         model
         for model in apps.get_models()
-        if (
-            model._meta.app_label in PERSONAL_APPS or model._meta.label in PERSONAL_MODELS
-        )
+        if (model._meta.app_label in PERSONAL_APPS or model._meta.label in PERSONAL_MODELS)
         and model._meta.label not in EXPLICIT_ERASE_PERSONAL_MODELS
         and model._meta.label not in NON_PERSONAL_USER_MODEL_CLASSIFICATIONS
     ]
@@ -206,8 +204,7 @@ def export_personal_data(user: User) -> dict[str, Any]:
     from .serializers import UserSerializer
 
     study_data = {
-        label: export_study_rows(label, query)
-        for label, query in personal_queries(user).items()
+        label: export_study_rows(label, query) for label, query in personal_queries(user).items()
     }
     study_data["accounts.Friendship"] = export_study_rows(
         "accounts.Friendship",
