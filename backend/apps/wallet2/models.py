@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
@@ -87,4 +88,41 @@ class PrepaidCode(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet2_code_positive"),
             models.CheckConstraint(condition=~Q(funding_reference=""), name="wallet2_code_funded_ref"),
+        ]
+
+
+class VoucherFunding(models.Model):
+    """One independently reviewed external funding record for one paid voucher."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reference = models.CharField(max_length=160, unique=True)
+    amount_millimes = models.PositiveBigIntegerField()
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="wallet2_funding_requested",
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="wallet2_funding_approved",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    voucher = models.OneToOneField(
+        PrepaidCode, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="verified_funding",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet2_funding_positive"),
+            models.CheckConstraint(condition=~Q(reference=""), name="wallet2_funding_ref_present"),
+            models.CheckConstraint(
+                condition=Q(approved_by__isnull=True, approved_at__isnull=True)
+                | (Q(approved_by__isnull=False, approved_at__isnull=False)
+                   & ~Q(approved_by=models.F("requested_by"))),
+                name="wallet2_funding_two_actors",
+            ),
+            models.CheckConstraint(
+                condition=Q(voucher__isnull=True) | Q(approved_at__isnull=False),
+                name="wallet2_funding_approved_first",
+            ),
         ]
