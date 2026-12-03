@@ -82,3 +82,15 @@ class WalletPilotApiTests(APITestCase):
         result = self.client.post(self.path, {"action": "redeem", "code": secret}, format="json")
         self.assertEqual(result.status_code, 400)
         self.assertNotContains(result, secret, status_code=400)
+
+    def test_checkout_modes_require_explicit_quote_fields(self):
+        for action in ("renewal", "upgrade", "installments", "next_installment"):
+            response = self.client.post(self.path, {"action": action}, format="json")
+            self.assertEqual(response.status_code, 400)
+
+    def test_refund_requires_explicit_destination_consent(self):
+        response = self.client.post(self.path, {
+            "action": "consent_refund", "claim_id": str(self.wallet.pk),
+            "approved_amount_minor": "10000", "consent_to_wallet": False,
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
