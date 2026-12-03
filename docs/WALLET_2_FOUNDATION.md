@@ -27,3 +27,12 @@ python manage.py test apps.wallet2 --settings=config.settings.wallet2_test
 ```
 
 Never point test settings to production. The existing test runner creates a separate test database; verify the configured target first. These tests and migration are written, not executed here. PostgreSQL concurrent redemption tests, ledger immutability and issuance funding controls remain required. No APK changes in this branch.
+
+
+## P2 incremental update — paid voucher funding workflow
+
+Implemented internal-only request / independent approval / one-time issue services in issuance.py. Both wallet and issuance flags must be explicitly enabled. Only active users with the existing payments.manage operational capability may use the services. Dedicated issuance permission and real HTTP authorization are pending. Requester cannot approve the same funding. External funding reference is unique, amounts limited to proposed denominations 5/10/20/25/50/100 LYD; same request replay returns the existing record, conflicting replay is rejected. No paid code expiry is set by issuance. A second issuance for the same record is refused. The secret is returned once, only its HMAC stored, and the repr hides it. Audit records omit the code. Redemption rejects vouchers without matching reviewed funding.
+
+Funding is an administrator attestation, NOT a verified bank/provider event. Before real use, require canonical provider references and independently reconciled external settlements, evidence retention and fraud review, key rotation, secure one-time delivery and an audited lost-code replacement/revocation policy. If issuance commits but delivery fails, do not reissue automatically. No admin/student endpoint, funds collection, actual vouchers, checkout or deployment performed.
+
+Added migration 0002 and tests for funding, replay, authorization and redemption. Permission test mocks the permission helper; production role assignments and actual PostgreSQL concurrency are not yet validated. Migrations and all Django tests remain unexecuted. Do not activate either flag outside isolated test environments.
