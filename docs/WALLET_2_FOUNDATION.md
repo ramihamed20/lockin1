@@ -72,3 +72,21 @@ Added test-only /api/v1/wallet-admin-pilot and Creator Studio /#/operations/admi
 The panel includes diagnostic wallet balances, outstanding unredeemed/unrevoked voucher face value (not net revenue; expiry and funding reconciliation require separate accounting), gross purchase debits, pending requests and frozen-wallet counts. Lists are bounded to 50 records; wallet name/email search is server-side. It supports review/approval of transfers, voucher funding registration/approval/issue, and read-only wallets, entries and permitted audit records. No financial export, refund, freeze/unfreeze or direct credit UI is included. Dedicated operator roles, evidence retention, settlement, full paging, consistent financial snapshots and audited statements remain launch gates. UI currently English, matching existing Creator Studio; Arabic localization is outstanding. Fixed frontend authz to allow the gated student wallet route and require payments.view for the finance route.
 
 Seven additional API tests are written, not executed; role helper mocked, not an end-to-end role/CSRF proof. Frontend build and browser verification remain unexecuted. Do not enable in production. No production, main or old card flow changes performed in P6.
+
+
+## P7 incremental update — financial hardening, not release approval
+
+Added PostgreSQL migration 0004_ledger_guards: reject UPDATE/DELETE on wallet entries, serialize inserts against their wallet row, and defer journal-sum versus cached-balance validation until transaction commit. Migration refuses an existing mismatched ledger before installing triggers. SQLite intentionally skips these triggers and cannot verify financial locking. All three posting services check journal totals while holding the wallet lock. A test-only read-only reconciliation command reports mismatched wallet IDs and exits unsuccessfully without repairing data. Aggregate checks are not proof of settlement, provenance, every intermediate balance_after value, or double-entry accounting. They do not prevent privileged DDL/TRUNCATE or a compromised DB role from fabricating matching entries and balances. Least-privilege runtime role, per-entry sequence, provenance/reversal validation, tested backups and performance measurements remain necessary.
+
+Wallet payment method is now excluded from generic provider checkout, provider settlement, admin status corrections, and provider refund execution/state application and legacy successful-refund posting. This is a fail-closed guard, NOT implementation of wallet refunds. Existing refund claim rights must be preserved; dedicated wallet reversal/refund approval, correct partial/full entitlement and invoice handling, and reconciliation must be built before release. Student and admin responses are no-store/private; redemption and issuance require testing environment as well as their feature flags.
+
+Written seven new ledger tests (three arithmetic and four PostgreSQL TransactionTestCase cases), and one extra checkout integration test for legacy path isolation. Updated synthetic student API fixture to include its opening ledger entry. Locally executed five pure reconciliation tests against AST-extracted arithmetic from a byte-for-byte Git blob verified as c9dd21cb148f34b52ae4d91ffcf1b4aaa93d3945: five passed. These checks do not import Django or test ORM/database behavior. Django, DRF, psycopg and PostgreSQL server are unavailable in the execution environment; no migration, PostgreSQL concurrency test, API suite, frontend build or browser test has been executed.
+
+In a disposable PostgreSQL database, with project dependencies installed and confirmed test-only DB credentials, run:
+```sh
+cd backend
+python manage.py makemigrations --check --dry-run --settings=config.settings.wallet2_test
+python manage.py test apps.wallet2 --settings=config.settings.wallet2_test
+python manage.py reconcile_wallet2 --settings=config.settings.wallet2_test
+```
+The reconciliation command requires the wallet migrations to have been applied to that disposable database; the test runner uses its own temporary database. Do not run against production. Also run existing payment/refund regression suites and targeted frontend checks. No CI dispatch, deployment, main merge or production migration. P7 remains incomplete and P8 must not disable legacy cards yet.
