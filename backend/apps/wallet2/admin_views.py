@@ -14,6 +14,9 @@ from apps.accounts.services import auth_attempt_fingerprint
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 
+from apps.refunds.models import RefundClaim
+from .checkout import to_millimes
+from .refunds import complete_wallet_refund
 from .issuance import approve_funding, issue_voucher, request_funding
 from .models import PrepaidCode, TransferTopup, VoucherFunding, Wallet, WalletEntry
 from .transfers import approve_transfer, review_transfer
@@ -48,11 +51,13 @@ def no_store(data):
 
 class AdminActionSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=("review_transfer", "approve_transfer",
-        "request_funding", "approve_funding", "issue_voucher"))
+        "request_funding", "approve_funding", "issue_voucher", "complete_refund"))
     topup_id = serializers.UUIDField(required=False)
     funding_id = serializers.UUIDField(required=False)
     reference = serializers.RegexField(r"^[a-z0-9][a-z0-9:._/-]{0,159}$", max_length=160, required=False)
     amount_millimes = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
+    claim_id = serializers.UUIDField(required=False)
+    reason = serializers.CharField(min_length=8, max_length=1000, required=False)
     attested = serializers.BooleanField(required=True)
 
     def validate(self, attrs):
@@ -62,6 +67,7 @@ class AdminActionSerializer(serializers.Serializer):
             "request_funding": {"reference", "amount_millimes"},
             "approve_funding": {"funding_id"},
             "issue_voucher": {"funding_id"},
+            "complete_refund": {"claim_id", "reason"},
         }
         if attrs["attested"] is not True or set(attrs) != required[attrs["action"]] | {"action", "attested"}:
             raise serializers.ValidationError("Explicit review confirmation required.")
@@ -90,8 +96,19 @@ class WalletAdminPilotView(APIView):
         wallet_rows = wallets
         if query:
             wallet_rows = wallet_rows.filter(Q(account__display_name__icontains=query) | Q(account__primary_user__email__icontains=query))
+        refund_rows = []
+        if getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
+            for claim in RefundClaim.objects.filter(payment__method="wallet", status="approved", remedy="refund", kind__in=("voluntary", "platform_error"), wallet_consent__isnull=False).select_related("payment", "user", "wallet_consent")[:50]:
+                if not claim.approved_amount_minor or claim.payment.installment_agreement_id or claim.payment.subscription.payments.count() != 1:
+                    continue
+                try:
+                    value = to_millimes(claim.approved_amount_minor, claim.payment.currency_exponent, claim.payment.currency)
+                except ValueError:
+                    continue
+                refund_rows.append({"id": str(claim.pk), "name": claim.user.full_name, "amount_millimes": str(value), "owner_id": str(claim.user_id), "reviewer_id": str(claim.reviewed_by_id) if claim.reviewed_by_id else None})
         return no_store({
             "test_only": True,
+            "refund_claims": refund_rows,
             "actor_id": str(user.pk),
             "can_manage": can_manage,
             "transfers_enabled": getattr(settings, "WALLET2_TRANSFERS_ENABLED", False) is True,
@@ -135,6 +152,9 @@ class WalletAdminPilotView(APIView):
             raise ValidationError({"detail": "Invalid financial action."})
         d = serializer.validated_data
         try:
+            if d["action"] == "complete_refund":
+                entry = complete_wallet_refund(claim_id=d["claim_id"], actor_id=user.pk, reason=d["reason"])
+                return no_store({"entry_id": str(entry.pk)})
             if d["action"] == "review_transfer":
                 item = review_transfer(actor_id=user.pk, topup_id=d["topup_id"],
                     reference=d["reference"], confirmed_amount_millimes=int(d["amount_millimes"]))
