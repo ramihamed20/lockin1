@@ -16,7 +16,7 @@ from .services import WalletUnavailable, code_digest
 from .vouchers import generate_code
 
 DENOMINATIONS = frozenset({5000, 10000, 20000, 25000, 50000, 100000})
-_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9:._/-]{0,159}", re.ASCII)
+_REFERENCE = re.compile(r"[a-z0-9][a-z0-9:._/-]{0,159}", re.ASCII)
 
 
 @dataclass(frozen=True)
