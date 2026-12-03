@@ -22,6 +22,7 @@ if apps.is_installed("apps.wallet2"):
     from apps.refunds.models import Refund, RefundClaim
     from .refunds import complete_wallet_refund, consent_to_wallet_refund
     from .checkout import purchase_subscription
+    from .installment_checkout import pay_next_installment
     from .models import Wallet, WalletEntry
     from .services import WalletUnavailable
 
@@ -289,6 +290,68 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assertEqual(claim.status, RefundClaim.Status.REQUESTED)
         self.assertEqual(sub.status, Subscription.Status.ACTIVE)
         self.assertFalse(Refund.objects.filter(payment_id=result.payment_id).exists())
+
+    def installment_fixture(self):
+        version = self.plan.current_version
+        version.terms = {"fixed_period_ends_at": (timezone.now() + timedelta(days=120)).isoformat()}
+        version.save(update_fields=["terms"])
+        self.price.installment_amounts_minor = [10000, 15000]
+        self.price.save(update_fields=["installment_amounts_minor"])
+
+    def buy_installments(self, schedule=None):
+        return purchase_subscription(authenticated_user_id=self.user.pk, plan_id=self.plan.pk,
+            quoted_price_id=self.price.pk, quoted_millimes=10000,
+            idempotency_key="installment-start-test", pay_in_installments=True,
+            expected_schedule_millimes=schedule or ["10000", "15000"])
+
+    @override_settings(WALLET2_INSTALLMENTS_ENABLED=True)
+    def test_first_and_next_installments_and_replay(self):
+        self.installment_fixture()
+        result = self.buy_installments()
+        payment = Payment.objects.get(pk=result.payment_id)
+        self.assertEqual(payment.installment_number, 1)
+        sub = Subscription.objects.get(pk=result.subscription_id)
+        original_end = sub.current_period_ends_at
+        second = pay_next_installment(authenticated_user_id=self.user.pk,
+            agreement_id=payment.installment_agreement_id, expected_number=2,
+            quoted_millimes=15000, idempotency_key="installment-next-test")
+        replay = pay_next_installment(authenticated_user_id=self.user.pk,
+            agreement_id=payment.installment_agreement_id, expected_number=2,
+            quoted_millimes=15000, idempotency_key="installment-next-test")
+        self.assertEqual(second.payment_id, replay.payment_id)
+        self.assertFalse(replay.created)
+        self.wallet.refresh_from_db()
+        sub.refresh_from_db()
+        self.assertEqual(self.wallet.balance_millimes, 25000)
+        self.assertEqual(sub.current_period_ends_at, original_end)
+        self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 2)
+        payment.installment_agreement.refresh_from_db()
+        self.assertEqual(payment.installment_agreement.status, "completed")
+
+    @override_settings(WALLET2_INSTALLMENTS_ENABLED=True)
+    def test_changed_installment_schedule_rejected(self):
+        self.installment_fixture()
+        with self.assertRaises(WalletUnavailable):
+            self.buy_installments(["10000", "14000"])
+        self.assert_unchanged()
+
+    @override_settings(WALLET2_INSTALLMENTS_ENABLED=False)
+    def test_installment_flag_off(self):
+        self.installment_fixture()
+        with self.assertRaises(WalletUnavailable):
+            self.buy_installments()
+        self.assert_unchanged()
+
+    @override_settings(WALLET2_UPGRADES_ENABLED=True)
+    def test_unqualified_upgrade_rejected(self):
+        result = self.buy()
+        sub = Subscription.objects.get(pk=result.subscription_id)
+        with self.assertRaises(WalletUnavailable):
+            purchase_subscription(authenticated_user_id=self.user.pk, plan_id=self.plan.pk,
+                quoted_price_id=self.price.pk, quoted_millimes=25000,
+                idempotency_key="upgrade-test-001", upgrade=True,
+                renewal_subscription_id=sub.pk, expected_revision=sub.revision)
+        self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 1)
 
     def assert_unchanged(self):
         self.wallet.refresh_from_db()
