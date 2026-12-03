@@ -16,7 +16,7 @@ const copy = {
     requests: "طلبات التعبئة", history: "سجل المعاملات", empty: "لا توجد معاملات بعد.", noRequests: "لا توجد طلبات.",
     cancel: "إلغاء الطلب", pending: "بانتظار المراجعة", review: "قيد الاعتماد", credited: "تمت التعبئة", cancelled: "ملغى",
     prepaid_code: "كود Lock-in", purchase: "شراء اشتراك", reversal: "تسوية", buy: "الدفع من المحفظة",
-    choose: "اختر اشتراكًا", buyHint: "متاح تجريبيًا للاشتراكات الجديدة المؤهلة بالسعر العام فقط.",
+    choose: "اختر اشتراكًا", buyHint: "يعرض السيرفر عمليات الشراء والتجديد والترقية والأقساط المؤهلة في الاختبار فقط.",
     confirm: "تأكيد عملية الشراء", close: "رجوع", insufficient: "الرصيد غير كافٍ", done: "تم تسجيل العملية. راجع السجل.",
     fail: "تعذر تأكيد النتيجة. حدّث السجل ثم أعد المحاولة بنفس الطلب.", busy: "جاري التنفيذ…",
     recent: "آخر 50 عملية", transferSource: "تحويل", noOffers: "لا توجد عروض مؤهلة في الاختبار.",
@@ -32,7 +32,7 @@ const copy = {
     requests: "Top-up requests", history: "Transactions", empty: "No transactions yet.", noRequests: "No requests yet.",
     cancel: "Cancel request", pending: "Pending review", review: "Awaiting approval", credited: "Credited", cancelled: "Cancelled",
     prepaid_code: "Lock-in code", purchase: "Subscription purchase", reversal: "Adjustment", buy: "Pay from wallet",
-    choose: "Choose a subscription", buyHint: "Test only: eligible new subscriptions at general prices.",
+    choose: "Choose a subscription", buyHint: "Test only: server-selected eligible purchases, renewals, upgrades and installments.",
     confirm: "Confirm purchase", close: "Back", insufficient: "Insufficient balance", done: "Action recorded. Check your history.",
     fail: "Result could not be confirmed. Refresh history, then retry the same request.", busy: "Working…",
     recent: "Latest 50 records", transferSource: "Transfer", noOffers: "No eligible test offers.",
@@ -54,18 +54,26 @@ function money(value, locale) {
   return whole + "." + String(n % 1000n).padStart(3, "0") + (locale === "ar" ? " د.ل" : " LYD");
 }
 function offersFrom(payload) {
-  return (payload?.results || []).flatMap(product => (product.plans || []).flatMap(plan => {
-    const version = plan.current_version;
-    const price = version?.prices?.find(p => p.currency === "LYD");
-    if (!price || price.eligibility || price.first_subscription_only || price.purchase_blocked_reason || version.availability === "coming_soon") return [];
-    if (!Number.isSafeInteger(Number(price.amount_minor)) || Number(price.amount_minor) <= 0) return [];
-    const exponent = Number(price.currency_exponent);
-    if (!Number.isInteger(exponent) || exponent < 0 || exponent > 4) return [];
-    const raw = BigInt(price.amount_minor);
-    if (exponent === 4 && raw % 10n !== 0n) return [];
-    const millimes = exponent === 4 ? raw / 10n : raw * 10n ** BigInt(3 - exponent);
-    return [{ planId: plan.id, priceId: price.id, title: version.title, amount: String(millimes) }];
-  }));
+  return (Array.isArray(payload) ? payload : []).filter(q =>
+    ["new","renewal","upgrade","installments","next_installment"].includes(q.mode) &&
+    validMoney(q.amount_millimes) && BigInt(q.amount_millimes) > 0n
+  ).map(q => ({ ...q, amount: q.amount_millimes,
+    key: [q.mode, q.price_id || q.agreement_id, q.expected_revision || q.expected_number || ""].join(":") }));
+}
+function actionFor(q) {
+  if (q.mode === "next_installment") return { action:q.mode, agreement_id:q.agreement_id,
+    expected_number:q.expected_number, amount_millimes:q.amount };
+  const body = { action:q.mode === "new" ? "purchase" : q.mode, plan_id:q.plan_id,
+    price_id:q.price_id, amount_millimes:q.amount };
+  if (q.mode === "renewal" || q.mode === "upgrade") {
+    body.subscription_id = q.subscription_id;
+    body.expected_revision = q.expected_revision;
+  }
+  return body;
+}
+function modeLabel(mode, locale) {
+  return (locale === "ar" ? { new:"شراء اشتراك", renewal:"تجديد", upgrade:"ترقية", installments:"شراء بالأقساط", next_installment:"دفع القسط التالي" }
+    : { new:"Purchase", renewal:"Renewal", upgrade:"Upgrade", installments:"Buy in installments", next_installment:"Pay next installment" })[mode] || mode;
 }
 function dateLabel(value, locale) {
   const date = new Date(value);
@@ -101,12 +109,7 @@ export default function WalletPilot() {
           !Array.isArray(summary.entries) || !Array.isArray(summary.topups)) throw new Error("Invalid wallet response");
       if (next.signal.aborted) return;
       setData(summary);
-      if (summary.can_purchase) {
-        try {
-          const catalog = await walletApi.catalog(next.signal);
-          if (!next.signal.aborted) setOffers(offersFrom(catalog));
-        } catch { if (!next.signal.aborted) setOffers([]); }
-      } else setOffers([]);
+      setOffers(summary.can_purchase ? offersFrom(summary.checkout_quotes) : []);
     } catch {
       if (!next.signal.aborted) { setFailed(true); setData(null); setOffers([]); }
     } finally { if (!next.signal.aborted) setLoading(false); }
@@ -124,14 +127,14 @@ export default function WalletPilot() {
       attempts.current.delete(fingerprint);
       if (body.action === "redeem") setCode("");
       if (body.action === "request") setAmount("");
-      if (body.action === "purchase") { setConfirm(null); setSelected(""); }
+      if (["purchase","renewal","upgrade","installments","next_installment"].includes(body.action)) { setConfirm(null); setSelected(""); }
       setNotice("done");
       await refresh();
     } catch { setNotice("fail"); await refresh(); }
     finally { running.current = false; setBusy(false); }
   }
 
-  const quote = offers.find(o => o.priceId === selected);
+  const quote = offers.find(o => o.key === selected);
   const amountMinor = parseAmount(amount);
   const withinLimit = amountMinor && BigInt(amountMinor) >= 1000n && BigInt(amountMinor) <= (channel === "libyana" ? 50000n : 100000n);
   const disabled = busy || loading || failed || !data;
@@ -168,10 +171,10 @@ export default function WalletPilot() {
       <section className="wallet-panel">
         <h2>{t.buy}</h2><p>{t.buyHint}</p>
         {data.can_purchase && offers.length ? <>
-          <label>{t.choose}<select value={selected} disabled={disabled || !!confirm} onChange={e => setSelected(e.target.value)}><option value="">{t.choose}</option>{offers.map(o => <option key={o.priceId} value={o.priceId}>{o.title} — {money(o.amount, locale)}</option>)}</select></label>
+          <label>{t.choose}<select value={selected} disabled={disabled || !!confirm} onChange={e => setSelected(e.target.value)}><option value="">{t.choose}</option>{offers.map(o => <option key={o.key} value={o.key}>{modeLabel(o.mode, locale)}: {o.title} — {money(o.amount, locale)}</option>)}</select></label>
           {quote && !affordable && <p role="status">{t.insufficient}</p>}
           {!confirm && <button type="button" disabled={disabled || !affordable} onClick={() => setConfirm(quote)}>{t.buy}</button>}
-          {confirm && <div className="wallet-confirm"><strong>{t.confirm}</strong><p>{confirm.title} — {money(confirm.amount, locale)}</p><div><button type="button" disabled={disabled || !affordable} onClick={() => submit({ action: "purchase", plan_id: confirm.planId, price_id: confirm.priceId, amount_millimes: confirm.amount })}>{t.confirm}</button><button type="button" className="wallet-secondary" disabled={busy} onClick={() => setConfirm(null)}>{t.close}</button></div></div>}
+          {confirm && <div className="wallet-confirm"><strong>{t.confirm}</strong><p>{modeLabel(confirm.mode, locale)}: {confirm.title} — {money(confirm.amount, locale)}</p>{confirm.mode === "installments" && <p>{locale === "ar" ? "إجمالي الالتزام المالي" : "Total commitment"}: {money(confirm.total_millimes, locale)} · {confirm.schedule_millimes.map(n => money(n, locale)).join(" + ")}</p>}<div><button type="button" disabled={disabled || !affordable} onClick={() => submit(actionFor(confirm))}>{t.confirm}</button><button type="button" className="wallet-secondary" disabled={busy} onClick={() => setConfirm(null)}>{t.close}</button></div></div>}
         </> : <p>{t.noOffers}</p>}
       </section>
       <section className="wallet-panel">
