@@ -1,4 +1,4 @@
-"""Test-only full-price new subscription checkout. Never expose as a live API."""
+"""Test-only new purchase and explicitly quoted same-version renewal."""
 from dataclasses import dataclass
 import re
 from uuid import UUID
@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.accounts.policies import USER_POLICY_VERSION, policy_effective_at
 from apps.entitlements.free_access import free_access_ends_at
 from apps.invoices.models import Invoice
 from apps.invoices.services import issue_paid_invoice
@@ -16,7 +17,8 @@ from apps.payments.manual_services import price_eligibilities, purchase_block_re
 from apps.payments.models import InstallmentAgreement, ManualRechargeSubmission, Payment, PaymentTransition
 from apps.payments.services import create_payment
 from apps.payments.validation import validate_payment_transition
-from apps.product_catalog.models import PlanVersion, Price, Product
+from apps.product_catalog.models import PlanVersion, Price, Product, fixed_period_end
+from apps.refunds.models import RefundClaim
 from apps.product_catalog.selectors import active_libyana_price_for_plan, plan_version_available_to_user
 from apps.subscriptions.models import Subscription, SubscriptionAccount, SubscriptionTransition
 from apps.subscriptions.services import create_pending_subscription, lock_individual_account, paid_period_window, transition_subscription
@@ -73,6 +75,7 @@ def _result(payment: Payment, account_id: UUID, *, created: bool) -> CheckoutRes
 def purchase_subscription(
     *, authenticated_user_id: UUID, plan_id: UUID, quoted_price_id: UUID,
     quoted_millimes: int, idempotency_key: str,
+    renewal_subscription_id: UUID | None = None, expected_revision: int | None = None,
 ) -> CheckoutResult:
     # Hard test-only boundary in addition to the independent feature flag.
     if (
@@ -85,19 +88,34 @@ def purchase_subscription(
         raise ValueError("A stable checkout key is required.")
     if type(quoted_millimes) is not int or not 0 < quoted_millimes <= MAX_AMOUNT:
         raise ValueError("Invalid quote.")
+    renewing = renewal_subscription_id is not None
+    if renewing:
+        if (getattr(settings, "WALLET2_RENEWALS_ENABLED", False) is not True
+                or type(expected_revision) is not int or expected_revision < 1):
+            raise WalletUnavailable("Renewal requires a current explicit quote.")
+    elif expected_revision is not None:
+        raise ValueError("Unexpected renewal revision.")
     user = User.objects.filter(pk=authenticated_user_id, status=User.Status.ACTIVE, is_active=True).first()
     if user is None or not user.is_email_verified:
         raise WalletUnavailable("Verified active account required.")
     if user.policy_version != settings.ACCOUNT_POLICY_VERSION or user.policy_accepted_at is None:
         raise WalletUnavailable("Current policy must be accepted.")
+    if user.policy_version == USER_POLICY_VERSION:
+        effective = policy_effective_at()
+        if effective is None or effective > timezone.now():
+            raise WalletUnavailable("Purchase policy is not yet effective.")
     account = lock_individual_account(user=user)
     if account.status != SubscriptionAccount.Status.ACTIVE:
         raise WalletUnavailable("Account unavailable.")
     key = "wallet2:" + idempotency_key
+    context = {"mode": "renewal" if renewing else "new",
+               "subscription_id": str(renewal_subscription_id) if renewing else None,
+               "expected_revision": expected_revision}
     existing = Payment.objects.filter(account=account, idempotency_key=key).select_related("price__plan_version").first()
     if existing is not None:
         if (
             existing.method != Payment.Method.WALLET
+            or existing.price_snapshot.get("wallet2_context", {"mode": "new", "subscription_id": None, "expected_revision": None}) != context
             or existing.price_id != quoted_price_id
             or existing.price.plan_version.plan_id != plan_id
             or existing.status not in (Payment.Status.SUCCEEDED, Payment.Status.PARTIALLY_REFUNDED, Payment.Status.REFUNDED)
@@ -107,10 +125,11 @@ def purchase_subscription(
         return _result(existing, account.pk, created=False)
     if free_access_ends_at(user) is not None:
         raise WalletUnavailable("Free access is currently available.")
-    if account.subscriptions.filter(status__in=(
+    live = list(account.subscriptions.select_for_update().filter(status__in=(
         Subscription.Status.PENDING, Subscription.Status.TRIALING,
         Subscription.Status.ACTIVE, Subscription.Status.GRACE, Subscription.Status.SUSPENDED,
-    )).exists() or ManualRechargeSubmission.objects.filter(
+    )))
+    if ManualRechargeSubmission.objects.filter(
         user=user, status=ManualRechargeSubmission.Status.PENDING,
     ).exists() or InstallmentAgreement.objects.filter(
         account=account, status=InstallmentAgreement.Status.ACTIVE,
@@ -118,30 +137,54 @@ def purchase_subscription(
         account=account, status__in=(Payment.Status.INITIATED, Payment.Status.PENDING),
     ).exists():
         raise WalletUnavailable("Existing subscription or pending payment requires the existing checkout.")
+    if RefundClaim.objects.filter(payment__account=account, status__in=("requested", "needs_info", "approved", "compensating")).exists():
+        raise WalletUnavailable("An open refund claim requires review.")
+    subscription = None
+    if renewing:
+        if len(live) != 1 or live[0].pk != renewal_subscription_id:
+            raise WalletUnavailable("Renewal subscription changed.")
+        subscription = live[0]
+        if (subscription.revision != expected_revision
+                or subscription.status not in (Subscription.Status.ACTIVE, Subscription.Status.GRACE)
+                or subscription.payment_verification != Subscription.PaymentVerification.VERIFIED
+                or subscription.provisional_payment_id is not None
+                or subscription.cancel_at_period_end
+                or not subscription.current_period_started_at or not subscription.current_period_ends_at
+                or (subscription.status == Subscription.Status.ACTIVE and subscription.current_period_ends_at <= timezone.now())
+                or (subscription.status == Subscription.Status.GRACE and (not subscription.grace_ends_at or subscription.grace_ends_at < timezone.now()))):
+            raise WalletUnavailable("Renewal quote or subscription state changed.")
+    elif live:
+        raise WalletUnavailable("Use an explicit renewal quote or existing checkout.")
     price = active_libyana_price_for_plan(plan_id=plan_id, eligibilities=price_eligibilities(user=user))
-    # Restricted/introductory offers need separate lifecycle verification.
+    # Feature upgrades require distinct entitlement and refund semantics.
     if (
-        price.pk != quoted_price_id or price.eligibility or price.first_subscription_only
+        price.pk != quoted_price_id
+        or price.eligibility not in ("", Price.Eligibility.LOYALTY_2026)
         or price.plan_version.audience != PlanVersion.Audience.INDIVIDUAL
         or price.plan_version.plan.product.status != Product.Status.ACTIVE
         or not plan_version_available_to_user(version=price.plan_version, user=user)
     ):
         raise WalletUnavailable("Price is not available in the wallet pilot.")
+    if price.first_subscription_only and (renewing or Payment.objects.filter(account=account, status__in=(Payment.Status.SUCCEEDED, Payment.Status.PARTIALLY_REFUNDED, Payment.Status.REFUNDED)).exists()):
+        raise WalletUnavailable("Introductory offer unavailable.")
+    if renewing and (subscription.plan_version_id != price.plan_version_id or fixed_period_end(price.plan_version) is not None):
+        raise WalletUnavailable("Only the same version of a duration plan may be renewed in this pilot.")
     amount = to_millimes(price.amount_minor, price.currency_exponent, price.currency)
     if amount != quoted_millimes:
         raise WalletUnavailable("Price changed. Review the new quote.")
-    blocked = purchase_block_reason(subscription=None, price=price, now=timezone.now())
+    blocked = purchase_block_reason(subscription=subscription, price=price, now=timezone.now())
     if blocked:
         raise WalletUnavailable(blocked)
     wallet = Wallet.objects.select_for_update().filter(account=account, frozen=False).first()
     if wallet is None:
         raise WalletUnavailable("Wallet unavailable.")
     balance = next_balance(assert_wallet_reconciled(wallet), amount, "debit")
-    subscription, created = create_pending_subscription(
-        account=account, plan_version=price.plan_version, idempotency_key=key,
-    )
-    if not created:
-        raise WalletUnavailable("Subscription checkout conflict.")
+    if subscription is None:
+        subscription, created = create_pending_subscription(
+            account=account, plan_version=price.plan_version, idempotency_key=key,
+        )
+        if not created:
+            raise WalletUnavailable("Subscription checkout conflict.")
     payment, created = create_payment(
         account=account, subscription=subscription, price=price, idempotency_key=key,
     )
@@ -156,11 +199,13 @@ def purchase_subscription(
     )
     wallet.balance_millimes = balance
     wallet.save(update_fields=("balance_millimes",))
+    payment.price_snapshot = {**payment.price_snapshot, "wallet2_context": context,
+                              "wallet2_paid_start": start.isoformat(), "wallet2_paid_end": end.isoformat()}
     payment.method = Payment.Method.WALLET
     payment.status = Payment.Status.SUCCEEDED
     payment.succeeded_at = now
     payment.revision += 1
-    payment.save(update_fields=("method", "status", "succeeded_at", "revision", "updated_at"))
+    payment.save(update_fields=("method", "status", "succeeded_at", "revision", "price_snapshot", "updated_at"))
     PaymentTransition.objects.create(
         payment=payment, from_status=Payment.Status.INITIATED, to_status=Payment.Status.SUCCEEDED,
         source=PaymentTransition.Source.SYSTEM, reason_code="wallet_debit_committed",
@@ -170,13 +215,13 @@ def purchase_subscription(
         subscription_id=subscription.pk, to_status=Subscription.Status.ACTIVE,
         reason_code="wallet_payment_succeeded", source=SubscriptionTransition.Source.SYSTEM,
         effective_at=now, idempotency_key=f"wallet-payment:{payment.pk}",
-        source_reference=str(payment.pk), actor=user, period_started_at=start, period_ends_at=end,
+        source_reference=str(payment.pk), actor=user, period_started_at=subscription.current_period_started_at if renewing else start, period_ends_at=end,
     )
     if not activated.changed or activated.subscription.status != Subscription.Status.ACTIVE:
         raise WalletUnavailable("Subscription activation failed.")
     activated.subscription.last_payment_at = now
     activated.subscription.save(update_fields=("last_payment_at", "updated_at"))
-    issue_paid_invoice(payment_id=payment.pk)
+    issue_paid_invoice(payment_id=payment.pk, **({"period_override": (start, end)} if renewing else {}))
     publish_after_commit(PaymentSucceeded(
         payment_id=payment.pk, subscription_id=subscription.pk, user_id=user.pk,
         amount_minor=payment.amount_minor, currency=payment.currency, effective_at=now,
