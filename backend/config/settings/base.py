@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "apps.education.apps.EducationConfig",
     "apps.files.apps.FilesConfig",
     "apps.content.apps.ContentConfig",
+    "apps.telegram_content.apps.TelegramContentConfig",
     "apps.questions.apps.QuestionsConfig",
     "apps.assessments.apps.AssessmentsConfig",
     "apps.progress.apps.ProgressConfig",
