@@ -1,0 +1,45 @@
+name: Offline Card preview
+on:
+  push:
+    branches: ["preview/card-55ba4962"]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create standalone HTML from the actual Card files
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, mimetypes, re
+          root = Path("frontend/public")
+          card = root / "card"
+          out = Path("offline-preview")
+          out.mkdir()
+          css = (card / "card.css").read_text()
+          # Use system fallback fonts for an independent preview.
+          css = re.sub(r'@font-face\s*\{[^}]*\}', '', css)
+          js = (card / "card.js").read_text()
+          for rel, dest, other in [
+              ("card/index.html", "Card-Arabic.html", "Card-English.html"),
+              ("en/card/index.html", "Card-English.html", "Card-Arabic.html")
+          ]:
+              html = (root / rel).read_text()
+              html = re.sub(r'<link rel="stylesheet" href="/card/card\.css[^"]*">', lambda _: '<style>'+css+'</style>', html)
+              html = re.sub(r'<script src="/card/card\.js[^"]*" defer></script>', lambda _: '<script>'+js+'</script>', html)
+              def embed(m):
+                  p = card / m.group(2)
+                  mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+                  return m.group(1)+'="data:'+mime+';base64,'+base64.b64encode(p.read_bytes()).decode()+'"'
+              html = re.sub(r'(src|href)="/card/([^"/]+\.(?:webp|svg))"', embed, html)
+              html = re.sub(r'href="(?:/en/card/|/card/)"(?=[^>]*class="lang locale")', 'href="'+other+'"', html)
+              html = re.sub(r'href="(/(?!/)[^"]*)"', lambda m: 'href="https://lockin.ly'+m.group(1)+'"', html)
+              (out / dest).write_text(html)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lock-in-Card-Offline
+          path: offline-preview/*.html
+          retention-days: 7
