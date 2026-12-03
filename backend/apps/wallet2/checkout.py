@@ -18,7 +18,7 @@ from apps.payments.models import InstallmentAgreement, ManualRechargeSubmission,
 from apps.payments.services import create_payment
 from apps.payments.validation import validate_payment_transition
 from apps.product_catalog.models import PlanVersion, Price, Product, fixed_period_end
-from apps.refunds.models import RefundClaim
+from apps.refunds.models import Refund, RefundClaim
 from apps.product_catalog.selectors import active_libyana_price_for_plan, plan_version_available_to_user
 from apps.subscriptions.models import Subscription, SubscriptionAccount, SubscriptionTransition
 from apps.subscriptions.services import create_pending_subscription, lock_individual_account, paid_period_window, transition_subscription
@@ -137,7 +137,8 @@ def purchase_subscription(
         account=account, status__in=(Payment.Status.INITIATED, Payment.Status.PENDING),
     ).exists():
         raise WalletUnavailable("Existing subscription or pending payment requires the existing checkout.")
-    if RefundClaim.objects.filter(payment__account=account, status__in=("requested", "needs_info", "approved", "compensating")).exists():
+    if (RefundClaim.objects.filter(payment__account=account, status__in=("requested", "needs_info", "approved", "compensating")).exists()
+            or Refund.objects.filter(payment__account=account, status__in=(Refund.Status.REQUESTED, Refund.Status.PENDING)).exists()):
         raise WalletUnavailable("An open refund claim requires review.")
     subscription = None
     if renewing:
@@ -192,6 +193,8 @@ def purchase_subscription(
         raise WalletUnavailable("Payment checkout conflict.")
     now = timezone.now()
     start, end = paid_period_window(subscription=subscription, price=price, effective_at=now)
+    if end <= now or (renewing and end <= subscription.current_period_ends_at):
+        raise WalletUnavailable("New paid period must extend access.")
     validate_payment_transition(from_status=payment.status, to_status=Payment.Status.SUCCEEDED)
     WalletEntry.objects.create(
         wallet=wallet, direction=WalletEntry.Direction.DEBIT, source=WalletEntry.Source.PURCHASE,
