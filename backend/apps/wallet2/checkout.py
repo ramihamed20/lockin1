@@ -22,6 +22,7 @@ from apps.subscriptions.models import Subscription, SubscriptionAccount, Subscri
 from apps.subscriptions.services import create_pending_subscription, lock_individual_account, paid_period_window, transition_subscription
 from platform_core.events import publish_after_commit
 
+from .ledger import assert_wallet_reconciled
 from .models import Wallet, WalletEntry
 from .services import MAX_AMOUNT, WalletUnavailable, next_balance
 
@@ -135,7 +136,7 @@ def purchase_subscription(
     wallet = Wallet.objects.select_for_update().filter(account=account, frozen=False).first()
     if wallet is None:
         raise WalletUnavailable("Wallet unavailable.")
-    balance = next_balance(wallet.balance_millimes, amount, "debit")
+    balance = next_balance(assert_wallet_reconciled(wallet), amount, "debit")
     subscription, created = create_pending_subscription(
         account=account, plan_version=price.plan_version, idempotency_key=key,
     )
