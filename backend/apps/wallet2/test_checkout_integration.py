@@ -1,4 +1,5 @@
 """Database integration cases for the isolated wallet checkout."""
+from datetime import timedelta
 from unittest import skipUnless
 from uuid import uuid4
 from types import SimpleNamespace
@@ -201,6 +202,93 @@ class WalletCheckoutIntegrationTests(TestCase):
         with self.assertRaises(WalletUnavailable):
             consent_to_wallet_refund(claim_id=claim.pk, authenticated_user_id=self.user.pk,
                 approved_amount_minor=25000)
+
+    def renewal_fixture(self):
+        result = self.buy()
+        sub = Subscription.objects.get(pk=result.subscription_id)
+        # Synthetic subscription within the existing seven-day renewal window.
+        sub.current_period_ends_at = timezone.now() + timedelta(days=3)
+        sub.save(update_fields=["current_period_ends_at"])
+        return sub
+
+    def renew(self, sub, key="renewal-test-001", revision=None):
+        return purchase_subscription(authenticated_user_id=self.user.pk,
+            plan_id=self.plan.pk, quoted_price_id=self.price.pk,
+            quoted_millimes=25000, idempotency_key=key,
+            renewal_subscription_id=sub.pk,
+            expected_revision=sub.revision if revision is None else revision)
+
+    @override_settings(WALLET2_RENEWALS_ENABLED=True)
+    def test_renewal_preserves_existing_period_and_invoice_segment(self):
+        sub = self.renewal_fixture()
+        original_start, original_end = sub.current_period_started_at, sub.current_period_ends_at
+        result = self.renew(sub)
+        replay = self.renew(sub)
+        self.assertFalse(replay.created)
+        self.assertEqual(result.payment_id, replay.payment_id)
+        sub.refresh_from_db()
+        self.assertEqual(result.subscription_id, sub.pk)
+        self.assertEqual(sub.current_period_started_at, original_start)
+        self.assertGreater(sub.current_period_ends_at, original_end)
+        invoice = Invoice.objects.get(payment_id=result.payment_id)
+        self.assertEqual(invoice.period_started_at, original_end)
+        self.assertEqual(invoice.period_ends_at, sub.current_period_ends_at)
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance_millimes, 0)
+        self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 2)
+
+    @override_settings(WALLET2_RENEWALS_ENABLED=True)
+    def test_stale_renewal_quote_cannot_charge_again(self):
+        sub = self.renewal_fixture()
+        self.renew(sub)
+        with self.assertRaises(WalletUnavailable):
+            self.renew(sub, key="renewal-test-002")
+        self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 2)
+
+    @override_settings(WALLET2_RENEWALS_ENABLED=True)
+    def test_renewal_too_early_rejected(self):
+        result = self.buy()
+        sub = Subscription.objects.get(pk=result.subscription_id)
+        sub.current_period_ends_at = timezone.now() + timedelta(days=20)
+        sub.save(update_fields=["current_period_ends_at"])
+        with self.assertRaises(WalletUnavailable):
+            self.renew(sub)
+        self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 1)
+
+    @override_settings(WALLET2_RENEWALS_ENABLED=True)
+    def test_renewal_invoice_failure_does_not_extend_or_debit(self):
+        sub = self.renewal_fixture()
+        original_end = sub.current_period_ends_at
+        with patch("apps.wallet2.checkout.issue_paid_invoice", side_effect=RuntimeError("Synthetic failure")):
+            with self.assertRaises(RuntimeError):
+                self.renew(sub)
+        sub.refresh_from_db()
+        self.wallet.refresh_from_db()
+        self.assertEqual(sub.current_period_ends_at, original_end)
+        self.assertEqual(self.wallet.balance_millimes, 25000)
+        self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 1)
+
+    @override_settings(WALLET2_RENEWALS_ENABLED=False)
+    def test_renewal_flag_off(self):
+        sub = self.renewal_fixture()
+        with self.assertRaises(WalletUnavailable):
+            self.renew(sub)
+
+    @override_settings(WALLET2_RENEWALS_ENABLED=True)
+    def test_multi_payment_claim_retained_without_cancelling_access(self):
+        sub = self.renewal_fixture()
+        result = self.renew(sub)
+        reviewer = get_user_model().objects.create_user(email="renewal-review@example.test", full_name="Reviewer")
+        claim, _ = create_claim(payment_id=result.payment_id, user=self.user,
+            actor=self.user, kind="voluntary", remedy="refund", reason="Synthetic refund",
+            receiver_phone="", idempotency_key="renewal-refund-test")
+        with self.assertRaises(ValueError):
+            review_claim(claim_id=claim.pk, actor=reviewer, action="approve", reason="Synthetic review")
+        claim.refresh_from_db()
+        sub.refresh_from_db()
+        self.assertEqual(claim.status, RefundClaim.Status.REQUESTED)
+        self.assertEqual(sub.status, Subscription.Status.ACTIVE)
+        self.assertFalse(Refund.objects.filter(payment_id=result.payment_id).exists())
 
     def assert_unchanged(self):
         self.wallet.refresh_from_db()
