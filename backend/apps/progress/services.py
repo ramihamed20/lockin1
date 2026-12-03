@@ -167,6 +167,10 @@ def update_learning_progress(
 
 @transaction.atomic
 def complete_lesson(*, user: User, lesson_id: UUID, expected_revision: int) -> LessonProgress:
+    from django.core.exceptions import PermissionDenied
+
+    from apps.education.policies import can_view_academic_node
+
     try:
         lesson = EducationNode.objects.get(
             id=lesson_id,
@@ -175,6 +179,8 @@ def complete_lesson(*, user: User, lesson_id: UUID, expected_revision: int) -> L
         )
     except EducationNode.DoesNotExist as error:
         raise ProgressRuleError("Lesson not found.") from error
+    if not can_view_academic_node(user=user, node=lesson):
+        raise PermissionDenied("You do not have access to this lesson.")
     progress = LessonProgress.objects.select_for_update().filter(user=user, lesson=lesson).first()
     if progress is None:
         if expected_revision != 0:

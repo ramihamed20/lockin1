@@ -6,10 +6,12 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import TypeVar
 from uuid import UUID
 
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.education.policies import can_view_academic_node
 from apps.questions.models import QuestionVersion
 from apps.questions.selectors import published_questions
 from apps.review.contracts import QuestionAttemptEvent
@@ -134,6 +136,7 @@ def _selected_versions(
     else:
         available_ids = list(
             published_questions(
+                user=user,
                 academic_path=version.academic_node.path,
                 difficulties=difficulties,
             ).values_list("published_version_id", flat=True)
@@ -210,6 +213,8 @@ def start_attempt(
         return AttemptStart(attempt=existing, resumed=True)
 
     quiz, version = _active_quiz(quiz_id=quiz_id)
+    if not can_view_academic_node(user=user, node=version.academic_node):
+        raise PermissionDenied("You do not have access to this assessment.")
     _validate_availability(version=version, now=started_at)
     active = Attempt.objects.filter(user=user, quiz=quiz, status=Attempt.Status.ACTIVE).first()
     if active is not None:
