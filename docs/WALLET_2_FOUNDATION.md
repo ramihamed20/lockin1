@@ -1,6 +1,6 @@
 # Lock-in Wallet 2.0 — foundation only
 
-Status: isolated, unregistered Django app, not tested on PostgreSQL, not active.
+Status: isolated Django app, registered only in explicit test settings, not tested on PostgreSQL, not active.
 Base: production main e868fba39f68def71a110c054f0399d708950142; separate from the Libyana Android pilot.
 
 ## Product policy
@@ -8,7 +8,7 @@ Restricted-use prepaid LYD balance, spent only on Lock-in subscriptions/services
 Primary top-up options: confirmed transfer, prepaid Lock-in voucher. Legacy telecom recharge cards stay available until replacement methods are verified and pending requests reconciled; hide via reversible flag only, never delete historic financial records. Never convert old successful subscription payments into wallet credits.
 
 ## Implemented
-Unregistered app with Wallet, WalletEntry and PrepaidCode models, integer millimes, source uniqueness, row-locked atomic redemption, owner check, code digest, freeze check and arithmetic tests. No issuance, real settlement, debit endpoint, migrations, integration, frontend or production settings.
+Unregistered app with Wallet, WalletEntry and PrepaidCode models, integer millimes, source uniqueness, row-locked atomic redemption, owner check, code digest, freeze check and arithmetic tests. Initial migration drafted; test settings and redemption database tests added. Random voucher format helper added, but no funded issuance, real settlement, debit endpoint, integration, frontend or production settings.
 The source-reference model is a provisional subledger, not full accounting; DB immutability, sequence and reconciliation controls remain open.
 
 ## Next gates
@@ -19,4 +19,11 @@ The source-reference model is a provisional subledger, not full accounting; DB i
 5. Student UI: balance, pending deposits, payment methods, transaction history, checkout with insufficient-funds handling. Admin UI: balances, liabilities versus revenue, vouchers, transfer reconciliation, dual-control corrections, audit/export.
 6. Feature flags disabled by default, staged rollout, old-card fallback until owner signs off. No production merge, migration or activation without explicit approval.
 
-Run pure service tests only after registering the app in a disposable test settings environment. Tests are written, not executed. No APK changes in this branch.
+In a disposable local environment with the existing backend dependencies and an isolated PostgreSQL service, run from backend:
+
+```sh
+python manage.py makemigrations wallet2 --check --dry-run --settings=config.settings.wallet2_test
+python manage.py test apps.wallet2 --settings=config.settings.wallet2_test
+```
+
+Never point test settings to production. The existing test runner creates a separate test database; verify the configured target first. These tests and migration are written, not executed here. PostgreSQL concurrent redemption tests, ledger immutability and issuance funding controls remain required. No APK changes in this branch.
