@@ -65,6 +65,7 @@ function actionFor(q) {
     expected_number:q.expected_number, amount_millimes:q.amount };
   const body = { action:q.mode === "new" ? "purchase" : q.mode, plan_id:q.plan_id,
     price_id:q.price_id, amount_millimes:q.amount };
+  if (q.mode === "installments") body.schedule_millimes = q.schedule_millimes;
   if (q.mode === "renewal" || q.mode === "upgrade") {
     body.subscription_id = q.subscription_id;
     body.expected_revision = q.expected_revision;
@@ -92,6 +93,7 @@ export default function WalletPilot() {
   const [amount, setAmount] = useState("");
   const [selected, setSelected] = useState("");
   const [confirm, setConfirm] = useState(null);
+  const [refundConfirm, setRefundConfirm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const attempts = useRef(new Map());
@@ -125,6 +127,7 @@ export default function WalletPilot() {
       if (!attempts.current.has(fingerprint)) attempts.current.set(fingerprint, generateIdempotencyKey());
       await walletApi.action(body, attempts.current.get(fingerprint));
       attempts.current.delete(fingerprint);
+      if (body.action === "consent_refund") setRefundConfirm(null);
       if (body.action === "redeem") setCode("");
       if (body.action === "request") setAmount("");
       if (["purchase","renewal","upgrade","installments","next_installment"].includes(body.action)) { setConfirm(null); setSelected(""); }
@@ -177,6 +180,7 @@ export default function WalletPilot() {
           {confirm && <div className="wallet-confirm"><strong>{t.confirm}</strong><p>{modeLabel(confirm.mode, locale)}: {confirm.title} — {money(confirm.amount, locale)}</p>{confirm.mode === "installments" && <p>{locale === "ar" ? "إجمالي الالتزام المالي" : "Total commitment"}: {money(confirm.total_millimes, locale)} · {confirm.schedule_millimes.map(n => money(n, locale)).join(" + ")}</p>}<div><button type="button" disabled={disabled || !affordable} onClick={() => submit(actionFor(confirm))}>{t.confirm}</button><button type="button" className="wallet-secondary" disabled={busy} onClick={() => setConfirm(null)}>{t.close}</button></div></div>}
         </> : <p>{t.noOffers}</p>}
       </section>
+      {!!data.refund_claims?.length && <section className="wallet-panel"><h2>{locale === "ar" ? "الاستردادات المعتمدة" : "Approved refunds"}</h2><ul className="wallet-list">{data.refund_claims.map(r => <li key={r.id}><strong>{money(r.amount_millimes, locale)}</strong>{r.consented ? <small>{locale === "ar" ? "بانتظار التسوية" : "Awaiting settlement"}</small> : <button type="button" disabled={disabled} onClick={() => setRefundConfirm(r)}>{locale === "ar" ? "اختيار الاسترداد للمحفظة" : "Choose wallet refund"}</button>}</li>)}</ul>{refundConfirm && <div className="wallet-confirm"><p>{locale === "ar" ? "أوافق على استرداد المبلغ المعتمد إلى رصيد Lock-in المخصص للشراء داخل المنصة، وليس تحويلًا نقديًا." : "I choose to receive the approved amount as Lock-in spending balance, not a cash transfer."}</p><strong>{money(refundConfirm.amount_millimes, locale)}</strong><button type="button" disabled={disabled} onClick={() => submit({action:"consent_refund", claim_id:refundConfirm.id, approved_amount_minor:refundConfirm.approved_amount_minor, consent_to_wallet:true})}>{t.confirm}</button><button type="button" className="wallet-secondary" disabled={busy} onClick={() => setRefundConfirm(null)}>{t.close}</button></div>}</section>}
       <section className="wallet-panel">
         <h2>{t.requests}</h2><small>{t.recent}</small>
         {!data.topups.length && <p>{t.noRequests}</p>}
