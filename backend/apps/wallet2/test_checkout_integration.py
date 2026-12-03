@@ -1,5 +1,7 @@
 """Database integration cases for the isolated wallet checkout."""
 from unittest import skipUnless
+from uuid import uuid4
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.apps import apps
@@ -11,6 +13,8 @@ if apps.is_installed("apps.wallet2"):
     from django.conf import settings
     from apps.invoices.models import Invoice
     from apps.payments.models import Payment
+    from apps.payments.services import apply_successful_refund, apply_provider_payment_state
+    from apps.provider_integrations.services import create_checkout_session, create_refund_request
     from apps.product_catalog.models import Plan, PlanVersion, Price, Product
     from apps.subscriptions.models import Subscription, SubscriptionAccount
     from .checkout import purchase_subscription
@@ -102,6 +106,27 @@ class WalletCheckoutIntegrationTests(TestCase):
         with self.assertRaises(WalletUnavailable):
             self.buy()
         self.assert_unchanged()
+
+    def test_wallet_payment_cannot_use_legacy_provider_or_refund(self):
+        result = self.buy()
+        payment = Payment.objects.get(pk=result.payment_id)
+        with self.assertRaises(ValueError):
+            create_checkout_session(payment=payment)
+        with self.assertRaises(ValueError):
+            create_refund_request(refund=SimpleNamespace(payment=payment))
+        with self.assertRaises(ValueError):
+            apply_successful_refund(payment_id=payment.pk, amount_minor=1000, refund_id=uuid4())
+        with self.assertRaises(ValueError):
+            apply_provider_payment_state(
+                payment_id=payment.pk, to_status=Payment.Status.FAILED,
+                amount_minor=payment.amount_minor, currency=payment.currency,
+                effective_at=timezone.now(), provider_event_id=uuid4(),
+            )
+        payment.refresh_from_db()
+        self.wallet.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.SUCCEEDED)
+        self.assertEqual(payment.refunded_amount_minor, 0)
+        self.assertEqual(self.wallet.balance_millimes, 25000)
 
     def assert_unchanged(self):
         self.wallet.refresh_from_db()
