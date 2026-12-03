@@ -290,6 +290,13 @@ def review_claim(
             or claim.remedy == "extension"
         ):
             raise ValueError("This request cannot be approved for a transfer.")
+        # Multi-payment wallet periods require segment-aware restoration before
+        # approval can change access. Preserve the request and receipt clock.
+        related_payments = Payment.objects.filter(subscription_id=claim.payment.subscription_id)
+        if related_payments.filter(method=Payment.Method.WALLET).exists() and (
+            related_payments.count() > 1 or claim.payment.installment_agreement_id
+        ):
+            raise ValueError("Wallet renewal or installment claim needs segment-aware financial review; request retained.")
         claim.allocations = allocation_quote(
             claim.payment, kind=claim.kind, received_at=claim.received_at
         )
