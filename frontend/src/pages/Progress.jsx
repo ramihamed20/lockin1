@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { motivationApi } from "../api/motivation.js";
 import { Icon } from "../lib/icons.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
@@ -132,9 +133,9 @@ export default function Progress({ user = null }) {
         {streak && <article className="progress-stat-card progress-stat-card--policy"><span className="progress-stat-icon"><Icon name="calendar" size={25} /></span><div><small>{t("progress.streakPolicy")}</small><strong dir="auto">{!streak.policy?.title || streak.policy.title === "Meaningful learning days" ? t(streak.policy?.title ? "progress.meaningfulDays" : "progress.learningDays") : streak.policy.title}</strong><p dir="auto">{t("progress.graceDays", { count: streak?.policy?.grace_days ?? 0 })}</p></div><Icon name="help" size={19} /></article>}
       </section>
       <div style={{ margin: "0.5rem 0 1rem" }}>
-        <a href="/memory" className="btn btn-secondary" data-testid="progress-memory-link">
+        <Link to="/memory" className="btn btn-secondary" data-testid="progress-memory-link">
           {document.documentElement.dir === "rtl" ? "ذاكرة التعلّم طويلة المدى" : "Long-Term Learning Memory"}
-        </a>
+        </Link>
       </div>
 
       <section className="progress-detail-grid">

@@ -393,4 +393,3 @@ def test_sec01b_public_quiz_list_detail_and_start_attempt_enforce_cohort_isolati
     client.force_authenticate(admin)
     assert client.get(f"/api/v1/quizzes/{quiz_a.id}").status_code == 200
     assert client.get(f"/api/v1/quizzes/{quiz_b.id}").status_code == 200
-

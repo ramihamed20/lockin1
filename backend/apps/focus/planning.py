@@ -166,7 +166,6 @@ def scoring_anchor(run: ActiveStudyRun, attempt: ActiveStudyAttempt) -> dict[str
 def scored_checkpoints(*, user: User, version_ids: list[str]) -> list[dict[str, Any]]:
     rows = (
         ActiveStudyAttempt.objects.filter(
-            run__pilot_route__isnull=True,
             run__user=user,
             run__pilot_route__isnull=True,
             submitted_at__isnull=False,

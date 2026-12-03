@@ -262,4 +262,3 @@ def test_sec01a_search_enforces_cohort_isolation_and_added_subjects(settings) ->
     client.force_authenticate(admin)
     assert client.get("/api/v1/search?q=Cranial").json()["count"] == 1
     assert client.get("/api/v1/search?q=Ulcers").json()["count"] == 1
-

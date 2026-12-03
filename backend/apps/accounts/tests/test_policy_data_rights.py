@@ -476,4 +476,3 @@ def test_sec01cde_progress_community_and_moderation_enforce_cohort_isolation(set
                 description="Cross cohort report attempt should fail closed.",
                 client_request_id=uuid4(),
             )
-

@@ -6,7 +6,7 @@ let active;
 
 function titleFor(slug, previous) {
   const headings = document.querySelectorAll("[data-material-transition-title]");
-  return Array.from(headings).find((element) => element !== previous &&
+  return Array.from(headings).find(/** @returns {element is HTMLElement} */ (element) => element !== previous &&
     element instanceof HTMLElement &&
     element.dataset.materialTransitionTitle === slug &&
     element.getClientRects().length > 0);
