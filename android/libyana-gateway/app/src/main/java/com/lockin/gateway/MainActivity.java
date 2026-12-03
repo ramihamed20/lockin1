@@ -1,0 +1,148 @@
+package com.lockin.gateway;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+public final class MainActivity extends Activity {
+    private SharedPreferences prefs;
+    private TextView status, count, history;
+    private Button toggle;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable refreshLoop = new Runnable() {
+        @Override public void run() {
+            refresh();
+            handler.postDelayed(this, 3000);
+        }
+    };
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private TextView label(String content, int size, int color, boolean bold) {
+        TextView text = new TextView(this);
+        text.setText(content);
+        text.setTextSize(size);
+        text.setTextColor(color);
+        text.setGravity(Gravity.START);
+        if (bold) text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return text;
+    }
+    private void add(LinearLayout root, View view, int gap) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.bottomMargin = dp(gap); root.addView(view, p);
+    }
+    private Button button(String title) {
+        Button b = new Button(this); b.setText(title); b.setAllCaps(false);
+        return b;
+    }
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = getSharedPreferences("pilot", Context.MODE_PRIVATE);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.rgb(242, 246, 250));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root.setPadding(dp(20), dp(24), dp(20), dp(24));
+        scroll.addView(root);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            } else {
+                v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            }
+            return insets;
+        });
+        add(root, label("Lock-in Gateway", 28, 0xff10233e, true), 6);
+        add(root, label("ليبيانا • وضع الاختبار المحلي", 16, 0xff52657a, false), 18);
+        add(root, label("هذا التطبيق يلتقط رسائل التحويل الجديدة فقط. لا يرسل رسائل أو بيانات إلى الإنترنت ولا يضيف رصيداً للموقع. استخدم شريحة مخصصة للمتجر.", 15, 0xff263b54, false), 18);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.WHITE); bg.setCornerRadius(dp(18)); panel.setBackground(bg);
+        status = label("", 18, 0xff173e6d, true); add(panel, status, 10);
+        count = label("", 16, 0xff263b54, false); add(panel, count, 10);
+        toggle = button("تفعيل الالتقاط"); add(panel, toggle, 0);
+        toggle.setOnClickListener(v -> {
+            if (prefs.getBoolean("armed", false)) {
+                prefs.edit().putBoolean("armed", false).commit(); refresh(); return;
+            }
+            if (!hasPermission()) {
+                requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS}, 101);
+                return;
+            }
+            arm();
+        });
+        add(root, panel, 20);
+        add(root, label("التحويلات المرصودة (آخر 100)", 18, 0xff10233e, true), 8);
+        history = label("", 15, 0xff263b54, false);
+        history.setLineSpacing(dp(4), 1);
+        add(root, history, 16);
+        add(root, label("المبالغ المعروضة غير مؤكدة مالياً. لا يوجد اتصال بالسيرفر في هذه النسخة.", 13, 0xff52657a, false), 8);
+        setContentView(scroll);
+        scroll.requestApplyInsets();
+    }
+    private boolean hasPermission() {
+        return checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED;
+    }
+    private void arm() {
+        if (hasPermission()) prefs.edit().putBoolean("armed", true).remove("capture_error").commit();
+        refresh();
+    }
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == 101) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) arm();
+            else refresh();
+        }
+    }
+    @Override protected void onResume() { super.onResume(); handler.post(refreshLoop); }
+    @Override protected void onPause() { handler.removeCallbacks(refreshLoop); super.onPause(); }
+    private void refresh() {
+        boolean permission = hasPermission();
+        boolean armed = prefs.getBoolean("armed", false);
+        if (!permission && armed) {
+            prefs.edit().putBoolean("armed", false).commit();
+            armed = false;
+        }
+        String state = !permission ? "صلاحية استقبال SMS غير متاحة" :
+            armed ? "الالتقاط المحلي مفعّل" : "الالتقاط متوقف";
+        if (prefs.getBoolean("capture_error", false)) state += "\nحدث خطأ سابق أثناء الالتقاط";
+        status.setText(state);
+        toggle.setText(armed ? "إيقاف الالتقاط" : "تفعيل الالتقاط");
+        try (TransferStore store = new TransferStore(this); Cursor c = store.recent()) {
+            count.setText("إجمالي المشاهدات: " + store.count());
+            StringBuilder output = new StringBuilder();
+            SimpleDateFormat date = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+            while (c.moveToNext()) {
+                int amount = c.getInt(0);
+                output.append(String.format(Locale.US, "%d.%03d LYD", amount / 1000, amount % 1000))
+                    .append("  |  ").append(c.getString(1)).append("\n")
+                    .append(date.format(new Date(c.getLong(2)))).append("  •  غير مؤكد\n\n");
+            }
+            history.setText(output.length() == 0 ? "لا توجد تحويلات مرصودة بعد." : output.toString());
+        } catch (RuntimeException ignored) {
+            count.setText("تعذر فتح السجل المحلي");
+            history.setText("");
+        }
+    }
+}
