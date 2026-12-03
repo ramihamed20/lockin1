@@ -126,3 +126,80 @@ class VoucherFunding(models.Model):
                 name="wallet2_funding_approved_first",
             ),
         ]
+
+
+class FundingReference(models.Model):
+    """Shared exact-reference reservation across voucher funding and top-ups."""
+    class Purpose(models.TextChoices):
+        VOUCHER = "voucher", "Voucher"
+        TOPUP = "topup", "Top-up"
+
+    reference = models.CharField(max_length=160, primary_key=True)
+    purpose = models.CharField(max_length=7, choices=Purpose.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(purpose__in=("voucher", "topup")), name="wallet2_ref_purpose_valid"),
+            models.CheckConstraint(condition=~Q(reference=""), name="wallet2_ref_not_empty"),
+        ]
+
+
+class TransferTopup(models.Model):
+    """Requested deposit; review is manual and separate from settlement."""
+    class Channel(models.TextChoices):
+        LIBYANA = "libyana", "Libyana"
+        BANK = "bank", "Bank transfer"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        REVIEW = "review", "Review"
+        CREDITED = "credited", "Credited"
+        CANCELLED = "cancelled", "Cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(
+        "subscriptions.SubscriptionAccount", on_delete=models.PROTECT,
+        related_name="wallet_topups",
+    )
+    channel = models.CharField(max_length=12, choices=Channel.choices)
+    amount_millimes = models.PositiveBigIntegerField()
+    idempotency_key = models.CharField(max_length=100)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    settlement = models.OneToOneField(
+        FundingReference, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="transfer_topup",
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="wallet2_topup_reviewed",
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="wallet2_topup_approved",
+    )
+    entry = models.OneToOneField(
+        WalletEntry, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="transfer_topup",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("account", "idempotency_key"), name="wallet2_topup_request_once"),
+            models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet2_topup_amount_positive"),
+            models.CheckConstraint(condition=Q(channel__in=("libyana", "bank")), name="wallet2_topup_channel_valid"),
+            models.CheckConstraint(
+                condition=(
+                    Q(status__in=("pending", "cancelled"), settlement__isnull=True,
+                      reviewed_by__isnull=True, approved_by__isnull=True, entry__isnull=True)
+                    | Q(status="review", settlement__isnull=False, reviewed_by__isnull=False,
+                        approved_by__isnull=True, entry__isnull=True)
+                    | (Q(status="credited", settlement__isnull=False, reviewed_by__isnull=False,
+                         approved_by__isnull=False, entry__isnull=False)
+                       & ~Q(reviewed_by=models.F("approved_by")))
+                ),
+                name="wallet2_topup_state_valid",
+            ),
+        ]
+        indexes = [models.Index(fields=("status", "created_at"), name="wallet2_topup_review_idx")]
