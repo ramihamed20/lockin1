@@ -140,6 +140,8 @@ def apply_provider_refund_state(
     failure_code: str = "",
 ) -> RefundTransitionResult:
     refund = Refund.objects.select_for_update().select_related("payment__account").get(id=refund_id)
+    if refund.payment.method == Payment.Method.WALLET:
+        raise ValueError("Provider events cannot settle a wallet refund.")
     idempotency_key = f"provider-event:{provider_event_id}"
     if RefundTransition.objects.filter(refund=refund, idempotency_key=idempotency_key).exists():
         return RefundTransitionResult(refund=refund, changed=False)
