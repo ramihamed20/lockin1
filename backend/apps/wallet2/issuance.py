@@ -11,7 +11,7 @@ from apps.accounts.models import User
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 
-from .models import PrepaidCode, VoucherFunding
+from .models import FundingReference, PrepaidCode, VoucherFunding
 from .services import WalletUnavailable, code_digest
 from .vouchers import generate_code
 
@@ -56,6 +56,11 @@ def request_funding(*, actor_id: UUID, reference: str, amount_millimes: int) -> 
         raise ValueError("Canonical external funding reference required.")
     if type(amount_millimes) is not int or amount_millimes not in DENOMINATIONS:
         raise ValueError("Unsupported voucher denomination.")
+    reservation, _ = FundingReference.objects.get_or_create(
+        reference=reference, defaults={"purpose": FundingReference.Purpose.VOUCHER},
+    )
+    if reservation.purpose != FundingReference.Purpose.VOUCHER:
+        raise WalletUnavailable("Funding reference is already reserved.")
     funding, created = VoucherFunding.objects.get_or_create(
         reference=reference,
         defaults={"amount_millimes": amount_millimes, "requested_by": actor},
