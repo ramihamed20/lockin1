@@ -1,0 +1,6 @@
+"""Opt-in test configuration, never use for serving traffic or real balances."""
+from .test import *  # noqa: F403
+
+INSTALLED_APPS = [*INSTALLED_APPS, "apps.wallet2.apps.Wallet2Config"]  # noqa: F405
+WALLET2_ENABLED = False
+WALLET2_CODE_HMAC_KEY = ""
