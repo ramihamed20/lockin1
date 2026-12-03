@@ -18,6 +18,7 @@ class Payment(models.Model):
     class Method(models.TextChoices):
         PROVIDER = "provider", "Online provider"
         LIBYANA = "libyana", "Libyana recharge card"
+        WALLET = "wallet", "Lock-in prepaid wallet"
 
     class Status(models.TextChoices):
         INITIATED = "initiated", "Initiated"
