@@ -322,6 +322,8 @@ def review_claim(
             else RefundClaim.Status.RESOLVED
         )
     elif action == "complete":
+        if claim.payment.method == Payment.Method.WALLET:
+            raise ValueError("Wallet claims require the dedicated wallet refund workflow.")
         if before != RefundClaim.Status.APPROVED or not transfer_reference.strip():
             raise ValueError("Approve the request and supply the actual transfer reference first.")
         if agreed_alternative:
