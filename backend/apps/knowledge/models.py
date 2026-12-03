@@ -13,6 +13,7 @@ class StudyToolSettings(models.Model):
     summary_enabled = models.BooleanField(default=True)
     map_enabled = models.BooleanField(default=True)
     explain_enabled = models.BooleanField(default=True)
+    ai_evaluation_enabled = models.BooleanField(default=False)
 
     def __str__(self) -> str:
         return str(self.sheet_id)
@@ -144,6 +145,34 @@ class ExplainAttempt(models.Model):
 
     def __str__(self) -> str:
         return str(self.id)
+
+
+class ExplainAIDailyBudget(models.Model):
+    """UTC daily site-wide reservations; never contains personal information."""
+    day = models.DateField(primary_key=True)
+    reserved_calls = models.PositiveIntegerField(default=0)
+
+    def __str__(self) -> str:
+        return str(self.day)
+
+
+class ExplainAIEvaluation(models.Model):
+    """One optional, non-authoritative AI review per immutable written attempt."""
+    attempt = models.OneToOneField(
+        ExplainAttempt, on_delete=models.CASCADE, related_name="ai_review"
+    )
+    status = models.CharField(max_length=20, default="processing")
+    provider = models.CharField(max_length=30, default="cloudflare")
+    model = models.CharField(max_length=120)
+    question_revision = models.PositiveBigIntegerField()
+    source_version_id = models.UUIDField()
+    source_file_id = models.UUIDField()
+    result = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return str(self.attempt_id)
 
 
 class McqConceptLink(models.Model):

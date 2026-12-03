@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog.jsx";
 import { useKnowledgeWorkspace } from "./useKnowledgeWorkspace.js";
+import { knowledgeApi } from "../../api/knowledge.js";
 import { addMapNode, availableStudyTools } from "./model.js";
 import { downloadKnowledge, printNotebook } from "./export.js";
 import "./knowledge.css";
@@ -233,7 +234,7 @@ export default function KnowledgeWorkspace({ userId, documentId, title, page, pa
           </details>
         </> : null}
       </>}
-      {tool === "explain" && <Suspense fallback={<p role="status">{t("common.loading")}</p>}><ExplainEditor uiState={workspace.ui?.explainState || {}} onState={(patch) => workspace.editUI({ explainState: { ...(workspace.ui?.explainState || {}), ...patch } })} questions={(workspace.bootstrap.questions || []).filter((question) => question.page_end <= pageLimit)} attempts={workspace.attempts} drafts={explanationDrafts} onDraft={(id, text) => workspace.editUI({ explanationDrafts: { ...explanationDrafts, [id]: text } })} onSubmit={workspace.submit} onSummary={setInsert} conceptId={conceptId} page={page} locale={locale} t={t} /></Suspense>}
+      {tool === "explain" && <Suspense fallback={<p role="status">{t("common.loading")}</p>}><ExplainEditor uiState={workspace.ui?.explainState || {}} onState={(patch) => workspace.editUI({ explainState: { ...(workspace.ui?.explainState || {}), ...patch } })} questions={(workspace.bootstrap.questions || []).filter((question) => question.page_end <= pageLimit)} attempts={workspace.attempts} drafts={explanationDrafts} onDraft={(id, text) => workspace.editUI({ explanationDrafts: { ...explanationDrafts, [id]: text } })} onSubmit={workspace.submit} onEvaluate={(id) => knowledgeApi.evaluateWriting(documentId, id)} aiEnabled={Boolean(flags.ai_evaluation)} onSummary={setInsert} conceptId={conceptId} page={page} locale={locale} t={t} /></Suspense>}
       {tool === "knowledge" && flags.summary && <ConceptComparison concepts={concepts} t={t} onCreate={compare} disabled={workspace.status === "unsaved"} />}
       {tool === "knowledge" && <KnowledgeView concepts={concepts} records={workspace.records} questions={workspace.bootstrap.questions} t={t} onRead={read} onDocument={openConceptDocument} onExplain={(id) => { setConceptId(id); setTool("explain"); }} />}
       <ConfirmDialog confirmVariant="primary" open={Boolean(insert)} title={t(insert?.ownWords ? "connected.saveOwnWords" : "knowledge.addSummary")} message={t(insert?.ownWords ? "connected.ownConfirm" : "knowledge.insertConfirm")} confirmLabel={t(insert?.ownWords ? "connected.saveOwnWords" : "knowledge.addSummary")} onCancel={() => setInsert(null)} onConfirm={saveFeedback} />

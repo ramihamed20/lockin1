@@ -7,7 +7,9 @@ export const STUDY_TOOLS_ENABLED = false;
 // Explain stays scheduled; Map Builder follows the server per-sheet setting.
 export const COMING_SOON_STUDY_TOOLS = Object.freeze(KNOWLEDGE_FIXTURE_TOOLS ? [] : ["explain"]);
 export function availableStudyTools(tools = {}) {
-  return Object.fromEntries(Object.entries(tools).map(([key, value]) => [key, Boolean(value) && !COMING_SOON_STUDY_TOOLS.includes(key)]));
+  return Object.fromEntries(Object.entries(tools).map(([key, value]) => [
+    key, Boolean(value) && (!COMING_SOON_STUDY_TOOLS.includes(key) || (key === "explain" && Boolean(tools.ai_evaluation))),
+  ]));
 }
 
 export function createArtifact(kind, source, page = 1) {
