@@ -69,6 +69,18 @@ DROP FUNCTION wallet2_reject_entry_change();
 
 def install(apps, schema_editor):
     if schema_editor.connection.vendor == "postgresql":
+        with schema_editor.connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT w.id FROM wallet2_wallet w
+                LEFT JOIN wallet2_walletentry e ON e.wallet_id = w.id
+                GROUP BY w.id, w.balance_millimes
+                HAVING w.balance_millimes <> COALESCE(SUM(
+                    CASE WHEN e.direction = 'credit' THEN e.amount_millimes::numeric
+                         ELSE -e.amount_millimes::numeric END), 0)
+                LIMIT 1
+            """)
+            if cursor.fetchone():
+                raise RuntimeError("Existing wallet ledger mismatch; migration stopped.")
         schema_editor.execute(INSTALL)
 
 
