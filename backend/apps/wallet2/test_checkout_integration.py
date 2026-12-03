@@ -17,6 +17,9 @@ if apps.is_installed("apps.wallet2"):
     from apps.provider_integrations.services import create_checkout_session, create_refund_request
     from apps.product_catalog.models import Plan, PlanVersion, Price, Product
     from apps.subscriptions.models import Subscription, SubscriptionAccount
+    from apps.refunds.claim_services import create_claim, review_claim
+    from apps.refunds.models import Refund, RefundClaim
+    from .refunds import complete_wallet_refund, consent_to_wallet_refund
     from .checkout import purchase_subscription
     from .models import Wallet, WalletEntry
     from .services import WalletUnavailable
@@ -127,6 +130,77 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assertEqual(payment.status, Payment.Status.SUCCEEDED)
         self.assertEqual(payment.refunded_amount_minor, 0)
         self.assertEqual(self.wallet.balance_millimes, 25000)
+
+    def approved_wallet_claim(self):
+        result = self.buy()
+        users = get_user_model().objects
+        reviewer = users.create_user(email="refund-review@example.test", full_name="Reviewer")
+        approver = users.create_user(email="refund-approve@example.test", full_name="Approver")
+        claim, _ = create_claim(payment_id=result.payment_id, user=self.user,
+            actor=self.user, kind="voluntary", remedy="refund",
+            reason="Synthetic refund request", receiver_phone="",
+            idempotency_key="wallet-refund-claim-test")
+        claim = review_claim(claim_id=claim.pk, actor=reviewer, action="approve",
+            reason="Synthetic approved refund")
+        return result, claim, reviewer, approver
+
+    @override_settings(WALLET2_REFUNDS_ENABLED=True)
+    def test_wallet_refund_credit_and_retry(self):
+        result, claim, _, approver = self.approved_wallet_claim()
+        consent_to_wallet_refund(claim_id=claim.pk, authenticated_user_id=self.user.pk,
+            approved_amount_minor=25000)
+        with patch("apps.wallet2.refunds.has_operational_capability", return_value=True):
+            entry = complete_wallet_refund(claim_id=claim.pk, actor_id=approver.pk, reason="Synthetic settlement")
+            replay = complete_wallet_refund(claim_id=claim.pk, actor_id=approver.pk, reason="Synthetic settlement")
+        self.assertEqual(entry.pk, replay.pk)
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance_millimes, 50000)
+        self.assertEqual(WalletEntry.objects.filter(source="reversal").count(), 1)
+        self.assertEqual(Payment.objects.get(pk=result.payment_id).status, Payment.Status.REFUNDED)
+        self.assertEqual(Invoice.objects.get(payment_id=result.payment_id).amount_refunded_minor, 25000)
+        self.assertEqual(Refund.objects.get(payment_id=result.payment_id).status, Refund.Status.SUCCEEDED)
+        self.assertEqual(RefundClaim.objects.get(pk=claim.pk).status, RefundClaim.Status.COMPLETED)
+        self.assertEqual(Subscription.objects.get(pk=result.subscription_id).status, Subscription.Status.CANCELLED)
+
+    @override_settings(WALLET2_REFUNDS_ENABLED=True)
+    def test_refund_requires_consent_and_independent_approver(self):
+        _, claim, reviewer, approver = self.approved_wallet_claim()
+        with patch("apps.wallet2.refunds.has_operational_capability", return_value=True):
+            with self.assertRaises(WalletUnavailable):
+                complete_wallet_refund(claim_id=claim.pk, actor_id=approver.pk, reason="Synthetic settlement")
+            with self.assertRaises(WalletUnavailable):
+                consent_to_wallet_refund(claim_id=claim.pk, authenticated_user_id=approver.pk,
+                    approved_amount_minor=25000)
+            with self.assertRaises(WalletUnavailable):
+                consent_to_wallet_refund(claim_id=claim.pk, authenticated_user_id=self.user.pk,
+                    approved_amount_minor=1000)
+            consent_to_wallet_refund(claim_id=claim.pk, authenticated_user_id=self.user.pk,
+                approved_amount_minor=25000)
+            with self.assertRaises(WalletUnavailable):
+                complete_wallet_refund(claim_id=claim.pk, actor_id=reviewer.pk, reason="Synthetic settlement")
+        self.assertFalse(WalletEntry.objects.filter(source="reversal").exists())
+
+    @override_settings(WALLET2_REFUNDS_ENABLED=True)
+    def test_refund_invoice_failure_rolls_back_credit(self):
+        result, claim, _, approver = self.approved_wallet_claim()
+        consent_to_wallet_refund(claim_id=claim.pk, authenticated_user_id=self.user.pk,
+            approved_amount_minor=25000)
+        with patch("apps.wallet2.refunds.has_operational_capability", return_value=True):
+            with patch("apps.wallet2.refunds.apply_invoice_refund", side_effect=RuntimeError("Synthetic failure")):
+                with self.assertRaises(RuntimeError):
+                    complete_wallet_refund(claim_id=claim.pk, actor_id=approver.pk, reason="Synthetic settlement")
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance_millimes, 25000)
+        self.assertFalse(WalletEntry.objects.filter(source="reversal").exists())
+        self.assertEqual(Payment.objects.get(pk=result.payment_id).status, Payment.Status.SUCCEEDED)
+        self.assertEqual(RefundClaim.objects.get(pk=claim.pk).status, RefundClaim.Status.APPROVED)
+
+    @override_settings(WALLET2_REFUNDS_ENABLED=False)
+    def test_refund_disabled(self):
+        _, claim, _, _ = self.approved_wallet_claim()
+        with self.assertRaises(WalletUnavailable):
+            consent_to_wallet_refund(claim_id=claim.pk, authenticated_user_id=self.user.pk,
+                approved_amount_minor=25000)
 
     def assert_unchanged(self):
         self.wallet.refresh_from_db()
