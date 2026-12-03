@@ -9,7 +9,7 @@ from django.utils import timezone
 
 if apps.is_installed("apps.wallet2"):
     from apps.subscriptions.models import SubscriptionAccount
-    from .models import PrepaidCode, Wallet, WalletEntry
+    from .models import PrepaidCode, VoucherFunding, Wallet, WalletEntry
     from .services import InvalidCode, WalletUnavailable, code_digest, redeem_prepaid_code
     from .vouchers import generate_code
 
@@ -28,6 +28,20 @@ class WalletRedemptionTests(TestCase):
             digest=code_digest(self.raw), amount_millimes=25000,
             funding_reference="synthetic-test-funding",
         )
+
+        requester = user_model.objects.create_user(email="funding-request@example.test", full_name="Requester")
+        reviewer = user_model.objects.create_user(email="funding-review@example.test", full_name="Reviewer")
+        VoucherFunding.objects.create(
+            reference=self.voucher.funding_reference, amount_millimes=25000,
+            requested_by=requester, approved_by=reviewer, approved_at=timezone.now(),
+            voucher=self.voucher,
+        )
+
+    def test_unfunded_code(self):
+        VoucherFunding.objects.filter(voucher=self.voucher).delete()
+        with self.assertRaises(InvalidCode):
+            self.redeem()
+        self.assertFalse(WalletEntry.objects.exists())
 
     def account_for(self, user):
         account, _ = SubscriptionAccount.objects.get_or_create(
