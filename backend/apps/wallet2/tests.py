@@ -1,8 +1,14 @@
+from unittest import skipUnless
+
+from django.apps import apps
 from django.test import SimpleTestCase, override_settings
 
-from .services import InvalidCode, WalletUnavailable, code_digest, next_balance, redeem_prepaid_code
+if apps.is_installed("apps.wallet2"):
+    from .services import InvalidCode, WalletUnavailable, code_digest, next_balance
+    from .vouchers import generate_code
 
 
+@skipUnless(apps.is_installed("apps.wallet2"), "Wallet pilot is not installed")
 class WalletFoundationTests(SimpleTestCase):
     def test_integer_credit_and_debit(self):
         self.assertEqual(next_balance(0, 25000, "credit"), 25000)
@@ -39,3 +45,11 @@ class WalletFoundationTests(SimpleTestCase):
     def test_secret_required(self):
         with self.assertRaises(WalletUnavailable):
             code_digest("LK-" + "A" * 26)
+
+    @override_settings(WALLET2_CODE_HMAC_KEY="test-only-not-a-production-key-0123456789")
+    def test_generated_code_format(self):
+        codes = {generate_code() for _ in range(100)}
+        self.assertEqual(len(codes), 100)
+        for code in codes:
+            self.assertEqual(len(code), 29)
+            self.assertEqual(len(code_digest(code)), 64)
