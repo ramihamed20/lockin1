@@ -14,7 +14,9 @@ from apps.accounts.services import auth_attempt_fingerprint
 from apps.subscriptions.models import SubscriptionAccount
 from platform_core.network import client_ip
 
-from .checkout import purchase_subscription
+from .checkout import purchase_subscription, to_millimes
+from apps.refunds.models import RefundClaim
+from .refunds import consent_to_wallet_refund
 from .installment_checkout import pay_next_installment
 from .quotes import checkout_quotes
 from .models import TransferTopup, Wallet, WalletEntry
@@ -55,7 +57,7 @@ def _budget(request, user):
 
 
 class ActionSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=("redeem", "request", "cancel", "purchase", "renewal", "upgrade", "installments", "next_installment"))
+    action = serializers.ChoiceField(choices=("redeem", "request", "cancel", "purchase", "renewal", "upgrade", "installments", "next_installment", "consent_refund"))
     code = serializers.CharField(max_length=29, required=False, trim_whitespace=False, write_only=True)
     channel = serializers.ChoiceField(choices=("libyana", "bank"), required=False)
     amount_millimes = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
@@ -68,15 +70,22 @@ class ActionSerializer(serializers.Serializer):
     agreement_id = serializers.UUIDField(required=False)
     expected_number = serializers.IntegerField(min_value=2, required=False)
 
+    claim_id = serializers.UUIDField(required=False)
+    approved_amount_minor = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
+    consent_to_wallet = serializers.BooleanField(required=False)
+
     def validate(self, attrs):
         fields = {"redeem": {"code"}, "request": {"channel", "amount_millimes"},
                   "cancel": {"topup_id"}, "purchase": {"plan_id", "price_id", "amount_millimes"},
                   "renewal": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
                   "upgrade": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
                   "installments": {"plan_id", "price_id", "amount_millimes"},
-                  "next_installment": {"agreement_id", "expected_number", "amount_millimes"}}
+                  "next_installment": {"agreement_id", "expected_number", "amount_millimes"},
+                  "consent_refund": {"claim_id", "approved_amount_minor", "consent_to_wallet"}}
         if set(attrs) != fields[attrs["action"]] | {"action"}:
             raise serializers.ValidationError("Invalid action fields.")
+        if attrs["action"] == "consent_refund" and attrs["consent_to_wallet"] is not True:
+            raise serializers.ValidationError("Explicit consent required.")
         return attrs
 
 
@@ -95,8 +104,19 @@ class WalletPilotView(APIView):
         entries = WalletEntry.objects.filter(wallet=wallet).order_by("-created_at", "-id")[:50] if wallet else []
         topups = TransferTopup.objects.filter(account=account).order_by("-created_at", "-id")[:50] if account else []
         can_purchase = bool(account and wallet and not wallet.frozen and getattr(settings, "WALLET2_CHECKOUT_ENABLED", False))
+        refunds = []
+        if account and getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
+            for claim in RefundClaim.objects.filter(user=user, payment__account=account, payment__method="wallet", status="approved", remedy="refund", kind__in=("voluntary", "platform_error")).select_related("payment", "wallet_consent")[:50]:
+                if not claim.approved_amount_minor or claim.payment.installment_agreement_id or claim.payment.subscription.payments.count() != 1:
+                    continue
+                try:
+                    value = to_millimes(claim.approved_amount_minor, claim.payment.currency_exponent, claim.payment.currency)
+                except ValueError:
+                    continue
+                refunds.append({"id": str(claim.pk), "approved_amount_minor": str(claim.approved_amount_minor), "amount_millimes": str(value), "consented": hasattr(claim, "wallet_consent")})
         return Response({
             "test_only": True,
+            "refund_claims": refunds,
             "checkout_quotes": checkout_quotes(user, account) if can_purchase else [],
             "balance_millimes": str(wallet.balance_millimes if wallet else 0),
             "frozen": bool(wallet and wallet.frozen),
@@ -131,6 +151,10 @@ class WalletPilotView(APIView):
             if data["action"] == "cancel":
                 topup = cancel_topup(account_id=account.pk, authenticated_user_id=user.pk, topup_id=data["topup_id"])
                 return Response({"topup_id": str(topup.pk), "status": topup.status})
+            if data["action"] == "consent_refund":
+                consent = consent_to_wallet_refund(claim_id=data["claim_id"], authenticated_user_id=user.pk,
+                    approved_amount_minor=int(data["approved_amount_minor"]))
+                return Response({"claim_id": str(consent.claim_id), "accepted": True})
             if data["action"] == "next_installment":
                 result = pay_next_installment(authenticated_user_id=user.pk, agreement_id=data["agreement_id"],
                     expected_number=data["expected_number"], quoted_millimes=int(data["amount_millimes"]), idempotency_key=key)
