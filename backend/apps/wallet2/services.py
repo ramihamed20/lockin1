@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.subscriptions.models import SubscriptionAccount
+from .ledger import assert_wallet_reconciled
 from .models import PrepaidCode, VoucherFunding, Wallet, WalletEntry
 
 _CODE = re.compile(r"LK-[A-Z2-7]{26}", re.ASCII)
@@ -85,7 +86,7 @@ def redeem_prepaid_code(*, account_id, authenticated_user_id, code: str) -> Wall
     wallet = Wallet.objects.select_for_update().get(pk=wallet.pk)
     if wallet.frozen:
         raise WalletUnavailable("Wallet unavailable.")
-    balance = next_balance(wallet.balance_millimes, voucher.amount_millimes, "credit")
+    balance = next_balance(assert_wallet_reconciled(wallet), voucher.amount_millimes, "credit")
     entry = WalletEntry.objects.create(
         wallet=wallet, direction=WalletEntry.Direction.CREDIT,
         source=WalletEntry.Source.CODE, source_reference=str(voucher.pk),
