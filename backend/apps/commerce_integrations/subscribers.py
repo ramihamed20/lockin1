@@ -91,6 +91,10 @@ def _payment_succeeded(event: PaymentSucceeded) -> None:
     payment = Payment.objects.select_related(
         "subscription__account", "subscription__plan_version", "price"
     ).get(id=event.payment_id)
+    if payment.method == Payment.Method.WALLET:
+        # Wallet checkout already committed debit, entitlement and invoice atomically.
+        # Never replay the generic provider period calculation on a wallet payment.
+        return
     subscription = payment.subscription
     live_statuses = (
         Subscription.Status.TRIALING,
