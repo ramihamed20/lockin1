@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { adminControlApi } from "../api/adminControl.js";
 import { hasOperationalCapability } from "../lib/authz.js";
@@ -19,6 +19,7 @@ import SubjectRequestsInbox from "./admin/SubjectRequestsInbox.jsx";
 import "./creator-studio.css";
 
 const TABS = STUDIO_AREAS;
+const WalletAdminPilot = lazy(() => import("./admin/WalletAdminPilot.jsx"));
 
 function humanize(value) {
   return String(value || "Not available").replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -63,6 +64,7 @@ const AREA_DESCRIPTIONS = {
   overview: "What needs your attention today.",
   analytics: "Learning and business signals from stored aggregates.",
   users: "Find a student, check their access and manage their account.",
+  "wallet-finance": "Test-only wallet balances, deposit reviews and voucher funding.",
   purchases: "Approve Libyana recharge cards and follow each payment to the access it grants.",
   subscriptions: "Student subscriptions, trials and plan pricing.",
   content: "Subjects, sheets, PDFs, summaries and Active Study.",
@@ -366,6 +368,6 @@ export default function OperationsAdmin({ operationsSession }) {
   const active = allowed.some(([key]) => key === requested) ? requested : allowed[0]?.[0] || "overview";
   useEffect(() => { if (allowed.length && requested !== active) navigate(`/operations/admin/${active}`, { replace: true }); }, [active, allowed.length, navigate, requested]);
   const initialQuery = new URLSearchParams(location.search).get("q") || "";
-  const content = active === "overview" ? <Overview operationsSession={operationsSession} /> : active === "analytics" ? <Analytics /> : active === "users" ? <Users operationsSession={operationsSession} initialQuery={initialQuery} /> : active === "content" ? <><AdminContentManagement operationsSession={operationsSession} initialArea="sheets" /><LofiScenesPanel canManage={hasOperationalCapability(operationsSession, "content.manage")} /></> : active === "questions" ? <AdminContentManagement operationsSession={operationsSession} initialArea="questions" /> : active === "purchases" ? <PaymentsConsole canManage={hasOperationalCapability(operationsSession, "payments.manage")} /> : active === "subscriptions" ? <><SubscriptionsConsole canManage={hasOperationalCapability(operationsSession, "subscriptions.manage")} /><Plans operationsSession={operationsSession} /></> : active === "notifications" ? <Notifications operationsSession={operationsSession} /> : active === "feedback" ? <><SubjectRequestsInbox canManage={hasOperationalCapability(operationsSession, "moderation.manage")} /><FeedbackInbox canManage={hasOperationalCapability(operationsSession, "moderation.manage")} /></> : active === "reports" ? <ReportsCenter operationsSession={operationsSession} /> : active === "audit" ? <AuditLog /> : active === "settings" ? <SettingsArea operationsSession={operationsSession} /> : active === "system" ? <SystemStatus /> : active === "exports" ? <Exports /> : <ErrorPanel message="This Creator Studio area is not available for the current server permission." />;
+  const content = active === "overview" ? <Overview operationsSession={operationsSession} /> : active === "analytics" ? <Analytics /> : active === "users" ? <Users operationsSession={operationsSession} initialQuery={initialQuery} /> : active === "content" ? <><AdminContentManagement operationsSession={operationsSession} initialArea="sheets" /><LofiScenesPanel canManage={hasOperationalCapability(operationsSession, "content.manage")} /></> : active === "questions" ? <AdminContentManagement operationsSession={operationsSession} initialArea="questions" /> : active === "wallet-finance" ? <Suspense fallback={<LoadingPanel />}><WalletAdminPilot /></Suspense> : active === "purchases" ? <PaymentsConsole canManage={hasOperationalCapability(operationsSession, "payments.manage")} /> : active === "subscriptions" ? <><SubscriptionsConsole canManage={hasOperationalCapability(operationsSession, "subscriptions.manage")} /><Plans operationsSession={operationsSession} /></> : active === "notifications" ? <Notifications operationsSession={operationsSession} /> : active === "feedback" ? <><SubjectRequestsInbox canManage={hasOperationalCapability(operationsSession, "moderation.manage")} /><FeedbackInbox canManage={hasOperationalCapability(operationsSession, "moderation.manage")} /></> : active === "reports" ? <ReportsCenter operationsSession={operationsSession} /> : active === "audit" ? <AuditLog /> : active === "settings" ? <SettingsArea operationsSession={operationsSession} /> : active === "system" ? <SystemStatus /> : active === "exports" ? <Exports /> : <ErrorPanel message="This Creator Studio area is not available for the current server permission." />;
   return <Page title="Creator Studio" showHeading={false} headingHandled><div className="creator-studio-frame"><div className="creator-studio"><StudioHeader active={active} allowed={allowed} /><div className="creator-studio-content">{content}</div></div></div></Page>;
 }
