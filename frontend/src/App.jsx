@@ -153,7 +153,6 @@ function App() {
   const authenticatedRef = useRef(false);
   const sessionRevalidationRef = useRef(null);
   const resumedSessionRef = useRef(Boolean(user));
-  const [notificationVersion, setNotificationVersion] = useState(0);
   const [storeCartCount, setStoreCartCount] = useState(0);
   const [lockBalance, setLockBalance] = useState(0);
   const activeTheme = themeSettings.autoTheme
@@ -758,7 +757,7 @@ function App() {
       {/* The dashboard shows offline status inline, in its own content flow. */}
       {!["/", "/dashboard"].includes(location.pathname) && <OfflineIndicator userId={user.id} />}
       <WhatsNew user={user} suppressed={inFocusWorkspace} />
-      <Shell user={user} operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} onLogout={requestLogout} notificationVersion={notificationVersion} onNotificationsChanged={() => setNotificationVersion((version) => version + 1)} storeCartCount={storeCartCount} lockBalance={lockBalance} storeCommerceEnabled={false}>
+      <Shell user={user} operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} onLogout={requestLogout} storeCartCount={storeCartCount} lockBalance={lockBalance} storeCommerceEnabled={false}>
         {!inFocusWorkspace && <PolicyNotice user={user} onAccepted={setUser} />}
         <ErrorBoundary resetKey={location.pathname}>
         {/* Returning from background must keep the shell stable: navigations
@@ -818,7 +817,7 @@ function App() {
                 <Route path="/analysis/:id" element={<BiweeklyDetail type="analysis" />} />
                 <Route path="/progression" element={<Progress user={user} />} />
                 <Route path="/achievements" element={<Achievements />} />
-                <Route path="/notifications" element={<Notifications user={user} onNotificationsChanged={() => setNotificationVersion((version) => version + 1)} />} />
+                <Route path="/notifications" element={<Notifications />} />
                 <Route path="/store" element={<Store commerceEnabled={false} onLockBalanceChange={setLockBalance} onCartCountChange={setStoreCartCount} />} />
                 <Route path="/profile" element={<Profile user={user} onUserUpdate={setUser} />} />
                 <Route path="/security" element={<Navigate to="/settings" replace />} />

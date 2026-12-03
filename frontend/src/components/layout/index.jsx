@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
 import { getStreakTier } from "../../lib/streakTier.js";
 import { motivationApi } from "../../api/motivation.js";
-import { isApiError } from "../../api/client.js";
-import { isKnownNotificationRoute } from "../../lib/notificationRoutes.js";
-import { notificationPresentation } from "../../lib/notificationPresentation.js";
 import { PROGRESSION_UPDATED_EVENT } from "../../lib/progressionEvents.js";
 import { COMPACT_SHELL_QUERY, bottomNavPaths, hubForPath, hubMemberPaths, navItems, railExtraItems, themeOptions } from "../../lib/constants.js";
 import { assetPath, cssVars } from "../../lib/utils.js";
@@ -19,13 +16,15 @@ import { useSidebarDensity } from "../../hooks/useSidebarDensity.js";
 import { useI18n } from "../I18nProvider.jsx";
 import { routeMetadata } from "../../lib/routeMetadata.js";
 import { formatNumber, greetingKey } from "../../lib/i18n.js";
-import { NavItem, RadioGroup, RadioOption, Skeleton, SkeletonAvatar, SkeletonText } from "../ui/index.jsx";
+import { NavItem, RadioGroup, RadioOption, Skeleton, SkeletonText } from "../ui/index.jsx";
 import { UserAvatar } from "../shared/UserAvatar.jsx";
+import { NotificationBell } from "../notifications/NotificationBell.jsx";
+import { NotificationInboxProvider } from "../notifications/NotificationInboxProvider.jsx";
 import { GlobalSearch } from "../search/GlobalSearch.jsx";
 import { LockinIcon } from "../../lib/lockinIcons.jsx";
 import { getFeatureForNavigationPath, isFeatureComingSoon } from "../../lib/featureAvailability.js";
 import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
-import { useGlide, usePresence } from "../../lib/motion.js";
+import { useGlide } from "../../lib/motion.js";
 import { STUDIO_AREAS, STUDIO_GROUPS, STUDIO_PRIMARY_AREAS, isStudioRoute, studioAreaFromPath } from "../../lib/studioAreas.js";
 
 // --- Brand ---
@@ -480,20 +479,13 @@ function useLargeTitle(topbarRef, pathname) {
   }, [pathname, topbarRef]);
 }
 
-export function Topbar({ user, operationsSession = null, theme, onThemeChange, onLogout, onMenu, menuOpen, menuButtonRef, onDropdownOpenChange, notificationVersion, onNotificationsChanged, storeCartCount = 0, lockBalance = 0, storeCommerceEnabled = false }) {
+export function Topbar({ user, operationsSession = null, theme, onThemeChange, onLogout, onMenu, menuOpen, menuButtonRef, onDropdownOpenChange, storeCartCount = 0, lockBalance = 0, storeCommerceEnabled = false }) {
   const { t, locale } = useI18n();
   const [profileMenuState, setProfileMenuState] = useState("closed");
   const [isPhone, setIsPhone] = useState(() => window.matchMedia(COMPACT_SHELL_QUERY).matches);
   const [profileMenuPosition, setProfileMenuPosition] = useState({ left: 12, top: 12 });
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [notificationsLoading, setNotificationsLoading] = useState(false);
-  const [notificationError, setNotificationError] = useState("");
-  const [notificationBusy, setNotificationBusy] = useState("");
-  // The panel plays its exit before unmounting, the way it arrived.
-  const notificationsPresence = usePresence(notificationsOpen, 150);
   const topbarRef = useRef(null);
   const profileMenuRef = useRef(null);
   const profileButtonRef = useRef(null);
@@ -503,10 +495,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
   const profilePositionFrameRef = useRef(0);
   const profileGestureRef = useRef(null);
   const suppressProfileClickRef = useRef(false);
-  const notificationsRef = useRef(null);
-  const notificationRevisionRef = useRef(null);
   const location = useLocation();
-  const navigate = useNavigate();
   const isStoreRoute = location.pathname === "/store";
   const isDashboardRoute = location.pathname === "/" || location.pathname === "/dashboard";
   const studioArea = STUDIO_AREAS.find(([key]) => key === studioAreaFromPath(location.pathname));
@@ -534,7 +523,13 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
     }, 180);
   }, [profileMenuOpen]);
 
+  const changeNotificationsOpen = useCallback((open) => {
+    if (open) closeProfileMenu({ restoreFocus: false });
+    setNotificationsOpen(open);
+  }, [closeProfileMenu]);
+
   function openProfileMenu() {
+    setNotificationsOpen(false);
     window.clearTimeout(profileCloseTimerRef.current);
     profilePanelRef.current?.classList.remove("is-dragging");
     profilePanelRef.current?.style.removeProperty("transform");
@@ -679,82 +674,6 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
 
   useEffect(() => () => window.clearTimeout(profileCloseTimerRef.current), []);
 
-  useEffect(() => {
-    if (!notificationsOpen) return undefined;
-    let active = true;
-    setNotificationsLoading(true);
-    setNotificationError("");
-    Promise.all([motivationApi.listNotifications(), motivationApi.notificationSummary()])
-      .then(([feed, summary]) => {
-        if (!active) return;
-        setNotifications(feed.results);
-        setUnreadCount(Number(summary.unread_count) || 0);
-      })
-      .catch((error) => {
-        if (active) setNotificationError(error.message || "Notifications could not be loaded.");
-      })
-      .finally(() => { if (active) setNotificationsLoading(false); });
-    const handlePointerDown = (event) => {
-      if (!notificationsRef.current?.contains(event.target)) setNotificationsOpen(false);
-    };
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") setNotificationsOpen(false);
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      active = false;
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [notificationsOpen]);
-
-  // Refresh only the lightweight revision while visible; reload inbox contents
-  // on changes. A temporary network failure keeps the last known unread count.
-  useEffect(() => {
-    notificationRevisionRef.current = null;
-    setNotifications([]);
-    setUnreadCount(0);
-  }, [user?.id]);
-
-  useEffect(() => {
-    let active = true;
-    let pending = false;
-    async function checkUpdates() {
-      if (!active || !user?.id || document.visibilityState === "hidden" || pending) return;
-      pending = true;
-      try {
-        const summary = await motivationApi.notificationSummary();
-        if (!active) return;
-        const revision = Number(summary.revision) || 0;
-        const previous = notificationRevisionRef.current;
-        notificationRevisionRef.current = revision;
-        setUnreadCount(Math.max(0, Number(summary.unread_count) || 0));
-        if (notificationsOpen && previous !== null && revision !== previous) {
-          const feed = await motivationApi.listNotifications();
-          if (active) setNotifications(feed.results);
-        }
-      } catch {
-        // Do not reset a valid unread badge when a device briefly disconnects.
-      } finally {
-        pending = false;
-      }
-    }
-    const onResume = () => { if (document.visibilityState === "visible") void checkUpdates(); };
-    void checkUpdates();
-    const interval = window.setInterval(onResume, 45_000);
-    document.addEventListener("visibilitychange", onResume);
-    window.addEventListener("focus", onResume);
-    window.addEventListener("online", onResume);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", onResume);
-      window.removeEventListener("focus", onResume);
-      window.removeEventListener("online", onResume);
-    };
-  }, [notificationVersion, notificationsOpen, user?.id]);
-
   function logoutFromMenu() {
     closeProfileMenu({ restoreFocus: false });
     onLogout();
@@ -875,57 +794,6 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
     event.stopPropagation();
   }
 
-  async function refreshNotifications() {
-    const [feed, summary] = await Promise.all([motivationApi.listNotifications(), motivationApi.notificationSummary()]);
-    setNotifications(feed.results);
-    setUnreadCount(Number(summary.unread_count) || 0);
-  }
-
-  async function handleNotification(notification) {
-    if (!notification || notificationBusy) return;
-    setNotificationBusy(notification.id);
-    setNotificationError("");
-    try {
-      if (notification.has_target) {
-        const result = await motivationApi.openNotification(notification.id);
-        await refreshNotifications();
-        onNotificationsChanged?.();
-        if (!isKnownNotificationRoute(result.route)) {
-          setNotificationError("This notification refers to a screen that is not available in the current frontend integration.");
-          return;
-        }
-        setNotificationsOpen(false);
-        navigate(result.route);
-      } else {
-        await motivationApi.markNotificationRead(notification.id);
-        await refreshNotifications();
-        onNotificationsChanged?.();
-        // Informational notices are acknowledged without an unrelated redirect.
-        setNotificationsOpen(false);
-      }
-    } catch (error) {
-      setNotificationError(isApiError(error) && error.status === 410 ? "This notification target is no longer available." : error.message || "This notification could not be opened.");
-      try { await refreshNotifications(); } catch { /* Keep the actionable server error visible. */ }
-    } finally {
-      setNotificationBusy("");
-    }
-  }
-
-  async function handleMarkAllRead() {
-    if (!unreadCount || notificationBusy) return;
-    setNotificationBusy("all");
-    setNotificationError("");
-    try {
-      await motivationApi.markAllNotificationsRead();
-      await refreshNotifications();
-      onNotificationsChanged?.();
-    } catch (error) {
-      setNotificationError(error.message || "Notifications could not be marked read.");
-    } finally {
-      setNotificationBusy("");
-    }
-  }
-
   const profileMenuContent = profileMenuOpen ? <>
     {isPhone && <button className={`account-menu-backdrop ${profileMenuState === "closing" ? "is-closing" : ""}`} ref={profileBackdropRef} popover="manual" type="button" tabIndex={-1} aria-label="Close account menu" onClick={() => closeProfileMenu()} />}
     {/* The panel intentionally owns pointer gestures for swipe-to-dismiss. */}
@@ -1006,43 +874,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
         </button>
       </>}
       
-      <div className="notifications-menu-wrap" ref={notificationsRef}>
-        <button 
-          className="icon-btn"
-          onClick={() => setNotificationsOpen(!notificationsOpen)}
-          aria-label={unreadCount ? `${t("common.notifications")} · ${t("notifications.unreadCount", { count: unreadCount })}` : t("common.notifications")}
-          aria-expanded={notificationsOpen}
-          aria-controls="notifications-menu"
-        >
-          <Icon name="bell" />
-          {unreadCount > 0 && <span className="notification-count" aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span>}
-        </button>
-        {notificationsPresence.mounted && (
-          <section className={`notifications-dropdown ${notificationsPresence.closing ? "is-closing" : ""}`.trim()} id="notifications-menu" aria-label={t("common.notifications")} inert={notificationsPresence.closing ? "" : undefined}>
-            <div className="notifications-header">
-              <div><p>{t("common.inbox")}</p><h3>{t("common.notifications")}</h3></div>
-              {unreadCount > 0 && <button className="text-link" type="button" onClick={() => { void handleMarkAllRead(); }} disabled={notificationBusy === "all"}>{notificationBusy === "all" ? t("common.opening") : t("common.markAllRead")}</button>}
-            </div>
-            <div className="notifications-list">
-              {notificationsLoading ? <div className="notifications-loading" aria-label="Loading notifications" aria-busy="true">{Array.from({ length: 3 }, (_, index) => <div className="notifications-loading-row" key={index}><SkeletonAvatar /><SkeletonText lines={2} /></div>)}</div> : notificationError ? <div className="notifications-empty"><Icon name="alert-triangle" size={20} /><p>{notificationError}</p></div> : notifications.length > 0 ? (
-                notifications.map((n) => {
-                  const presentation = notificationPresentation(n.category);
-                  return <button key={n.id} className={`notification-item notification-item--${presentation.tone} ${n.read_at ? "read" : "unread"}`} type="button" disabled={notificationBusy === n.id} onClick={() => { void handleNotification(n); }}>
-                    <span className="notification-item-icon"><Icon name={presentation.icon} size={17} /></span>
-                    <span className="notification-item-copy" dir="auto"><span className="notification-item-heading"><strong>{n.title}</strong>{!n.read_at && <i aria-label={t("notifications.unread")} />}</span><small>{notificationBusy === n.id ? t("common.opening") : n.body}</small><em>{t(presentation.labelKey)}</em></span>
-                  </button>;
-                })
-              ) : (
-                <div className="notifications-empty">
-                  <Icon name="sparkles" size={20} />
-                  <p>{t("common.noNotifications")}</p>
-                </div>
-              )}
-            </div>
-            <div className="notifications-header"><Link className="text-link" to="/notifications" onClick={() => setNotificationsOpen(false)}>{t("common.viewAllNotifications")}</Link></div>
-          </section>
-        )}
-      </div>
+      <NotificationBell open={notificationsOpen} onOpenChange={changeNotificationsOpen} />
 
       <div className="profile-menu-wrap" ref={profileMenuRef}>
         <button className="avatar-btn" ref={profileButtonRef} onClick={toggleProfileMenu} aria-label={t("shell.openProfileMenu")} aria-haspopup={isPhone ? "dialog" : "menu"} aria-expanded={profileMenuOpen} aria-controls="profile-menu">
@@ -1057,7 +889,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
 
 // --- Shell ---
 
-export function Shell({ children, user, operationsSession, theme, onThemeChange, onLogout, notificationVersion, onNotificationsChanged, storeCartCount, lockBalance, storeCommerceEnabled = false }) {
+export function Shell({ children, user, operationsSession, theme, onThemeChange, onLogout, storeCartCount, lockBalance, storeCommerceEnabled = false }) {
   const { t } = useI18n();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dropdownActive, setDropdownActive] = useState(false);
@@ -1266,6 +1098,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   const studio = isStudioRoute(location.pathname);
 
   return (
+    <NotificationInboxProvider key={user?.id} userId={user?.id}>
       <div className={`app-shell ${keyboardOpen ? "keyboard-open" : ""} ${studio ? "" : "app-shell--rail"}`.trim()}>
         <Sidebar user={user} operationsSession={operationsSession} studio={studio} inert={drawerOpen} onExpand={openDrawer} expanded={drawerOpen} />
         <div className="content-frame" inert={drawerOpen ? "" : undefined} aria-hidden={drawerOpen || undefined}>
@@ -1279,8 +1112,6 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
             menuOpen={drawerOpen}
             menuButtonRef={topbarMenuRef}
             onDropdownOpenChange={setDropdownActive}
-            notificationVersion={notificationVersion}
-            onNotificationsChanged={onNotificationsChanged}
             storeCartCount={storeCartCount}
             lockBalance={lockBalance}
             storeCommerceEnabled={storeCommerceEnabled}
@@ -1322,5 +1153,6 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
           </div>
         </aside>
       </div>
+    </NotificationInboxProvider>
   );
 }

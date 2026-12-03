@@ -1835,10 +1835,10 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "4e6ef996ae45a940f41a8f391de31d358c056d2ef64a66f83fa94da99eab7089",
+    "frontend/src/App.jsx": "9217aaafc8c60675e3f6e2325aaa08f5c989e3e1c10144cf8d6ac9ddf639ff06",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
     "frontend/tests/materials-catalog.test.js": "4c8442c56372be87afb52079e13ff8ece895ef729c1867592b89c2d840074c83",
-    "frontend/src/lib/i18n.js": "f56dcc91c0f590a1a574e633d4a2a7509d2e9b5adee09fafa855d92e5f493cd4",
+    "frontend/src/lib/i18n.js": "143d3f6d244036005fd8d67e824f8bd8fd6bf982011782ce3a7edc055eb40e8f",
     "frontend/src/pages/Materials.jsx": "12cf1ecef042e0c680caeda6e67f46d3a38d5061eb75586e33913a06c30fa34c",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "073cb44bcbbf60d613b67a83d7c414d02ac1471bf827e669bba84c2d3ecef7ed",
     "backend/apps/content/tests/test_catalog_workspace.py": "690f59f8d3285dd07edb8b4420fc9d93a7ab3c196350dcbae7a4c3dcb812e6c8",
@@ -1859,7 +1859,7 @@
     "backend/apps/review/views.py": "e671631f446ebc77c039e77ba177c7e237bb2e8b92bb32fb319f9a5618ff1f19",
     "backend/apps/review/tests/test_review.py": "1c80e2817783ede2a7d3270b120f88e89c97cf8e19a40112e6e27faac0bd95cc",
     "frontend/src/pages/Progress.jsx": "b1bb84caed080223808a302b6035dba785297255bbe5ec088d758af8ee1b9ecc",
-    "frontend/src/api/motivation.js": "8abe068f054cdb162a290d3a8877c7f028362bd0602f8da1b4d03201570ccaa8",
+    "frontend/src/api/motivation.js": "7bf1493d829d11ea1549d230594d19e9d62523abea3b6007d17000d15fb4977c",
     "frontend/src/pages/Biweekly.jsx": "1d563f3401b3a96d6474ffbfe31b6cff09543d2e63c39a5d2b45d290a764d5ab",
     "backend/apps/biweekly/services.py": "2444650f428896e2cacd0a6f94d95a8656676bcd997d07595acd0d38fa693c32",
     "backend/apps/biweekly/tests/test_biweekly.py": "7c72e6de21d58ff812244a013cceebd4b595bab0d71ca579f9e921225d48cabf",
