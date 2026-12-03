@@ -69,6 +69,7 @@ class ActionSerializer(serializers.Serializer):
     expected_revision = serializers.RegexField(r"^[1-9][0-9]{0,18}$", max_length=19, required=False)
     agreement_id = serializers.UUIDField(required=False)
     expected_number = serializers.IntegerField(min_value=2, required=False)
+    schedule_millimes = serializers.ListField(child=serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18), min_length=2, max_length=24, required=False)
 
     claim_id = serializers.UUIDField(required=False)
     approved_amount_minor = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
@@ -79,7 +80,7 @@ class ActionSerializer(serializers.Serializer):
                   "cancel": {"topup_id"}, "purchase": {"plan_id", "price_id", "amount_millimes"},
                   "renewal": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
                   "upgrade": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
-                  "installments": {"plan_id", "price_id", "amount_millimes"},
+                  "installments": {"plan_id", "price_id", "amount_millimes", "schedule_millimes"},
                   "next_installment": {"agreement_id", "expected_number", "amount_millimes"},
                   "consent_refund": {"claim_id", "approved_amount_minor", "consent_to_wallet"}}
         if set(attrs) != fields[attrs["action"]] | {"action"}:
@@ -162,7 +163,8 @@ class WalletPilotView(APIView):
                 result = purchase_subscription(authenticated_user_id=user.pk, plan_id=data["plan_id"],
                     quoted_price_id=data["price_id"], quoted_millimes=int(data["amount_millimes"]), idempotency_key=key,
                     renewal_subscription_id=data.get("subscription_id"), expected_revision=int(data["expected_revision"]) if "expected_revision" in data else None,
-                    upgrade=data["action"] == "upgrade", pay_in_installments=data["action"] == "installments")
+                    upgrade=data["action"] == "upgrade", pay_in_installments=data["action"] == "installments",
+                    expected_schedule_millimes=data.get("schedule_millimes"))
             return Response({"payment_id": str(result.payment_id), "invoice_id": str(result.invoice_id),
                              "subscription_id": str(result.subscription_id), "created": result.created})
         except (ValueError, ObjectDoesNotExist):
