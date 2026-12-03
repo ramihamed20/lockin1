@@ -203,3 +203,17 @@ class TransferTopup(models.Model):
             ),
         ]
         indexes = [models.Index(fields=("status", "created_at"), name="wallet2_topup_review_idx")]
+
+
+class WalletRefundConsent(models.Model):
+    """Explicit owner choice to receive the approved claim into the wallet."""
+    claim = models.OneToOneField("refunds.RefundClaim", on_delete=models.PROTECT,
+                                primary_key=True, related_name="wallet_consent")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    amount_minor = models.PositiveBigIntegerField()
+    accepted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(amount_minor__gt=0), name="wallet2_consent_amount_positive"),
+        ]
