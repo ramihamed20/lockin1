@@ -10,6 +10,7 @@ from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 from apps.subscriptions.models import SubscriptionAccount
 
+from .ledger import assert_wallet_reconciled
 from .models import FundingReference, TransferTopup, Wallet, WalletEntry
 from .services import WalletUnavailable, next_balance
 
@@ -142,7 +143,7 @@ def approve_transfer(*, actor_id: UUID, topup_id: UUID) -> WalletEntry:
     wallet = Wallet.objects.select_for_update().get(pk=wallet.pk)
     if wallet.frozen:
         raise WalletUnavailable("Wallet unavailable.")
-    balance = next_balance(wallet.balance_millimes, topup.amount_millimes, "credit")
+    balance = next_balance(assert_wallet_reconciled(wallet), topup.amount_millimes, "credit")
     entry = WalletEntry.objects.create(
         wallet=wallet, direction=WalletEntry.Direction.CREDIT, source=WalletEntry.Source.TRANSFER,
         source_reference=topup.settlement_id, amount_millimes=topup.amount_millimes,
