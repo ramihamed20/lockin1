@@ -27,7 +27,8 @@ class IssuedVoucher:
 
 def _operator(actor_id: UUID) -> User:
     if (
-        getattr(settings, "WALLET2_ENABLED", False) is not True
+        getattr(settings, "ENVIRONMENT", "") != "testing"
+        or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_ISSUANCE_ENABLED", False) is not True
     ):
         raise WalletUnavailable("Voucher issuance is disabled.")
