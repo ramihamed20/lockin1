@@ -319,18 +319,41 @@ class VoucherBatch(models.Model):
 
 
 class WalletRefundConsent(models.Model):
-    """Explicit owner choice to receive the approved claim into the wallet."""
+    """Owner choice for the exact approved claim amount and destination."""
     claim = models.OneToOneField("refunds.RefundClaim", on_delete=models.PROTECT,
                                 primary_key=True, related_name="wallet_consent")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     amount_minor = models.PositiveBigIntegerField()
     accepted_at = models.DateTimeField(auto_now_add=True)
     withdrawn_at = models.DateTimeField(null=True, blank=True)
+    bank_destination = models.UUIDField(null=True, blank=True)
 
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(amount_minor__gt=0), name="wallet2_consent_amount_positive"),
+            models.CheckConstraint(
+                condition=Q(bank_destination__isnull=True) | Q(withdrawn_at__isnull=True),
+                name="wallet3_bank_selection_not_withdrawn",
+            ),
         ]
+
+
+class BankRefundEvidence(models.Model):
+    """An independently signed, already settled outgoing bank debit."""
+
+    refund = models.OneToOneField("refunds.Refund", on_delete=models.PROTECT, primary_key=True)
+    claim = models.ForeignKey("refunds.RefundClaim", on_delete=models.PROTECT)
+    reference = models.CharField(max_length=80, unique=True)
+    destination = models.UUIDField()
+    amount_millimes = models.PositiveBigIntegerField()
+    occurred_at = models.DateTimeField()
+    signing_key_id = models.CharField(max_length=32)
+    statement_digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=Q(amount_millimes__gt=0), name="wallet3_bank_refund_positive",
+        )]
 
 
 class LedgerAccount(models.Model):
@@ -362,6 +385,7 @@ class JournalEntry(models.Model):
         TRANSFER = "transfer", "Reviewed transfer"
         PURCHASE = "purchase", "Subscription payment"
         REFUND = "refund", "Subscription refund"
+        BANK_REFUND = "bank_refund", "Bank-settled subscription refund"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     kind = models.CharField(max_length=16, choices=Kind.choices)
@@ -378,12 +402,17 @@ class JournalEntry(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("kind", "source_id"), name="wallet3_journal_source_once"),
+            models.UniqueConstraint(
+                fields=("source_id",), condition=Q(kind__in=("refund", "bank_refund")),
+                name="wallet3_journal_refund_channel_once",
+            ),
             models.CheckConstraint(
                 condition=(
                     Q(kind="voucher_issue", wallet_entry__isnull=True, reverses__isnull=True)
                     | Q(kind__in=("voucher_redeem", "transfer", "purchase"),
                         wallet_entry__isnull=False, reverses__isnull=True)
                     | Q(kind="refund", wallet_entry__isnull=False, reverses__isnull=False)
+                    | Q(kind="bank_refund", wallet_entry__isnull=True, reverses__isnull=False)
                 ),
                 name="wallet3_journal_links_valid",
             ),

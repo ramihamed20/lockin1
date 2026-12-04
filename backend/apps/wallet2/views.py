@@ -16,6 +16,7 @@ from apps.subscriptions.models import SubscriptionAccount
 from platform_core.network import client_ip
 
 from .checkout import _KEY, _result, purchase_subscription, to_millimes
+from .bank_refunds import bank_refunds_enabled
 from apps.refunds.models import RefundClaim
 from .refunds import consent_to_wallet_refund, withdraw_wallet_refund_consent
 from .installment_checkout import pay_next_installment
@@ -153,10 +154,16 @@ class WalletPilotView(WalletPrivateView):
                 except ValueError:
                     continue
                 consent = getattr(claim, "wallet_consent", None)
-                refunds.append({"id": str(claim.pk), "approved_amount_minor": str(claim.approved_amount_minor), "amount_millimes": str(value), "consented": consent is not None and consent.withdrawn_at is None})
+                bank_selected = consent is not None and consent.bank_destination is not None
+                refunds.append({
+                    "id": str(claim.pk), "approved_amount_minor": str(claim.approved_amount_minor),
+                    "amount_millimes": str(value), "bank_selected": bank_selected,
+                    "consented": consent is not None and consent.withdrawn_at is None and not bank_selected,
+                })
         return Response({
             "test_only": True,
             "refund_claims": refunds,
+            "bank_refunds_enabled": bank_refunds_enabled(),
             "checkout_quotes": checkout_quotes(user, account) if can_purchase else [],
             "balance_millimes": str(wallet.balance_millimes if wallet else 0),
             "frozen": bool(wallet and wallet.frozen),

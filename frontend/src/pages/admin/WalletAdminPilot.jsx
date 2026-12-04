@@ -4,6 +4,7 @@ import { ConfirmDialog } from "../../components/shared/ConfirmDialog.jsx";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import WalletFinanceReports from "./WalletFinanceReports.jsx";
 import { WalletRestrictionAction, WalletRestrictionForm } from "./WalletRestrictionForm.jsx";
+import BankRefundForm, { bankRefundCopy } from "../BankRefundForm.jsx";
 import "../wallet-pilot.css";
 import "./wallet-admin.css";
 
@@ -58,6 +59,7 @@ function amount(text) {
 export default function WalletAdminPilot() {
   const { locale } = useI18n();
   const bank = bankCopy[locale === "ar" ? "ar" : "en"];
+  const refunds = bankRefundCopy[locale === "ar" ? "ar" : "en"];
   const batches = batchCopy[locale === "ar" ? "ar" : "en"];
   const [data, setData] = useState(null);
   const [query, setQuery] = useState("");
@@ -79,6 +81,7 @@ export default function WalletAdminPilot() {
   const [batchDenomination, setBatchDenomination] = useState("25000");
   const [batchQuantity, setBatchQuantity] = useState("1");
   const [restriction, setRestriction] = useState(null);
+  const [bankRefund, setBankRefund] = useState(null);
   const inFlight = useRef(false);
   const controller = useRef(null);
 
@@ -275,7 +278,28 @@ export default function WalletAdminPilot() {
           {ready && data.issuance_enabled && f.approved && !f.issued && <button type="button" onClick={() => confirm("Issue voucher", "Create one synthetic code. It is displayed only once and cannot be recovered.", {action:"issue_voucher",funding_id:f.id})}>Issue code</button>}
         </div></li>)}</ul></section>}
       {tab === "transactions" && <section className="wallet-panel"><h2>Ledger movements</h2>{!data.entries.length && <p>No transactions.</p>}<ul className="wallet-list">{data.entries.map(e => <li key={e.id}><div><strong>{e.source}</strong><small>{e.account_id} · {date(e.created_at)}</small></div><strong>{e.direction === "credit" ? "+" : "−"}{money(e.amount_millimes)}</strong></li>)}</ul></section>}
-      {tab === "refunds" && <section className="wallet-panel"><h2>Approved wallet refunds</h2><p>Complete eligible test claims after the student chooses a wallet refund.</p><ul className="wallet-list">{(data.refund_claims || []).map(r => <li key={r.id}><div><strong>{r.name}</strong><small>{r.id}</small></div><div><strong>{money(r.amount_millimes)}</strong>{ready && r.owner_id !== data.actor_id && r.reviewer_id && r.reviewer_id !== data.actor_id && <button type="button" onClick={() => confirm("Complete wallet refund", "Confirm the approved test refund and student consent. This creates a ledger reversal.", {action:"complete_refund", claim_id:r.id, reason:"Independent review of approved wallet refund and student consent."})}>Complete refund</button>}</div></li>)}</ul></section>}
+      {tab === "refunds" && <section className="wallet-panel">
+        <h2>{refunds.title}</h2>
+        {!data.refund_claims?.length && <p>{refunds.empty}</p>}
+        <ul className="wallet-list">{(data.refund_claims || []).map(r => {
+          const independent = ready && r.owner_id !== data.actor_id && r.reviewer_id && r.reviewer_id !== data.actor_id;
+          return <li key={r.id}>
+            <div><strong>{r.name}</strong><small dir="ltr">{r.id}</small></div>
+            <div><strong>{money(r.amount_millimes)}</strong>
+              {r.bank_selected ? <>
+                <small>{r.bank_evidence_complete ? refunds.evidenceReady : refunds.noEvidence}</small>
+                {independent && data.bank_refunds_enabled && r.bank_evidence_complete && <button type="button"
+                  onClick={() => setBankRefund(r)}>{refunds.reconcile}</button>}
+              </> : independent && <button type="button" onClick={() => confirm(refunds.walletTitle,
+                refunds.walletMessage, { action: "complete_refund", claim_id: r.id,
+                  reason: "Independent review of approved wallet refund and student consent." })}>{refunds.walletTitle}</button>}
+            </div>
+          </li>;
+        })}</ul>
+        {bankRefund && <BankRefundForm key={bankRefund.id} claim={bankRefund} locale={locale} review
+          amountLabel={money(bankRefund.amount_millimes)}
+          onCancel={() => setBankRefund(null)} onComplete={message => { setBankRefund(null); setNotice(message); refresh(); }} />}
+      </section>}
       {tab === "audit" && <section className="wallet-panel"><h2>Wallet audit</h2>{!data.audit.length && <p>No visible audit records.</p>}<ul className="wallet-list">{data.audit.map(a => <li key={a.id}><div><strong>{a.action}</strong><small>{a.target_id}</small></div><small>{date(a.occurred_at)}</small></li>)}</ul></section>}
     </>}
     <ConfirmDialog open={!!confirmation} busy={busy} title={confirmation?.title} message={confirmation?.message}

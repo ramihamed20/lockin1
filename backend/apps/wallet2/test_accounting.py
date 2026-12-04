@@ -549,6 +549,13 @@ class AccountingTests(AccountingFixture, TestCase):
         try:
             with self.assertRaises(ProgrammingError), transaction.atomic():
                 JournalEntry.objects.create(kind="voucher_issue", source_id=uuid4())
+            with connection.cursor() as cursor:
+                cursor.execute("""SELECT
+                    NOT has_table_privilege(current_user, 'wallet2_bankrefundevidence', 'INSERT'),
+                    NOT has_table_privilege(current_user, 'wallet2_bankrefundevidence', 'UPDATE'),
+                    has_function_privilege(current_user, 'wallet3_post_bank_refund(uuid)', 'EXECUTE')
+                """)
+                self.assertEqual(cursor.fetchone(), (True, True, True))
             with (
                 self.assertRaises(IntegrityError),
                 transaction.atomic(),

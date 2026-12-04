@@ -69,6 +69,15 @@ def apply_runtime_grants(*, connection: BaseDatabaseWrapper, runtime_role: str) 
                 "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "
                 f"public.wallet2_providersettlement FROM {role}"
             )
+        cursor.execute("SELECT to_regprocedure('public.wallet3_post_bank_refund(uuid)')")
+        if cursor.fetchone()[0] is not None:
+            cursor.execute(
+                "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "
+                f"public.wallet2_bankrefundevidence FROM {role}"
+            )
+            cursor.execute(
+                f"GRANT EXECUTE ON FUNCTION public.wallet3_post_bank_refund(uuid) TO {role}"
+            )
         signature = "public.wallet3_restrict(uuid,uuid,text,bigint,text,text)"
         cursor.execute("SELECT to_regprocedure(%s)", [signature])
         if cursor.fetchone()[0] is not None:

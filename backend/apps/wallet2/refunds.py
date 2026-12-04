@@ -27,7 +27,7 @@ from platform_core.events import publish_after_commit
 from .accounting import post_event
 from .checkout import to_millimes
 from .ledger import assert_wallet_reconciled
-from .models import JournalEntry, Wallet, WalletEntry, WalletRefundConsent
+from .models import BankRefundEvidence, JournalEntry, Wallet, WalletEntry, WalletRefundConsent
 from .notifications import notify_wallet
 from .services import WalletUnavailable, next_balance
 
@@ -147,6 +147,7 @@ def consent_to_wallet_refund(*, claim_id, authenticated_user_id, approved_amount
             user_id=authenticated_user_id,
             amount_minor=amount,
             withdrawn_at__isnull=True,
+            bank_destination__isnull=True,
         ).first()
         if consent is None or claim.transfer_details.get("channel") != "wallet":
             raise WalletUnavailable("Claim unavailable.")
@@ -155,7 +156,8 @@ def consent_to_wallet_refund(*, claim_id, authenticated_user_id, approved_amount
     consent, changed = WalletRefundConsent.objects.get_or_create(
         claim=claim, defaults={"user_id": authenticated_user_id, "amount_minor": amount}
     )
-    if consent.user_id != authenticated_user_id or consent.amount_minor != amount:
+    if (consent.user_id != authenticated_user_id or consent.amount_minor != amount
+            or consent.bank_destination is not None):
         raise WalletUnavailable("Consent requires review.")
     if consent.withdrawn_at is not None:
         consent.accepted_at = timezone.now()
@@ -179,12 +181,13 @@ def withdraw_wallet_refund_consent(*, claim_id, authenticated_user_id) -> None:
         claim=claim,
         user=user,
         withdrawn_at__isnull=True,
+        bank_destination__isnull=True,
     ).update(withdrawn_at=timezone.now())
     if updated:
         _audit_consent(claim, actor=user, action="withdrawn")
 
 
-def _settle_allocation(*, claim, payment, amount, wallet, now):
+def _settle_allocation(*, claim, payment, amount, wallet, now, bank_evidence=None):
     refund = Refund.objects.select_for_update().get(
         payment=payment, idempotency_key=f"claim:{claim.pk}:{payment.pk}"
     )
@@ -209,8 +212,23 @@ def _settle_allocation(*, claim, payment, amount, wallet, now):
         source=WalletEntry.Source.REVERSAL, source_reference=reference
     ).first()
     millimes = to_millimes(amount, payment.currency_exponent, payment.currency)
+    if bank_evidence is not None and (
+        bank_evidence.refund_id != refund.pk or bank_evidence.amount_millimes != millimes
+    ):
+        raise WalletUnavailable("Bank debit does not match the allocation.")
     invoice = Invoice.objects.select_for_update().get(payment=payment)
     if claim.status == RefundClaim.Status.COMPLETED:
+        if bank_evidence is not None:
+            if (
+                refund.status == Refund.Status.SUCCEEDED
+                and credit is None
+                and invoice.amount_refunded_minor == payment.refunded_amount_minor
+                and JournalEntry.objects.filter(
+                    kind=JournalEntry.Kind.BANK_REFUND, source_id=refund.pk, sealed=True,
+                ).exists()
+            ):
+                return refund, bank_evidence
+            raise WalletUnavailable("Completed bank claim requires reconciliation.")
         if (
             refund.status == Refund.Status.SUCCEEDED
             and credit is not None
@@ -243,17 +261,19 @@ def _settle_allocation(*, claim, payment, amount, wallet, now):
     )
     validate_payment_transition(from_status=payment.status, to_status=target)
     validate_refund_transition(from_status=refund.status, to_status=Refund.Status.SUCCEEDED)
-    balance = next_balance(wallet.balance_millimes, millimes, "credit")
-    credit = WalletEntry.objects.create(
-        wallet=wallet,
-        direction=WalletEntry.Direction.CREDIT,
-        source=WalletEntry.Source.REVERSAL,
-        source_reference=reference,
-        amount_millimes=millimes,
-        balance_after_millimes=balance,
-    )
-    wallet.balance_millimes = balance
-    wallet.save(update_fields=["balance_millimes"])
+    if bank_evidence is None:
+        balance = next_balance(wallet.balance_millimes, millimes, "credit")
+        credit = WalletEntry.objects.create(
+            wallet=wallet,
+            direction=WalletEntry.Direction.CREDIT,
+            source=WalletEntry.Source.REVERSAL,
+            source_reference=reference,
+            amount_millimes=millimes,
+            balance_after_millimes=balance,
+        )
+        wallet.balance_millimes = balance
+        wallet.save(update_fields=["balance_millimes"])
+    decision_code = "bank_refund_committed" if bank_evidence else "wallet_refund_committed"
     old_status = payment.status
     payment.status = target
     payment.refunded_amount_minor = new_total
@@ -264,7 +284,7 @@ def _settle_allocation(*, claim, payment, amount, wallet, now):
         from_status=old_status,
         to_status=target,
         source=PaymentTransition.Source.REFUND,
-        reason_code="wallet_refund_committed",
+        reason_code=decision_code,
         idempotency_key=reference,
         source_reference=str(refund.pk),
         effective_at=now,
@@ -280,12 +300,13 @@ def _settle_allocation(*, claim, payment, amount, wallet, now):
         from_status=Refund.Status.REQUESTED,
         to_status=Refund.Status.SUCCEEDED,
         source=RefundTransition.Source.ADMIN,
-        reason_code="wallet_refund_committed",
+        reason_code=decision_code,
         idempotency_key=reference,
-        source_reference=str(credit.pk),
+        source_reference=bank_evidence.reference if bank_evidence else str(credit.pk),
         effective_at=now,
     )
-    post_event(JournalEntry.Kind.REFUND, refund.pk)
+    if bank_evidence is None:
+        post_event(JournalEntry.Kind.REFUND, refund.pk)
     # Do not publish RefundSucceeded: its legacy subscriber would reapply the refund.
     publish_after_commit(
         PaymentRefundStateChanged(
@@ -296,7 +317,7 @@ def _settle_allocation(*, claim, payment, amount, wallet, now):
             fully_refunded=target == Payment.Status.REFUNDED,
         )
     )
-    return refund, credit
+    return refund, bank_evidence or credit
 
 
 @transaction.atomic
@@ -320,6 +341,7 @@ def complete_wallet_refund(*, claim_id, actor_id, reason):
             user_id=claim.user_id,
             amount_minor=amount,
             withdrawn_at__isnull=True,
+            bank_destination__isnull=True,
         )
         .exists()
     ):

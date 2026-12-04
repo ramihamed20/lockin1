@@ -4,7 +4,9 @@ from config.urls import urlpatterns as existing_patterns
 from apps.wallet2.admin_views import WalletAccountingView, WalletAdminPilotView, WalletGatewayReviewView
 from apps.wallet2.gateway_views import GatewayEventView
 from apps.wallet2.views import WalletOperationView, WalletPilotView
-from apps.wallet2.refund_views import WalletRefundConsentView, WalletRefundCompletionView
+from apps.wallet2.refund_views import (
+    BankRefundCompletionView, BankRefundConsentView, WalletRefundCompletionView, WalletRefundConsentView,
+)
 from apps.wallet2.restriction_views import WalletRestrictionView
 
 urlpatterns = [*existing_patterns, path("api/v1/wallet-pilot", WalletPilotView.as_view(), name="wallet-pilot"),
@@ -16,4 +18,6 @@ urlpatterns = [*existing_patterns, path("api/v1/wallet-pilot", WalletPilotView.a
     path("api/v1/wallet-admin-pilot/restrictions", WalletRestrictionView.as_view(), name="wallet-restrictions"),
     path("api/v1/wallet-pilot/refunds/<uuid:claim_id>/consent", WalletRefundConsentView.as_view(), name="wallet-refund-consent"),
     path("api/v1/wallet-admin-pilot/refunds/<uuid:claim_id>/complete", WalletRefundCompletionView.as_view(), name="wallet-refund-complete"),
+    path("api/v1/wallet-pilot/refunds/<uuid:claim_id>/bank-consent", BankRefundConsentView.as_view(), name="bank-refund-consent"),
+    path("api/v1/wallet-admin-pilot/refunds/<uuid:claim_id>/complete-bank", BankRefundCompletionView.as_view(), name="bank-refund-complete"),
 ]

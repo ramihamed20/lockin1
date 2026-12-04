@@ -22,11 +22,12 @@ from apps.audit.models import AuditRecord
 
 from apps.refunds.models import RefundClaim
 from .accounting import accounting_enabled, accounting_snapshot
+from .bank_refunds import bank_refunds_enabled
 from .checkout import to_millimes
 from .gateway import gateway_enabled, heartbeat_timeout
 from .refunds import complete_wallet_refund
 from .issuance import approve_funding, issue_voucher, request_funding
-from .models import GatewayDevice, GatewayObservation, PrepaidCode, ProviderSettlement, TransferTopup, VoucherBatch, VoucherFunding, Wallet, WalletEntry, WalletRestrictionEvent
+from .models import BankRefundEvidence, GatewayDevice, GatewayObservation, PrepaidCode, ProviderSettlement, TransferTopup, VoucherBatch, VoucherFunding, Wallet, WalletEntry, WalletRestrictionEvent
 from .settlements import bank_review_rows, bank_statements_enabled, unclaimed_bank_credits
 from .transfers import approve_transfer, review_transfer
 from .voucher_batches import MAX_BATCH_QUANTITY, approve_batch, issue_batch, request_batch, voucher_batches_enabled
@@ -205,19 +206,34 @@ class WalletAdminPilotView(WalletAdminPrivateView):
         )
         refund_rows = []
         if getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
-            for claim in RefundClaim.objects.filter(payment__method="wallet", status="approved", remedy="refund", kind__in=("voluntary", "platform_error"), wallet_consent__isnull=False, wallet_consent__withdrawn_at__isnull=True).select_related("payment", "user", "wallet_consent")[:50]:
+            debits = BankRefundEvidence.objects.filter(claim_id=OuterRef("pk")).order_by().values("claim_id")
+            debits = debits.annotate(debit_count=Count("pk")).values("debit_count")
+            claims = RefundClaim.objects.filter(
+                payment__method="wallet", status="approved", remedy="refund",
+                kind__in=("voluntary", "platform_error"), wallet_consent__isnull=False,
+                wallet_consent__withdrawn_at__isnull=True,
+            ).select_related("payment", "user", "wallet_consent").annotate(bank_debit_count=Subquery(debits))
+            for claim in claims[:50]:
                 if not claim.approved_amount_minor:
                     continue
                 try:
                     value = to_millimes(claim.approved_amount_minor, claim.payment.currency_exponent, claim.payment.currency)
                 except ValueError:
                     continue
-                refund_rows.append({"id": str(claim.pk), "name": claim.user.full_name, "amount_millimes": str(value), "owner_id": str(claim.user_id), "reviewer_id": str(claim.reviewed_by_id) if claim.reviewed_by_id else None})
+                refund_rows.append({
+                    "id": str(claim.pk), "name": claim.user.full_name, "amount_millimes": str(value),
+                    "owner_id": str(claim.user_id),
+                    "reviewer_id": str(claim.reviewed_by_id) if claim.reviewed_by_id else None,
+                    "bank_selected": claim.wallet_consent.bank_destination is not None,
+                    "bank_evidence_complete": isinstance(claim.allocations, list)
+                    and bool(claim.allocations) and claim.bank_debit_count == len(claim.allocations),
+                })
         return no_store({
             "test_only": True,
             "accounting_enabled": accounting_enabled(),
             "gateway_enabled": gateway_enabled(),
             "bank_statements_enabled": bank_enabled,
+            "bank_refunds_enabled": bank_refunds_enabled(),
             "voucher_batches_enabled": batches_enabled,
             "can_restrict_wallets": restriction_enabled and has_operational_capability(user, Capability.WALLET_RESTRICT),
             "can_release_wallets": restriction_enabled and has_operational_capability(user, Capability.WALLET_RELEASE),

@@ -4,6 +4,7 @@ import { walletApi } from "../api/wallet.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
+import BankRefundForm, { bankRefundCopy } from "./BankRefundForm.jsx";
 import "./wallet-pilot.css";
 
 const copy = {
@@ -122,6 +123,7 @@ export default function WalletPilot() {
   const [selected, setSelected] = useState("");
   const [confirm, setConfirm] = useState(null);
   const [refundConfirm, setRefundConfirm] = useState(null);
+  const [bankRefund, setBankRefund] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [pendingOperation, setPendingOperation] = useState(readPendingOperation);
@@ -214,6 +216,7 @@ export default function WalletPilot() {
   const dialogTitle = refundConfirm
     ? (refundConfirm.consented ? t.withdrawConsent : t.confirmRefund)
     : t.confirm;
+  const bankRefundText = bankRefundCopy[locale === "ar" ? "ar" : "en"];
   if (confirm) {
     dialogMessage = modeLabel(confirm.mode, locale) + " · " + confirm.title + " · " + money(confirm.amount, locale);
     if (confirm.mode === "installments" || confirm.mode === "trial_installments") {
@@ -286,16 +289,25 @@ export default function WalletPilot() {
         </> : <p>{t.noOffers}</p>}
       </section>
       {!!data.refund_claims?.length && <section className="wallet-panel">
-        <h2>{locale === "ar" ? "الاستردادات المعتمدة" : "Approved refunds"}</h2>
+        <h2>{bankRefundText.title}</h2>
         <ul className="wallet-list">{data.refund_claims.map(r => <li key={r.id}>
           <div>
             <strong>{money(r.amount_millimes, locale)}</strong>
             {r.consented && <small>{locale === "ar" ? "بانتظار التسوية" : "Awaiting settlement"}</small>}
           </div>
-          <button type="button" disabled={disabled} onClick={() => setRefundConfirm(r)}>
-            {r.consented ? t.withdrawConsent : t.chooseRefund}
-          </button>
+          <div>
+            {r.bank_selected ? <small role="status">{bankRefundText.waiting}</small> : <>
+              <button type="button" disabled={disabled} onClick={() => setRefundConfirm(r)}>
+                {r.consented ? t.withdrawConsent : t.chooseRefund}
+              </button>
+              {data.bank_refunds_enabled && !r.consented && <button type="button" className="wallet-secondary"
+                disabled={disabled} onClick={() => setBankRefund(r)}>{bankRefundText.choose}</button>}
+            </>}
+          </div>
         </li>)}</ul>
+        {bankRefund && <BankRefundForm key={bankRefund.id} claim={bankRefund} locale={locale}
+          amountLabel={money(bankRefund.amount_millimes, locale)}
+          onCancel={() => setBankRefund(null)} onComplete={() => { setBankRefund(null); refresh(); }} />}
       </section>}
       <section className="wallet-panel">
         <h2>{t.requests}</h2><small>{t.recent}</small>
