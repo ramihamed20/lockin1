@@ -80,6 +80,11 @@ jobs:
           --ignore=apps/focus/tests/test_lofi_scene_migration.py
           --ignore=apps/study_plans/tests/test_foundation_migration.py
           --ignore=apps/payments/tests/test_revenue_index_migration.py
+      - name: Benchmark harness unit tests
+        working-directory: backend
+        env:
+          PYTHONPATH: ../bench:.
+        run: python -m pytest --no-cov ../bench/test_loadgen.py ../bench/test_seed_bench_data.py
       - name: Create least-privilege runtime role
         run: >-
           docker exec "${{ job.services.postgres.id }}"
