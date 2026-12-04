@@ -15,6 +15,28 @@ const bankCopy = {
     unclaimed: "Statement credits awaiting wallet settlement", noCredits: "No unsettled statement credits.",
     noIntent: "No request reference", record: "Review match" },
 };
+const batchCopy = {
+  ar: { title: "دفعات الأكواد", funding: "إيصال التمويل الموقّع", choose: "اختر إيصالًا", face: "قيمة الكود",
+    quantity: "عدد الأكواد", total: "إجمالي الدفعة", request: "طلب دفعة", approve: "اعتماد التمويل", issue: "إصدار الدفعة",
+    requested: "بانتظار الاعتماد", approved: "جاهزة للإصدار", issued: "صادرة", redeemed: "مستخدمة", empty: "لا توجد دفعات.",
+    disclosure: "أكواد تُعرض مرة واحدة", copy: "نسخ جميع الأكواد", copied: "تم نسخ الأكواد.", copyFailed: "تعذر النسخ التلقائي.",
+    hide: "إخفاء الأكواد", secret: "احفظ الأكواد في قناة توزيع آمنة قبل إغلاق القائمة.",
+    requestMessage: "أؤكد تطابق إجمالي الدفعة مع إيصال التمويل الموقّع.",
+    approveMessage: "راجعت إيصال التمويل وإجمالي الدفعة بصورة مستقلة.",
+    issueMessage: "أؤكد إصدار الأكواد المدفوعة إلى هذه الدفعة. تظهر الأكواد مرة واحدة.",
+    alreadyIssued: "الدفعة صادرة. يمكن مراجعة حالتها في القائمة.", noFunding: "لا يوجد إيصال تمويل موقّع متاح.", paused: "إصدار الدفعات متوقف.",
+  },
+  en: { title: "Code batches", funding: "Signed funding receipt", choose: "Select a receipt", face: "Code denomination",
+    quantity: "Number of codes", total: "Batch total", request: "Request batch", approve: "Approve funding", issue: "Issue batch",
+    requested: "Awaiting approval", approved: "Ready to issue", issued: "Issued", redeemed: "Redeemed", empty: "No batches yet.",
+    disclosure: "One-time batch disclosure", copy: "Copy all codes", copied: "Codes copied.", copyFailed: "Automatic copy unavailable.",
+    hide: "Hide codes", secret: "Save these codes in a secure distribution channel before closing the list.",
+    requestMessage: "I confirm that the batch total matches the signed funding receipt.",
+    approveMessage: "I independently verified the funding receipt and batch total.",
+    issueMessage: "I confirm issuance of the paid codes. The codes are displayed once.",
+    alreadyIssued: "The batch has already been issued. Its status is available in the list.", noFunding: "No signed funding receipt is available.", paused: "Batch issuance paused.",
+  },
+};
 function money(value) {
   if (typeof value !== "string" || !/^\d+$/.test(value)) return "—";
   const n = BigInt(value);
@@ -35,6 +57,7 @@ function amount(text) {
 export default function WalletAdminPilot() {
   const { locale } = useI18n();
   const bank = bankCopy[locale === "ar" ? "ar" : "en"];
+  const batches = batchCopy[locale === "ar" ? "ar" : "en"];
   const [data, setData] = useState(null);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -50,6 +73,10 @@ export default function WalletAdminPilot() {
   const [confirmedAmount, setConfirmedAmount] = useState("");
   const [confirmation, setConfirmation] = useState(null);
   const [issued, setIssued] = useState(null);
+  const [batchDisclosure, setBatchDisclosure] = useState(null);
+  const [batchReceipt, setBatchReceipt] = useState("");
+  const [batchDenomination, setBatchDenomination] = useState("25000");
+  const [batchQuantity, setBatchQuantity] = useState("1");
   const inFlight = useRef(false);
   const controller = useRef(null);
 
@@ -65,15 +92,18 @@ export default function WalletAdminPilot() {
           !Array.isArray(result.topups) || !Array.isArray(result.fundings) ||
           !Array.isArray(result.entries) || !Array.isArray(result.audit)) throw new Error("Invalid response");
       if (!next.signal.aborted) setData(result);
-    } catch {
-      if (!next.signal.aborted) { setFailed(true); setData(null); setIssued(null); }
+    } catch (error) {
+      if (!next.signal.aborted) {
+        setFailed(true); setData(null);
+        if (error?.status === 401 || error?.status === 403) { setIssued(null); setBatchDisclosure(null); }
+      }
     } finally { if (!next.signal.aborted) setLoading(false); }
   }, [search]);
   useEffect(() => { refresh(); return () => controller.current?.abort(); }, [refresh]);
   const dismiss = useCallback(() => { if (!inFlight.current) setConfirmation(null); }, []);
 
   async function execute() {
-    if (inFlight.current || !confirmation || !data?.can_manage || loading || failed || issued) return;
+    if (inFlight.current || !confirmation || !data?.can_manage || loading || failed || issued || batchDisclosure) return;
     inFlight.current = true;
     setBusy(true); setNotice("");
     try {
@@ -85,8 +115,16 @@ export default function WalletAdminPilot() {
         if (!/^LK-[A-Z2-7]{26}$/.test(result?.code || "")) throw new Error("Unconfirmed issuance");
         setIssued(result.code);
       }
+      const issuingBatch = confirmation.body.action === "issue_batch";
+      if (issuingBatch) {
+        if (result?.issued !== true || !Array.isArray(result.codes) ||
+            (result.codes.length && (result.codes.length !== result.quantity ||
+              result.codes.some(code => !/^LK-[A-Z2-7]{26}$/.test(code))))) throw new Error("Unconfirmed batch issuance");
+        if (result.codes.length) setBatchDisclosure(result.codes);
+      }
+      if (confirmation.body.action === "request_batch") setBatchReceipt("");
       setConfirmation(null); setReview(null); setReference(""); setConfirmedAmount(""); setFundingReference("");
-      setNotice("Action recorded.");
+      setNotice(issuingBatch && !result.codes.length ? batches.alreadyIssued : "Action recorded.");
       await refresh();
     } catch {
       setConfirmation(null);
@@ -94,7 +132,7 @@ export default function WalletAdminPilot() {
       await refresh();
     } finally { inFlight.current = false; setBusy(false); }
   }
-  const ready = data?.can_manage && !loading && !busy && !failed && !issued;
+  const ready = data?.can_manage && !loading && !busy && !failed && !issued && !batchDisclosure;
   function confirm(title, message, body) {
     if (ready) setConfirmation({ title, message, body });
   }
@@ -102,8 +140,12 @@ export default function WalletAdminPilot() {
   const tabs = ["transfers", "vouchers", "wallets", "transactions", "refunds", "audit"];
   if (data?.accounting_enabled) tabs.push("trial");
   if (data?.gateway_enabled) tabs.push("gateway");
+  if (data?.voucher_batches_enabled || data?.voucher_batches?.length) tabs.push("batches");
   const reportTabs = locale === "ar" ? { trial: "ميزان المراجعة", gateway: "بوابة ليبيانا" }
     : { trial: "Trial balance", gateway: "Libyana gateway" };
+  const selectedReceipt = data?.batch_funding_receipts?.find(receipt => receipt.reference === batchReceipt);
+  const validBatchQuantity = /^(?:[1-9]|[1-4]\d|50)$/.test(batchQuantity);
+  const totalBatch = validBatchQuantity ? String(BigInt(batchDenomination) * BigInt(batchQuantity)) : null;
 
   return <section className="wallet-admin wallet-pilot">
     <aside className="wallet-warning">Synthetic test environment only. No real funds, provider settlement or live vouchers.</aside>
@@ -114,6 +156,17 @@ export default function WalletAdminPilot() {
     {issued && <section className="wallet-panel" aria-label="One-time test voucher">
       <h2>One-time voucher disclosure</h2><p>This synthetic code cannot be recovered. Do not enter it in logs or send it to real students.</p>
       <code dir="ltr">{issued}</code><button type="button" onClick={() => setIssued(null)}>Hide permanently</button>
+    </section>}
+    {batchDisclosure && <section className="wallet-panel" aria-label={batches.disclosure}>
+      <h2>{batches.disclosure}</h2><p>{batches.secret}</p>
+      <ol>{batchDisclosure.map(code => <li key={code}><code dir="ltr" className="wallet-reference">{code}</code></li>)}</ol>
+      <div className="wallet-admin-form">
+        <button type="button" onClick={async () => {
+          try { await navigator.clipboard.writeText(batchDisclosure.join("\n")); setNotice(batches.copied); }
+          catch { setNotice(batches.copyFailed); }
+        }}>{batches.copy}</button>
+        <button type="button" className="wallet-secondary" onClick={() => setBatchDisclosure(null)}>{batches.hide}</button>
+      </div>
     </section>}
     {data && !failed && <>
       <div className="wallet-admin-metrics">
@@ -127,8 +180,43 @@ export default function WalletAdminPilot() {
       </div>
       <p className="wallet-admin-note">Diagnostic totals, not an audited financial statement. Lists show at most 50 records.</p>
       <nav aria-label="Financial sections" className="wallet-admin-tabs">{tabs.map(name =>
-        <button type="button" key={name} aria-pressed={tab === name} className={tab === name ? "" : "wallet-secondary"} onClick={() => setTab(name)}>{reportTabs[name] || name}</button>)}</nav>
+        <button type="button" key={name} aria-pressed={tab === name} className={tab === name ? "" : "wallet-secondary"} onClick={() => setTab(name)}>{name === "batches" ? batches.title : reportTabs[name] || name}</button>)}</nav>
       {reportTabs[tab] && tabs.includes(tab) && <WalletFinanceReports key={tab} kind={tab} />}
+      {tab === "batches" && tabs.includes("batches") && <section className="wallet-panel">
+        <h2>{batches.title}</h2>
+        {!data.voucher_batches_enabled && <p role="status">{batches.paused}</p>}
+        {data.can_manage && data.voucher_batches_enabled && (!data.batch_funding_receipts?.length ? <p>{batches.noFunding}</p> :
+          <form className="wallet-admin-form" onSubmit={event => {
+            event.preventDefault();
+            if (selectedReceipt?.amount_millimes === totalBatch) confirm(batches.request, batches.requestMessage,
+              {action:"request_batch", reference:batchReceipt, amount_millimes:batchDenomination, quantity:Number(batchQuantity)});
+          }}>
+            <label>{batches.funding}<select dir="ltr" required value={batchReceipt} onChange={event => setBatchReceipt(event.target.value)}>
+              <option value="">{batches.choose}</option>
+              {data.batch_funding_receipts.map(receipt => <option key={receipt.reference} value={receipt.reference}>
+                {money(receipt.amount_millimes)} · {receipt.reference}
+              </option>)}
+            </select></label>
+            <label>{batches.face}<select value={batchDenomination} onChange={event => setBatchDenomination(event.target.value)}>
+              {denominations.map(n => <option key={n} value={String(n)}>{money(String(n))}</option>)}
+            </select></label>
+            <label>{batches.quantity}<input inputMode="numeric" pattern="[0-9]+" maxLength={2} required value={batchQuantity} onChange={event => setBatchQuantity(event.target.value)} /></label>
+            <p>{batches.total} <bdi>{money(totalBatch)}</bdi></p>
+            <button type="submit" disabled={!ready || !totalBatch || selectedReceipt?.amount_millimes !== totalBatch}>{batches.request}</button>
+          </form>)}
+        {!data.voucher_batches?.length && <p>{batches.empty}</p>}
+        <ul className="wallet-list">{data.voucher_batches?.map(batch => <li key={batch.id}>
+          <div><strong>{batch.quantity} × <bdi>{money(batch.amount_millimes)}</bdi></strong>
+            <small>{batch.issued ? batches.issued : batch.approved ? batches.approved : batches.requested} · {batches.redeemed} {batch.redeemed}/{batch.quantity}</small>
+            {batch.issued_at && <small dir="auto">{date(batch.issued_at, locale === "ar" ? "ar-LY" : "en-LY")}</small>}
+            <small dir="ltr" className="wallet-reference">{batch.reference || batch.id}</small>
+          </div>
+          {ready && data.voucher_batches_enabled && batch.requested_by !== data.actor_id && !batch.issued && <div>
+            {batch.approved ? <button type="button" onClick={() => confirm(batches.issue, batches.issueMessage, {action:"issue_batch", batch_id:batch.id})}>{batches.issue}</button>
+              : <button type="button" onClick={() => confirm(batches.approve, batches.approveMessage, {action:"approve_batch", batch_id:batch.id})}>{batches.approve}</button>}
+          </div>}
+        </li>)}</ul>
+      </section>}
       {tab === "wallets" && <section className="wallet-panel"><h2>Student wallets</h2><form className="wallet-admin-form" onSubmit={e => { e.preventDefault(); setSearch(query); }}><label>Search name or email<input maxLength={100} value={query} onChange={e => setQuery(e.target.value)} /></label><button type="submit" disabled={loading || busy}>Search</button></form>
         {!data.wallets.length && <p>No wallets found.</p>}
         <ul className="wallet-list">{data.wallets.map(w => <li key={w.id}><div><strong>{w.name}</strong><small>{w.account_id}</small></div><div><strong>{money(w.balance_millimes)}</strong><small>{w.frozen ? "Frozen" : "Available"}</small></div></li>)}</ul></section>}
@@ -183,6 +271,7 @@ export default function WalletAdminPilot() {
       {tab === "audit" && <section className="wallet-panel"><h2>Wallet audit</h2>{!data.audit.length && <p>No visible audit records.</p>}<ul className="wallet-list">{data.audit.map(a => <li key={a.id}><div><strong>{a.action}</strong><small>{a.target_id}</small></div><small>{date(a.occurred_at)}</small></li>)}</ul></section>}
     </>}
     <ConfirmDialog open={!!confirmation} busy={busy} title={confirmation?.title} message={confirmation?.message}
-      confirmLabel="Confirm test action" confirmVariant="primary" onCancel={dismiss} onConfirm={execute} />
+      confirmLabel={locale === "ar" && confirmation?.body?.action.endsWith("_batch") ? "تأكيد الإجراء التجريبي" : "Confirm test action"}
+      confirmVariant="primary" onCancel={dismiss} onConfirm={execute} />
   </section>;
 }

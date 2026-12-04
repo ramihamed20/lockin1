@@ -97,6 +97,10 @@ class VoucherFunding(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     reference = models.CharField(max_length=160, unique=True)
     amount_millimes = models.PositiveBigIntegerField()
+    batch = models.ForeignKey(
+        "VoucherBatch", on_delete=models.PROTECT, null=True, blank=True, related_name="fundings",
+    )
+    batch_position = models.PositiveSmallIntegerField(null=True, blank=True)
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
         related_name="wallet2_funding_requested",
@@ -114,6 +118,12 @@ class VoucherFunding(models.Model):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(fields=("batch", "batch_position"), name="wallet3_batch_position_once"),
+            models.CheckConstraint(
+                condition=Q(batch__isnull=True, batch_position__isnull=True)
+                | Q(batch__isnull=False, batch_position__isnull=False, batch_position__gt=0),
+                name="wallet3_batch_position_valid",
+            ),
             models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet2_funding_positive"),
             models.CheckConstraint(condition=~Q(reference=""), name="wallet2_funding_ref_present"),
             models.CheckConstraint(
@@ -134,6 +144,7 @@ class FundingReference(models.Model):
     class Purpose(models.TextChoices):
         VOUCHER = "voucher", "Voucher"
         TOPUP = "topup", "Top-up"
+        BATCH = "batch", "Voucher batch"
 
     reference = models.CharField(max_length=160, primary_key=True)
     purpose = models.CharField(max_length=7, choices=Purpose.choices)
@@ -141,7 +152,7 @@ class FundingReference(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=Q(purpose__in=("voucher", "topup")), name="wallet2_ref_purpose_valid"),
+            models.CheckConstraint(condition=Q(purpose__in=("voucher", "topup", "batch")), name="wallet2_ref_purpose_valid"),
             models.CheckConstraint(condition=~Q(reference=""), name="wallet2_ref_not_empty"),
         ]
 
@@ -219,10 +230,60 @@ class ProviderSettlement(models.Model):
     received_at = models.DateTimeField(auto_now_add=True, db_index=True)
     signing_key_id = models.CharField(max_length=32)
     statement_digest = models.CharField(max_length=64)
+    purpose = models.CharField(max_length=16, default="topup")
 
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet3_settlement_amount_positive"),
+            models.CheckConstraint(
+                condition=Q(purpose="topup") | Q(purpose="voucher_batch", intent_reference__isnull=True),
+                name="wallet3_provider_credit_purpose_valid",
+            ),
+        ]
+
+
+class VoucherBatch(models.Model):
+    """An independently funded group of single-use paid codes."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    provider_receipt = models.OneToOneField(ProviderSettlement, on_delete=models.PROTECT)
+    amount_millimes = models.PositiveBigIntegerField()
+    quantity = models.PositiveSmallIntegerField()
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="wallet3_batch_requests",
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="wallet3_batch_approvals",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="wallet3_batch_issuances",
+    )
+    issued_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount_millimes__in=(5000, 10000, 20000, 25000, 50000, 100000),
+                            quantity__gte=1, quantity__lte=50),
+                name="wallet3_batch_face_value_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(approved_by__isnull=True, approved_at__isnull=True)
+                | (Q(approved_by__isnull=False, approved_at__isnull=False)
+                   & ~Q(approved_by=models.F("requested_by"))),
+                name="wallet3_batch_independent_approval",
+            ),
+            models.CheckConstraint(
+                condition=Q(issued_by__isnull=True, issued_at__isnull=True)
+                | (Q(issued_by__isnull=False, issued_at__gte=models.F("approved_at"),
+                     issued_at__isnull=False, approved_at__isnull=False)
+                   & ~Q(issued_by=models.F("requested_by"))),
+                name="wallet3_batch_independent_issue",
+            ),
         ]
 
 

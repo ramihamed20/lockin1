@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.subscriptions.models import SubscriptionAccount
-from .accounting import post_event
+from .accounting import accounting_enabled, post_event
 from .ledger import assert_wallet_reconciled
 from .models import JournalEntry, PrepaidCode, VoucherFunding, Wallet, WalletEntry
 from .notifications import notify_wallet
@@ -99,16 +99,19 @@ def redeem_prepaid_code(*, account_id, authenticated_user_id, code: str) -> Wall
     if len(vouchers) != 1:
         raise InvalidCode("Invalid or unavailable code.")
     voucher = vouchers[0]
-    if not VoucherFunding.objects.filter(
+    funding = VoucherFunding.objects.filter(
         voucher=voucher, approved_at__isnull=False, approved_by__isnull=False,
         reference=voucher.funding_reference, amount_millimes=voucher.amount_millimes,
-    ).exists():
+    ).only("batch_id").first()
+    if funding is None:
         raise InvalidCode("Invalid or unavailable code.")
     if voucher.redeemed_entry_id is not None:
         existing = voucher.redeemed_entry
         if existing.wallet.account_id != account.id:
             raise InvalidCode("Invalid or unavailable code.")
         return existing
+    if funding.batch_id is not None and not accounting_enabled():
+        raise WalletUnavailable("Batch vouchers require journal accounting.")
     if voucher.revoked_at is not None or (
         voucher.expires_at is not None and voucher.expires_at <= timezone.now()
     ):

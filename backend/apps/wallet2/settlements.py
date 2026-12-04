@@ -74,7 +74,9 @@ def unclaimed_bank_credits():
         settlement_id=models.OuterRef("reference"),
         status="credited",
     )
-    return ProviderSettlement.objects.filter(provider="bank").exclude(models.Exists(claimed))
+    return ProviderSettlement.objects.filter(provider="bank", purpose="topup").exclude(
+        models.Exists(claimed)
+    )
 
 
 def lock_bank_intent(intent_id: UUID) -> None:
@@ -112,6 +114,7 @@ class BankCredit:
     intent_reference: UUID | None
     amount_millimes: int
     occurred_at: datetime
+    purpose: str
 
 
 def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -122,7 +125,7 @@ def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 
 def _bank_credit(row: object, *, recipient: str, now: datetime) -> BankCredit:
-    if not isinstance(row, dict) or set(row) != {
+    if not isinstance(row, dict) or set(row) - {"purpose"} != {
         "reference",
         "intent_reference",
         "amount_millimes",
@@ -134,6 +137,7 @@ def _bank_credit(row: object, *, recipient: str, now: datetime) -> BankCredit:
     ref, intent, amount, occurred = (
         row[key] for key in ("reference", "intent_reference", "amount_millimes", "occurred_at")
     )
+    purpose = row.get("purpose", "topup")
     if (
         not isinstance(ref, str)
         or not _PROVIDER_REFERENCE.fullmatch(ref)
@@ -143,6 +147,8 @@ def _bank_credit(row: object, *, recipient: str, now: datetime) -> BankCredit:
         or not 1_000_000_000 <= occurred <= 9_999_999_999
         or row["currency"] != "LYD"
         or row["direction"] != "credit"
+        or purpose not in ("topup", "voucher_batch")
+        or (purpose == "voucher_batch" and intent is not None)
     ):
         raise StatementRejected("Invalid bank credit values.")
     intent_id = None
@@ -158,7 +164,9 @@ def _bank_credit(row: object, *, recipient: str, now: datetime) -> BankCredit:
     occurred_at = datetime.fromtimestamp(occurred, UTC)
     if occurred_at > now + timedelta(seconds=30):
         raise StatementRejected("Bank credit recorded in the future.")
-    return BankCredit(f"{BANK_REFERENCE_PREFIX}{recipient}:{ref}", intent_id, amount, occurred_at)
+    return BankCredit(
+        f"{BANK_REFERENCE_PREFIX}{recipient}:{ref}", intent_id, amount, occurred_at, purpose
+    )
 
 
 class BankStatementAdapter:
@@ -225,6 +233,7 @@ def import_statement(
                 "provider": provider,
                 "recipient": recipient,
                 "intent_reference": row.intent_reference,
+                "purpose": row.purpose,
                 "amount_millimes": row.amount_millimes,
                 "occurred_at": row.occurred_at,
             }

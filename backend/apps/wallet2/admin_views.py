@@ -3,9 +3,10 @@ import csv
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponse
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -24,9 +25,10 @@ from .checkout import to_millimes
 from .gateway import HEARTBEAT_TIMEOUT, gateway_enabled
 from .refunds import complete_wallet_refund
 from .issuance import approve_funding, issue_voucher, request_funding
-from .models import GatewayDevice, GatewayObservation, PrepaidCode, TransferTopup, VoucherFunding, Wallet, WalletEntry
+from .models import GatewayDevice, GatewayObservation, PrepaidCode, ProviderSettlement, TransferTopup, VoucherBatch, VoucherFunding, Wallet, WalletEntry
 from .settlements import bank_review_rows, bank_statements_enabled, unclaimed_bank_credits
 from .transfers import approve_transfer, review_transfer
+from .voucher_batches import MAX_BATCH_QUANTITY, approve_batch, issue_batch, request_batch, voucher_batches_enabled
 
 
 def operator(request, *, write=False):
@@ -58,9 +60,12 @@ def no_store(data):
 
 class AdminActionSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=("review_transfer", "approve_transfer",
-        "request_funding", "approve_funding", "issue_voucher", "complete_refund"))
+        "request_funding", "approve_funding", "issue_voucher", "complete_refund",
+        "request_batch", "approve_batch", "issue_batch"))
     topup_id = serializers.UUIDField(required=False)
     funding_id = serializers.UUIDField(required=False)
+    batch_id = serializers.UUIDField(required=False)
+    quantity = serializers.IntegerField(min_value=1, max_value=MAX_BATCH_QUANTITY, required=False)
     reference = serializers.RegexField(r"^[a-z0-9][a-z0-9:._/-]{0,159}$", max_length=160, required=False)
     amount_millimes = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
     claim_id = serializers.UUIDField(required=False)
@@ -75,6 +80,9 @@ class AdminActionSerializer(serializers.Serializer):
             "approve_funding": {"funding_id"},
             "issue_voucher": {"funding_id"},
             "complete_refund": {"claim_id", "reason"},
+            "request_batch": {"reference", "amount_millimes", "quantity"},
+            "approve_batch": {"batch_id"},
+            "issue_batch": {"batch_id"},
         }
         if attrs["attested"] is not True or set(attrs) != required[attrs["action"]] | {"action", "attested"}:
             raise serializers.ValidationError("Explicit review confirmation required.")
@@ -163,6 +171,13 @@ class WalletAdminPilotView(WalletAdminPrivateView):
         if bank_enabled:
             topups = bank_review_rows(topups)
         credits = unclaimed_bank_credits().order_by("-received_at", "reference")[:50] if bank_enabled and can_manage else []
+        batches_enabled = voucher_batches_enabled()
+        batches = VoucherBatch.objects.annotate(
+            redeemed=Count("fundings", filter=Q(fundings__voucher__redeemed_entry__isnull=False)),
+        ).order_by("-created_at", "-id")[:50]
+        batch_receipts = ProviderSettlement.objects.filter(
+            provider="bank", purpose="voucher_batch", voucherbatch__isnull=True,
+        ).order_by("-received_at", "reference")[:50] if batches_enabled and can_manage else []
         codes = PrepaidCode.objects.all()
         available_codes = codes.filter(redeemed_entry__isnull=True, revoked_at__isnull=True)
         # Liability components are deliberately separate from purchase debits.
@@ -186,6 +201,19 @@ class WalletAdminPilotView(WalletAdminPrivateView):
             "accounting_enabled": accounting_enabled(),
             "gateway_enabled": gateway_enabled(),
             "bank_statements_enabled": bank_enabled,
+            "voucher_batches_enabled": batches_enabled,
+            "batch_funding_receipts": [
+                {"reference": item.reference, "amount_millimes": str(item.amount_millimes)}
+                for item in batch_receipts
+            ],
+            "voucher_batches": [
+                {"id": str(batch.pk), "amount_millimes": str(batch.amount_millimes),
+                 "quantity": batch.quantity, "redeemed": batch.redeemed,
+                 "requested_by": str(batch.requested_by_id), "approved": batch.approved_at is not None,
+                 "issued": batch.issued_at is not None, "issued_at": batch.issued_at,
+                 "reference": batch.provider_receipt_id if can_manage else None}
+                for batch in batches
+            ],
             "unclaimed_bank_credits": [
                 {"reference": row.reference,
                  "intent_reference": str(row.intent_reference) if row.intent_reference else None,
@@ -219,7 +247,7 @@ class WalletAdminPilotView(WalletAdminPrivateView):
             "fundings": [{"id": str(f.pk), "amount_millimes": str(f.amount_millimes),
                 "requested_by": str(f.requested_by_id), "approved": f.approved_at is not None,
                 "issued": f.voucher_id is not None, "reference": f.reference if can_manage else None,
-                "created_at": f.created_at.isoformat()} for f in VoucherFunding.objects.order_by("-created_at", "-id")[:50]],
+                "created_at": f.created_at.isoformat()} for f in VoucherFunding.objects.filter(batch__isnull=True).order_by("-created_at", "-id")[:50]],
             "entries": [{"id": str(e.pk), "account_id": str(e.wallet.account_id),
                 "source": e.source, "direction": e.direction, "amount_millimes": str(e.amount_millimes),
                 "created_at": e.created_at.isoformat()} for e in entries.select_related("wallet").order_by("-created_at", "-id")[:50]],
@@ -228,6 +256,7 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                 if has_operational_capability(user, "audit.view") else [],
         })
 
+    @sensitive_variables("issued")
     def post(self, request):
         user = operator(request, write=True)
         scope = "wallet2_admin"
@@ -256,6 +285,17 @@ class WalletAdminPilotView(WalletAdminPrivateView):
             if d["action"] == "approve_funding":
                 item = approve_funding(actor_id=user.pk, funding_id=d["funding_id"])
                 return no_store({"id": str(item.pk), "approved": True})
+            if d["action"] == "request_batch":
+                batch = request_batch(actor_id=user.pk, reference=d["reference"],
+                    amount_millimes=int(d["amount_millimes"]), quantity=d["quantity"])
+                return no_store({"id": str(batch.pk)})
+            if d["action"] == "approve_batch":
+                batch = approve_batch(actor_id=user.pk, batch_id=d["batch_id"])
+                return no_store({"id": str(batch.pk), "approved": True})
+            if d["action"] == "issue_batch":
+                issued = issue_batch(actor_id=user.pk, batch_id=d["batch_id"])
+                return no_store({"batch_id": str(issued.batch_id), "quantity": issued.quantity,
+                    "issued": True, "codes": [item.code for item in issued.vouchers]})
             item = issue_voucher(actor_id=user.pk, funding_id=d["funding_id"])
             # One-time disclosure; never returned by GET or logged here.
             return no_store({"voucher_id": str(item.voucher_id), "code": item.code})

@@ -6,6 +6,7 @@ from uuid import UUID
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts.models import User
 from apps.administration.permissions import has_operational_capability
@@ -18,6 +19,7 @@ from .vouchers import generate_code
 
 DENOMINATIONS = frozenset({5000, 10000, 20000, 25000, 50000, 100000})
 _REFERENCE = re.compile(r"[a-z0-9][a-z0-9:._/-]{0,159}", re.ASCII)
+BATCH_ITEM_PREFIX = "batch-item:"
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,8 @@ def request_funding(*, actor_id: UUID, reference: str, amount_millimes: int) -> 
     actor = _operator(actor_id)
     if not isinstance(reference, str) or not _REFERENCE.fullmatch(reference):
         raise ValueError("Canonical external funding reference required.")
+    if reference.startswith(("bank:statement:", BATCH_ITEM_PREFIX)):
+        raise ValueError("Use the dedicated signed funding workflow for this reference.")
     if type(amount_millimes) is not int or amount_millimes not in DENOMINATIONS:
         raise ValueError("Unsupported voucher denomination.")
     reservation, _ = FundingReference.objects.get_or_create(
@@ -105,6 +109,14 @@ def issue_voucher(*, actor_id: UUID, funding_id: UUID) -> IssuedVoucher:
         raise WalletUnavailable("Voucher already issued; secret cannot be recovered.")
     if funding.amount_millimes not in DENOMINATIONS:
         raise ValueError("Unsupported voucher denomination.")
+    result = issue_funded_voucher(funding)
+    _audit(actor, funding, "wallet2.voucher_issued")
+    return result
+
+
+@sensitive_variables("raw")
+def issue_funded_voucher(funding: VoucherFunding) -> IssuedVoucher:
+    """The caller has locked and validated the funding inside its transaction."""
     raw = generate_code()
     voucher = PrepaidCode.objects.create(
         digest=code_digest(raw), hmac_key_id=voucher_key_id(), amount_millimes=funding.amount_millimes,
@@ -113,5 +125,4 @@ def issue_voucher(*, actor_id: UUID, funding_id: UUID) -> IssuedVoucher:
     funding.voucher = voucher
     funding.save(update_fields=("voucher",))
     post_event(JournalEntry.Kind.VOUCHER_ISSUE, voucher.pk)
-    _audit(actor, funding, "wallet2.voucher_issued")
     return IssuedVoucher(voucher.pk, raw)
