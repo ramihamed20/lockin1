@@ -21,9 +21,21 @@
 
   /* Full-width rows and fields only need the vertical minimum; forcing a width
    * minimum on them would do nothing useful and can fight their own layout. */
+  :is(
+    .progress-study-cta > a,
+    .progress-range-control select,
+    .search-box input
+  ) {
+    min-block-size: var(--touch-target);
+  }
 
   /* Links that sit on their own line read as buttons and are tapped like
    * buttons, so they get the same target. */
+  .text-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--touch-target);
+  }
 
   /* One exception: inside an error sentence the link belongs to the text, where
    * a 44px box would break the line it sits in. */

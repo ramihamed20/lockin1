@@ -147,6 +147,28 @@ export function PwaLifecycleProvider({ children }) {
 
   useEffect(() => {
     pwaDebug("Service worker status", serviceWorkerStatus);
+    if (
+      typeof navigator === "undefined"
+      || !("serviceWorker" in navigator)
+      || typeof globalThis.performance?.getEntriesByType !== "function"
+    ) {
+      return undefined;
+    }
+    const warmLoadedAssets = () => {
+      if (!navigator.serviceWorker.controller) return;
+      const assetUrls = new Set();
+      for (const entry of globalThis.performance.getEntriesByType("resource")) {
+        if (/\/assets\/[^?#]+\.(?:m?js|css)$/.test(entry.name)) assetUrls.add(entry.name);
+      }
+      for (const url of assetUrls) {
+        void fetch(url).then((res) => res.arrayBuffer()).catch(() => undefined);
+      }
+    };
+    warmLoadedAssets();
+    navigator.serviceWorker.addEventListener("controllerchange", warmLoadedAssets);
+    return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", warmLoadedAssets);
+    };
   }, [serviceWorkerStatus]);
 
   const showLaunchScreen = !FINAL_PWA_LAUNCH_STATES.has(launchStatus);

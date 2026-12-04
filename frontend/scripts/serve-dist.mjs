@@ -155,7 +155,7 @@ const server = createServer((request, response) => {
   const compress = process.env.LOCKIN_PERFORMANCE_GZIP === "1"
     && /\bgzip\b/.test(request.headers["accept-encoding"] || "")
     && [".js", ".css", ".html", ".svg", ".json"].includes(extname(file));
-  const cache = process.env.LOCKIN_PERFORMANCE_GZIP === "1" && pathname.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-store";
+  const cache = pathname.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-store";
   response.writeHead(200, {
     "Content-Type": types[extname(file)] || "application/octet-stream",
     "Cache-Control": cache,
