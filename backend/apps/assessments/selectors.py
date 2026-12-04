@@ -1,16 +1,23 @@
 from uuid import UUID
 
+from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.content.policies import viewable_academic_node_q
 from apps.education.models import CreatorScope
 from apps.education.policies import is_assessment_administrator
 
 from .models import Attempt, Quiz
 
 
-def published_quizzes(*, node_id: UUID | None = None, mode: str | None = None) -> QuerySet[Quiz]:
+def published_quizzes(
+    *,
+    user: User | None = None,
+    node_id: UUID | None = None,
+    mode: str | None = None,
+) -> QuerySet[Quiz]:
     now = timezone.now()
     queryset = Quiz.objects.filter(
         published_version__isnull=False,
@@ -20,6 +27,16 @@ def published_quizzes(*, node_id: UUID | None = None, mode: str | None = None) -
         Q(published_version__available_until__isnull=True)
         | Q(published_version__available_until__gt=now)
     )
+    if (
+        user is not None
+        and getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False)
+        and not is_assessment_administrator(user)
+    ):
+        node_q = viewable_academic_node_q(
+            user=user, path_field="published_version__academic_node__path"
+        )
+        if node_q is not None:
+            queryset = queryset.filter(node_q)
     if node_id is not None:
         queryset = queryset.filter(published_version__academic_node_id=node_id)
     if mode:
@@ -29,8 +46,8 @@ def published_quizzes(*, node_id: UUID | None = None, mode: str | None = None) -
     ).order_by("published_version__available_from", "published_version__title", "id")
 
 
-def published_quiz(*, quiz_id: UUID) -> Quiz:
-    return published_quizzes().get(id=quiz_id)
+def published_quiz(*, quiz_id: UUID, user: User | None = None) -> Quiz:
+    return published_quizzes(user=user).get(id=quiz_id)
 
 
 def manageable_quizzes(*, user: User) -> QuerySet[Quiz]:

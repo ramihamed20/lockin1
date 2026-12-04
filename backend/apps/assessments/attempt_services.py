@@ -66,13 +66,29 @@ def _sample(items: list[T], count: int) -> list[T]:
     return secrets.SystemRandom().sample(items, count)
 
 
-def _active_quiz(*, quiz_id: UUID) -> tuple[Quiz, QuizVersion]:
-    try:
-        quiz = Quiz.objects.select_related("published_version__academic_node").get(
-            id=quiz_id,
-            retired_at__isnull=True,
-            published_version__isnull=False,
+def _active_quiz(*, quiz_id: UUID, user: User | None = None) -> tuple[Quiz, QuizVersion]:
+    from django.conf import settings
+
+    from apps.content.policies import viewable_academic_node_q
+    from apps.education.policies import is_assessment_administrator
+
+    queryset = Quiz.objects.select_related("published_version__academic_node").filter(
+        id=quiz_id,
+        retired_at__isnull=True,
+        published_version__isnull=False,
+    )
+    if (
+        user is not None
+        and getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False)
+        and not is_assessment_administrator(user)
+    ):
+        node_q = viewable_academic_node_q(
+            user=user, path_field="published_version__academic_node__path"
         )
+        if node_q is not None:
+            queryset = queryset.filter(node_q)
+    try:
+        quiz = queryset.get()
     except Quiz.DoesNotExist as error:
         raise AttemptRuleError("Quiz not found.") from error
     version = quiz.published_version
@@ -209,7 +225,7 @@ def start_attempt(
             _finalize_attempt(attempt=existing, submitted_at=started_at, expired=True)
         return AttemptStart(attempt=existing, resumed=True)
 
-    quiz, version = _active_quiz(quiz_id=quiz_id)
+    quiz, version = _active_quiz(quiz_id=quiz_id, user=user)
     _validate_availability(version=version, now=started_at)
     active = Attempt.objects.filter(user=user, quiz=quiz, status=Attempt.Status.ACTIVE).first()
     if active is not None:
