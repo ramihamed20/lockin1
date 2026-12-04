@@ -167,8 +167,8 @@ class WalletAdminPilotView(WalletAdminPrivateView):
             wallet_rows = wallet_rows.filter(Q(account__display_name__icontains=query) | Q(account__primary_user__email__icontains=query))
         refund_rows = []
         if getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
-            for claim in RefundClaim.objects.filter(payment__method="wallet", status="approved", remedy="refund", kind__in=("voluntary", "platform_error"), wallet_consent__isnull=False).select_related("payment", "user", "wallet_consent")[:50]:
-                if not claim.approved_amount_minor or claim.payment.installment_agreement_id or claim.payment.subscription.payments.count() != 1:
+            for claim in RefundClaim.objects.filter(payment__method="wallet", status="approved", remedy="refund", kind__in=("voluntary", "platform_error"), wallet_consent__isnull=False, wallet_consent__withdrawn_at__isnull=True).select_related("payment", "user", "wallet_consent")[:50]:
+                if not claim.approved_amount_minor:
                     continue
                 try:
                     value = to_millimes(claim.approved_amount_minor, claim.payment.currency_exponent, claim.payment.currency)

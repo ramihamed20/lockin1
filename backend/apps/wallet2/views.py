@@ -17,7 +17,7 @@ from platform_core.network import client_ip
 
 from .checkout import _KEY, _result, purchase_subscription, to_millimes
 from apps.refunds.models import RefundClaim
-from .refunds import consent_to_wallet_refund
+from .refunds import consent_to_wallet_refund, withdraw_wallet_refund_consent
 from .installment_checkout import pay_next_installment
 from .quotes import checkout_quotes
 from .models import TransferTopup, Wallet, WalletEntry
@@ -58,7 +58,7 @@ def _budget(request, user):
 
 
 class ActionSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=("redeem", "request", "cancel", "purchase", "renewal", "upgrade", "installments", "next_installment", "consent_refund"))
+    action = serializers.ChoiceField(choices=("redeem", "request", "cancel", "purchase", "renewal", "upgrade", "installments", "next_installment", "consent_refund", "withdraw_refund_consent"))
     code = serializers.CharField(max_length=29, required=False, trim_whitespace=False, write_only=True)
     channel = serializers.ChoiceField(choices=("libyana", "bank"), required=False)
     amount_millimes = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
@@ -83,7 +83,8 @@ class ActionSerializer(serializers.Serializer):
                   "upgrade": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
                   "installments": {"plan_id", "price_id", "amount_millimes", "schedule_millimes"},
                   "next_installment": {"agreement_id", "expected_number", "amount_millimes"},
-                  "consent_refund": {"claim_id", "approved_amount_minor", "consent_to_wallet"}}
+                  "consent_refund": {"claim_id", "approved_amount_minor", "consent_to_wallet"},
+                  "withdraw_refund_consent": {"claim_id"}}
         if set(attrs) != fields[attrs["action"]] | {"action"}:
             raise serializers.ValidationError("Invalid action fields.")
         if attrs["action"] == "consent_refund" and attrs["consent_to_wallet"] is not True:
@@ -141,13 +142,14 @@ class WalletPilotView(WalletPrivateView):
         refunds = []
         if account and getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
             for claim in RefundClaim.objects.filter(user=user, payment__account=account, payment__method="wallet", status="approved", remedy="refund", kind__in=("voluntary", "platform_error")).select_related("payment", "wallet_consent")[:50]:
-                if not claim.approved_amount_minor or claim.payment.installment_agreement_id or claim.payment.subscription.payments.count() != 1:
+                if not claim.approved_amount_minor:
                     continue
                 try:
                     value = to_millimes(claim.approved_amount_minor, claim.payment.currency_exponent, claim.payment.currency)
                 except ValueError:
                     continue
-                refunds.append({"id": str(claim.pk), "approved_amount_minor": str(claim.approved_amount_minor), "amount_millimes": str(value), "consented": hasattr(claim, "wallet_consent")})
+                consent = getattr(claim, "wallet_consent", None)
+                refunds.append({"id": str(claim.pk), "approved_amount_minor": str(claim.approved_amount_minor), "amount_millimes": str(value), "consented": consent is not None and consent.withdrawn_at is None})
         return Response({
             "test_only": True,
             "refund_claims": refunds,
@@ -189,6 +191,9 @@ class WalletPilotView(WalletPrivateView):
                 consent = consent_to_wallet_refund(claim_id=data["claim_id"], authenticated_user_id=user.pk,
                     approved_amount_minor=int(data["approved_amount_minor"]))
                 return Response({"claim_id": str(consent.claim_id), "accepted": True})
+            if data["action"] == "withdraw_refund_consent":
+                withdraw_wallet_refund_consent(claim_id=data["claim_id"], authenticated_user_id=user.pk)
+                return Response({"claim_id": str(data["claim_id"]), "accepted": False})
             if data["action"] == "next_installment":
                 result = pay_next_installment(authenticated_user_id=user.pk, agreement_id=data["agreement_id"],
                     expected_number=data["expected_number"], quoted_millimes=int(data["amount_millimes"]), idempotency_key=key)

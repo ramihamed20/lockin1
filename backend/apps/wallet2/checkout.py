@@ -218,6 +218,13 @@ def purchase_subscription(
         if not created:
             raise WalletUnavailable("Subscription checkout conflict.")
     previous_version = str(subscription.plan_version_id)
+    previous_access = None
+    if renewing:
+        previous_access = {
+            "plan_version_id": previous_version,
+            "started_at": subscription.current_period_started_at.isoformat(),
+            "ends_at": subscription.current_period_ends_at.isoformat(),
+        }
     if upgrade:
         subscription.plan_version = price.plan_version
         subscription.save(update_fields=["plan_version", "updated_at"])
@@ -245,6 +252,8 @@ def purchase_subscription(
                               "wallet2_paid_start": start.isoformat(), "wallet2_paid_end": end.isoformat()}
     if upgrade:
         payment.price_snapshot["wallet2_previous_plan_version"] = previous_version
+    if previous_access is not None:
+        payment.price_snapshot["wallet2_previous_access"] = previous_access
     if pay_in_installments:
         if not installments_available(price=price, now=now):
             raise WalletUnavailable("Installment schedule expired.")

@@ -17,22 +17,36 @@ from django.db import (
 )
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.accounts.policies import USER_POLICY_VERSION
 
 if apps.is_installed("apps.wallet2"):
     from apps.administration.models import OperationalCapability, OperationalCapabilityAssignment
+    from apps.audit.models import AuditRecord
+    from apps.education.models import StudentCohort
+    from apps.entitlements.services import entitlement_decision
     from apps.invoices.models import Invoice
+    from apps.invoices.services import apply_invoice_refund
     from apps.notifications.models import Notification
+    from apps.payments.installments import installment_snapshot
     from apps.payments.models import Payment
     from apps.product_catalog.models import Plan, PlanVersion, Price, Product
     from apps.refunds.claim_services import create_claim, review_claim
-    from apps.subscriptions.models import SubscriptionAccount
+    from apps.refunds.policy import activation_at
+    from apps.subscriptions.models import Subscription, SubscriptionAccount
     from platform_core.production.database import apply_runtime_grants
 
     from .accounting import accounting_snapshot, post_event
     from .checkout import purchase_subscription
+    from .installment_checkout import pay_next_installment
     from .issuance import approve_funding, issue_voucher, request_funding
     from .models import JournalEntry, JournalLine, LedgerAccount, Wallet, WalletEntry
-    from .refunds import complete_wallet_refund, consent_to_wallet_refund
+    from .refunds import (
+        complete_wallet_refund,
+        consent_to_wallet_refund,
+        withdraw_wallet_refund_consent,
+    )
     from .services import InvalidCode, WalletUnavailable, redeem_prepaid_code
     from .transfers import approve_transfer, request_topup, review_transfer
 
@@ -132,6 +146,36 @@ class AccountingFixture:
             row.code: row.credit_millimes - row.debit_millimes for row in snapshot.trial_balance
         }
 
+    def approve_wallet_claim(self, payment_id):
+        claim, _ = create_claim(
+            payment_id=payment_id,
+            user=self.student,
+            actor=self.student,
+            kind="voluntary",
+            remedy="refund",
+            reason="Synthetic claim",
+            receiver_phone="",
+            idempotency_key="synthetic-claim-123",
+        )
+        return review_claim(
+            claim_id=claim.pk,
+            actor=self.operator,
+            action="approve",
+            reason="Synthetic review",
+        )
+
+    def settle_wallet_claim(self, claim):
+        consent_to_wallet_refund(
+            claim_id=claim.pk,
+            authenticated_user_id=self.student.pk,
+            approved_amount_minor=claim.approved_amount_minor,
+        )
+        return complete_wallet_refund(
+            claim_id=claim.pk,
+            actor_id=self.approver.pk,
+            reason="Synthetic settlement",
+        )
+
 
 @skipUnless(POSTGRES_WALLET, "Requires PostgreSQL wallet migrations")
 @override_settings(**ACCOUNTING_SETTINGS)
@@ -139,6 +183,235 @@ class AccountingTests(AccountingFixture, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.create_records()
+
+    @override_settings(WALLET2_RENEWALS_ENABLED=True)
+    def test_renewal_refund_removes_only_new_period_at_settlement(self):
+        self.fund_from_bank()
+        original = self.buy()
+        sub = Subscription.objects.get(pk=original.subscription_id)
+        original_end = sub.current_period_ends_at
+        original_start = sub.current_period_started_at
+        with patch("django.utils.timezone.now", return_value=original_end - timedelta(days=3)):
+            renewal = purchase_subscription(
+                authenticated_user_id=self.student.pk,
+                plan_id=self.plan.pk,
+                quoted_price_id=self.price.pk,
+                quoted_millimes=25000,
+                idempotency_key="synthetic-renewal-123",
+                renewal_subscription_id=sub.pk,
+                expected_revision=sub.revision,
+            )
+            renewal_payment = Payment.objects.get(pk=renewal.payment_id)
+            self.assertEqual(activation_at(renewal_payment), original_end)
+            prior_access = renewal_payment.price_snapshot.pop("wallet2_previous_access")
+            self.assertEqual(prior_access["ends_at"], original_end.isoformat())
+            # A renewal recorded before this release still has its paid segment and invoice.
+            renewal_payment.save(update_fields=["price_snapshot"])
+            sub.refresh_from_db()
+            extended_end = sub.current_period_ends_at
+            claim = self.approve_wallet_claim(renewal.payment_id)
+            sub.refresh_from_db()
+            self.assertEqual(sub.current_period_ends_at, extended_end)
+            with (
+                patch("apps.wallet2.refunds.apply_invoice_refund", side_effect=RuntimeError),
+                self.assertRaises(RuntimeError),
+            ):
+                self.settle_wallet_claim(claim)
+            sub.refresh_from_db()
+            self.assertEqual(sub.current_period_ends_at, extended_end)
+            self.assertEqual(self.balances()["paid_wallet"], 0)
+            credit = self.settle_wallet_claim(claim)
+            self.assertEqual(self.settle_wallet_claim(claim).pk, credit.pk)
+        sub.refresh_from_db()
+        self.assertEqual(sub.status, Subscription.Status.ACTIVE)
+        self.assertEqual(
+            (sub.current_period_started_at, sub.current_period_ends_at),
+            (original_start, original_end),
+        )
+        self.assertEqual(Invoice.objects.get(pk=original.invoice_id).amount_refunded_minor, 0)
+        self.assertEqual(Invoice.objects.get(pk=renewal.invoice_id).amount_refunded_minor, 25000)
+        self.assertEqual(self.balances()["deferred_subscription"], 25000)
+
+    @override_settings(WALLET2_UPGRADES_ENABLED=True)
+    def test_upgrade_refund_restores_questions_entitlements(self):
+        from apps.payments.questions_upgrades import UPGRADE_BY_SOURCE
+
+        rule = UPGRADE_BY_SOURCE["tripoli_y2_questions_pre"]
+        moment = rule.period_ends_at - timedelta(days=30)
+        self.student.cohort = StudentCohort.objects.get(
+            program__code="dentistry-tripoli", code="year-2"
+        )
+        self.student.save(update_fields=["cohort"])
+        source_plan = Plan.objects.get(code=rule.source_plan_code)
+        source_price = Price.objects.get(plan_version=source_plan.current_version, status="active")
+        upgrade_price = Price.objects.select_related("plan_version").get(
+            eligibility=rule.price_eligibility,
+            status="active",
+        )
+        with patch("django.utils.timezone.now", return_value=moment):
+            self.fund_from_bank()
+            original = purchase_subscription(
+                authenticated_user_id=self.student.pk,
+                plan_id=source_plan.pk,
+                quoted_price_id=source_price.pk,
+                quoted_millimes=rule.already_paid_minor,
+                idempotency_key="synthetic-questions-base",
+            )
+        sub = Subscription.objects.get(pk=original.subscription_id)
+        with patch("django.utils.timezone.now", return_value=moment + timedelta(days=1)):
+            upgrade = purchase_subscription(
+                authenticated_user_id=self.student.pk,
+                plan_id=upgrade_price.plan_version.plan_id,
+                quoted_price_id=upgrade_price.pk,
+                quoted_millimes=rule.difference_minor,
+                idempotency_key="synthetic-upgrade-123",
+                renewal_subscription_id=sub.pk,
+                expected_revision=sub.revision,
+                upgrade=True,
+            )
+            claim = self.approve_wallet_claim(upgrade.payment_id)
+            self.assertTrue(
+                entitlement_decision(user=self.student, entitlement_code="content.premium").allowed
+            )
+            self.settle_wallet_claim(claim)
+            self.assertFalse(
+                entitlement_decision(user=self.student, entitlement_code="content.premium").allowed
+            )
+            self.assertTrue(
+                entitlement_decision(user=self.student, entitlement_code="questions.access").allowed
+            )
+        sub.refresh_from_db()
+        self.assertEqual(sub.plan_version_id, source_plan.current_version_id)
+        self.assertEqual(sub.current_period_ends_at, rule.period_ends_at)
+        self.assertEqual(Invoice.objects.get(pk=original.invoice_id).amount_refunded_minor, 0)
+        self.assertEqual(self.balances()["deferred_subscription"], rule.already_paid_minor)
+
+    @override_settings(WALLET2_STUDENT_API_ENABLED=True, WALLET2_ADMIN_API_ENABLED=True)
+    def test_owner_can_withdraw_and_grant_refund_consent_again(self):
+        self.fund_from_bank()
+        result = self.buy()
+        claim = self.approve_wallet_claim(result.payment_id)
+        received_at = claim.received_at
+        student_client = APIClient()
+        student_client.force_authenticate(self.student)
+        admin_client = APIClient()
+        admin_client.force_authenticate(self.approver)
+        OperationalCapabilityAssignment.objects.create(
+            user=self.approver,
+            capability_id="payments.view",
+        )
+        path = "/api/v1/wallet-pilot"
+        consent_body = {
+            "action": "consent_refund",
+            "claim_id": str(claim.pk),
+            "approved_amount_minor": "25000",
+            "consent_to_wallet": True,
+        }
+        self.assertEqual(student_client.post(path, consent_body, format="json").status_code, 200)
+        self.assertTrue(student_client.get(path).json()["refund_claims"][0]["consented"])
+        self.assertEqual(
+            len(admin_client.get("/api/v1/wallet-admin-pilot").json()["refund_claims"]),
+            1,
+        )
+        withdrawal = {"action": "withdraw_refund_consent", "claim_id": str(claim.pk)}
+        for _ in range(2):
+            result = student_client.post(path, withdrawal, format="json")
+            self.assertEqual(result.status_code, 200)
+            self.assertIs(result.json()["accepted"], False)
+        self.assertFalse(student_client.get(path).json()["refund_claims"][0]["consented"])
+        self.assertEqual(admin_client.get("/api/v1/wallet-admin-pilot").json()["refund_claims"], [])
+        with self.assertRaises(WalletUnavailable):
+            complete_wallet_refund(
+                claim_id=claim.pk,
+                actor_id=self.approver.pk,
+                reason="Synthetic settlement",
+            )
+        claim.refresh_from_db()
+        self.assertEqual(claim.received_at, received_at)
+        self.assertEqual(claim.status, "approved")
+        self.assertEqual(self.balances()["paid_wallet"], 25000)
+
+        self.settle_wallet_claim(claim)
+        self.assertEqual(
+            student_client.post(path, withdrawal, format="json").status_code,
+            400,
+        )
+        self.assertEqual(self.balances()["paid_wallet"], 50000)
+        self.assertCountEqual(
+            AuditRecord.objects.filter(
+                target_id=str(claim.pk),
+                action__startswith="wallet2.refund_consent_",
+            ).values_list("action", flat=True),
+            [
+                "wallet2.refund_consent_granted",
+                "wallet2.refund_consent_withdrawn",
+                "wallet2.refund_consent_granted",
+            ],
+        )
+
+    @override_settings(
+        WALLET2_INSTALLMENTS_ENABLED=True,
+        ACCOUNT_POLICY_VERSION=USER_POLICY_VERSION,
+        USER_POLICY_EFFECTIVE_AT="2026-01-01T00:00:00Z",
+    )
+    def test_partial_installment_refund_is_atomic_and_ends_remaining_schedule(self):
+        self.student.policy_version = USER_POLICY_VERSION
+        self.student.save(update_fields=["policy_version"])
+        now = timezone.now()
+        version = self.price.plan_version
+        version.terms = {"fixed_period_ends_at": (now + timedelta(days=120)).isoformat()}
+        version.save(update_fields=["terms"])
+        self.price.installment_amounts_minor = [10000, 10000, 5000]
+        self.price.save(update_fields=["installment_amounts_minor"])
+        self.fund_from_bank()
+        first = purchase_subscription(
+            authenticated_user_id=self.student.pk,
+            plan_id=self.plan.pk,
+            quoted_price_id=self.price.pk,
+            quoted_millimes=10000,
+            idempotency_key="synthetic-installment-first",
+            pay_in_installments=True,
+            expected_schedule_millimes=["10000", "10000", "5000"],
+        )
+        agreement = Payment.objects.get(pk=first.payment_id).installment_agreement
+        second = pay_next_installment(
+            authenticated_user_id=self.student.pk,
+            agreement_id=agreement.pk,
+            expected_number=2,
+            quoted_millimes=10000,
+            idempotency_key="synthetic-installment-next",
+        )
+
+        def fail_second_invoice(**kwargs):
+            if fail_second_invoice.calls:
+                raise RuntimeError("Second invoice failure")
+            fail_second_invoice.calls += 1
+            return apply_invoice_refund(**kwargs)
+
+        fail_second_invoice.calls = 0
+        with patch("django.utils.timezone.now", return_value=now + timedelta(days=12)):
+            claim = self.approve_wallet_claim(first.payment_id)
+            self.assertEqual(claim.approved_amount_minor, 10000)
+            self.assertEqual(installment_snapshot(agreement).next_amount_minor, 5000)
+            with (
+                patch("apps.wallet2.refunds.apply_invoice_refund", side_effect=fail_second_invoice),
+                self.assertRaises(RuntimeError),
+            ):
+                self.settle_wallet_claim(claim)
+            self.assertEqual(self.balances()["paid_wallet"], 30000)
+            self.assertEqual(installment_snapshot(agreement).next_amount_minor, 5000)
+            self.assertFalse(JournalEntry.objects.filter(kind="refund").exists())
+            entry = self.settle_wallet_claim(claim)
+            self.assertEqual(self.settle_wallet_claim(claim).pk, entry.pk)
+            agreement.refresh_from_db()
+            self.assertIsNone(installment_snapshot(agreement).next_amount_minor)
+        self.assertEqual(agreement.status, "cancelled")
+        self.assertEqual(agreement.installment_amounts_minor, [10000, 10000, 5000])
+        self.assertEqual(Subscription.objects.get(pk=first.subscription_id).status, "cancelled")
+        self.assertEqual(Invoice.objects.get(pk=first.invoice_id).amount_refunded_minor, 5000)
+        self.assertEqual(Invoice.objects.get(pk=second.invoice_id).amount_refunded_minor, 5000)
+        self.assertEqual(JournalEntry.objects.filter(kind="refund").count(), 2)
+        self.assertEqual(self.balances()["paid_wallet"], 40000)
 
     def test_reviewed_transfer_purchase_replay_and_consented_reversal(self):
         topup = self.fund_from_bank()
@@ -391,3 +664,37 @@ class AccountingRaceTests(AccountingFixture, TransactionTestCase):
         self.assertEqual(sum(entry is not None for entry in redemptions), 1)
         self.assertEqual(JournalEntry.objects.filter(kind="voucher_redeem").count(), 1)
         self.assertEqual(self.balances()["paid_wallet"], 35000)
+
+    def test_withdrawal_and_settlement_cannot_both_commit(self):
+        self.fund_from_bank()
+        purchase = self.buy()
+        claim = self.approve_wallet_claim(purchase.payment_id)
+        consent_to_wallet_refund(
+            claim_id=claim.pk,
+            authenticated_user_id=self.student.pk,
+            approved_amount_minor=25000,
+        )
+
+        def attempt(operation):
+            try:
+                if operation == "withdraw":
+                    withdraw_wallet_refund_consent(
+                        claim_id=claim.pk,
+                        authenticated_user_id=self.student.pk,
+                    )
+                else:
+                    complete_wallet_refund(
+                        claim_id=claim.pk,
+                        actor_id=self.approver.pk,
+                        reason="Synthetic concurrent settlement",
+                    )
+            except WalletUnavailable:
+                return False
+            return True
+
+        results = self.race(attempt, ("withdraw", "settle"))
+        self.assertEqual(sum(results), 1)
+        claim.refresh_from_db()
+        self.assertEqual(claim.status, "approved" if results[0] else "completed")
+        self.assertEqual(JournalEntry.objects.filter(kind="refund").count(), int(results[1]))
+        self.assertEqual(self.balances()["paid_wallet"], 25000 if results[0] else 50000)

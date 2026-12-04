@@ -23,6 +23,8 @@ const copy = {
     checkOperation: "تحقق من العملية", operationPending: "لم تُستعد نتيجة العملية بعد. يمكنك إعادة إرسال الطلب نفسه.",
     receipts: "الفواتير وسجل الدفع", checkAgain: "تعذر التحقق. حاول مرة أخرى عند عودة الاتصال.",
     commitment: "إجمالي الالتزام المالي", confirmRefund: "تأكيد وجهة الاسترداد", refundDestination: "أوافق على استرداد المبلغ المعتمد إلى رصيد Lock-in للشراء داخل المنصة.",
+    chooseRefund: "اختيار الاسترداد للمحفظة", withdrawConsent: "سحب موافقة المحفظة",
+    withdrawMessage: "يبقى طلب الاسترداد معتمدًا ويمكن متابعة وسيلة التسوية من سجل الاشتراك.",
     recent: "آخر 50 عملية", transferSource: "تحويل", noOffers: "لا توجد عروض مؤهلة في الاختبار.",
     noReal: "لا توجد بيانات تحويل فعلية في هذه النسخة.", locked: "لا يمكن تنفيذ العملية الآن.",
   },
@@ -42,6 +44,8 @@ const copy = {
     checkOperation: "Check operation", operationPending: "The result is still unknown. You can submit the same request again.",
     receipts: "Invoices and payment history", checkAgain: "Unable to check. Try again when connected.",
     commitment: "Total commitment", confirmRefund: "Confirm refund destination", refundDestination: "I choose to receive my approved refund as Lock-in spending balance.",
+    chooseRefund: "Choose wallet refund", withdrawConsent: "Withdraw wallet consent",
+    withdrawMessage: "Your refund stays approved. Follow up on the settlement method in your subscription history.",
     recent: "Latest 50 records", transferSource: "Transfer", noOffers: "No eligible test offers.",
     noReal: "No real transfer details are provided in this version.", locked: "Action unavailable.",
   }
@@ -180,7 +184,7 @@ export default function WalletPilot() {
       const result = await walletApi.action(body, operation?.key);
       if (operation) rememberOperation(null);
       if (result.invoice_id) setShowReceipts(true);
-      if (body.action === "consent_refund") setRefundConfirm(null);
+      if (body.action === "consent_refund" || body.action === "withdraw_refund_consent") setRefundConfirm(null);
       if (body.action === "redeem") setCode("");
       if (body.action === "request") setAmount("");
       if (paymentActions.has(body.action)) { setConfirm(null); setSelected(""); }
@@ -188,7 +192,7 @@ export default function WalletPilot() {
       await refresh();
     } catch (error) {
       if (operation && !pendingOperation && error?.status === 400) rememberOperation(null);
-      if (paymentActions.has(body.action) || body.action === "consent_refund") dismissDialog();
+      if (paymentActions.has(body.action) || body.action === "consent_refund" || body.action === "withdraw_refund_consent") dismissDialog();
       setNotice("fail");
       await refresh();
     }
@@ -201,6 +205,9 @@ export default function WalletPilot() {
   const disabled = busy || loading || failed || !data;
   const affordable = quote && data && BigInt(data.balance_millimes) >= BigInt(quote.amount);
   let dialogMessage;
+  const dialogTitle = refundConfirm
+    ? (refundConfirm.consented ? t.withdrawConsent : t.confirmRefund)
+    : t.confirm;
   if (confirm) {
     dialogMessage = modeLabel(confirm.mode, locale) + " · " + confirm.title + " · " + money(confirm.amount, locale);
     if (confirm.mode === "installments") {
@@ -208,12 +215,16 @@ export default function WalletPilot() {
       dialogMessage += " · " + t.commitment + " " + money(confirm.total_millimes, locale) + " · " + schedule;
     }
   } else if (refundConfirm) {
-    dialogMessage = t.refundDestination + " " + money(refundConfirm.amount_millimes, locale);
+    dialogMessage = refundConfirm.consented
+      ? t.withdrawMessage
+      : t.refundDestination + " " + money(refundConfirm.amount_millimes, locale);
   }
 
   function confirmOperation() {
     if (confirm) submit(actionFor(confirm));
-    else if (refundConfirm) {
+    else if (refundConfirm?.consented) {
+      submit({ action: "withdraw_refund_consent", claim_id: refundConfirm.id });
+    } else if (refundConfirm) {
       submit({
         action: "consent_refund",
         claim_id: refundConfirm.id,
@@ -267,7 +278,18 @@ export default function WalletPilot() {
           <button type="button" disabled={disabled || !affordable} onClick={() => setConfirm(quote)}>{t.buy}</button>
         </> : <p>{t.noOffers}</p>}
       </section>
-      {!!data.refund_claims?.length && <section className="wallet-panel"><h2>{locale === "ar" ? "الاستردادات المعتمدة" : "Approved refunds"}</h2><ul className="wallet-list">{data.refund_claims.map(r => <li key={r.id}><strong>{money(r.amount_millimes, locale)}</strong>{r.consented ? <small>{locale === "ar" ? "بانتظار التسوية" : "Awaiting settlement"}</small> : <button type="button" disabled={disabled} onClick={() => setRefundConfirm(r)}>{locale === "ar" ? "اختيار الاسترداد للمحفظة" : "Choose wallet refund"}</button>}</li>)}</ul></section>}
+      {!!data.refund_claims?.length && <section className="wallet-panel">
+        <h2>{locale === "ar" ? "الاستردادات المعتمدة" : "Approved refunds"}</h2>
+        <ul className="wallet-list">{data.refund_claims.map(r => <li key={r.id}>
+          <div>
+            <strong>{money(r.amount_millimes, locale)}</strong>
+            {r.consented && <small>{locale === "ar" ? "بانتظار التسوية" : "Awaiting settlement"}</small>}
+          </div>
+          <button type="button" disabled={disabled} onClick={() => setRefundConfirm(r)}>
+            {r.consented ? t.withdrawConsent : t.chooseRefund}
+          </button>
+        </li>)}</ul>
+      </section>}
       <section className="wallet-panel">
         <h2>{t.requests}</h2><small>{t.recent}</small>
         {!data.topups.length && <p>{t.noRequests}</p>}
@@ -280,8 +302,8 @@ export default function WalletPilot() {
       </section>
     </>}
   </main>
-    <ConfirmDialog open={!!dialogMessage} title={refundConfirm ? t.confirmRefund : t.confirm}
-      message={dialogMessage} confirmLabel={refundConfirm ? t.confirmRefund : t.confirm}
+    <ConfirmDialog open={!!dialogMessage} title={dialogTitle}
+      message={dialogMessage} confirmLabel={dialogTitle}
       cancelLabel={t.close} onCancel={dismissDialog} onConfirm={confirmOperation}
       confirmVariant="primary" busy={busy || loading} />
   </>;
