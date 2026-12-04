@@ -73,6 +73,7 @@ class PrepaidCode(models.Model):
     secure distribution and operator controls are not part of this pilot.
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    hmac_key_id = models.CharField(max_length=24, default="legacy")
     digest = models.CharField(max_length=64, unique=True, editable=False)
     amount_millimes = models.PositiveBigIntegerField()
     funding_reference = models.CharField(max_length=160, unique=True)
@@ -217,3 +218,126 @@ class WalletRefundConsent(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(amount_minor__gt=0), name="wallet2_consent_amount_positive"),
         ]
+
+
+class LedgerAccount(models.Model):
+    class Kind(models.TextChoices):
+        ASSET = "asset", "Asset"
+        LIABILITY = "liability", "Liability"
+        REVENUE = "revenue", "Revenue"
+        EXPENSE = "expense", "Expense"
+
+    code = models.CharField(primary_key=True, max_length=32)
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    label = models.CharField(max_length=80)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(kind__in=("asset", "liability", "revenue", "expense")),
+                name="wallet3_account_kind_valid",
+            ),
+        ]
+
+
+class JournalEntry(models.Model):
+    """LYD journal. Once sealed, correction requires a new entry."""
+
+    class Kind(models.TextChoices):
+        VOUCHER_ISSUE = "voucher_issue", "Voucher issuance"
+        VOUCHER_REDEEM = "voucher_redeem", "Voucher redemption"
+        TRANSFER = "transfer", "Reviewed transfer"
+        PURCHASE = "purchase", "Subscription payment"
+        REFUND = "refund", "Subscription refund"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    source_id = models.UUIDField()
+    wallet_entry = models.OneToOneField(
+        WalletEntry, on_delete=models.PROTECT, null=True, related_name="accounting_entry",
+    )
+    reverses = models.ForeignKey(
+        "self", on_delete=models.PROTECT, null=True, related_name="reversals",
+    )
+    posted_at = models.DateTimeField(auto_now_add=True)
+    sealed = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("kind", "source_id"), name="wallet3_journal_source_once"),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind="voucher_issue", wallet_entry__isnull=True, reverses__isnull=True)
+                    | Q(kind__in=("voucher_redeem", "transfer", "purchase"),
+                        wallet_entry__isnull=False, reverses__isnull=True)
+                    | Q(kind="refund", wallet_entry__isnull=False, reverses__isnull=False)
+                ),
+                name="wallet3_journal_links_valid",
+            ),
+        ]
+        indexes = [models.Index(fields=("-posted_at", "-id"), name="wallet3_journal_history_idx")]
+
+
+class JournalLine(models.Model):
+    class Side(models.TextChoices):
+        DEBIT = "D", "Debit"
+        CREDIT = "C", "Credit"
+
+    entry = models.ForeignKey(JournalEntry, on_delete=models.PROTECT, related_name="lines")
+    account = models.ForeignKey(LedgerAccount, on_delete=models.PROTECT, related_name="lines")
+    side = models.CharField(max_length=1, choices=Side.choices)
+    amount_millimes = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("entry", "account"), name="wallet3_line_account_once"),
+            models.CheckConstraint(
+                condition=Q(amount_millimes__gt=0, side__in=("D", "C")),
+                name="wallet3_line_positive_valid_side",
+            ),
+        ]
+
+
+class GatewayDevice(models.Model):
+    """Enrolled signing key for a dedicated test gateway."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    label = models.CharField(max_length=80)
+    public_key = models.CharField(max_length=130, unique=True)
+    recipient_digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_heartbeat_at = models.DateTimeField(null=True)
+    revoked_at = models.DateTimeField(null=True)
+
+
+class GatewayObservation(models.Model):
+    """Durable transfer evidence awaiting independent review."""
+
+    class State(models.TextChoices):
+        UNMATCHED = "unmatched", "Unmatched"
+        REVIEW = "review", "Review required"
+        DUPLICATE = "duplicate", "Potential duplicate"
+
+    device = models.ForeignKey(GatewayDevice, on_delete=models.PROTECT, related_name="observations")
+    event_id = models.UUIDField()
+    payload_digest = models.CharField(max_length=64)
+    transfer_digest = models.CharField(max_length=64, db_index=True)
+    sender_digest = models.CharField(max_length=64)
+    observation_at = models.DateTimeField()
+    received_at = models.DateTimeField(auto_now_add=True)
+    amount_millimes = models.PositiveIntegerField()
+    state = models.CharField(max_length=12, choices=State.choices)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("device", "event_id"), name="wallet3_gateway_event_once"),
+            models.CheckConstraint(
+                condition=Q(amount_millimes__gte=1000, amount_millimes__lte=50000),
+                name="wallet3_gateway_amount_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(state__in=("unmatched", "review", "duplicate")),
+                name="wallet3_gateway_state_valid",
+            ),
+        ]
+        indexes = [models.Index(fields=("state", "-received_at"), name="wallet3_gateway_review_idx")]

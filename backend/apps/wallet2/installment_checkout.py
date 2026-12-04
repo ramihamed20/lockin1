@@ -16,9 +16,11 @@ from apps.refunds.models import Refund, RefundClaim
 from apps.subscriptions.models import Subscription, SubscriptionAccount
 from apps.subscriptions.services import lock_individual_account, refresh_subscription
 
+from .accounting import post_event
 from .checkout import _KEY, _result, to_millimes
 from .ledger import assert_wallet_reconciled
-from .models import Wallet, WalletEntry
+from .models import JournalEntry, Wallet, WalletEntry
+from .notifications import notify_wallet
 from .services import WalletUnavailable, next_balance
 
 
@@ -114,6 +116,8 @@ def pay_next_installment(*, authenticated_user_id: UUID, agreement_id: UUID,
     sub.last_payment_at = now
     sub.save(update_fields=["last_payment_at", "updated_at"])
     issue_paid_invoice(payment_id=payment.pk)
+    post_event(JournalEntry.Kind.PURCHASE, payment.pk)
+    notify_wallet(user.pk, "installment", payment.pk)
     AuditRecord.objects.create(actor=user, action="wallet2.installment_paid", domain="wallet2",
         target_type="payment", target_id=str(payment.pk), reason="Wallet installment payment",
         source="wallet2_internal", new_state={"number": expected_number, "amount_millimes": quoted_millimes})

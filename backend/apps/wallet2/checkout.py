@@ -26,8 +26,10 @@ from apps.subscriptions.models import Subscription, SubscriptionAccount, Subscri
 from apps.subscriptions.services import create_pending_subscription, lock_individual_account, paid_period_window, transition_subscription
 from platform_core.events import publish_after_commit
 
+from .accounting import post_event
 from .ledger import assert_wallet_reconciled
-from .models import Wallet, WalletEntry
+from .models import JournalEntry, Wallet, WalletEntry
+from .notifications import notify_wallet
 from .services import MAX_AMOUNT, WalletUnavailable, next_balance
 
 _KEY = re.compile(r"[A-Za-z0-9_-]{12,100}", re.ASCII)
@@ -272,6 +274,8 @@ def purchase_subscription(
     activated.subscription.last_payment_at = now
     activated.subscription.save(update_fields=("last_payment_at", "updated_at"))
     issue_paid_invoice(payment_id=payment.pk, **({"period_override": (start, end)} if renewing else {}))
+    post_event(JournalEntry.Kind.PURCHASE, payment.pk)
+    notify_wallet(user.pk, "installment" if pay_in_installments else "purchase", payment.pk)
     publish_after_commit(PaymentSucceeded(
         payment_id=payment.pk, subscription_id=subscription.pk, user_id=user.pk,
         amount_minor=payment.amount_minor, currency=payment.currency, effective_at=now,

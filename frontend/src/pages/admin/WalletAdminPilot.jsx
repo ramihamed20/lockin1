@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "../../api/client.js";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog.jsx";
+import { useI18n } from "../../components/I18nProvider.jsx";
+import WalletFinanceReports from "./WalletFinanceReports.jsx";
 import "../wallet-pilot.css";
 import "./wallet-admin.css";
 
@@ -22,6 +24,7 @@ function amount(text) {
 }
 
 export default function WalletAdminPilot() {
+  const { locale } = useI18n();
   const [data, setData] = useState(null);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -86,6 +89,12 @@ export default function WalletAdminPilot() {
     if (ready) setConfirmation({ title, message, body });
   }
 
+  const tabs = ["transfers", "vouchers", "wallets", "transactions", "refunds", "audit"];
+  if (data?.accounting_enabled) tabs.push("trial");
+  if (data?.gateway_enabled) tabs.push("gateway");
+  const reportTabs = locale === "ar" ? { trial: "ميزان المراجعة", gateway: "بوابة ليبيانا" }
+    : { trial: "Trial balance", gateway: "Libyana gateway" };
+
   return <section className="wallet-admin wallet-pilot">
     <aside className="wallet-warning">Synthetic test environment only. No real funds, provider settlement or live vouchers.</aside>
     <header className="wallet-pilot-header"><div><h2>Financial center</h2><p>Wallet balances, deposits, vouchers and financial audit.</p></div><button type="button" disabled={loading || busy} onClick={refresh}>Refresh</button></header>
@@ -107,8 +116,9 @@ export default function WalletAdminPilot() {
         ].map(([label, value]) => <article className="wallet-panel" key={label}><small>{label}</small><strong>{value}</strong></article>)}
       </div>
       <p className="wallet-admin-note">Diagnostic totals, not an audited financial statement. Lists show at most 50 records.</p>
-      <nav aria-label="Financial sections" className="wallet-admin-tabs">{["transfers", "vouchers", "wallets", "transactions", "refunds", "audit"].map(name =>
-        <button type="button" key={name} aria-pressed={tab === name} className={tab === name ? "" : "wallet-secondary"} onClick={() => setTab(name)}>{name}</button>)}</nav>
+      <nav aria-label="Financial sections" className="wallet-admin-tabs">{tabs.map(name =>
+        <button type="button" key={name} aria-pressed={tab === name} className={tab === name ? "" : "wallet-secondary"} onClick={() => setTab(name)}>{reportTabs[name] || name}</button>)}</nav>
+      {reportTabs[tab] && tabs.includes(tab) && <WalletFinanceReports key={tab} kind={tab} />}
       {tab === "wallets" && <section className="wallet-panel"><h2>Student wallets</h2><form className="wallet-admin-form" onSubmit={e => { e.preventDefault(); setSearch(query); }}><label>Search name or email<input maxLength={100} value={query} onChange={e => setQuery(e.target.value)} /></label><button type="submit" disabled={loading || busy}>Search</button></form>
         {!data.wallets.length && <p>No wallets found.</p>}
         <ul className="wallet-list">{data.wallets.map(w => <li key={w.id}><div><strong>{w.name}</strong><small>{w.account_id}</small></div><div><strong>{money(w.balance_millimes)}</strong><small>{w.frozen ? "Frozen" : "Available"}</small></div></li>)}</ul></section>}

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { walletApi } from "../api/wallet.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { useI18n } from "../components/I18nProvider.jsx";
+import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import "./wallet-pilot.css";
 
 const copy = {
@@ -19,6 +20,9 @@ const copy = {
     choose: "اختر اشتراكًا", buyHint: "يعرض السيرفر عمليات الشراء والتجديد والترقية والأقساط المؤهلة في الاختبار فقط.",
     confirm: "تأكيد عملية الشراء", close: "رجوع", insufficient: "الرصيد غير كافٍ", done: "تم تسجيل العملية. راجع السجل.",
     fail: "تعذر تأكيد النتيجة. حدّث السجل ثم أعد المحاولة بنفس الطلب.", busy: "جاري التنفيذ…",
+    checkOperation: "تحقق من العملية", operationPending: "لم تُستعد نتيجة العملية بعد. يمكنك إعادة إرسال الطلب نفسه.",
+    receipts: "الفواتير وسجل الدفع", checkAgain: "تعذر التحقق. حاول مرة أخرى عند عودة الاتصال.",
+    commitment: "إجمالي الالتزام المالي", confirmRefund: "تأكيد وجهة الاسترداد", refundDestination: "أوافق على استرداد المبلغ المعتمد إلى رصيد Lock-in للشراء داخل المنصة.",
     recent: "آخر 50 عملية", transferSource: "تحويل", noOffers: "لا توجد عروض مؤهلة في الاختبار.",
     noReal: "لا توجد بيانات تحويل فعلية في هذه النسخة.", locked: "لا يمكن تنفيذ العملية الآن.",
   },
@@ -35,6 +39,9 @@ const copy = {
     choose: "Choose a subscription", buyHint: "Test only: server-selected eligible purchases, renewals, upgrades and installments.",
     confirm: "Confirm purchase", close: "Back", insufficient: "Insufficient balance", done: "Action recorded. Check your history.",
     fail: "Result could not be confirmed. Refresh history, then retry the same request.", busy: "Working…",
+    checkOperation: "Check operation", operationPending: "The result is still unknown. You can submit the same request again.",
+    receipts: "Invoices and payment history", checkAgain: "Unable to check. Try again when connected.",
+    commitment: "Total commitment", confirmRefund: "Confirm refund destination", refundDestination: "I choose to receive my approved refund as Lock-in spending balance.",
     recent: "Latest 50 records", transferSource: "Transfer", noOffers: "No eligible test offers.",
     noReal: "No real transfer details are provided in this version.", locked: "Action unavailable.",
   }
@@ -81,6 +88,17 @@ function dateLabel(value, locale) {
   return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
+const pendingStorageKey = "lock-in.wallet-operation";
+const paymentActions = new Set(["purchase", "renewal", "upgrade", "installments", "next_installment"]);
+
+function readPendingOperation() {
+  try {
+    const value = JSON.parse(window.sessionStorage.getItem(pendingStorageKey));
+    if (["topup", "payment"].includes(value?.kind) && /^[A-Za-z0-9_-]{12,100}$/.test(value?.key || "")) return value;
+  } catch { /* The wallet can still check this operation while the page is open. */ }
+  return null;
+}
+
 export default function WalletPilot() {
   const { locale, direction } = useI18n();
   const t = copy[locale === "ar" ? "ar" : "en"];
@@ -96,7 +114,8 @@ export default function WalletPilot() {
   const [refundConfirm, setRefundConfirm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const attempts = useRef(new Map());
+  const [pendingOperation, setPendingOperation] = useState(readPendingOperation);
+  const [showReceipts, setShowReceipts] = useState(false);
   const running = useRef(false);
   const controller = useRef(null);
   const refresh = useCallback(async () => {
@@ -117,23 +136,62 @@ export default function WalletPilot() {
     } finally { if (!next.signal.aborted) setLoading(false); }
   }, []);
   useEffect(() => { refresh(); return () => controller.current?.abort(); }, [refresh]);
+  const dismissDialog = useCallback(() => { setConfirm(null); setRefundConfirm(null); }, []);
+
+  function rememberOperation(operation) {
+    setPendingOperation(operation);
+    try {
+      if (operation) window.sessionStorage.setItem(pendingStorageKey, JSON.stringify(operation));
+      else window.sessionStorage.removeItem(pendingStorageKey);
+    } catch { /* The key is still retained in memory when storage is unavailable. */ }
+  }
+
+  async function checkOperation() {
+    if (running.current || !pendingOperation) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      const result = await walletApi.operation(pendingOperation.kind, pendingOperation.key);
+      rememberOperation(null);
+      if (result.invoice_id) setShowReceipts(true);
+      setConfirm(null);
+      setSelected("");
+      setNotice("done");
+      await refresh();
+    } catch (error) {
+      setNotice(error?.status === 404 ? "operationPending" : "checkAgain");
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
 
   async function submit(body) {
     if (running.current || !data || failed || loading) return;
+    const kind = paymentActions.has(body.action) ? "payment" : body.action === "request" ? "topup" : null;
+    if (kind && pendingOperation && pendingOperation.kind !== kind) {
+      setNotice("operationPending");
+      return;
+    }
     running.current = true; setBusy(true); setNotice("");
-    // Do not retain raw vouchers in the attempt map.
-    const fingerprint = body.action === "redeem" ? "redeem" : JSON.stringify(body);
+    const operation = kind ? pendingOperation || { kind, key: generateIdempotencyKey() } : null;
+    if (operation && !pendingOperation) rememberOperation(operation);
     try {
-      if (!attempts.current.has(fingerprint)) attempts.current.set(fingerprint, generateIdempotencyKey());
-      await walletApi.action(body, attempts.current.get(fingerprint));
-      attempts.current.delete(fingerprint);
+      const result = await walletApi.action(body, operation?.key);
+      if (operation) rememberOperation(null);
+      if (result.invoice_id) setShowReceipts(true);
       if (body.action === "consent_refund") setRefundConfirm(null);
       if (body.action === "redeem") setCode("");
       if (body.action === "request") setAmount("");
-      if (["purchase","renewal","upgrade","installments","next_installment"].includes(body.action)) { setConfirm(null); setSelected(""); }
+      if (paymentActions.has(body.action)) { setConfirm(null); setSelected(""); }
       setNotice("done");
       await refresh();
-    } catch { setNotice("fail"); await refresh(); }
+    } catch (error) {
+      if (operation && !pendingOperation && error?.status === 400) rememberOperation(null);
+      if (paymentActions.has(body.action) || body.action === "consent_refund") dismissDialog();
+      setNotice("fail");
+      await refresh();
+    }
     finally { running.current = false; setBusy(false); }
   }
 
@@ -142,21 +200,51 @@ export default function WalletPilot() {
   const withinLimit = amountMinor && BigInt(amountMinor) >= 1000n && BigInt(amountMinor) <= (channel === "libyana" ? 50000n : 100000n);
   const disabled = busy || loading || failed || !data;
   const affordable = quote && data && BigInt(data.balance_millimes) >= BigInt(quote.amount);
-  return <main className="wallet-pilot" dir={direction}>
+  let dialogMessage;
+  if (confirm) {
+    dialogMessage = modeLabel(confirm.mode, locale) + " · " + confirm.title + " · " + money(confirm.amount, locale);
+    if (confirm.mode === "installments") {
+      const schedule = confirm.schedule_millimes.map(n => money(n, locale)).join(" + ");
+      dialogMessage += " · " + t.commitment + " " + money(confirm.total_millimes, locale) + " · " + schedule;
+    }
+  } else if (refundConfirm) {
+    dialogMessage = t.refundDestination + " " + money(refundConfirm.amount_millimes, locale);
+  }
+
+  function confirmOperation() {
+    if (confirm) submit(actionFor(confirm));
+    else if (refundConfirm) {
+      submit({
+        action: "consent_refund",
+        claim_id: refundConfirm.id,
+        approved_amount_minor: refundConfirm.approved_amount_minor,
+        consent_to_wallet: true
+      });
+    }
+  }
+
+  return <><main className="wallet-pilot" dir={direction}>
     <header className="wallet-pilot-header">
-      <div><p className="wallet-eyebrow">LOCK-IN / WALLET</p><h1>{t.title}</h1><p>{t.subtitle}</p></div>
+      <div><h1>{t.title}</h1><p>{t.subtitle}</p></div>
       <Link className="wallet-link" to="/subscription">{t.back}</Link>
     </header>
     <aside className="wallet-warning" role="note">{t.pilot}</aside>
-    {loading && !data && <p role="status">{t.loading}</p>}
+    {loading && !data && <div className="wallet-hero wallet-skeleton" role="status">
+      <p>{t.loading}</p><span aria-hidden="true" />
+    </div>}
     {failed && <section className="wallet-panel" role="alert"><p>{t.unavailable}</p><button type="button" onClick={refresh}>{t.retry}</button></section>}
     {data && !failed && <>
       <section className="wallet-hero">
-        <div className="wallet-hero-top"><span>LOCK-IN WALLET</span><button type="button" disabled={busy || loading} onClick={refresh}>{t.refresh}</button></div>
-        <p>{t.balance}</p><strong className="wallet-amount" dir="ltr">{money(data.balance_millimes, locale)}</strong>
+        <div className="wallet-hero-top"><p>{t.balance}</p><button type="button" disabled={busy || loading} onClick={refresh}>{t.refresh}</button></div>
+        <strong className="wallet-amount" dir="ltr">{money(data.balance_millimes, locale)}</strong>
         {data.frozen && <p role="status">{t.frozen}</p>}
       </section>
       {notice && <p className="wallet-notice" role={notice === "fail" ? "alert" : "status"}>{t[notice]}</p>}
+      {pendingOperation && <div className="wallet-panel">
+        <p>{t.operationPending}</p>
+        <button type="button" disabled={busy || loading} onClick={checkOperation}>{t.checkOperation}</button>
+      </div>}
+      {showReceipts && <Link className="wallet-link" to="/subscription">{t.receipts}</Link>}
       <div className="wallet-pilot-grid">
         <form className="wallet-panel" onSubmit={e => { e.preventDefault(); submit({ action: "redeem", code }); }}>
           <h2>{t.redeem}</h2><p>{t.redeemHint}</p>
@@ -176,11 +264,10 @@ export default function WalletPilot() {
         {data.can_purchase && offers.length ? <>
           <label>{t.choose}<select value={selected} disabled={disabled || !!confirm} onChange={e => setSelected(e.target.value)}><option value="">{t.choose}</option>{offers.map(o => <option key={o.key} value={o.key}>{modeLabel(o.mode, locale)}: {o.title} — {money(o.amount, locale)}</option>)}</select></label>
           {quote && !affordable && <p role="status">{t.insufficient}</p>}
-          {!confirm && <button type="button" disabled={disabled || !affordable} onClick={() => setConfirm(quote)}>{t.buy}</button>}
-          {confirm && <div className="wallet-confirm"><strong>{t.confirm}</strong><p>{modeLabel(confirm.mode, locale)}: {confirm.title} — {money(confirm.amount, locale)}</p>{confirm.mode === "installments" && <p>{locale === "ar" ? "إجمالي الالتزام المالي" : "Total commitment"}: {money(confirm.total_millimes, locale)} · {confirm.schedule_millimes.map(n => money(n, locale)).join(" + ")}</p>}<div><button type="button" disabled={disabled || !affordable} onClick={() => submit(actionFor(confirm))}>{t.confirm}</button><button type="button" className="wallet-secondary" disabled={busy} onClick={() => setConfirm(null)}>{t.close}</button></div></div>}
+          <button type="button" disabled={disabled || !affordable} onClick={() => setConfirm(quote)}>{t.buy}</button>
         </> : <p>{t.noOffers}</p>}
       </section>
-      {!!data.refund_claims?.length && <section className="wallet-panel"><h2>{locale === "ar" ? "الاستردادات المعتمدة" : "Approved refunds"}</h2><ul className="wallet-list">{data.refund_claims.map(r => <li key={r.id}><strong>{money(r.amount_millimes, locale)}</strong>{r.consented ? <small>{locale === "ar" ? "بانتظار التسوية" : "Awaiting settlement"}</small> : <button type="button" disabled={disabled} onClick={() => setRefundConfirm(r)}>{locale === "ar" ? "اختيار الاسترداد للمحفظة" : "Choose wallet refund"}</button>}</li>)}</ul>{refundConfirm && <div className="wallet-confirm"><p>{locale === "ar" ? "أوافق على استرداد المبلغ المعتمد إلى رصيد Lock-in المخصص للشراء داخل المنصة، وليس تحويلًا نقديًا." : "I choose to receive the approved amount as Lock-in spending balance, not a cash transfer."}</p><strong>{money(refundConfirm.amount_millimes, locale)}</strong><button type="button" disabled={disabled} onClick={() => submit({action:"consent_refund", claim_id:refundConfirm.id, approved_amount_minor:refundConfirm.approved_amount_minor, consent_to_wallet:true})}>{t.confirm}</button><button type="button" className="wallet-secondary" disabled={busy} onClick={() => setRefundConfirm(null)}>{t.close}</button></div>}</section>}
+      {!!data.refund_claims?.length && <section className="wallet-panel"><h2>{locale === "ar" ? "الاستردادات المعتمدة" : "Approved refunds"}</h2><ul className="wallet-list">{data.refund_claims.map(r => <li key={r.id}><strong>{money(r.amount_millimes, locale)}</strong>{r.consented ? <small>{locale === "ar" ? "بانتظار التسوية" : "Awaiting settlement"}</small> : <button type="button" disabled={disabled} onClick={() => setRefundConfirm(r)}>{locale === "ar" ? "اختيار الاسترداد للمحفظة" : "Choose wallet refund"}</button>}</li>)}</ul></section>}
       <section className="wallet-panel">
         <h2>{t.requests}</h2><small>{t.recent}</small>
         {!data.topups.length && <p>{t.noRequests}</p>}
@@ -192,5 +279,10 @@ export default function WalletPilot() {
         <ul className="wallet-list">{data.entries.map(item => <li key={item.id}><div><strong>{item.source === "transfer" ? t.transferSource : t[item.source] || item.source}</strong><small>{dateLabel(item.created_at, locale)}</small></div><strong className={item.direction === "credit" ? "wallet-credit" : ""} dir="ltr">{item.direction === "credit" ? "+" : "−"}{money(item.amount_millimes, locale)}</strong></li>)}</ul>
       </section>
     </>}
-  </main>;
+  </main>
+    <ConfirmDialog open={!!dialogMessage} title={refundConfirm ? t.confirmRefund : t.confirm}
+      message={dialogMessage} confirmLabel={refundConfirm ? t.confirmRefund : t.confirm}
+      cancelLabel={t.close} onCancel={dismissDialog} onConfirm={confirmOperation}
+      confirmVariant="primary" busy={busy || loading} />
+  </>;
 }

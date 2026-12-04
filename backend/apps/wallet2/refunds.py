@@ -17,9 +17,11 @@ from apps.refunds.validation import validate_refund_transition
 from apps.subscriptions.models import Subscription, SubscriptionAccount
 from platform_core.events import publish_after_commit
 
+from .accounting import post_event
 from .checkout import to_millimes
 from .ledger import assert_wallet_reconciled
-from .models import Wallet, WalletEntry, WalletRefundConsent
+from .models import JournalEntry, Wallet, WalletEntry, WalletRefundConsent
+from .notifications import notify_wallet
 from .services import WalletUnavailable, next_balance
 
 
@@ -161,6 +163,8 @@ def complete_wallet_refund(*, claim_id, actor_id, reason):
                               "wallet_entry_id": str(credit.pk), "approver_id": str(actor.pk)}
     claim.completed_at = now
     claim.save(update_fields=["status", "transfer_reference", "transfer_details", "completed_at", "updated_at"])
+    post_event(JournalEntry.Kind.REFUND, refund.pk)
+    notify_wallet(claim.user_id, "refund", refund.pk)
     record_audit(actor=actor, action="wallet2.refund_credited", domain="wallet2",
         target_type="refunds.refund_claim", target_id=str(claim.pk), reason=reason.strip(),
         source="wallet2_internal", new_state={"entry_id": str(credit.pk), "amount_minor": amount})

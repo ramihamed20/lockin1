@@ -5,13 +5,17 @@ import re
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.subscriptions.models import SubscriptionAccount
+from .accounting import post_event
 from .ledger import assert_wallet_reconciled
-from .models import PrepaidCode, VoucherFunding, Wallet, WalletEntry
+from .models import JournalEntry, PrepaidCode, VoucherFunding, Wallet, WalletEntry
+from .notifications import notify_wallet
 
 _CODE = re.compile(r"LK-[A-Z2-7]{26}", re.ASCII)
+_KEY_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,23}", re.ASCII)
 MAX_AMOUNT = 9_223_372_036_854_775_807
 
 
@@ -23,14 +27,37 @@ class InvalidCode(ValueError):
     pass
 
 
-def code_digest(code: str) -> str:
-    """Use a dedicated stable secret; never log the raw code."""
-    secret = getattr(settings, "WALLET2_CODE_HMAC_KEY", "")
-    if not isinstance(secret, str) or len(secret.encode("utf-8")) < 32:
+def voucher_key_id() -> str:
+    return getattr(settings, "WALLET3_VOUCHER_PRIMARY_KEY_ID", "legacy")
+
+
+def voucher_keyring() -> dict[str, bytes]:
+    configured = getattr(settings, "WALLET3_VOUCHER_HMAC_KEYS", {})
+    legacy = getattr(settings, "WALLET2_CODE_HMAC_KEY", "")
+    if not isinstance(configured, dict) or "legacy" in configured or len(configured) > 4:
+        raise WalletUnavailable("Invalid voucher key configuration.")
+    keys = dict(configured)
+    if legacy:
+        keys["legacy"] = legacy
+    primary = voucher_key_id()
+    if not isinstance(primary, str) or primary not in keys or any(
+        not isinstance(key, str) or not _KEY_ID.fullmatch(key)
+        or not isinstance(secret, str) or len(secret.encode("utf-8")) < 32
+        for key, secret in keys.items()
+    ):
         raise WalletUnavailable("Voucher secret not configured.")
+    return {key: secret.encode("utf-8") for key, secret in keys.items()}
+
+
+def _code_bytes(code: str) -> bytes:
     if not isinstance(code, str) or not _CODE.fullmatch(code):
         raise InvalidCode("Invalid or unavailable code.")
-    return hmac.new(secret.encode("utf-8"), code.encode("ascii"), hashlib.sha256).hexdigest()
+    return code.encode("ascii")
+
+
+def code_digest(code: str) -> str:
+    """Sign new codes using the configured primary key."""
+    return hmac.new(voucher_keyring()[voucher_key_id()], _code_bytes(code), hashlib.sha256).hexdigest()
 
 
 def next_balance(current: int, amount: int, direction: str) -> int:
@@ -64,10 +91,14 @@ def redeem_prepaid_code(*, account_id, authenticated_user_id, code: str) -> Wall
     ).first()
     if account is None:
         raise WalletUnavailable("Wallet unavailable.")
-    digest = code_digest(code)
-    voucher = PrepaidCode.objects.select_for_update().filter(digest=digest).first()
-    if voucher is None:
+    raw = _code_bytes(code)
+    candidates = Q()
+    for key_id, secret in voucher_keyring().items():
+        candidates |= Q(hmac_key_id=key_id, digest=hmac.new(secret, raw, hashlib.sha256).hexdigest())
+    vouchers = list(PrepaidCode.objects.select_for_update().filter(candidates).order_by("pk")[:2])
+    if len(vouchers) != 1:
         raise InvalidCode("Invalid or unavailable code.")
+    voucher = vouchers[0]
     if not VoucherFunding.objects.filter(
         voucher=voucher, approved_at__isnull=False, approved_by__isnull=False,
         reference=voucher.funding_reference, amount_millimes=voucher.amount_millimes,
@@ -96,4 +127,6 @@ def redeem_prepaid_code(*, account_id, authenticated_user_id, code: str) -> Wall
     wallet.save(update_fields=("balance_millimes",))
     voucher.redeemed_entry = entry
     voucher.save(update_fields=("redeemed_entry",))
+    post_event(JournalEntry.Kind.VOUCHER_REDEEM, voucher.pk)
+    notify_wallet(authenticated_user_id, "voucher_redeemed", voucher.pk)
     return entry

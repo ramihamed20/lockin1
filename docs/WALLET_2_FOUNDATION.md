@@ -1,5 +1,7 @@
 # Lock-in Wallet 2.0 — foundation only
 
+This document records the original pilot milestones. The [Financial System 3.0 implementation report](../LOCKIN_FINANCIAL_SYSTEM_3_FINAL_REPORT.md) records later PostgreSQL, browser and recovery evidence and the current release blockers.
+
 Status: isolated Django app, registered only in explicit test settings, not tested on PostgreSQL, not active.
 Base: production main e868fba39f68def71a110c054f0399d708950142; separate from the Libyana Android pilot.
 

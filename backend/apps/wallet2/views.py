@@ -11,10 +11,11 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.accounts.rate_limits import AttemptBudget, reserve_attempts
 from apps.accounts.services import auth_attempt_fingerprint
+from apps.payments.models import Payment
 from apps.subscriptions.models import SubscriptionAccount
 from platform_core.network import client_ip
 
-from .checkout import purchase_subscription, to_millimes
+from .checkout import _KEY, _result, purchase_subscription, to_millimes
 from apps.refunds.models import RefundClaim
 from .refunds import consent_to_wallet_refund
 from .installment_checkout import pay_next_installment
@@ -90,13 +91,45 @@ class ActionSerializer(serializers.Serializer):
         return attrs
 
 
-class WalletPilotView(APIView):
+class WalletPrivateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
         response["Cache-Control"] = "no-store, private"
         return response
+
+
+class WalletOperationView(WalletPrivateView):
+    def get(self, request):
+        account = _account(_user(request))
+        key = request.headers.get("Idempotency-Key", "")
+        if account is None or not _KEY.fullmatch(key):
+            raise NotFound()
+        kind = request.query_params.get("kind")
+        if kind == "topup":
+            item = TransferTopup.objects.filter(account=account, idempotency_key=key).first()
+            if item is not None:
+                return Response({"topup_id": str(item.pk), "status": item.status})
+        if kind == "payment":
+            payment = Payment.objects.filter(
+                account=account, idempotency_key=f"wallet2:{key}", method=Payment.Method.WALLET,
+                status__in=(Payment.Status.SUCCEEDED, Payment.Status.PARTIALLY_REFUNDED,
+                            Payment.Status.REFUNDED),
+            ).first()
+            if payment is not None:
+                try:
+                    result = _result(payment, account.pk, created=False)
+                except (ValueError, ObjectDoesNotExist):
+                    raise ValidationError({"detail": "Operation requires reconciliation."}) from None
+                return Response({
+                    "payment_id": str(result.payment_id), "invoice_id": str(result.invoice_id),
+                    "status": payment.status,
+                })
+        raise NotFound()
+
+
+class WalletPilotView(WalletPrivateView):
 
     def get(self, request):
         user = _user(request)

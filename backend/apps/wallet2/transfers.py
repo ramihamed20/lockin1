@@ -10,8 +10,10 @@ from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 from apps.subscriptions.models import SubscriptionAccount
 
+from .accounting import post_event
 from .ledger import assert_wallet_reconciled
-from .models import FundingReference, TransferTopup, Wallet, WalletEntry
+from .models import FundingReference, JournalEntry, TransferTopup, Wallet, WalletEntry
+from .notifications import notify_wallet
 from .services import WalletUnavailable, next_balance
 
 _KEY = re.compile(r"[A-Za-z0-9_-]{12,100}", re.ASCII)
@@ -78,6 +80,8 @@ def request_topup(*, account_id: UUID, authenticated_user_id: UUID, channel: str
     )
     if not created and (topup.channel != channel or topup.amount_millimes != amount_millimes):
         raise ValueError("Request key conflict.")
+    if created:
+        notify_wallet(authenticated_user_id, "topup_requested", topup.pk)
     return topup
 
 
@@ -155,6 +159,8 @@ def approve_transfer(*, actor_id: UUID, topup_id: UUID) -> WalletEntry:
     topup.approved_by = actor
     topup.status = TransferTopup.Status.CREDITED
     topup.save(update_fields=("entry", "approved_by", "status"))
+    post_event(JournalEntry.Kind.TRANSFER, topup.pk)
+    notify_wallet(account.primary_user_id, "topup_credited", topup.pk)
     _audit(actor, topup, "wallet2.transfer_credited")
     return entry
 

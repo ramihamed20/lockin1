@@ -1,7 +1,11 @@
 """Bounded, test-only financial console; no direct balance editing."""
+import csv
+
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q, Sum
+from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -15,10 +19,12 @@ from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 
 from apps.refunds.models import RefundClaim
+from .accounting import accounting_enabled, accounting_snapshot
 from .checkout import to_millimes
+from .gateway import HEARTBEAT_TIMEOUT, gateway_enabled
 from .refunds import complete_wallet_refund
 from .issuance import approve_funding, issue_voucher, request_funding
-from .models import PrepaidCode, TransferTopup, VoucherFunding, Wallet, WalletEntry
+from .models import GatewayDevice, GatewayObservation, PrepaidCode, TransferTopup, VoucherFunding, Wallet, WalletEntry
 from .transfers import approve_transfer, review_transfer
 
 
@@ -74,7 +80,7 @@ class AdminActionSerializer(serializers.Serializer):
         return attrs
 
 
-class WalletAdminPilotView(APIView):
+class WalletAdminPrivateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def finalize_response(self, request, response, *args, **kwargs):
@@ -82,6 +88,69 @@ class WalletAdminPilotView(APIView):
         response["Cache-Control"] = "no-store, private"
         return response
 
+
+class WalletAccountingView(WalletAdminPrivateView):
+    def get(self, request):
+        user = operator(request)
+        if not accounting_enabled():
+            raise NotFound()
+        csv_requested = request.query_params.get("download") == "csv"
+        can_export = has_operational_capability(user, "reports.export")
+        if csv_requested and not can_export:
+            raise PermissionDenied()
+        snapshot = accounting_snapshot()
+        if csv_requested:
+            response = HttpResponse(content_type="text/csv; charset=utf-8")
+            response["Content-Disposition"] = 'attachment; filename="lockin-trial-balance-lyd.csv"'
+            writer = csv.writer(response)
+            writer.writerow(("account", "debit_millimes", "credit_millimes"))
+            writer.writerows(
+                (row.code, row.debit_millimes, row.credit_millimes)
+                for row in snapshot.trial_balance
+            )
+            return response
+        return no_store({
+            "currency": "LYD",
+            "reconciled": snapshot.reconciled,
+            "can_export": can_export,
+            "unaccounted_wallet_entries": snapshot.unaccounted_wallet_entries,
+            "unaccounted_issued_vouchers": snapshot.unaccounted_issued_vouchers,
+            "wallet_difference_millimes": str(snapshot.wallet_difference_millimes),
+            "voucher_difference_millimes": str(snapshot.voucher_difference_millimes),
+            "trial_balance": [
+                {"code": row.code, "debit_millimes": str(row.debit_millimes),
+                 "credit_millimes": str(row.credit_millimes)}
+                for row in snapshot.trial_balance
+            ],
+        })
+
+
+class WalletGatewayReviewView(WalletAdminPrivateView):
+    def get(self, request):
+        operator(request)
+        if not gateway_enabled():
+            raise NotFound()
+        offline_before = timezone.now() - HEARTBEAT_TIMEOUT
+        devices = GatewayDevice.objects.order_by("label", "id")[:50]
+        observations = GatewayObservation.objects.order_by("-received_at", "-id")[:50]
+        return no_store({
+            "devices": [
+                {"id": str(device.pk), "label": device.label,
+                 "status": ("revoked" if device.revoked_at else
+                            "online" if device.last_heartbeat_at and
+                            device.last_heartbeat_at >= offline_before else "offline"),
+                 "last_heartbeat_at": device.last_heartbeat_at}
+                for device in devices
+            ],
+            "observations": [
+                {"event_id": str(item.event_id), "device_id": str(item.device_id), "state": item.state,
+                 "amount_millimes": str(item.amount_millimes), "received_at": item.received_at}
+                for item in observations
+            ],
+        })
+
+
+class WalletAdminPilotView(WalletAdminPrivateView):
     def get(self, request):
         user = operator(request)
         can_manage = has_operational_capability(user, "payments.manage")
@@ -108,6 +177,8 @@ class WalletAdminPilotView(APIView):
                 refund_rows.append({"id": str(claim.pk), "name": claim.user.full_name, "amount_millimes": str(value), "owner_id": str(claim.user_id), "reviewer_id": str(claim.reviewed_by_id) if claim.reviewed_by_id else None})
         return no_store({
             "test_only": True,
+            "accounting_enabled": accounting_enabled(),
+            "gateway_enabled": gateway_enabled(),
             "refund_claims": refund_rows,
             "actor_id": str(user.pk),
             "can_manage": can_manage,

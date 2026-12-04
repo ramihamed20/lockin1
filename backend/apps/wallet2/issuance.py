@@ -11,8 +11,9 @@ from apps.accounts.models import User
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 
-from .models import FundingReference, PrepaidCode, VoucherFunding
-from .services import WalletUnavailable, code_digest
+from .accounting import post_event
+from .models import FundingReference, JournalEntry, PrepaidCode, VoucherFunding
+from .services import WalletUnavailable, code_digest, voucher_key_id
 from .vouchers import generate_code
 
 DENOMINATIONS = frozenset({5000, 10000, 20000, 25000, 50000, 100000})
@@ -106,10 +107,11 @@ def issue_voucher(*, actor_id: UUID, funding_id: UUID) -> IssuedVoucher:
         raise ValueError("Unsupported voucher denomination.")
     raw = generate_code()
     voucher = PrepaidCode.objects.create(
-        digest=code_digest(raw), amount_millimes=funding.amount_millimes,
+        digest=code_digest(raw), hmac_key_id=voucher_key_id(), amount_millimes=funding.amount_millimes,
         funding_reference=funding.reference,
     )
     funding.voucher = voucher
     funding.save(update_fields=("voucher",))
+    post_event(JournalEntry.Kind.VOUCHER_ISSUE, voucher.pk)
     _audit(actor, funding, "wallet2.voucher_issued")
     return IssuedVoucher(voucher.pk, raw)

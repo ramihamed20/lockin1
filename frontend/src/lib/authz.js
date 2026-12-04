@@ -28,7 +28,7 @@ const CURRENT_AUTHENTICATED_ROUTES = new Set([
 ]);
 
 export const ROUTE_ACCESS_CONFIG = Object.freeze([
-  ...(import.meta.env.VITE_WALLET_PILOT === "true" ? [{ path: "/operations/admin/wallet-finance", capability: "payments.view", exact: true }] : []),
+  ...(import.meta.env?.VITE_WALLET_PILOT === "true" ? [{ path: "/operations/admin/wallet-finance", capability: "payments.view", exact: true }] : []),
   { path: "/operations/admin/content", capability: "content.view" },
   { path: "/operations/admin/questions", capability: "assessments.view" },
   { path: "/operations/admin", capability: "overview.view" },
@@ -91,7 +91,7 @@ export function canAccessRoute(userOrSession, path, operationsSession) {
   const user = sessionUser(userOrSession);
   if (!user || !user.id) return false;
 
-  if (currentPath === "/operations/admin/wallet-finance" && import.meta.env.VITE_WALLET_PILOT !== "true") return false;
+  if (currentPath === "/operations/admin/wallet-finance" && import.meta.env?.VITE_WALLET_PILOT !== "true") return false;
   const configuredRoute = ROUTE_ACCESS_CONFIG.find((config) => routeMatches(config, currentPath));
   if (configuredRoute) {
     if (configuredRoute.productRole && hasProductRole(user, configuredRoute.productRole)) return true;
@@ -101,7 +101,7 @@ export function canAccessRoute(userOrSession, path, operationsSession) {
     return false;
   }
 
-  if (currentPath === "/wallet") return import.meta.env.VITE_WALLET_PILOT === "true";
+  if (currentPath === "/wallet") return import.meta.env?.VITE_WALLET_PILOT === "true";
   if (CURRENT_AUTHENTICATED_ROUTES.has(currentPath)) return true;
   return (
     // Every student-facing view of one catalog sheet: the sheet itself, its

@@ -473,6 +473,13 @@ def test_delayed_card_approval_preserves_the_agreed_installment_dates():
     user.policy_accepted_at = timezone.now()
     user.save()
     price = Price.objects.select_related("plan_version").get(code="dentistry_pre_midterm_30_lyd")
+    # Keep the synthetic purchase within the installment sales window as the
+    # calendar passes the seeded term. The production eligibility check still runs.
+    price.plan_version.terms = {
+        **price.plan_version.terms,
+        "fixed_period_ends_at": (timezone.now() + timedelta(days=90)).isoformat(),
+    }
+    price.plan_version.save(update_fields=["terms"])
     purchase = submit_manual_recharge(
         user=user,
         price=price,
