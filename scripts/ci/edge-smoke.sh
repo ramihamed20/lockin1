@@ -268,7 +268,7 @@ fi
 headers="$(curl --silent --insecure --head --max-time 5 --header "Host: $public_host" \
     "https://127.0.0.1:$https_port/" || true)"
 case "$headers" in
-    *"Content-Security-Policy"*) pass "security headers are applied" ;;
+    *"Content-Security-Policy"*|*"content-security-policy"*) pass "security headers are applied" ;;
     *) fail "security headers are missing" ;;
 esac
 

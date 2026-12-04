@@ -3,6 +3,7 @@ import { offlineDatabase } from "./database.js";
 import { offlineAccessStatus } from "./lease.js";
 import { captureOfflineSession, mutateOfflineCache } from "./sessionScope.js";
 import { fetchPdfBlob } from "./pdfTransfer.js";
+import { warmOfflineReader } from "./readerWarmerRegistry.js";
 
 const cacheName = (userId) => `lock-in-private-offline-v1-${userId}`;
 const cacheKey = (userId, itemId, checksum = "") => new URL(`/__lockin_offline__/${encodeURIComponent(userId)}/${encodeURIComponent(itemId)}${checksum ? `/${encodeURIComponent(checksum)}` : ""}`, globalThis.location.origin).href;
@@ -223,84 +224,8 @@ async function downloadFile(userId, item, onProgress, assertCurrent, signal) {
   }
 }
 
-let readerWarmPromise = null;
-
-async function waitForServiceWorkerController() {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
-  if (navigator.serviceWorker.controller) return true;
-  const registration = await navigator.serviceWorker.getRegistration().catch(() => undefined);
-  if (!registration || (!registration.installing && !registration.waiting && !registration.active)) {
-    return false;
-  }
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      navigator.serviceWorker.removeEventListener("controllerchange", onControl);
-      globalThis.clearTimeout(timer);
-      resolve(value);
-    };
-    const onControl = () => finish(Boolean(navigator.serviceWorker.controller));
-    const timer = globalThis.setTimeout(() => finish(Boolean(navigator.serviceWorker.controller)), 10_000);
-    navigator.serviceWorker.addEventListener("controllerchange", onControl, { once: true });
-    if (navigator.serviceWorker.controller) finish(true);
-  });
-}
-
-async function waitForCached(urls) {
-  if (typeof caches === "undefined" || !urls.length) return;
-  const deadline = Date.now() + 1_500;
-  while (Date.now() < deadline) {
-    const matches = await Promise.all(urls.map((url) => caches.match(url).catch(() => undefined)));
-    if (matches.every(Boolean)) return;
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 40));
-  }
-}
-
-/**
- * Warms the lazy PDF reader chunks, PDF.js worker, and active locale into the
- * service worker runtime cache before a PDF download reports offline-ready so
- * cold offline starts open the reader without forcing every PWA install to
- * precache ~2.6 MiB of PDF.js assets upfront.
- */
-function warmOfflinePdfReader() {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return Promise.resolve();
-  readerWarmPromise ??= (async () => {
-    const controlled = await waitForServiceWorkerController();
-    if (!controlled) {
-      readerWarmPromise = null;
-      return;
-    }
-    const [pdfjsLib] = await Promise.all([
-      import("../workspace/catalog/pdfJsAdapter.js").then((mod) => mod.loadPdfLibrary()),
-      import("../workspace/catalog/WorkspaceKeepAlive.jsx"),
-      import("../pages/CatalogFocusWorkspace.jsx"),
-      import("../workspace/assistance/StudyCompanion.jsx"),
-      import("../pages/Materials.jsx"),
-      import("../pages/Dashboard.jsx")
-    ]);
-    const workerSrc = pdfjsLib?.GlobalWorkerOptions?.workerSrc;
-    const warmUrls = new Set();
-    if (typeof workerSrc === "string" && workerSrc) {
-      warmUrls.add(new URL(workerSrc, globalThis.location.origin).href);
-    }
-    if (typeof globalThis.performance?.getEntriesByType === "function") {
-      for (const entry of globalThis.performance.getEntriesByType("resource")) {
-        if (/\/assets\/[^?#]+\.(?:m?js|css)$/.test(entry.name)) warmUrls.add(entry.name);
-      }
-    }
-    const urlList = [...warmUrls];
-    await Promise.all(urlList.map((url) => fetch(url).then((res) => res.arrayBuffer()).catch(() => undefined)));
-    await waitForCached(urlList);
-  })().catch(() => {
-    readerWarmPromise = null;
-  });
-  return readerWarmPromise;
-}
-
 async function storePdfBlob(userId, item, blob, received, assertCurrent) {
-  await warmOfflinePdfReader();
+  await warmOfflineReader().catch(() => undefined);
   return mutateOfflineCache(userId, async () => {
     assertCurrent();
     if (await isOfflineItemRemoved(userId, item.id)) return null;
@@ -339,7 +264,7 @@ async function performDownload(userId, item, onProgress, assertCurrent, signal) 
   if (!item?.available || typeof item.download_url !== "string") throw new Error("Invalid download item.");
   if (await isOfflineItemRemoved(userId, item.id)) return null;
   if (await isOwnContentStored(userId, item)) {
-    if (!JSON_TYPES.has(item.type)) await warmOfflinePdfReader();
+    if (!JSON_TYPES.has(item.type)) await warmOfflineReader().catch(() => undefined);
     return readDownloadMetadata(userId, item.id);
   }
   if (!JSON_TYPES.has(item.type)) {
