@@ -37,16 +37,22 @@ def record_privacy_suppression(
         reason=reason[:120],
     )
 
-    def _persist_external() -> None:
-        from django.apps import apps as django_apps
+    from django.apps import apps as django_apps
 
-        if not django_apps.is_installed("apps.intelligence"):
-            return
-        from apps.intelligence.suppression_ledger import persist_suppression_record_durably
+    if django_apps.is_installed("apps.intelligence"):
+        from apps.intelligence.suppression_ledger import (
+            persist_suppression_record_durably,
+            write_durable_suppression_intent,
+        )
 
-        persist_suppression_record_durably(record)
+        # Phase 1 (Pre-Commit WAL Intent): fsync to independent external storage BEFORE
+        # PostgreSQL commits, closing the crash window between DB commit and on_commit ACK.
+        write_durable_suppression_intent(record)
 
-    transaction.on_commit(_persist_external)
+        def _persist_external() -> None:
+            persist_suppression_record_durably(record)
+
+        transaction.on_commit(_persist_external)
     return record
 
 

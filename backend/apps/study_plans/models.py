@@ -13,6 +13,7 @@ from .v3_models import (  # noqa: F401
     MasterySnapshot,
     PdfPageFingerprint,
     PlannerConfigVersion,
+    PlanPatchProposal,
     PlanRevision,
     PlanScope,
     PlanScopeExclusion,

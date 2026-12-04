@@ -29,15 +29,21 @@ from apps.accounts.privacy_suppression import (
     apply_privacy_suppression_records,
     record_privacy_suppression,
 )
-from apps.study_plans.v3_models import StudentLearningProfile
+from apps.study_plans.v3_models import PlanPatchProposal, StudentLearningProfile
 
 from .memory_model import CALIBRATION_NOTICE_AR, CALIBRATION_NOTICE_EN
 from .models import (
+    DiagnosticHypothesis,
+    DirtyConceptQueue,
+    Intervention,
     LearnerConceptState,
     LearnerMemoryProfile,
+    LearningDecision,
     LearningEvent,
     LearningEvidence,
     LearningOutboxEvent,
+    PersonalBundle,
+    StrategyOutcomeRecord,
 )
 
 
@@ -55,7 +61,7 @@ def reset_learning_memory(
     user: User,
     reason: str = "student_requested_reset",
 ) -> dict[str, Any]:
-    """Atomically wipe student's derived learning memory and fence all resurrection vectors."""
+    """Atomically wipe student's derived learning memory (P1 + P2) and fence all resurrection."""
     locked_user = User.objects.select_for_update().get(pk=user.pk)
     suppression = record_privacy_suppression(
         user=locked_user,
@@ -89,6 +95,22 @@ def reset_learning_memory(
     deleted_evidences, _ = LearningEvidence.objects.filter(user=locked_user).delete()
     deleted_states, _ = LearnerConceptState.objects.filter(user=locked_user).delete()
 
+    # Wipe P2 derived decision, strategy, bundle, and dirty queue rows cleanly.
+    deleted_dirty, _ = DirtyConceptQueue.objects.filter(user=locked_user).delete()
+    deleted_bundles, _ = PersonalBundle.objects.filter(user=locked_user).delete()
+    deleted_interventions, _ = Intervention.objects.filter(user=locked_user).delete()
+    deleted_decisions, _ = LearningDecision.objects.filter(user=locked_user).delete()
+    deleted_hypotheses, _ = DiagnosticHypothesis.objects.filter(user=locked_user).delete()
+    deleted_strategy, _ = StrategyOutcomeRecord.objects.filter(user=locked_user).delete()
+    cancelled_plan_patches = PlanPatchProposal.objects.filter(
+        user=locked_user,
+        status=PlanPatchProposal.Status.PROPOSED,
+    ).update(
+        status=PlanPatchProposal.Status.CANCELLED,
+        confirm_token="",
+        updated_at=now,
+    )
+
     # Keep Study Plan 3.0 adaptive profile synchronized on memory reset.
     StudentLearningProfile.objects.filter(user=locked_user).update(
         u_reading=1.0,
@@ -111,6 +133,13 @@ def reset_learning_memory(
         "cancelled_outbox_events": cancelled_outbox,
         "deleted_evidences": deleted_evidences,
         "deleted_concept_states": deleted_states,
+        "deleted_dirty_concepts": deleted_dirty,
+        "deleted_interventions": deleted_interventions,
+        "deleted_decisions": deleted_decisions,
+        "deleted_hypotheses": deleted_hypotheses,
+        "deleted_strategy_records": deleted_strategy,
+        "deleted_personal_bundles": deleted_bundles,
+        "cancelled_plan_patches": cancelled_plan_patches,
     }
 
 
@@ -165,9 +194,33 @@ def export_learning_memory(*, user: User) -> dict[str, Any]:
         }
         for ev in LearningEvidence.objects.filter(user=user).order_by("-occurred_at")[:2000]
     ]
+    interventions = [
+        {
+            "id": str(iv.pk),
+            "concept_id": str(iv.concept_id),
+            "intervention_type": iv.intervention_type,
+            "status": iv.status,
+            "priority_score": iv.priority_score,
+            "effectiveness_delta": iv.effectiveness_delta,
+            "created_at": iv.created_at.isoformat(),
+        }
+        for iv in Intervention.objects.filter(user=user).order_by("-created_at")[:500]
+    ]
+    bundles = [
+        {
+            "id": str(b.pk),
+            "concept_id": str(b.concept_id),
+            "tier": b.tier,
+            "status": b.status,
+            "title_en": b.title_en,
+            "title_ar": b.title_ar,
+            "created_at": b.created_at.isoformat(),
+        }
+        for b in PersonalBundle.objects.filter(user=user).order_by("-created_at")[:200]
+    ]
     events_count = LearningEvent.objects.filter(user=user).count()
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "exported_at": timezone.now().isoformat(),
         "calibration_notice": {
             "en": CALIBRATION_NOTICE_EN,
@@ -186,10 +239,14 @@ def export_learning_memory(*, user: User) -> dict[str, Any]:
         "summary": {
             "concept_states_count": len(states),
             "evidences_exported": len(evidences),
+            "interventions_exported": len(interventions),
+            "personal_bundles_exported": len(bundles),
             "total_learning_events": events_count,
         },
         "concept_states": states,
         "evidences": evidences,
+        "interventions": interventions,
+        "personal_bundles": bundles,
     }
 
 

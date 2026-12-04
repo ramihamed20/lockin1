@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { intelligenceApi } from "../api/intelligence.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
@@ -29,6 +30,9 @@ export default function LearningMemory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [data, setData] = useState(null);
+  const [recommendations, setRecommendations] = useState([]);
+  const [bundles, setBundles] = useState([]);
+  const [strategy, setStrategy] = useState(null);
   const [query, setQuery] = useState("");
   const [domainFilter, setDomainFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -43,14 +47,22 @@ export default function LearningMemory() {
     setLoading(true);
     setError("");
     try {
-      const res = await intelligenceApi.memory({
-        domain: domainFilter || undefined,
-        status: statusFilter || undefined,
-        q: query.trim() || undefined,
-        page,
-        page_size: 25,
-      });
+      const [res, recRes, bunRes, stratRes] = await Promise.all([
+        intelligenceApi.memory({
+          domain: domainFilter || undefined,
+          status: statusFilter || undefined,
+          q: query.trim() || undefined,
+          page,
+          page_size: 25,
+        }),
+        intelligenceApi.recommendations().catch(() => null),
+        intelligenceApi.listPersonalBundles().catch(() => null),
+        intelligenceApi.strategy().catch(() => null),
+      ]);
       setData(res);
+      setRecommendations(recRes?.items || []);
+      setBundles(bunRes?.items || []);
+      setStrategy(stratRes || null);
     } catch (err) {
       setError(err?.message || tr("Could not load learning memory.", "تعذر تحميل ذاكرة التعلّم."));
     } finally {
@@ -415,6 +427,203 @@ export default function LearningMemory() {
                   {tr("Next", "التالي")}
                 </button>
               </nav>
+            )}
+
+            {(recommendations.length > 0 || bundles.length > 0) && (
+              <section
+                className="lm-privacy-card"
+                data-testid="lm-p2-recommendations"
+                aria-label={tr("Smart Recovery & Personal Bundles", "التعويض الذكي والحزم الشخصية")}
+              >
+                <h3>{tr("Smart Recovery Recommendations & Personal Bundles", "توصيات التعويض الذكي والحزم الشخصية")}</h3>
+                {recommendations.length > 0 && (
+                  <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
+                    {recommendations.map((rec) => (
+                      <article
+                        key={rec.id}
+                        data-testid={`rec-card-${rec.id}`}
+                        style={{
+                          padding: 12,
+                          borderRadius: 12,
+                          border: "1px solid var(--border)",
+                          display: "grid",
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <strong dir="auto">{isAr ? rec.title_ar : rec.title_en}</strong>
+                          <span className="lm-pill">
+                            {rec.status} · {Math.round(Number(rec.priority_score || 0) * 100)}%
+                          </span>
+                        </div>
+                        <p style={{ margin: 0, fontSize: "0.88rem", opacity: 0.85 }} dir="auto">
+                          {isAr ? rec.body_ar : rec.body_en}
+                        </p>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="lm-btn lm-btn--primary"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                await intelligenceApi.respondRecommendation(rec.id, "accept");
+                                setNotice(tr("Recommendation accepted.", "تم قبول التوصية."));
+                                await loadMemory();
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                          >
+                            {tr("Accept", "قبول")}
+                          </button>
+                          <button
+                            type="button"
+                            className="lm-btn"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                await intelligenceApi.respondRecommendation(rec.id, "dismiss");
+                                setNotice(tr("Dismissed with 48h cooldown.", "تم التجاهل مع فترة تهدئة 48 ساعة."));
+                                await loadMemory();
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                          >
+                            {tr("Dismiss (48h)", "تجاهل (48س)")}
+                          </button>
+                          <button
+                            type="button"
+                            className="lm-btn"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              try {
+                                const b = await intelligenceApi.createPersonalBundle({
+                                  concept_id: rec.concept_id,
+                                  intervention_id: rec.id,
+                                  trigger: "auto_recovery",
+                                });
+                                setNotice(tr(`Personal bundle created: ${b.title_en}`, `تم إنشاء حزمة التعويض: ${b.title_ar}`));
+                                await loadMemory();
+                              } catch (err) {
+                                setError(err?.message || tr("Could not assemble bundle.", "تعذر تجميع الحزمة."));
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                          >
+                            {tr("Build Bundle", "تجميع حزمة")}
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+
+                {bundles.length > 0 && (
+                  <div style={{ display: "grid", gap: 8 }} data-testid="lm-bundles-list">
+                    <strong>{tr("Your Personal Bundles", "حزم التعويض الخاصة بك")}</strong>
+                    {bundles.map((b) => (
+                      <div
+                        key={b.id}
+                        style={{
+                          padding: 10,
+                          borderRadius: 10,
+                          border: "1px solid var(--border)",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <div>
+                          <strong dir="auto">{isAr ? b.title_ar : b.title_en}</strong>
+                          <div style={{ fontSize: "0.8rem", opacity: 0.78 }}>
+                            {b.tier} · {b.status} · {b.estimated_minutes} {tr("min", "د")}
+                          </div>
+                        </div>
+                        <Link to={`/bundles/${b.id}`} className="lm-btn lm-btn--primary" data-testid={`open-bundle-${b.id}`}>
+                          {tr("Open Bundle", "فتح الحزمة")}
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {strategy && (
+              <section
+                className="lm-privacy-card"
+                data-testid="lm-adaptive-strategy"
+                aria-label={tr("Observational Learning Strategy", "مؤشرات استراتيجية التعلّم")}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                  <h3>{tr("Observational Strategy Insights (Non-Causal · Non-VARK)", "مؤشرات الاستراتيجية الرصدية (غير سببية)")}</h3>
+                  <button
+                    type="button"
+                    className="lm-btn"
+                    disabled={busy}
+                    data-testid="lm-reset-strategy-btn"
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const res = await intelligenceApi.resetStrategy();
+                        setStrategy(res.profile);
+                        setNotice(tr("Strategy weights reset to neutral defaults.", "تمت إعادة ضبط أوزان الاستراتيجية للوضع المحايد."));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {tr("Reset Strategy Weights", "إعادة ضبط الاستراتيجية")}
+                  </button>
+                </div>
+                <p style={{ fontSize: "0.85rem", opacity: 0.82 }} dir="auto">
+                  {isAr ? strategy.disclaimer_ar : strategy.disclaimer_en}
+                </p>
+                {(strategy.activities || []).length > 0 ? (
+                  <div style={{ display: "grid", gap: 8 }}>
+                    {strategy.activities.map((act) => (
+                      <div
+                        key={act.activity_type}
+                        style={{
+                          padding: 10,
+                          borderRadius: 10,
+                          border: "1px solid var(--border)",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: 8,
+                        }}
+                      >
+                        <div>
+                          <strong>{act.activity_type}</strong>
+                          <div style={{ fontSize: "0.8rem", opacity: 0.8 }}>
+                            {tr("Samples", "العينات")}: {act.sample_count} / {act.min_samples_required} ·{" "}
+                            {act.adjustment_active
+                              ? tr("Weight active", "الوزن مفعّل")
+                              : tr("Observing (below minimum samples)", "قيد الملاحظة (أقل من الحد الأدنى)")}
+                          </div>
+                        </div>
+                        <span className="lm-pill">×{act.recommended_weight}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: "0.84rem", opacity: 0.75 }}>
+                    {tr(
+                      `No delayed-recall activity comparisons yet (minimum ${strategy.min_samples_required ?? 4} samples per activity required).`,
+                      `لا توجد مقارنات استدعاء مؤجل كافية بعد (يتطلب ${strategy.min_samples_required ?? 4} عينات لكل نشاط).`
+                    )}
+                  </p>
+                )}
+              </section>
             )}
 
             <section className="lm-privacy-card" aria-label={tr("Privacy & Preferences", "الخصوصية والتفضيلات")}>

@@ -28,7 +28,7 @@ from apps.knowledge.graph_services import (
 )
 from apps.knowledge.models import CanonicalConcept
 
-from .flags import all_p1_flags_status, serialize_beta_v1_config
+from .flags import all_intelligence_flags_status, serialize_beta_v1_config
 from .memory_model import CALIBRATION_NOTICE_AR, CALIBRATION_NOTICE_EN
 from .models import (
     BackfillJobCursor,
@@ -147,7 +147,7 @@ class IntelligenceStatusView(APIView):
         profile = get_or_create_memory_profile(user)
         return Response(
             {
-                "flags": all_p1_flags_status(),
+                "flags": all_intelligence_flags_status(),
                 "model_config": serialize_beta_v1_config(),
                 "has_active_subscription": _has_active_subscription(user),
                 "memory_epoch": int(user.memory_epoch),
@@ -171,7 +171,7 @@ class StudentLearningMemoryView(APIView):
     def get(self, request: Request) -> Response:
         user = _user(request)
         profile = get_or_create_memory_profile(user)
-        flags = all_p1_flags_status()
+        flags = all_intelligence_flags_status()
         has_sub = _has_active_subscription(user)
 
         try:
@@ -504,7 +504,7 @@ class AdminIntelligenceOverviewView(APIView):
         ]
         return Response(
             {
-                "flags": all_p1_flags_status(),
+                "flags": all_intelligence_flags_status(),
                 "model_config": serialize_beta_v1_config(),
                 "suppression_ledger": verify_external_ledger(),
                 "outbox": {

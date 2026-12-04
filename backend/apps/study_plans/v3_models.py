@@ -915,3 +915,107 @@ class VersionPageMap(models.Model):
 
     def __str__(self) -> str:
         return f"{self.old_version_id}:p{self.old_page}->{self.new_page}"
+
+
+class PlanPatchProposal(models.Model):
+    """WP-05 StudyPlanAdapter patch proposal with confirmation token, revision fence, and rollback.
+
+    Owned strictly inside `apps/study_plans` so `apps/intelligence` NEVER mutates
+    `TaskPoolItem` or `StudyPlanItem` directly.
+    """
+
+    class Scope(models.TextChoices):
+        MINOR_WITHIN_BUDGET = "minor_within_budget", "Minor within daily budget"
+        MAJOR_REQUIRES_APPROVAL = "major_requires_approval", "Major (explicit approval required)"
+
+    class PatchType(models.TextChoices):
+        INJECT_RECOVERY_TASK = "inject_recovery_task", "Inject targeted recovery task"
+        INJECT_PREREQUISITE_TASK = "inject_prerequisite_task", "Inject prerequisite bridge task"
+        INJECT_VERIFICATION_CHECK = "inject_verification_check", "Inject unseen verification check"
+        PROMOTE_REVIEW = "promote_review", "Promote preventive review"
+        REBALANCE_WITHIN_BUDGET = "rebalance_within_budget", "Rebalance within budget"
+
+    class Status(models.TextChoices):
+        PROPOSED = "proposed", "Proposed"
+        APPLIED = "applied", "Applied"
+        REJECTED = "rejected", "Rejected"
+        ROLLED_BACK = "rolled_back", "Rolled back"
+        EXPIRED = "expired", "Expired"
+        CANCELLED = "cancelled", "Cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="plan_patch_proposals",
+    )
+    plan = models.ForeignKey(
+        StudyPlan,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="patch_proposals",
+    )
+    source_intervention_id = models.UUIDField(null=True, blank=True, db_index=True)
+    patch_scope = models.CharField(
+        max_length=28, choices=Scope.choices, default=Scope.MINOR_WITHIN_BUDGET
+    )
+    patch_type = models.CharField(
+        max_length=32, choices=PatchType.choices, default=PatchType.INJECT_RECOVERY_TASK
+    )
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PROPOSED, db_index=True
+    )
+    confirm_token = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    confirm_expires_at = models.DateTimeField(null=True, blank=True)
+    expected_revision = models.PositiveIntegerField(default=1)
+    proposed_operations = models.JSONField(default=list, blank=True)
+    summary_en = models.TextField(blank=True, default="")
+    summary_ar = models.TextField(blank=True, default="")
+    estimated_minutes_delta = models.SmallIntegerField(default=0)
+    before_revision = models.ForeignKey(
+        PlanRevision,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="patch_proposals_before",
+    )
+    applied_revision = models.ForeignKey(
+        PlanRevision,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="patch_proposals_applied",
+    )
+    rollback_revision = models.ForeignKey(
+        PlanRevision,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="patch_proposals_rolled_back",
+    )
+    created_task_pool_ids = models.JSONField(default=list, blank=True)
+    client_request_id = models.UUIDField(null=True, blank=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    rolled_back_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "client_request_id"),
+                condition=Q(client_request_id__isnull=False),
+                name="sp3_patch_proposal_req_unique",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=("user", "status", "-created_at"),
+                name="sp3_patch_user_status_idx",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"PlanPatchProposal({self.user_id}, {self.patch_type}, {self.status})"

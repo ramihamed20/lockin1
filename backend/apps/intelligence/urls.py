@@ -2,6 +2,28 @@
 
 from django.urls import path
 
+from .p2_views import (
+    AdminDecisionPolicyListCreateView,
+    AdminDecisionPolicyPublishView,
+    AdminIntelligenceEmergencyDisableView,
+    AdminIntelligenceFlagToggleView,
+    AdminP2AnalyticsView,
+    AdminSharedBundleListCreateView,
+    AdminSharedBundleReviewView,
+    StudentAdaptiveStrategyResetView,
+    StudentAdaptiveStrategyView,
+    StudentPersonalBundleDetailView,
+    StudentPersonalBundleItemCompleteView,
+    StudentPersonalBundleListCreateView,
+    StudentPlanPatchApplyView,
+    StudentPlanPatchListCreateView,
+    StudentPlanPatchRollbackView,
+    StudentRecommendationRespondView,
+    StudentRecommendationsView,
+    StudentStarmoActionView,
+    StudentStarmoContextView,
+    StudentStarmoMessageView,
+)
 from .views import (
     AdminIntelligenceOverviewView,
     AdminOutboxRetryView,
@@ -19,7 +41,7 @@ from .views import (
 )
 
 urlpatterns = [
-    # Student-facing Learning Memory & Privacy APIs
+    # Student-facing Learning Memory & Privacy APIs (P1)
     path("intelligence/status", IntelligenceStatusView.as_view(), name="intelligence-status"),
     path("intelligence/memory", StudentLearningMemoryView.as_view(), name="intelligence-memory"),
     path(
@@ -42,11 +64,112 @@ urlpatterns = [
         StudentConceptDetailView.as_view(),
         name="intelligence-concept-detail",
     ),
-    # Admin 3.0 Content Quality & Outbox Observability APIs
+    # Student-facing P2 Deterministic Intelligence APIs (WP-04, WP-05, WP-05B, WP-06)
+    path(
+        "intelligence/recommendations",
+        StudentRecommendationsView.as_view(),
+        name="intelligence-recommendations",
+    ),
+    path(
+        "intelligence/recommendations/<uuid:intervention_id>/respond",
+        StudentRecommendationRespondView.as_view(),
+        name="intelligence-recommendation-respond",
+    ),
+    path(
+        "intelligence/strategy",
+        StudentAdaptiveStrategyView.as_view(),
+        name="intelligence-strategy",
+    ),
+    path(
+        "intelligence/strategy/reset",
+        StudentAdaptiveStrategyResetView.as_view(),
+        name="intelligence-strategy-reset",
+    ),
+    path(
+        "intelligence/personal-bundles",
+        StudentPersonalBundleListCreateView.as_view(),
+        name="intelligence-personal-bundles",
+    ),
+    path(
+        "intelligence/personal-bundles/<uuid:bundle_id>",
+        StudentPersonalBundleDetailView.as_view(),
+        name="intelligence-personal-bundle-detail",
+    ),
+    path(
+        "intelligence/personal-bundles/<uuid:bundle_id>/items/<uuid:item_id>/complete",
+        StudentPersonalBundleItemCompleteView.as_view(),
+        name="intelligence-personal-bundle-item-complete",
+    ),
+    path(
+        "intelligence/plan-patches",
+        StudentPlanPatchListCreateView.as_view(),
+        name="intelligence-plan-patches",
+    ),
+    path(
+        "intelligence/plan-patches/<uuid:proposal_id>/apply",
+        StudentPlanPatchApplyView.as_view(),
+        name="intelligence-plan-patch-apply",
+    ),
+    path(
+        "intelligence/plan-patches/<uuid:proposal_id>/rollback",
+        StudentPlanPatchRollbackView.as_view(),
+        name="intelligence-plan-patch-rollback",
+    ),
+    path(
+        "intelligence/starmo/context",
+        StudentStarmoContextView.as_view(),
+        name="intelligence-starmo-context",
+    ),
+    path(
+        "intelligence/starmo/action",
+        StudentStarmoActionView.as_view(),
+        name="intelligence-starmo-action",
+    ),
+    path(
+        "intelligence/starmo/message",
+        StudentStarmoMessageView.as_view(),
+        name="intelligence-starmo-message",
+    ),
+    # Admin 3.0 Content Quality, Outbox Observability & P2 Decision Engine APIs
     path(
         "operations/admin/intelligence/overview",
         AdminIntelligenceOverviewView.as_view(),
         name="admin-intelligence-overview",
+    ),
+    path(
+        "operations/admin/intelligence/p2-analytics",
+        AdminP2AnalyticsView.as_view(),
+        name="admin-intelligence-p2-analytics",
+    ),
+    path(
+        "operations/admin/intelligence/decision-policies",
+        AdminDecisionPolicyListCreateView.as_view(),
+        name="admin-intelligence-decision-policies",
+    ),
+    path(
+        "operations/admin/intelligence/decision-policies/<uuid:policy_id>/publish",
+        AdminDecisionPolicyPublishView.as_view(),
+        name="admin-intelligence-decision-policy-publish",
+    ),
+    path(
+        "operations/admin/intelligence/shared-bundles",
+        AdminSharedBundleListCreateView.as_view(),
+        name="admin-intelligence-shared-bundles",
+    ),
+    path(
+        "operations/admin/intelligence/shared-bundles/<uuid:cache_id>/review",
+        AdminSharedBundleReviewView.as_view(),
+        name="admin-intelligence-shared-bundle-review",
+    ),
+    path(
+        "operations/admin/intelligence/flags/toggle",
+        AdminIntelligenceFlagToggleView.as_view(),
+        name="admin-intelligence-flag-toggle",
+    ),
+    path(
+        "operations/admin/intelligence/flags/emergency-disable",
+        AdminIntelligenceEmergencyDisableView.as_view(),
+        name="admin-intelligence-flag-emergency-disable",
     ),
     path(
         "operations/admin/intelligence/outbox/<uuid:outbox_id>/retry",

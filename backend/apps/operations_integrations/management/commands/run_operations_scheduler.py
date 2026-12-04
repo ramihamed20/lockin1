@@ -64,7 +64,7 @@ JOBS = (
         "process_intelligence_outbox",
         "INTELLIGENCE_OUTBOX_FAST_INTERVAL_SECONDS",
         10,
-        lambda: {"batch_size": 100, "max_seconds": 3.5, "max_batches": 2},
+        lambda: {"batch_size": 250, "max_seconds": 3.5, "max_batches": 4, "max_per_user": 25},
         min_interval_seconds=5,
     ),
     JobSpec(
@@ -72,7 +72,15 @@ JOBS = (
         "apply_privacy_suppression_ledger",
         "INTELLIGENCE_SUPPRESSION_SYNC_INTERVAL_SECONDS",
         60,
-        lambda: {"reconcile_auto": True},
+        lambda: {"reconcile_auto": True, "fail_closed": True},
+        min_interval_seconds=15,
+    ),
+    JobSpec(
+        "intelligence_decisions",
+        "process_intelligence_decisions",
+        "INTELLIGENCE_DECISIONS_INTERVAL_SECONDS",
+        30,
+        lambda: {"batch_size": 50, "max_seconds": 2.5},
         min_interval_seconds=15,
     ),
     JobSpec(

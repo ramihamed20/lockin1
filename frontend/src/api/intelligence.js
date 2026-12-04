@@ -193,4 +193,144 @@ export const intelligenceApi = {
   /** @param {SignalOpts} [options] */
   adminListIssueReports: (options = {}) =>
     request("/operations/admin/intelligence/issue-reports", { signal: options.signal }),
+
+  // --- P2 Student Recommendations, Strategy, PersonalBundle, Plan Patches & Unified Starmo ---
+  /** @param {{ status?: string, evaluate?: boolean, signal?: AbortSignal }} [options] */
+  recommendations: (options = {}) =>
+    request(
+      `/intelligence/recommendations${buildQueryString({
+        status: options.status,
+        evaluate: options.evaluate ? "1" : undefined,
+      })}`,
+      { signal: options.signal }
+    ),
+  /**
+   * @param {string} interventionId
+   * @param {"accept"|"dismiss"|"snooze"|"complete"} action
+   * @param {number} [snoozeHours]
+   */
+  respondRecommendation: (interventionId, action, snoozeHours = 24) =>
+    request(`/intelligence/recommendations/${encodeURIComponent(interventionId)}/respond`, {
+      method: "POST",
+      body: { action, snooze_hours: snoozeHours },
+    }),
+  /** @param {SignalOpts} [options] */
+  strategy: (options = {}) => request("/intelligence/strategy", { signal: options.signal }),
+  resetStrategy: () => request("/intelligence/strategy/reset", { method: "POST" }),
+  /** @param {SignalOpts} [options] */
+  listPersonalBundles: (options = {}) =>
+    request("/intelligence/personal-bundles", { signal: options.signal }),
+  /** @param {Record<string, unknown>} payload */
+  createPersonalBundle: (payload) =>
+    request("/intelligence/personal-bundles", { method: "POST", body: payload }),
+  /**
+   * @param {string} bundleId
+   * @param {SignalOpts} [options]
+   */
+  getPersonalBundle: (bundleId, options = {}) =>
+    request(`/intelligence/personal-bundles/${encodeURIComponent(bundleId)}`, {
+      signal: options.signal,
+    }),
+  /**
+   * @param {string} bundleId
+   * @param {string} itemId
+   */
+  completeBundleItem: (bundleId, itemId) =>
+    request(
+      `/intelligence/personal-bundles/${encodeURIComponent(bundleId)}/items/${encodeURIComponent(itemId)}/complete`,
+      { method: "POST" }
+    ),
+  /** @param {SignalOpts} [options] */
+  listPlanPatches: (options = {}) =>
+    request("/intelligence/plan-patches", { signal: options.signal }),
+  /** @param {Record<string, unknown>} payload */
+  proposePlanPatch: (payload) =>
+    request("/intelligence/plan-patches", { method: "POST", body: payload }),
+  /**
+   * @param {string} proposalId
+   * @param {string} confirmToken
+   * @param {number} [expectedRevision]
+   */
+  applyPlanPatch: (proposalId, confirmToken, expectedRevision) =>
+    request(`/intelligence/plan-patches/${encodeURIComponent(proposalId)}/apply`, {
+      method: "POST",
+      body: {
+        confirm_token: confirmToken,
+        ...(expectedRevision !== undefined ? { expected_revision: expectedRevision } : {}),
+      },
+    }),
+  /** @param {string} proposalId */
+  rollbackPlanPatch: (proposalId) =>
+    request(`/intelligence/plan-patches/${encodeURIComponent(proposalId)}/rollback`, {
+      method: "POST",
+    }),
+  /** @param {{ active_activity?: string, document_id?: string, signal?: AbortSignal }} [options] */
+  starmoContext: (options = {}) =>
+    request(
+      `/intelligence/starmo/context${buildQueryString({
+        active_activity: options.active_activity,
+        document_id: options.document_id,
+      })}`,
+      { signal: options.signal }
+    ),
+  /**
+   * @param {string} action
+   * @param {Record<string, unknown>} [args]
+   */
+  starmoAction: (action, args = {}) =>
+    request("/intelligence/starmo/action", { method: "POST", body: { action, args } }),
+  /** @param {string} message */
+  starmoMessage: (message) =>
+    request("/intelligence/starmo/message", { method: "POST", body: { message } }),
+
+  // --- P2 Admin 3.0 Decision Engine, Shared Bundles & 7-Flag DAG ---
+  /** @param {SignalOpts} [options] */
+  adminP2Analytics: (options = {}) =>
+    request("/operations/admin/intelligence/p2-analytics", { signal: options.signal }),
+  /** @param {SignalOpts} [options] */
+  adminListDecisionPolicies: (options = {}) =>
+    request("/operations/admin/intelligence/decision-policies", { signal: options.signal }),
+  /** @param {Record<string, unknown>} payload */
+  adminCreateDecisionPolicy: (payload) =>
+    request("/operations/admin/intelligence/decision-policies", { method: "POST", body: payload }),
+  /** @param {string} policyId */
+  adminPublishDecisionPolicy: (policyId) =>
+    request(
+      `/operations/admin/intelligence/decision-policies/${encodeURIComponent(policyId)}/publish`,
+      { method: "POST" }
+    ),
+  /** @param {SignalOpts} [options] */
+  adminListSharedBundles: (options = {}) =>
+    request("/operations/admin/intelligence/shared-bundles", { signal: options.signal }),
+  /** @param {Record<string, unknown>} payload */
+  adminCreateSharedBundle: (payload) =>
+    request("/operations/admin/intelligence/shared-bundles", { method: "POST", body: payload }),
+  /**
+   * @param {string} cacheId
+   * @param {"approved"|"invalidated"} status
+   */
+  adminReviewSharedBundle: (cacheId, status) =>
+    request(
+      `/operations/admin/intelligence/shared-bundles/${encodeURIComponent(cacheId)}/review`,
+      { method: "POST", body: { status } }
+    ),
+  /**
+   * @param {string} flag
+   * @param {boolean} enabled
+   * @param {string} [reason]
+   */
+  adminToggleFlag: (flag, enabled, reason = "admin_3_0_toggle") =>
+    request("/operations/admin/intelligence/flags/toggle", {
+      method: "POST",
+      body: { flag, enabled, reason },
+    }),
+  /**
+   * @param {"p2"|"all"} [scope]
+   * @param {string} [reason]
+   */
+  adminEmergencyDisableFlags: (scope = "p2", reason = "admin_3_0_emergency_kill_switch") =>
+    request("/operations/admin/intelligence/flags/emergency-disable", {
+      method: "POST",
+      body: { scope, reason },
+    }),
 };

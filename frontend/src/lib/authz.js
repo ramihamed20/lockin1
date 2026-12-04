@@ -17,6 +17,7 @@ const CURRENT_AUTHENTICATED_ROUTES = new Set([
   "/store",
   "/progress",
   "/memory",
+  "/bundles",
   "/analysis",
   "/weekly-summary",
   "/progression",
@@ -42,6 +43,7 @@ export const ROUTE_ACCESS_CONFIG = Object.freeze([
   { path: "/operations/admin/study-plan", capability: "study_plan.view" },
   { path: "/operations/admin/knowledge-graph", capability: "content.view" },
   { path: "/operations/admin/content-quality", capability: "content.view" },
+  { path: "/operations/admin/decision-engine", capability: "content.view" },
   { path: "/operations/admin/public-site", capability: "content.manage" },
   { path: "/operations/admin/overview", capability: "overview.view" },
   { path: "/operations/admin/analytics", capability: "analytics.view" },
@@ -146,6 +148,7 @@ export function canAccessRoute(userOrSession, path, operationsSession) {
     /^\/lock-in(?:\/[^/]+)?$/.test(currentPath) ||
     /^\/review\/(?:daily|bank(?:\/[^/]+)?|weekly|source\/[0-9a-f-]{36}|biweekly\/[^/]+(?:\/test)?)$/.test(currentPath) ||
     /^\/analysis\/[^/]+$/.test(currentPath) ||
+    /^\/bundles\/[^/]+$/.test(currentPath) ||
     /^\/questions\/(?:quizzes|attempts|results)\/[^/]+$/.test(currentPath) ||
     // A question source, one of its subjects, and one of that subject's
     // sheets. Django still decides which sheets and questions the reader

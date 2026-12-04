@@ -1,0 +1,509 @@
+"""WP-06 Unified Starmo & Starsea Deterministic Companion Backend ($0 AI in P2).
+
+Unifies the existing Focus Workspace Study Companion (`StudyCompanion` / Starmo & Starsea)
+with the Study Plan Assistant (`apps.study_plans.assistant_v3`), eliminating competing
+assistants while preserving all existing `StudyAssistanceIdea` cards and saved cards.
+
+Guarantees:
+- Compact Context Packet strictly `<= 800` tokens (zero raw student free-text/PII).
+- Three autonomy modes:
+  * `quiet`: 0 proactive interruptions; purely student-initiated.
+  * `balanced` (default): only surfaces suggestions with priority >= 0.72, max 2/day.
+  * `proactive`: surfaces suggestions with priority >= 0.45, max 4/day, strictly respecting
+    `StudyReminder` quiet hours and active distraction-free sessions (quiz/video/focus).
+- 8 typed deterministic actions routed through existing audited domain services ($0 AI).
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from datetime import time as wall_time
+from typing import Any
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.content.models import SavedStudyAssistanceIdea, StudyAssistanceIdea
+from apps.notifications.models import StudyReminder
+from apps.study_plans.assistant_v3 import (
+    _execute_typed_action as sp3_execute_action,
+)
+from apps.study_plans.assistant_v3 import (
+    _parse_deterministic_intent as sp3_parse_intent,
+)
+from apps.study_plans.intelligence_adapter import propose_plan_patch
+from apps.study_plans.v3_models import PlanPatchProposal, TaskPoolItem
+
+from .bundles import assemble_personal_bundle
+from .decision_engine import (
+    compute_adaptive_strategy_profile,
+    get_active_decision_policy,
+    respond_to_intervention,
+)
+from .flags import all_intelligence_flags_status, is_flag_enabled
+from .models import (
+    Intervention,
+    LearnerConceptState,
+    LearnerMemoryProfile,
+    PersonalBundle,
+)
+from .privacy import get_or_create_memory_profile
+
+STARMO_CONTEXT_TOKEN_BUDGET = 800
+
+TYPED_STARMO_ACTIONS = frozenset(
+    {
+        "explain_recommendation",
+        "start_recovery_bundle",
+        "propose_study_plan_patch",
+        "respond_recommendation",
+        "explain_today_plan",
+        "pull_next_task",
+        "defer_today_task",
+        "review_companion_cards",
+    }
+)
+
+
+def _estimate_tokens(payload: Any) -> int:
+    """Conservative token estimator (~4 chars/token) ensuring <= 800 tokens hard cap."""
+    serialized = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+    return max(1, (len(serialized) + 3) // 4)
+
+
+def is_in_quiet_hours(*, user: User, now: datetime | None = None) -> bool:
+    """Respect the student's `StudyReminder` quiet-hours window in their local timezone."""
+    reminder = (
+        StudyReminder.objects.filter(user=user)
+        .only("quiet_enabled", "quiet_start", "quiet_end", "timezone")
+        .first()
+    )
+    if reminder is None or not reminder.quiet_enabled:
+        return False
+    eval_now = now or timezone.now()
+    try:
+        tz = ZoneInfo(reminder.timezone or "Africa/Tripoli")
+    except Exception:  # noqa: BLE001
+        tz = ZoneInfo("Africa/Tripoli")
+    local_t: wall_time = timezone.localtime(eval_now, tz).time()
+    start = reminder.quiet_start
+    end = reminder.quiet_end
+    if start < end:
+        return start <= local_t < end
+    # Wraps across midnight (e.g. 22:00 -> 08:00)
+    return local_t >= start or local_t < end
+
+
+def build_starmo_context_packet(
+    *,
+    user: User,
+    active_activity: str = "idle",
+    document_id: UUID | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Assemble compact (`<= 800` tokens), PII-free Starmo/Starsea context packet."""
+    eval_now = now or timezone.now()
+    profile = get_or_create_memory_profile(user)
+    policy, _ = get_active_decision_policy()
+    mode = profile.starmo_mode or LearnerMemoryProfile.StarmoMode.BALANCED
+
+    proactive_flag = is_flag_enabled("starmo_proactive")
+    smart_recovery_flag = is_flag_enabled("smart_recovery_v1")
+    bundle_flag = is_flag_enabled("personal_bundle_deterministic")
+
+    quiet_hours_active = is_in_quiet_hours(user=user, now=eval_now)
+    distraction_free = active_activity in ("quiz", "video", "exam", "focus_lockin")
+
+    caps = dict(policy.get("starmo_daily_caps") or {"quiet": 0, "balanced": 2, "proactive": 4})
+    daily_cap = int(caps.get(mode, 2))
+    if mode == LearnerMemoryProfile.StarmoMode.QUIET or not profile.personalization_enabled:
+        daily_cap = 0
+        min_priority = 1.01
+    elif mode == LearnerMemoryProfile.StarmoMode.PROACTIVE and proactive_flag:
+        min_priority = float(policy.get("proactive_min_priority", 0.45))
+    else:
+        # Balanced default (also fallback if starmo_proactive flag is OFF!)
+        daily_cap = min(daily_cap, int(caps.get("balanced", 2)))
+        min_priority = float(policy.get("balanced_min_priority", 0.72))
+
+    # Count surfaced interventions responded/created today for cap enforcement.
+    start_of_day = eval_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    surfaced_today = Intervention.objects.filter(
+        user=user,
+        channel=Intervention.Channel.STARMO,
+        created_at__gte=start_of_day,
+    ).count()
+
+    can_surface_proactively = bool(
+        smart_recovery_flag
+        and profile.personalization_enabled
+        and mode != LearnerMemoryProfile.StarmoMode.QUIET
+        and not quiet_hours_active
+        and not distraction_free
+        and surfaced_today < daily_cap
+    )
+
+    # Top active recommendations respecting mode priority threshold & daily cap.
+    raw_interventions = list(
+        Intervention.objects.select_related("concept")
+        .filter(
+            user=user,
+            memory_epoch=int(user.memory_epoch),
+            status=Intervention.Status.PROPOSED,
+        )
+        .order_by("-priority_score", "-created_at")[:5]
+    )
+    visible_recs: list[dict[str, Any]] = []
+    for iv in raw_interventions:
+        if iv.snoozed_until is not None and iv.snoozed_until > eval_now:
+            continue
+        eligible_proactive = can_surface_proactively and float(iv.priority_score) >= min_priority
+        visible_recs.append(
+            {
+                "id": str(iv.pk),
+                "concept_id": str(iv.concept_id),
+                "concept_key": iv.concept.canonical_key,
+                "type": iv.intervention_type,
+                "priority": round(float(iv.priority_score), 3),
+                "title_en": iv.title_en[:90],
+                "title_ar": iv.title_ar[:90],
+                "est_min": int((iv.payload or {}).get("estimated_minutes", 10)),
+                "proactive_eligible": eligible_proactive,
+            }
+        )
+        if len(visible_recs) >= 3:
+            break
+
+    # Compact mastery summary counts (no raw evidence lists -> stays well under 800 tokens!).
+    status_counts: dict[str, int] = {}
+    for row in LearnerConceptState.objects.filter(user=user).values_list("status", flat=True):
+        status_counts[row] = status_counts.get(row, 0) + 1
+
+    saved_cards_count = SavedStudyAssistanceIdea.objects.filter(user=user).count()
+    active_bundles_count = PersonalBundle.objects.filter(
+        user=user, status=PersonalBundle.Status.ACTIVE
+    ).count()
+    pending_patches_count = PlanPatchProposal.objects.filter(
+        user=user, status=PlanPatchProposal.Status.PROPOSED
+    ).count()
+
+    packet: dict[str, Any] = {
+        "schema_version": 1,
+        "mode": mode,
+        "personalization_enabled": profile.personalization_enabled,
+        "quiet_hours_active": quiet_hours_active,
+        "distraction_free": distraction_free,
+        "can_surface_proactively": can_surface_proactively,
+        "daily_cap": daily_cap,
+        "surfaced_today": surfaced_today,
+        "min_priority_threshold": min_priority,
+        "flags": {
+            "smart_recovery_v1": smart_recovery_flag,
+            "personal_bundle_deterministic": bundle_flag,
+            "starmo_proactive": proactive_flag,
+        },
+        "memory_counts": status_counts,
+        "saved_companion_cards": saved_cards_count,
+        "active_bundles": active_bundles_count,
+        "pending_plan_patches": pending_patches_count,
+        "recommendations": visible_recs,
+        "available_actions": sorted(TYPED_STARMO_ACTIONS),
+        "ai_cost_usd": 0.0,
+    }
+    if document_id is not None:
+        packet["document_id"] = str(document_id)
+
+    # Hard token cap enforcement (<= 800 tokens).
+    est_tokens = _estimate_tokens(packet)
+    while est_tokens > STARMO_CONTEXT_TOKEN_BUDGET and packet["recommendations"]:
+        packet["recommendations"].pop()
+        est_tokens = _estimate_tokens(packet)
+    packet["estimated_tokens"] = est_tokens
+    return packet
+
+
+def execute_starmo_typed_action(
+    *,
+    user: User,
+    action: str,
+    args: dict[str, Any] | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Execute one of the 8 allowlisted deterministic Starmo/Starsea typed actions ($0 AI)."""
+    clean_action = str(action).strip().lower()
+    if clean_action not in TYPED_STARMO_ACTIONS:
+        raise ValueError(
+            f"Unsupported Starmo action '{clean_action}'. Allowed: {sorted(TYPED_STARMO_ACTIONS)}"
+        )
+    params = dict(args or {})
+    eval_now = now or timezone.now()
+
+    if clean_action == "explain_recommendation":
+        iv_id = params.get("intervention_id")
+        iv = (
+            Intervention.objects.select_related("concept", "decision", "decision__hypothesis")
+            .filter(pk=UUID(str(iv_id)), user=user)
+            .first()
+            if iv_id
+            else Intervention.objects.select_related("concept", "decision", "decision__hypothesis")
+            .filter(user=user, status=Intervention.Status.PROPOSED)
+            .order_by("-priority_score", "-created_at")
+            .first()
+        )
+        if iv is None:
+            return {
+                "action": clean_action,
+                "found": False,
+                "reply_en": "You have no pending recovery recommendations right now. Keep going!",
+                "reply_ar": "لا توجد توصيات تعويض معلّقة حالياً. واصل دراستك بثبات!",
+                "ai_cost_usd": 0.0,
+            }
+        return {
+            "action": clean_action,
+            "found": True,
+            "intervention_id": str(iv.pk),
+            "concept_title_en": iv.concept.title_en,
+            "concept_title_ar": iv.concept.title_ar,
+            "priority_score": iv.priority_score,
+            "score_breakdown": iv.decision.score_breakdown,
+            "reply_en": iv.body_en,
+            "reply_ar": iv.body_ar,
+            "ai_cost_usd": 0.0,
+        }
+
+    if clean_action == "start_recovery_bundle":
+        concept_id_raw = params.get("concept_id")
+        iv_id_raw = params.get("intervention_id")
+        if not concept_id_raw and iv_id_raw:
+            iv = Intervention.objects.filter(pk=UUID(str(iv_id_raw)), user=user).first()
+            if iv is not None:
+                concept_id_raw = str(iv.concept_id)
+        if not concept_id_raw:
+            raise ValueError(
+                "concept_id or intervention_id is required to start a recovery bundle."
+            )
+        bundle = assemble_personal_bundle(
+            user=user,
+            concept_id=UUID(str(concept_id_raw)),
+            intervention_id=UUID(str(iv_id_raw)) if iv_id_raw else None,
+            trigger=PersonalBundle.AssemblyTrigger.STARMO_ACTION,
+            now=eval_now,
+        )
+        return {
+            "action": clean_action,
+            "bundle": bundle,
+            "reply_en": f"Prepared your deterministic recovery bundle: {bundle['title_en']}.",
+            "reply_ar": f"تم تجهيز حزمة التعويض الحتمية: {bundle['title_ar']}.",
+            "ai_cost_usd": 0.0,
+        }
+
+    if clean_action == "propose_study_plan_patch":
+        iv_id_raw = params.get("intervention_id")
+        iv = (
+            Intervention.objects.select_related("concept")
+            .filter(pk=UUID(str(iv_id_raw)), user=user)
+            .first()
+            if iv_id_raw
+            else None
+        )
+        title = str(
+            params.get("title") or (iv.title_en if iv is not None else "Targeted recovery practice")
+        )
+        est_m = int(
+            params.get("estimated_minutes")
+            or ((iv.payload or {}).get("estimated_minutes", 15) if iv is not None else 15)
+        )
+        patch_type = str(
+            params.get("patch_type") or PlanPatchProposal.PatchType.INJECT_RECOVERY_TASK
+        )
+        proposal = propose_plan_patch(
+            user=user,
+            patch_type=patch_type,
+            title=title,
+            estimated_minutes=est_m,
+            plan_id=UUID(str(params["plan_id"])) if params.get("plan_id") else None,
+            source_intervention_id=iv.pk if iv is not None else None,
+            activity=str(params.get("activity") or TaskPoolItem.Activity.REVIEW),
+        )
+        return {
+            "action": clean_action,
+            "proposal": proposal,
+            "reply_en": proposal["summary_en"],
+            "reply_ar": proposal["summary_ar"],
+            "ai_cost_usd": 0.0,
+        }
+
+    if clean_action == "respond_recommendation":
+        iv_id_raw = params.get("intervention_id")
+        if not iv_id_raw:
+            raise ValueError("intervention_id is required.")
+        resp_action = str(params.get("decision") or params.get("response") or "accept")
+        snooze_h = int(params.get("snooze_hours", 24))
+        updated = respond_to_intervention(
+            user=user,
+            intervention_id=UUID(str(iv_id_raw)),
+            action=resp_action,
+            snooze_hours=snooze_h,
+            now=eval_now,
+        )
+        return {
+            "action": clean_action,
+            "intervention_id": str(updated.pk),
+            "status": updated.status,
+            "cooldown_until": updated.cooldown_until.isoformat()
+            if updated.cooldown_until
+            else None,
+            "reply_en": f"Recommendation marked as {updated.status}.",
+            "reply_ar": f"تم تحديث حالة التوصية إلى {updated.status}.",
+            "ai_cost_usd": 0.0,
+        }
+
+    if clean_action == "explain_today_plan":
+        res = sp3_execute_action(user, action="explain_plan", args={})
+        return {
+            "action": clean_action,
+            "result": res,
+            "reply_en": "Here is your current Study Plan summary for today.",
+            "reply_ar": "إليك ملخص خطة دراستك لهذا اليوم.",
+            "ai_cost_usd": 0.0,
+        }
+
+    if clean_action == "pull_next_task":
+        res = sp3_execute_action(user, action="pull_next_task", args={})
+        return {
+            "action": clean_action,
+            "result": res,
+            "reply_en": "Pulled your next upcoming study task into today's schedule.",
+            "reply_ar": "تم سحب المهمة القادمة إلى جدول اليوم.",
+            "ai_cost_usd": 0.0,
+        }
+
+    if clean_action == "defer_today_task":
+        days = max(1, min(14, int(params.get("days", 1))))
+        res = sp3_execute_action(
+            user,
+            action="defer_today_task",
+            args={
+                "days": days,
+                **({"task_id": params["task_id"]} if params.get("task_id") else {}),
+            },
+        )
+        return {
+            "action": clean_action,
+            "result": res,
+            "reply_en": f"Deferred your open task for today by {days} day(s).",
+            "reply_ar": f"تم تأجيل المهمة المفتوحة اليوم بمقدار {days} يوم.",
+            "ai_cost_usd": 0.0,
+        }
+
+    # review_companion_cards -> preserves existing StudyAssistanceIdea & SavedStudyAssistanceIdea!
+    saved_rows = list(
+        SavedStudyAssistanceIdea.objects.select_related("idea")
+        .filter(user=user)
+        .order_by("-created_at")[:5]
+    )
+    cards = [
+        {
+            "id": str(row.idea_id),
+            "question": row.idea.question[:160],
+            "kind": row.idea.kind,
+            "page": row.idea.page,
+            "saved": True,
+        }
+        for row in saved_rows
+    ]
+    if not cards and params.get("version_id"):
+        doc_ideas = StudyAssistanceIdea.objects.filter(
+            source_version_id=UUID(str(params["version_id"])),
+            is_published=True,
+        ).order_by("page", "position")[:3]
+        cards = [
+            {
+                "id": str(idea.pk),
+                "question": idea.question[:160],
+                "kind": idea.kind,
+                "page": idea.page,
+                "saved": False,
+            }
+            for idea in doc_ideas
+        ]
+    return {
+        "action": clean_action,
+        "cards": cards,
+        "count": len(cards),
+        "reply_en": (
+            f"Found {len(cards)} Study Companion card(s) ready for review."
+            if cards
+            else ("No saved Study Companion cards yet—save a card in Focus Workspace to review it.")
+        ),
+        "reply_ar": (
+            f"لديك {len(cards)} بطاقة من رفيق الدراسة جاهزة للمراجعة."
+            if cards
+            else (
+                "لا توجد بطاقات محفوظة بعد—احفظ بطاقة من رفيق الدراسة في مساحة التركيز لمراجعتها."
+            )
+        ),
+        "ai_cost_usd": 0.0,
+    }
+
+
+def route_starmo_deterministic_message(
+    *,
+    user: User,
+    message: str,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Deterministic bilingual message router for unified Starmo/Starsea ($0 AI)."""
+    clean = str(message or "").strip()
+    if not clean:
+        raise ValueError("Message is required.")
+    lower = clean.lower()
+
+    # Check intelligence-specific intents first.
+    if any(tok in lower for tok in ("bundle", "حزمة", "recovery", "تعويض", "weak", "ضعف")):
+        top_iv = (
+            Intervention.objects.select_related("concept")
+            .filter(user=user, status=Intervention.Status.PROPOSED)
+            .order_by("-priority_score", "-created_at")
+            .first()
+        )
+        if top_iv is not None and is_flag_enabled("personal_bundle_deterministic"):
+            return execute_starmo_typed_action(
+                user=user,
+                action="start_recovery_bundle",
+                args={"intervention_id": str(top_iv.pk), "concept_id": str(top_iv.concept_id)},
+                now=now,
+            )
+        return execute_starmo_typed_action(user=user, action="explain_recommendation", now=now)
+
+    if any(tok in lower for tok in ("card", "بطاقة", "companion", "رفيق", "saved", "محفوظة")):
+        return execute_starmo_typed_action(user=user, action="review_companion_cards", now=now)
+
+    if any(tok in lower for tok in ("strategy", "استراتيجية", "كيف أذاكر", "how should i study")):
+        strat = compute_adaptive_strategy_profile(user=user)
+        return {
+            "action": "strategy_summary",
+            "strategy": strat,
+            "reply_en": strat["disclaimer_en"],
+            "reply_ar": strat["disclaimer_ar"],
+            "ai_cost_usd": 0.0,
+        }
+
+    # Unify Study Plan deterministic intent routing (pull/defer/explain/patch).
+    sp_action, sp_args, sp_reply = sp3_parse_intent(clean)
+    if sp_action in ("explain_plan", "pull_next_task", "defer_today_task"):
+        mapped = "explain_today_plan" if sp_action == "explain_plan" else sp_action
+        return execute_starmo_typed_action(user=user, action=mapped, args=sp_args, now=now)
+
+    return {
+        "action": sp_action,
+        "args": sp_args,
+        "requires_confirmation": True,
+        "reply_en": sp_reply,
+        "reply_ar": "يتطلب هذا التعديل على خطتك الدراسية تأكيداً صريحاً قبل التنفيذ.",
+        "flags": all_intelligence_flags_status(),
+        "ai_cost_usd": 0.0,
+    }
