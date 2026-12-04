@@ -399,6 +399,7 @@ class GatewayObservation(models.Model):
         UNMATCHED = "unmatched", "Unmatched"
         REVIEW = "review", "Review required"
         DUPLICATE = "duplicate", "Potential duplicate"
+        TEST = "test", "Synthetic device test"
 
     device = models.ForeignKey(GatewayDevice, on_delete=models.PROTECT, related_name="observations")
     event_id = models.UUIDField()
@@ -418,7 +419,7 @@ class GatewayObservation(models.Model):
                 name="wallet3_gateway_amount_range",
             ),
             models.CheckConstraint(
-                condition=Q(state__in=("unmatched", "review", "duplicate")),
+                condition=Q(state__in=("unmatched", "review", "duplicate", "test")),
                 name="wallet3_gateway_state_valid",
             ),
         ]

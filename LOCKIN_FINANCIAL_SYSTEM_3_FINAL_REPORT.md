@@ -12,7 +12,7 @@
 | --- | --- |
 | حركة محفظة واحدة ورصيد مخزّن، مع فحص صافي الحركات في PostgreSQL | يستمر السجل الفرعي وتضاف إليه قيود LYD مزدوجة لها مصدر واحد قابل للمطابقة |
 | الطلب والفاتورة والصلاحيات تتعامل مع المحفظة التجريبية وحدها | تكتب المسارات المدعومة حركة المحفظة والدفتر داخل المعاملة نفسها، بعد تحقق حالة المصدر |
-| بوابة Android ترصد محليًا، وفرعها يملك نموذج مطابقة تجريبيًا | يستقبل خادم الاختبار أحداثًا موقّعة عبر عقد HTTPS ويصنّفها للمراجعة |
+| بوابة Android ترصد محليًا، وفرعها يملك نموذج مطابقة تجريبيًا | يتضمن الفرع الحالي قناة Android تجريبية لتسجيل المفتاح العام وإرسال نبضات ورصد اصطناعي عبر HTTPS. يفرز Django الرصد الاصطناعي خارج طابور التحويلات |
 | يعتمد استرداد استجابة الطلب على ذاكرة صفحة React | يستعيد الخادم حالة طلب الطالب بمفتاحه، وتحتفظ الصفحة بالمفتاح العشوائي عبر إعادة التحميل |
 
 رُوجع تاريخ الملفات المالية والواجهة المباشرة داخل فرع من 1,342 التزامًا، مع فحص مخطط الترحيل وتتبع مسارات الدفع والفواتير والاستحقاقات والاسترداد. تمت مقارنة فرع Android عند `6054097c14e2be76ec22e8a5e22da6c2a06151ac` وفروع Admin 3.0، ومنها `feat/admin-3-unified` عند `d52b25732fa8b0653088bd178ac2fd9aaa996861` و`feat/admin-3-interface-rebuild` عند `b2561dc4b6869e9ad669747c88dab4a4319cc657`. شريط الإدارة العامل في التسليم هو Creator Studio الموجود على الفرع. دمج Admin 3.0 وتحقق توافقه الشامل ما زالا مطلوبين.
@@ -23,7 +23,7 @@
 | --- | --- | --- |
 | الدفتر | دليل حسابات، قيود وبنود غير قابلة للتعديل، التزامات المحفظة والأكواد، حسابات مقاصة، إيراد مؤجل، عكس الاسترداد، ميزان ومطابقة | اعتماد الإيراد المكتسب وتسويته دوريًا، الأرصدة الترويجية الفعلية، الحجوزات، قيود التصحيح العامة، المطابقة الخارجية |
 | المحفظة | ربط التعبئة والشراء والدفعات المدعومة بردّ الرصيد والدفتر، استعادة حالة الطلب، الإحالة إلى سجل الفواتير | حدود إنفاق شاملة، إدارة التجميد، اعتراضات، ترقيم كامل لسجل المعاملات، أرصدة ترويجية ومحجوزة مستقلة |
-| وسائل الدفع | فصل استقبال ليبيانا عن اعتماد الإيداع. سجل موائمات استيراد، ودليل كشف مصرفي موقّع، ومطابقة فريدة مع مرجع الطلب ومبلغه ووقته، وطابور للأرصدة غير المقيدة | ربط مزوّد مصرفي معتمد، وقنوات Almadar والبوابات، وإثبات تسوية ليبيانا، وإعادة المحاولة الآلية وDLQ وقاطع الأعطال |
+| وسائل الدفع | فصل استقبال ليبيانا عن اعتماد الإيداع. موائم استيراد كشف مصرفي موقّع مع مطابقة المرجع والمبلغ والوقت. قناة جهاز تجريبية موقّعة ورصد اصطناعي منفصل وإلغاء التسجيل | مزوّد مصرفي معتمد وقنوات Almadar والبوابات، وإثبات تسوية ليبيانا، والتحقق الميداني من Android، وDLQ وقاطع الأعطال |
 | الأكواد | إصدار مدفوع فردي، ودفعات 1–50 كودًا للفئات الست بتمويل موقّع واعتماد مستقل، وكشف السر مرة واحدة، وتدوير HMAC، وحالة الإصدار والاستخدام، وقيد لكل إصدار ينقل التزام الكود إلى المحفظة عند الاستخدام | الهدايا والخصومات والتعويضات، وتسليم الأكواد وتتبّعها للموزعين، وإيصالات البيع، وسياسة الإلغاء أو الاستبدال |
 | الاشتراكات | الشراء والتجديد المحدود والترقية المؤهلة والأقساط، وتحويل التجربة المجانية إلى دفع كامل أو أقساط. يتحقق الخادم من السعر والجدول، ويفصل مدة التجربة المتبقية عن فترة الفاتورة | تجديد تلقائي اختياري، وبقية أشكال الترقية والتجديد، والتحقق من جميع سياسات الأسعار في staging |
 | الاسترداد | تسوية ذرية للشراء المؤهل ولآخر تجديد أو ترقية يمكن إثبات فترتهما، وللاتفاقية التي سُدّدت أقساطها من المحفظة وحدها. تحفظ الموافقة وسحبها وهوية المعتمد، ويُربط القيد والفاتورة بكل دفعة أصلية | الاسترداد عند وجود مدفوعات أو صلاحيات لاحقة تتعارض مع الفترة، والدفعات المختلطة، والتسوية الخارجية، والاعتراضات |
@@ -64,6 +64,7 @@
 | `wallet2_voucherbatch` | يربط دفعة الأكواد بإيصال تمويل واحد ويحفظ الفئة والعدد وهوية المراجع والمصدر ووقت الإصدار |
 | `wallet2_voucherfunding.batch_id` و`batch_position` | يحددان بند التمويل وترتيبه داخل الدفعة ويدعمان قيدًا مستقلًا لكل كود |
 | `wallet2_providersettlement.purpose` | يميز تمويل دفعات الأكواد الموقّع من التحويل المخصص للمحفظة. تُعامل سجلات الكشف الموجودة كتحويلات تعبئة |
+| `wallet2_gatewayobservation.state` | يضيف `test` للرصد الاصطناعي. تمنع حراسة PostgreSQL تحويله إلى حالة مالية |
 
 ## 6. Migration Graph
 
@@ -78,6 +79,7 @@ wallet2.0007 ────────► 0008_gateway_and_voucher_key ──► 
 wallet2.0009 ────────► 0010_refund_consent_withdrawal
 wallet2.0010 ────────► 0011_provider_settlement
 wallet2.0011 ────────► 0012_funded_voucher_batches ──► 0013_voucher_batch_guards
+wallet2.0013 ────────► 0014_gateway_synthetic_observations
 subscriptions.0003 ──► 0004_wallet_trial_remainder ◄── product_catalog.0010
 entitlements.0007 ──► 0008_wallet_trial_remainder
 ```
@@ -99,8 +101,9 @@ entitlements.0007 ──► 0008_wallet_trial_remainder
 | `GET /api/v1/wallet-admin-pilot/trial-balance?download=csv` | يتطلب أيضًا `reports.export`. الأعمدة للحساب والمدين والدائن |
 | `GET /api/v1/wallet-admin-pilot/gateway` | `payments.view`. يعيد حالة الجهاز وأحدث مشاهدات دون الهاتف أو النص أو البصمات |
 | `POST /api/v1/wallet-gateway-pilot/events` | HTTPS ومفتاح جهاز مسجل. توقيع ECDSA/SHA-256 على `lockin-gateway/v1\n{device_uuid}\n{unix_seconds}\n` متبوعًا ببايتات JSON الأصلية |
+| `POST /api/v1/wallet-gateway-pilot/events` مع `type=test_transfer` | يتطلب علم الاختبارات الاصطناعية، ويقبل `event_id` و`amount_millimes` و`occurred_at` دون حقل مرسل. تعرض الإدارة النتائج في `test_observations` خارج القائمة الحالية |
 
-يرسل الجهاز رؤوس `X-Wallet-Gateway-Device` و`X-Wallet-Gateway-Issued-At` و`X-Wallet-Gateway-Signature` حيث التوقيع DER بترميز hex. يقبل الخادم `{"type":"heartbeat"}`، أو `transfer` مع `event_id` و`sender` و`amount_millimes` و`occurred_at`. إعادة المحاولة تعيد الجسم ومعرّف الحدث نفسيهما مع وقت توقيع جديد إذا لزم. المستلم مرتبط بالتسجيل. لا يقبل العقد نص SMS أو OTP. تُرفض هذه المسارات خارج إعدادات التجربة، وتظل غير معروضة في إعدادات الإنتاج.
+يرسل الجهاز رؤوس `X-Wallet-Gateway-Device` و`X-Wallet-Gateway-Issued-At` و`X-Wallet-Gateway-Signature` حيث التوقيع DER بترميز hex. يقبل الخادم `{"type":"heartbeat"}`، أو `transfer` مع `event_id` و`sender` و`amount_millimes` و`occurred_at`. تعيد المحاولة الجسم ومعرّف الحدث نفسيهما مع توقيع حديث. تربط هوية الجهاز بالمستلم المسجل في الخادم، وتُرفض حقول نص الرسالة وOTP. يبقى العقد في إعدادات التجربة.
 
 ## 8. Security Audit
 
@@ -139,7 +142,7 @@ entitlements.0007 ──► 0008_wallet_trial_remainder
 | التحقق | الدليل |
 | --- | --- |
 | PostgreSQL 18.3، إصدار المحفظة الأصلي | 79 اختبارًا ناجحًا قبل التعديل |
-| PostgreSQL 18.3، المحفظة بعد التنفيذ | نجحت الحالات الـ120. تشمل الكشف المصرفي وتحويل التجربة، وسبعة اختبارات للدفعات تغطي الاعتماد المستقل، والتنافس على الإصدار، وتعطل الكود الثاني، وحماية القيود، وإيقاف الإصدار مع استمرار استخدام الأكواد الصادرة |
+| PostgreSQL 18.3، المحفظة بعد التنفيذ | نجحت الحالات الـ124. تشمل سبعة اختبارات للبوابة تغطي رفض التوقيع الخاطئ وإعادة البث، وعزل الرصد الاصطناعي، وإلغاء تسجيل الجهاز ومنع تجاوز الإلغاء، إلى جانب انحدار الدفعات والاشتراكات |
 | انحدار الدفع والاسترداد والاشتراكات | نجحت الحالات الـ195 كلها في إعادة التشغيل بعد آخر تعديل، ومنها المراجعة بعد تفعيل الإيقاف التجريبي لشراء البطاقات. خرج pytest بالرمز 1 بسبب تغطية 35.80% من كامل الخلفية عند تشغيل التطبيقات الثلاثة وحدها، مقابل حد المشروع 85% |
 | فرع ليبيانا المقارن | 19 اختبارًا ناجحًا لقواعد المطابقة وتفسير الرسائل الاصطناعية، شُغّلت مباشرة من ملفات الفرع المقارن |
 | فحص الترحيل | نجح `manage.py check` ولم يظهر انحراف في `makemigrations --check --dry-run`. طُبّقت ترحيلات المحفظة حتى 0013 محليًا. رفضت حراسات Django عكس ترحيلي التجربة وترحيل حراسات الدفعات بعد تسجيل العمليات الاصطناعية، وأكّد `showmigrations` بقاءها مطبّقة |
@@ -151,6 +154,7 @@ entitlements.0007 ──► 0008_wallet_trial_remainder
 | التحويل المصرفي التجريبي في Chromium | نسخ الطالب مرجع الطلب على الهاتف. استورد الأمر كشفًا موقّعًا يضم رصيدًا مطابقًا وآخر بلا مرجع. راجع مشغّل التطابق واعتمده مشغّل آخر. ازداد الرصيد الاصطناعي 10 LYD، وبقي الرصيد الذي بلا مرجع متاحًا للتسوية البشرية |
 | تحويل التجربة إلى اشتراك | نجح 81 اختبارًا انتقائيًا لانحدار الاشتراكات والاستحقاقات ومسارات الدفع. تحقق Chromium على الهاتف من ظهور بداية الفترة المدفوعة في نافذة التأكيد، وخصم واحد وإصدار فاتورة على الاشتراك نفسه، وبقاء صلاحية التجربة الأصلية حتى موعدها |
 | دفعات الأكواد المدفوعة في Chromium | أصدر مشغّلان مستقلان دفعتين ممولتين بإيصالين موقّعين. فُقد رد دفعة عمدًا بعد نجاح الإصدار، فأعاد الطلب الحالة نفسها وقائمة فارغة. ظهرت أكواد الدفعة الأخرى مرة واحدة، ثم ظهر استخدام أحدها في الإدارة بعد إضافته إلى محفظة طالب اصطناعي. ظل سجل الدفعات ظاهرًا بعد إيقاف الإصدار |
+| قناة أجهزة Android التجريبية | نجح بناء واجهة الإدارة وفحص XML لبياني التطبيق. سجّل ترحيل 0014 محليًا رصدًا اصطناعيًا موقّعًا دون حركة محفظة، ورفض عكس الترحيل مع بقاء الرصد. لم يتوفر JDK أو Gradle أو Android SDK في هذه البيئة، وتعذّر تنزيل الأدوات عبر الاتصال المباشر، لذلك لم يُبنَ APK ولم تُختبر مهام Android أو مخازن مفاتيحه على جهاز |
 | تعطل الاتصال | تم إنهاء اتصال PostgreSQL داخل معاملة غير معتمدة على نسخة الاستعادة. بقي الرصيد وحالة المحفظة بحالتهما قبل المعاملة |
 
 اختبرت خدمات المحفظة التراجع عند إخفاق إصدار الفاتورة أو تفعيل الاشتراك، والإبقاء على فترة التجديد الأصلية، واستعادة صلاحيات خطة الأسئلة بعد رد الترقية، وتراجع كامل الاسترداد عند فشل الفاتورة الثانية في تسوية الأقساط، والمنافسة بين سحب الموافقة وتنفيذ التسوية. تحتاج السيناريوهات المختلطة، واختبارات جهاز Android، وبروتوكولات تسوية مقدّمي الخدمات إلى تحقق مستقل. نتائج CI الكاملة ونتائج حمل staging لا تدخل في هذا التقييم.
@@ -180,7 +184,7 @@ entitlements.0007 ──► 0008_wallet_trial_remainder
 - إثبات التمويل الخارجي، صلاحيات مالية مفصلة، اشتراطات المصادقة الإضافية، سجل مشرف الجهاز، قواعد الاحتفاظ، ومطابقة البنوك وشركات الاتصالات تسبق أي إيداع حقيقي.
 - يحتاج استيراد الكشف المصرفي إلى مسار معتمد يحصّل أصل الكشف من المصرف، وتحقّق منفصل من مزوّد البيانات وتسلسل حفظ الأصل. يتحقق الاستيراد الحالي من هوية موقّع الدفعة المحلي ونطاق مستلمها. يعود البت في الأرصدة التي خرجت عن نافذة المطابقة التجريبية إلى المراجعة البشرية، ويبقى أصل دليلها محفوظًا.
 - الربط الحالي للإدارة على Creator Studio. لا يتضمن هذا الفرع مصفوفة تحقق تكامل Admin 3.0 أو كل التنسيقات والتقارير المطلوبة.
-- عقد البوابة يتطلب توفير تطبيق Android يوقّع الأحداث ويرسلها عبر HTTPS من مخزن آمن. تطبيق الفرع المقارن يحتوي على الالتقاط المحلي المحدود فقط.
+- دخلت قناة Android الاصطناعية إلى الفرع الحالي. بقي بناء APK وتشغيله على جهاز معزول للتحقق من Keystore والطابور والمهام بعد إعادة التشغيل. يظل الالتقاط من الرسائل محليًا حتى يمكن إثبات الشريحة المستلمة ومصدر التسوية المستقل. [مرجع بث الرسائل في Android](https://developer.android.com/reference/android/provider/Telephony.Sms.Intents#SMS_RECEIVED_ACTION)
 - ما زالت اختبارات الضغط على قاعدة مماثلة لحجم العمل، وسلوك PWA دون اتصال، والتعافي مع الخدمات الخارجية مطلوبة.
 
 ### مراجعة المصادر المفتوحة
@@ -212,6 +216,7 @@ entitlements.0007 ──► 0008_wallet_trial_remainder
 6. عند اختبار التحويل المصرفي، فعّل `WALLET3_BANK_STATEMENTS_ENABLED` في إعداد التجربة بعد إنشاء دور استيراد مستقل ومفتاح عام لمستلم اصطناعي. أعد تطبيق منح دور تشغيل التطبيق بعد 0011، ثم تحقق من أن الاستيراد لا يغيّر رصيدًا وأن اعتماد مشغّل مستقل ينشئ قيدًا واحدًا. [عقد الاستيراد ودليل إعداده](docs/WALLET_2_FOUNDATION.md#signed-bank-statement-intake)
 7. عند اختبار التحويل من التجربة، فعّل `WALLET2_TRIAL_CONVERSION_ENABLED` مع مفتاح الدفع بالمحفظة. استخدم طالبًا اصطناعيًا في تجربة سارية واختبر اختيار خطة الأسئلة، ثم تحقق من تاريخ الفاتورة وتوقف صلاحيات التجربة عند موعدها الأصلي. [آلية تحويل التجربة](docs/WALLET_2_FOUNDATION.md#convert-a-free-trial-to-a-paid-plan)
 8. لتجربة دفعات الأكواد، فعّل `WALLET3_VOUCHER_BATCHES_ENABLED` في بيئة الاختبار مع إصدار الأكواد والدفتر. استورد كشف تمويل اصطناعيًا بوجهة مخصصة وراجع القيد وحالة الإصدار من حسابين مختلفين. [آلية تمويل الدفعة وإصدارها](docs/WALLET_2_FOUNDATION.md#issue-a-funded-batch-of-paid-codes)
+9. لتجربة قناة Android، فعّل استقبال الرصد الاصطناعي في إعدادات معزولة. سجّل المفتاح العام للجهاز، ثم تحقق من ظهور النبض والرصد الاصطناعي في إدارة التجربة ومن رفض النبض بعد إلغاء التسجيل. [بناء بوابة Android وتسجيلها](android/libyana-gateway/README.md)
 
 ## 17. Production Rollout Plan
 
@@ -228,6 +233,24 @@ entitlements.0007 ──► 0008_wallet_trial_remainder
 
 ## 19. Modified Files
 
+- `android/libyana-gateway/.gitignore`
+- `android/libyana-gateway/app/build.gradle`
+- `android/libyana-gateway/app/src/debug/AndroidManifest.xml`
+- `android/libyana-gateway/app/src/main/AndroidManifest.xml`
+- `android/libyana-gateway/app/src/main/java/com/lockin/gateway/DeviceKeys.java`
+- `android/libyana-gateway/app/src/main/java/com/lockin/gateway/GatewayJobs.java`
+- `android/libyana-gateway/app/src/main/java/com/lockin/gateway/GatewayProtocol.java`
+- `android/libyana-gateway/app/src/main/java/com/lockin/gateway/GatewayQueue.java`
+- `android/libyana-gateway/app/src/main/java/com/lockin/gateway/GatewaySetupView.java`
+- `android/libyana-gateway/app/src/main/java/com/lockin/gateway/GatewayTransport.java`
+- `android/libyana-gateway/app/src/main/java/com/lockin/gateway/LibyanaParser.java`
+- `android/libyana-gateway/app/src/main/java/com/lockin/gateway/MainActivity.java`
+- `android/libyana-gateway/app/src/main/java/com/lockin/gateway/TransferReceiver.java`
+- `android/libyana-gateway/app/src/main/java/com/lockin/gateway/TransferStore.java`
+- `android/libyana-gateway/build.gradle`
+- `android/libyana-gateway/README.md`
+- `android/libyana-gateway/settings.gradle`
+- `android/libyana-gateway/verify/GatewayProtocolSelfTest.java`
 - `backend/apps/entitlements/migrations/0008_wallet_trial_remainder.py`
 - `backend/apps/entitlements/models.py`
 - `backend/apps/entitlements/selectors.py`
@@ -245,13 +268,14 @@ entitlements.0007 ──► 0008_wallet_trial_remainder
 - `backend/apps/wallet2/accounting.py`
 - `backend/apps/wallet2/admin_views.py`
 - `backend/apps/wallet2/checkout.py`
-- `backend/apps/wallet2/gateway.py`
 - `backend/apps/wallet2/gateway_views.py`
+- `backend/apps/wallet2/gateway.py`
 - `backend/apps/wallet2/installment_checkout.py`
 - `backend/apps/wallet2/issuance.py`
 - `backend/apps/wallet2/management/commands/enroll_wallet_gateway.py`
 - `backend/apps/wallet2/management/commands/import_wallet_statement.py`
 - `backend/apps/wallet2/management/commands/reconcile_wallet3.py`
+- `backend/apps/wallet2/management/commands/revoke_wallet_gateway.py`
 - `backend/apps/wallet2/migrations/0006_accounting_journal.py`
 - `backend/apps/wallet2/migrations/0007_accounting_guards.py`
 - `backend/apps/wallet2/migrations/0008_gateway_and_voucher_key.py`
@@ -260,9 +284,10 @@ entitlements.0007 ──► 0008_wallet_trial_remainder
 - `backend/apps/wallet2/migrations/0011_provider_settlement.py`
 - `backend/apps/wallet2/migrations/0012_funded_voucher_batches.py`
 - `backend/apps/wallet2/migrations/0013_voucher_batch_guards.py`
+- `backend/apps/wallet2/migrations/0014_gateway_synthetic_observations.py`
 - `backend/apps/wallet2/models.py`
-- `backend/apps/wallet2/quotes.py`
 - `backend/apps/wallet2/notifications.py`
+- `backend/apps/wallet2/quotes.py`
 - `backend/apps/wallet2/refunds.py`
 - `backend/apps/wallet2/services.py`
 - `backend/apps/wallet2/settlements.py`
@@ -281,29 +306,29 @@ entitlements.0007 ──► 0008_wallet_trial_remainder
 - `backend/config/urls_wallet2_test.py`
 - `backend/platform_core/production/database.py`
 - `docs/BACKUP_RECOVERY.md`
+- `docs/previews/wallet3/admin-bank-statement.png`
+- `docs/previews/wallet3/admin-code-batches.png`
+- `docs/previews/wallet3/admin-trial-balance.png`
+- `docs/previews/wallet3/student-ar-mobile.png`
+- `docs/previews/wallet3/student-en-desktop.png`
+- `docs/previews/wallet3/student-refund-consent.png`
+- `docs/previews/wallet3/student-trial-conversion.png`
 - `docs/WALLET_2_FOUNDATION.md`
 - `frontend/content/public-knowledge.json`
+- `frontend/package.json`
+- `frontend/pnpm-lock.yaml`
+- `frontend/pnpm-workspace.yaml`
 - `frontend/src/api/wallet.js`
 - `frontend/src/lib/authz.js`
 - `frontend/src/lib/i18n.js`
 - `frontend/src/lib/routeMetadata.js`
 - `frontend/src/lib/studioAreas.js`
-- `frontend/src/pages/WalletPilot.jsx`
+- `frontend/src/pages/admin/wallet-admin.css`
 - `frontend/src/pages/admin/WalletAdminPilot.jsx`
 - `frontend/src/pages/admin/WalletFinanceReports.jsx`
-- `frontend/src/pages/admin/wallet-admin.css`
 - `frontend/src/pages/wallet-pilot.css`
+- `frontend/src/pages/WalletPilot.jsx`
 - `LOCKIN_FINANCIAL_SYSTEM_3_FINAL_REPORT.md`
-- `docs/previews/wallet3/admin-trial-balance.png`
-- `docs/previews/wallet3/admin-bank-statement.png`
-- `docs/previews/wallet3/admin-code-batches.png`
-- `docs/previews/wallet3/student-ar-mobile.png`
-- `docs/previews/wallet3/student-en-desktop.png`
-- `docs/previews/wallet3/student-refund-consent.png`
-- `docs/previews/wallet3/student-trial-conversion.png`
-- `frontend/package.json`
-- `frontend/pnpm-lock.yaml`
-- `frontend/pnpm-workspace.yaml`
 
 ## 20. Commit SHAs
 
@@ -320,6 +345,7 @@ entitlements.0007 ──► 0008_wallet_trial_remainder
 - تحويل التجربة بالمحفظة واستعادة صلاحياتها `74f1e909465f9f9fdbaa9d167f695eb6cfde3208`
 - تقرير إثبات تحويل التجربة `57d268c5305823bec7d5446b61cae0e97c823760`
 - الدفعات المدفوعة والتحقق من تمويلها وتسويتها `2d038b3dda6a2a66d0b27031de478f6433019481`
+- تقرير تحقق دفعات الأكواد `488f23f2314a156332548e8f490970e716851f15`
 - يظهر SHA الذي يضم هذا التقرير في رأس الفرع عند الرفع، لأن SHA الالتزام يتغير إذا أُضيف إلى محتوى الملف نفسه.
 
 ## 21. Final Branch

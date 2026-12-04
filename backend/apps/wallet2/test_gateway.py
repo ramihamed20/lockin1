@@ -1,18 +1,25 @@
 import json
+from datetime import timedelta
+from io import StringIO
 from unittest import skipUnless
 from uuid import uuid4
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from django.apps import apps
-from django.db import connection
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 if apps.is_installed("apps.wallet2"):
-    from .gateway import enroll_device
-    from .models import GatewayObservation, WalletEntry
+    from apps.administration.models import OperationalCapability, OperationalCapabilityAssignment
+    from apps.audit.models import AuditRecord
+
+    from .gateway import enroll_device, heartbeat_timeout
+    from .models import GatewayDevice, GatewayObservation, WalletEntry
 
 
 @skipUnless(
@@ -49,7 +56,7 @@ class GatewayTests(TestCase):
         }
 
     def submit(self, payload, *, signing_payload=None, secure=True, issued_at=None):
-        body = json.dumps(payload).encode()
+        body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         signed = body if signing_payload is None else signing_payload
         stamp = self.stamp if issued_at is None else issued_at
         frame = f"lockin-gateway/v1\n{self.device.pk}\n{stamp}\n".encode("ascii")
@@ -101,3 +108,80 @@ class GatewayTests(TestCase):
         self.device.refresh_from_db()
         self.assertEqual(self.device.last_heartbeat_at, previous)
         self.assertFalse(GatewayObservation.objects.exists())
+
+    def test_android_probe_is_off_by_default(self):
+        payload = {key: value for key, value in self.message.items() if key != "sender"}
+        self.assertEqual(self.submit({**payload, "type": "test_transfer"}).status_code, 403)
+        self.assertFalse(GatewayObservation.objects.exists())
+
+    @override_settings(WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED=True)
+    def test_probe_wire_body_replays_without_a_sender_and_cannot_be_reclassified(self):
+        probe = (
+            f'{{"type":"test_transfer","event_id":"{self.message["event_id"]}",'
+            f'"amount_millimes":1000,"occurred_at":{self.stamp}}}'
+        ).encode()
+        first = self.submit(probe)
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(first.json(), {"state": "test", "created": True})
+        retry = self.submit(probe, issued_at=self.stamp + 1)
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(retry.json(), {"state": "test", "created": False})
+        self.assertEqual(self.submit(self.message).status_code, 403)
+        self.assertEqual(self.submit({**self.message, "type": "test_transfer"}).status_code, 403)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            GatewayObservation.objects.update(state="unmatched")
+        self.assertFalse(WalletEntry.objects.exists())
+
+    @override_settings(
+        WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED=True,
+        WALLET3_GATEWAY_HEARTBEAT_TIMEOUT_SECONDS=2700,
+        WALLET2_ADMIN_API_ENABLED=True,
+    )
+    def test_admin_shows_probes_separately_and_supports_mobile_heartbeat_interval(self):
+        self.submit(self.message)
+        self.submit(
+            {
+                "type": "test_transfer",
+                "event_id": str(uuid4()),
+                "amount_millimes": 1000,
+                "occurred_at": self.stamp,
+            }
+        )
+        self.device.last_heartbeat_at = timezone.now() - timedelta(minutes=16)
+        self.device.save(update_fields=["last_heartbeat_at"])
+        operator = get_user_model().objects.create_user(
+            email="gateway-reviewer@example.test", full_name="Synthetic Gateway Reviewer",
+        )
+        view, _ = OperationalCapability.objects.get_or_create(pk="payments.view")
+        OperationalCapabilityAssignment.objects.create(user=operator, capability=view)
+        client = APIClient()
+        client.force_authenticate(operator)
+        response = client.get("/api/v1/wallet-admin-pilot/gateway")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["state"] for item in response.json()["observations"]], ["unmatched"])
+        self.assertEqual([item["state"] for item in response.json()["test_observations"]], ["test"])
+        self.assertEqual(response.json()["devices"][0]["status"], "online")
+        with override_settings(WALLET3_GATEWAY_HEARTBEAT_TIMEOUT_SECONDS="2700"):
+            self.assertEqual(heartbeat_timeout(), timedelta(minutes=5))
+            response = client.get("/api/v1/wallet-admin-pilot/gateway")
+            self.assertEqual(response.json()["devices"][0]["status"], "offline")
+
+    def test_revocation_command_is_idempotent_and_blocks_signed_heartbeats(self):
+        self.assertEqual(self.submit({"type": "heartbeat"}).status_code, 201)
+        output = StringIO()
+        for _ in range(2):
+            call_command(
+                "revoke_wallet_gateway",
+                device=self.device.pk,
+                reason="Isolated device retired",
+                stdout=output,
+            )
+        self.assertIn("already revoked", output.getvalue())
+        self.assertEqual(
+            self.submit({"type": "heartbeat"}, issued_at=self.stamp + 1).status_code, 403
+        )
+        self.assertEqual(
+            AuditRecord.objects.filter(action="wallet3.gateway_device_revoked").count(), 1
+        )
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            GatewayDevice.objects.filter(pk=self.device.pk).update(revoked_at=None)

@@ -22,7 +22,7 @@ from apps.audit.models import AuditRecord
 from apps.refunds.models import RefundClaim
 from .accounting import accounting_enabled, accounting_snapshot
 from .checkout import to_millimes
-from .gateway import HEARTBEAT_TIMEOUT, gateway_enabled
+from .gateway import gateway_enabled, heartbeat_timeout
 from .refunds import complete_wallet_refund
 from .issuance import approve_funding, issue_voucher, request_funding
 from .models import GatewayDevice, GatewayObservation, PrepaidCode, ProviderSettlement, TransferTopup, VoucherBatch, VoucherFunding, Wallet, WalletEntry
@@ -139,9 +139,19 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
         operator(request)
         if not gateway_enabled():
             raise NotFound()
-        offline_before = timezone.now() - HEARTBEAT_TIMEOUT
+        offline_before = timezone.now() - heartbeat_timeout()
         devices = GatewayDevice.objects.order_by("label", "id")[:50]
-        observations = GatewayObservation.objects.order_by("-received_at", "-id")[:50]
+        observations = GatewayObservation.objects.order_by("-received_at", "-id")
+        reviews = observations.exclude(state=GatewayObservation.State.TEST)[:50]
+        tests = observations.filter(state=GatewayObservation.State.TEST)[:15]
+
+        def rows(items):
+            return [
+                {"event_id": str(item.event_id), "device_id": str(item.device_id), "state": item.state,
+                 "amount_millimes": str(item.amount_millimes), "received_at": item.received_at}
+                for item in items
+            ]
+
         return no_store({
             "devices": [
                 {"id": str(device.pk), "label": device.label,
@@ -151,11 +161,8 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
                  "last_heartbeat_at": device.last_heartbeat_at}
                 for device in devices
             ],
-            "observations": [
-                {"event_id": str(item.event_id), "device_id": str(item.device_id), "state": item.state,
-                 "amount_millimes": str(item.amount_millimes), "received_at": item.received_at}
-                for item in observations
-            ],
+            "observations": rows(reviews),
+            "test_observations": rows(tests),
         })
 
 

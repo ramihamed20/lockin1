@@ -10,6 +10,7 @@ const labels = {
     debit: "Debit in millimes", credit: "Credit in millimes", account: "Account",
     missing: "Wallet entries without a journal", vouchers: "Issued vouchers without a journal",
     devices: "Devices", observations: "Transfer observations", empty: "No records yet.",
+    tests: "Synthetic device tests", test: "Synthetic observation",
     online: "Online", offline: "Offline", revoked: "Revoked",
     unmatched: "Unmatched", duplicate: "Potential duplicate", review: "Review required",
     bank_clearing: "Bank transfer clearing", deferred_subscription: "Deferred subscription revenue",
@@ -25,6 +26,7 @@ const labels = {
     debit: "مدين بالمليم", credit: "دائن بالمليم", account: "الحساب",
     missing: "حركات المحفظة بلا قيد", vouchers: "أكواد صادرة بلا قيد",
     devices: "الأجهزة", observations: "الحوالات المرصودة", empty: "لا توجد سجلات بعد.",
+    tests: "اختبارات الأجهزة الاصطناعية", test: "رصد اصطناعي",
     online: "متصل", offline: "غير متصل", revoked: "ملغى",
     unmatched: "غير مطابق", duplicate: "تكرار محتمل", review: "يحتاج إلى مراجعة",
     bank_clearing: "مقاصة التحويلات المصرفية", deferred_subscription: "إيراد الاشتراكات المؤجل",
@@ -88,6 +90,12 @@ export default function WalletFinanceReports({ kind }) {
         <div><strong>{copy[event.state]}</strong><small>{new Date(event.received_at).toLocaleString(locale)}</small></div>
         <bdi>{event.amount_millimes}</bdi>
       </li>)}</ul>
+      {!!result.test_observations?.length && <>
+        <h3>{copy.tests}</h3>
+        <ul className="wallet-list">{result.test_observations.map(event => <li key={event.device_id + event.event_id}>
+          <strong>{copy.test}</strong><small>{new Date(event.received_at).toLocaleString(locale)}</small>
+        </li>)}</ul>
+      </>}
     </>}
   </section>;
 }
