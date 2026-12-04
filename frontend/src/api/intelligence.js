@@ -282,6 +282,9 @@ export const intelligenceApi = {
   /** @param {string} message */
   starmoMessage: (message) =>
     request("/intelligence/starmo/message", { method: "POST", body: { message } }),
+  /** @param {{ intervention_id?: string, surface?: string, active_activity?: string }} [payload] */
+  starmoNudgeSurface: (payload = {}) =>
+    request("/intelligence/starmo/nudge-surface", { method: "POST", body: payload }),
 
   // --- P2 Admin 3.0 Decision Engine, Shared Bundles & 7-Flag DAG ---
   /** @param {SignalOpts} [options] */

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -41,7 +42,7 @@ from apps.knowledge.graph_services import (
     resolve_canonical_concept,
 )
 from apps.knowledge.models import CanonicalConcept, ContentAnchor
-from apps.questions.models import QuestionVersion
+from apps.questions.models import Question, QuestionVersion
 from apps.review.models import ReviewItem
 
 from .decision_engine import _primary_score
@@ -55,6 +56,46 @@ from .models import (
     SharedBundleCache,
 )
 from .quality import active_quarantine_flag_for_target
+
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_PHONE_RE = re.compile(r"(?:\+?\d[\d\s\-]{7,}\d)")
+_FORBIDDEN_PII_KEYS = frozenset(
+    {
+        "user_id",
+        "student_id",
+        "email",
+        "phone",
+        "phone_number",
+        "full_name",
+        "student_name",
+        "username",
+        "subject_user_id",
+    }
+)
+
+
+def validate_shared_bundle_zero_pii(payload: Any, *, path: str = "root") -> None:
+    """Reject any SharedBundleCache payload containing PII keys, emails, or phone numbers."""
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            low_key = str(key).strip().lower()
+            if low_key in _FORBIDDEN_PII_KEYS:
+                raise ValueError(f"SharedBundleCache forbids PII field '{key}' at {path}.")
+            validate_shared_bundle_zero_pii(value, path=f"{path}.{key}")
+    elif isinstance(payload, list):
+        for idx, item in enumerate(payload):
+            validate_shared_bundle_zero_pii(item, path=f"{path}[{idx}]")
+    elif isinstance(payload, str):
+        if _EMAIL_RE.search(payload):
+            raise ValueError(f"SharedBundleCache forbids email addresses at {path}.")
+        if _PHONE_RE.search(payload) and len(re.sub(r"\D", "", payload)) >= 9:
+            # Exclude UUID strings from phone-number regex false positives.
+            try:
+                UUID(payload.strip())
+            except ValueError as exc:
+                raise ValueError(
+                    f"SharedBundleCache forbids phone-like identifiers at {path}."
+                ) from exc
 
 
 def _manifest_checksum(manifest: list[dict[str, Any]]) -> str:
@@ -83,6 +124,51 @@ def _seen_item_keys_for_user(user: User, concept_id: UUID) -> set[str]:
         .values_list("item_key", flat=True)
         .distinct()
     )
+
+
+def _item_source_deleted(item: BundleItem) -> bool:
+    """Detect when a referenced source object was deleted or unpublished after assembly."""
+    if item.target_type == ContentAnchor.TargetType.SHEET_PAGE and item.content_version_id:
+        try:
+            lo_id = UUID(str(item.target_id).split(":", 1)[0])
+        except ValueError:
+            return False
+        lo = (
+            LearningObject.objects.filter(pk=lo_id)
+            .only("workflow_status", "published_version_id")
+            .first()
+        )
+        if lo is None:
+            return True
+        return (
+            lo.workflow_status != LearningObject.WorkflowStatus.PUBLISHED
+            or lo.published_version_id is None
+        )
+    if item.target_type == ContentAnchor.TargetType.QUESTION_VERSION and item.content_version_id:
+        qv = (
+            QuestionVersion.objects.filter(pk=item.content_version_id)
+            .select_related("question")
+            .only("id", "question__workflow_status", "question__published_version_id")
+            .first()
+        )
+        if qv is None:
+            return True
+        return (
+            qv.question.workflow_status != Question.WorkflowStatus.PUBLISHED
+            or qv.question.published_version_id is None
+        )
+    if (
+        item.target_type == ContentAnchor.TargetType.COMPANION_IDEA
+        and isinstance(item.provenance, dict)
+        and item.provenance.get("source") == "study_assistance_idea"
+    ):
+        try:
+            idea_id = UUID(str(item.target_id))
+        except ValueError:
+            return False
+        idea = StudyAssistanceIdea.objects.filter(pk=idea_id).only("is_published").first()
+        return idea is None or not idea.is_published
+    return False
 
 
 def _item_version_stale(item: BundleItem) -> bool:
@@ -126,8 +212,10 @@ def assemble_personal_bundle(
     eval_now = now or timezone.now()
     locked_user = User.objects.select_for_update().get(pk=user.pk)
     has_premium, has_questions = _entitlements_for_user(locked_user)
-    if not has_premium and not has_questions:
-        raise PermissionError("Active subscription entitlement required to assemble a new bundle.")
+    if not has_premium:
+        raise PermissionError(
+            "Full subscription (`content.premium`) is required to assemble a PersonalBundle."
+        )
 
     concept = resolve_canonical_concept(concept_id)
     if concept.status != CanonicalConcept.Status.PUBLISHED:
@@ -160,13 +248,9 @@ def assemble_personal_bundle(
         and isinstance(shared_cache.item_blueprint, list)
         and shared_cache.item_blueprint
     ):
-        # Filter blueprint items LIVE against student's entitlements, cohort, and quarantine!
+        # Filter blueprint items LIVE against cohort and quarantine (premium already verified).
         for raw in shared_cache.item_blueprint:
             req_ent = str(raw.get("required_entitlement", "content.premium"))
-            if req_ent == "content.premium" and not has_premium:
-                continue
-            if req_ent == "questions.access" and not (has_questions or has_premium):
-                continue
             node_raw = raw.get("academic_node_id")
             node_uuid = UUID(str(node_raw)) if node_raw else None
             if not _node_authorized(locked_user, node_uuid):
@@ -253,8 +337,6 @@ def assemble_personal_bundle(
                 continue
 
             if anchor.target_type == ContentAnchor.TargetType.SHEET_PAGE:
-                if not has_premium:
-                    continue
                 if anchor.content_version_id is not None:
                     sheet_version_ids.append(anchor.content_version_id)
                 items_spec.append(
@@ -282,8 +364,6 @@ def assemble_personal_bundle(
                     }
                 )
             elif anchor.target_type == ContentAnchor.TargetType.COMPANION_IDEA:
-                if not has_premium:
-                    continue
                 items_spec.append(
                     {
                         "item_kind": BundleItem.ItemKind.COMPANION_CARD,
@@ -548,8 +628,9 @@ def get_authorized_personal_bundle(
     if bundle is None:
         raise LookupError("PersonalBundle not found.")
 
-    has_premium, has_questions = _entitlements_for_user(user)
+    has_premium, _ = _entitlements_for_user(user)
     any_quarantined = False
+    any_deleted = False
     any_stale = False
     locked_count = 0
     serialized_items: list[dict[str, Any]] = []
@@ -567,7 +648,11 @@ def get_authorized_personal_bundle(
         if quarantined_now:
             any_quarantined = True
 
-        stale_now = _item_version_stale(item)
+        deleted_now = _item_source_deleted(item)
+        if deleted_now:
+            any_deleted = True
+
+        stale_now = False if deleted_now else _item_version_stale(item)
         if stale_now:
             any_stale = True
 
@@ -577,35 +662,49 @@ def get_authorized_personal_bundle(
         if quarantined_now:
             locked = True
             lock_reason = "quarantined_content_defect"
+        elif deleted_now:
+            locked = True
+            lock_reason = "source_deleted"
         elif not _node_authorized(user, item.academic_node_id):
             locked = True
             lock_reason = "cohort_unauthorized"
-        elif item.required_entitlement == "content.premium" and not has_premium:
+        elif item.required_entitlement != "personal_free" and not has_premium:
             locked = True
             lock_reason = "subscription_required"
-        elif item.required_entitlement == "questions.access" and not (has_questions or has_premium):
-            locked = True
-            lock_reason = "questions_entitlement_required"
 
         if locked:
             locked_count += 1
+
+        safe_title_en = item.title_en
+        safe_title_ar = item.title_ar
+        if locked:
+            if lock_reason in ("quarantined_content_defect", "source_deleted"):
+                safe_title_en = "Source item unavailable"
+                safe_title_ar = "المصدر غير متاح حالياً"
+            elif lock_reason == "cohort_unauthorized":
+                safe_title_en = "Restricted cohort item"
+                safe_title_ar = "عنصر مقصور على دفعة أخرى"
+            else:
+                safe_title_en = "Locked premium item"
+                safe_title_ar = "عنصر مميز مقفل"
 
         serialized_items.append(
             {
                 "id": str(item.pk),
                 "position": item.position,
                 "item_kind": item.item_kind,
-                "title_en": item.title_en,
-                "title_ar": item.title_ar,
+                "title_en": safe_title_en,
+                "title_ar": safe_title_ar,
                 "estimated_minutes": item.estimated_minutes,
                 "is_completed": item.is_completed,
                 "completed_at": item.completed_at.isoformat() if item.completed_at else None,
                 "locked": locked,
                 "lock_reason": lock_reason,
                 "is_quarantined": quarantined_now,
+                "source_deleted": deleted_now,
                 "stale_version": stale_now,
                 "required_entitlement": item.required_entitlement,
-                # Strip resource link/target details when locked or quarantined!
+                # Strip resource link/target details and excerpts when locked or quarantined!
                 "target_type": "" if locked else item.target_type,
                 "target_id": "" if locked else item.target_id,
                 "content_version_id": (
@@ -619,13 +718,15 @@ def get_authorized_personal_bundle(
             }
         )
 
-    # Revision / invalidation lifecycle persistence.
-    if any_quarantined and bundle.status not in (
+    # Revision / invalidation lifecycle persistence (source_manifest & checksum remain immutable!).
+    if (any_quarantined or any_deleted) and bundle.status not in (
         PersonalBundle.Status.INVALIDATED,
         PersonalBundle.Status.ARCHIVED,
     ):
         bundle.status = PersonalBundle.Status.INVALIDATED
-        bundle.invalidation_reason = "source_item_quarantined"
+        bundle.invalidation_reason = (
+            "source_item_quarantined" if any_quarantined else "source_item_deleted"
+        )
         bundle.save(update_fields=["status", "invalidation_reason", "updated_at"])
     elif any_stale and bundle.status == PersonalBundle.Status.ACTIVE:
         bundle.status = PersonalBundle.Status.STALE
@@ -650,6 +751,7 @@ def get_authorized_personal_bundle(
         "invalidation_reason": bundle.invalidation_reason,
         "revision": bundle.revision,
         "manifest_checksum": bundle.manifest_checksum,
+        "source_manifest": bundle.source_manifest,
         "source_manifest_count": len(bundle.source_manifest or []),
         "estimated_minutes": bundle.estimated_minutes,
         "baseline_mastery": bundle.baseline_mastery,
@@ -661,7 +763,7 @@ def get_authorized_personal_bundle(
             "pct": round((completed_items / total_items) * 100.0, 1) if total_items else 0.0,
             "locked_items": locked_count,
         },
-        "subscription_active": bool(has_premium or has_questions),
+        "subscription_active": bool(has_premium),
         "ai_cost_usd": 0.0,
         "items": serialized_items,
         "created_at": bundle.created_at.isoformat(),
@@ -686,6 +788,26 @@ def complete_bundle_item(
     item = BundleItem.objects.select_for_update().filter(pk=item_id, bundle=bundle).first()
     if item is None:
         raise LookupError("BundleItem not found.")
+
+    # Live authorization, cohort, quarantine, and deletion guard before mutation!
+    has_premium, _ = _entitlements_for_user(user)
+    if (
+        active_quarantine_flag_for_target(
+            target_type=item.target_type,
+            target_id=item.target_id,
+            content_version_id=item.content_version_id,
+        )
+        is not None
+    ):
+        raise PermissionError("Cannot complete a quarantined bundle item.")
+    if _item_source_deleted(item):
+        raise PermissionError("Cannot complete a deleted or unpublished bundle item.")
+    if not _node_authorized(user, item.academic_node_id):
+        raise PermissionError("Bundle item is outside your authorized cohort.")
+    if item.required_entitlement != "personal_free" and not has_premium:
+        raise PermissionError(
+            "Full subscription (`content.premium`) is required to complete premium bundle items."
+        )
 
     if not item.is_completed:
         item.is_completed = True

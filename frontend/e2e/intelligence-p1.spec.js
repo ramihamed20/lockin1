@@ -1,10 +1,12 @@
+import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { POLICY_VERSION } from "../src/lib/policyContent.js";
 import { mockAdmin } from "./helpers/mock-admin-workspace.js";
 
 test.use({ serviceWorkers: "block" });
 
-const SCREENSHOT_DIR = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/0c3b3b97-018c-4011-b40a-c7d91013c028";
+const SCREENSHOT_DIR = process.env.LOCKIN_SCREENSHOT_DIR || "output/playwright";
+mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 async function mountStudentMemory(page, { locale = "en", expired = true } = {}) {
   let memoryEpoch = 1;

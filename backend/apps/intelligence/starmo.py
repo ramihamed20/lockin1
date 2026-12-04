@@ -17,16 +17,18 @@ Guarantees:
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from datetime import time as wall_time
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.content.models import SavedStudyAssistanceIdea, StudyAssistanceIdea
+from apps.entitlements.services import entitlement_decision
 from apps.notifications.models import StudyReminder
 from apps.study_plans.assistant_v3 import (
     _execute_typed_action as sp3_execute_action,
@@ -49,10 +51,12 @@ from .models import (
     LearnerConceptState,
     LearnerMemoryProfile,
     PersonalBundle,
+    StarmoNudgeDelivery,
 )
 from .privacy import get_or_create_memory_profile
 
 STARMO_CONTEXT_TOKEN_BUDGET = 800
+DEFAULT_STARMO_TIMEZONE = "Africa/Tripoli"
 
 TYPED_STARMO_ACTIONS = frozenset(
     {
@@ -68,14 +72,35 @@ TYPED_STARMO_ACTIONS = frozenset(
 )
 
 
+def _require_premium_entitlement(user: User) -> None:
+    if not entitlement_decision(user=user, entitlement_code="content.premium").allowed:
+        raise PermissionError(
+            "Full subscription (`content.premium`) is required for Starmo Intelligence features."
+        )
+
+
 def _estimate_tokens(payload: Any) -> int:
     """Conservative token estimator (~4 chars/token) ensuring <= 800 tokens hard cap."""
     serialized = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
     return max(1, (len(serialized) + 3) // 4)
 
 
+def _student_timezone(user: User) -> ZoneInfo:
+    reminder = StudyReminder.objects.filter(user=user).only("timezone").first()
+    tz_name = reminder.timezone if reminder and reminder.timezone else DEFAULT_STARMO_TIMEZONE
+    try:
+        return ZoneInfo(tz_name)
+    except Exception:  # noqa: BLE001
+        return ZoneInfo(DEFAULT_STARMO_TIMEZONE)
+
+
+def _local_day_for_user(user: User, eval_now: datetime) -> date:
+    """Compute student's local calendar date (defaulting to Africa/Tripoli) for daily caps."""
+    return timezone.localtime(eval_now, _student_timezone(user)).date()
+
+
 def is_in_quiet_hours(*, user: User, now: datetime | None = None) -> bool:
-    """Respect the student's `StudyReminder` quiet-hours window in their local timezone."""
+    """Respect the student's `StudyReminder` quiet-hours window in local (Tripoli) time."""
     reminder = (
         StudyReminder.objects.filter(user=user)
         .only("quiet_enabled", "quiet_start", "quiet_end", "timezone")
@@ -85,9 +110,9 @@ def is_in_quiet_hours(*, user: User, now: datetime | None = None) -> bool:
         return False
     eval_now = now or timezone.now()
     try:
-        tz = ZoneInfo(reminder.timezone or "Africa/Tripoli")
+        tz = ZoneInfo(reminder.timezone or DEFAULT_STARMO_TIMEZONE)
     except Exception:  # noqa: BLE001
-        tz = ZoneInfo("Africa/Tripoli")
+        tz = ZoneInfo(DEFAULT_STARMO_TIMEZONE)
     local_t: wall_time = timezone.localtime(eval_now, tz).time()
     start = reminder.quiet_start
     end = reminder.quiet_end
@@ -95,6 +120,127 @@ def is_in_quiet_hours(*, user: User, now: datetime | None = None) -> bool:
         return start <= local_t < end
     # Wraps across midnight (e.g. 22:00 -> 08:00)
     return local_t >= start or local_t < end
+
+
+def _daily_cap_and_threshold(
+    *,
+    profile: LearnerMemoryProfile,
+    policy: dict[str, Any],
+    proactive_flag: bool,
+) -> tuple[str, int, float]:
+    mode = profile.starmo_mode or LearnerMemoryProfile.StarmoMode.BALANCED
+    caps = dict(policy.get("starmo_daily_caps") or {"quiet": 0, "balanced": 2, "proactive": 4})
+    daily_cap = int(caps.get(mode, 2))
+    if mode == LearnerMemoryProfile.StarmoMode.QUIET or not profile.personalization_enabled:
+        return mode, 0, 1.01
+    if mode == LearnerMemoryProfile.StarmoMode.PROACTIVE and proactive_flag:
+        return mode, min(4, max(0, daily_cap)), float(policy.get("proactive_min_priority", 0.45))
+    # Balanced default (also fallback when `starmo_proactive` flag is OFF!)
+    return mode, min(2, max(0, daily_cap)), float(policy.get("balanced_min_priority", 0.72))
+
+
+@transaction.atomic
+def record_proactive_nudge_surfaced(
+    *,
+    user: User,
+    intervention_id: UUID | None = None,
+    surface: str = "study_companion",
+    active_activity: str = "idle",
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Atomically enforce & record one proactive Starmo nudge under User row lock.
+
+    Prevents concurrent multi-worker / multi-device races from exceeding the student's
+    `Africa/Tripoli` daily nudge cap (`quiet=0`, `balanced<=2`, `proactive<=4`).
+    """
+    eval_now = now or timezone.now()
+    locked_user = User.objects.select_for_update().get(pk=user.pk)
+    _require_premium_entitlement(locked_user)
+
+    profile = get_or_create_memory_profile(locked_user)
+    policy, _ = get_active_decision_policy()
+    proactive_flag = is_flag_enabled("starmo_proactive")
+    smart_recovery_flag = is_flag_enabled("smart_recovery_v1")
+    mode, daily_cap, _ = _daily_cap_and_threshold(
+        profile=profile,
+        policy=policy,
+        proactive_flag=proactive_flag,
+    )
+    local_day = _local_day_for_user(locked_user, eval_now)
+    surfaced_today = StarmoNudgeDelivery.objects.filter(
+        user=locked_user, local_day=local_day
+    ).count()
+
+    if not smart_recovery_flag:
+        return {
+            "allowed": False,
+            "reason": "feature_flag_disabled",
+            "surfaced_today": surfaced_today,
+            "daily_cap": daily_cap,
+            "local_date": local_day.isoformat(),
+        }
+    if not profile.personalization_enabled:
+        return {
+            "allowed": False,
+            "reason": "personalization_disabled",
+            "surfaced_today": surfaced_today,
+            "daily_cap": 0,
+            "local_date": local_day.isoformat(),
+        }
+    if mode == LearnerMemoryProfile.StarmoMode.QUIET:
+        return {
+            "allowed": False,
+            "reason": "quiet_mode",
+            "surfaced_today": surfaced_today,
+            "daily_cap": 0,
+            "local_date": local_day.isoformat(),
+        }
+    if is_in_quiet_hours(user=locked_user, now=eval_now):
+        return {
+            "allowed": False,
+            "reason": "quiet_hours",
+            "surfaced_today": surfaced_today,
+            "daily_cap": daily_cap,
+            "local_date": local_day.isoformat(),
+        }
+    if active_activity in ("quiz", "video", "exam", "focus_lockin"):
+        return {
+            "allowed": False,
+            "reason": "distraction_free_session",
+            "surfaced_today": surfaced_today,
+            "daily_cap": daily_cap,
+            "local_date": local_day.isoformat(),
+        }
+    if surfaced_today >= daily_cap:
+        return {
+            "allowed": False,
+            "reason": "daily_cap_reached",
+            "surfaced_today": surfaced_today,
+            "daily_cap": daily_cap,
+            "local_date": local_day.isoformat(),
+        }
+
+    iv = (
+        Intervention.objects.filter(pk=intervention_id, user=locked_user).first()
+        if intervention_id is not None
+        else None
+    )
+    delivery = StarmoNudgeDelivery.objects.create(
+        user=locked_user,
+        intervention=iv,
+        local_day=local_day,
+        mode=mode,
+        surface=str(surface or "study_companion")[:32],
+        delivered_at=eval_now,
+    )
+    return {
+        "allowed": True,
+        "delivery_id": str(delivery.pk),
+        "surfaced_today": surfaced_today + 1,
+        "daily_cap": daily_cap,
+        "local_date": local_day.isoformat(),
+        "mode": mode,
+    }
 
 
 def build_starmo_context_packet(
@@ -105,10 +251,10 @@ def build_starmo_context_packet(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Assemble compact (`<= 800` tokens), PII-free Starmo/Starsea context packet."""
+    _require_premium_entitlement(user)
     eval_now = now or timezone.now()
     profile = get_or_create_memory_profile(user)
     policy, _ = get_active_decision_policy()
-    mode = profile.starmo_mode or LearnerMemoryProfile.StarmoMode.BALANCED
 
     proactive_flag = is_flag_enabled("starmo_proactive")
     smart_recovery_flag = is_flag_enabled("smart_recovery_v1")
@@ -117,25 +263,15 @@ def build_starmo_context_packet(
     quiet_hours_active = is_in_quiet_hours(user=user, now=eval_now)
     distraction_free = active_activity in ("quiz", "video", "exam", "focus_lockin")
 
-    caps = dict(policy.get("starmo_daily_caps") or {"quiet": 0, "balanced": 2, "proactive": 4})
-    daily_cap = int(caps.get(mode, 2))
-    if mode == LearnerMemoryProfile.StarmoMode.QUIET or not profile.personalization_enabled:
-        daily_cap = 0
-        min_priority = 1.01
-    elif mode == LearnerMemoryProfile.StarmoMode.PROACTIVE and proactive_flag:
-        min_priority = float(policy.get("proactive_min_priority", 0.45))
-    else:
-        # Balanced default (also fallback if starmo_proactive flag is OFF!)
-        daily_cap = min(daily_cap, int(caps.get("balanced", 2)))
-        min_priority = float(policy.get("balanced_min_priority", 0.72))
+    mode, daily_cap, min_priority = _daily_cap_and_threshold(
+        profile=profile,
+        policy=policy,
+        proactive_flag=proactive_flag,
+    )
 
-    # Count surfaced interventions responded/created today for cap enforcement.
-    start_of_day = eval_now.replace(hour=0, minute=0, second=0, microsecond=0)
-    surfaced_today = Intervention.objects.filter(
-        user=user,
-        channel=Intervention.Channel.STARMO,
-        created_at__gte=start_of_day,
-    ).count()
+    # Count surfaced nudges for the student's current Africa/Tripoli (or configured) local day.
+    local_day = _local_day_for_user(user, eval_now)
+    surfaced_today = StarmoNudgeDelivery.objects.filter(user=user, local_day=local_day).count()
 
     can_surface_proactively = bool(
         smart_recovery_flag
@@ -146,36 +282,39 @@ def build_starmo_context_packet(
         and surfaced_today < daily_cap
     )
 
-    # Top active recommendations respecting mode priority threshold & daily cap.
-    raw_interventions = list(
-        Intervention.objects.select_related("concept")
-        .filter(
-            user=user,
-            memory_epoch=int(user.memory_epoch),
-            status=Intervention.Status.PROPOSED,
-        )
-        .order_by("-priority_score", "-created_at")[:5]
-    )
+    # Top active recommendations respecting personalization opt-out, mode priority & daily cap.
     visible_recs: list[dict[str, Any]] = []
-    for iv in raw_interventions:
-        if iv.snoozed_until is not None and iv.snoozed_until > eval_now:
-            continue
-        eligible_proactive = can_surface_proactively and float(iv.priority_score) >= min_priority
-        visible_recs.append(
-            {
-                "id": str(iv.pk),
-                "concept_id": str(iv.concept_id),
-                "concept_key": iv.concept.canonical_key,
-                "type": iv.intervention_type,
-                "priority": round(float(iv.priority_score), 3),
-                "title_en": iv.title_en[:90],
-                "title_ar": iv.title_ar[:90],
-                "est_min": int((iv.payload or {}).get("estimated_minutes", 10)),
-                "proactive_eligible": eligible_proactive,
-            }
+    if profile.personalization_enabled and smart_recovery_flag:
+        raw_interventions = list(
+            Intervention.objects.select_related("concept")
+            .filter(
+                user=user,
+                memory_epoch=int(user.memory_epoch),
+                status=Intervention.Status.PROPOSED,
+            )
+            .order_by("-priority_score", "-created_at")[:5]
         )
-        if len(visible_recs) >= 3:
-            break
+        for iv in raw_interventions:
+            if iv.snoozed_until is not None and iv.snoozed_until > eval_now:
+                continue
+            eligible_proactive = (
+                can_surface_proactively and float(iv.priority_score) >= min_priority
+            )
+            visible_recs.append(
+                {
+                    "id": str(iv.pk),
+                    "concept_id": str(iv.concept_id),
+                    "concept_key": iv.concept.canonical_key,
+                    "type": iv.intervention_type,
+                    "priority": round(float(iv.priority_score), 3),
+                    "title_en": iv.title_en[:90],
+                    "title_ar": iv.title_ar[:90],
+                    "est_min": int((iv.payload or {}).get("estimated_minutes", 10)),
+                    "proactive_eligible": eligible_proactive,
+                }
+            )
+            if len(visible_recs) >= 3:
+                break
 
     # Compact mastery summary counts (no raw evidence lists -> stays well under 800 tokens!).
     status_counts: dict[str, int] = {}
@@ -194,11 +333,13 @@ def build_starmo_context_packet(
         "schema_version": 1,
         "mode": mode,
         "personalization_enabled": profile.personalization_enabled,
+        "on_demand_assistance_available": True,
         "quiet_hours_active": quiet_hours_active,
         "distraction_free": distraction_free,
         "can_surface_proactively": can_surface_proactively,
         "daily_cap": daily_cap,
         "surfaced_today": surfaced_today,
+        "local_date": local_day.isoformat(),
         "min_priority_threshold": min_priority,
         "flags": {
             "smart_recovery_v1": smart_recovery_flag,
@@ -232,7 +373,12 @@ def execute_starmo_typed_action(
     args: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Execute one of the 8 allowlisted deterministic Starmo/Starsea typed actions ($0 AI)."""
+    """Execute one of the 8 allowlisted deterministic Starmo/Starsea typed actions ($0 AI).
+
+    Explicit on-demand actions remain available in `quiet` mode (which only suppresses
+    proactive nudges). Strictly requires `content.premium`.
+    """
+    _require_premium_entitlement(user)
     clean_action = str(action).strip().lower()
     if clean_action not in TYPED_STARMO_ACTIONS:
         raise ValueError(
@@ -457,6 +603,7 @@ def route_starmo_deterministic_message(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Deterministic bilingual message router for unified Starmo/Starsea ($0 AI)."""
+    _require_premium_entitlement(user)
     clean = str(message or "").strip()
     if not clean:
         raise ValueError("Message is required.")

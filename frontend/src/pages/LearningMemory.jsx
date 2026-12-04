@@ -124,6 +124,14 @@ export default function LearningMemory() {
       const res = await intelligenceApi.updateProfile(patch);
       setData((prev) => (prev ? { ...prev, profile: res.profile } : prev));
       setNotice(tr("Memory preferences updated.", "تم حفظ تفضيلات ذاكرة التعلّم."));
+      window.dispatchEvent(
+        new window.CustomEvent("lockin:starmo-state-changed", {
+          detail: { patch, source: "memory_page" },
+        })
+      );
+      if (patch.personalization_enabled === false) {
+        setRecommendations([]);
+      }
     } catch (err) {
       setError(err?.message || tr("Could not update preferences.", "تعذر تحديث التفضيلات."));
     } finally {

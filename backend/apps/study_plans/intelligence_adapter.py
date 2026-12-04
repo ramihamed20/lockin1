@@ -24,12 +24,14 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
+from django.apps import apps as django_apps
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from apps.accounts.models import User
+from apps.entitlements.services import entitlement_decision
 
 from .models import StudyPlanItem
 from .runner_v3 import replan_user_v3
@@ -52,6 +54,41 @@ from .v3_services import (
 
 PATCH_CONFIRM_TTL_MINUTES = 15
 _ACTIVE_PLAN_STATUSES = (StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE)
+
+
+def _require_premium_entitlement(user: User) -> None:
+    if not entitlement_decision(user=user, entitlement_code="content.premium").allowed:
+        raise PermissionDenied(
+            "Full subscription (`content.premium`) is required for intelligent Study Plan patches."
+        )
+
+
+def _is_sheet_quarantined(sheet_id: UUID | None, content_version_id: UUID | None = None) -> bool:
+    if sheet_id is None and content_version_id is None:
+        return False
+    if not django_apps.is_installed("apps.intelligence"):
+        return False
+    from apps.intelligence.quality import active_quarantine_flag_for_target
+
+    if (
+        active_quarantine_flag_for_target(
+            target_type="sheet_page",
+            target_id=str(sheet_id) if sheet_id else None,
+            content_version_id=content_version_id,
+        )
+        is not None
+    ):
+        return True
+    if sheet_id is not None:
+        from apps.intelligence.models import ContentQualityFlag
+
+        if ContentQualityFlag.objects.filter(
+            status=ContentQualityFlag.Status.QUARANTINED,
+            quarantined_from_personalization=True,
+            target_id__startswith=str(sheet_id),
+        ).exists():
+            return True
+    return False
 
 
 def current_plan_revision_counter(user: User, plan: StudyPlan | None = None) -> int:
@@ -146,6 +183,7 @@ def propose_plan_patch(
 ) -> dict[str, Any]:
     """Create a validated, non-mutating PlanPatchProposal respecting all Study Plan 3.0 guards."""
     User.objects.select_for_update().get(pk=user.pk)
+    _require_premium_entitlement(user)
 
     if client_request_id is not None:
         existing = PlanPatchProposal.objects.filter(
@@ -167,12 +205,14 @@ def propose_plan_patch(
     ):
         raise ValidationError({"plan": "Automatic replanning is disabled for this study plan."})
 
-    # Never propose a task for an explicitly excluded sheet!
+    # Never propose a task for an explicitly excluded or quarantined sheet!
     if (
         sheet_id is not None
         and PlanScopeExclusion.objects.filter(plan=plan, sheet_id=sheet_id).exists()
     ):
         raise ValidationError({"sheet": "This sheet is excluded from the student's study plan."})
+    if _is_sheet_quarantined(sheet_id):
+        raise ValidationError({"sheet": "Target content is quarantined due to a quality defect."})
 
     est_m = max(5, min(60, int(estimated_minutes)))
     prof = profile_for(user)
@@ -260,6 +300,16 @@ def apply_plan_patch(
     if proposal is None:
         raise NotFound("Plan patch proposal not found.")
 
+    if not entitlement_decision(user=user, entitlement_code="content.premium").allowed:
+        if proposal.status == PlanPatchProposal.Status.PROPOSED:
+            proposal.status = PlanPatchProposal.Status.CANCELLED
+            proposal.confirm_token = ""
+            proposal.save(update_fields=["status", "confirm_token", "updated_at"])
+        raise PermissionDenied(
+            "Full subscription (`content.premium`) is required to apply intelligent "
+            "Study Plan patches."
+        )
+
     if proposal.status == PlanPatchProposal.Status.APPLIED:
         return serialize_patch_proposal(proposal)
     if proposal.status != PlanPatchProposal.Status.PROPOSED:
@@ -280,6 +330,17 @@ def apply_plan_patch(
     plan = proposal.plan
     if plan is None or plan.status not in _ACTIVE_PLAN_STATUSES:
         raise ValidationError({"plan": "Target study plan is no longer active."})
+
+    # Reject if any targeted sheet was quarantined between propose and apply!
+    for op in list(proposal.proposed_operations or []):
+        sheet_uuid = UUID(str(op["sheet_id"])) if op.get("sheet_id") else None
+        if _is_sheet_quarantined(sheet_uuid):
+            proposal.status = PlanPatchProposal.Status.CANCELLED
+            proposal.confirm_token = ""
+            proposal.save(update_fields=["status", "confirm_token", "updated_at"])
+            raise ValidationError(
+                {"sheet": "Target content was quarantined; proposal cancelled safely."}
+            )
 
     # Optimistic concurrency revision fence (409 PlanChanged).
     actual_rev = current_plan_revision_counter(user, plan)
@@ -532,3 +593,155 @@ def rollback_plan_patch(
     out["rollback"] = rollback_res
     out["promoted_from_backlog"] = len(promoted)
     return out
+
+
+@transaction.atomic
+def reconcile_intelligence_plan_tasks_for_user(
+    *,
+    user: User,
+    reason: str = "intelligence_reconcile",
+) -> dict[str, int]:
+    """Safely reconcile uncompleted, non-locked intelligence plan tasks and proposals for one user.
+
+    Triggered on memory reset, personalization opt-out, or entitlement revocation.
+    Preserves ALL user-created, completed, in-progress, locked_by_user, and pinned tasks.
+    """
+    User.objects.select_for_update().get(pk=user.pk)
+    now = timezone.now()
+
+    cancelled_proposals = PlanPatchProposal.objects.filter(
+        user=user,
+        status=PlanPatchProposal.Status.PROPOSED,
+    ).update(
+        status=PlanPatchProposal.Status.CANCELLED,
+        confirm_token="",
+        updated_at=now,
+    )
+
+    # Identify uncompleted, non-locked intelligence-originated TaskPoolItems.
+    pool_qs = (
+        TaskPoolItem.objects.filter(
+            user=user,
+            locked_by_user=False,
+        )
+        .filter(
+            Q(canonical_key__startswith="intel:")
+            | Q(priority_reasons__contains=["intelligence_p2_patch"])
+        )
+        .exclude(
+            state__in=(
+                TaskPoolItem.State.COMPLETED,
+                TaskPoolItem.State.IN_PROGRESS,
+                TaskPoolItem.State.ARCHIVED,
+            )
+        )
+    )
+    pool_ids = list(pool_qs.values_list("pk", flat=True))
+    archived_tasks = 0
+    removed_schedule_items = 0
+    if pool_ids:
+        archived_tasks = TaskPoolItem.objects.filter(pk__in=pool_ids).update(
+            state=TaskPoolItem.State.ARCHIVED,
+            revision=F("revision") + 1,
+            updated_at=now,
+        )
+        removed_schedule_items, _ = StudyPlanItem.objects.filter(
+            user=user,
+            pool_item_id__in=pool_ids,
+            locked_by_user=False,
+            pinned=False,
+            status=StudyPlanItem.Status.PLANNED,
+        ).delete()
+
+    promoted = promote_curriculum_backlog(user)
+    return {
+        "cancelled_proposals": cancelled_proposals,
+        "archived_pool_tasks": archived_tasks,
+        "removed_schedule_items": removed_schedule_items,
+        "promoted_from_backlog": len(promoted),
+    }
+
+
+@transaction.atomic
+def reconcile_quarantined_plan_tasks(
+    *,
+    target_id: str,
+    content_version_id: UUID | None = None,
+) -> dict[str, int]:
+    """Cancel pending proposals and archive uncompleted non-locked quarantined plan tasks."""
+    now = timezone.now()
+    sheet_uuid: UUID | None = None
+    raw_head = str(target_id or "").split(":", 1)[0].strip()
+    try:
+        sheet_uuid = UUID(raw_head)
+    except ValueError:
+        sheet_uuid = None
+
+    cancelled_proposals = 0
+    for prop in PlanPatchProposal.objects.select_for_update().filter(
+        status=PlanPatchProposal.Status.PROPOSED
+    ):
+        ops = list(prop.proposed_operations or [])
+        matches = False
+        for op in ops:
+            op_sheet = str(op.get("sheet_id") or "")
+            if (sheet_uuid and op_sheet == str(sheet_uuid)) or (
+                target_id and op_sheet and str(target_id).startswith(op_sheet)
+            ):
+                matches = True
+                break
+        if matches:
+            prop.status = PlanPatchProposal.Status.CANCELLED
+            prop.confirm_token = ""
+            prop.save(update_fields=["status", "confirm_token", "updated_at"])
+            cancelled_proposals += 1
+
+    archived_tasks = 0
+    removed_schedule_items = 0
+    affected_user_ids: set[UUID] = set()
+    if sheet_uuid is not None:
+        pool_qs = (
+            TaskPoolItem.objects.filter(
+                sheet_id=sheet_uuid,
+                locked_by_user=False,
+            )
+            .filter(
+                Q(canonical_key__startswith="intel:")
+                | Q(priority_reasons__contains=["intelligence_p2_patch"])
+            )
+            .exclude(
+                state__in=(
+                    TaskPoolItem.State.COMPLETED,
+                    TaskPoolItem.State.IN_PROGRESS,
+                    TaskPoolItem.State.ARCHIVED,
+                )
+            )
+        )
+        rows = list(pool_qs.values_list("pk", "user_id"))
+        if rows:
+            pool_ids = [r[0] for r in rows]
+            affected_user_ids = {r[1] for r in rows}
+            archived_tasks = TaskPoolItem.objects.filter(pk__in=pool_ids).update(
+                state=TaskPoolItem.State.ARCHIVED,
+                revision=F("revision") + 1,
+                updated_at=now,
+            )
+            removed_schedule_items, _ = StudyPlanItem.objects.filter(
+                pool_item_id__in=pool_ids,
+                locked_by_user=False,
+                pinned=False,
+                status=StudyPlanItem.Status.PLANNED,
+            ).delete()
+
+    promoted_total = 0
+    for uid in affected_user_ids:
+        u = User.objects.filter(pk=uid).first()
+        if u is not None:
+            promoted_total += len(promote_curriculum_backlog(u))
+
+    return {
+        "cancelled_proposals": cancelled_proposals,
+        "archived_pool_tasks": archived_tasks,
+        "removed_schedule_items": removed_schedule_items,
+        "promoted_from_backlog": promoted_total,
+    }

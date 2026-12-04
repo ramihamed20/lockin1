@@ -545,7 +545,7 @@ class PrivacySuppressionLedgerReceipt(models.Model):
 
 
 def default_decision_policy_config() -> dict[str, Any]:
-    """Approved P2 deterministic Decision Engine defaults (Master Plan §11 / Addendum)."""
+    """Approved P2 deterministic Decision Engine defaults (Master Plan §9 / Addendum)."""
     return {
         "priority_weights": {
             "need": 0.35,
@@ -555,7 +555,7 @@ def default_decision_policy_config() -> dict[str, Any]:
             "prereq_value": 0.10,
         },
         "dismissal_cooldown_hours": 48,
-        "intervention_cooldown_hours": 24,
+        "intervention_cooldown_hours": 48,
         "starmo_daily_caps": {
             "quiet": 0,
             "balanced": 2,
@@ -563,11 +563,14 @@ def default_decision_policy_config() -> dict[str, Any]:
         },
         "balanced_min_priority": 0.72,
         "proactive_min_priority": 0.45,
+        "evidence_window_days": 14,
         "min_errors_for_weakness": 2,
         "min_distinct_items_for_diagnosis": 2,
+        "high_priority_min_errors": 3,
+        "high_priority_min_sessions_or_sources": 2,
         "weak_score_threshold": 0.55,
         "strong_score_threshold": 0.80,
-        "stale_days_threshold": 21,
+        "stale_days_threshold": 30,
         "prereq_max_depth": 2,
         "max_failed_remediations_before_escalation": 2,
         "verification_delay_days_min": 3,
@@ -848,6 +851,7 @@ class Intervention(models.Model):
         related_name="interventions",
     )
     intervention_type = models.CharField(max_length=32, choices=InterventionType.choices)
+    goal = models.CharField(max_length=40, default="mastery_recovery", db_index=True)
     channel = models.CharField(max_length=20, choices=Channel.choices, default=Channel.MEMORY_PANEL)
     status = models.CharField(
         max_length=24, choices=Status.choices, default=Status.PROPOSED, db_index=True
@@ -861,6 +865,7 @@ class Intervention(models.Model):
     baseline_score = models.FloatField(null=True, blank=True)
     post_score = models.FloatField(null=True, blank=True)
     effectiveness_delta = models.FloatField(null=True, blank=True)
+    unseen_verified_at = models.DateTimeField(null=True, blank=True)
     verification_due_at = models.DateTimeField(null=True, blank=True)
     verification_item_keys = models.JSONField(default=list, blank=True)
     remediation_attempt_count = models.PositiveSmallIntegerField(default=0)
@@ -875,11 +880,11 @@ class Intervention(models.Model):
     class Meta:
         ordering = ("-priority_score", "-created_at", "-id")
         constraints = [
-            # DB-enforced active deduplication under concurrent PostgreSQL execution.
+            # Master Plan §8.2B: DB-enforced active deduplication on (user, concept, goal).
             models.UniqueConstraint(
-                fields=("user", "concept", "intervention_type"),
+                fields=("user", "concept", "goal"),
                 condition=Q(status__in=("proposed", "accepted", "snoozed")),
-                name="intel_interv_active_dedup_unique",
+                name="intel_interv_active_goal_dedup_unique",
             ),
             models.CheckConstraint(
                 condition=Q(priority_score__gte=0.0) & Q(priority_score__lte=1.0),
@@ -898,7 +903,42 @@ class Intervention(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"Intervention({self.user_id}, {self.intervention_type}, {self.status})"
+        return f"Intervention({self.user_id}, {self.goal}, {self.intervention_type}, {self.status})"
+
+
+class StarmoNudgeDelivery(models.Model):
+    """Atomic Africa/Tripoli daily counter for proactive Starmo/Starsea nudges across workers."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="starmo_nudge_deliveries",
+    )
+    intervention = models.ForeignKey(
+        Intervention,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="nudge_deliveries",
+    )
+    local_day = models.DateField(db_index=True)
+    mode = models.CharField(max_length=16, default="balanced")
+    surface = models.CharField(max_length=24, default="focus_companion")
+    memory_epoch = models.PositiveIntegerField(default=1)
+    delivered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-delivered_at", "-id")
+        indexes = [
+            models.Index(
+                fields=("user", "local_day"),
+                name="intel_starmo_nudge_day_idx",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"StarmoNudgeDelivery({self.user_id}, {self.local_day}, {self.mode})"
 
 
 class StrategyOutcomeRecord(models.Model):

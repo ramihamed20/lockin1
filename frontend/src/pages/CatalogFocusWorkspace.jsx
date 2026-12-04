@@ -974,7 +974,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   useLayoutEffect(() => {
     if (!readingModeFocusRef.current) return;
     readingModeFocusRef.current = false;
-    toolbarRef.current?.querySelector("[data-reading-mode-toggle]")?.focus({ preventScroll: true });
+    const toggles = [...(rootRef.current?.querySelectorAll("[data-reading-mode-toggle]") || [])];
+    const target = toggles.find((node) => node.getBoundingClientRect().width > 0) || toolbarRef.current?.querySelector("[data-reading-mode-toggle]");
+    target?.focus({ preventScroll: true });
   }, [readingMode]);
   const [saveState, setSaveState] = useState("idle");
   const [saveErrorReason, setSaveErrorReason] = useState("");
@@ -6637,6 +6639,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       <div className={`workspace-v2-body${sideOpen ? " has-side" : ""}`}>
         <section ref={readerRef} className={`workspace-v2-reader${isDocumentFullscreen ? " is-document-fullscreen" : ""}`} aria-label={t("focus.documentReader")}>
           {!isMulti ? toolbarMarkup : paneActive && toolbarHost ? createPortal(toolbarMarkup, toolbarHost) : null}
+
+          {!readingMode && !whiteboard && !personal && !isMulti && sheet.pdfUrl && <WorkspaceIconButton label={readingModeLabel} className="workspace-reading-mode-compact-toggle" data-reading-mode-toggle="" disabled={!workspaceReady || Boolean(activeQuiz) || modeDialogOpen} onClick={enterReadingMode}><BookOpen size={18} /></WorkspaceIconButton>}
 
           {!readingMode && marksSet && <button type="button" className="workspace-marks-chip" data-workspace-marks-chip="" onClick={() => setMarksOpen(true)}>
             <Users size={14} aria-hidden="true" />

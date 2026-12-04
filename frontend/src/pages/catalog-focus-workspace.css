@@ -1580,3 +1580,43 @@ html.ix-hover .workspace-v2-action-popover .workspace-v3-menu-list > button:not(
   min-inline-size: 44px;
   min-block-size: 44px;
 }
+
+.workspace-reading-mode-compact-toggle {
+  display: none;
+}
+
+/* On phones and compact tablets (<= 900px), move the Reading Mode toggle out of
+   the single-row writing toolbar to a compact reader control beside the bottom
+   page dock so writing tools and Undo/Redo never overflow or add an extra row. */
+@media (max-width: 900px) {
+  .workspace-v2:not(.is-reading-mode) .workspace-v2-toolbar .workspace-v2-toolbar-actions > [data-reading-mode-toggle] {
+    display: none;
+  }
+
+  .workspace-v2:not(.is-reading-mode) .workspace-reading-mode-compact-toggle {
+    display: inline-flex;
+    position: absolute;
+    z-index: 6;
+    inset-inline-start: max(86px, calc(env(safe-area-inset-left) + 78px));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    min-inline-size: 38px;
+    inline-size: 38px;
+    min-block-size: 38px;
+    block-size: 38px;
+    border-radius: 10px;
+    color: #e8ecf8;
+    background: rgba(13, 19, 39, 0.9);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  }
+}
+
+@media (max-width: 900px) and (pointer: coarse) {
+  .workspace-v2:not(.is-reading-mode) .workspace-reading-mode-compact-toggle {
+    min-inline-size: 44px;
+    inline-size: 44px;
+    min-block-size: 44px;
+    block-size: 44px;
+  }
+}
+
+

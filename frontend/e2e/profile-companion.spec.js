@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-for(const [locale,width,height] of [['ar',390,844],['en',1024,768]]) test(`profile companion selection, XP and reader stay connected in ${locale}`,async({page})=>{
+for(const [locale,width,height] of [['ar',390,844],['en',1024,768]]) test(`profile companion selection, XP and reader stay connected in ${locale}`,async({page},testInfo)=>{
  await page.setViewportSize({width,height});
  await page.addInitScript(locale=>localStorage.setItem('lock-in.locale',locale),locale);
  await page.route('**/api/v1/catalog/documents/**',r=>r.fulfill({json:{version_id:'test-version',results:[]}}));
@@ -30,7 +30,7 @@ for(const [locale,width,height] of [['ar',390,844],['en',1024,768]]) test(`profi
  await page.emulateMedia({reducedMotion:'reduce'});
  await expect(card.locator('canvas')).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
- await page.screenshot({path:`/workspace/scratch/a1616768a39f/profile-companion-${locale}.png`});
+ await page.screenshot({path:testInfo.outputPath(`profile-companion-${locale}.png`)});
 });
 
 test('unavailable XP does not appear as zero progress',async({page})=>{

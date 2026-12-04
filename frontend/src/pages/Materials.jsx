@@ -34,16 +34,17 @@ export default function Materials({ user = null }) {
   const validPilot = destination && params.get("curriculum") === destination.id;
   const university = direction === "rtl" ? destination?.program_name_ar : destination?.program_name_en;
   return <Page width="sheets" title={t("route.materials")} headingHandled>
-    <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
-      <CatalogDirectoryHeader id="cohort-materials-heading" title={validPilot ? university : t("route.materials")}
-        backTo={validPilot ? "/materials" : ""} backLabel={t("pilot.primary")} />
-      {!showingPilot && destination && <Link className="btn btn-soft" to={pilotMaterialsPath(destination.id)}>
-        {t("materials.openNamed", { name: university })}
-      </Link>}
-      {showingPilot ? options.loading ? <LoadingPanel /> : validPilot
-        ? <PilotMaterials key={`${user.id}/${destination.id}`} destination={destination} />
-        : <ErrorPanel message={t("pilot.unavailable")} /> : <PrimaryMaterials user={user} />}
-    </section>
+    {showingPilot ? (
+      <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
+        <CatalogDirectoryHeader id="cohort-materials-heading" title={validPilot ? university : t("route.materials")}
+          backTo={validPilot ? "/materials" : ""} backLabel={t("pilot.primary")} />
+        {options.loading ? <LoadingPanel /> : validPilot
+          ? <PilotMaterials key={`${user.id}/${destination.id}`} destination={destination} />
+          : <ErrorPanel message={t("pilot.unavailable")} />}
+      </section>
+    ) : (
+      <PrimaryMaterials user={user} destination={destination} university={university} />
+    )}
   </Page>;
 }
 
@@ -68,7 +69,7 @@ function PilotMaterials({ destination }) {
   </>;
 }
 
-function PrimaryMaterials({ user }) {
+function PrimaryMaterials({ user, destination = null, university = "" }) {
   const { t } = useI18n();
   const { materials, loading, error, reload, refresh } = useCatalogMaterials(user);
 
@@ -79,16 +80,20 @@ function PrimaryMaterials({ user }) {
   if (error) return <ErrorPanel message={error} onRetry={reload} />;
 
   return (
-    <>
-        {materials.length === 0
-          ? <EmptyState icon="study" title={t("materials.noCohortMaterialsTitle")} text={t("materials.noCohortMaterialsText")} />
-          : (
-            <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.catalogLabel")}>
-              {materials.map((material) => <CatalogMaterialCard key={material.slug} material={material} />)}
-            </section>
-          )}
-        {canAddSubjects(user) && <AddFirstYearSubject onChange={refresh} />}
-    </>
+    <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
+      <CatalogDirectoryHeader id="cohort-materials-heading" title={t("route.materials")} />
+      {destination && <Link className="btn btn-soft" to={pilotMaterialsPath(destination.id)}>
+        {t("materials.openNamed", { name: university })}
+      </Link>}
+      {materials.length === 0
+        ? <EmptyState icon="study" title={t("materials.noCohortMaterialsTitle")} text={t("materials.noCohortMaterialsText")} />
+        : (
+          <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.catalogLabel")}>
+            {materials.map((material) => <CatalogMaterialCard key={material.slug} material={material} />)}
+          </section>
+        )}
+      {canAddSubjects(user) && <AddFirstYearSubject onChange={refresh} />}
+    </section>
   );
 }
 

@@ -259,6 +259,44 @@ def quarantine_quality_flag(
         reason=f"quality_quarantine:{flag.reason_code}:{flag.pk}",
     )
 
+    from apps.study_plans.intelligence_adapter import reconcile_quarantined_plan_tasks
+
+    plan_reconcile = reconcile_quarantined_plan_tasks(
+        target_id=flag.target_id,
+        content_version_id=flag.content_version_id,
+    )
+
+    # Expire any active hypotheses/interventions on affected concepts that no longer have enough
+    # remaining valid negative evidence (Master Plan §8.3 #2).
+    from .models import DiagnosticHypothesis, Intervention
+
+    ev_query = _evidence_filter_for_flag(flag)
+    expired_interventions = 0
+    if ev_query is not None:
+        affected_pairs = list(
+            LearningEvidence.objects.filter(ev_query, is_valid=False)
+            .values_list("user_id", "concept_id")
+            .distinct()
+        )
+        for uid, cid in affected_pairs:
+            remaining_neg = LearningEvidence.objects.filter(
+                user_id=uid,
+                concept_id=cid,
+                is_valid=True,
+                outcome__lt=0.5,
+            ).count()
+            if remaining_neg < 2:
+                expired_interventions += Intervention.objects.filter(
+                    user_id=uid,
+                    concept_id=cid,
+                    status__in=(Intervention.Status.PROPOSED, Intervention.Status.SNOOZED),
+                ).update(status=Intervention.Status.EXPIRED, updated_at=now)
+                DiagnosticHypothesis.objects.filter(
+                    user_id=uid,
+                    concept_id=cid,
+                    status=DiagnosticHypothesis.Status.ACTIVE,
+                ).update(status=DiagnosticHypothesis.Status.INVALIDATED, updated_at=now)
+
     AuditRecord.objects.create(
         actor=actor,
         action="intelligence.content_quality.quarantined",
@@ -269,6 +307,8 @@ def quarantine_quality_flag(
             "severity": flag.severity,
             "reason_code": flag.reason_code,
             **impact,
+            "plan_reconcile": plan_reconcile,
+            "expired_interventions": expired_interventions,
         },
     )
     return {
@@ -276,6 +316,8 @@ def quarantine_quality_flag(
         "status": flag.status,
         "quarantined_from_personalization": flag.quarantined_from_personalization,
         **impact,
+        "plan_reconcile": plan_reconcile,
+        "expired_interventions": expired_interventions,
     }
 
 
