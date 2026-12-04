@@ -15,9 +15,10 @@ class Command(BaseCommand):
     help = "Process pending LearningOutboxEvent batches with SKIP LOCKED idempotency."
 
     def add_arguments(self, parser: Any) -> None:
-        parser.add_argument("--batch-size", type=int, default=100)
+        parser.add_argument("--batch-size", type=int, default=250)
         parser.add_argument("--max-seconds", type=float, default=4.0)
         parser.add_argument("--max-batches", type=int, default=10)
+        parser.add_argument("--max-per-user", type=int, default=25)
         parser.add_argument(
             "--force",
             action="store_true",
@@ -50,6 +51,7 @@ class Command(BaseCommand):
             res = process_outbox_batch(
                 batch_size=int(options["batch_size"]),
                 max_seconds=float(options["max_seconds"]),
+                max_per_user_in_batch=int(options["max_per_user"]),
             )
             for key in total:
                 total[key] += int(res.get(key, 0))

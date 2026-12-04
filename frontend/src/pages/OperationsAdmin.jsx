@@ -31,6 +31,7 @@ const Quality = lazyWithRecovery(() => import("../features/admin/Quality.jsx"));
 const StudyPlanAdmin = lazyWithRecovery(() => import("../features/admin/StudyPlanAdmin.jsx"));
 const KnowledgeGraphAdmin = lazyWithRecovery(() => import("../features/admin/KnowledgeGraphAdmin.jsx"));
 const ContentQualityAdmin = lazyWithRecovery(() => import("../features/admin/ContentQualityAdmin.jsx"));
+const DecisionEngineAdmin = lazyWithRecovery(() => import("../features/admin/DecisionEngineAdmin.jsx"));
 
 export default function OperationsAdmin({ operationsSession, theme, onThemeChange, onLogout }) {
   const location = useLocation();
@@ -52,6 +53,7 @@ export default function OperationsAdmin({ operationsSession, theme, onThemeChang
     "study-plan": <StudyPlanAdmin operationsSession={operationsSession} />,
     "knowledge-graph": <KnowledgeGraphAdmin canManage={hasOperationalCapability(operationsSession, "content.manage")} />,
     "content-quality": <ContentQualityAdmin canManage={hasOperationalCapability(operationsSession, "content.manage")} />,
+    "decision-engine": <DecisionEngineAdmin canManage={hasOperationalCapability(operationsSession, "content.manage")} />,
     purchases: <PaymentsConsole canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} key={initialQuery} initialQuery={initialQuery} canManage={hasOperationalCapability(operationsSession, "payments.manage")} />,
     subscriptions: <><SubscriptionsConsole canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} key={initialQuery} initialQuery={initialQuery} canManage={hasOperationalCapability(operationsSession, "subscriptions.manage")} /><Plans operationsSession={operationsSession} /></>,
     notifications: <Notifications operationsSession={operationsSession} />,

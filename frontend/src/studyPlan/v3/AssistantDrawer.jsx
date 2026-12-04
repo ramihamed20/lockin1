@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
+import { StarmoIntelligencePanel } from "../../workspace/assistance/StarmoIntelligencePanel.jsx";
 import { sp3Text } from "./studyPlanV3Copy.js";
 
 /**
@@ -121,6 +122,15 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
         </header>
 
         <div className="sp3-drawer-body">
+          <StarmoIntelligencePanel
+            activeActivity="study_plan"
+            compact
+            onPlanMutated={onPlanMutated}
+            onOpenBundle={(bundleId) => {
+              window.location.hash = `#/bundles/${bundleId}`;
+              onClose?.();
+            }}
+          />
           {!assistantEnabled && (
             <div className="sp3-banner warn">{tr("assistantDisabled")}</div>
           )}

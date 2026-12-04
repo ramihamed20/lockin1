@@ -1,7 +1,7 @@
 /** @type {Array<[string, string, string[]]>} */
 export const departments = [
   ["Workspace", "مساحة العمل", ["overview", "analytics"]],
-  ["Learning", "التعلّم", ["automation", "content", "questions", "written", "study-plan", "knowledge-graph", "content-quality", "quality", "public-site"]],
+  ["Learning", "التعلّم", ["automation", "content", "questions", "written", "study-plan", "knowledge-graph", "content-quality", "decision-engine", "quality", "public-site"]],
   ["Students & finance", "الطلبة والمالية", ["users", "purchases", "subscriptions"]],
   ["Communication", "التواصل", ["notifications", "feedback", "reports"]],
   ["System & security", "النظام والأمان", ["system", "roles", "audit", "settings", "exports"]]
@@ -15,6 +15,7 @@ export const titles = {
   "study-plan": ["Study Plan 3.0", "خطة الدراسة 3.0"],
   "knowledge-graph": ["Knowledge Graph", "الرسم المعرفي"],
   "content-quality": ["Content Quality & Outbox", "جودة المحتوى والطابور"],
+  "decision-engine": ["Decision Engine (P2)", "محرك القرارات (P2)"],
   quality: ["Content Readiness", "جاهزية المحتوى"],
   users: ["Student Management", "إدارة الطلبة"], purchases: ["Payments", "المدفوعات"],
   subscriptions: ["Subscriptions & plans", "الاشتراكات والباقات"], notifications: ["Campaigns", "الحملات"],

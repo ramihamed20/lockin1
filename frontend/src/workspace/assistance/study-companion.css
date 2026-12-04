@@ -503,3 +503,79 @@
     line-height: 1.55;
   }
 }
+
+/* WP-06 Unified Starmo & Starsea Deterministic Intelligence Panel */
+.starmo-intel-box {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+  background: var(--surface-2, rgba(15, 23, 42, 0.04));
+  margin-bottom: 8px;
+}
+.starmo-intel-head,
+.starmo-rec-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+.starmo-intel-badge {
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
+  opacity: 0.85;
+}
+.starmo-mode-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.starmo-mode-btn {
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.3));
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.starmo-mode-btn.is-active {
+  background: var(--accent, #2563eb);
+  color: #fff;
+  border-color: transparent;
+  font-weight: 600;
+}
+.starmo-rec-card,
+.starmo-patch-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+}
+.starmo-rec-actions,
+.starmo-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.starmo-intel-feedback {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--success, #15803d);
+}
+.starmo-intel-error {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--danger, #b91c1c);
+}
+.starmo-intel-note {
+  margin: 0;
+  font-size: 0.78rem;
+  opacity: 0.82;
+}

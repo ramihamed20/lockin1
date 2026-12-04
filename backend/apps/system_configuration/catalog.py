@@ -215,5 +215,37 @@ DEFINITIONS = {
                 '"needs_practice_score":0.58}'
             ),
         ),
+        ConfigurationDefinition(
+            key="smart_recovery_v1",
+            name="Deterministic Smart Recovery & Central Decision Engine",
+            description=(
+                "Enables cautious diagnosis, centralized DecisionEngine, interventions, "
+                "StudyPlanAdapter, and deterministic adaptive strategy tracking. "
+                "Requires intelligence_core, content_quality_quarantine, and "
+                "knowledge_map. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="personal_bundle_deterministic",
+            name="Deterministic PersonalBundle (Tier 0 & Tier 1)",
+            description=(
+                "Enables zero-AI deterministic assembly of PersonalBundle and curated "
+                "SharedBundleCache resources. Requires smart_recovery_v1. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="starmo_proactive",
+            name="Unified Starmo & Starsea proactive recommendations",
+            description=(
+                "Enables Quiet/Balanced/Proactive deterministic Starmo & Starsea nudges "
+                "and typed recommendation actions. Requires smart_recovery_v1. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
     )
 }

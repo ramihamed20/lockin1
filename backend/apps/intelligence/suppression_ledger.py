@@ -40,6 +40,10 @@ LEDGER_CLASSIFICATION = "pseudonymized_personal_linked_not_anonymous"
 GENESIS_HASH = "0" * 64
 
 
+class SuppressionLedgerIntegrityError(ValueError):
+    """Raised fail-closed when the suppression ledger is corrupt, tampered, or unwritable."""
+
+
 def get_suppression_ledger_path() -> Path:
     """Resolve the independent external suppression ledger file path."""
     configured = getattr(settings, "PRIVACY_SUPPRESSION_LEDGER_PATH", None)
@@ -51,6 +55,12 @@ def get_suppression_ledger_path() -> Path:
     default_media = Path(getattr(settings, "BASE_DIR", Path.cwd())) / "media"
     media_root = Path(getattr(settings, "MEDIA_ROOT", default_media))
     return media_root / "_privacy_suppression_ledger" / "suppression_ledger.ndjson"
+
+
+def get_suppression_intent_path(ledger_path: Path | None = None) -> Path:
+    """Independent pre-commit WAL intent file paired with the external hash-chained ledger."""
+    target = ledger_path or get_suppression_ledger_path()
+    return target.with_suffix(".intent.ndjson")
 
 
 def _compute_entry_hash(entry_without_hash: dict[str, Any]) -> str:
@@ -87,7 +97,9 @@ def _read_ledger_entries_locked(ledger_path: Path) -> list[dict[str, Any]]:
             try:
                 obj = json.loads(line)
             except json.JSONDecodeError as exc:
-                raise ValueError(f"Corrupt suppression ledger JSON at line {lineno}") from exc
+                raise SuppressionLedgerIntegrityError(
+                    f"Corrupt suppression ledger JSON at line {lineno}"
+                ) from exc
             entries.append(obj)
     return entries
 
@@ -117,16 +129,22 @@ def verify_external_ledger(*, ledger_path: Path | None = None) -> dict[str, Any]
     prev_hash = GENESIS_HASH
     for idx, entry in enumerate(entries, start=1):
         if int(entry.get("seq", -1)) != idx:
-            raise ValueError(f"Suppression ledger sequence gap at entry {idx}")
+            raise SuppressionLedgerIntegrityError(f"Suppression ledger sequence gap at entry {idx}")
         if str(entry.get("prev_hash", "")) != prev_hash:
-            raise ValueError(f"Suppression ledger prev_hash mismatch at seq {idx}")
+            raise SuppressionLedgerIntegrityError(
+                f"Suppression ledger prev_hash mismatch at seq {idx}"
+            )
         if str(entry.get("classification", "")) != LEDGER_CLASSIFICATION:
-            raise ValueError(f"Suppression ledger invalid classification at seq {idx}")
+            raise SuppressionLedgerIntegrityError(
+                f"Suppression ledger invalid classification at seq {idx}"
+            )
         recorded_hash = str(entry.get("entry_hash", ""))
         body = {k: v for k, v in entry.items() if k != "entry_hash"}
         expected_hash = _compute_entry_hash(body)
         if recorded_hash != expected_hash:
-            raise ValueError(f"Suppression ledger tamper detected at seq {idx}")
+            raise SuppressionLedgerIntegrityError(
+                f"Suppression ledger tamper detected at seq {idx}"
+            )
         prev_hash = recorded_hash
 
     return {
@@ -137,6 +155,97 @@ def verify_external_ledger(*, ledger_path: Path | None = None) -> dict[str, Any]
         "head_hash": prev_hash,
         "classification": LEDGER_CLASSIFICATION,
     }
+
+
+def write_durable_suppression_intent(
+    record: PrivacySuppressionRecord,
+    *,
+    ledger_path: Path | None = None,
+) -> dict[str, Any]:
+    """Phase 1 (pre-commit WAL): fsync suppression intent to independent storage before DB commit.
+
+    Closes the crash window between PostgreSQL COMMIT and `transaction.on_commit()` external ACK.
+    If the worker crashes immediately after DB commit, recovery promotes this durable intent
+    into the hash-chained ledger and enforces it fail-closed.
+    """
+    target = ledger_path or get_suppression_ledger_path()
+    intent_path = get_suppression_intent_path(target)
+    intent_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = target.with_suffix(".lock")
+    body: dict[str, Any] = {
+        "schema_version": 1,
+        "phase": "pre_commit_intent",
+        "classification": LEDGER_CLASSIFICATION,
+        "record_id": str(record.pk),
+        "subject_user_id": str(record.subject_user_id),
+        "action": str(record.action),
+        "min_memory_epoch": int(record.min_memory_epoch),
+        "effective_at": record.effective_at.isoformat(),
+        "reason": str(record.reason or "")[:120],
+        "recorded_at": timezone.now().isoformat(),
+    }
+    intent_entry = {**body, "intent_hash": _compute_entry_hash(body)}
+    line = json.dumps(intent_entry, sort_keys=True, separators=(",", ":")) + "\n"
+    try:
+        with lock_path.open("a+", encoding="utf-8") as lock_fh:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+            try:
+                with intent_path.open("a", encoding="utf-8") as out_fh:
+                    out_fh.write(line)
+                    out_fh.flush()
+                    os.fsync(out_fh.fileno())
+                _fsync_directory(intent_path.parent)
+            finally:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+    except OSError as exc:
+        raise SuppressionLedgerIntegrityError(
+            f"Unable to write durable pre-commit suppression intent to {intent_path}: {exc}"
+        ) from exc
+    return intent_entry
+
+
+def _append_entry_to_chain_locked(
+    *,
+    target: Path,
+    existing_entries: list[dict[str, Any]],
+    record_id: str,
+    subject_user_id: str,
+    action: str,
+    min_memory_epoch: int,
+    effective_at_iso: str,
+    reason: str,
+) -> dict[str, Any]:
+    """Append a single suppression entry to the hash-chained NDJSON file under LOCK_EX."""
+    prev_hash = GENESIS_HASH
+    for entry in existing_entries:
+        if str(entry.get("record_id")) == record_id:
+            return entry
+        prev_hash = str(entry.get("entry_hash", prev_hash))
+
+    seq = len(existing_entries) + 1
+    body: dict[str, Any] = {
+        "schema_version": 1,
+        "seq": seq,
+        "classification": LEDGER_CLASSIFICATION,
+        "prev_hash": prev_hash,
+        "record_id": record_id,
+        "subject_user_id": subject_user_id,
+        "action": action,
+        "min_memory_epoch": int(min_memory_epoch),
+        "effective_at": effective_at_iso,
+        "reason": reason[:120],
+        "recorded_at": timezone.now().isoformat(),
+    }
+    entry_hash = _compute_entry_hash(body)
+    matched = {**body, "entry_hash": entry_hash}
+    line = json.dumps(matched, sort_keys=True, separators=(",", ":")) + "\n"
+    with target.open("a", encoding="utf-8") as out_fh:
+        out_fh.write(line)
+        out_fh.flush()
+        os.fsync(out_fh.fileno())
+    _fsync_directory(target.parent)
+    existing_entries.append(matched)
+    return matched
 
 
 def persist_suppression_record_durably(
@@ -154,36 +263,16 @@ def persist_suppression_record_durably(
         fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
         try:
             existing_entries = _read_ledger_entries_locked(target)
-            matched: dict[str, Any] | None = None
-            prev_hash = GENESIS_HASH
-            for entry in existing_entries:
-                if str(entry.get("record_id")) == rec_id_str:
-                    matched = entry
-                prev_hash = str(entry.get("entry_hash", prev_hash))
-
-            if matched is None:
-                seq = len(existing_entries) + 1
-                body: dict[str, Any] = {
-                    "schema_version": 1,
-                    "seq": seq,
-                    "classification": LEDGER_CLASSIFICATION,
-                    "prev_hash": prev_hash,
-                    "record_id": rec_id_str,
-                    "subject_user_id": str(record.subject_user_id),
-                    "action": str(record.action),
-                    "min_memory_epoch": int(record.min_memory_epoch),
-                    "effective_at": record.effective_at.isoformat(),
-                    "reason": str(record.reason or "")[:120],
-                    "recorded_at": timezone.now().isoformat(),
-                }
-                entry_hash = _compute_entry_hash(body)
-                matched = {**body, "entry_hash": entry_hash}
-                line = json.dumps(matched, sort_keys=True, separators=(",", ":")) + "\n"
-                with target.open("a", encoding="utf-8") as out_fh:
-                    out_fh.write(line)
-                    out_fh.flush()
-                    os.fsync(out_fh.fileno())
-                _fsync_directory(target.parent)
+            matched = _append_entry_to_chain_locked(
+                target=target,
+                existing_entries=existing_entries,
+                record_id=rec_id_str,
+                subject_user_id=str(record.subject_user_id),
+                action=str(record.action),
+                min_memory_epoch=int(record.min_memory_epoch),
+                effective_at_iso=record.effective_at.isoformat(),
+                reason=str(record.reason or "")[:120],
+            )
         finally:
             fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
 
@@ -201,21 +290,177 @@ def persist_suppression_record_durably(
     return receipt
 
 
+def _promote_unacked_intents(*, ledger_path: Path) -> int:
+    """Promote any crash-interrupted pre-commit durable intents into the hash-chained ledger."""
+    intent_path = get_suppression_intent_path(ledger_path)
+    if not intent_path.exists():
+        return 0
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = ledger_path.with_suffix(".lock")
+    promoted = 0
+    with lock_path.open("a+", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        try:
+            intents = _read_ledger_entries_locked(intent_path)
+            if not intents:
+                return 0
+            existing_entries = _read_ledger_entries_locked(ledger_path)
+            known_ids = {str(e.get("record_id")) for e in existing_entries}
+            for item in intents:
+                rec_id = str(item.get("record_id", "")).strip()
+                if not rec_id or rec_id in known_ids:
+                    continue
+                if str(item.get("classification", "")) != LEDGER_CLASSIFICATION:
+                    raise SuppressionLedgerIntegrityError(
+                        f"Invalid intent classification for record {rec_id}"
+                    )
+                recorded_intent_hash = str(item.get("intent_hash", ""))
+                body = {k: v for k, v in item.items() if k != "intent_hash"}
+                if recorded_intent_hash != _compute_entry_hash(body):
+                    raise SuppressionLedgerIntegrityError(
+                        f"Tampered suppression intent detected for record {rec_id}"
+                    )
+                _append_entry_to_chain_locked(
+                    target=ledger_path,
+                    existing_entries=existing_entries,
+                    record_id=rec_id,
+                    subject_user_id=str(item["subject_user_id"]),
+                    action=str(item["action"]),
+                    min_memory_epoch=int(item["min_memory_epoch"]),
+                    effective_at_iso=str(item["effective_at"]),
+                    reason=str(item.get("reason", ""))[:120],
+                )
+                known_ids.add(rec_id)
+                promoted += 1
+        finally:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+    return promoted
+
+
+def suppression_ledger_health(*, ledger_path: Path | None = None) -> dict[str, Any]:
+    """Return zero-PII durability & crash-recovery health for Admin 3.0 observability."""
+    target = ledger_path or get_suppression_ledger_path()
+    try:
+        ver = verify_external_ledger(ledger_path=target)
+        chain_error = ""
+    except SuppressionLedgerIntegrityError as exc:
+        ver = {
+            "path": str(target),
+            "exists": target.exists(),
+            "entry_count": 0,
+            "chain_valid": False,
+            "head_hash": "",
+            "classification": LEDGER_CLASSIFICATION,
+        }
+        chain_error = str(exc)[:240]
+
+    acked_ids = set(
+        PrivacySuppressionLedgerReceipt.objects.values_list("suppression_record_id", flat=True)
+    )
+    unacked_db = PrivacySuppressionRecord.objects.exclude(pk__in=acked_ids).count()
+
+    intent_path = get_suppression_intent_path(target)
+    pending_intents = 0
+    if intent_path.exists():
+        try:
+            lock_path = target.with_suffix(".lock")
+            with lock_path.open("a+", encoding="utf-8") as lock_fh:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_SH)
+                try:
+                    existing_ids = {
+                        str(e.get("record_id")) for e in _read_ledger_entries_locked(target)
+                    }
+                    intent_entries = _read_ledger_entries_locked(intent_path)
+                    pending_intents = sum(
+                        1
+                        for it in intent_entries
+                        if str(it.get("record_id", "")) not in existing_ids
+                    )
+                finally:
+                    fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+        except SuppressionLedgerIntegrityError:
+            ver["chain_valid"] = False
+            pending_intents = -1
+
+    return {
+        **ver,
+        "unacknowledged_db_records": unacked_db,
+        "pending_intents": pending_intents,
+        "healthy": bool(ver["chain_valid"] and unacked_db == 0 and pending_intents == 0),
+        "chain_error": chain_error,
+    }
+
+
+def _purge_p2_user_rows(
+    *,
+    user_id: UUID,
+    effective_at: datetime | None,
+    now: datetime,
+) -> None:
+    """Purge P2 derived intelligence rows on account erasure or post-backup memory reset replay."""
+    from apps.study_plans.v3_models import PlanPatchProposal
+
+    from .models import (
+        DiagnosticHypothesis,
+        DirtyConceptQueue,
+        Intervention,
+        LearningDecision,
+        PersonalBundle,
+        StrategyOutcomeRecord,
+    )
+
+    if effective_at is None:
+        DirtyConceptQueue.objects.filter(user_id=user_id).delete()
+        PersonalBundle.objects.filter(user_id=user_id).delete()
+        Intervention.objects.filter(user_id=user_id).delete()
+        LearningDecision.objects.filter(user_id=user_id).delete()
+        DiagnosticHypothesis.objects.filter(user_id=user_id).delete()
+        StrategyOutcomeRecord.objects.filter(user_id=user_id).delete()
+        PlanPatchProposal.objects.filter(user_id=user_id).delete()
+        return
+
+    DirtyConceptQueue.objects.filter(user_id=user_id, dirty_since__lte=effective_at).delete()
+    PersonalBundle.objects.filter(user_id=user_id, created_at__lte=effective_at).delete()
+    Intervention.objects.filter(user_id=user_id, created_at__lte=effective_at).delete()
+    LearningDecision.objects.filter(user_id=user_id, created_at__lte=effective_at).delete()
+    DiagnosticHypothesis.objects.filter(user_id=user_id, created_at__lte=effective_at).delete()
+    StrategyOutcomeRecord.objects.filter(user_id=user_id, recorded_at__lte=effective_at).delete()
+    PlanPatchProposal.objects.filter(
+        user_id=user_id,
+        status=PlanPatchProposal.Status.PROPOSED,
+        created_at__lte=effective_at,
+    ).update(status=PlanPatchProposal.Status.CANCELLED, confirm_token="", updated_at=now)
+
+
 def reconcile_external_suppression_ledger(
     *,
     ledger_path: Path | None = None,
+    fail_closed: bool = True,
 ) -> dict[str, Any]:
-    """Bi-directional durable sync & PITR backup-gap recovery.
+    """Bi-directional durable sync, crash-intent promotion & PITR backup-gap recovery.
 
-    1. Pushes any un-acknowledged DB `PrivacySuppressionRecord` rows to the external ledger.
-    2. Verifies the external ledger hash chain and automatically rehydrates & enforces any
+    1. Verifies existing external hash chain fail-closed before mutating anything.
+    2. Promotes any crash-interrupted pre-commit durable intents (closing DB-commit->ACK crash gap).
+    3. Pushes any un-acknowledged DB `PrivacySuppressionRecord` rows to the external ledger.
+    4. Re-verifies the external hash chain and automatically rehydrates & enforces any
        suppression record missing from PostgreSQL (covering older-backup restores).
     """
     from apps.accounts.privacy_suppression import apply_privacy_suppression_records
 
     target = ledger_path or get_suppression_ledger_path()
 
-    # Step 1: Ensure every DB suppression record has an fsync-acked external ledger entry.
+    # Step 0: Fail-closed integrity check BEFORE promoting or mutating.
+    if target.exists():
+        try:
+            verify_external_ledger(ledger_path=target)
+        except SuppressionLedgerIntegrityError:
+            if fail_closed:
+                raise
+
+    # Step 1: Promote crash-interrupted durable pre-commit intents into the hash chain.
+    intents_promoted = _promote_unacked_intents(ledger_path=target)
+
+    # Step 2: Ensure every DB suppression record has an fsync-acked external ledger entry.
     acked_ids = set(
         PrivacySuppressionLedgerReceipt.objects.values_list("suppression_record_id", flat=True)
     )
@@ -229,11 +474,12 @@ def reconcile_external_suppression_ledger(
         persist_suppression_record_durably(rec, ledger_path=target)
         pushed_to_external += 1
 
-    # Step 2: Verify external hash chain & detect backup-gap records missing from DB.
+    # Step 3: Verify external hash chain & detect backup-gap records missing from DB.
     verification = verify_external_ledger(ledger_path=target)
     if not verification["exists"]:
         return {
             "ledger_path": str(target),
+            "intents_promoted": intents_promoted,
             "pushed_to_external": pushed_to_external,
             "rehydrated_from_external": 0,
             "intelligence_evidences_purged": 0,
@@ -327,6 +573,7 @@ def reconcile_external_suppression_ledger(
             if rec.action == PrivacySuppressionRecord.Action.ACCOUNT_ERASURE:
                 ev_del, _ = LearningEvidence.objects.filter(user_id=uid).delete()
                 st_del, _ = LearnerConceptState.objects.filter(user_id=uid).delete()
+                _purge_p2_user_rows(user_id=uid, effective_at=None, now=now)
             else:
                 ev_del, _ = LearningEvidence.objects.filter(
                     user_id=uid, occurred_at__lte=rec.effective_at
@@ -337,6 +584,7 @@ def reconcile_external_suppression_ledger(
                 if not LearningEvidence.objects.filter(user_id=uid).exists():
                     extra_st, _ = LearnerConceptState.objects.filter(user_id=uid).delete()
                     st_del += extra_st
+                _purge_p2_user_rows(user_id=uid, effective_at=rec.effective_at, now=now)
             intelligence_evidences_purged += ev_del
             intelligence_states_purged += st_del
 
@@ -352,6 +600,7 @@ def reconcile_external_suppression_ledger(
         "head_hash": verification["head_hash"],
         "chain_valid": True,
         "classification": LEDGER_CLASSIFICATION,
+        "intents_promoted": intents_promoted,
         "pushed_to_external": pushed_to_external,
         "rehydrated_from_external": rehydrated_count,
         "intelligence_evidences_purged": intelligence_evidences_purged,

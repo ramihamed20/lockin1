@@ -22,6 +22,7 @@ export const STUDIO_AREAS = [
   ["study-plan", "Study Plan 3.0", "study_plan.view", "calendar", "Library"],
   ["knowledge-graph", "Knowledge Graph", "content.view", "layers", "Library"],
   ["content-quality", "Content Quality", "content.view", "check", "Library"],
+  ["decision-engine", "Decision Engine", "content.view", "sparkles", "Library"],
   ["notifications", "Notifications", "notifications.view", "bell", "Engagement"],
   ["feedback", "Suggestions", "moderation.view", "messages", "Engagement"],
   ["reports", "Moderation", "moderation.view", "messages", "Engagement"],
@@ -69,6 +70,7 @@ const AREA_ALIASES = {
   "study-plan": "study plan v3 rollout shadow rescue difficulty scheduler assistant خطة الدراسة",
   "knowledge-graph": "canonical concept prerequisite alias anchor merge cycle الرسم المعرفي مفاهيم",
   "content-quality": "quarantine defective question flag outbox dead letter backfill جودة المحتوى عزل",
+  "decision-engine": "decision engine smart recovery personal bundle flags dag starmo محرك القرارات تعويض",
   audit: "activity log history",
   reports: "moderation reports",
   system: "health status"

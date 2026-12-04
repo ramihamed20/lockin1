@@ -21,8 +21,11 @@ NEVER gated by these flags or by subscription status.
 
 from __future__ import annotations
 
+import os
 import threading
 import time
+import uuid
+from pathlib import Path
 from typing import Any, Final
 
 from django.conf import settings
@@ -37,35 +40,104 @@ FLAG_DEPENDENCIES: Final[dict[str, tuple[str, ...]]] = {
     "content_quality_quarantine": ("intelligence_core",),
     "history_backfill": ("intelligence_core", "content_quality_quarantine"),
     "knowledge_map": ("intelligence_core",),
+    "smart_recovery_v1": (
+        "intelligence_core",
+        "content_quality_quarantine",
+        "knowledge_map",
+    ),
+    "personal_bundle_deterministic": ("smart_recovery_v1",),
+    "starmo_proactive": ("smart_recovery_v1",),
 }
 
-P1_FLAG_KEYS: Final[tuple[str, ...]] = tuple(FLAG_DEPENDENCIES.keys())
+FLAG_PHASES: Final[dict[str, str]] = {
+    "intelligence_core": "P1",
+    "content_quality_quarantine": "P1",
+    "history_backfill": "P1",
+    "knowledge_map": "P1",
+    "smart_recovery_v1": "P2",
+    "personal_bundle_deterministic": "P2",
+    "starmo_proactive": "P2",
+}
+
+P1_FLAG_KEYS: Final[tuple[str, ...]] = (
+    "intelligence_core",
+    "content_quality_quarantine",
+    "history_backfill",
+    "knowledge_map",
+)
+P2_FLAG_KEYS: Final[tuple[str, ...]] = (
+    "smart_recovery_v1",
+    "personal_bundle_deterministic",
+    "starmo_proactive",
+)
+ALL_FLAG_KEYS: Final[tuple[str, ...]] = (*P1_FLAG_KEYS, *P2_FLAG_KEYS)
 BETA_V1_CONFIG_KEY: Final[str] = "intelligence_beta_v1_config"
-_ALL_CACHED_KEYS: Final[tuple[str, ...]] = (*P1_FLAG_KEYS, BETA_V1_CONFIG_KEY)
-_CACHE_TTL_SECONDS: Final[float] = 2.0
+_ALL_CACHED_KEYS: Final[tuple[str, ...]] = (*ALL_FLAG_KEYS, BETA_V1_CONFIG_KEY)
+_CACHE_TTL_SECONDS: Final[float] = 1.0
 
 _LOCK = threading.Lock()
 _CACHE_EXPIRES_AT: float = 0.0
 _CACHED_VALUES: dict[str, Any] = {}
+_CACHED_EPOCH_TOKEN: str = ""
+
+
+def get_flag_epoch_path() -> Path:
+    """Shared cross-process invalidation marker visible to all Gunicorn & scheduler workers."""
+    configured = getattr(settings, "INTELLIGENCE_FLAG_EPOCH_PATH", None)
+    if configured:
+        return Path(configured)
+    env_path = os.environ.get("LOCKIN_INTELLIGENCE_FLAG_EPOCH_PATH", "").strip()
+    if env_path:
+        return Path(env_path)
+    default_media = Path(getattr(settings, "BASE_DIR", Path.cwd())) / "media"
+    media_root = Path(getattr(settings, "MEDIA_ROOT", default_media))
+    return media_root / "_runtime_state" / "intelligence_flags.epoch"
+
+
+def _read_shared_epoch_token() -> str:
+    """Fast (~2us, 0 DB queries) cross-process cache-invalidation check."""
+    path = get_flag_epoch_path()
+    try:
+        st = path.stat()
+        return f"{st.st_mtime_ns}:{st.st_ino}:{st.st_size}"
+    except OSError:
+        return ""
+
+
+def bump_shared_flag_epoch() -> str:
+    """Atomically bump shared cross-process epoch marker so sibling workers reload fast."""
+    path = get_flag_epoch_path()
+    token = f"{time.time_ns()}:{uuid.uuid4().hex}"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = path.with_suffix(f".{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+        tmp_path.write_text(token, encoding="utf-8")
+        os.replace(tmp_path, path)
+    except OSError:
+        # Never break flag writes if runtime dir is read-only; TTL fallback still refreshes.
+        pass
+    return token
 
 
 def _clear_tx_dirty_flag() -> None:
     connection._intel_flags_dirty_in_tx = False  # type: ignore[attr-defined]
+    bump_shared_flag_epoch()
     clear_flag_cache()
 
 
 def clear_flag_cache(*_args: Any, **_kwargs: Any) -> None:
-    """Immediately invalidate the in-process P1 flag and mastery config cache.
+    """Immediately invalidate the in-process and cross-process P1/P2 flag cache.
 
     If called from a `ConfigurationEntry` write inside an open transaction,
     mark the current DB connection as having uncommitted flag writes so reads
     inside that transaction never poison the shared cache if the transaction
     later rolls back (including Django transactional test rollbacks).
     """
-    global _CACHE_EXPIRES_AT
+    global _CACHE_EXPIRES_AT, _CACHED_EPOCH_TOKEN
     with _LOCK:
         _CACHE_EXPIRES_AT = 0.0
         _CACHED_VALUES.clear()
+        _CACHED_EPOCH_TOKEN = ""
     if _args or _kwargs:
         # Invoked from Django post_save / post_delete signal on ConfigurationEntry
         if connection.in_atomic_block:
@@ -73,37 +145,38 @@ def clear_flag_cache(*_args: Any, **_kwargs: Any) -> None:
             transaction.on_commit(_clear_tx_dirty_flag)
         else:
             connection._intel_flags_dirty_in_tx = False  # type: ignore[attr-defined]
+            bump_shared_flag_epoch()
 
 
 def _load_cached_entries() -> dict[str, Any]:
-    """Fetch all P1 configuration entries in one query with short TTL caching."""
-    global _CACHE_EXPIRES_AT
+    """Fetch all P1/P2 configuration entries in one query with cross-process invalidation."""
+    global _CACHE_EXPIRES_AT, _CACHED_EPOCH_TOKEN
     dirty_in_tx = bool(getattr(connection, "_intel_flags_dirty_in_tx", False))
     if dirty_in_tx:
         if connection.in_atomic_block:
-            # Uncommitted flag write in this transaction: read directly without
-            # populating the process-wide cache in case this transaction rolls back.
             return {
                 row.key: row.value
                 for row in ConfigurationEntry.objects.filter(key__in=_ALL_CACHED_KEYS).only(
                     "key", "value"
                 )
             }
-        # Previous dirty transaction rolled back (on_commit did not run).
         connection._intel_flags_dirty_in_tx = False  # type: ignore[attr-defined]
 
     now = time.monotonic()
+    shared_token = _read_shared_epoch_token()
     with _LOCK:
-        if now < _CACHE_EXPIRES_AT:
+        if now < _CACHE_EXPIRES_AT and shared_token == _CACHED_EPOCH_TOKEN:
             return dict(_CACHED_VALUES)
 
     stored: dict[str, Any] = {}
     for row in ConfigurationEntry.objects.filter(key__in=_ALL_CACHED_KEYS).only("key", "value"):
         stored[row.key] = row.value
 
+    refreshed_token = _read_shared_epoch_token()
     with _LOCK:
         _CACHED_VALUES.clear()
         _CACHED_VALUES.update(stored)
+        _CACHED_EPOCH_TOKEN = refreshed_token
         _CACHE_EXPIRES_AT = time.monotonic() + _CACHE_TTL_SECONDS
         return dict(_CACHED_VALUES)
 
@@ -135,25 +208,35 @@ def is_flag_enabled(flag_key: str) -> bool:
     return _eval(flag_key)
 
 
-def all_p1_flags_status() -> dict[str, dict[str, object]]:
-    """Return raw, effective (dependency-enforced), and parent metadata for all 4 P1 flags."""
+def _flags_status_for_keys(keys: tuple[str, ...]) -> dict[str, dict[str, object]]:
     stored = _load_cached_entries()
-    raw_map: dict[str, bool] = {key: _raw_flag_value(key, stored=stored) for key in P1_FLAG_KEYS}
+    raw_map: dict[str, bool] = {key: _raw_flag_value(key, stored=stored) for key in ALL_FLAG_KEYS}
 
     effective: dict[str, bool] = {}
-    for key in P1_FLAG_KEYS:
+    for key in ALL_FLAG_KEYS:
         parents = FLAG_DEPENDENCIES[key]
         effective[key] = raw_map[key] and all(effective.get(p, False) for p in parents)
 
     return {
         key: {
+            "phase": FLAG_PHASES[key],
             "raw": raw_map[key],
             "effective": effective[key],
             "parents": list(FLAG_DEPENDENCIES[key]),
             "blocked_by": [p for p in FLAG_DEPENDENCIES[key] if not effective[p]],
         }
-        for key in P1_FLAG_KEYS
+        for key in keys
     }
+
+
+def all_p1_flags_status() -> dict[str, dict[str, object]]:
+    """Return raw, effective (dependency-enforced), and parent metadata for all 4 P1 flags."""
+    return _flags_status_for_keys(P1_FLAG_KEYS)
+
+
+def all_intelligence_flags_status() -> dict[str, dict[str, object]]:
+    """Return raw, effective (DAG-enforced), phase, and parent metadata for all P1+P2 flags."""
+    return _flags_status_for_keys(ALL_FLAG_KEYS)
 
 
 def get_active_beta_v1_config() -> BetaV1Config:
