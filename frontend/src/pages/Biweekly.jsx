@@ -1,3 +1,4 @@
+import "../styles/route-review.css";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { studyPlanApi } from "../api/studyPlan.js";

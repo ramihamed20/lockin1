@@ -1,0 +1,72 @@
+/* Auto-extracted route-scoped styles for route-auth. Preserves original @layer and cascade order. */
+@layer app {
+
+.public-info-page {
+  display: grid;
+  min-block-size: var(--app-viewport-height);
+  padding: max(24px, var(--safe-top)) max(18px, var(--safe-right)) max(24px, var(--safe-bottom)) max(18px, var(--safe-left));
+  place-items: center;
+  background: radial-gradient(circle at 10% 10%, var(--ambient-1), transparent 36%), var(--bg);
+}
+
+.public-info-card {
+  width: min(100%, 720px);
+  padding: clamp(24px, 5vw, 44px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.public-info-brand {
+  margin-bottom: 32px;
+}
+
+.public-info-header {
+  max-width: 65ch;
+  margin-bottom: 28px;
+}
+
+.public-info-header h1 {
+  font-size: var(--text-3xl);
+  letter-spacing: -0.025em;
+}
+
+.public-info-header p {
+  margin: 10px 0 0;
+}
+
+.public-info-notice {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text) !important;
+  background: var(--surface-3);
+}
+
+.public-info-meta {
+  font-size: var(--text-sm);
+}
+
+.public-info-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+  color: var(--soft);
+  font-size: var(--text-sm);
+}
+
+.public-info-footer a {
+  color: var(--muted);
+  font-weight: 700;
+}
+}
+.policy-notice { box-sizing: border-box; width: 100%; max-width: 760px; margin: 16px auto; padding: 18px; border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border)); border-radius: var(--radius-lg); background: var(--surface-2); }
+.policy-notice h2 { margin: 0 0 8px; font-size: var(--text-lg); }
+.policy-notice form { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+@media (pointer: coarse) {
+  .policy-notice .policy-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding-inline: 4px; }
+  .policy-notice form label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+}
+.public-info-footer { flex-wrap: wrap; }

@@ -1,0 +1,20 @@
+/* Auto-extracted route-scoped styles for route-lockin. Preserves original @layer and cascade order. */
+@layer app {
+
+.lock-in-summary { display: grid; place-items: center; }
+.lock-in-summary-card { width: min(780px, 100%); padding: clamp(var(--space-5), 5vw, var(--space-8)); }
+.lock-in-summary-card h1 { margin-top: 0; }
+.lock-in-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: var(--space-6) 0; }
+.lock-in-summary-grid > div { min-width: 0; padding: var(--space-4); border-radius: var(--radius-md); background: var(--surface-2); }
+.lock-in-summary-grid span { display: block; color: var(--muted); font-size: var(--text-xs); }
+.lock-in-summary-grid strong { display: block; margin-top: var(--space-2); overflow-wrap: anywhere; }
+.lock-in-summary-note { margin: 0 0 var(--space-5); padding: var(--space-4); border-left: 3px solid var(--primary); background: var(--surface-2); }
+.lock-in-summary-note span { color: var(--muted); font-size: var(--text-sm); }
+.lock-in-summary-note p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lock-in-exit-dialog { max-width: 540px; }
+.lock-in-exit-actions { flex-wrap: wrap; justify-content: flex-end; }
+.lock-in-exit-actions .btn { min-height: 44px; }
+@media (max-width: 480px) {
+  .lock-in-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lock-in-exit-actions { display: grid; grid-template-columns: 1fr; }
+  .lock-in-exit-actions .btn { width: 100%; } } }

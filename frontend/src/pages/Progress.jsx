@@ -1,3 +1,4 @@
+import "../styles/route-community.css";
 import { useState } from "react";
 import { motivationApi } from "../api/motivation.js";
 import { Icon } from "../lib/icons.jsx";

@@ -1,3 +1,4 @@
+import "../styles/route-admin.css";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { adminControlApi } from "../api/adminControl.js";

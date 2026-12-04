@@ -1,0 +1,62 @@
+/* Auto-extracted route-scoped styles for route-notifications. Preserves original @layer and cascade order. */
+@layer app {
+.notifications-inbox-card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+@media (max-width: 480px) {
+  .notifications-inbox-card {
+    padding: var(--space-4);
+  }
+}
+}
+@layer system {
+  .notifications-inbox-card { gap: var(--space-3); }
+
+.notifications-v2 {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.notifications-v2-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.notifications-v2-mark {
+  min-height: 36px;
+  padding: 0 4px;
+  border: 0;
+  color: var(--accent-text);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.notifications-v2-mark:disabled { cursor: default; opacity: 0.55; }
+
+@media (pointer: coarse) {
+  .notifications-v2-mark { min-height: 44px; }
+}
+.notifications-v2 .notification-feed {
+  display: grid;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.notifications-v2 .notification-load-more { justify-self: center; }
+}

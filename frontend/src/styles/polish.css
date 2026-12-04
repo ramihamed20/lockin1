@@ -20,8 +20,6 @@
   }
 
   .sidebar .brand { margin-block-end: 6px; }
-  .brand-mark { border-radius: var(--radius-md); }
-  .nav-section-label { letter-spacing: 0; }
   .sidebar .nav-btn,
   .drawer-navigation .nav-btn {
     border-radius: var(--radius-md);
@@ -41,7 +39,6 @@
     background: color-mix(in srgb, var(--streak-tier-color, var(--accent)) 6%, var(--surface-2));
     box-shadow: none;
   }
-  .streak-freeze { border-radius: var(--radius-md); }
 
   .topbar {
     gap: clamp(8px, 1vw, 14px);
@@ -66,52 +63,8 @@
   .avatar-btn { border-radius: 50%; }
   .topbar .profile-menu-wrap .avatar-btn .user-avatar,
   .avatar-btn img { border-radius: 50%; }
-  .icon-btn .dot {
-    width: 8px;
-    height: 8px;
-    top: 5px;
-    inset-inline-end: 5px;
-    border: 2px solid var(--bg);
-    background: var(--danger);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 18%, transparent);
-  }
 
   /* Search keeps the existing type-ahead and keyboard behaviour. */
-  .search-box {
-    width: min(390px, 30vw);
-    min-height: 44px;
-    gap: 11px;
-    padding-inline: 15px 9px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-full);
-    color: var(--muted);
-    background: var(--surface-2);
-    box-shadow: none;
-  }
-  .search-box > svg { flex: 0 0 auto; opacity: 0.85; }
-  .search-box input { min-width: 0; font-size: var(--text-md); }
-  .search-box input::placeholder { color: var(--muted); opacity: 0.76; }
-  .search-box:focus-within {
-    border-color: color-mix(in srgb, var(--accent) 38%, transparent);
-    background: var(--surface-2);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent);
-  }
-  .global-search-shortcut {
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
-    min-width: 24px;
-    height: 24px;
-    border: 0;
-    border-radius: 7px;
-    color: var(--soft);
-    background: var(--surface-3);
-    font-family: var(--font-body);
-    font-size: var(--text-xs);
-    line-height: 1;
-  }
-  .search-box input:not(:placeholder-shown) + .global-search-shortcut { display: none; }
-  .global-search-mobile-input { width: 100%; }
   /* Floating surfaces share one material: translucent over what they cover,
      a hairline instead of a frame, and a soft two-part shadow. */
   .global-search-panel,
@@ -132,12 +85,6 @@
   .confirm-dialog { padding: clamp(20px, 3vw, 32px); }
 
   /* Common surfaces and controls */
-  :is(.panel, .list-panel, .settings-panel, .ui-section) {
-    border-color: var(--polish-line);
-    border-radius: var(--radius-lg);
-    background: var(--polish-raised);
-    box-shadow: var(--polish-shadow);
-  }
   .panel-title :is(h2, h3),
   .ui-section-head :is(h2, h3) { letter-spacing: -0.025em; }
   .btn {
@@ -161,10 +108,6 @@
   .list-row { gap: 14px; padding-block: 14px; border-bottom-color: var(--separator); }
   .list-row :is(h2, h3),
   .ui-list-row strong { letter-spacing: -0.012em; }
-  .ui-list > li + li { border-top-color: var(--separator); }
-  .ui-list-row { min-height: 52px; padding-block: 10px; }
-  .ui-list-row.is-link { border-radius: var(--radius-md); }
-  .ui-list-row > svg { opacity: 0.7; }
   .empty-state { padding-block: 36px; }
   .ui-stat-row { gap: 1px; border-radius: var(--radius-lg); background: var(--separator); }
   .ui-stat { padding: 14px 16px; }
@@ -186,162 +129,30 @@
     column-gap: 14px;
     padding-inline: 16px;
   }
-  :is(.catalog-tile__icon, .catalog-sheet-icon, .catalog-action-icon,
-      .question-session-intro-icon) { border-radius: var(--radius-md); }
-  :is(.catalog-tile__end, .catalog-sheet-end, .catalog-action-row > svg:last-child) {
-    color: var(--soft);
-    opacity: 0.8;
-  }
   .review-subject-row { padding-inline: 12px; border-radius: var(--radius-md); }
-  .recent-mistake { padding-block: 15px; }
   :is(.store-tabs, .progress-tabs) button,
   .tabs-row a,
   .ix-tablist [role="tab"] { border-radius: var(--radius-full); }
 
   /* Dashboard keeps its metric row, study stack and illustration. */
-  .dashboard-main { gap: clamp(14px, 1.5vw, 20px); }
-  .dashboard-stats-grid { gap: clamp(9px, 1vw, 14px); }
-  .dashboard-stats-grid .stat-card {
-    border: 1px solid var(--polish-line);
-    border-radius: var(--radius-lg);
-    background: var(--polish-raised);
-    box-shadow: var(--polish-shadow);
-  }
-  .dashboard-stats-grid .stat-card:hover:where(html.ix-hover *) {
-    transform: none;
-    background: var(--surface-2);
-  }
-  .dashboard-stats-grid .stat-icon { border-radius: var(--radius-md); }
-  .dashboard-stats-grid .stat-card-value { font-weight: var(--weight-bold); }
-  .dashboard-stats-grid .stat-card-chevron { color: var(--soft); }
-  .dashboard-review-item {
-    min-height: 50px;
-    padding: 10px 13px;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-  }
-  .dashboard-review-item span { font-weight: var(--weight-semibold); }
-  .dashboard-review-item > svg { color: var(--soft); }
-  .dashboard-recent-material:hover:where(html.ix-hover *) {
-    background: var(--surface-3);
-  }
-  .review-queue-item { border-radius: var(--radius-md); }
 
   /* The remaining student destinations share the same quiet surface rhythm. */
-  :is(.study-plan-stat, .study-plan-day, .progress-stat-card,
-      .progress-ledger-panel, .progress-calendar-panel, .progress-study-cta,
-      .ranked-hero, .achievement-hero, .rank-row, .achievement-card,
-      .notification-feed-item, .subscription-offer, .subscription-order-summary,
-      .subscription-secondary, .profile-snapshot-card, .community-post,
-      .announcement-item) {
-    border-color: var(--polish-line);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--card-shadow);
-  }
-  :is(.study-plan-stat, .study-plan-day, .progress-stat-card,
-      .progress-ledger-panel, .progress-calendar-panel, .rank-row,
-      .achievement-card, .notification-feed-item, .subscription-offer,
-      .subscription-order-summary, .community-post, .announcement-item) {
-    background: var(--polish-raised);
-  }
-  :is(.progress-page-heading, .study-plan-weekbar, .profile-card-heading,
-      .notifications-inbox-header) { gap: var(--space-4); }
-  :is(.progress-page-heading h1, .study-plan-weekbar h2,
-      .ranked-hero h2, .achievement-hero h2,
-      .notifications-inbox-title h2, .profile-card-heading h2) {
-    letter-spacing: -0.025em;
-  }
 
   /* Weekly plan: keep the calendar grid and task actions, refine the rows. */
-  .study-plan-stat { padding: 16px; }
-  .study-plan-stat > span,
-  .study-plan-week-actions button { border-radius: var(--radius-md); }
-  .study-plan-day { gap: var(--space-4); padding: 14px; }
-  .study-plan-day.is-today {
-    border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
-    background: color-mix(in srgb, var(--accent) 5%, var(--surface));
-  }
-  .study-plan-task { gap: 10px; padding: 10px 12px; border-color: var(--polish-line); background: var(--surface-2); }
-  .study-plan-task-copy { gap: 3px; }
-  .study-plan-check,
-  .study-plan-delete { border-radius: var(--radius-sm); }
-  .study-plan-field input { border-color: var(--polish-line); background: var(--surface-2); }
 
   /* Progress and account statistics remain secondary to study actions. */
-  .progress-level-hero { border-radius: var(--radius-card); }
-  .progress-level-bar { margin-top: 12px; }
-  .progress-stat-card { padding: clamp(16px, 2vw, 22px); }
-  .progress-stat-icon,
-  .progress-ledger-icon { border-radius: var(--radius-md); }
-  .progress-ledger-row { min-height: 60px; gap: 14px; padding: 11px 13px; border: 0; border-radius: var(--radius-md); background: var(--surface-2); }
-  .progress-ledger-row strong { font-weight: var(--weight-semibold); }
-  .progress-calendar-metrics { background: var(--separator); }
-  .progress-study-cta { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
-  .profile-snapshot-card { border-color: var(--polish-line); }
-  .profile-overview-list > div { border-color: var(--separator); }
-  .profile-passport-stamp { border-radius: var(--radius-md); }
   .settings-row { border-color: var(--separator); border-radius: var(--radius-md); }
 
   /* Rankings and achievements use restrained emphasis for earned states. */
-  :is(.ranked-hero, .achievement-hero) {
-    min-height: 156px;
-    padding: 20px;
-    border: 1px solid var(--polish-line);
-    background: var(--surface);
-  }
-  .rank-user-card,
-  .achievement-ring { width: min(156px, 38vw); border-radius: var(--radius-xl); box-shadow: var(--polish-shadow); }
-  .rank-row { min-height: 68px; padding: 12px 16px; }
-  .rank-place { border-color: var(--polish-line); border-radius: var(--radius-md); box-shadow: none; }
-  .rank-row:nth-child(-n + 3) .rank-place { transform: none; box-shadow: none; }
-  .rank-row:nth-child(1) .rank-place { color: var(--on-accent); background: var(--accent); }
-  .rank-row:nth-child(2) .rank-place { color: var(--text); background: var(--surface-3); border: 1px solid var(--border-strong); }
-  .rank-row:nth-child(3) .rank-place { color: var(--accent-text); background: var(--accent-soft); border: 1px solid var(--accent-border); }
-  .rank-row:hover:where(html.ix-hover *),
-  .rank-row:nth-child(-n + 3):hover:where(html.ix-hover *) {
-    transform: none;
-    background: var(--surface-2);
-  }
-  .rank-row:hover:where(html.ix-hover *) .rank-place,
-  .rank-row:nth-child(-n + 3):hover:where(html.ix-hover *) .rank-place { transform: none; box-shadow: none; }
-  .achievement-card { padding: clamp(16px, 2vw, 22px); }
-  .achievement-card.locked { filter: none; color: var(--muted); background: var(--surface); }
-  .achievement-card.locked:hover:where(html.ix-hover *) { filter: none; transform: none; }
-  .achievement-card.unlocked { border-color: color-mix(in srgb, var(--accent) 27%, var(--border)); background: color-mix(in srgb, var(--accent) 4%, var(--surface)); box-shadow: var(--polish-shadow); }
-  .achievement-card.unlocked:hover:where(html.ix-hover *) { transform: none; border-color: var(--accent-border); }
-  .achievement-card.unlocked:hover:where(html.ix-hover *) .stat-icon { transform: none; }
 
   /* Inbox, community and plan lists share quiet borders and readable rows. */
-  .notifications-inbox-card { gap: var(--space-3); }
   .notification-feed { gap: 10px; }
-  .notification-feed-item { min-height: 72px; gap: 14px; padding: 14px 16px; }
-  .notification-feed-item.is-unread { border-color: color-mix(in srgb, var(--notification-tone) 27%, var(--border)); background: color-mix(in srgb, var(--notification-tone) 5%, var(--surface-2)); }
-  .notification-feed-item:hover:where(html.ix-hover *) { transform: none; background: var(--surface-2); }
   .notification-category-icon,
   .notifications-inbox-icon { border-radius: var(--radius-md); }
-  .notification-feed-content h2 { font-weight: var(--weight-semibold); }
-  .notification-feed-content p { font-weight: var(--weight-regular); }
-  .notification-feed-meta time { margin-inline-start: auto; margin-left: 0; text-align: end; }
   .community-post { padding: 16px; }
   .post-avatar { border-radius: var(--radius-md); box-shadow: none; }
-  .subscription-plan-options .subscription-plan-grid label { border-radius: var(--radius-lg); }
-  .subscription-secondary summary { border-radius: var(--radius-md); }
-  .subscription-premium { gap: var(--space-3); }
-  .subscription-premium-header { gap: var(--space-3); padding: 0 0 var(--space-3); }
-  .subscription-premium-header h1 { margin: 0; }
 
   /* Creator and management lists retain their dense, task-first layout. */
-  :is(.creator-panel, .creator-metric, .operations-row,
-      .admin-sheet-form, .admin-importer, .admin-question-editor,
-      .admin-bulk-bar, .operations-inline-panel) {
-    border-color: var(--polish-line);
-    border-radius: var(--radius-lg);
-  }
-  :is(.creator-metric, .operations-row, .admin-question-editor,
-      .operations-inline-panel) { background: var(--polish-raised); }
-  .creator-metric > span,
-  .admin-order { border-radius: var(--radius-md); }
   .creator-table :is(th, td),
   :is(.admin-subject-list, .admin-sheet-list, .admin-question-list,
       .admin-import-history) { border-color: var(--polish-line); }
@@ -354,14 +165,7 @@
   .admin-content-header nav button { border-radius: var(--radius-sm); }
 
   @media (pointer: coarse) {
-    .study-plan-field input { font-size: 16px; }
-    .study-plan-check,
-    .study-plan-delete { width: var(--touch-target); height: var(--touch-target); }
-  }
-
-  @media (pointer: coarse) {
     /* Mobile Safari zooms the viewport when a focused text field is under 16px. */
-    .search-box input { font-size: 16px; }
     /* The compact size above is for pointers. On touch, every button keeps the
        44px target system.css promises -- this layer loads later, so without
        repeating it here the empty-state and row actions shrank to 34px. */
@@ -377,21 +181,23 @@
     .sidebar .nav-btn { min-height: 40px; padding-inline: 12px; }
   }
   @media (min-width: 768px) and (max-width: 1199px) and (min-height: 560px) {
-    .global-search-shortcut { display: none; }
     .sidebar .nav-btn { min-height: 48px; }
-    .dashboard-stats-grid .stat-card-action,
-    .dashboard-stats-grid .stat-card-static { min-height: 108px; }
   }
-  @media (max-width: 639px), (max-height: 559px) {
-    .dashboard-main { gap: 14px; }
-    .global-search-mobile-input { padding-inline: 15px; }
-  }
-  @media (max-width: 639px) {
-    /* The desktop heading's 24rem flex basis becomes unwanted height in the
-       stacked phone header. */
-    .subscription-premium-header > div:first-child { flex: 0 1 auto; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .dashboard-stats-grid .stat-card:hover:where(html.ix-hover *) { transform: none; }
+}
+
+@layer system {
+  @media (prefers-reduced-transparency: reduce) {
+    .topbar,
+    .bottom-nav,
+    .mobile-drawer-panel,
+    .global-search-panel,
+    .global-search-mobile-layer,
+    .modal,
+    .confirm-dialog,
+    .pwa-update-toast,
+    .reminder-toast {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
 }

@@ -1,3 +1,4 @@
+import "../styles/route-study-plan.css";
 import { useEffect, useState } from "react";
 import { studyPlanApi } from "../api/studyPlan.js";
 import StudyPlan from "../pages/StudyPlan.jsx";

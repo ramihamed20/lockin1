@@ -1,3 +1,4 @@
+import "../styles/route-settings.css";
 import { CompanionCard } from "../components/profile/CompanionCard.jsx";
 import EmailChangeSettings from "../components/settings/EmailChangeSettings.jsx";
 import AccountDataExport from "../components/settings/AccountDataExport.jsx";

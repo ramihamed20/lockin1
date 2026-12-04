@@ -1,3 +1,4 @@
+import "../../styles/route-review.css";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { biweeklyApi } from "../../api/biweekly.js";

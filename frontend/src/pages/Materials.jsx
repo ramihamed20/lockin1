@@ -1,3 +1,4 @@
+import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
 import { useEffect, useState } from "react";
 import { useAsyncData } from "../hooks/useAsyncData.js";
