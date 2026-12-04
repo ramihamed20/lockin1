@@ -3,6 +3,7 @@ import { request } from "../../api/client.js";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog.jsx";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import WalletFinanceReports from "./WalletFinanceReports.jsx";
+import { WalletRestrictionAction, WalletRestrictionForm } from "./WalletRestrictionForm.jsx";
 import "../wallet-pilot.css";
 import "./wallet-admin.css";
 
@@ -77,6 +78,7 @@ export default function WalletAdminPilot() {
   const [batchReceipt, setBatchReceipt] = useState("");
   const [batchDenomination, setBatchDenomination] = useState("25000");
   const [batchQuantity, setBatchQuantity] = useState("1");
+  const [restriction, setRestriction] = useState(null);
   const inFlight = useRef(false);
   const controller = useRef(null);
 
@@ -219,7 +221,13 @@ export default function WalletAdminPilot() {
       </section>}
       {tab === "wallets" && <section className="wallet-panel"><h2>Student wallets</h2><form className="wallet-admin-form" onSubmit={e => { e.preventDefault(); setSearch(query); }}><label>Search name or email<input maxLength={100} value={query} onChange={e => setQuery(e.target.value)} /></label><button type="submit" disabled={loading || busy}>Search</button></form>
         {!data.wallets.length && <p>No wallets found.</p>}
-        <ul className="wallet-list">{data.wallets.map(w => <li key={w.id}><div><strong>{w.name}</strong><small>{w.account_id}</small></div><div><strong>{money(w.balance_millimes)}</strong><small>{w.frozen ? "Frozen" : "Available"}</small></div></li>)}</ul></section>}
+        <ul className="wallet-list">{data.wallets.map(w => <li key={w.id}><div><strong>{w.name}</strong><small>{w.account_id}</small></div><div><strong>{money(w.balance_millimes)}</strong><small>{w.frozen ? (locale === "ar" ? "مجمّدة" : "Frozen") : (locale === "ar" ? "متاحة" : "Available")}</small>
+          {!restriction && !loading && !busy && !issued && !batchDisclosure && <WalletRestrictionAction wallet={w} capabilities={data} locale={locale}
+            onSelect={(action, wallet) => setRestriction({action, wallet})} />}
+        </div></li>)}</ul>
+        {restriction && <WalletRestrictionForm wallet={restriction.wallet} action={restriction.action} locale={locale}
+          onCancel={() => setRestriction(null)} onComplete={message => { setRestriction(null); setNotice(message); refresh(); }} />}
+      </section>}
       {tab === "transfers" && <section className="wallet-panel"><h2>Deposit review queue</h2>
         {!data.topups.length && <p>No pending deposits.</p>}
         <ul className="wallet-list">{data.topups.map(t => {

@@ -81,15 +81,18 @@ def request_topup(*, account_id: UUID, authenticated_user_id: UUID, channel: str
     account = _lock_account(account_id)
     if account.primary_user_id != authenticated_user_id:
         raise WalletUnavailable("Wallet unavailable.")
-    topup, created = TransferTopup.objects.get_or_create(
-        account=account, idempotency_key=idempotency_key,
-        defaults={"channel": channel, "amount_millimes": amount_millimes,
-                  "evidence_required": channel == "bank" and bank_statements_enabled()},
+    topup = TransferTopup.objects.filter(account=account, idempotency_key=idempotency_key).first()
+    if topup is not None:
+        if topup.channel != channel or topup.amount_millimes != amount_millimes:
+            raise ValueError("Request key conflict.")
+        return topup
+    if Wallet.objects.filter(account=account, frozen=True).exists():
+        raise WalletUnavailable("Wallet activity is restricted.")
+    topup = TransferTopup.objects.create(
+        account=account, idempotency_key=idempotency_key, channel=channel,
+        amount_millimes=amount_millimes, evidence_required=channel == "bank" and bank_statements_enabled(),
     )
-    if not created and (topup.channel != channel or topup.amount_millimes != amount_millimes):
-        raise ValueError("Request key conflict.")
-    if created:
-        notify_wallet(authenticated_user_id, "topup_requested", topup.pk)
+    notify_wallet(authenticated_user_id, "topup_requested", topup.pk)
     return topup
 
 

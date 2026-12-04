@@ -318,7 +318,7 @@ export default function WalletPilot() {
             </>}
           </div>
           <div><strong dir="ltr">{money(item.amount_millimes, locale)}</strong>
-            {item.status === "pending" && data.can_transfer && <button type="button" className="wallet-secondary" disabled={disabled} onClick={() => submit({ action: "cancel", topup_id: item.id })}>{t.cancel}</button>}
+            {item.status === "pending" && (data.can_cancel_topup ?? data.can_transfer) && <button type="button" className="wallet-secondary" disabled={disabled} onClick={() => submit({ action: "cancel", topup_id: item.id })}>{t.cancel}</button>}
           </div>
         </li>)}</ul>
       </section>

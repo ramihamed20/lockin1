@@ -3,6 +3,7 @@ import uuid
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone as django_timezone
 
 
 class Wallet(models.Model):
@@ -18,11 +19,41 @@ class Wallet(models.Model):
     )
     balance_millimes = models.PositiveBigIntegerField(default=0)
     frozen = models.BooleanField(default=False)
+    restriction_revision = models.PositiveBigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(balance_millimes__gte=0), name="wallet2_balance_nonnegative"),
+        ]
+
+
+class WalletRestrictionEvent(models.Model):
+    """Append-only approval history for a wallet restriction."""
+
+    class Kind(models.TextChoices):
+        FREEZE = "freeze", "Frozen"
+        REQUEST_RELEASE = "request_release", "Release requested"
+        RELEASE = "release", "Released"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    wallet = models.ForeignKey(Wallet, on_delete=models.PROTECT, related_name="restriction_events")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    revision = models.PositiveBigIntegerField()
+    idempotency_key = models.CharField(max_length=100)
+    reason = models.CharField(max_length=300)
+    occurred_at = models.DateTimeField(default=django_timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("wallet", "revision"), name="wallet3_restriction_revision_once"),
+            models.UniqueConstraint(fields=("wallet", "idempotency_key"), name="wallet3_restriction_request_once"),
+            models.CheckConstraint(condition=Q(revision__gt=0), name="wallet3_restriction_revision_positive"),
+            models.CheckConstraint(
+                condition=Q(kind__in=("freeze", "request_release", "release")),
+                name="wallet3_restriction_kind_valid",
+            ),
         ]
 
 

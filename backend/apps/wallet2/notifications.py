@@ -9,6 +9,14 @@ from apps.notifications.models import Notification
 from apps.notifications.services import create_notification
 
 MESSAGES = {
+    "wallet_frozen": (
+        ("Wallet activity paused", "Open your wallet to review the status and contact support."),
+        ("توقفت عمليات المحفظة", "افتح المحفظة لمراجعة الحالة والتواصل مع الدعم."),
+    ),
+    "wallet_unfrozen": (
+        ("Wallet activity restored", "Your wallet is available again."),
+        ("المحفظة متاحة مجددًا", "يمكنك استخدام محفظتك الآن."),
+    ),
     "topup_requested": (
         ("Deposit under review", "Your wallet deposit request has been received."),
         ("تعبئة قيد المراجعة", "استلمنا طلب تعبئة محفظتك."),

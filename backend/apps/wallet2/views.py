@@ -162,6 +162,7 @@ class WalletPilotView(WalletPrivateView):
             "frozen": bool(wallet and wallet.frozen),
             "can_redeem": bool(account and not (wallet and wallet.frozen)),
             "can_transfer": bool(account and not (wallet and wallet.frozen) and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
+            "can_cancel_topup": bool(account and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
             "can_purchase": bool(account and wallet and not wallet.frozen and getattr(settings, "WALLET2_CHECKOUT_ENABLED", False)),
             "entries": [{"id": str(e.pk), "direction": e.direction, "source": e.source,
                          "amount_millimes": str(e.amount_millimes), "created_at": e.created_at.isoformat()} for e in entries],

@@ -16,6 +16,8 @@ class Capability:
     SUBSCRIPTIONS_MANAGE = "subscriptions.manage"
     PAYMENTS_VIEW = "payments.view"
     PAYMENTS_MANAGE = "payments.manage"
+    WALLET_RESTRICT = "wallet.restrict"
+    WALLET_RELEASE = "wallet.release"
     ACHIEVEMENTS_VIEW = "achievements.view"
     ACHIEVEMENTS_MANAGE = "achievements.manage"
     NOTIFICATIONS_VIEW = "notifications.view"
@@ -58,6 +60,16 @@ CAPABILITIES = tuple(
         (Capability.SUBSCRIPTIONS_MANAGE, "Manage subscriptions", "Manage subscription state."),
         (Capability.PAYMENTS_VIEW, "View payments", "Read payment operations data."),
         (Capability.PAYMENTS_MANAGE, "Manage payments", "Perform approved payment operations."),
+        (
+            Capability.WALLET_RESTRICT,
+            "Restrict wallet activity",
+            "Freeze a wallet or request release.",
+        ),
+        (
+            Capability.WALLET_RELEASE,
+            "Approve wallet release",
+            "Independently authorize unfreezing.",
+        ),
         (Capability.ACHIEVEMENTS_VIEW, "View achievements", "Read achievement operations data."),
         (Capability.ACHIEVEMENTS_MANAGE, "Manage achievements", "Manage achievement definitions."),
         (Capability.NOTIFICATIONS_VIEW, "View notifications", "Read notification operations data."),

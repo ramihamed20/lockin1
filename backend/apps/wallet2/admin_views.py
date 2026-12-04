@@ -3,7 +3,7 @@ import csv
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.http import HttpResponse
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.accounts.rate_limits import AttemptBudget, reserve_attempts
 from apps.accounts.services import auth_attempt_fingerprint
+from apps.administration.catalog import Capability
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 
@@ -25,10 +26,11 @@ from .checkout import to_millimes
 from .gateway import gateway_enabled, heartbeat_timeout
 from .refunds import complete_wallet_refund
 from .issuance import approve_funding, issue_voucher, request_funding
-from .models import GatewayDevice, GatewayObservation, PrepaidCode, ProviderSettlement, TransferTopup, VoucherBatch, VoucherFunding, Wallet, WalletEntry
+from .models import GatewayDevice, GatewayObservation, PrepaidCode, ProviderSettlement, TransferTopup, VoucherBatch, VoucherFunding, Wallet, WalletEntry, WalletRestrictionEvent
 from .settlements import bank_review_rows, bank_statements_enabled, unclaimed_bank_credits
 from .transfers import approve_transfer, review_transfer
 from .voucher_batches import MAX_BATCH_QUANTITY, approve_batch, issue_batch, request_batch, voucher_batches_enabled
+from .wallet_restrictions import wallet_restrictions_enabled
 
 
 def operator(request, *, write=False):
@@ -193,6 +195,14 @@ class WalletAdminPilotView(WalletAdminPrivateView):
         wallet_rows = wallets
         if query:
             wallet_rows = wallet_rows.filter(Q(account__display_name__icontains=query) | Q(account__primary_user__email__icontains=query))
+        restriction_enabled = wallet_restrictions_enabled()
+        last_restriction = WalletRestrictionEvent.objects.filter(
+            wallet_id=OuterRef("pk"), revision=OuterRef("restriction_revision"),
+        )
+        wallet_rows = wallet_rows.annotate(
+            restriction_kind=Subquery(last_restriction.values("kind")[:1]),
+            restriction_actor=Subquery(last_restriction.values("actor_id")[:1]),
+        )
         refund_rows = []
         if getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
             for claim in RefundClaim.objects.filter(payment__method="wallet", status="approved", remedy="refund", kind__in=("voluntary", "platform_error"), wallet_consent__isnull=False, wallet_consent__withdrawn_at__isnull=True).select_related("payment", "user", "wallet_consent")[:50]:
@@ -209,6 +219,8 @@ class WalletAdminPilotView(WalletAdminPrivateView):
             "gateway_enabled": gateway_enabled(),
             "bank_statements_enabled": bank_enabled,
             "voucher_batches_enabled": batches_enabled,
+            "can_restrict_wallets": restriction_enabled and has_operational_capability(user, Capability.WALLET_RESTRICT),
+            "can_release_wallets": restriction_enabled and has_operational_capability(user, Capability.WALLET_RELEASE),
             "batch_funding_receipts": [
                 {"reference": item.reference, "amount_millimes": str(item.amount_millimes)}
                 for item in batch_receipts
@@ -241,7 +253,11 @@ class WalletAdminPilotView(WalletAdminPrivateView):
             },
             "wallets": [{"id": str(w.pk), "account_id": str(w.account_id),
                 "name": w.account.display_name, "balance_millimes": str(w.balance_millimes),
-                "frozen": w.frozen} for w in wallet_rows.select_related("account").order_by("-created_at", "-id")[:50]],
+                "frozen": w.frozen, "restriction_revision": str(w.restriction_revision),
+                "restriction_status": w.restriction_kind,
+                "restriction_requester": str(w.restriction_actor) if w.restriction_kind == "request_release" else None,
+                "owner_id": str(w.account.primary_user_id) if restriction_enabled else None,
+            } for w in wallet_rows.select_related("account").order_by("-created_at", "-id")[:50]],
             "topups": [{"id": str(t.pk), "account_id": str(t.account_id),
                 "owner_id": str(t.account.primary_user_id), "name": t.account.display_name,
                 "channel": t.channel, "status": t.status, "amount_millimes": str(t.amount_millimes),
