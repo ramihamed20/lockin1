@@ -20,6 +20,7 @@ const copy = {
     cancel: "إلغاء الطلب", pending: "بانتظار المراجعة", review: "قيد الاعتماد", credited: "تمت التعبئة", cancelled: "ملغى",
     prepaid_code: "كود Lock-in", purchase: "شراء اشتراك", reversal: "تسوية", buy: "الدفع من المحفظة",
     choose: "اختر اشتراكًا", buyHint: "يعرض السيرفر عمليات الشراء والتجديد والترقية والأقساط المؤهلة في الاختبار فقط.",
+    trialPaidStart: "يبدأ الاشتراك المدفوع بعد انتهاء التجربة في",
     confirm: "تأكيد عملية الشراء", close: "رجوع", insufficient: "الرصيد غير كافٍ", done: "تم تسجيل العملية. راجع السجل.",
     fail: "تعذر تأكيد النتيجة. حدّث السجل ثم أعد المحاولة بنفس الطلب.", busy: "جاري التنفيذ…",
     checkOperation: "تحقق من العملية", operationPending: "لم تُستعد نتيجة العملية بعد. يمكنك إعادة إرسال الطلب نفسه.",
@@ -43,6 +44,7 @@ const copy = {
     cancel: "Cancel request", pending: "Pending review", review: "Awaiting approval", credited: "Credited", cancelled: "Cancelled",
     prepaid_code: "Lock-in code", purchase: "Subscription purchase", reversal: "Adjustment", buy: "Pay from wallet",
     choose: "Choose a subscription", buyHint: "Test only: server-selected eligible purchases, renewals, upgrades and installments.",
+    trialPaidStart: "Paid access starts when your trial ends on",
     confirm: "Confirm purchase", close: "Back", insufficient: "Insufficient balance", done: "Action recorded. Check your history.",
     fail: "Result could not be confirmed. Refresh history, then retry the same request.", busy: "Working…",
     checkOperation: "Check operation", operationPending: "The result is still unknown. You can submit the same request again.",
@@ -70,7 +72,7 @@ function money(value, locale) {
 }
 function offersFrom(payload) {
   return (Array.isArray(payload) ? payload : []).filter(q =>
-    ["new","renewal","upgrade","installments","next_installment"].includes(q.mode) &&
+    ["new","renewal","upgrade","installments","next_installment","trial_conversion","trial_installments"].includes(q.mode) &&
     validMoney(q.amount_millimes) && BigInt(q.amount_millimes) > 0n
   ).map(q => ({ ...q, amount: q.amount_millimes,
     key: [q.mode, q.price_id || q.agreement_id, q.expected_revision || q.expected_number || ""].join(":") }));
@@ -80,16 +82,16 @@ function actionFor(q) {
     expected_number:q.expected_number, amount_millimes:q.amount };
   const body = { action:q.mode === "new" ? "purchase" : q.mode, plan_id:q.plan_id,
     price_id:q.price_id, amount_millimes:q.amount };
-  if (q.mode === "installments") body.schedule_millimes = q.schedule_millimes;
-  if (q.mode === "renewal" || q.mode === "upgrade") {
+  if (q.mode === "installments" || q.mode === "trial_installments") body.schedule_millimes = q.schedule_millimes;
+  if (["renewal", "upgrade", "trial_conversion", "trial_installments"].includes(q.mode)) {
     body.subscription_id = q.subscription_id;
     body.expected_revision = q.expected_revision;
   }
   return body;
 }
 function modeLabel(mode, locale) {
-  return (locale === "ar" ? { new:"شراء اشتراك", renewal:"تجديد", upgrade:"ترقية", installments:"شراء بالأقساط", next_installment:"دفع القسط التالي" }
-    : { new:"Purchase", renewal:"Renewal", upgrade:"Upgrade", installments:"Buy in installments", next_installment:"Pay next installment" })[mode] || mode;
+  return (locale === "ar" ? { new:"شراء اشتراك", renewal:"تجديد", upgrade:"ترقية", installments:"شراء بالأقساط", next_installment:"دفع القسط التالي", trial_conversion:"اشتراك بعد التجربة", trial_installments:"اشتراك بالأقساط بعد التجربة" }
+    : { new:"Purchase", renewal:"Renewal", upgrade:"Upgrade", installments:"Buy in installments", next_installment:"Pay next installment", trial_conversion:"Subscribe after trial", trial_installments:"Subscribe in installments after trial" })[mode] || mode;
 }
 function dateLabel(value, locale) {
   const date = new Date(value);
@@ -97,7 +99,7 @@ function dateLabel(value, locale) {
 }
 
 const pendingStorageKey = "lock-in.wallet-operation";
-const paymentActions = new Set(["purchase", "renewal", "upgrade", "installments", "next_installment"]);
+const paymentActions = new Set(["purchase", "renewal", "upgrade", "installments", "next_installment", "trial_conversion", "trial_installments"]);
 
 function readPendingOperation() {
   try {
@@ -214,10 +216,11 @@ export default function WalletPilot() {
     : t.confirm;
   if (confirm) {
     dialogMessage = modeLabel(confirm.mode, locale) + " · " + confirm.title + " · " + money(confirm.amount, locale);
-    if (confirm.mode === "installments") {
+    if (confirm.mode === "installments" || confirm.mode === "trial_installments") {
       const schedule = confirm.schedule_millimes.map(n => money(n, locale)).join(" + ");
       dialogMessage += " · " + t.commitment + " " + money(confirm.total_millimes, locale) + " · " + schedule;
     }
+    if (confirm.paid_starts_at) dialogMessage += " · " + t.trialPaidStart + " " + dateLabel(confirm.paid_starts_at, locale);
   } else if (refundConfirm) {
     dialogMessage = refundConfirm.consented
       ? t.withdrawMessage

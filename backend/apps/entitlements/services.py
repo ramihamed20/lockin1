@@ -139,7 +139,10 @@ def sync_subscription_entitlements(*, subscription_id: UUID) -> list[Entitlement
     existing = list(
         EntitlementGrant.objects.select_for_update().filter(
             user=user,
-            source_type=EntitlementGrant.SourceType.SUBSCRIPTION,
+            source_type__in=(
+                EntitlementGrant.SourceType.SUBSCRIPTION,
+                EntitlementGrant.SourceType.TRIAL_REMAINDER,
+            ),
             source_id=subscription.id,
         )
     )
@@ -162,28 +165,57 @@ def sync_subscription_entitlements(*, subscription_id: UUID) -> list[Entitlement
         subscription.plan_version.terms or {}
     ).get("questions_only"):
         rules = rules.filter(entitlement__code="questions.access")
-    grants_by_entitlement = {grant.entitlement_id: grant for grant in existing}
-    active_ids: set[UUID] = set()
-    for rule in rules:
-        active_ids.add(rule.entitlement_id)
-        grant = grants_by_entitlement.get(rule.entitlement_id)
+    converted_trial = (
+        subscription.status in (Subscription.Status.ACTIVE, Subscription.Status.GRACE)
+        and subscription.trial_plan_version_id
+        and subscription.trial_started_at
+        and subscription.trial_ends_at
+    )
+    paid_start = max(start, subscription.trial_ends_at) if converted_trial else start
+    projections = [
+        (EntitlementGrant.SourceType.SUBSCRIPTION, rule, paid_start, end)
+        for rule in rules
+        if end is None or end > paid_start
+    ]
+    if converted_trial and subscription.trial_ends_at > timezone.now():
+        trial_rules = PlanEntitlementRule.objects.select_related("entitlement").filter(
+            plan_version_id=subscription.trial_plan_version_id,
+            entitlement__is_active=True,
+        )
+        if (subscription.trial_plan_version.terms or {}).get("questions_only"):
+            trial_rules = trial_rules.filter(entitlement__code="questions.access")
+        projections.extend(
+            (
+                EntitlementGrant.SourceType.TRIAL_REMAINDER,
+                rule,
+                subscription.trial_started_at,
+                subscription.trial_ends_at,
+            )
+            for rule in trial_rules
+        )
+    grants_by_source = {(grant.source_type, grant.entitlement_id): grant for grant in existing}
+    active_ids = set()
+    for source_type, rule, starts_at, ends_at in projections:
+        key = (source_type, rule.entitlement_id)
+        active_ids.add(key)
+        grant = grants_by_source.get(key)
         created = grant is None
         if grant is None:
             grant = EntitlementGrant.objects.create(
                 user=user,
                 entitlement=rule.entitlement,
-                source_type=EntitlementGrant.SourceType.SUBSCRIPTION,
+                source_type=source_type,
                 source_id=subscription.id,
                 status=EntitlementGrant.Status.ACTIVE,
-                starts_at=start,
-                ends_at=end,
+                starts_at=starts_at,
+                ends_at=ends_at,
                 quantity_limit=rule.quantity_limit,
                 configuration=rule.configuration,
             )
         else:
             grant.status = EntitlementGrant.Status.ACTIVE
-            grant.starts_at = start
-            grant.ends_at = end
+            grant.starts_at = starts_at
+            grant.ends_at = ends_at
             grant.quantity_limit = rule.quantity_limit
             grant.configuration = rule.configuration
             grant.revoked_at = None
@@ -211,14 +243,17 @@ def sync_subscription_entitlements(*, subscription_id: UUID) -> list[Entitlement
             )
     for grant in existing:
         if (
-            grant.entitlement_id not in active_ids
-            and grant.status == EntitlementGrant.Status.ACTIVE
-        ):
+            grant.source_type,
+            grant.entitlement_id,
+        ) not in active_ids and grant.status == EntitlementGrant.Status.ACTIVE:
             _revoke_locked(grant=grant, reason_code="plan_rule_removed")
     return list(
         EntitlementGrant.objects.filter(
             user=user,
-            source_type=EntitlementGrant.SourceType.SUBSCRIPTION,
+            source_type__in=(
+                EntitlementGrant.SourceType.SUBSCRIPTION,
+                EntitlementGrant.SourceType.TRIAL_REMAINDER,
+            ),
             source_id=subscription.id,
         ).select_related("entitlement")
     )

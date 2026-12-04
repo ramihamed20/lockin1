@@ -32,7 +32,8 @@ class RestoredPeriod:
     plan_version: PlanVersion
     started_at: datetime
     ends_at: datetime
-    last_payment_at: datetime
+    last_payment_at: datetime | None
+    trial: bool = False
 
 
 def _instant(value: object) -> datetime:
@@ -128,6 +129,34 @@ def _restored_period(
     return RestoredPeriod(PlanVersion.objects.get(pk=previous_id), start, end, previous_payment_at)
 
 
+def _restored_trial(*, payment: Payment, subscription: Subscription) -> RestoredPeriod:
+    snapshot = payment.price_snapshot
+    original = snapshot.get("wallet2_previous_access")
+    invoice = Invoice.objects.filter(payment=payment, subscription=subscription).first()
+    if (
+        not isinstance(original, dict)
+        or not subscription.trial_plan_version_id
+        or original.get("plan_version_id") != str(subscription.trial_plan_version_id)
+        or _instant(original.get("started_at")) != subscription.trial_started_at
+        or _instant(original.get("ends_at")) != subscription.trial_ends_at
+        or subscription.provisional_payment_id is not None
+        or subscription.plan_version_id != payment.price.plan_version_id
+        or invoice is None
+        or invoice.period_started_at != _instant(snapshot.get("wallet2_paid_start"))
+        or invoice.period_ends_at != _instant(snapshot.get("wallet2_paid_end"))
+        or subscription.current_period_started_at != invoice.period_started_at
+        or subscription.current_period_ends_at != invoice.period_ends_at
+    ):
+        raise ValueError("The original trial and its paid conversion require reconciliation.")
+    return RestoredPeriod(
+        subscription.trial_plan_version,
+        subscription.trial_started_at,
+        subscription.trial_ends_at,
+        last_payment_at=None,
+        trial=True,
+    )
+
+
 def wallet_refund_access(
     *,
     claim: RefundClaim,
@@ -143,10 +172,13 @@ def wallet_refund_access(
     context = payment.price_snapshot.get("wallet2_context", {})
     mode = context.get("mode", "new") if isinstance(context, dict) else None
     other = Payment.objects.filter(subscription=subscription).exclude(pk=payment.pk)
+    conversion = mode in ("trial_conversion", "trial_installments")
+    if conversion:
+        other = other.exclude(status__in=(Payment.Status.FAILED, Payment.Status.REFUNDED))
     if payment.installment_agreement_id:
         agreement = payment.installment_agreement
         if (
-            mode != "installments"
+            mode not in ("installments", "trial_installments")
             or payment.installment_number != 1
             or agreement.account_id != payment.account_id
             or agreement.subscription_id != subscription.pk
@@ -159,7 +191,17 @@ def wallet_refund_access(
             raise ValueError(
                 "Installment refund requires separate funding or access reconciliation."
             )
-        return None
+        if not conversion:
+            return None
+    if conversion:
+        if subscription.status not in (
+            Subscription.Status.ACTIVE,
+            Subscription.Status.GRACE,
+            Subscription.Status.EXPIRED,
+            Subscription.Status.CANCELLED,
+        ) or (not payment.installment_agreement_id and other.exists()):
+            raise ValueError("Trial conversion access requires financial reconciliation.")
+        return _restored_trial(payment=payment, subscription=subscription)
     if mode == "new" and not other.exists():
         return None
     if mode not in ("renewal", "upgrade") or subscription.status not in (
@@ -210,7 +252,9 @@ def apply_wallet_refund_access(
         return
     target = status.CANCELLED
     if restored is not None:
-        if restored.ends_at > now:
+        if restored.trial:
+            target = status.TRIALING if restored.ends_at > now else status.EXPIRED
+        elif restored.ends_at > now:
             target = status.ACTIVE
         elif not subscription.cancel_at_period_end:
             grace_end = restored.ends_at + timedelta(days=restored.plan_version.grace_days)
@@ -221,9 +265,13 @@ def apply_wallet_refund_access(
     result = transition_subscription(
         subscription_id=subscription.pk,
         to_status=target,
-        reason_code="wallet_refund_restored_period"
-        if restored is not None
-        else "wallet_refund_cancelled",
+        reason_code=(
+            "wallet_refund_restored_trial"
+            if target == status.TRIALING
+            else "wallet_refund_restored_period"
+            if restored is not None
+            else "wallet_refund_cancelled"
+        ),
         source=SubscriptionTransition.Source.ADMIN,
         actor=actor,
         effective_at=now,
@@ -231,6 +279,7 @@ def apply_wallet_refund_access(
         source_reference=str(claim.pk),
         period_started_at=restored.started_at if restored else None,
         period_ends_at=restored.ends_at if restored else None,
+        restore_trial=target == status.TRIALING,
     )
     if not result.changed:
         raise ValueError("Subscription access did not converge. Review before settling.")

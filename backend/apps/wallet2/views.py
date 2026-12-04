@@ -59,7 +59,7 @@ def _budget(request, user):
 
 
 class ActionSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=("redeem", "request", "cancel", "purchase", "renewal", "upgrade", "installments", "next_installment", "consent_refund", "withdraw_refund_consent"))
+    action = serializers.ChoiceField(choices=("redeem", "request", "cancel", "purchase", "renewal", "upgrade", "installments", "next_installment", "trial_conversion", "trial_installments", "consent_refund", "withdraw_refund_consent"))
     code = serializers.CharField(max_length=29, required=False, trim_whitespace=False, write_only=True)
     channel = serializers.ChoiceField(choices=("libyana", "bank"), required=False)
     amount_millimes = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
@@ -82,6 +82,8 @@ class ActionSerializer(serializers.Serializer):
                   "cancel": {"topup_id"}, "purchase": {"plan_id", "price_id", "amount_millimes"},
                   "renewal": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
                   "upgrade": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
+                  "trial_conversion": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
+                  "trial_installments": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision", "schedule_millimes"},
                   "installments": {"plan_id", "price_id", "amount_millimes", "schedule_millimes"},
                   "next_installment": {"agreement_id", "expected_number", "amount_millimes"},
                   "consent_refund": {"claim_id", "approved_amount_minor", "consent_to_wallet"},
@@ -201,10 +203,13 @@ class WalletPilotView(WalletPrivateView):
                 result = pay_next_installment(authenticated_user_id=user.pk, agreement_id=data["agreement_id"],
                     expected_number=data["expected_number"], quoted_millimes=int(data["amount_millimes"]), idempotency_key=key)
             else:
+                trial = data["action"] in ("trial_conversion", "trial_installments")
                 result = purchase_subscription(authenticated_user_id=user.pk, plan_id=data["plan_id"],
                     quoted_price_id=data["price_id"], quoted_millimes=int(data["amount_millimes"]), idempotency_key=key,
-                    renewal_subscription_id=data.get("subscription_id"), expected_revision=int(data["expected_revision"]) if "expected_revision" in data else None,
-                    upgrade=data["action"] == "upgrade", pay_in_installments=data["action"] == "installments",
+                    renewal_subscription_id=None if trial else data.get("subscription_id"),
+                    trial_subscription_id=data["subscription_id"] if trial else None,
+                    expected_revision=int(data["expected_revision"]) if "expected_revision" in data else None,
+                    upgrade=data["action"] == "upgrade", pay_in_installments=data["action"] in ("installments", "trial_installments"),
                     expected_schedule_millimes=data.get("schedule_millimes"))
             return Response({"payment_id": str(result.payment_id), "invoice_id": str(result.invoice_id),
                              "subscription_id": str(result.subscription_id), "created": result.created})

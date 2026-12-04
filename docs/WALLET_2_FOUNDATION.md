@@ -166,3 +166,9 @@ python manage.py import_wallet_statement --settings=lockin_wallet_local \
 ```
 
 Supply isolated settings derived from `wallet2_test` with the flags and public keys configured. A replay of a recorded credit returns the same evidence without creating a second credit. A conflicting reference rejects the whole import. A transfer is eligible for matching from the second the top-up was requested until 72 hours after its creation. Missing, late, incorrect and ambiguous matches remain visible to financial operators for reconciliation. The 72-hour window controls automatic matching in the pilot and leaves unmatched evidence intact. No real bank adapter or signer is enrolled by this repository.
+
+## Convert a free trial to a paid plan
+
+With `WALLET2_TRIAL_CONVERSION_ENABLED` enabled in isolated settings, checkout quotes can offer full payment or installments for a trial. Each quote binds the account's trial ID, its revision, the current eligible price and the exact charge. Installment quotes also bind the schedule. Checkout uses the existing catalog, first-offer eligibility and paid-period rules. If an unexpired trial is converted, the paid invoice begins when the trial ends. A lapsed trial begins paid access at payment. Existing term dates and installment rules still apply.
+
+The remaining trial grants preserve the original plan's scope through the original end date, including when the new plan covers only questions. Paid grants start at the paid period, and the lifecycle selector checks both grant types. A supported reversal before the trial's original end restores its prior plan and expiry; a reversal after that date cannot restart the trial. Use the flag to stop new conversions during rollback. Retain the migrations and the lifecycle logic for previously converted trials.

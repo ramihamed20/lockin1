@@ -262,6 +262,7 @@ def transition_subscription(
     period_started_at: datetime | None = None,
     period_ends_at: datetime | None = None,
     allow_out_of_order: bool = False,
+    restore_trial: bool = False,
 ) -> TransitionResult:
     subscription = (
         Subscription.objects.select_for_update()
@@ -289,7 +290,21 @@ def transition_subscription(
         )
         return TransitionResult(subscription=subscription, changed=False)
     from_status = subscription.status
-    validate_transition(from_status=from_status, to_status=to_status)
+    if restore_trial:
+        if (
+            from_status != Subscription.Status.ACTIVE or to_status != Subscription.Status.TRIALING
+            or source != SubscriptionTransition.Source.ADMIN or actor is None
+            or not subscription.trial_plan_version_id
+            or subscription.plan_version_id != subscription.trial_plan_version_id
+            or period_started_at != subscription.trial_started_at
+            or period_ends_at != subscription.trial_ends_at
+            or period_started_at is None or period_ends_at is None
+            or not period_started_at <= effective_at < period_ends_at
+            or subscription.last_payment_at is not None
+        ):
+            raise ValueError("Only the unexpired original trial can be restored after a refund.")
+    else:
+        validate_transition(from_status=from_status, to_status=to_status)
     if period_started_at and period_ends_at and period_ends_at <= period_started_at:
         raise ValueError("A subscription period must end after it starts.")
     subscription.status = to_status
@@ -306,6 +321,8 @@ def transition_subscription(
         subscription.started_at = subscription.started_at or effective_at
         subscription.suspended_at = None
         subscription.ended_at = None
+    elif restore_trial:
+        subscription.grace_ends_at = None
     elif to_status == Subscription.Status.SUSPENDED:
         subscription.suspended_at = effective_at
     elif to_status == Subscription.Status.CANCELLED:

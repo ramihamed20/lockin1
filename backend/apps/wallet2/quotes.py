@@ -11,8 +11,10 @@ from apps.product_catalog.models import Plan, PlanVersion, Price, Product, fixed
 from apps.product_catalog.selectors import active_libyana_price_for_plan, plan_version_available_to_user
 from apps.refunds.models import Refund, RefundClaim
 from apps.subscriptions.models import Subscription
+from apps.subscriptions.services import paid_period_window
 
 from .checkout import to_millimes
+from .trials import conversion_trial
 
 
 def checkout_quotes(user, account):
@@ -50,8 +52,9 @@ def checkout_quotes(user, account):
                  "period_ends_at": sub.current_period_ends_at.isoformat()}]
     if len(live) > 1:
         return []
-    sub = live[0] if live else None
-    if sub and (sub.status not in ("active", "grace")
+    trial = conversion_trial(account=account, live=live)
+    sub = trial or (live[0] if live else None)
+    if sub and not trial and (sub.status not in ("active", "grace")
                 or sub.payment_verification != Subscription.PaymentVerification.VERIFIED
                 or sub.provisional_payment_id or sub.cancel_at_period_end
                 or not sub.current_period_started_at or not sub.current_period_ends_at
@@ -68,13 +71,13 @@ def checkout_quotes(user, account):
             version = price.plan_version
             if version.audience != PlanVersion.Audience.INDIVIDUAL or not plan_version_available_to_user(version=version, user=user):
                 continue
-            if price.first_subscription_only and (sub or used_offer):
+            if price.first_subscription_only and ((sub and not trial) or used_offer):
                 continue
             if fixed_period_end(version) is not None and fixed_period_end(version) <= now:
                 continue
             if purchase_block_reason(subscription=sub, price=price, now=now):
                 continue
-            if sub:
+            if sub and not trial:
                 if price.eligibility in UPGRADE_BY_ELIGIBILITY:
                     if not getattr(settings, "WALLET2_UPGRADES_ENABLED", False) or not questions_upgrade_for_price(subscription=sub, price=price, now=now):
                         continue
@@ -88,17 +91,20 @@ def checkout_quotes(user, account):
             else:
                 if price.eligibility not in ("", Price.Eligibility.LOYALTY_2026):
                     continue
-                mode = "new"
+                mode = "trial_conversion" if trial else "new"
             base = {"mode": mode, "title": version.title, "plan_id": str(plan.pk),
                     "price_id": str(price.pk), "amount_millimes": str(to_millimes(price.amount_minor, price.currency_exponent, price.currency))}
             if sub:
                 base.update(subscription_id=str(sub.pk), expected_revision=str(sub.revision),
                             period_ends_at=sub.current_period_ends_at.isoformat())
+            if trial and trial.trial_ends_at > now:
+                start, _ = paid_period_window(subscription=trial, price=price, effective_at=now)
+                base["paid_starts_at"] = start.isoformat()
             result.append(base)
-            if not sub and getattr(settings, "WALLET2_INSTALLMENTS_ENABLED", False) and installments_available(price=price, now=now):
+            if (not sub or trial) and getattr(settings, "WALLET2_INSTALLMENTS_ENABLED", False) and installments_available(price=price, now=now):
                 schedule = price.installment_amounts_minor
                 if all(type(n) is int and n > 0 for n in schedule) and sum(schedule) == price.amount_minor:
-                    result.append({**base, "mode": "installments",
+                    result.append({**base, "mode": "trial_installments" if trial else "installments",
                         "amount_millimes": str(to_millimes(schedule[0], price.currency_exponent, price.currency)),
                         "schedule_millimes": [str(to_millimes(n, price.currency_exponent, price.currency)) for n in schedule],
                         "total_millimes": base["amount_millimes"]})

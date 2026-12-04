@@ -1,4 +1,4 @@
-"""Test-only new purchase and explicitly quoted same-version renewal."""
+"""Test-only wallet checkout and explicitly quoted subscription changes."""
 from dataclasses import dataclass
 import re
 from uuid import UUID
@@ -31,6 +31,7 @@ from .ledger import assert_wallet_reconciled
 from .models import JournalEntry, Wallet, WalletEntry
 from .notifications import notify_wallet
 from .services import MAX_AMOUNT, WalletUnavailable, next_balance
+from .trials import conversion_trial, trial_conversion_enabled
 
 _KEY = re.compile(r"[A-Za-z0-9_-]{12,100}", re.ASCII)
 
@@ -82,6 +83,7 @@ def purchase_subscription(
     renewal_subscription_id: UUID | None = None, expected_revision: int | None = None,
     upgrade: bool = False, pay_in_installments: bool = False,
     expected_schedule_millimes: list[str] | None = None,
+    trial_subscription_id: UUID | None = None,
 ) -> CheckoutResult:
     # Hard test-only boundary in addition to the independent feature flag.
     if (
@@ -97,8 +99,11 @@ def purchase_subscription(
     if type(upgrade) is not bool or type(pay_in_installments) is not bool:
         raise ValueError("Invalid checkout mode.")
     renewing = renewal_subscription_id is not None
-    if (upgrade and not renewing) or (pay_in_installments and renewing):
+    converting = trial_subscription_id is not None
+    if (upgrade and not renewing) or (renewing and (pay_in_installments or converting)):
         raise WalletUnavailable("Unsupported checkout mode.")
+    if converting and not trial_conversion_enabled():
+        raise WalletUnavailable("Wallet trial conversion is disabled.")
     if upgrade and getattr(settings, "WALLET2_UPGRADES_ENABLED", False) is not True:
         raise WalletUnavailable("Wallet upgrades are disabled.")
     if pay_in_installments and (not isinstance(expected_schedule_millimes, list) or len(expected_schedule_millimes) < 2):
@@ -107,10 +112,11 @@ def purchase_subscription(
         raise WalletUnavailable("Unexpected installment schedule.")
     if pay_in_installments and getattr(settings, "WALLET2_INSTALLMENTS_ENABLED", False) is not True:
         raise WalletUnavailable("Wallet installments are disabled.")
-    if renewing:
-        if ((not upgrade and getattr(settings, "WALLET2_RENEWALS_ENABLED", False) is not True)
-                or type(expected_revision) is not int or expected_revision < 1):
-            raise WalletUnavailable("Renewal requires a current explicit quote.")
+    if renewing or converting:
+        if type(expected_revision) is not int or expected_revision < 1:
+            raise WalletUnavailable("Subscription changes require a current explicit quote.")
+        if renewing and not upgrade and getattr(settings, "WALLET2_RENEWALS_ENABLED", False) is not True:
+            raise WalletUnavailable("Wallet renewals are disabled.")
     elif expected_revision is not None:
         raise ValueError("Unexpected renewal revision.")
     user = User.objects.filter(pk=authenticated_user_id, status=User.Status.ACTIVE, is_active=True).first()
@@ -129,6 +135,9 @@ def purchase_subscription(
     context = {"mode": "upgrade" if upgrade else "renewal" if renewing else "installments" if pay_in_installments else "new",
                "subscription_id": str(renewal_subscription_id) if renewing else None,
                "expected_revision": expected_revision}
+    if converting:
+        context.update(mode="trial_installments" if pay_in_installments else "trial_conversion",
+                       subscription_id=str(trial_subscription_id))
     if pay_in_installments:
         context["schedule_millimes"] = expected_schedule_millimes
     existing = Payment.objects.filter(account=account, idempotency_key=key).select_related("price__plan_version").first()
@@ -174,7 +183,12 @@ def purchase_subscription(
                 or (subscription.status == Subscription.Status.ACTIVE and subscription.current_period_ends_at <= timezone.now())
                 or (subscription.status == Subscription.Status.GRACE and (not subscription.grace_ends_at or subscription.grace_ends_at < timezone.now()))):
             raise WalletUnavailable("Renewal quote or subscription state changed.")
-    elif live:
+    elif converting:
+        subscription = conversion_trial(account=account, live=live, lock=True)
+        if (subscription is None or subscription.pk != trial_subscription_id
+                or subscription.revision != expected_revision):
+            raise WalletUnavailable("Trial quote or subscription state changed.")
+    elif live or conversion_trial(account=account, live=live, lock=True):
         raise WalletUnavailable("Use an explicit renewal quote or existing checkout.")
     price = active_libyana_price_for_plan(plan_id=plan_id, eligibilities=price_eligibilities(user=user))
     upgrade_rule = questions_upgrade_for_price(subscription=subscription, price=price) if upgrade else None
@@ -219,13 +233,17 @@ def purchase_subscription(
             raise WalletUnavailable("Subscription checkout conflict.")
     previous_version = str(subscription.plan_version_id)
     previous_access = None
-    if renewing:
+    if renewing or converting:
         previous_access = {
             "plan_version_id": previous_version,
             "started_at": subscription.current_period_started_at.isoformat(),
             "ends_at": subscription.current_period_ends_at.isoformat(),
         }
-    if upgrade:
+    if converting:
+        subscription.trial_plan_version_id = subscription.plan_version_id
+        subscription.plan_version = price.plan_version
+        subscription.save(update_fields=["trial_plan_version", "plan_version", "updated_at"])
+    elif upgrade:
         subscription.plan_version = price.plan_version
         subscription.save(update_fields=["plan_version", "updated_at"])
     payment, created = create_payment(
@@ -274,7 +292,9 @@ def purchase_subscription(
     )
     activated = transition_subscription(
         subscription_id=subscription.pk, to_status=Subscription.Status.ACTIVE,
-        reason_code="wallet_upgrade_succeeded" if upgrade else "wallet_payment_succeeded", source=SubscriptionTransition.Source.SYSTEM,
+        reason_code=("wallet_trial_converted" if converting else
+                     "wallet_upgrade_succeeded" if upgrade else "wallet_payment_succeeded"),
+        source=SubscriptionTransition.Source.SYSTEM,
         effective_at=now, idempotency_key=f"wallet-payment:{payment.pk}",
         source_reference=str(payment.pk), actor=user, period_started_at=subscription.current_period_started_at if renewing else start, period_ends_at=end,
     )
