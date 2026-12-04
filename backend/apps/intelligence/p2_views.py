@@ -37,6 +37,7 @@ from .bundles import (
     assemble_personal_bundle,
     complete_bundle_item,
     get_authorized_personal_bundle,
+    validate_shared_bundle_zero_pii,
 )
 from .decision_engine import (
     admin_p2_decision_analytics,
@@ -64,6 +65,7 @@ from .privacy import get_or_create_memory_profile
 from .starmo import (
     build_starmo_context_packet,
     execute_starmo_typed_action,
+    record_proactive_nudge_surfaced,
     route_starmo_deterministic_message,
 )
 
@@ -75,21 +77,19 @@ def _user(request: Request) -> User:
     return user
 
 
-def _has_entitlement(user: User) -> tuple[bool, bool]:
-    has_premium = entitlement_decision(user=user, entitlement_code="content.premium").allowed
-    has_questions = entitlement_decision(user=user, entitlement_code="questions.access").allowed
-    return bool(has_premium), bool(has_questions)
+def _has_premium(user: User) -> bool:
+    return bool(entitlement_decision(user=user, entitlement_code="content.premium").allowed)
 
 
-def _serialize_intervention(iv: Intervention, *, has_any_entitlement: bool) -> dict[str, Any]:
+def _require_premium(user: User) -> None:
+    if not _has_premium(user):
+        raise PermissionDenied(
+            "Full subscription (`content.premium`) is required for Lock-in Intelligence features."
+        )
+
+
+def _serialize_intervention(iv: Intervention) -> dict[str, Any]:
     raw_payload = dict(iv.payload or {})
-    if not has_any_entitlement:
-        raw_payload = {
-            "hypothesis_type": raw_payload.get("hypothesis_type", ""),
-            "estimated_minutes": raw_payload.get("estimated_minutes", 10),
-            "authorized_resources": [],
-            "locked_due_to_subscription": True,
-        }
     return {
         "id": str(iv.pk),
         "concept_id": str(iv.concept_id),
@@ -97,6 +97,7 @@ def _serialize_intervention(iv: Intervention, *, has_any_entitlement: bool) -> d
         "concept_title_en": iv.concept.title_en,
         "concept_title_ar": iv.concept.title_ar,
         "intervention_type": iv.intervention_type,
+        "goal": iv.goal,
         "channel": iv.channel,
         "status": iv.status,
         "priority_score": iv.priority_score,
@@ -109,6 +110,9 @@ def _serialize_intervention(iv: Intervention, *, has_any_entitlement: bool) -> d
         "baseline_score": iv.baseline_score,
         "post_score": iv.post_score,
         "effectiveness_delta": iv.effectiveness_delta,
+        "unseen_verified_at": (
+            iv.unseen_verified_at.isoformat() if iv.unseen_verified_at else None
+        ),
         "verification_due_at": (
             iv.verification_due_at.isoformat() if iv.verification_due_at else None
         ),
@@ -131,15 +135,13 @@ class StudentRecommendationsView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request: Request) -> Response:
         user = _user(request)
+        _require_premium(user)
         profile = get_or_create_memory_profile(user)
-        has_premium, has_questions = _has_entitlement(user)
-        has_any = has_premium or has_questions
 
         if (
             request.query_params.get("evaluate") in ("1", "true", "yes")
             and is_flag_enabled("smart_recovery_v1")
             and profile.personalization_enabled
-            and has_any
         ):
             run_decision_engine_for_user(user=user, limit=25)
 
@@ -148,7 +150,8 @@ class StudentRecommendationsView(APIView):
                 {
                     "enabled": is_flag_enabled("smart_recovery_v1"),
                     "personalization_enabled": False,
-                    "has_active_subscription": has_any,
+                    "has_active_subscription": True,
+                    "subscription_tier": "full",
                     "items": [],
                 }
             )
@@ -170,15 +173,13 @@ class StudentRecommendationsView(APIView):
                     Intervention.Status.VERIFIED,
                 )
             )
-        items = [_serialize_intervention(iv, has_any_entitlement=has_any) for iv in qs[:30]]
+        items = [_serialize_intervention(iv) for iv in qs[:30]]
         return Response(
             {
                 "enabled": is_flag_enabled("smart_recovery_v1"),
                 "personalization_enabled": True,
-                "has_active_subscription": has_any,
-                "subscription_tier": (
-                    "full" if has_premium else ("questions_only" if has_questions else "expired")
-                ),
+                "has_active_subscription": True,
+                "subscription_tier": "full",
                 "items": items,
             }
         )
@@ -190,6 +191,7 @@ class StudentRecommendationRespondView(APIView):
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request: Request, intervention_id: UUID) -> Response:
         user = _user(request)
+        _require_premium(user)
         body = request.data if isinstance(request.data, dict) else {}
         action = str(body.get("action", "")).strip()
         snooze_hours = int(body.get("snooze_hours", 24))
@@ -200,15 +202,14 @@ class StudentRecommendationRespondView(APIView):
                 action=action,
                 snooze_hours=snooze_hours,
             )
+        except PermissionError as exc:
+            raise PermissionDenied(str(exc)) from exc
         except LookupError as exc:
             raise NotFound(str(exc)) from exc
         except ValueError as exc:
             raise ValidationError({"action": str(exc)}) from exc
 
-        has_premium, has_questions = _has_entitlement(user)
-        return Response(
-            _serialize_intervention(iv, has_any_entitlement=has_premium or has_questions)
-        )
+        return Response(_serialize_intervention(iv))
 
 
 class StudentAdaptiveStrategyView(APIView):
@@ -217,10 +218,13 @@ class StudentAdaptiveStrategyView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request: Request) -> Response:
         user = _user(request)
+        _require_premium(user)
         return Response(compute_adaptive_strategy_profile(user=user))
 
 
 class StudentAdaptiveStrategyResetView(APIView):
+    """Privacy reset for Adaptive Strategy records (accessible post-expiry & flag-independently)."""
+
     permission_classes = [IsAuthenticated]
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
@@ -256,6 +260,7 @@ class StudentPersonalBundleListCreateView(APIView):
         return Response(
             {
                 "enabled": is_flag_enabled("personal_bundle_deterministic"),
+                "has_intelligence_entitlement": _has_premium(user),
                 "items": [
                     {
                         "id": str(b.pk),
@@ -280,6 +285,7 @@ class StudentPersonalBundleListCreateView(APIView):
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request: Request) -> Response:
         user = _user(request)
+        _require_premium(user)
         body = request.data if isinstance(request.data, dict) else {}
         concept_id_raw = body.get("concept_id")
         if not concept_id_raw:
@@ -329,6 +335,8 @@ class StudentPersonalBundleItemCompleteView(APIView):
         user = _user(request)
         try:
             return Response(complete_bundle_item(user=user, bundle_id=bundle_id, item_id=item_id))
+        except PermissionError as exc:
+            raise PermissionDenied(str(exc)) from exc
         except LookupError as exc:
             raise NotFound(str(exc)) from exc
 
@@ -345,11 +353,17 @@ class StudentPlanPatchListCreateView(APIView):
     def get(self, request: Request) -> Response:
         user = _user(request)
         rows = PlanPatchProposal.objects.filter(user=user).order_by("-created_at")[:20]
-        return Response({"items": [serialize_patch_proposal(p) for p in rows]})
+        return Response(
+            {
+                "has_intelligence_entitlement": _has_premium(user),
+                "items": [serialize_patch_proposal(p) for p in rows],
+            }
+        )
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request: Request) -> Response:
         user = _user(request)
+        _require_premium(user)
         if not is_flag_enabled("smart_recovery_v1"):
             raise PermissionDenied("smart_recovery_v1 feature flag is disabled.")
         body = request.data if isinstance(request.data, dict) else {}
@@ -387,6 +401,7 @@ class StudentPlanPatchApplyView(APIView):
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request: Request, proposal_id: UUID) -> Response:
         user = _user(request)
+        _require_premium(user)
         body = request.data if isinstance(request.data, dict) else {}
         token = str(body.get("confirm_token", "")).strip()
         exp_rev_raw = body.get("expected_revision")
@@ -420,6 +435,7 @@ class StudentStarmoContextView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request: Request) -> Response:
         user = _user(request)
+        _require_premium(user)
         activity = str(request.query_params.get("active_activity", "idle")).strip().lower()
         doc_raw = request.query_params.get("document_id", "").strip()
         doc_id: UUID | None = None
@@ -428,13 +444,16 @@ class StudentStarmoContextView(APIView):
                 doc_id = UUID(doc_raw)
             except ValueError:
                 doc_id = None
-        return Response(
-            build_starmo_context_packet(
-                user=user,
-                active_activity=activity,
-                document_id=doc_id,
+        try:
+            return Response(
+                build_starmo_context_packet(
+                    user=user,
+                    active_activity=activity,
+                    document_id=doc_id,
+                )
             )
-        )
+        except PermissionError as exc:
+            raise PermissionDenied(str(exc)) from exc
 
 
 class StudentStarmoActionView(APIView):
@@ -443,6 +462,7 @@ class StudentStarmoActionView(APIView):
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request: Request) -> Response:
         user = _user(request)
+        _require_premium(user)
         body = request.data if isinstance(request.data, dict) else {}
         action = str(body.get("action", "")).strip()
         args = body.get("args") if isinstance(body.get("args"), dict) else {}
@@ -462,6 +482,7 @@ class StudentStarmoMessageView(APIView):
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
     def post(self, request: Request) -> Response:
         user = _user(request)
+        _require_premium(user)
         body = request.data if isinstance(request.data, dict) else {}
         message = str(body.get("message", "")).strip()
         try:
@@ -470,6 +491,36 @@ class StudentStarmoMessageView(APIView):
             raise PermissionDenied(str(exc)) from exc
         except ValueError as exc:
             raise ValidationError({"message": str(exc)}) from exc
+
+
+class StudentStarmoNudgeSurfaceView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def post(self, request: Request) -> Response:
+        user = _user(request)
+        _require_premium(user)
+        body = request.data if isinstance(request.data, dict) else {}
+        iv_raw = body.get("intervention_id")
+        iv_id: UUID | None = None
+        if iv_raw:
+            try:
+                iv_id = UUID(str(iv_raw))
+            except ValueError as exc:
+                raise ValidationError({"intervention_id": "Invalid UUID."}) from exc
+        surface = str(body.get("surface", "study_companion")).strip()[:32]
+        activity = str(body.get("active_activity", "idle")).strip().lower()
+        try:
+            return Response(
+                record_proactive_nudge_surfaced(
+                    user=user,
+                    intervention_id=iv_id,
+                    surface=surface,
+                    active_activity=activity,
+                )
+            )
+        except PermissionError as exc:
+            raise PermissionDenied(str(exc)) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -626,13 +677,31 @@ class AdminSharedBundleListCreateView(APIView):
         manifest = (
             body.get("source_manifest") if isinstance(body.get("source_manifest"), list) else []
         )
+        title_en = str(body.get("title_en", cache_key))[:200]
+        title_ar = str(body.get("title_ar", cache_key))[:200]
+        summary_en = str(body.get("summary_en", ""))
+        summary_ar = str(body.get("summary_ar", ""))
+        try:
+            validate_shared_bundle_zero_pii(
+                {
+                    "title_en": title_en,
+                    "title_ar": title_ar,
+                    "summary_en": summary_en,
+                    "summary_ar": summary_ar,
+                    "item_blueprint": blueprint,
+                    "source_manifest": manifest,
+                }
+            )
+        except ValueError as exc:
+            raise ValidationError({"pii_violation": str(exc)}) from exc
+
         sc = SharedBundleCache.objects.create(
             concept_id=UUID(str(concept_id_raw)),
             cache_key=cache_key[:128],
-            title_en=str(body.get("title_en", cache_key))[:200],
-            title_ar=str(body.get("title_ar", cache_key))[:200],
-            summary_en=str(body.get("summary_en", "")),
-            summary_ar=str(body.get("summary_ar", "")),
+            title_en=title_en,
+            title_ar=title_ar,
+            summary_en=summary_en,
+            summary_ar=summary_ar,
             item_blueprint=blueprint,
             source_manifest=manifest,
             status=SharedBundleCache.Status.DRAFT,

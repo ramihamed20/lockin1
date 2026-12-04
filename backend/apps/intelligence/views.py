@@ -150,6 +150,9 @@ class IntelligenceStatusView(APIView):
                 "flags": all_intelligence_flags_status(),
                 "model_config": serialize_beta_v1_config(),
                 "has_active_subscription": _has_active_subscription(user),
+                "has_intelligence_entitlement": bool(
+                    entitlement_decision(user=user, entitlement_code="content.premium").allowed
+                ),
                 "memory_epoch": int(user.memory_epoch),
                 "memory_reset_at": profile.memory_reset_at.isoformat()
                 if profile.memory_reset_at
@@ -261,6 +264,9 @@ class StudentLearningMemoryView(APIView):
                 "flags": flags,
                 "model_config": serialize_beta_v1_config(),
                 "has_active_subscription": has_sub,
+                "has_intelligence_entitlement": bool(
+                    entitlement_decision(user=user, entitlement_code="content.premium").allowed
+                ),
                 "post_expiry_readonly_notice": not has_sub,
                 "calibration_notice": {
                     "en": CALIBRATION_NOTICE_EN,
@@ -304,6 +310,7 @@ class StudentMemoryProfileView(APIView):
         user = _user(request)
         profile = get_or_create_memory_profile(user)
         data = request.data if isinstance(request.data, dict) else {}
+        was_enabled = bool(profile.personalization_enabled)
 
         update_fields: list[str] = ["updated_at"]
         if "personalization_enabled" in data:
@@ -328,7 +335,29 @@ class StudentMemoryProfileView(APIView):
             update_fields.extend(["consent_policy_version", "consent_accepted_at"])
 
         profile.save(update_fields=list(dict.fromkeys(update_fields)))
-        return Response({"profile": _serialize_profile(profile, user)})
+
+        reconcile_summary: dict[str, int] | None = None
+        if was_enabled and not profile.personalization_enabled:
+            from apps.study_plans.intelligence_adapter import (
+                reconcile_intelligence_plan_tasks_for_user,
+            )
+
+            from .models import DirtyConceptQueue, Intervention
+
+            now = timezone.now()
+            DirtyConceptQueue.objects.filter(user=user).delete()
+            Intervention.objects.filter(
+                user=user,
+                status__in=(Intervention.Status.PROPOSED, Intervention.Status.SNOOZED),
+            ).update(status=Intervention.Status.EXPIRED, updated_at=now)
+            reconcile_summary = reconcile_intelligence_plan_tasks_for_user(
+                user=user, reason="personalization_opt_out"
+            )
+
+        payload: dict[str, Any] = {"profile": _serialize_profile(profile, user)}
+        if reconcile_summary is not None:
+            payload["plan_reconciliation"] = reconcile_summary
+        return Response(payload)
 
 
 class StudentMemoryExportView(APIView):

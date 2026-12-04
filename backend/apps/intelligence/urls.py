@@ -23,6 +23,7 @@ from .p2_views import (
     StudentStarmoActionView,
     StudentStarmoContextView,
     StudentStarmoMessageView,
+    StudentStarmoNudgeSurfaceView,
 )
 from .views import (
     AdminIntelligenceOverviewView,
@@ -129,6 +130,11 @@ urlpatterns = [
         "intelligence/starmo/message",
         StudentStarmoMessageView.as_view(),
         name="intelligence-starmo-message",
+    ),
+    path(
+        "intelligence/starmo/nudge-surface",
+        StudentStarmoNudgeSurfaceView.as_view(),
+        name="intelligence-starmo-nudge-surface",
     ),
     # Admin 3.0 Content Quality, Outbox Observability & P2 Decision Engine APIs
     path(

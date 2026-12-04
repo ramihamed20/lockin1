@@ -141,6 +141,25 @@ def apply_privacy_suppression_records(
             django_apps.get_model("intelligence.LearnerConceptState").objects.filter(
                 user_id=uid
             ).delete()
+            django_apps.get_model("intelligence.DirtyConceptQueue").objects.filter(
+                user_id=uid
+            ).delete()
+            django_apps.get_model("intelligence.PersonalBundle").objects.filter(
+                user_id=uid
+            ).delete()
+            django_apps.get_model("intelligence.Intervention").objects.filter(user_id=uid).delete()
+            django_apps.get_model("intelligence.LearningDecision").objects.filter(
+                user_id=uid
+            ).delete()
+            django_apps.get_model("intelligence.DiagnosticHypothesis").objects.filter(
+                user_id=uid
+            ).delete()
+            django_apps.get_model("intelligence.StrategyOutcomeRecord").objects.filter(
+                user_id=uid
+            ).delete()
+            django_apps.get_model("intelligence.StarmoNudgeDelivery").objects.filter(
+                user_id=uid
+            ).delete()
             django_apps.get_model("intelligence.LearnerMemoryProfile").objects.filter(
                 user_id=uid
             ).update(memory_epoch=target_epoch, memory_reset_at=now, updated_at=now)

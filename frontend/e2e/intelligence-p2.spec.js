@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { POLICY_VERSION } from "../src/lib/policyContent.js";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
@@ -5,8 +6,8 @@ import { mockAdmin } from "./helpers/mock-admin-workspace.js";
 
 test.use({ serviceWorkers: "block" });
 
-const SCREENSHOT_DIR =
-  "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/0c3b3b97-018c-4011-b40a-c7d91013c028";
+const SCREENSHOT_DIR = process.env.LOCKIN_SCREENSHOT_DIR || "output/playwright";
+mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 async function mountStudentP2Mocks(page, { locale = "en", expired = false } = {}) {
   let starmoMode = "balanced";
@@ -360,9 +361,14 @@ test("P2 Admin 3.0: Decision Engine Console, 7-Flag Dependency DAG, Policy Publi
 
   let flags = {
     intelligence_core: { raw: true, effective: true, parents: [], phase: "P1" },
-    knowledge_map: { raw: true, effective: true, parents: ["intelligence_core"], phase: "P1" },
-    memory_model_v1: { raw: true, effective: true, parents: ["intelligence_core", "knowledge_map"], phase: "P1" },
     content_quality_quarantine: { raw: true, effective: true, parents: ["intelligence_core"], phase: "P1" },
+    history_backfill: {
+      raw: true,
+      effective: true,
+      parents: ["intelligence_core", "content_quality_quarantine"],
+      phase: "P1",
+    },
+    knowledge_map: { raw: true, effective: true, parents: ["intelligence_core"], phase: "P1" },
     smart_recovery_v1: {
       raw: true,
       effective: true,

@@ -52,6 +52,18 @@ export function StarmoIntelligencePanel({
     void loadContext();
   }, [loadContext]);
 
+  useEffect(() => {
+    function handleExternalSync() {
+      void loadContext();
+    }
+    window.addEventListener("lockin:starmo-state-changed", handleExternalSync);
+    return () => window.removeEventListener("lockin:starmo-state-changed", handleExternalSync);
+  }, [loadContext]);
+
+  function notifyStarmoSync(detail = {}) {
+    window.dispatchEvent(new window.CustomEvent("lockin:starmo-state-changed", { detail }));
+  }
+
   async function handleModeChange(nextMode) {
     setBusy(true);
     setError("");
@@ -65,6 +77,7 @@ export function StarmoIntelligencePanel({
         )
       );
       await loadContext();
+      notifyStarmoSync({ mode: nextMode, source: "starmo_panel" });
     } catch (err) {
       setError(err?.message || tr("Could not update mode.", "تعذر تحديث الوضع."));
     } finally {
@@ -90,6 +103,9 @@ export function StarmoIntelligencePanel({
         onPlanMutated?.();
       }
       await loadContext();
+      if (action === "respond_recommendation" || action === "start_recovery_bundle") {
+        notifyStarmoSync({ action, source: "starmo_panel" });
+      }
     } catch (err) {
       setError(err?.message || tr("Action could not be completed.", "تعذر تنفيذ الإجراء."));
     } finally {
@@ -117,6 +133,7 @@ export function StarmoIntelligencePanel({
       );
       onPlanMutated?.();
       await loadContext();
+      notifyStarmoSync({ action: "plan_patch_applied", source: "starmo_panel" });
     } catch (err) {
       setError(
         err?.status === 409
@@ -143,6 +160,7 @@ export function StarmoIntelligencePanel({
       );
       onPlanMutated?.();
       await loadContext();
+      notifyStarmoSync({ action: "plan_patch_rolled_back", source: "starmo_panel" });
     } catch (err) {
       setError(err?.message || tr("Rollback failed.", "تعذر التراجع."));
     } finally {
@@ -191,6 +209,15 @@ export function StarmoIntelligencePanel({
           </button>
         ))}
       </div>
+
+      {ctx.mode === "quiet" && (
+        <p className="starmo-intel-note" data-testid="starmo-quiet-mode-note">
+          {tr(
+            "Quiet mode: proactive nudges are off; on-demand actions remain available.",
+            "الوضع الهادئ: التذكيرات الاستباقية متوقفة؛ الإجراءات عند الطلب متاحة دائماً."
+          )}
+        </p>
+      )}
 
       {ctx.quiet_hours_active && (
         <p className="starmo-intel-note" data-testid="starmo-quiet-hours">

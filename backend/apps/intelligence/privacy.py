@@ -43,6 +43,7 @@ from .models import (
     LearningEvidence,
     LearningOutboxEvent,
     PersonalBundle,
+    StarmoNudgeDelivery,
     StrategyOutcomeRecord,
 )
 
@@ -62,67 +63,82 @@ def reset_learning_memory(
     reason: str = "student_requested_reset",
 ) -> dict[str, Any]:
     """Atomically wipe student's derived learning memory (P1 + P2) and fence all resurrection."""
+    from apps.study_plans.intelligence_adapter import reconcile_intelligence_plan_tasks_for_user
+
+    from .suppression_ledger import write_durable_suppression_abort
+
     locked_user = User.objects.select_for_update().get(pk=user.pk)
     suppression = record_privacy_suppression(
         user=locked_user,
         action=PrivacySuppressionRecord.Action.MEMORY_RESET,
         reason=reason,
     )
-    now = suppression.effective_at
-    new_epoch = int(locked_user.memory_epoch)
+    try:
+        now = suppression.effective_at
+        new_epoch = int(locked_user.memory_epoch)
 
-    profile, _ = LearnerMemoryProfile.objects.select_for_update().get_or_create(
-        user=locked_user,
-        defaults={"memory_epoch": new_epoch, "memory_reset_at": now},
-    )
-    profile.memory_epoch = new_epoch
-    profile.memory_reset_at = now
-    profile.save(update_fields=["memory_epoch", "memory_reset_at", "updated_at"])
+        profile, _ = LearnerMemoryProfile.objects.select_for_update().get_or_create(
+            user=locked_user,
+            defaults={"memory_epoch": new_epoch, "memory_reset_at": now},
+        )
+        profile.memory_epoch = new_epoch
+        profile.memory_reset_at = now
+        profile.save(update_fields=["memory_epoch", "memory_reset_at", "updated_at"])
 
-    # Cancel ALL pending/processing outbox entries so queued jobs cannot resurrect memory.
-    cancelled_outbox = LearningOutboxEvent.objects.filter(
-        user=locked_user,
-        status__in=(
-            LearningOutboxEvent.Status.PENDING,
-            LearningOutboxEvent.Status.PROCESSING,
-        ),
-    ).update(
-        status=LearningOutboxEvent.Status.CANCELLED,
-        locked_until=None,
-        processed_at=now,
-    )
+        # Cancel ALL pending/processing outbox entries so queued jobs cannot resurrect memory.
+        cancelled_outbox = LearningOutboxEvent.objects.filter(
+            user=locked_user,
+            status__in=(
+                LearningOutboxEvent.Status.PENDING,
+                LearningOutboxEvent.Status.PROCESSING,
+            ),
+        ).update(
+            status=LearningOutboxEvent.Status.CANCELLED,
+            locked_until=None,
+            processed_at=now,
+        )
 
-    deleted_evidences, _ = LearningEvidence.objects.filter(user=locked_user).delete()
-    deleted_states, _ = LearnerConceptState.objects.filter(user=locked_user).delete()
+        deleted_evidences, _ = LearningEvidence.objects.filter(user=locked_user).delete()
+        deleted_states, _ = LearnerConceptState.objects.filter(user=locked_user).delete()
 
-    # Wipe P2 derived decision, strategy, bundle, and dirty queue rows cleanly.
-    deleted_dirty, _ = DirtyConceptQueue.objects.filter(user=locked_user).delete()
-    deleted_bundles, _ = PersonalBundle.objects.filter(user=locked_user).delete()
-    deleted_interventions, _ = Intervention.objects.filter(user=locked_user).delete()
-    deleted_decisions, _ = LearningDecision.objects.filter(user=locked_user).delete()
-    deleted_hypotheses, _ = DiagnosticHypothesis.objects.filter(user=locked_user).delete()
-    deleted_strategy, _ = StrategyOutcomeRecord.objects.filter(user=locked_user).delete()
-    cancelled_plan_patches = PlanPatchProposal.objects.filter(
-        user=locked_user,
-        status=PlanPatchProposal.Status.PROPOSED,
-    ).update(
-        status=PlanPatchProposal.Status.CANCELLED,
-        confirm_token="",
-        updated_at=now,
-    )
+        # Wipe P2 derived decision, strategy, bundle, nudge delivery, and dirty queue rows cleanly.
+        deleted_dirty, _ = DirtyConceptQueue.objects.filter(user=locked_user).delete()
+        deleted_bundles, _ = PersonalBundle.objects.filter(user=locked_user).delete()
+        deleted_interventions, _ = Intervention.objects.filter(user=locked_user).delete()
+        deleted_decisions, _ = LearningDecision.objects.filter(user=locked_user).delete()
+        deleted_hypotheses, _ = DiagnosticHypothesis.objects.filter(user=locked_user).delete()
+        deleted_strategy, _ = StrategyOutcomeRecord.objects.filter(user=locked_user).delete()
+        deleted_nudges, _ = StarmoNudgeDelivery.objects.filter(user=locked_user).delete()
+        cancelled_plan_patches = PlanPatchProposal.objects.filter(
+            user=locked_user,
+            status=PlanPatchProposal.Status.PROPOSED,
+        ).update(
+            status=PlanPatchProposal.Status.CANCELLED,
+            confirm_token="",
+            updated_at=now,
+        )
+        plan_reconcile = reconcile_intelligence_plan_tasks_for_user(
+            user=locked_user, reason="memory_reset"
+        )
 
-    # Keep Study Plan 3.0 adaptive profile synchronized on memory reset.
-    StudentLearningProfile.objects.filter(user=locked_user).update(
-        u_reading=1.0,
-        u_practice=1.0,
-        u_confidence=0.15,
-        sample_counts={},
-        study_hour_profile={},
-        personal_sheet_difficulty={},
-        last_ai_input_fingerprint="",
-        privacy_reset_at=now,
-        updated_at=now,
-    )
+        # Keep Study Plan 3.0 adaptive profile synchronized on memory reset.
+        StudentLearningProfile.objects.filter(user=locked_user).update(
+            u_reading=1.0,
+            u_practice=1.0,
+            u_confidence=0.15,
+            sample_counts={},
+            study_hour_profile={},
+            personal_sheet_difficulty={},
+            last_ai_input_fingerprint="",
+            privacy_reset_at=now,
+            updated_at=now,
+        )
+    except Exception:
+        write_durable_suppression_abort(
+            record_id=suppression.pk,
+            reason="reset_learning_memory_exception_rollback",
+        )
+        raise
 
     user.memory_epoch = new_epoch
     return {
@@ -139,7 +155,9 @@ def reset_learning_memory(
         "deleted_hypotheses": deleted_hypotheses,
         "deleted_strategy_records": deleted_strategy,
         "deleted_personal_bundles": deleted_bundles,
+        "deleted_starmo_nudges": deleted_nudges,
         "cancelled_plan_patches": cancelled_plan_patches,
+        "plan_reconciliation": plan_reconcile,
     }
 
 

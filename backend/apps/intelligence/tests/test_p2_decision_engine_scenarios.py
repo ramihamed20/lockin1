@@ -414,8 +414,8 @@ def test_scenarios_01_to_06_cautious_diagnosis_and_prerequisites():
     assert r5["hypothesis_type"] == DiagnosticHypothesis.HypothesisType.CONCEPTUAL_GAP
     assert r5["decision_type"] == LearningDecision.DecisionType.TARGETED_RECOVERY
 
-    # Scenario 6: Stale evidence (>= 21 days old) -> forgetting_decay + delayed_verification
-    old_ts = timezone.now() - timedelta(days=30)
+    # Scenario 6: Stale evidence (>30d, distinct from 21d retention tau) -> delayed_verification
+    old_ts = timezone.now() - timedelta(days=35)
     for i in range(3):
         _emit_and_project(
             user=student,
@@ -554,20 +554,31 @@ def test_scenarios_07_to_13_quarantine_high_perf_time_privacy_entitlements_lfo()
     client.force_authenticate(user=expired)
     assert client.get("/api/v1/intelligence/memory").status_code == 200
     assert client.get("/api/v1/intelligence/memory/export").status_code == 200
+    assert client.get("/api/v1/intelligence/recommendations").status_code == 403
 
-    # Scenario 12: Questions-only subscription -> question anchors ONLY (ZERO sheet_page leaks!)
+    # Scenario 12: Questions-only subscription -> STRICT content.premium required for Intelligence!
+    # Questions-only keeps Questions & Review + personal memory; zero premium Intelligence.
     q_only = _make_user("sc12_qonly@example.test")
     _grant_entitlement(q_only, "questions.access")
     for i in range(3):
         _emit_and_project(user=q_only, concept=c_med, item_key=f"qo:{i}", was_correct=False)
     r12 = evaluate_concept_for_user(user=q_only, concept_id=c_med.pk)
-    iv12 = Intervention.objects.get(pk=r12["intervention_id"])
-    assert iv12.payload["subscription_tier"] == "questions_only"
-    for res in iv12.payload["authorized_resources"]:
-        assert res["target_type"] in (
-            ContentAnchor.TargetType.QUESTION_VERSION,
-            ContentAnchor.TargetType.WRITTEN_QUESTION,
-        )
+    assert r12["status"] == "unentitled"
+    assert r12["decision_type"] == LearningDecision.DecisionType.NO_ACTION
+    assert not Intervention.objects.filter(user=q_only).exists()
+    q_client = APIClient()
+    q_client.force_authenticate(user=q_only)
+    assert q_client.get("/api/v1/intelligence/recommendations").status_code == 403
+    assert q_client.get("/api/v1/intelligence/strategy").status_code == 403
+    assert q_client.get("/api/v1/intelligence/starmo/context").status_code == 403
+    assert (
+        q_client.post(
+            "/api/v1/intelligence/personal-bundles", {"concept_id": str(c_med.pk)}
+        ).status_code
+        == 403
+    )
+    assert q_client.get("/api/v1/intelligence/memory").status_code == 200
+    assert q_client.get("/api/v1/intelligence/memory/export").status_code == 200
 
     # Scenario 13: Learn From Others authorized concept contribution drives decisions cleanly
     for i in range(3):
@@ -601,7 +612,7 @@ def test_scenarios_14_to_18_concurrency_cooldown_escalation_verification_reset_a
         admin, "med.heme.dic", "Disseminated Intravascular Coagulation", "التخثر المنتشر", year=4
     )
 
-    t0 = timezone.now() - timedelta(days=5)
+    t0 = timezone.now() - timedelta(days=7)
     for c in (c_conc, c_ver, c_esc):
         for i in range(3):
             _emit_and_project(
@@ -637,35 +648,60 @@ def test_scenarios_14_to_18_concurrency_cooldown_escalation_verification_reset_a
     assert r_cool["status"] == "cooldown_suppressed"
     assert r_cool["decision_type"] == LearningDecision.DecisionType.NO_ACTION
 
-    # Scenario 17: Unseen-item + delayed-recall verification gate!
-    t0 = timezone.now() - timedelta(days=5)
+    # Scenario 17: Strict TWO-STAGE verification gate (unseen check + 3-7d delayed recall)!
     r_ver = evaluate_concept_for_user(user=student, concept_id=c_ver.pk, now=t0)
     iv_ver = Intervention.objects.get(pk=r_ver["intervention_id"])
     Intervention.objects.filter(pk=iv_ver.pk).update(created_at=t0)
     respond_to_intervention(user=student, intervention_id=iv_ver.pk, action="accept", now=t0)
 
-    # Same-item repeat does NOT verify!
+    # Same-item repeat NEVER verifies Stage 1 or Stage 2!
     _emit_and_project(
         user=student,
         concept=c_ver,
         item_key=f"{c_ver.canonical_key}:err:0",
         was_correct=True,
-        occurred_at=t0 + timedelta(days=4),
+        occurred_at=t0 + timedelta(hours=4),
     )
-    evaluate_concept_for_user(user=student, concept_id=c_ver.pk, now=t0 + timedelta(days=4))
+    evaluate_concept_for_user(user=student, concept_id=c_ver.pk, now=t0 + timedelta(hours=4))
     iv_ver.refresh_from_db()
     assert iv_ver.status == Intervention.Status.ACCEPTED
+    assert iv_ver.unseen_verified_at is None
 
-    # Unseen item >= 3 days later -> VERIFIED + effectiveness_delta + StrategyOutcomeRecord!
+    # Stage 1: Independent unseen check passes -> sets unseen_verified_at, stays ACCEPTED!
     _emit_and_project(
         user=student,
         concept=c_ver,
-        item_key="unseen-nephrotic-delayed-1",
+        item_key="unseen-nephrotic-stage1",
         was_correct=True,
-        occurred_at=t0 + timedelta(days=4, hours=2),
+        occurred_at=t0 + timedelta(hours=6),
+    )
+    evaluate_concept_for_user(user=student, concept_id=c_ver.pk, now=t0 + timedelta(hours=6))
+    iv_ver.refresh_from_db()
+    assert iv_ver.status == Intervention.Status.ACCEPTED
+    assert iv_ver.unseen_verified_at is not None
+
+    # 24-hour repeat alone NEVER resolves!
+    _emit_and_project(
+        user=student,
+        concept=c_ver,
+        item_key="unseen-nephrotic-24h-too-soon",
+        was_correct=True,
+        occurred_at=t0 + timedelta(hours=30),
+    )
+    evaluate_concept_for_user(user=student, concept_id=c_ver.pk, now=t0 + timedelta(hours=30))
+    iv_ver.refresh_from_db()
+    assert iv_ver.status == Intervention.Status.ACCEPTED
+
+    # Stage 2: Unseen delayed recall 4 days (96h, within 3-7d) after Stage 1 -> VERIFIED!
+    _emit_and_project(
+        user=student,
+        concept=c_ver,
+        item_key="unseen-nephrotic-delayed-stage2",
+        was_correct=True,
+        occurred_at=t0 + timedelta(days=4, hours=12),
     )
     evaluate_concept_for_user(
-        user=student, concept_id=c_ver.pk, now=t0 + timedelta(days=4, hours=2)
+        user=student, concept_id=c_ver.pk, now=t0 + timedelta(days=4, hours=12)
     )
     iv_ver.refresh_from_db()
     assert iv_ver.status == Intervention.Status.VERIFIED
