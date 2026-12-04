@@ -167,6 +167,7 @@ class TransferTopup(models.Model):
     amount_millimes = models.PositiveBigIntegerField()
     idempotency_key = models.CharField(max_length=100)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    evidence_required = models.BooleanField(default=False)
     settlement = models.OneToOneField(
         FundingReference, on_delete=models.PROTECT, null=True, blank=True,
         related_name="transfer_topup",
@@ -204,6 +205,25 @@ class TransferTopup(models.Model):
             ),
         ]
         indexes = [models.Index(fields=("status", "created_at"), name="wallet2_topup_review_idx")]
+
+
+class ProviderSettlement(models.Model):
+    """Credit verified by a separately authorized provider statement importer."""
+
+    reference = models.CharField(max_length=160, primary_key=True)
+    intent_reference = models.UUIDField(null=True, blank=True, db_index=True)
+    provider = models.CharField(max_length=24)
+    recipient = models.CharField(max_length=40)
+    amount_millimes = models.PositiveBigIntegerField()
+    occurred_at = models.DateTimeField()
+    received_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    signing_key_id = models.CharField(max_length=32)
+    statement_digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet3_settlement_amount_positive"),
+        ]
 
 
 class WalletRefundConsent(models.Model):

@@ -132,3 +132,37 @@ Six additional written test methods cover new installment lifecycle/replay, sche
 6. P8: keep legacy recharge cards and existing payment routes active until owner explicitly authorizes cutover after all gates pass. Reconcile existing pending/approved/rejected claims and requests; keep historical records unchanged. Plan reversible feature-gated closure of NEW card submissions only, while preserving review, reconciliation, refunds and existing entitlements. No bulk migration of past subscription payments into wallet funds. No production feature flag activation, deployment or main merge here.
 
 Environment check: direct git clone is blocked by DNS, and Django, DRF, psycopg, PostgreSQL binaries are unavailable. All new tests remain unexecuted; frontend build not performed. No CI dispatched. This batch is a broadened pilot, NOT a release candidate or launch approval.
+## Signed bank statement intake
+
+The isolated pilot can require a signed bank credit for each bank top-up. The top-up ID doubles as the transfer reference. The importer records evidence only. A reviewer confirms a unique exact match, and a different operator approves the wallet credit. Approval and the sealed journal post commit together. A receipt screenshot, manually typed settlement reference, or Libyana gateway observation cannot supply evidence for this path.
+
+Enable `WALLET3_BANK_STATEMENTS_ENABLED` only in isolated wallet settings. Use a separately controlled statement signer whose operator verifies the underlying bank statement and preserves that original in restricted storage. Configure `WALLET3_BANK_STATEMENT_KEYS` with key IDs mapped to `(recipient_alias, ed25519_public_key_hex)`. Keep private signing keys outside the web process and the import account. Removing a key prevents future imports authenticated by that key. Existing evidence remains in the ledger's audit trail.
+
+Use an isolated PostgreSQL login with `CONNECT` on the test database, `USAGE` on `public`, and only `SELECT, INSERT` on `public.wallet2_providersettlement`. Grant these to a separate role with no table ownership and no membership in the application or migration roles. Reapply the runtime grants after migration so the HTTP application has read-only access to provider evidence. Keep the import role's DSN with the import operator. Before importing, verify the database endpoint, role and test data.
+
+The normalized v1 manifest is UTF-8 JSON with `recipient` and `credits`. Each of the 1–100 credit rows has the following fields.
+
+```json
+{
+  "recipient": "synthetic-bank",
+  "credits": [
+    {
+      "reference": "test-credit-001",
+      "intent_reference": "c45582c9-d40d-4c60-9e2a-3149851b4837",
+      "amount_millimes": 25000,
+      "occurred_at": 1796383852,
+      "currency": "LYD",
+      "direction": "credit"
+    }
+  ]
+}
+```
+
+`reference` is a stable, lowercase provider credit identifier unique for the recipient. `intent_reference` is a lowercase request UUID or `null` for an unmatched credit. The alias represents the enrolled destination and carries no account number. Use the bank's settlement timestamp as UTC Unix seconds and integer LYD millimes. Exclude payer names, phone numbers, bank account numbers, and free-form transaction text. The original bytes, up to 65,536 bytes, follow the ASCII prefix `lockin-settlement/bank/v1\n{key_id}\n` in the Ed25519 signing input. Save the detached signature as lowercase hex, optionally followed by a newline.
+
+```shell
+python manage.py import_wallet_statement --settings=lockin_wallet_local \
+  --provider bank --key-id synthetic-key --statement signed-credits.json --signature signed-credits.sig
+```
+
+Supply isolated settings derived from `wallet2_test` with the flags and public keys configured. A replay of a recorded credit returns the same evidence without creating a second credit. A conflicting reference rejects the whole import. A transfer is eligible for matching from the second the top-up was requested until 72 hours after its creation. Missing, late, incorrect and ambiguous matches remain visible to financial operators for reconciliation. The 72-hour window controls automatic matching in the pilot and leaves unmatched evidence intact. No real bank adapter or signer is enrolled by this repository.

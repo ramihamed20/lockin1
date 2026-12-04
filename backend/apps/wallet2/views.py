@@ -22,6 +22,7 @@ from .installment_checkout import pay_next_installment
 from .quotes import checkout_quotes
 from .models import TransferTopup, Wallet, WalletEntry
 from .services import redeem_prepaid_code
+from .settlements import bank_statements_enabled
 from .transfers import cancel_topup, request_topup
 
 
@@ -138,6 +139,7 @@ class WalletPilotView(WalletPrivateView):
         wallet = Wallet.objects.filter(account=account).first() if account else None
         entries = WalletEntry.objects.filter(wallet=wallet).order_by("-created_at", "-id")[:50] if wallet else []
         topups = TransferTopup.objects.filter(account=account).order_by("-created_at", "-id")[:50] if account else []
+        bank_enabled = bank_statements_enabled()
         can_purchase = bool(account and wallet and not wallet.frozen and getattr(settings, "WALLET2_CHECKOUT_ENABLED", False))
         refunds = []
         if account and getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
@@ -162,6 +164,7 @@ class WalletPilotView(WalletPrivateView):
             "entries": [{"id": str(e.pk), "direction": e.direction, "source": e.source,
                          "amount_millimes": str(e.amount_millimes), "created_at": e.created_at.isoformat()} for e in entries],
             "topups": [{"id": str(t.pk), "channel": t.channel, "status": t.status,
+                        "bank_intent_reference": str(t.pk) if t.evidence_required or (bank_enabled and t.channel == "bank") else None,
                         "amount_millimes": str(t.amount_millimes), "created_at": t.created_at.isoformat()} for t in topups],
         })
 

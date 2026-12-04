@@ -63,6 +63,12 @@ def apply_runtime_grants(*, connection: BaseDatabaseWrapper, runtime_role: str) 
                 f"public.wallet2_journalline FROM {role}"
             )
             cursor.execute(f"GRANT EXECUTE ON FUNCTION public.wallet3_post(text, uuid) TO {role}")
+        cursor.execute("SELECT to_regclass('public.wallet2_providersettlement')")
+        if cursor.fetchone()[0] is not None:
+            cursor.execute(
+                "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "
+                f"public.wallet2_providersettlement FROM {role}"
+            )
 
 
 def collect_database_evidence(*, connection: BaseDatabaseWrapper) -> DatabaseEvidence:

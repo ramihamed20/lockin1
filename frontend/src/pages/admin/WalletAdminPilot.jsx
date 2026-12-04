@@ -7,14 +7,23 @@ import "../wallet-pilot.css";
 import "./wallet-admin.css";
 
 const denominations = [5000, 10000, 20000, 25000, 50000, 100000];
+const bankCopy = {
+  ar: { matched: "تطابق كشف مصرفي", ambiguous: "أكثر من تطابق — يتطلب تحقيقًا", pending: "بانتظار كشف مطابق",
+    unclaimed: "أرصدة كشف لم تُضف إلى محفظة", noCredits: "لا توجد أرصدة بانتظار التسوية.",
+    noIntent: "بلا مرجع طلب", record: "مراجعة التطابق" },
+  en: { matched: "Matching bank statement", ambiguous: "Multiple matches · investigate", pending: "Waiting for matching bank statement",
+    unclaimed: "Statement credits awaiting wallet settlement", noCredits: "No unsettled statement credits.",
+    noIntent: "No request reference", record: "Review match" },
+};
 function money(value) {
   if (typeof value !== "string" || !/^\d+$/.test(value)) return "—";
   const n = BigInt(value);
   return new Intl.NumberFormat("en-LY").format(n / 1000n) + "." + String(n % 1000n).padStart(3, "0") + " LYD";
 }
-function date(value) {
+function date(value, locale) {
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString();
+  if (Number.isNaN(d.getTime())) return "—";
+  return locale ? d.toLocaleString(locale, { dateStyle:"medium", timeStyle:"short" }) : d.toLocaleString();
 }
 function amount(text) {
   if (!/^\d{1,6}(?:\.\d{1,3})?$/.test(text)) return null;
@@ -25,6 +34,7 @@ function amount(text) {
 
 export default function WalletAdminPilot() {
   const { locale } = useI18n();
+  const bank = bankCopy[locale === "ar" ? "ar" : "en"];
   const [data, setData] = useState(null);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -124,16 +134,39 @@ export default function WalletAdminPilot() {
         <ul className="wallet-list">{data.wallets.map(w => <li key={w.id}><div><strong>{w.name}</strong><small>{w.account_id}</small></div><div><strong>{money(w.balance_millimes)}</strong><small>{w.frozen ? "Frozen" : "Available"}</small></div></li>)}</ul></section>}
       {tab === "transfers" && <section className="wallet-panel"><h2>Deposit review queue</h2>
         {!data.topups.length && <p>No pending deposits.</p>}
-        <ul className="wallet-list">{data.topups.map(t => <li key={t.id}><div><strong>{t.name} · {t.channel}</strong><small>{t.status} · {date(t.created_at)}</small><small>{t.reference || t.id}</small></div><div><strong>{money(t.amount_millimes)}</strong>
-        {ready && data.transfers_enabled && t.owner_id !== data.actor_id && t.status === "pending" && <button type="button" onClick={() => { setReview(t); setReference(""); setConfirmedAmount(""); }}>Review</button>}
-        {ready && data.transfers_enabled && t.owner_id !== data.actor_id && t.status === "review" && t.reviewed_by !== data.actor_id && <button type="button" onClick={() => confirm("Approve deposit", "I independently checked synthetic settlement evidence for " + money(t.amount_millimes) + ". This posts a test credit.", { action:"approve_transfer", topup_id:t.id })}>Approve</button>}</div></li>)}</ul>
+        <ul className="wallet-list">{data.topups.map(t => {
+          const canAct = ready && data.transfers_enabled && t.owner_id !== data.actor_id;
+          const confirmed = t.statement_required && t.reference && t.statement_reference === t.reference;
+          const canReview = t.statement_required ? t.statement_reference && !confirmed : t.status === "pending";
+          const canApprove = t.status === "review" && t.reviewed_by !== data.actor_id && (!t.statement_required || confirmed);
+          return <li key={t.id}>
+            <div><strong>{t.name} · {t.channel}</strong><small>{t.status} · {date(t.created_at)}</small>
+              <small className="wallet-reference" dir="ltr">{t.reference || t.id}</small>
+              {t.statement_required && <small>{t.statement_ambiguous ? bank.ambiguous : t.statement_reference ? bank.matched : bank.pending}</small>}
+            </div>
+            <div><strong>{money(t.amount_millimes)}</strong>
+              {canAct && canReview && <button type="button" onClick={() => { setReview(t); setReference(t.statement_reference || ""); setConfirmedAmount(""); }}>{t.statement_required ? bank.record : "Review"}</button>}
+              {canAct && canApprove && <button type="button" onClick={() => confirm("Approve deposit", "I independently checked synthetic settlement evidence for " + money(t.amount_millimes) + ". This posts a test credit.", { action:"approve_transfer", topup_id:t.id })}>Approve</button>}
+            </div>
+          </li>;
+        })}</ul>
         {review && <form className="wallet-admin-form" onSubmit={e => { e.preventDefault(); confirm("Review transfer", "I checked independent synthetic settlement evidence and the exact amount. SMS alone is not evidence.", { action:"review_transfer", topup_id:review.id, reference, amount_millimes:amount(confirmedAmount) }); }}>
           <h3>Review {review.name} · {money(review.amount_millimes)}</h3>
-          <label>Canonical settlement reference<input dir="ltr" required maxLength={160} value={reference} onChange={e => setReference(e.target.value)} placeholder={review.channel + ":test:reference"} /></label>
+          <label>Canonical settlement reference<input dir="ltr" required maxLength={160} value={reference} readOnly={review.statement_required} onChange={e => setReference(e.target.value)} placeholder={review.channel + ":test:reference"} /></label>
           <label>Independently confirmed amount (LYD)<input required inputMode="decimal" value={confirmedAmount} onChange={e => setConfirmedAmount(e.target.value)} /></label>
           <button type="submit" disabled={!ready || !data.transfers_enabled || amount(confirmedAmount) !== review.amount_millimes || !reference.startsWith(review.channel + ":")}>Review evidence</button>
           <button type="button" className="wallet-secondary" onClick={() => setReview(null)}>Cancel</button>
         </form>}
+      </section>}
+      {tab === "transfers" && data.can_manage && data.bank_statements_enabled && <section className="wallet-panel">
+        <h2>{bank.unclaimed}</h2>
+        {!data.unclaimed_bank_credits?.length && <p>{bank.noCredits}</p>}
+        <ul className="wallet-list">{data.unclaimed_bank_credits?.map(row => <li key={row.reference}>
+          <div><strong className="wallet-reference" dir="ltr">{row.reference}</strong>
+            <small className="wallet-reference">{row.intent_reference ? <bdi>{row.intent_reference}</bdi> : bank.noIntent}</small>
+          </div>
+          <div><strong dir="ltr">{money(row.amount_millimes)}</strong><small dir="auto">{date(row.occurred_at, locale === "ar" ? "ar-LY" : "en-LY")}</small></div>
+        </li>)}</ul>
       </section>}
       {tab === "vouchers" && <section className="wallet-panel"><h2>Prepaid voucher funding</h2>
         {data.can_manage && data.issuance_enabled && <form className="wallet-admin-form" onSubmit={e => { e.preventDefault(); confirm("Register funding", "I have recorded synthetic funding evidence. Another operator must review it before issue.", { action:"request_funding", reference:fundingReference, amount_millimes:denomination }); }}>
@@ -146,7 +179,7 @@ export default function WalletAdminPilot() {
           {ready && data.issuance_enabled && f.approved && !f.issued && <button type="button" onClick={() => confirm("Issue voucher", "Create one synthetic code. It is displayed only once and cannot be recovered.", {action:"issue_voucher",funding_id:f.id})}>Issue code</button>}
         </div></li>)}</ul></section>}
       {tab === "transactions" && <section className="wallet-panel"><h2>Ledger movements</h2>{!data.entries.length && <p>No transactions.</p>}<ul className="wallet-list">{data.entries.map(e => <li key={e.id}><div><strong>{e.source}</strong><small>{e.account_id} · {date(e.created_at)}</small></div><strong>{e.direction === "credit" ? "+" : "−"}{money(e.amount_millimes)}</strong></li>)}</ul></section>}
-      {tab === "refunds" && <section className="wallet-panel"><h2>Approved wallet refunds</h2><p>Only consented single-payment test claims can be completed here. Other claims remain in the existing refund queue.</p><ul className="wallet-list">{(data.refund_claims || []).map(r => <li key={r.id}><div><strong>{r.name}</strong><small>{r.id}</small></div><div><strong>{money(r.amount_millimes)}</strong>{ready && r.owner_id !== data.actor_id && r.reviewer_id && r.reviewer_id !== data.actor_id && <button type="button" onClick={() => confirm("Complete wallet refund", "Confirm the approved test refund and student consent. This creates a ledger reversal.", {action:"complete_refund", claim_id:r.id, reason:"Independent review of approved wallet refund and student consent."})}>Complete refund</button>}</div></li>)}</ul></section>}
+      {tab === "refunds" && <section className="wallet-panel"><h2>Approved wallet refunds</h2><p>Complete eligible test claims after the student chooses a wallet refund.</p><ul className="wallet-list">{(data.refund_claims || []).map(r => <li key={r.id}><div><strong>{r.name}</strong><small>{r.id}</small></div><div><strong>{money(r.amount_millimes)}</strong>{ready && r.owner_id !== data.actor_id && r.reviewer_id && r.reviewer_id !== data.actor_id && <button type="button" onClick={() => confirm("Complete wallet refund", "Confirm the approved test refund and student consent. This creates a ledger reversal.", {action:"complete_refund", claim_id:r.id, reason:"Independent review of approved wallet refund and student consent."})}>Complete refund</button>}</div></li>)}</ul></section>}
       {tab === "audit" && <section className="wallet-panel"><h2>Wallet audit</h2>{!data.audit.length && <p>No visible audit records.</p>}<ul className="wallet-list">{data.audit.map(a => <li key={a.id}><div><strong>{a.action}</strong><small>{a.target_id}</small></div><small>{date(a.occurred_at)}</small></li>)}</ul></section>}
     </>}
     <ConfirmDialog open={!!confirmation} busy={busy} title={confirmation?.title} message={confirmation?.message}

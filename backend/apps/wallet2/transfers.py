@@ -10,11 +10,17 @@ from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 from apps.subscriptions.models import SubscriptionAccount
 
-from .accounting import post_event
+from .accounting import accounting_enabled, post_event
 from .ledger import assert_wallet_reconciled
 from .models import FundingReference, JournalEntry, TransferTopup, Wallet, WalletEntry
 from .notifications import notify_wallet
 from .services import WalletUnavailable, next_balance
+from .settlements import (
+    BANK_REFERENCE_PREFIX,
+    bank_statements_enabled,
+    needs_bank_evidence,
+    require_bank_evidence,
+)
 
 _KEY = re.compile(r"[A-Za-z0-9_-]{12,100}", re.ASCII)
 _REF = re.compile(r"[a-z0-9][a-z0-9:._/-]{0,159}", re.ASCII)
@@ -51,10 +57,11 @@ def _lock_account(account_id: UUID) -> SubscriptionAccount:
     return account
 
 
-def _audit(actor: User, topup: TransferTopup, action: str) -> None:
+def _audit(actor: User, topup: TransferTopup, action: str, *, previous_reference=None) -> None:
     AuditRecord.objects.create(
         actor=actor, action=action, domain="wallet2", target_type="transfer_topup",
         target_id=str(topup.pk), reason="Transfer review", source="wallet2_internal",
+        previous_state={"reference": previous_reference} if previous_reference else {},
         new_state={"channel": topup.channel, "amount_millimes": topup.amount_millimes,
                    "status": topup.status},
     )
@@ -76,7 +83,8 @@ def request_topup(*, account_id: UUID, authenticated_user_id: UUID, channel: str
         raise WalletUnavailable("Wallet unavailable.")
     topup, created = TransferTopup.objects.get_or_create(
         account=account, idempotency_key=idempotency_key,
-        defaults={"channel": channel, "amount_millimes": amount_millimes},
+        defaults={"channel": channel, "amount_millimes": amount_millimes,
+                  "evidence_required": channel == "bank" and bank_statements_enabled()},
     )
     if not created and (topup.channel != channel or topup.amount_millimes != amount_millimes):
         raise ValueError("Request key conflict.")
@@ -104,11 +112,22 @@ def review_transfer(*, actor_id: UUID, topup_id: UUID, reference: str,
         or confirmed_amount_millimes != topup.amount_millimes
     ):
         raise ValueError("Canonical settlement reference and exact amount required.")
-    if topup.status == TransferTopup.Status.REVIEW:
+    old_reference = topup.settlement_id
+    replacing_manual_review = (
+        topup.status == TransferTopup.Status.REVIEW
+        and not topup.evidence_required
+        and bool(old_reference)
+        and not old_reference.startswith(BANK_REFERENCE_PREFIX)
+        and reference.startswith(BANK_REFERENCE_PREFIX)
+    )
+    if needs_bank_evidence(topup) or reference.startswith(BANK_REFERENCE_PREFIX):
+        require_bank_evidence(topup, reference)
+        topup.evidence_required = True
+    if topup.status == TransferTopup.Status.REVIEW and not replacing_manual_review:
         if topup.settlement_id == reference and topup.reviewed_by_id == actor.pk:
             return topup
         raise WalletUnavailable("Transfer already reviewed.")
-    if topup.status != TransferTopup.Status.PENDING:
+    if topup.status != TransferTopup.Status.PENDING and not replacing_manual_review:
         raise WalletUnavailable("Transfer is not pending.")
     reservation, created = FundingReference.objects.get_or_create(
         reference=reference, defaults={"purpose": FundingReference.Purpose.TOPUP},
@@ -118,8 +137,9 @@ def review_transfer(*, actor_id: UUID, topup_id: UUID, reference: str,
     topup.settlement = reservation
     topup.reviewed_by = actor
     topup.status = TransferTopup.Status.REVIEW
-    topup.save(update_fields=("settlement", "reviewed_by", "status"))
-    _audit(actor, topup, "wallet2.transfer_reviewed")
+    topup.save(update_fields=("settlement", "reviewed_by", "status", "evidence_required"))
+    action = "wallet3.transfer_evidence_replaced" if replacing_manual_review else "wallet2.transfer_reviewed"
+    _audit(actor, topup, action, previous_reference=old_reference if replacing_manual_review else None)
     return topup
 
 
@@ -139,6 +159,11 @@ def approve_transfer(*, actor_id: UUID, topup_id: UUID) -> WalletEntry:
         return topup.entry
     if topup.status != TransferTopup.Status.REVIEW or not topup.settlement_id:
         raise WalletUnavailable("Transfer has not been reviewed.")
+    if needs_bank_evidence(topup) or topup.settlement_id.startswith(BANK_REFERENCE_PREFIX):
+        if not accounting_enabled():
+            raise WalletUnavailable("Bank deposits require journal accounting.")
+        require_bank_evidence(topup, topup.settlement_id)
+        topup.evidence_required = True
     if not FundingReference.objects.filter(
         pk=topup.settlement_id, purpose=FundingReference.Purpose.TOPUP,
     ).exists():
@@ -158,7 +183,7 @@ def approve_transfer(*, actor_id: UUID, topup_id: UUID) -> WalletEntry:
     topup.entry = entry
     topup.approved_by = actor
     topup.status = TransferTopup.Status.CREDITED
-    topup.save(update_fields=("entry", "approved_by", "status"))
+    topup.save(update_fields=("entry", "approved_by", "status", "evidence_required"))
     post_event(JournalEntry.Kind.TRANSFER, topup.pk)
     notify_wallet(account.primary_user_id, "topup_credited", topup.pk)
     _audit(actor, topup, "wallet2.transfer_credited")

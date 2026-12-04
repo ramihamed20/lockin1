@@ -15,6 +15,8 @@ const copy = {
     transfer: "طلب تعبئة", channel: "طريقة التعبئة", libyana: "ليبيانا", bank: "تحويل مصرفي",
     amount: "المبلغ بالدينار", transferHint: "إنشاء طلب فقط؛ لا يتم إضافة الرصيد قبل المراجعة.", submit: "إنشاء طلب",
     requests: "طلبات التعبئة", history: "سجل المعاملات", empty: "لا توجد معاملات بعد.", noRequests: "لا توجد طلبات.",
+    bankIntent: "مرجع طلب التحويل", copyReference: "نسخ المرجع", referenceCopied: "تم نسخ المرجع.",
+    copyReferenceFailed: "تعذّر النسخ تلقائيًا. حدّد المرجع وانسخه.",
     cancel: "إلغاء الطلب", pending: "بانتظار المراجعة", review: "قيد الاعتماد", credited: "تمت التعبئة", cancelled: "ملغى",
     prepaid_code: "كود Lock-in", purchase: "شراء اشتراك", reversal: "تسوية", buy: "الدفع من المحفظة",
     choose: "اختر اشتراكًا", buyHint: "يعرض السيرفر عمليات الشراء والتجديد والترقية والأقساط المؤهلة في الاختبار فقط.",
@@ -36,6 +38,8 @@ const copy = {
     transfer: "Top-up request", channel: "Method", libyana: "Libyana", bank: "Bank transfer",
     amount: "Amount in dinars", transferHint: "Creates a request only; credit requires review.", submit: "Create request",
     requests: "Top-up requests", history: "Transactions", empty: "No transactions yet.", noRequests: "No requests yet.",
+    bankIntent: "Bank request reference", copyReference: "Copy reference", referenceCopied: "Reference copied.",
+    copyReferenceFailed: "Automatic copy unavailable. Select and copy the reference.",
     cancel: "Cancel request", pending: "Pending review", review: "Awaiting approval", credited: "Credited", cancelled: "Cancelled",
     prepaid_code: "Lock-in code", purchase: "Subscription purchase", reversal: "Adjustment", buy: "Pay from wallet",
     choose: "Choose a subscription", buyHint: "Test only: server-selected eligible purchases, renewals, upgrades and installments.",
@@ -293,7 +297,27 @@ export default function WalletPilot() {
       <section className="wallet-panel">
         <h2>{t.requests}</h2><small>{t.recent}</small>
         {!data.topups.length && <p>{t.noRequests}</p>}
-        <ul className="wallet-list">{data.topups.map(item => <li key={item.id}><div><strong>{t[item.channel] || item.channel}</strong><small>{t[item.status] || item.status} · {dateLabel(item.created_at, locale)}</small></div><div><strong dir="ltr">{money(item.amount_millimes, locale)}</strong>{item.status === "pending" && data.can_transfer && <button type="button" className="wallet-secondary" disabled={disabled} onClick={() => submit({ action: "cancel", topup_id: item.id })}>{t.cancel}</button>}</div></li>)}</ul>
+        <ul className="wallet-list">{data.topups.map(item => <li key={item.id}>
+          <div>
+            <strong>{t[item.channel] || item.channel}</strong>
+            <small>{t[item.status] || item.status} · {dateLabel(item.created_at, locale)}</small>
+            {item.bank_intent_reference && <>
+              <small>{t.bankIntent}</small>
+              <code className="wallet-reference" dir="ltr">{item.bank_intent_reference}</code>
+              <button type="button" className="wallet-secondary" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(item.bank_intent_reference);
+                  setNotice("referenceCopied");
+                } catch {
+                  setNotice("copyReferenceFailed");
+                }
+              }}>{t.copyReference}</button>
+            </>}
+          </div>
+          <div><strong dir="ltr">{money(item.amount_millimes, locale)}</strong>
+            {item.status === "pending" && data.can_transfer && <button type="button" className="wallet-secondary" disabled={disabled} onClick={() => submit({ action: "cancel", topup_id: item.id })}>{t.cancel}</button>}
+          </div>
+        </li>)}</ul>
       </section>
       <section className="wallet-panel">
         <h2>{t.history}</h2><small>{t.recent}</small>

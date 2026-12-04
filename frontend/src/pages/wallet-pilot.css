@@ -24,6 +24,7 @@
 .wallet-list li:last-child{border-bottom:0}
 .wallet-list li>div{display:grid;gap:4px;min-width:0}
 .wallet-list li>strong,.wallet-list li>div>strong{overflow-wrap:anywhere}
+.wallet-reference{overflow-wrap:anywhere;user-select:text}
 .wallet-credit{color:#269b68}
 .wallet-notice{display:grid;gap:10px;padding:12px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:12px}
 .wallet-skeleton span {

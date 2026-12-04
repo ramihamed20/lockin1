@@ -25,6 +25,7 @@ from .gateway import HEARTBEAT_TIMEOUT, gateway_enabled
 from .refunds import complete_wallet_refund
 from .issuance import approve_funding, issue_voucher, request_funding
 from .models import GatewayDevice, GatewayObservation, PrepaidCode, TransferTopup, VoucherFunding, Wallet, WalletEntry
+from .settlements import bank_review_rows, bank_statements_enabled, unclaimed_bank_credits
 from .transfers import approve_transfer, review_transfer
 
 
@@ -157,6 +158,11 @@ class WalletAdminPilotView(WalletAdminPrivateView):
         wallets = Wallet.objects.all()
         entries = WalletEntry.objects.all()
         pending = TransferTopup.objects.filter(status__in=("pending", "review"))
+        bank_enabled = bank_statements_enabled()
+        topups = pending.select_related("account").order_by("created_at", "id")
+        if bank_enabled:
+            topups = bank_review_rows(topups)
+        credits = unclaimed_bank_credits().order_by("-received_at", "reference")[:50] if bank_enabled and can_manage else []
         codes = PrepaidCode.objects.all()
         available_codes = codes.filter(redeemed_entry__isnull=True, revoked_at__isnull=True)
         # Liability components are deliberately separate from purchase debits.
@@ -179,6 +185,13 @@ class WalletAdminPilotView(WalletAdminPrivateView):
             "test_only": True,
             "accounting_enabled": accounting_enabled(),
             "gateway_enabled": gateway_enabled(),
+            "bank_statements_enabled": bank_enabled,
+            "unclaimed_bank_credits": [
+                {"reference": row.reference,
+                 "intent_reference": str(row.intent_reference) if row.intent_reference else None,
+                 "amount_millimes": str(row.amount_millimes), "occurred_at": row.occurred_at}
+                for row in credits
+            ],
             "refund_claims": refund_rows,
             "actor_id": str(user.pk),
             "can_manage": can_manage,
@@ -199,7 +212,10 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                 "channel": t.channel, "status": t.status, "amount_millimes": str(t.amount_millimes),
                 "reviewed_by": str(t.reviewed_by_id) if t.reviewed_by_id else None,
                 "reference": t.settlement_id if can_manage else None,
-                "created_at": t.created_at.isoformat()} for t in pending.select_related("account").order_by("created_at", "id")[:50]],
+                "statement_required": t.evidence_required or (bank_enabled and t.channel == "bank"),
+                "statement_reference": t.evidence_match if can_manage and bank_enabled and t.channel == "bank" and not t.evidence_ambiguous else None,
+                "statement_ambiguous": bank_enabled and t.channel == "bank" and t.evidence_ambiguous,
+                "created_at": t.created_at.isoformat()} for t in topups[:50]],
             "fundings": [{"id": str(f.pk), "amount_millimes": str(f.amount_millimes),
                 "requested_by": str(f.requested_by_id), "approved": f.approved_at is not None,
                 "issued": f.voucher_id is not None, "reference": f.reference if can_manage else None,
