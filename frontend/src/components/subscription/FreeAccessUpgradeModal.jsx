@@ -26,6 +26,7 @@ export function FreeAccessUpgradeModal({ open, onClose, surface = "content", res
         learning_object_id: learningObjectId || undefined
       }).catch(() => undefined);
     }
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const timer = window.setTimeout(() => dialogRef.current?.focus({ preventScroll: true }), 0);
     const onKeyDown = (event) => {
       if (event.key === "Escape") {
@@ -37,6 +38,9 @@ export function FreeAccessUpgradeModal({ open, onClose, surface = "content", res
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("keydown", onKeyDown);
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
     };
   }, [learningObjectId, onClose, open, resourceId, subjectId, surface]);
 

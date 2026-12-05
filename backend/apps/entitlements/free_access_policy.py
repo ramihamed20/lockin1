@@ -593,6 +593,68 @@ def check_free_written_ai_budget(user: User, at: datetime | None = None) -> tupl
     return True, "allowed", config.written_ai_cost_millicents_per_call
 
 
+def reserve_free_written_ai_call(
+    *,
+    user: User,
+    subject=None,
+    learning_object=None,
+    dedupe_key: str = "",
+    metadata: dict | None = None,
+    at: datetime | None = None,
+) -> tuple[bool, str, int]:
+    """Atomically reserve one free-user written AI call under a PostgreSQL row lock.
+
+    Locks the singleton FreeAccessConfig row via select_for_update() so concurrent
+    requests across users cannot exceed the per-user or global daily AI budget.
+    """
+
+    from django.db import transaction
+
+    current = at or timezone.now()
+    get_free_access_config()
+    with transaction.atomic():
+        config = FreeAccessConfig.objects.select_for_update().get(id=1)
+        if not config.written_ai_enabled:
+            return False, "free_written_ai_disabled", 0
+        if (
+            dedupe_key
+            and FreeAccessEvent.objects.filter(
+                event_type=FreeAccessEvent.EventType.WRITTEN_AI_GRADED,
+                dedupe_key=dedupe_key,
+            ).exists()
+        ):
+            return False, "duplicate_request", 0
+        day_start = current.replace(hour=0, minute=0, second=0, microsecond=0)
+        user_used = FreeAccessEvent.objects.filter(
+            event_type=FreeAccessEvent.EventType.WRITTEN_AI_GRADED,
+            user=user,
+            created_at__gte=day_start,
+        ).count()
+        if user_used >= config.written_ai_per_user_daily_limit:
+            return False, "free_written_ai_user_limit", 0
+        global_used = FreeAccessEvent.objects.filter(
+            event_type=FreeAccessEvent.EventType.WRITTEN_AI_GRADED,
+            created_at__gte=day_start,
+        ).count()
+        if global_used >= config.written_ai_global_daily_limit:
+            return False, "free_written_ai_global_budget", 0
+        cost = config.written_ai_cost_millicents_per_call
+        try:
+            FreeAccessEvent.objects.create(
+                event_type=FreeAccessEvent.EventType.WRITTEN_AI_GRADED,
+                user=user,
+                subject=subject,
+                learning_object=learning_object,
+                access_tier=FreeAccessEvent.AccessTier.FREE,
+                dedupe_key=dedupe_key,
+                cost_millicents=cost,
+                metadata=metadata or {},
+            )
+        except IntegrityError:
+            return False, "duplicate_request", 0
+        return True, "allowed", cost
+
+
 def record_free_access_event(
     *,
     event_type: str,

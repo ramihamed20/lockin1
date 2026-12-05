@@ -178,9 +178,11 @@ def _add_question(owner: User, lo: LearningObject, source_kind: str = "ai-sheet"
 
 def test_new_trial_creation_is_permanently_blocked_even_when_flag_disabled() -> None:
     admin = _make_user("admin-trial-block@example.test")
-    with override_settings(FREE_ACCESS_V1_ENABLED=False, FREE_TRIAL_CREATION_ENABLED=False):
-        with pytest.raises(ValueError, match="no longer available"):
-            create_trial_for_user(user=admin)
+    with (
+        override_settings(FREE_ACCESS_V1_ENABLED=False, FREE_TRIAL_CREATION_ENABLED=False),
+        pytest.raises(ValueError, match="no longer available"),
+    ):
+        create_trial_for_user(user=admin)
     assert Subscription.objects.filter(account__primary_user=admin).count() == 0
 
 
@@ -226,7 +228,7 @@ def test_free_user_opens_first_sheet_and_is_blocked_on_second_sheet_and_download
     dl_pdf1 = client.get(f"/api/v1/files/{mf1.id}/download")
     assert dl_pdf1.status_code == 403
 
-    # 4. Direct API bypass attempts on sheet 2 (resolve, workspace, PDF view, questions, past years) -> 403.
+    # 4. Direct API bypass attempts on sheet 2 (resolve, workspace, PDF, questions) -> 403.
     assert (
         client.get(
             f"/api/v1/catalog/documents/{subject.material_slug}/{doc2.sheet_slug}"
@@ -525,3 +527,130 @@ def test_admin_free_access_management_permissions_warning_audit_and_analytics() 
     audit_resp = op_client.get("/api/v1/operations/admin/free-access/audit")
     assert audit_resp.status_code == 200
     assert len(audit_resp.data["results"]) >= 1
+
+    # Cross-subject sheet & past-exam rule rejection
+    _, other_subject, other_sheets = _setup_subject_with_sheets(
+        owner, subject_slug="biochem", sheet_count=1
+    )
+    other_sheet = other_sheets[0][0]
+    bad_sheet = op_client.put(
+        f"/api/v1/operations/admin/free-access/subjects/{subject.id}",
+        {"mode": "manual", "enabled": True, "sheet_ids": [str(other_sheet.id)], "confirm": True},
+        format="json",
+    )
+    assert bad_sheet.status_code == 400
+    bad_past = op_client.put(
+        f"/api/v1/operations/admin/free-access/subjects/{subject.id}",
+        {
+            "mode": "automatic",
+            "enabled": True,
+            "confirm": True,
+            "past_exam_rules": [{"learning_object_id": str(other_sheet.id)}],
+        },
+        format="json",
+    )
+    assert bad_past.status_code == 400
+    assert other_subject.id != subject.id
+
+
+def test_mid_session_revocation_and_rollback_safety() -> None:
+    owner = _make_user("owner-revoke@example.test")
+    cohort, subject, sheets = _setup_subject_with_sheets(owner, sheet_count=2)
+    sheet1, doc1, mf1 = sheets[0]
+    student = _make_user("revoke-student@example.test", cohort=cohort)
+    client = _client(student)
+
+    # Active free session works on sheet 1.
+    assert (
+        client.get(
+            f"/api/v1/catalog/documents/{subject.material_slug}/{doc1.sheet_slug}"
+        ).status_code
+        == 200
+    )
+    assert client.get(f"/api/v1/files/{mf1.id}/view").status_code == 200
+
+    # Admin disables Free Access mid-session -> immediate 403!
+    SubjectFreeAccessPolicy.objects.update_or_create(
+        subject=subject, defaults={"enabled": False, "mode": "automatic"}
+    )
+    assert (
+        client.get(
+            f"/api/v1/catalog/documents/{subject.material_slug}/{doc1.sheet_slug}"
+        ).status_code
+        == 403
+    )
+    assert client.get(f"/api/v1/files/{mf1.id}/view").status_code == 403
+
+    # Re-enable, then test rollback (FREE_ACCESS_V1_ENABLED=False): no trials created!
+    SubjectFreeAccessPolicy.objects.filter(subject=subject).update(enabled=True)
+    with override_settings(FREE_ACCESS_V1_ENABLED=False, FREE_TRIAL_CREATION_ENABLED=False):
+        assert (
+            client.get(
+                f"/api/v1/catalog/documents/{subject.material_slug}/{doc1.sheet_slug}"
+            ).status_code
+            == 403
+        )
+        assert Subscription.objects.filter(account__primary_user=student).count() == 0
+        assert sheet1.id is not None
+
+
+def test_batch_free_sheet_resolution_avoids_n_plus_1_queries(django_assert_max_num_queries) -> None:
+    owner = _make_user("owner-n1@example.test")
+    subjects = []
+    for idx in range(5):
+        _, subj, _ = _setup_subject_with_sheets(owner, subject_slug=f"subj-{idx}", sheet_count=3)
+        subjects.append(subj)
+    # 5 subjects x 3 sheets = 15 sheets resolved in <= 3 SQL queries (constant O(1)).
+    with django_assert_max_num_queries(3):
+        resolved = resolve_free_sheet_ids_for_subjects(subjects)
+    assert len(resolved) == 5
+    assert all(len(ids) == 1 for ids in resolved.values())
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_concurrent_written_ai_budget_reservation_prevents_overrun() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import close_old_connections
+
+    from apps.entitlements.free_access_policy import reserve_free_written_ai_call
+
+    FreeAccessConfig.objects.update_or_create(
+        id=1,
+        defaults={
+            "written_ai_enabled": True,
+            "written_ai_per_user_daily_limit": 2,
+            "written_ai_global_daily_limit": 3,
+            "written_ai_cost_millicents_per_call": 150,
+        },
+    )
+    users = [_make_user(f"race-user-{i}@example.test") for i in range(4)]
+
+    def _attempt(idx: int) -> bool:
+        close_old_connections()
+        try:
+            ok, _, _ = reserve_free_written_ai_call(
+                user=users[idx % len(users)],
+                dedupe_key=f"race-attempt-{idx}",
+            )
+            return ok
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        outcomes = list(pool.map(_attempt, range(8)))
+
+    assert sum(1 for ok in outcomes if ok) == 3
+    assert (
+        FreeAccessEvent.objects.filter(
+            event_type=FreeAccessEvent.EventType.WRITTEN_AI_GRADED
+        ).count()
+        == 3
+    )
+    winning_idx = next(i for i, ok in enumerate(outcomes) if ok)
+    # Duplicate dedupe_key must never double-count (enforced by Partial Unique Index).
+    dup_ok, dup_reason, _ = reserve_free_written_ai_call(
+        user=users[winning_idx % len(users)], dedupe_key=f"race-attempt-{winning_idx}"
+    )
+    assert dup_ok is False
+    assert dup_reason == "duplicate_request"

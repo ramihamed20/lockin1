@@ -94,7 +94,8 @@ def test_review_source_checks_owner_entitlement_publication_and_current_page():
     item = review_item(user, document)
     url = f"/api/v1/review-bank/items/{item.id}/source"
     with patch(
-        "apps.content.views.require_entitlement", side_effect=PermissionDenied("Expired access")
+        "apps.entitlements.free_access_policy.require_sheet_access",
+        side_effect=PermissionDenied("Expired access"),
     ):
         denied = client_for(user).get(url)
         assert denied.status_code == 403, denied.content
@@ -140,7 +141,8 @@ def test_verified_active_study_source_rejects_other_users_and_changed_file():
     assert response.json()["document_version_id"] == str(document.version_id)
     assert client_for(stranger).get(url).status_code == 404
     with patch(
-        "apps.content.views.require_entitlement", side_effect=PermissionDenied("Expired access")
+        "apps.entitlements.free_access_policy.require_sheet_access",
+        side_effect=PermissionDenied("Expired access"),
     ):
         assert client_for(user).get(url).status_code == 403
     item.source_reference["checksum"] = "0" * 64

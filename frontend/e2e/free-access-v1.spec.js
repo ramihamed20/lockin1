@@ -146,3 +146,36 @@ test("paid subscriber sees no unnecessary locks on materials", async ({ page }) 
   await expect(page.locator("a.catalog-sheet-card")).toHaveCount(2);
   await expect(page.locator("[data-locked='true']")).toHaveCount(0);
 });
+
+test("mobile RTL viewport renders cleanly with Escape dismissal and upgrade navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { events } = await mockFreeAccessApp(page, { subscribed: false, welcomeRequired: false, locale: "ar" });
+  await page.goto("/#/materials/catalog/anatomy");
+
+  const lockedCard = page.locator("button.catalog-sheet-card[data-locked='true']");
+  await expect(lockedCard).toBeVisible();
+
+  const rtlMetrics = await page.evaluate(() => ({
+    dir: document.documentElement.dir || document.body.dir,
+    overflowX: document.documentElement.scrollWidth - window.innerWidth
+  }));
+  expect(rtlMetrics.dir).toBe("rtl");
+  expect(rtlMetrics.overflowX).toBeLessThanOrEqual(1);
+
+  await lockedCard.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  await lockedCard.click();
+  await expect(dialog).toBeVisible();
+  expect(events.length).toBe(1);
+
+  await dialog.getByRole("button", { name: "عرض الاشتراكات" }).click();
+  await expect(page).toHaveURL(/#\/subscription/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/materials\/catalog\/anatomy/);
+});
+

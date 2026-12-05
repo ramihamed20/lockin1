@@ -353,8 +353,8 @@ class WrittenAnswerView(APIView):
     def post(self, request: Request, question_id: UUID) -> Response:
         from apps.entitlements.free_access_policy import (
             can_access_written_question,
-            check_free_written_ai_budget,
             record_free_access_event,
+            reserve_free_written_ai_call,
         )
         from apps.entitlements.models import FreeAccessEvent
 
@@ -362,7 +362,6 @@ class WrittenAnswerView(APIView):
         serializer = AnswerSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        free_ai_cost = 0
         with transaction.atomic():
             User.objects.select_for_update().get(pk=user.pk)
             question = get_object_or_404(
@@ -422,7 +421,13 @@ class WrittenAnswerView(APIView):
             uncertain = "uncertain" in verdicts
             can_ai = uncertain and data["allow_ai"] and configured()
             if can_ai and access_decision.is_free_preview:
-                budget_ok, _, free_ai_cost = check_free_written_ai_budget(user)
+                budget_ok, _, _ = reserve_free_written_ai_call(
+                    user=user,
+                    subject=question.subject,
+                    learning_object=question.source_learning_object,
+                    dedupe_key=f"written-ai:{user.id}:{question.id}",
+                    metadata={"question_id": str(question.id)},
+                )
                 use_ai = budget_ok and reserve_ai(user)
             else:
                 use_ai = can_ai and reserve_ai(user)
@@ -445,16 +450,6 @@ class WrittenAnswerView(APIView):
                     dedupe_key=f"written:{user.id}:{question.id}:{timezone.now().strftime('%Y%m%d')}",
                     metadata={"kind": question.kind},
                 )
-                if use_ai:
-                    record_free_access_event(
-                        event_type=FreeAccessEvent.EventType.WRITTEN_AI_GRADED,
-                        user=user,
-                        subject=question.subject,
-                        learning_object=question.source_learning_object,
-                        dedupe_key=f"written-ai:{user.id}:{attempt.id}",
-                        cost_millicents=free_ai_cost,
-                        metadata={"question_id": str(question.id)},
-                    )
         if use_ai:
             with suppress(ProviderUnavailable):
                 verdicts = classify(snapshot, attempt.answer, verdicts)

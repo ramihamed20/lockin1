@@ -18,7 +18,6 @@ from apps.accounts.models import User
 from apps.education.models import EducationNode
 from apps.education.permissions import IsCreatorOrAdministrator
 from apps.education.policies import is_content_administrator
-from apps.entitlements.services import require_entitlement
 from apps.files.models import ManagedFile
 from apps.files.services import (
     managed_file_delivery_ready,
@@ -1091,7 +1090,6 @@ class RecentCatalogWorkspacesView(APIView):
 
     def get(self, request: Request) -> Response:
         user = _user(request)
-        require_entitlement(user=user, entitlement_code="focus.workspace")
         candidates = (
             CatalogWorkspaceSnapshot.objects.filter(
                 user=user, revision__gt=0, document__is_active=True
@@ -1103,7 +1101,7 @@ class RecentCatalogWorkspacesView(APIView):
         results = []
         for snapshot in candidates:
             try:
-                document = _catalog_document(
+                document, _ = _catalog_document(
                     user=user,
                     material_slug=snapshot.document.material_slug,
                     sheet_slug=snapshot.document.sheet_slug,

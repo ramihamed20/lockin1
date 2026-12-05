@@ -28,13 +28,16 @@ def create_user(
         **extra_fields,
     )
     if verified and with_trial:
+        from django.test import override_settings
+
         from apps.entitlements.services import sync_subscription_entitlements
         from apps.subscriptions.services import create_trial_for_user
 
-        subscription, _ = create_trial_for_user(
-            user=user,
-            source_reference="test-helper",
-        )
+        with override_settings(FREE_TRIAL_CREATION_ENABLED=True):
+            subscription, _ = create_trial_for_user(
+                user=user,
+                source_reference="test-helper",
+            )
         # pytest's database fixture wraps a test in a transaction, so ordinary
         # on_commit subscribers do not run until teardown. Materialize the same
         # grants here before protected endpoint and query-budget assertions.

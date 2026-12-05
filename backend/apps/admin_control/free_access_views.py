@@ -378,19 +378,64 @@ class AdminFreeAccessSubjectDetailView(APIView):
                 )
 
             if "past_exam_rules" in data and isinstance(data["past_exam_rules"], list):
+                from apps.assessments.models import Quiz
+
+                subject_path = subject.source_node.path if subject.source_node else ""
                 policy.past_exam_rules.all().delete()
                 for entry in data["past_exam_rules"]:
                     if not isinstance(entry, dict):
                         continue
-                    lo_id = entry.get("learning_object_id") or None
-                    quiz_id = entry.get("quiz_id") or None
+                    lo_raw = entry.get("learning_object_id") or None
+                    quiz_raw = entry.get("quiz_id") or None
                     label = str(entry.get("exam_label") or "").strip()[:120]
-                    if not lo_id and not quiz_id and not label:
+                    if not lo_raw and not quiz_raw and not label:
                         continue
+                    lo_uuid = None
+                    quiz_uuid = None
+                    if lo_raw:
+                        try:
+                            lo_uuid = UUID(str(lo_raw))
+                        except ValueError as error:
+                            raise ValidationError(
+                                {"past_exam_rules": ["Invalid past-exam sheet UUID."]}
+                            ) from error
+                        if lo_uuid not in valid_sheets:
+                            raise ValidationError(
+                                {
+                                    "past_exam_rules": [
+                                        "Past-exam sheet must belong to this subject."
+                                    ]
+                                }
+                            )
+                    if quiz_raw:
+                        try:
+                            quiz_uuid = UUID(str(quiz_raw))
+                        except ValueError as error:
+                            raise ValidationError(
+                                {"past_exam_rules": ["Invalid past-exam quiz UUID."]}
+                            ) from error
+                        quiz_obj = (
+                            Quiz.objects.select_related("published_version__academic_node")
+                            .filter(pk=quiz_uuid, published_version__isnull=False)
+                            .first()
+                        )
+                        quiz_path = (
+                            quiz_obj.published_version.academic_node.path
+                            if quiz_obj and quiz_obj.published_version
+                            else ""
+                        )
+                        if not quiz_obj or (
+                            subject_path
+                            and quiz_path != subject_path
+                            and not quiz_path.startswith(f"{subject_path}/")
+                        ):
+                            raise ValidationError(
+                                {"past_exam_rules": ["Past-exam quiz must belong to this subject."]}
+                            )
                     FreePastExamRule.objects.create(
                         policy=policy,
-                        learning_object_id=UUID(str(lo_id)) if lo_id else None,
-                        quiz_id=UUID(str(quiz_id)) if quiz_id else None,
+                        learning_object_id=lo_uuid,
+                        quiz_id=quiz_uuid,
                         exam_label=label,
                         starts_at=_parse_optional_dt(entry.get("starts_at"), "past_exam.starts_at"),
                         ends_at=_parse_optional_dt(entry.get("ends_at"), "past_exam.ends_at"),

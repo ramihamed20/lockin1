@@ -96,7 +96,23 @@ class DocumentSummaryCollectionView(APIView):
 
 class SheetSummaryDetailView(APIView):
     def patch(self, request: Request, summary_id: UUID) -> Response:
+        from apps.content.models import SheetSummary
+        from apps.entitlements.free_access_policy import require_sheet_access
+
         user = _user(request)
+        existing = (
+            SheetSummary.objects.select_related(
+                "document__version__learning_object__published_version__academic_node"
+            )
+            .filter(id=summary_id, user=user)
+            .first()
+        )
+        if existing is not None:
+            require_sheet_access(
+                user=user,
+                learning_object=existing.document.version.learning_object,
+                action="notes",
+            )
         serializer = SummaryUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data: dict[str, Any] = dict(serializer.validated_data)
