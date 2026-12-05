@@ -66,7 +66,20 @@ QUESTION_CONTENT_ROUTES = frozenset(
 )
 
 
-WRITTEN_QUESTION_ROUTES = frozenset({"written-directory", "written-subject", "written-answer"})
+WRITTEN_QUESTION_ROUTES = frozenset(
+    {
+        "written-directory",
+        "written-subject",
+        "written-answer",
+        "written-exam-directory",
+        "written-exam-subject",
+        "written-exam-start",
+        "written-exam-history",
+        "written-exam-session",
+        "written-exam-submit",
+        "written-exam-retry",
+    }
+)
 
 
 def _user_needs_trial_reconciliation(user: User) -> bool:

@@ -22,12 +22,13 @@ from apps.content.models import CatalogSubject, LearningObject, StudyAssistanceI
 from apps.entitlements.services import entitlement_decision
 from apps.focus.events import ActiveStudyCheckpointFailed, ActiveStudyExamPassed
 from apps.focus.models import ActiveStudyAttempt
-from apps.questions.events import QuestionAnswerRecorded, WrittenAttemptGraded
+from apps.questions.events import QuestionAnswerRecorded, WrittenAttemptGraded, WrittenExamCompleted
 from apps.questions.models import (
     Question,
     QuestionAnswer,
     QuestionRetryLog,
     WrittenAttempt,
+    WrittenExamSession,
     WrittenQuestion,
 )
 from apps.review.events import ReviewAnswerRecorded
@@ -165,6 +166,7 @@ def register_learning_subscribers() -> None:
     domain_events.subscribe(QuizAttemptSubmitted, _on_mastery_exam_submitted)
     domain_events.subscribe(ReviewAnswerRecorded, _on_review_answer)
     domain_events.subscribe(WrittenAttemptGraded, _on_written_grade)
+    domain_events.subscribe(WrittenExamCompleted, _on_written_exam_completed)
     domain_events.subscribe(ActiveStudyExamPassed, _on_active_study_pass)
     domain_events.subscribe(ActiveStudyCheckpointFailed, _on_active_study_failure)
     _registered = True
@@ -370,6 +372,51 @@ def _on_written_grade(event: WrittenAttemptGraded) -> None:
     )
 
 
+@transaction.atomic
+def _on_written_exam_completed(event: WrittenExamCompleted) -> None:
+    user = _eligible_student(event.user_id)
+    if user is None:
+        return
+    session = (
+        WrittenExamSession.objects.filter(
+            pk=event.session_id,
+            user=user,
+            status=WrittenExamSession.Status.COMPLETED,
+        )
+        .select_related("exam")
+        .first()
+    )
+    if session is None:
+        return
+    tasks = _open_tasks(user, activity=StudyPlanItem.Activity.WRITTEN).filter(
+        pool_item__canonical_key=f"curriculum:written-exam:{session.exam_id}",
+        catalog_subject_id=session.exam.subject_id,
+    )
+    _complete_written_exams(user, list(tasks))
+
+
+def _complete_written_exams(user: User, tasks: list[StudyPlanItem]) -> None:
+    exam_ids = {task.question_ids[0] for task in tasks if len(task.question_ids) == 1}
+    completed = {
+        (str(exam_id), subject_id)
+        for exam_id, subject_id in WrittenExamSession.objects.filter(
+            user=user,
+            exam_id__in=exam_ids,
+            status=WrittenExamSession.Status.COMPLETED,
+        )
+        .exclude(responses={})
+        .exclude(snapshot__has_key="preview")
+        .values_list("exam_id", "exam__subject_id")
+        .distinct()
+    }
+    for task in tasks:
+        if (
+            len(task.question_ids) == 1
+            and (task.question_ids[0], task.catalog_subject_id) in completed
+        ):
+            _complete_matching_task(task)
+
+
 def _complete_written_batches(user: User, tasks: list[StudyPlanItem]) -> None:
     graded = {
         str(qid): subject_id
@@ -414,12 +461,19 @@ def reconcile_open_plan_evidence(user: User) -> None:
             | Q(activity=activity.REVIEW) & Exists(review_answer)
             | Q(activity=activity.COMPREHENSIVE_EXAM) & Exists(mastery_result)
         )
-        .select_related("content_version__learning_object")
+        .select_related("content_version__learning_object", "pool_item")
     ):
         tasks[task.activity].append(task)
 
     _complete_question_batches(user, tasks[activity.QUESTIONS])
-    _complete_written_batches(user, tasks[activity.WRITTEN])
+    written_exams, written_bank = [], []
+    for task in tasks[activity.WRITTEN]:
+        if task.pool_item and task.pool_item.canonical_key.startswith("curriculum:written-exam:"):
+            written_exams.append(task)
+        else:
+            written_bank.append(task)
+    _complete_written_batches(user, written_bank)
+    _complete_written_exams(user, written_exams)
     for task in tasks[activity.REVIEW] + tasks[activity.COMPREHENSIVE_EXAM]:
         _complete_matching_task(task)
 

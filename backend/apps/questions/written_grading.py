@@ -135,12 +135,19 @@ def score(rubric: list[dict[str, Any]], verdicts: list[str]) -> int:
     )
 
 
+def exam_ai_allowed() -> bool:
+    from .models import WrittenExamSettings
+
+    return not WrittenExamSettings.objects.filter(pk=1, ai_enabled=False).exists()
+
+
 def configured() -> bool:
     return bool(
         settings.WRITTEN_AI_ENABLED
         and re.fullmatch(r"[a-fA-F0-9]{32}", settings.WRITTEN_AI_ACCOUNT_ID)
         and settings.WRITTEN_AI_API_TOKEN
         and settings.WRITTEN_AI_MODEL in MODELS
+        and exam_ai_allowed()
     )
 
 

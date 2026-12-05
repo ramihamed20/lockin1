@@ -1,0 +1,6 @@
+# Applies only to the isolated Staging worker when the token file is present.
+services:
+  written-exam-worker:
+    environment:
+      WRITTEN_AI_API_TOKEN_FILE: /run/secrets/written_ai_api_token
+    secrets: [written_ai_api_token]

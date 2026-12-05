@@ -376,3 +376,135 @@ class WrittenAIBudget(models.Model):
 
     def __str__(self) -> str:
         return str(self.day)
+
+
+class WrittenExam(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sheet = models.ForeignKey(
+        "content.LearningObject", on_delete=models.PROTECT, related_name="written_exams"
+    )
+    subject = models.ForeignKey(
+        "content.CatalogSubject", on_delete=models.PROTECT, related_name="written_exams"
+    )
+    title = models.CharField(max_length=180)
+    total = models.PositiveSmallIntegerField(default=10)
+    questions = models.JSONField(default=list)
+    source_reviewed = models.BooleanField(default=False)
+    revision = models.PositiveIntegerField(default=1)
+    is_published = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("title", "id")
+        indexes = [
+            models.Index(fields=("subject", "is_published"), name="written_exam_subject_idx")
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(total__in=(10, 20)), name="written_exam_total"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class WrittenExamSession(models.Model):
+    class Status(models.TextChoices):
+        IN_PROGRESS = "in_progress", "In progress"
+        SUBMITTED = "submitted", "Submitted"
+        QUEUED = "queued", "Queued"
+        ANALYZING = "analyzing", "Analyzing"
+        GRADING = "grading", "Grading"
+        COMPLETED = "completed", "Completed"
+        REVIEW = "pending_review", "Pending review"
+        FAILED = "failed", "Retry available"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    exam = models.ForeignKey(WrittenExam, on_delete=models.PROTECT, related_name="sessions")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="written_exam_sessions"
+    )
+    start_key = models.UUIDField()
+    snapshot = models.JSONField()
+    responses = models.JSONField(default=dict)
+    grades = models.JSONField(default=list)
+    position = models.PositiveSmallIntegerField(default=0)
+    revision = models.PositiveIntegerField(default=1)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.IN_PROGRESS)
+    allow_ai = models.BooleanField(default=False)
+    score_hundredths = models.PositiveSmallIntegerField(null=True)
+    failure = models.CharField(max_length=32, blank=True)
+    retries = models.PositiveSmallIntegerField(default=0)
+    lease_until = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    submitted_at = models.DateTimeField(null=True)
+    completed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        indexes = [
+            models.Index(fields=("status", "updated_at"), name="written_exam_queue_idx"),
+            models.Index(fields=("user", "exam", "-created_at"), name="written_exam_history_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=("user", "exam", "start_key"), name="written_start_key"),
+            models.UniqueConstraint(
+                fields=("user", "exam"),
+                condition=models.Q(status="in_progress"),
+                name="written_one_open_exam",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status="completed", score_hundredths__lte=2000)
+                    & models.Q(score_hundredths__isnull=False)
+                )
+                | (~models.Q(status="completed") & models.Q(score_hundredths__isnull=True)),
+                name="written_exam_final_score",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return str(self.pk)
+
+
+class WrittenExamAIRequest(models.Model):
+    session = models.ForeignKey(
+        WrittenExamSession, on_delete=models.CASCADE, related_name="ai_calls"
+    )
+    batch = models.PositiveSmallIntegerField()
+    sequence = models.PositiveSmallIntegerField(default=1)
+    model = models.CharField(max_length=100)
+    state = models.CharField(max_length=24, default="reserved")
+    assessments = models.JSONField(default=dict)
+    input_tokens = models.PositiveIntegerField(null=True)
+    output_tokens = models.PositiveIntegerField(null=True)
+    input_bytes = models.PositiveIntegerField(default=0)
+    duration_ms = models.PositiveIntegerField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("session", "batch", "sequence"), name="written_exam_unique_call"
+            )
+        ]
+        indexes = [models.Index(fields=("created_at",), name="written_ai_usage_time_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.session_id}:{self.batch}"
+
+
+class WrittenExamSettings(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    enabled = models.BooleanField(default=True)
+    ai_enabled = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id=1), name="written_settings_singleton")
+        ]
+
+    def __str__(self) -> str:
+        return "Written exam settings"

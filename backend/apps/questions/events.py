@@ -27,3 +27,11 @@ class WrittenAttemptGraded(DomainEvent):
 
     user_id: UUID
     attempt_id: UUID
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WrittenExamCompleted(DomainEvent):
+    event_name = "questions.written_exam_completed"
+
+    user_id: UUID
+    session_id: UUID

@@ -24,7 +24,7 @@ from platform_core.events import publish_after_commit
 
 from .admin_views import _AssessmentPermissionView
 from .events import WrittenAttemptGraded
-from .models import WrittenAIBudget, WrittenAttempt, WrittenQuestion
+from .models import WrittenAIBudget, WrittenAttempt, WrittenExamAIRequest, WrittenQuestion
 from .written_grading import (
     ProviderUnavailable,
     classify,
@@ -221,6 +221,9 @@ def reserve_ai(user: User) -> bool:
     budget = WrittenAIBudget.objects.select_for_update().get(pk=budget.pk)
     own_count = WrittenAttempt.objects.filter(
         user=user, ai_reserved=True, created_at__date=now.date()
+    ).count()
+    own_count += WrittenExamAIRequest.objects.filter(
+        session__user=user, created_at__date=now.date()
     ).count()
     if (
         budget.reserved_calls >= settings.WRITTEN_AI_SITE_DAILY_LIMIT

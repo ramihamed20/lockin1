@@ -21,6 +21,13 @@ services:
       - ./deploy/staging/badge.css:/usr/share/nginx/html/__staging.css:ro
   operations-scheduler:
     profiles: [staging-workers]
+  written-exam-worker:
+    profiles: [staging-written]
+    extends:
+      file: compose.production.yaml
+      service: operations-scheduler
+    command: ["python", "manage.py", "run_operations_scheduler", "--only", "written_exams"]
+    mem_limit: 256m
   mailpit:
     image: axllent/mailpit:v1.31.1
     restart: unless-stopped

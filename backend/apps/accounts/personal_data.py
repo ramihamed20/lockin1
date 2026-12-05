@@ -29,6 +29,8 @@ PERSONAL_MODELS = {
     "content.CatalogWorkspaceSnapshot",
     "content.PracticeSlideProgress",
     "questions.QuestionAnswer",
+    "questions.WrittenExamSession",
+    "questions.WrittenExamAIRequest",
     "assessments.Attempt",
     "assessments.AttemptQuestion",
     "assessments.AttemptAnswer",
@@ -90,6 +92,10 @@ def export_study_rows(label: str, query: QuerySet[Any]) -> list[dict[str, Any]]:
         # Platform question keys are not personal notes. An export must not
         # bypass the release policy for an active assessment.
         excluded |= {"correct_option_ids", "explanation", "option_snapshot", "prompt"}
+    if label == "questions.WrittenExamSession":
+        excluded |= {"snapshot", "grades", "start_key"}
+    if label == "questions.WrittenExamAIRequest":
+        excluded |= {"assessments"}
     fields = [field.attname for field in query.model._meta.fields if field.name not in excluded]
     return list(query.values(*fields))
 

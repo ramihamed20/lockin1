@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState } from "react";
+import { request } from "../../api/client.js";
+import { ExamAnswerFields, useWrittenLabels, writtenKinds } from "./WrittenExamFields.jsx";
+
+function storedDraft(key, fallback) {
+  try { return JSON.parse(window.sessionStorage.getItem(key)) || fallback; }
+  catch { return fallback; }
+}
+
+function storeDraft(key, draft) {
+  try {
+    if (draft) window.sessionStorage.setItem(key, JSON.stringify(draft));
+    else window.sessionStorage.removeItem(key);
+    return true;
+  } catch { return false; }
+}
+
+export function WrittenExamPlayer({ session, userId, onUpdate }) {
+  const label = useWrittenLabels();
+  const key = `lockin:written-exam:draft:${userId}:${session.id}`;
+  const endpoint = `/written-exams/sessions/${session.id}`;
+  const [draft, setDraft] = useState(() => storedDraft(key, null));
+  const [server, setServer] = useState(session);
+  const [error, setError] = useState("");
+  const [stored, setStored] = useState(true);
+  const [dialog, setDialog] = useState(false);
+  const dialogRef = useRef(null);
+  const [allowAi, setAllowAi] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const inFlight = useRef(null);
+  const current = useRef(draft);
+  const position = draft?.position ?? server.position;
+  const responses = { ...server.responses, ...draft?.responses };
+  const question = server.questions[position];
+  const values = responses[position] ?? Array(question.response_slots).fill("");
+  const answered = Object.values(responses).filter((row) => row.some((value) => value.trim())).length;
+  const conflict = draft && draft.revision !== server.revision;
+
+  function edit(nextPosition, nextResponses) {
+    const next = { revision: current.current?.revision ?? server.revision, position: nextPosition,
+      responses: { ...current.current?.responses, ...nextResponses } };
+    current.current = next;
+    setDraft(next);
+    setStored(storeDraft(key, next));
+    setError("");
+  }
+
+  useEffect(() => {
+    if (!draft || conflict || dialog || submitting || inFlight.current) return undefined;
+    const timer = setTimeout(() => {
+      setSaving(true);
+      const pending = request(endpoint, { method: "PATCH", body: draft, allowOfflineQueue: false });
+      inFlight.current = pending;
+      pending.then((fresh) => {
+        setServer(fresh);
+        const newer = current.current;
+        const unsent = newer && newer !== draft ? { ...newer, revision: fresh.revision } : null;
+        current.current = unsent;
+        setDraft(unsent);
+        setStored(storeDraft(key, unsent));
+        setError("");
+      }).catch(async (problem) => {
+        setError(problem.message);
+        if (problem.status === 409) {
+          try {
+            const fresh = await request(endpoint);
+            if (fresh.status === "in_progress") setServer(fresh);
+            else { storeDraft(key, null); onUpdate(fresh); }
+          } catch (refreshError) { setError(refreshError.message); }
+        }
+      }).finally(() => { inFlight.current = null; setSaving(false); });
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [conflict, dialog, draft, endpoint, key, onUpdate, retry, submitting]);
+
+  useEffect(() => {
+    function reconnect() { setRetry((value) => value + 1); }
+    window.addEventListener("online", reconnect);
+    return () => window.removeEventListener("online", reconnect);
+  }, []);
+
+  useEffect(() => {
+    if (dialog && !dialogRef.current?.open) dialogRef.current?.showModal();
+    if (!dialog && dialogRef.current?.open) dialogRef.current.close();
+  }, [dialog]);
+
+  async function submit() {
+    setSubmitting(true);
+    setError("");
+    try {
+      const saved = inFlight.current ? await inFlight.current.catch(() => null) : null;
+      const revision = saved?.revision ?? server.revision;
+      const pending = current.current;
+      const fresh = await request(`${endpoint}/submit`, {
+        method: "POST", allowOfflineQueue: false,
+        body: { revision, responses: pending?.responses ?? {}, allow_ai: allowAi },
+      });
+      storeDraft(key, null);
+      onUpdate(fresh);
+    } catch (problem) {
+      setError(problem.message);
+      if (problem.status === 409) {
+        setDialog(false);
+        try {
+          const fresh = await request(endpoint);
+          if (fresh.status === "in_progress") setServer(fresh);
+          else { storeDraft(key, null); onUpdate(fresh); }
+        } catch (refreshError) { setError(refreshError.message); }
+      }
+    } finally { setSubmitting(false); }
+  }
+
+  function resolveConflict(keepLocal) {
+    const next = keepLocal ? { ...draft, revision: server.revision } : null;
+    current.current = next;
+    setDraft(next);
+    setStored(storeDraft(key, next));
+    setError("");
+  }
+
+  return <div className="written-exam-run">
+    <header className="written-exam-surface written-form">
+      <div className="written-exam-toolbar"><strong>{label(`${answered} of ${session.question_count} answered`, `تمت الإجابة عن ${answered} من ${session.question_count}`)}</strong><span role="status" className="written-exam-muted">{!stored ? label("Browser storage unavailable", "تخزين المتصفح غير متاح") : saving ? label("Saving…", "جارٍ الحفظ…") : draft ? label("Saved in this tab", "محفوظ في علامة التبويب") : label("Saved to your account", "محفوظ في حسابك")}</span></div>
+      <progress aria-label={label("Exam progress", "تقدم الامتحان")} max={session.question_count} value={answered} />
+      <nav className="written-exam-jump" aria-label={label("Exam questions", "أسئلة الامتحان")}>{session.questions.map((_, index) => {
+        const done = responses[index]?.some((value) => value.trim());
+        return <button type="button" key={index} aria-current={index === position ? "step" : undefined} data-answered={Boolean(done)} aria-label={`${label("Question", "السؤال")} ${index + 1}, ${done ? label("answered", "تمت الإجابة") : label("unanswered", "بلا إجابة")}`} disabled={submitting} onClick={() => edit(index, {})}>{index + 1}</button>;
+      })}</nav>
+    </header>
+    {conflict && <div className="written-exam-surface written-form" role="alert"><p>{label("This exam changed in another tab or device. Choose which edits to keep.", "تغيّر الامتحان من علامة تبويب أو جهاز آخر. اختر التعديلات التي تريد الاحتفاظ بها.")}</p><div className="written-exam-toolbar"><button className="btn btn-soft" type="button" onClick={() => resolveConflict(false)}>{label("Use saved answers", "استخدم الإجابات المحفوظة في الحساب")}</button><button className="btn btn-primary" type="button" onClick={() => resolveConflict(true)}>{label("Keep my edits", "احتفظ بتعديلاتي")}</button></div></div>}
+    {error && !dialog && <p role="alert">{error} {draft && !conflict && <button className="btn btn-soft" type="button" onClick={() => setRetry((value) => value + 1)}>{label("Try saving again", "أعد محاولة الحفظ")}</button>}</p>}
+    <section className="written-exam-surface written-form">
+      <p className="written-type">{label(...writtenKinds[question.kind])} · <bdi dir="ltr">{position + 1} / {session.question_count}</bdi></p>
+      <ExamAnswerFields question={question} responses={values} disabled={Boolean(conflict) || submitting} onChange={(index, value) => edit(position, { [position]: values.map((old, slot) => slot === index ? value : old) })} />
+      <div className="written-exam-toolbar">
+        <button type="button" className="btn btn-soft" disabled={position === 0 || submitting} onClick={() => edit(position - 1, {})}>{label("Previous", "السابق")}</button>
+        {position + 1 < session.question_count && <button type="button" className="btn btn-soft" disabled={submitting} onClick={() => edit(position + 1, {})}>{values.some((value) => value.trim()) ? label("Next", "التالي") : label("Skip", "تخطَّ")}</button>}
+        <button type="button" className="btn btn-primary" disabled={Boolean(conflict) || submitting} onClick={() => setDialog(true)}>{label("Finish exam", "إنهاء الامتحان")}</button>
+      </div>
+    </section>
+    <dialog ref={dialogRef} className="written-exam-dialog" aria-labelledby="written-confirm-title" onCancel={(event) => { event.preventDefault(); if (!submitting) setDialog(false); }}>
+      <div className="written-form"><h2 id="written-confirm-title">{label("Submit your exam?", "هل تريد تسليم الامتحان؟")}</h2>
+        <p>{session.question_count - answered} {label("unanswered questions. Answers lock once submitted.", "أسئلة بلا إجابة. تُقفل الإجابات بعد التسليم.")}</p>
+        {server.ai_available && <label className="written-exam-consent"><input type="checkbox" checked={allowAi} disabled={submitting} onChange={(event) => setAllowAi(event.target.checked)} /><span>{label("Allow Cloudflare Workers AI to evaluate answers that need semantic review. Keep personal information out of answers. Without consent those answers go to manual review.", "أوافق على معالجة الإجابات التي تحتاج تقييم المعنى عبر Cloudflare Workers AI. تجنّب كتابة معلومات شخصية. عند عدم الموافقة، تُحال هذه الإجابات للمراجعة اليدوية.")}</span></label>}
+        {error && dialog && <p role="alert">{error}</p>}
+        <div className="written-exam-toolbar"><button className="btn btn-soft" type="button" disabled={submitting} onClick={() => setDialog(false)}>{label("Keep writing", "تابع الإجابة")}</button><button className="btn btn-primary" type="button" disabled={submitting} onClick={submit}>{submitting ? label("Submitting…", "جارٍ التسليم…") : label("Submit exam", "تسليم الامتحان")}</button></div>
+      </div>
+    </dialog>
+  </div>;
+}

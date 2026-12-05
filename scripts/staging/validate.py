@@ -24,7 +24,7 @@ def validate(plan):
                 source = volume["source"]
                 assert "/secure/lockin/" not in source, "Production secrets mount"
                 assert not source.endswith("docker.sock"), "Docker socket mount"
-    for service in ("release", "preflight", "backend") + tuple(name for name in ("operations-scheduler", "file-scan-worker") if name in services):
+    for service in ("release", "preflight", "backend") + tuple(name for name in ("operations-scheduler", "file-scan-worker", "written-exam-worker") if name in services):
         env = services[service]["environment"]
         assert env["POSTGRES_HOST"] == "db", "External database forbidden"
         assert env["POSTGRES_DB"] == "lockin_staging", "Wrong database"
@@ -45,7 +45,7 @@ def validate(plan):
     for secret in plan.get("secrets", {}).values():
         source = secret.get("file", "")
         assert source == "/dev/null" or "/.runtime/staging/" in source, "Non-staging secret"
-    for name in ("backend", "release", "preflight", "edge"):
+    for name in ("backend", "release", "preflight", "edge") + tuple(name for name in ("written-exam-worker",) if name in services):
         assert re.fullmatch(r"ghcr\.io/ramihamed20/lockin-(backend|edge):staging-[0-9a-f]{40}", services[name].get("image", "")), "Only immutable staging images are allowed"
     edge_volumes = services["edge"]["volumes"]
     assert any(v["target"] == "/run/staging/htpasswd" for v in edge_volumes), "Missing access gate"
