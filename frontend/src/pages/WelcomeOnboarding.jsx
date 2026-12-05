@@ -80,15 +80,20 @@ export default function WelcomeOnboarding({ user, onUserUpdate, onThemeSettingsC
   }
 
   if (!subscriptionSession.ready || myGroup.stage === "checking") return <LoadingPanel />;
-  if (subscriptionSession.error || !subscriptionSession.subscription) {
+  if (subscriptionSession.error) {
     return <ErrorPanel message={subscriptionSession.error || t("welcome.error")} onRetry={subscriptionSession.refresh} />;
   }
 
-  const { trial_started_at: trialStart, trial_ends_at: trialEnd } = subscriptionSession.subscription;
-  const trialSpan = Date.parse(trialEnd || "") - Date.parse(trialStart || "");
-  const trialDays = Number.isFinite(trialSpan) && trialSpan > 0
-    ? Math.round(trialSpan / 86_400_000)
-    : 7;
+  const isAr = locale === "ar";
+  const freeHeadline = isAr ? "ابدأ مجاناً، بدون مدة محدودة." : "Start free, with no time limit.";
+  const freeBody = isAr
+    ? "يمكنك دراسة الشيت الأول من كل مادة وتجربة الأسئلة والبطاقات التعليمية وأدوات الدراسة مجاناً."
+    : "Study the first sheet of every subject and try questions, flashcards, and study tools for free.";
+  const freeStartLabel = isAr ? "ابدأ الدراسة" : "Start studying";
+  const freeBadgeLabel = isAr ? "وصول مجاني دائم" : "Permanent Free Access";
+  const legacyTrialEnd = subscriptionSession.subscription?.status === "trialing"
+    ? subscriptionSession.subscription?.trial_ends_at
+    : null;
 
   if (myGroup.stage === "choose") {
     return (
@@ -122,13 +127,13 @@ export default function WelcomeOnboarding({ user, onUserUpdate, onThemeSettingsC
             <img src={assetPath("/icons/lockin-logo.svg")} width="40" height="40" alt="" />
             <strong>Lock-in</strong>
           </span>
-          <span className="welcome-trial-badge">{t("subscription.freeTrial")} · {t("welcome.trialLength", { count: trialDays })}</span>
+          <span className="welcome-trial-badge">{freeBadgeLabel}</span>
         </header>
 
         <section className="welcome-onboarding-content" aria-labelledby="welcome-title">
           <div className="welcome-intro">
-            <h1 id="welcome-title">{t("welcome.title")}</h1>
-            <p>{t("welcome.themeLead")}</p>
+            <h1 id="welcome-title">{freeHeadline}</h1>
+            <p>{freeBody}</p>
           </div>
 
           <fieldset className="welcome-choice-group welcome-theme-group" role="radiogroup" aria-label={t("welcome.theme")}>
@@ -177,8 +182,18 @@ export default function WelcomeOnboarding({ user, onUserUpdate, onThemeSettingsC
             </fieldset>
 
             <dl className="welcome-trial-facts">
-              <div><dt>{t("welcome.access")}</dt><dd>{t("welcome.trialLength", { count: trialDays })}</dd></div>
-              <div><dt>{t("welcome.expires")}</dt><dd>{formatDateTime(trialEnd)}</dd></div>
+              <div>
+                <dt>{t("welcome.access")}</dt>
+                <dd>{isAr ? "الشيت الأول من كل مادة مجاناً" : "First sheet of every subject free"}</dd>
+              </div>
+              {legacyTrialEnd ? (
+                <div><dt>{t("welcome.expires")}</dt><dd>{formatDateTime(legacyTrialEnd)}</dd></div>
+              ) : (
+                <div>
+                  <dt>{isAr ? "المدة" : "Duration"}</dt>
+                  <dd>{isAr ? "بدون مدة محدودة" : "No time limit"}</dd>
+                </div>
+              )}
             </dl>
           </div>
 
@@ -186,7 +201,7 @@ export default function WelcomeOnboarding({ user, onUserUpdate, onThemeSettingsC
         </section>
 
         <footer className="welcome-actions">
-          <button className="btn btn-primary" type="button" disabled={Boolean(pending)} onClick={() => void continueTo("/dashboard")}>{pending === "/dashboard" ? t("welcome.starting") : t("welcome.start")}</button>
+          <button className="btn btn-primary" type="button" disabled={Boolean(pending)} onClick={() => void continueTo("/materials")}>{pending === "/materials" ? t("welcome.starting") : freeStartLabel}</button>
           <button className="welcome-subscribe-link" type="button" disabled={Boolean(pending)} onClick={() => void continueTo("/subscription")}>{pending === "/subscription" ? t("welcome.opening") : t("welcome.subscribe")}</button>
         </footer>
       </div>

@@ -133,11 +133,14 @@ def _rule_error(error: ContentRuleError) -> APIException:
     return ContentRejected(message)
 
 
-def _catalog_document(*, user: User, material_slug: str, sheet_slug: str) -> CatalogDocument:
-    require_entitlement(user=user, entitlement_code="focus.workspace")
+def _catalog_document(
+    *, user: User, material_slug: str, sheet_slug: str
+) -> tuple[CatalogDocument, bool]:
+    from apps.entitlements.free_access_policy import require_sheet_access
+
     try:
         document = CatalogDocument.objects.select_related(
-            "version__learning_object", "managed_file"
+            "version__learning_object__published_version__academic_node", "managed_file"
         ).get(material_slug=material_slug, sheet_slug=sheet_slug, is_active=True)
     except CatalogDocument.DoesNotExist as error:
         raise NotFound("Catalog document not found.") from error
@@ -152,9 +155,15 @@ def _catalog_document(*, user: User, material_slug: str, sheet_slug: str) -> Cat
         or not can_view_learning_object(user=user, learning_object=version.learning_object)
     ):
         raise PermissionDenied("You cannot access this catalog document.")
+    decision = require_sheet_access(
+        user=user,
+        learning_object=version.learning_object,
+        action="workspace",
+        skip_scope_check=True,
+    )
     if not managed_file_delivery_ready(document.managed_file):
         raise CatalogFileUnavailable()
-    return document
+    return document, decision.is_free_preview
 
 
 class CatalogDocumentResolveView(APIView):
@@ -166,13 +175,35 @@ class CatalogDocumentResolveView(APIView):
     """
 
     def get(self, request: Request, material_slug: str, sheet_slug: str) -> Response:
-        document = _catalog_document(
-            user=_user(request), material_slug=material_slug, sheet_slug=sheet_slug
+        from django.utils import timezone as dj_timezone
+
+        from apps.entitlements.free_access_policy import (
+            record_free_access_event,
+            subject_for_learning_object,
+        )
+        from apps.entitlements.models import FreeAccessEvent
+
+        user = _user(request)
+        document, is_free_preview = _catalog_document(
+            user=user, material_slug=material_slug, sheet_slug=sheet_slug
         )
         try:
             view = normalize_view(request.query_params.get("view"))
         except UnknownEditionError as error:
             raise ContentRejected(str(error)) from error
+        if is_free_preview:
+            lo = document.version.learning_object
+            record_free_access_event(
+                event_type=FreeAccessEvent.EventType.STUDY_SESSION,
+                user=user,
+                subject=subject_for_learning_object(lo),
+                learning_object=lo,
+                dedupe_key=f"study:{user.id}:{lo.id}:{dj_timezone.now().strftime('%Y%m%d')}",
+                metadata={"edition": document.edition, "view": view},
+            )
+        allow_export = (not document.version.learning_object.block_file_export) and (
+            not is_free_preview
+        )
         if view == STUDY:
             return Response(
                 {
@@ -181,7 +212,8 @@ class CatalogDocumentResolveView(APIView):
                         "document_version_id": str(document.version_id),
                         "file_id": str(document.managed_file_id),
                         "view_url": f"/api/v1/files/{document.managed_file_id}/view",
-                        "allow_export": not document.version.learning_object.block_file_export,
+                        "allow_export": allow_export,
+                        "is_free_preview": is_free_preview,
                     }
                 }
             )
@@ -208,7 +240,8 @@ class CatalogDocumentResolveView(APIView):
                     "document_version_id": str(document.version_id),
                     "file_id": str(asset.managed_file_id),
                     "view_url": f"/api/v1/files/{asset.managed_file_id}/view",
-                    "allow_export": not document.version.learning_object.block_file_export,
+                    "allow_export": allow_export,
+                    "is_free_preview": is_free_preview,
                 }
             }
         )
@@ -387,7 +420,14 @@ class CatalogMaterialListView(APIView):
         branches.sort(
             key=lambda item: own_cohort_id is not None and item.cohort_id != own_cohort_id
         )
+        from apps.entitlements.free_access_policy import (
+            has_full_study_access,
+            resolve_free_sheet_ids_for_subjects,
+        )
+
         documents_by_subject = _published_documents_by_subject(branches)
+        full_access = has_full_study_access(user)
+        free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(branches)
         results = []
         for subject in branches:
             documents = documents_by_subject.get(subject.id, [])
@@ -406,8 +446,9 @@ class CatalogMaterialListView(APIView):
             by_sheet: dict[UUID, list[CatalogDocument]] = {}
             for document in documents:
                 by_sheet.setdefault(document.version.learning_object_id, []).append(document)
+            subject_free_ids = free_sheets_by_subject.get(subject.id, set())
             sheets = []
-            for number, (_, editions) in enumerate(by_sheet.items(), start=1):
+            for number, (sheet_lo_id, editions) in enumerate(by_sheet.items(), start=1):
                 university = next(
                     (item for item in editions if item.edition == UNIVERSITY), editions[0]
                 )
@@ -416,6 +457,8 @@ class CatalogMaterialListView(APIView):
                 primary = next(
                     (row for row in rows if row["edition"] == university.edition), rows[0]
                 )
+                is_free = sheet_lo_id in subject_free_ids
+                is_locked = not full_access and not is_free
                 sheets.append(
                     {
                         "slug": university.sheet_slug,
@@ -430,6 +473,11 @@ class CatalogMaterialListView(APIView):
                         "hasActiveStudy": primary["hasActiveStudy"],
                         "deliverable": primary["deliverable"],
                         "editions": rows,
+                        "is_free": is_free,
+                        "is_locked": is_locked,
+                        "access_status": "full"
+                        if full_access
+                        else ("free" if is_free else "locked"),
                     }
                 )
             results.append(
@@ -609,20 +657,42 @@ class CatalogQuestionMaterialListView(APIView):
     """
 
     def get(self, request: Request) -> Response:
+        from apps.entitlements.free_access_policy import (
+            has_question_bank_access,
+            resolve_free_past_exam_targets_for_subjects,
+            resolve_free_sheet_ids_for_subjects,
+        )
+
         user = _user(request)
         subjects = _catalog_subjects_for(user)
-        counts = _published_question_counts(subjects, _question_source(request))
+        source = _question_source(request)
+        counts = _published_question_counts(subjects, source)
         sheets_by_subject = _question_sheets_by_subject(subjects)
+        full_q_access = has_question_bank_access(user)
+        free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(subjects)
+        free_past_by_subject = (
+            resolve_free_past_exam_targets_for_subjects(subjects) if source == "exam" else {}
+        )
         results = []
         for subject in subjects:
             sheets: list[dict[str, object]] = []
             subject_total = 0
+            subject_free_ids = free_sheets_by_subject.get(subject.id, set())
+            past_free_ids = free_past_by_subject.get(subject.id, {}).get(
+                "learning_object_ids", set()
+            )
             for number, sheet in enumerate(sheets_by_subject.get(subject.id, []), start=1):
                 total = counts.get(sheet.id, 0)
                 if not total:
                     continue
                 version = sheet.current_version
                 subject_total += total
+                is_free = (
+                    (sheet.id in subject_free_ids or sheet.id in past_free_ids)
+                    if source == "exam"
+                    else (sheet.id in subject_free_ids)
+                )
+                is_locked = not full_q_access and not is_free
                 sheets.append(
                     {
                         "id": str(sheet.id),
@@ -630,6 +700,11 @@ class CatalogQuestionMaterialListView(APIView):
                         "number": number,
                         "title": version.title if version is not None else "Sheet",
                         "questionCount": total,
+                        "is_free": is_free,
+                        "is_locked": is_locked,
+                        "access_status": "full"
+                        if full_q_access
+                        else ("free" if is_free else "locked"),
                     }
                 )
             if not sheets:
@@ -784,14 +859,18 @@ class CatalogSheetQuestionListView(APIView):
     """One Material sheet's published questions, for the reader who owns it."""
 
     def get(self, request: Request, sheet_id: UUID) -> Response:
-        # Subscription access is not checked here on purpose: every route in
-        # this app already passes through SubscriptionProtectedPermission, which
-        # gates the whole content domain on ``content.premium`` and reconciles
-        # the trial a newly verified account should hold. A second check here
-        # would be the same test written twice, and the weaker of the two.
+        from apps.entitlements.free_access_policy import require_sheet_access
+
         user = _user(request)
         sheet, subject = _owned_question_sheet(user, sheet_id)
         source = _question_source(request)
+        require_sheet_access(
+            user=user,
+            learning_object=sheet,
+            action="past_years" if source == "exam" else "questions",
+            subject=subject,
+            skip_scope_check=True,
+        )
         ordered_ids: list[UUID] = []
         pinned_versions: dict[str, str] = {}
         plan_task_raw = (request.query_params.get("plan_task") or "").strip()
@@ -885,14 +964,33 @@ class CatalogSheetQuestionAnswerView(APIView):
     """
 
     def post(self, request: Request, sheet_id: UUID, question_id: UUID) -> Response:
+        from django.utils import timezone as dj_timezone
+
+        from apps.entitlements.free_access_policy import (
+            record_free_access_event,
+            require_sheet_access,
+        )
+        from apps.entitlements.models import FreeAccessEvent
+
         user = _user(request)
-        sheet, _ = _owned_question_sheet(user, sheet_id)
+        sheet, subject = _owned_question_sheet(user, sheet_id)
         question = get_object_or_404(
             _sheet_questions(sheet).select_related(
                 "published_version__academic_node",
                 "published_version__source_learning_object__published_version",
             ),
             id=question_id,
+        )
+        is_exam = (
+            question.published_version is not None
+            and question.published_version.source_kind == "exam"
+        )
+        decision = require_sheet_access(
+            user=user,
+            learning_object=sheet,
+            action="past_years" if is_exam else "questions",
+            subject=subject,
+            skip_scope_check=True,
         )
         raw = request.data.get("choice_ids") if isinstance(request.data, dict) else None
         if not isinstance(raw, list) or not raw:
@@ -905,6 +1003,19 @@ class CatalogSheetQuestionAnswerView(APIView):
             answer, created = answer_question(user=user, question=question, choice_ids=choice_ids)
         except AnswerRejected as error:
             raise AnswerInvalid(str(error)) from error
+        if decision.is_free_preview and created:
+            record_free_access_event(
+                event_type=FreeAccessEvent.EventType.QUESTION_ANSWERED,
+                user=user,
+                subject=subject,
+                learning_object=sheet,
+                dedupe_key=f"q:{user.id}:{question.id}:{dj_timezone.now().strftime('%Y%m%d')}",
+                metadata={
+                    "source_kind": question.published_version.source_kind
+                    if question.published_version
+                    else ""
+                },
+            )
         balance = XpBalance.objects.filter(user=user).first()
         return Response(
             {
@@ -925,14 +1036,27 @@ class CatalogSheetQuestionRetryView(APIView):
     """
 
     def post(self, request: Request, sheet_id: UUID, question_id: UUID) -> Response:
+        from apps.entitlements.free_access_policy import require_sheet_access
+
         user = _user(request)
-        sheet, _ = _owned_question_sheet(user, sheet_id)
+        sheet, subject = _owned_question_sheet(user, sheet_id)
         question = get_object_or_404(
             _sheet_questions(sheet).select_related(
                 "published_version__academic_node",
                 "published_version__source_learning_object__published_version",
             ),
             id=question_id,
+        )
+        is_exam = (
+            question.published_version is not None
+            and question.published_version.source_kind == "exam"
+        )
+        require_sheet_access(
+            user=user,
+            learning_object=sheet,
+            action="past_years" if is_exam else "questions",
+            subject=subject,
+            skip_scope_check=True,
         )
         data = request.data if isinstance(request.data, dict) else {}
         raw = data.get("choice_ids")
@@ -1111,9 +1235,10 @@ def _catalog_document_by_id(*, user: User, document_id: UUID) -> CatalogDocument
         document = CatalogDocument.objects.get(id=document_id)
     except CatalogDocument.DoesNotExist as error:
         raise NotFound("Catalog document not found.") from error
-    return _catalog_document(
+    resolved, _ = _catalog_document(
         user=user, material_slug=document.material_slug, sheet_slug=document.sheet_slug
     )
+    return resolved
 
 
 def _write_input(*, actor: User, data: dict[str, Any]) -> LearningObjectInput:

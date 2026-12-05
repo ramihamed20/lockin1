@@ -234,12 +234,30 @@ def reserve_ai(user: User) -> bool:
 
 class WrittenDirectoryView(APIView):
     def get(self, request: Request) -> Response:
-        rows = available_questions(user_for(request)).values("subject_id", "subject__title", "kind")
+        from apps.entitlements.free_access_policy import (
+            has_question_bank_access,
+            resolve_free_sheet_ids_for_subjects,
+        )
+
+        user = user_for(request)
+        full_access = has_question_bank_access(user)
+        user_subjects = list(student_subjects(user).select_related("source_node"))
+        free_map = resolve_free_sheet_ids_for_subjects(user_subjects)
+        rows = available_questions(user).values("subject_id", "subject__title", "kind")
         subjects: dict[str, dict[str, Any]] = {}
         for row in rows:
             key = str(row["subject_id"])
+            is_free = bool(free_map.get(row["subject_id"]))
             item = subjects.setdefault(
-                key, {"id": key, "title": row["subject__title"], "count": 0, "counts": {}}
+                key,
+                {
+                    "id": key,
+                    "title": row["subject__title"],
+                    "count": 0,
+                    "counts": {},
+                    "is_free": is_free,
+                    "is_locked": not full_access and not is_free,
+                },
             )
             item["count"] += 1
             counts = item["counts"]
@@ -249,9 +267,20 @@ class WrittenDirectoryView(APIView):
 
 class WrittenSubjectView(APIView):
     def get(self, request: Request, subject_id: UUID) -> Response:
+        from apps.entitlements.free_access_policy import (
+            can_access_written_question,
+            has_question_bank_access,
+        )
+
         user = user_for(request)
-        subject = get_object_or_404(student_subjects(user), pk=subject_id)
-        questions = available_questions(user).filter(subject=subject)
+        subject = get_object_or_404(
+            student_subjects(user).select_related("source_node"), pk=subject_id
+        )
+        questions = (
+            available_questions(user)
+            .select_related("source_learning_object")
+            .filter(subject=subject)
+        )
         task_id = request.query_params.get("plan_task")
         if task_id:
             from apps.study_plans.models import StudyPlanItem
@@ -283,6 +312,22 @@ class WrittenSubjectView(APIView):
             rows = [available[key] for key in expected]
         else:
             rows = list(questions[:200])
+        full_access = has_question_bank_access(user)
+        if not full_access:
+            accessible_rows = [
+                row
+                for row in rows
+                if can_access_written_question(user=user, written_question=row).allowed
+            ]
+            if rows and not accessible_rows:
+                raise PermissionDenied(
+                    {
+                        "message": "A subscription is required for these written questions.",
+                        "code": "subscription_required",
+                        "locked": True,
+                    }
+                )
+            rows = accessible_rows
         attempts = {
             row.question_id: row
             for row in WrittenAttempt.objects.filter(user=user, question__in=rows)
@@ -294,6 +339,8 @@ class WrittenSubjectView(APIView):
                 "results": [
                     {
                         **public_question(row),
+                        "is_free": not full_access,
+                        "is_locked": False,
                         "result": result_payload(attempts[row.id]) if row.id in attempts else None,
                     }
                     for row in rows
@@ -304,15 +351,43 @@ class WrittenSubjectView(APIView):
 
 class WrittenAnswerView(APIView):
     def post(self, request: Request, question_id: UUID) -> Response:
+        from apps.entitlements.free_access_policy import (
+            can_access_written_question,
+            check_free_written_ai_budget,
+            record_free_access_event,
+        )
+        from apps.entitlements.models import FreeAccessEvent
+
         user = user_for(request)
         serializer = AnswerSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        free_ai_cost = 0
         with transaction.atomic():
             User.objects.select_for_update().get(pk=user.pk)
             question = get_object_or_404(
-                available_questions(user).select_for_update(of=("self",)), pk=question_id
+                available_questions(user)
+                .select_related("subject__source_node", "source_learning_object")
+                .select_for_update(of=("self",)),
+                pk=question_id,
             )
+            access_decision = can_access_written_question(user=user, written_question=question)
+            if not access_decision.allowed:
+                record_free_access_event(
+                    event_type=FreeAccessEvent.EventType.LOCKED_ATTEMPT,
+                    user=user,
+                    subject=question.subject,
+                    learning_object=question.source_learning_object,
+                    dedupe_key=f"locked:written:{user.id}:{question.id}:{timezone.now().strftime('%Y%m%d%H')}",
+                    metadata={"action": "written"},
+                )
+                raise PermissionDenied(
+                    {
+                        "message": "An active subscription is required for this written question.",
+                        "code": access_decision.reason,
+                        "locked": True,
+                    }
+                )
             existing = WrittenAttempt.objects.filter(user=user, question=question).first()
             if existing:
                 return Response(result_payload(existing))
@@ -345,7 +420,12 @@ class WrittenAnswerView(APIView):
                 "revision": question.revision,
             }
             uncertain = "uncertain" in verdicts
-            use_ai = uncertain and data["allow_ai"] and configured() and reserve_ai(user)
+            can_ai = uncertain and data["allow_ai"] and configured()
+            if can_ai and access_decision.is_free_preview:
+                budget_ok, _, free_ai_cost = check_free_written_ai_budget(user)
+                use_ai = budget_ok and reserve_ai(user)
+            else:
+                use_ai = can_ai and reserve_ai(user)
             attempt = WrittenAttempt.objects.create(
                 question=question,
                 user=user,
@@ -356,6 +436,25 @@ class WrittenAnswerView(APIView):
                 status="processing" if use_ai else ("review" if uncertain else "final"),
                 ai_reserved=use_ai,
             )
+            if access_decision.is_free_preview:
+                record_free_access_event(
+                    event_type=FreeAccessEvent.EventType.QUESTION_ANSWERED,
+                    user=user,
+                    subject=question.subject,
+                    learning_object=question.source_learning_object,
+                    dedupe_key=f"written:{user.id}:{question.id}:{timezone.now().strftime('%Y%m%d')}",
+                    metadata={"kind": question.kind},
+                )
+                if use_ai:
+                    record_free_access_event(
+                        event_type=FreeAccessEvent.EventType.WRITTEN_AI_GRADED,
+                        user=user,
+                        subject=question.subject,
+                        learning_object=question.source_learning_object,
+                        dedupe_key=f"written-ai:{user.id}:{attempt.id}",
+                        cost_millicents=free_ai_cost,
+                        metadata={"question_id": str(question.id)},
+                    )
         if use_ai:
             with suppress(ProviderUnavailable):
                 verdicts = classify(snapshot, attempt.answer, verdicts)

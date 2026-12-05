@@ -78,11 +78,24 @@ export const billingApi = {
   },
 
   async accessSnapshot() {
-    const [subscription, entitlements] = await Promise.all([
-      this.currentSubscription(),
+    const [currentPayload, entitlements] = await Promise.all([
+      request("/subscriptions/current"),
       this.currentEntitlements()
     ]);
-    return { subscription, entitlements };
+    const subscription = currentSubscriptionPayload(currentPayload);
+    return {
+      subscription,
+      entitlements,
+      freeAccessV1Enabled: currentPayload?.free_access_v1_enabled === true,
+      accessTier: typeof currentPayload?.access_tier === "string" ? currentPayload.access_tier : "free"
+    };
+  },
+
+  recordPaywallOpened(payload = {}) {
+    return request("/entitlements/free-access/paywall-event", {
+      method: "POST",
+      body: payload
+    });
   },
 
   async details() {

@@ -7,7 +7,6 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
-from apps.accounts.models import User
 from apps.entitlements.models import EntitlementGrant
 from apps.entitlements.services import sync_subscription_entitlements
 from apps.invoices.services import issue_paid_invoice
@@ -15,7 +14,7 @@ from apps.payments.models import Payment
 from apps.provider_integrations.models import ProviderEvent
 from apps.provider_integrations.services import process_provider_event
 from apps.subscriptions.models import Subscription
-from apps.subscriptions.services import create_trial_for_user, refresh_subscription
+from apps.subscriptions.services import refresh_subscription
 from platform_core.observability import providers
 
 logger = logging.getLogger("lockin.jobs")
@@ -43,16 +42,9 @@ class Command(BaseCommand):
         self.failures = 0
         reconcile_all = bool(options.get("reconcile_all"))
 
-        trials = self._each(
-            User.objects.filter(
-                is_active=True, email_verified_at__isnull=False, subscription_accounts__isnull=True
-            ).iterator(chunk_size=500),
-            stage="trial",
-            identify=lambda user: str(user.id),
-            handle=lambda user: int(
-                create_trial_for_user(user=user, source_reference="reconciliation")[1]
-            ),
-        )
+        # Free Access 1.0 permanently stopped automatic trial creation.
+        # Existing active trials still refresh and expire naturally below.
+        trials = 0
 
         subscription_qs = Subscription.objects.select_related("plan_version")
         if not reconcile_all:

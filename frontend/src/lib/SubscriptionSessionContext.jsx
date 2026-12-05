@@ -95,7 +95,13 @@ export function SubscriptionSessionProvider({ user, children }) {
           throw new Error("Subscription access did not include a valid expiration.");
         }
         retryAttemptRef.current = 0;
-        const readyState = { ready: true, error: "", ...next };
+        const readyState = {
+          ready: true,
+          error: "",
+          ...next,
+          freeAccessV1Enabled: snapshot.freeAccessV1Enabled === true,
+          accessTier: snapshot.accessTier || "free"
+        };
         setState((current) => (sameSubscriptionState(current, readyState) ? current : readyState));
         return next;
       } catch (error) {
@@ -184,11 +190,18 @@ export function SubscriptionSessionProvider({ user, children }) {
     };
   }, [pollIntervalMs, polls, refresh]);
 
+  const freeAccessV1Enabled = state.freeAccessV1Enabled === true;
+  const accessTier = state.accessTier || (accessAllowed ? "paid" : "free");
+  const isFreeTier = freeAccessV1Enabled && !accessAllowed;
+
   const value = useMemo(() => ({
     ...state,
     directAccess,
     accessExempt,
     accessAllowed: Boolean(state.subscription?.access_allowed || directAccess),
+    freeAccessV1Enabled,
+    accessTier,
+    isFreeTier,
     manualPaymentReview: manualPaymentReview(state.subscription),
     pendingManualPayment: hasPendingManualPayment(state.subscription),
     canAccessNow: () => {
@@ -203,7 +216,7 @@ export function SubscriptionSessionProvider({ user, children }) {
     },
     refresh,
     setAuthoritativeSubscription: (subscription) => commit(subscription)
-  }), [accessExempt, commit, directAccess, refresh, state]);
+  }), [accessExempt, accessTier, commit, directAccess, freeAccessV1Enabled, isFreeTier, refresh, state]);
 
   return <SubscriptionSessionContext.Provider value={value}>{children}</SubscriptionSessionContext.Provider>;
 }

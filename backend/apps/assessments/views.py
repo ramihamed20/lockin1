@@ -153,16 +153,26 @@ class PublicQuizListView(ListAPIView[Quiz]):
 
 class PublicQuizDetailView(APIView):
     def get(self, request: Request, quiz_id: UUID) -> Response:
+        from apps.entitlements.free_access_policy import can_access_quiz
+
         try:
             quiz = published_quiz(quiz_id=quiz_id)
         except Quiz.DoesNotExist as error:
             raise NotFound("Quiz not found.") from error
+        user = _user(request)
         version = quiz.published_version
-        if version is None or not can_view_academic_node(
-            user=_user(request), node=version.academic_node
-        ):
+        if version is None or not can_view_academic_node(user=user, node=version.academic_node):
             raise PermissionDenied("You do not have access to this assessment.")
-        return Response(QuizPublicSerializer(quiz).data)
+        decision = can_access_quiz(user=user, quiz=quiz)
+        if not decision.allowed:
+            raise PermissionDenied(
+                {
+                    "message": "An active Lock-in subscription is required for this exam.",
+                    "code": decision.reason,
+                    "locked": True,
+                }
+            )
+        return Response({**QuizPublicSerializer(quiz).data, "is_free": decision.is_free_preview})
 
 
 class ManagementQuizListView(ListAPIView[Quiz]):
@@ -269,12 +279,28 @@ class RejectQuizView(APIView):
 
 class StartAttemptView(APIView):
     def post(self, request: Request, quiz_id: UUID) -> Response:
+        from apps.entitlements.free_access_policy import can_access_quiz
+
+        user = _user(request)
+        try:
+            quiz = published_quiz(quiz_id=quiz_id)
+        except Quiz.DoesNotExist as error:
+            raise NotFound("Quiz not found.") from error
+        decision = can_access_quiz(user=user, quiz=quiz)
+        if not decision.allowed:
+            raise PermissionDenied(
+                {
+                    "message": "An active Lock-in subscription is required for this exam.",
+                    "code": decision.reason,
+                    "locked": True,
+                }
+            )
         serializer = AttemptStartSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         try:
             started = start_attempt(
-                user=_user(request),
+                user=user,
                 quiz_id=quiz_id,
                 idempotency_key=data["idempotency_key"],
                 requested_question_count=data.get("question_count"),

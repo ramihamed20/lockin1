@@ -14,6 +14,7 @@ export const STUDIO_AREAS = [
   ["purchases", "Payments", "payments.view", "coins", "Students"],
   ...(import.meta.env?.VITE_WALLET_PILOT === "true" ? [["wallet-finance", "Financial center (pilot)", "payments.view", "coins", "Students"]] : []),
   ["subscriptions", "Subscriptions", "subscriptions.view", "layers", "Students"],
+  ["free-access", "Free Access Management", "subscriptions.view", "sparkles", "Students"],
   ["content", "Content", "content.view", "file", "Library"],
   ["public-site", "Public Website", "content.manage", "globe", "Library"],
   ["automation", "Automation", "content.view", "sparkles", "Library"],

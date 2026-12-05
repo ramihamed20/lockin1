@@ -9,6 +9,7 @@ import { Icon } from "../../lib/icons.jsx";
 import { hasOperationalCapability } from "../../lib/authz.js";
 import { isStudioRoute, studioSearchResults } from "../../lib/studioAreas.js";
 import { useI18n } from "../I18nProvider.jsx";
+import { FreeAccessUpgradeModal } from "../subscription/FreeAccessUpgradeModal.jsx";
 
 const TYPE_PRESENTATION = {
   subject: { icon: "book-open", label: "search.typeSubject" },
@@ -53,7 +54,8 @@ function resultPresentation(type) {
 
 /** Reusable global-search field and type-ahead result surface. */
 export function GlobalSearch({ onOpenChange, operationsSession = null }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [lockedResult, setLockedResult] = useState(null);
   const navigate = useNavigate();
   const location = useLocation();
   const inputId = useId();
@@ -255,7 +257,13 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
   }, [openSearch]);
 
   function chooseResult(result) {
-    if (!result?.destination) return;
+    if (!result) return;
+    if (result.is_locked) {
+      close();
+      setLockedResult(result);
+      return;
+    }
+    if (!result.destination) return;
     close();
     navigate(result.destination);
   }
@@ -319,11 +327,15 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
             onFocus={() => setActiveIndex(index)}
             onClick={() => chooseResult(result)}
           >
-            <span className="global-search-result-icon"><Icon name={result.icon || presentation.icon} size={18} /></span>
+            <span className="global-search-result-icon"><Icon name={result.is_locked ? "lock" : (result.icon || presentation.icon)} size={18} /></span>
             <span className="global-search-result-copy" dir="auto">
-              <strong><HighlightMatch value={result.title} query={query} /></strong>
+              <strong>
+                <HighlightMatch value={result.title} query={query} />
+                {result.is_free && !result.is_locked && <span className="free-badge-pill" style={{ marginInlineStart: 8 }}>{locale === "ar" ? "مجاني" : "Free"}</span>}
+              </strong>
               {result.type !== "page" && <small>{[result.subtitle, t(presentation.label)].filter(Boolean).join(" · ")}</small>}
             </span>
+            {result.is_locked && <span className="locked-badge-pill" aria-hidden="true"><Icon name="lock" size={12} /></span>}
             {result.metadata?.bookmarked && <span className="global-search-bookmark" aria-label={t("search.bookmarked")}><Icon name="bookmark" size={15} /></span>}
           </button>
         </li>;
@@ -377,5 +389,11 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
       </button>
     </div>
     {createPortal(<>{desktopPanel}{mobilePanel}</>, document.body)}
+    <FreeAccessUpgradeModal
+      open={Boolean(lockedResult)}
+      onClose={() => setLockedResult(null)}
+      surface="search"
+      resourceId={String(lockedResult?.id || lockedResult?.destination || "")}
+    />
   </>;
 }

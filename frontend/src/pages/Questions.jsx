@@ -17,6 +17,7 @@ import { gradeRecordedRetry } from "../lib/practiceRetry.js";
 import { prefersReducedMotion } from "../lib/motion.js";
 import { DirectoryState, QuestionBreadcrumbs, QuestionDirectoryHeader } from "../components/learning/QuestionDirectory.jsx";
 import { PracticeCategory, PracticeSubject, PracticePlayerPage } from "../components/learning/PracticeQuestions.jsx";
+import { FreeAccessUpgradeModal } from "../components/subscription/FreeAccessUpgradeModal.jsx";
 
 /**
  * Exam and AI sheet questions share the player, but use separate published banks.
@@ -219,7 +220,8 @@ export function QuestionSubjectSheets({ user = null }) {
 
 function ExamSubjectSheets({ user = null }) {
   const { categoryId, subjectId } = useParams();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [lockedSheet, setLockedSheet] = useState(null);
   const category = cohortCategories(user).find((item) => item.id === categoryId);
   const { materials, loading, error, reload } = useQuestionMaterials(user, categoryId);
   const material = materials.find((item) => item.slug === subjectId) || null;
@@ -236,18 +238,46 @@ function ExamSubjectSheets({ user = null }) {
       <section className="question-directory" aria-labelledby="question-subject-heading">
         <QuestionDirectoryHeader id="question-subject-heading" title={material.title} backTo={`/questions/categories/${category.id}`} backLabel={t(category.titleKey)} breadcrumbs={<QuestionBreadcrumbs category={category} material={material} />} />
         <section className="material-grid catalog-material-grid" aria-label={t("questions.sheetsLabel")}>
-          {material.sheets.map((sheet) => (
-            <CatalogTile
-              key={sheet.id}
-              title={sheet.title}
-              meta={t("questions.questionCount", { count: sheet.questionCount || 0 })}
-              icon="file-question"
-              kind="question"
-              to={`/questions/categories/${category.id}/subjects/${material.slug}/sheets/${sheet.id}`}
-            />
-          ))}
+          {material.sheets.map((sheet) => {
+            const isLocked = sheet.is_locked === true;
+            const isFreeBadge = !isLocked && sheet.access_status === "free";
+            const metaText = t("questions.questionCount", { count: sheet.questionCount || 0 });
+            const badgeText = isFreeBadge ? (locale === "ar" ? "مجاني" : "Free") : "";
+            return isLocked ? (
+              <button
+                key={sheet.id}
+                type="button"
+                className="catalog-tile catalog-tile--question is-actionable is-locked"
+                data-locked="true"
+                onClick={() => setLockedSheet(sheet)}
+              >
+                <span className="catalog-tile-icon" aria-hidden="true"><Icon name="lock" size={20} /></span>
+                <span className="catalog-tile-copy" dir="auto">
+                  <strong>{sheet.title}</strong>
+                  <small>{metaText}</small>
+                </span>
+                <span className="locked-badge-pill">{locale === "ar" ? "للمشتركين" : "Locked"}</span>
+              </button>
+            ) : (
+              <CatalogTile
+                key={sheet.id}
+                title={sheet.title}
+                meta={badgeText ? `${metaText} · ${badgeText}` : metaText}
+                icon="file-question"
+                kind="question"
+                to={`/questions/categories/${category.id}/subjects/${material.slug}/sheets/${sheet.id}`}
+              />
+            );
+          })}
         </section>
       </section>
+      <FreeAccessUpgradeModal
+        open={Boolean(lockedSheet)}
+        onClose={() => setLockedSheet(null)}
+        surface={`questions:${category.id}`}
+        resourceId={lockedSheet?.id || ""}
+        learningObjectId={lockedSheet?.id || ""}
+      />
     </Page>
   );
 }

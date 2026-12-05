@@ -108,6 +108,13 @@ class ProductCatalogView(APIView):
             results = _prices_for_reader(products=products, results=results, user=request.user)
         else:
             results = _general_prices(results)
+        # Hide legacy trial plans from student catalog offers.
+        for product_data in results:
+            product_data["plans"] = [
+                plan_data
+                for plan_data in product_data.get("plans", [])
+                if plan_data.get("code") != settings.DEFAULT_TRIAL_PLAN_CODE
+            ]
         # The guided checkout explicitly accepts the published 2026.10 policy
         # before every purchase. The payment endpoint checks its activation
         # whenever the user has accepted that policy, even if the deployment

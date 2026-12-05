@@ -12,3 +12,4 @@ EMAIL_BACKEND = env("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.E
 # Community is unlaunched and closed in production; development opts in so the
 # implementation stays exercised while it waits.
 COMMUNITY_ENABLED = env_bool("COMMUNITY_ENABLED", True)
+FREE_ACCESS_V1_ENABLED = env_bool("FREE_ACCESS_V1_ENABLED", True)

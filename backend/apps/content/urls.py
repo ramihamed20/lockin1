@@ -153,7 +153,11 @@ urlpatterns = [
     # Keep the structural UUID route before the two-slug alias resolver: UUIDs
     # are valid slugs, so the broader pattern would otherwise shadow workspace
     # GET/PATCH requests and return 404/405 before authorization is evaluated.
-    path("catalog/documents/<uuid:document_id>/workspace", CatalogWorkspaceView.as_view()),
+    path(
+        "catalog/documents/<uuid:document_id>/workspace",
+        CatalogWorkspaceView.as_view(),
+        name="catalog-workspace",
+    ),
     path(
         "catalog/documents/<uuid:document_id>/summaries",
         DocumentSummaryCollectionView.as_view(),
@@ -309,6 +313,7 @@ urlpatterns = [
     path(
         "catalog/documents/<slug:material_slug>/<slug:sheet_slug>",
         CatalogDocumentResolveView.as_view(),
+        name="catalog-document-resolve",
     ),
     path("catalog/practice", PracticeDirectoryView.as_view(), name="practice-directory"),
     path("catalog/practice/<uuid:set_id>", PracticeSetView.as_view(), name="practice-set"),

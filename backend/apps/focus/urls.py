@@ -79,14 +79,19 @@ urlpatterns = [
     path("focus/lock-in/teams/<uuid:team_id>/invitations", InviteFriendView.as_view()),
     path("focus/rescue/suggestions", RescueSuggestionsView.as_view()),
     path("focus/rescue/sessions/<uuid:session_id>", RescueSessionView.as_view()),
-    path("focus/active-study/start", ActiveStudyStartView.as_view()),
-    path("focus/active-study/<uuid:run_id>/quiz", ActiveStudyQuizView.as_view()),
-    path("focus/active-study/<uuid:run_id>/continue", ActiveStudyContinueView.as_view()),
+    path("focus/active-study/start", ActiveStudyStartView.as_view(), name="active-study-start"),
+    path("focus/active-study/<uuid:run_id>/quiz", ActiveStudyQuizView.as_view(), name="active-study-quiz"),
+    path("focus/active-study/<uuid:run_id>/continue", ActiveStudyContinueView.as_view(), name="active-study-continue"),
     path(
         "focus/managed-active-study/sheets/<uuid:sheet_id>",
         ManagedActiveStudyAvailabilityView.as_view(),
+        name="managed-active-study-availability",
     ),
-    path("focus/managed-active-study/start", ManagedActiveStudyStartView.as_view()),
+    path(
+        "focus/managed-active-study/start",
+        ManagedActiveStudyStartView.as_view(),
+        name="managed-active-study-start",
+    ),
     path("focus/paper-workspace/scenes", LofiScenesView.as_view(), name="lofi-scenes"),
     path(
         "focus/paper-workspace/youtube-search",
@@ -111,19 +116,30 @@ urlpatterns = [
     path(
         "focus/managed-active-study/<uuid:run_id>/questions",
         ManagedActiveStudyQuestionsView.as_view(),
+        name="managed-active-study-questions",
     ),
-    path("focus/managed-active-study/<uuid:run_id>/answer", ManagedActiveStudyAnswerView.as_view()),
-    path("focus/managed-active-study/<uuid:run_id>/submit", ManagedActiveStudySubmitView.as_view()),
+    path(
+        "focus/managed-active-study/<uuid:run_id>/answer",
+        ManagedActiveStudyAnswerView.as_view(),
+        name="managed-active-study-answer",
+    ),
+    path(
+        "focus/managed-active-study/<uuid:run_id>/submit",
+        ManagedActiveStudySubmitView.as_view(),
+        name="managed-active-study-submit",
+    ),
     path(
         "focus/managed-active-study/<uuid:run_id>/<str:action>",
         ManagedActiveStudyRunView.as_view(),
+        name="managed-active-study-action",
     ),
-    path("focus/documents/<uuid:document_version_id>", FocusDocumentView.as_view()),
+    path("focus/documents/<uuid:document_version_id>", FocusDocumentView.as_view(), name="focus-document"),
     path(
         "focus/documents/<uuid:document_version_id>/annotations",
         FocusAnnotationsView.as_view(),
+        name="focus-annotations",
     ),
-    path("focus/sessions", FocusSessionListCreateView.as_view()),
+    path("focus/sessions", FocusSessionListCreateView.as_view(), name="focus-sessions"),
     path("focus/lock-in/availability", LockInAvailabilityView.as_view()),
     path("focus/lock-in", LockInBootstrapView.as_view()),
     path("focus/lock-in/teams", LockInTeamsView.as_view()),
@@ -148,9 +164,11 @@ urlpatterns = [
     path(
         "focus/sessions/<uuid:session_id>/workspace",
         FocusWorkspaceStateView.as_view(),
+        name="focus-session-workspace",
     ),
     path(
         "focus/sessions/<uuid:session_id>/<str:action>",
         FocusSessionActionView.as_view(),
+        name="focus-session-action",
     ),
 ]

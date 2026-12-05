@@ -148,3 +148,256 @@ class EntitlementGrantAudit(models.Model):
 
     def __str__(self) -> str:
         return f"{self.grant_id}:{self.action}"
+
+
+class SubjectFreeAccessPolicy(models.Model):
+    class Mode(models.TextChoices):
+        AUTOMATIC = "automatic", "Automatic (first published sheet)"
+        MANUAL = "manual", "Manual (single selected sheet)"
+        MULTIPLE = "multiple", "Multiple free sheets"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    subject = models.OneToOneField(
+        "content.CatalogSubject",
+        on_delete=models.CASCADE,
+        related_name="free_access_policy",
+    )
+    mode = models.CharField(max_length=16, choices=Mode.choices, default=Mode.AUTOMATIC)
+    enabled = models.BooleanField(default=True)
+    past_years_enabled = models.BooleanField(default=True)
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("subject_id",)
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(starts_at__isnull=True)
+                    | models.Q(ends_at__isnull=True)
+                    | models.Q(ends_at__gt=models.F("starts_at"))
+                ),
+                name="free_access_policy_window_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("enabled", "mode"), name="free_policy_enabled_mode_idx"),
+            models.Index(fields=("starts_at", "ends_at"), name="free_policy_window_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.subject_id}:{self.mode}:{'on' if self.enabled else 'off'}"
+
+
+class FreeSheetRule(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    policy = models.ForeignKey(
+        SubjectFreeAccessPolicy,
+        on_delete=models.CASCADE,
+        related_name="sheet_rules",
+    )
+    learning_object = models.ForeignKey(
+        "content.LearningObject",
+        on_delete=models.CASCADE,
+        related_name="free_sheet_rules",
+    )
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("policy", "learning_object"),
+                name="free_sheet_rule_policy_sheet_unique",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(starts_at__isnull=True)
+                    | models.Q(ends_at__isnull=True)
+                    | models.Q(ends_at__gt=models.F("starts_at"))
+                ),
+                name="free_sheet_rule_window_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("learning_object", "starts_at", "ends_at"), name="free_sheet_rule_obj_idx"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.policy_id}:{self.learning_object_id}"
+
+
+class FreePastExamRule(models.Model):
+    """Subject-level free past-year exam selection (independent of sheet-linked past years)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    policy = models.ForeignKey(
+        SubjectFreeAccessPolicy,
+        on_delete=models.CASCADE,
+        related_name="past_exam_rules",
+    )
+    learning_object = models.ForeignKey(
+        "content.LearningObject",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="free_past_exam_rules",
+    )
+    quiz = models.ForeignKey(
+        "assessments.Quiz",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="free_past_exam_rules",
+    )
+    exam_label = models.CharField(max_length=120, blank=True)
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(learning_object__isnull=False)
+                    | models.Q(quiz__isnull=False)
+                    | ~models.Q(exam_label="")
+                ),
+                name="free_past_exam_target_present",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(starts_at__isnull=True)
+                    | models.Q(ends_at__isnull=True)
+                    | models.Q(ends_at__gt=models.F("starts_at"))
+                ),
+                name="free_past_exam_window_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("policy", "learning_object"), name="free_past_exam_lo_idx"),
+            models.Index(fields=("policy", "quiz"), name="free_past_exam_quiz_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.policy_id}:{self.learning_object_id or self.quiz_id or self.exam_label}"
+
+
+class FreeAccessConfig(models.Model):
+    """Singleton admin-configurable limits for Free Access written AI grading."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    written_ai_enabled = models.BooleanField(default=True)
+    written_ai_per_user_daily_limit = models.PositiveIntegerField(default=10)
+    written_ai_global_daily_limit = models.PositiveIntegerField(default=500)
+    written_ai_cost_millicents_per_call = models.PositiveIntegerField(default=150)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Free Access Configuration"
+
+    def __str__(self) -> str:
+        return f"FreeAccessConfig(written_ai={'on' if self.written_ai_enabled else 'off'})"
+
+
+class FreeAccessEvent(models.Model):
+    class EventType(models.TextChoices):
+        STUDY_SESSION = "study_session", "Free study session"
+        QUESTION_ANSWERED = "question_answered", "Free question answered"
+        LOCKED_ATTEMPT = "locked_attempt", "Locked content attempt"
+        PAYWALL_OPENED = "paywall_opened", "Paywall modal opened"
+        CONVERTED_TO_PAID = "converted_to_paid", "Converted from free to paid"
+        WRITTEN_AI_GRADED = "written_ai_graded", "Free written AI graded"
+
+    class AccessTier(models.TextChoices):
+        FREE = "free", "Free Access"
+        FREE_WINDOW = "free_access_window", "Free Access Window"
+        TRIAL = "trialing", "Legacy Trial"
+        PAID = "paid", "Paid Subscriber"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event_type = models.CharField(max_length=32, choices=EventType.choices)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="free_access_events",
+    )
+    subject = models.ForeignKey(
+        "content.CatalogSubject",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="free_access_events",
+    )
+    learning_object = models.ForeignKey(
+        "content.LearningObject",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="free_access_events",
+    )
+    access_tier = models.CharField(
+        max_length=24, choices=AccessTier.choices, default=AccessTier.FREE
+    )
+    dedupe_key = models.CharField(max_length=180, blank=True)
+    cost_millicents = models.PositiveIntegerField(default=0)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("event_type", "dedupe_key"),
+                condition=~models.Q(dedupe_key=""),
+                name="free_access_event_dedupe_unique",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("event_type", "created_at"), name="free_event_type_time_idx"),
+            models.Index(
+                fields=("user", "event_type", "created_at"), name="free_event_user_type_idx"
+            ),
+            models.Index(
+                fields=("subject", "event_type", "created_at"), name="free_event_subj_type_idx"
+            ),
+            models.Index(fields=("access_tier", "event_type"), name="free_event_tier_type_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.event_type}:{self.user_id}"

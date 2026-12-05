@@ -25,10 +25,16 @@ from .services import refresh_subscription, schedule_cancellation, transition_su
 
 class CurrentSubscriptionView(APIView):
     def get(self, request: Request) -> Response:
+        from apps.entitlements.free_access_policy import (
+            is_free_access_v1_enabled,
+            user_access_tier,
+        )
+
         user = request.user
         if not isinstance(user, User):
             raise NotFound()
         subscription = current_subscription_for_user(user=user)
+        free_v1 = is_free_access_v1_enabled()
         if subscription is None:
             free_until = free_access_ends_at(user)
             snapshot = (
@@ -38,9 +44,21 @@ class CurrentSubscriptionView(APIView):
                 if free_until
                 else None
             )
-            return Response({"subscription": snapshot})
+            return Response(
+                {
+                    "subscription": snapshot,
+                    "free_access_v1_enabled": free_v1,
+                    "access_tier": user_access_tier(user),
+                }
+            )
         subscription = refresh_subscription(subscription=subscription)
-        return Response({"subscription": SubscriptionSerializer(subscription).data})
+        return Response(
+            {
+                "subscription": SubscriptionSerializer(subscription).data,
+                "free_access_v1_enabled": free_v1,
+                "access_tier": user_access_tier(user),
+            }
+        )
 
 
 class CancelSubscriptionView(APIView):
@@ -69,10 +87,13 @@ class AdminSubscriptionTransitionView(APIView):
         actor = request.user
         if not isinstance(actor, User):
             raise NotFound()
+        to_status = str(serializer.validated_data["to_status"])
+        if to_status == Subscription.Status.TRIALING:
+            raise ValidationError({"to_status": ["New free trials cannot be activated."]})
         try:
             result = transition_subscription(
                 subscription_id=subscription_id,
-                to_status=str(serializer.validated_data["to_status"]),
+                to_status=to_status,
                 reason_code=str(serializer.validated_data["reason_code"]),
                 source=SubscriptionTransition.Source.ADMIN,
                 effective_at=timezone.now(),

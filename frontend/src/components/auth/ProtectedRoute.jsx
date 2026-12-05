@@ -138,7 +138,13 @@ export function ProtectedRoute({ user, loading = false, operationsSession = null
   if (subscriptionRequired && !subscriptionSession.ready && subscriptionSession.error) {
     return <FullScreenState message={subscriptionSession.error || "Checking your Lock-in access…"} actionLabel={subscriptionSession.error ? "Try again" : ""} onAction={subscriptionSession.error ? subscriptionSession.refresh : null} />;
   }
-  if (subscriptionRequired && subscriptionSession.ready && !subscriptionSession.canAccessNow()) {
+  const freeAccessRoute = subscriptionSession.freeAccessV1Enabled && (
+    location.pathname === "/"
+    || ["/dashboard", "/materials", "/questions", "/review", "/progress", "/progression", "/search", "/bookmarks", "/achievements"].some(
+      (path) => location.pathname === path || location.pathname.startsWith(`${path}/`)
+    )
+  );
+  if (subscriptionRequired && subscriptionSession.ready && !subscriptionSession.canAccessNow() && !freeAccessRoute) {
     return <Suspense fallback={<LoadingPanel />}><ExpiredAccess /></Suspense>;
   }
   // Question-only subscribers arrive at a usable bank rather than landing in

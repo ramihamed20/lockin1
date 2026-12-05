@@ -309,6 +309,13 @@ class WrittenQuestion(models.Model):
     subject = models.ForeignKey(
         "content.CatalogSubject", on_delete=models.PROTECT, related_name="written_questions"
     )
+    source_learning_object = models.ForeignKey(
+        "content.LearningObject",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="written_questions",
+    )
     prompt = models.TextField()
     kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.EXPLAIN)
     response_slots = models.PositiveSmallIntegerField(default=1)

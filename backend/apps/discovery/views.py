@@ -39,6 +39,41 @@ class SearchView(APIView):
             academic_path=academic_path,
             limit=limit,
         )
+        from apps.content.models import CatalogSubject
+        from apps.entitlements.free_access_policy import (
+            has_full_study_access,
+            resolve_free_sheet_ids_for_subjects,
+        )
+
+        full_access = has_full_study_access(request.user)
+        if not full_access and results:
+            subjects = list(
+                CatalogSubject.objects.select_related("source_node").filter(is_active=True)
+            )
+            free_sheet_ids: set[str] = set()
+            for id_set in resolve_free_sheet_ids_for_subjects(subjects).values():
+                free_sheet_ids.update(str(item) for item in id_set)
+            sanitized = []
+            for item in results:
+                entry = dict(item)
+                kind = str(entry.get("kind") or entry.get("resource_kind") or "")
+                resource_id = str(entry.get("learning_object_id") or entry.get("id") or "")
+                is_free = resource_id in free_sheet_ids
+                is_locked = (
+                    kind in {"sheet", "document", "learning_object", "question", "quiz"}
+                    and not is_free
+                )
+                entry["is_free"] = is_free
+                entry["is_locked"] = is_locked
+                if is_locked:
+                    entry.pop("snippet", None)
+                    entry.pop("body", None)
+                    entry.pop("summary", None)
+                    entry.pop("excerpt", None)
+                sanitized.append(entry)
+            results = sanitized
+        else:
+            results = [{**item, "is_free": False, "is_locked": False} for item in results]
         return Response(
             {
                 "count": len(results),

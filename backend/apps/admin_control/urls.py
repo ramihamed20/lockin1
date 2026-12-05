@@ -141,3 +141,45 @@ urlpatterns = [
         name="plan-action",
     ),
 ]
+
+from .free_access_views import (  # noqa: E402
+    AdminFreeAccessAnalyticsView,
+    AdminFreeAccessAuditView,
+    AdminFreeAccessBulkView,
+    AdminFreeAccessConfigView,
+    AdminFreeAccessSubjectDetailView,
+    AdminFreeAccessSubjectsView,
+)
+
+urlpatterns += [
+    path(
+        "operations/admin/free-access/subjects",
+        AdminFreeAccessSubjectsView.as_view(),
+        name="free-access-subjects",
+    ),
+    path(
+        "operations/admin/free-access/subjects/<uuid:subject_id>",
+        AdminFreeAccessSubjectDetailView.as_view(),
+        name="free-access-subject-detail",
+    ),
+    path(
+        "operations/admin/free-access/bulk",
+        AdminFreeAccessBulkView.as_view(),
+        name="free-access-bulk",
+    ),
+    path(
+        "operations/admin/free-access/config",
+        AdminFreeAccessConfigView.as_view(),
+        name="free-access-config",
+    ),
+    path(
+        "operations/admin/free-access/analytics",
+        AdminFreeAccessAnalyticsView.as_view(),
+        name="free-access-analytics",
+    ),
+    path(
+        "operations/admin/free-access/audit",
+        AdminFreeAccessAuditView.as_view(),
+        name="free-access-audit",
+    ),
+]

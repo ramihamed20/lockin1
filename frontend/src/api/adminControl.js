@@ -348,5 +348,20 @@ export const adminControlApi = {
     if (assistantDailyQuota !== undefined) body.assistant_daily_quota = Number(assistantDailyQuota);
     return request("/operations/admin/study-plan/ai-telemetry", { method: "POST", body });
   },
-  studyPlanOperations: () => request("/operations/admin/study-plan/operations")
+  studyPlanOperations: () => request("/operations/admin/study-plan/operations"),
+  freeAccessSubjects: (filters = {}) => request(`/operations/admin/free-access/subjects${buildQueryString({
+    q: filters.q?.trim(),
+    program: filters.program,
+    cohort: filters.cohort,
+    status: filters.status
+  })}`),
+  updateFreeAccessSubject: (subjectId, body) => request(
+    `/operations/admin/free-access/subjects/${id(subjectId, "subject identifier")}`,
+    { method: "PUT", body }
+  ),
+  bulkFreeAccess: (body) => request("/operations/admin/free-access/bulk", { method: "POST", body }),
+  freeAccessConfig: () => request("/operations/admin/free-access/config"),
+  updateFreeAccessConfig: (body) => request("/operations/admin/free-access/config", { method: "PUT", body }),
+  freeAccessAnalytics: (days = 30) => request(`/operations/admin/free-access/analytics?days=${Math.max(1, Number(days) || 30)}`),
+  freeAccessAudit: () => request("/operations/admin/free-access/audit")
 };

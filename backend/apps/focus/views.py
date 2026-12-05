@@ -284,9 +284,36 @@ class _ManagedStudyView(APIView):
         return result
 
     def study_scope(
-        self, request: Request, run_id: UUID | None = None
+        self,
+        request: Request,
+        run_id: UUID | None = None,
+        sheet_id: UUID | None = None,
     ) -> tuple[User, LearnFromOthersRoute | None]:
         if not self.pilot:
+            user = _user(request)
+            from apps.content.models import LearningObject
+            from apps.entitlements.free_access_policy import require_sheet_access
+
+            if sheet_id is not None:
+                sheet = (
+                    LearningObject.objects.select_related("published_version__academic_node")
+                    .filter(pk=sheet_id)
+                    .first()
+                )
+                if sheet is not None:
+                    require_sheet_access(user=user, learning_object=sheet, action="active_study")
+                    return user, None
+            if run_id is not None:
+                run = (
+                    ActiveStudyRun.objects.select_related("sheet__published_version__academic_node")
+                    .filter(pk=run_id, user=user)
+                    .first()
+                )
+                if run is not None and run.sheet_id:
+                    require_sheet_access(
+                        user=user, learning_object=run.sheet, action="active_study"
+                    )
+                    return user, None
             return _authorize(request), None
         user = _user(request)
         try:
@@ -312,7 +339,7 @@ class ManagedActiveStudyAvailabilityView(_ManagedStudyView):
         responses={200: OpenApiTypes.OBJECT},
     )
     def get(self, request: Request, sheet_id: UUID) -> Response:
-        user, route = self.study_scope(request)
+        user, route = self.study_scope(request, sheet_id=sheet_id)
         try:
             return Response(
                 managed_active_study_availability(
@@ -332,9 +359,9 @@ class ManagedActiveStudyStartView(_ManagedStudyView):
         request=ManagedActiveStudyStartSerializer,
     )
     def post(self, request: Request) -> Response:
-        user, route = self.study_scope(request)
         serializer = ManagedActiveStudyStartSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        user, route = self.study_scope(request, sheet_id=serializer.validated_data["sheet_id"])
         try:
             run, created = start_managed_active_study(
                 user=user,
@@ -457,6 +484,26 @@ def _authorize(request: Request) -> User:
     user = _user(request)
     require_entitlement(user=user, entitlement_code="focus.workspace")
     return user
+
+
+def _authorize_document_version(
+    request: Request, document_version_id: UUID, *, action: str = "workspace"
+) -> User:
+    from apps.content.models import LearningObjectVersion
+    from apps.entitlements.free_access_policy import require_sheet_access
+
+    user = _user(request)
+    version = (
+        LearningObjectVersion.objects.select_related(
+            "learning_object__published_version__academic_node"
+        )
+        .filter(pk=document_version_id)
+        .first()
+    )
+    if version is not None:
+        require_sheet_access(user=user, learning_object=version.learning_object, action=action)
+        return user
+    return _authorize(request)
 
 
 def _rule_error(error: ValueError) -> APIException:
@@ -947,7 +994,7 @@ def _session_payload(*, user: User, session: FocusSession) -> dict[str, object]:
 class FocusDocumentView(APIView):
     @extend_schema(operation_id="focus_document_retrieve", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request, document_version_id: UUID) -> Response:
-        user = _authorize(request)
+        user = _authorize_document_version(request, document_version_id, action="workspace")
         document = resolve_focus_document(
             user=user,
             document_version_id=document_version_id,
@@ -1532,7 +1579,7 @@ def _page_numbers(value: str | None, *, wide: bool = False) -> tuple[int, ...]:
 class FocusAnnotationsView(APIView):
     @extend_schema(operation_id="focus_annotations_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request, document_version_id: UUID) -> Response:
-        user = _authorize(request)
+        user = _authorize_document_version(request, document_version_id, action="annotations")
         document = resolve_annotation_document(
             user=user,
             document_version_id=document_version_id,
@@ -1571,7 +1618,7 @@ class FocusAnnotationsView(APIView):
         responses={200: OpenApiTypes.OBJECT},
     )
     def post(self, request: Request, document_version_id: UUID) -> Response:
-        user = _authorize(request)
+        user = _authorize_document_version(request, document_version_id, action="annotations")
         document = resolve_annotation_document(
             user=user,
             document_version_id=document_version_id,

@@ -32,6 +32,7 @@ const Quality = lazyWithRecovery(() => import("../features/admin/Quality.jsx"));
 const StudyPlanAdmin = lazyWithRecovery(() => import("../features/admin/StudyPlanAdmin.jsx"));
 const KnowledgeGraphAdmin = lazyWithRecovery(() => import("../features/admin/KnowledgeGraphAdmin.jsx"));
 const ContentQualityAdmin = lazyWithRecovery(() => import("../features/admin/ContentQualityAdmin.jsx"));
+const FreeAccessManagement = lazyWithRecovery(() => import("../features/admin/FreeAccessManagement.jsx"));
 
 export default function OperationsAdmin({ operationsSession, theme, onThemeChange, onLogout }) {
   const location = useLocation();
@@ -56,6 +57,7 @@ export default function OperationsAdmin({ operationsSession, theme, onThemeChang
     "wallet-finance": <WalletAdminPilot />,
     purchases: <PaymentsConsole canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} key={initialQuery} initialQuery={initialQuery} canManage={hasOperationalCapability(operationsSession, "payments.manage")} />,
     subscriptions: <><SubscriptionsConsole canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} key={initialQuery} initialQuery={initialQuery} canManage={hasOperationalCapability(operationsSession, "subscriptions.manage")} /><Plans operationsSession={operationsSession} /></>,
+    "free-access": <FreeAccessManagement canManage={hasOperationalCapability(operationsSession, "subscriptions.manage")} canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} />,
     notifications: <Notifications operationsSession={operationsSession} />,
     feedback: <><SubjectRequestsInbox canManage={hasOperationalCapability(operationsSession, "moderation.manage")} /><FeedbackInbox canManage={hasOperationalCapability(operationsSession, "moderation.manage")} /></>,
     reports: <ReportsCenter operationsSession={operationsSession} />,

@@ -1,0 +1,154 @@
+@layer interaction {
+  @keyframes free-upgrade-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes free-upgrade-rise {
+    from { opacity: 0; transform: translateY(10px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .free-upgrade-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal-backdrop, 100);
+    display: grid;
+    place-items: center;
+    padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
+    background: color-mix(in srgb, var(--overlay) 88%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    animation: free-upgrade-fade 180ms ease-out both;
+  }
+
+  .free-upgrade-modal {
+    position: relative;
+    z-index: var(--z-modal, 110);
+    inline-size: min(420px, 100%);
+    padding: 28px 24px 22px;
+    border-radius: 24px;
+    border: 1px solid color-mix(in srgb, var(--text) 10%, var(--border));
+    background: var(--material-thick);
+    -webkit-backdrop-filter: var(--material-filter);
+    backdrop-filter: var(--material-filter);
+    box-shadow: var(--shadow-float);
+    text-align: center;
+    outline: none;
+    animation: free-upgrade-rise 220ms var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  }
+
+  .free-upgrade-close {
+    position: absolute;
+    inset-block-start: 14px;
+    inset-inline-end: 14px;
+  }
+
+  .free-upgrade-icon {
+    inline-size: 56px;
+    block-size: 56px;
+    margin: 0 auto 16px;
+    display: grid;
+    place-items: center;
+    border-radius: 18px;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+
+  .free-upgrade-modal h2 {
+    margin: 0 0 10px;
+    color: var(--text);
+    font-size: var(--text-xl);
+    font-weight: var(--weight-bold);
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+  }
+
+  .free-upgrade-modal p {
+    margin: 0 0 22px;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+
+  .free-upgrade-actions {
+    display: grid;
+    gap: 10px;
+  }
+
+  .free-upgrade-btn-primary,
+  .free-upgrade-btn-secondary {
+    inline-size: 100%;
+    min-block-size: 46px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-weight: var(--weight-semibold);
+  }
+
+  .free-upgrade-btn-continue {
+    inline-size: 100%;
+    min-block-size: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    transition: color var(--motion-fast), background-color var(--motion-fast);
+  }
+
+  .free-upgrade-btn-continue:hover:where(html.ix-hover *) {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  [dir="rtl"] .free-upgrade-arrow {
+    scale: -1 1;
+  }
+
+  .free-badge-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: var(--radius-full);
+    background: var(--success-soft, rgba(69, 207, 143, 0.14));
+    border: 1px solid color-mix(in srgb, var(--success, #45cf8f) 32%, transparent);
+    color: var(--success, #45cf8f);
+    font-size: 0.72rem;
+    font-weight: var(--weight-bold);
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .locked-badge-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    background: var(--surface-2);
+    border: 1px solid var(--separator);
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: var(--weight-semibold);
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .free-upgrade-backdrop,
+    .free-upgrade-modal {
+      animation: none;
+    }
+  }
+}

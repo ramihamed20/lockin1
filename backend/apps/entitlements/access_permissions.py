@@ -1,14 +1,10 @@
 import logging
 from typing import TYPE_CHECKING
 
-from django.db import DatabaseError
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import BasePermission
 
 from apps.accounts.models import User
-from apps.product_catalog.models import Plan
-from apps.subscriptions.services import create_trial_for_user
-from platform_core.observability import providers
 
 from .services import EntitlementDecision, entitlement_decision
 
@@ -68,53 +64,75 @@ QUESTION_CONTENT_ROUTES = frozenset(
 
 WRITTEN_QUESTION_ROUTES = frozenset({"written-directory", "written-subject", "written-answer"})
 
-
-def _user_needs_trial_reconciliation(user: User) -> bool:
-    from apps.subscriptions.models import Subscription
-
-    return not Subscription.objects.filter(account__primary_user=user).exists()
+# Routes that enforce resource-level Free Access 1.0 inside the view when
+# FREE_ACCESS_V1_ENABLED is True. Paid-only apps (study_plans, biweekly) and
+# paid-only endpoints (document-study-assistance, document-translation,
+# personal-sheets, lofi-scenes, youtube-search) remain strictly blocked here.
+FREE_ACCESS_RESOURCE_ROUTES = frozenset(
+    {
+        # Content catalog & workspace (enforced per-sheet inside views)
+        "content:catalog-materials",
+        "content:catalog-added-subjects",
+        "content:catalog-document-resolve",
+        "content:catalog-workspace",
+        "content:recent-workspaces",
+        "content:document-summaries",
+        "content:sheet-summaries",
+        "content:sheet-summary-detail",
+        "content:catalog-questions",
+        "content:catalog-sheet-questions",
+        "content:catalog-sheet-question-answer",
+        "content:catalog-sheet-question-retry",
+        "content:practice-directory",
+        "content:practice-set",
+        "content:practice-check",
+        "content:practice-hint",
+        # Focus Workspace, Annotations, Sessions & Active Study (enforced per-sheet)
+        "focus:focus-document",
+        "focus:focus-annotations",
+        "focus:focus-sessions",
+        "focus:focus-session-workspace",
+        "focus:focus-session-action",
+        "focus:active-study-start",
+        "focus:active-study-quiz",
+        "focus:active-study-continue",
+        "focus:managed-active-study-availability",
+        "focus:managed-active-study-start",
+        "focus:managed-active-study-questions",
+        "focus:managed-active-study-answer",
+        "focus:managed-active-study-submit",
+        "focus:managed-active-study-action",
+        # Written questions (enforced per-question + AI budget)
+        "questions:written-directory",
+        "questions:written-subject",
+        "questions:written-answer",
+        # Assessments / past-year exams (enforced per-quiz)
+        "assessments:quiz-list",
+        "assessments:quiz-detail",
+        "assessments:quiz-attempts",
+        "assessments:attempt-detail",
+        "assessments:attempt-resume",
+        "assessments:attempt-submit",
+        "assessments:attempt-activities",
+        "assessments:attempt-answer",
+        "assessments:assessment-result",
+        "assessments:assessment-review",
+        # Discovery search (enforced via lock metadata & no paid snippet leakage)
+        "discovery:search",
+        # Progress & Answer Review (user's own study history, no locked answer leakage)
+        "progress:summary",
+        "progress:dashboard",
+        "progress:recent-study",
+        "review:queue",
+        "review:answer",
+        "review:weekly-recall",
+    }
+)
 
 
 def subscription_access_decision(*, user: User, entitlement_code: str) -> EntitlementDecision:
-    """Decide entitlement, reconciling the trial an eligible account should already hold.
+    """Decide authoritative subscription entitlement without creating legacy trials."""
 
-    Reconciliation is deliberate: a verified account that somehow reaches a
-    protected domain without a subscription row gets the trial it was entitled
-    to at verification, rather than a denial it cannot act on.
-    """
-
-    decision = entitlement_decision(user=user, entitlement_code=entitlement_code)
-    if decision.allowed or not user.is_email_verified:
-        return decision
-    if not _user_needs_trial_reconciliation(user):
-        return decision
-    try:
-        create_trial_for_user(user=user, source_reference="entitlement-policy-reconciliation")
-    except (Plan.DoesNotExist, ValueError) as error:
-        # A missing, retired or unpublished trial plan is a deployment fault,
-        # not a request fault. It used to escape a permission class as an
-        # unhandled exception, which turned every study endpoint into a 500 for
-        # every newly verified account. Fail closed on premium access instead,
-        # and make the configuration fault loud enough to find.
-        logger.error(
-            "Trial plan is unavailable, so entitlement reconciliation was skipped",
-            exc_info=error,
-            extra={"entitlement_code": entitlement_code},
-        )
-        providers.metric_sink.increment(
-            "entitlement.trial_plan.unavailable",
-            attributes={"reason": type(error).__name__},
-        )
-        return decision
-    except DatabaseError as error:
-        logger.exception(
-            "Entitlement reconciliation failed against the database",
-            extra={"entitlement_code": entitlement_code},
-        )
-        providers.error_reporter.capture_exception(
-            error, context={"stage": "entitlement-policy-reconciliation"}
-        )
-        return decision
     return entitlement_decision(user=user, entitlement_code=entitlement_code)
 
 
@@ -124,16 +142,15 @@ class SubscriptionProtectedPermission(BasePermission):
     message = "An active Lock-in subscription is required for this study feature."
 
     def has_permission(self, request: "Request", view: "APIView") -> bool:
+        from .free_access_policy import is_free_access_v1_enabled
+
         match = request.resolver_match
         app_name = match.app_names[-1] if match and match.app_names else ""
         entitlement = PROTECTED_APP_ENTITLEMENTS.get(app_name)
         if match is None or entitlement is None:
             return True
-        # Built from the app name rather than read from ``view_name``: these URLs
-        # are included under the ``platform_core`` namespace, so ``view_name``
-        # carries that prefix and would never match this set.
-        if f"{app_name}:{match.url_name}" in PER_OBJECT_ENTITLEMENT_VIEWS:
-            # The view owns this decision and must reach the same gate itself.
+        route_key = f"{app_name}:{match.url_name}"
+        if route_key in PER_OBJECT_ENTITLEMENT_VIEWS:
             return True
         user = request.user
         if not isinstance(user, User) or not user.is_authenticated:
@@ -150,19 +167,16 @@ class SubscriptionProtectedPermission(BasePermission):
             and entitlement_decision(user=user, entitlement_code="questions.access").allowed
         ):
             return True
-        if subscription_access_decision(user=user, entitlement_code=entitlement).allowed:
-            return True
-        if allows_questions_access:
-            return entitlement_decision(user=user, entitlement_code="questions.access").allowed
-        return False
+        # Resource-level Free Access 1.0: let whitelisted routes reach their view,
+        # where object-level policies strictly enforce free vs locked resources.
+        return bool(
+            is_free_access_v1_enabled()
+            and (route_key in FREE_ACCESS_RESOURCE_ROUTES or app_name in {"progress", "review"})
+        )
 
 
 def require_subscription_access(*, user: User, entitlement_code: str) -> None:
-    """Apply the subscription gate inside a view listed in ``PER_OBJECT_ENTITLEMENT_VIEWS``.
-
-    Raises the same ``PermissionDenied`` the global gate raises, so a caller that
-    is not entitled sees exactly the response it saw before the exemption.
-    """
+    """Apply the subscription gate inside a view listed in ``PER_OBJECT_ENTITLEMENT_VIEWS``."""
 
     if not subscription_access_decision(user=user, entitlement_code=entitlement_code).allowed:
         raise PermissionDenied(SubscriptionProtectedPermission.message)

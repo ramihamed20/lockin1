@@ -137,6 +137,8 @@ def lock_individual_account(*, user: User) -> SubscriptionAccount:
 def create_trial_for_user(
     *, user: User, started_at: datetime | None = None, source_reference: str = ""
 ) -> tuple[Subscription, bool]:
+    if not getattr(settings, "FREE_TRIAL_CREATION_ENABLED", False):
+        raise ValueError("Free trials are no longer available.")
     if user.email_verified_at is None or user.status != User.Status.ACTIVE:
         raise ValueError("A trial requires a verified active account.")
     # Locked before the "has this account any subscription at all" question is
@@ -292,13 +294,16 @@ def transition_subscription(
     from_status = subscription.status
     if restore_trial:
         if (
-            from_status != Subscription.Status.ACTIVE or to_status != Subscription.Status.TRIALING
-            or source != SubscriptionTransition.Source.ADMIN or actor is None
+            from_status != Subscription.Status.ACTIVE
+            or to_status != Subscription.Status.TRIALING
+            or source != SubscriptionTransition.Source.ADMIN
+            or actor is None
             or not subscription.trial_plan_version_id
             or subscription.plan_version_id != subscription.trial_plan_version_id
             or period_started_at != subscription.trial_started_at
             or period_ends_at != subscription.trial_ends_at
-            or period_started_at is None or period_ends_at is None
+            or period_started_at is None
+            or period_ends_at is None
             or not period_started_at <= effective_at < period_ends_at
             or subscription.last_payment_at is not None
         ):
