@@ -58,3 +58,70 @@ def test_true_false_requires_boolean_and_no_fake_options() -> None:
     paths = {error["path"] for error in raised.value.errors}
     assert "parts[0].questions[0].correct_answer" in paths
     assert "parts[0].questions[0].options" in paths
+
+
+def test_validation_cache_checks_changed_bank_and_plan(monkeypatch: pytest.MonkeyPatch) -> None:
+    from collections import OrderedDict
+    from dataclasses import replace
+
+    from apps.content import active_study_questions as module
+
+    monkeypatch.setattr(module, "_validated_banks", OrderedDict())
+    original = module.validate_active_study_questions
+    calls = 0
+
+    def counted(*args: object, **kwargs: object) -> object:
+        nonlocal calls
+        calls += 1
+        return original(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(module, "validate_active_study_questions", counted)
+    difficulty = ActiveStudyDifficulty(
+        "easy", target_pages_per_part=5, questions_per_checkpoint=1, final_exam_questions=1
+    )
+    question = _mcq(1)
+    payload = {
+        "parts": [{"part": 1, "questions": [question]}],
+        "final_exam": {"questions": [_mcq(2)]},
+    }
+
+    def check(rule: ActiveStudyDifficulty) -> None:
+        module.ensure_valid_active_study_questions(
+            payload,
+            difficulty=rule,
+            number_of_parts=1,
+            page_ranges=[{"start_page": 1, "end_page": 5}],
+            question_format="parts",
+        )
+
+    check(difficulty)
+    check(difficulty)
+    assert calls == 1
+    with pytest.raises(ActiveStudyQuestionValidationError):
+        check(replace(difficulty, final_exam_questions=2))
+    question["correct_answer"] = "invalid"
+    with pytest.raises(ActiveStudyQuestionValidationError):
+        check(difficulty)
+    with pytest.raises(ActiveStudyQuestionValidationError):
+        check(difficulty)
+    assert calls == 4
+    question["correct_answer"] = "A"
+    check(difficulty)
+    assert calls == 5
+
+
+@pytest.mark.parametrize("field", ["type", "correct_answer"])
+@pytest.mark.parametrize("value", [[], {}, ["A"], {"value": "A"}])
+def test_unhashable_question_fields_are_validation_errors(field, value) -> None:
+    difficulty = ActiveStudyDifficulty(
+        "easy", target_pages_per_part=5, questions_per_checkpoint=1, final_exam_questions=1
+    )
+    question = _mcq(1)
+    question[field] = value
+    payload = {
+        "parts": [{"part": 1, "questions": [question]}],
+        "final_exam": {"questions": [_mcq(2)]},
+    }
+    with pytest.raises(ActiveStudyQuestionValidationError) as raised:
+        validate_active_study_questions(payload, difficulty=difficulty, number_of_parts=1)
+    assert f"parts[0].questions[0].{field}" in {error["path"] for error in raised.value.errors}

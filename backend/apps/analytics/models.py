@@ -23,6 +23,7 @@ class AnalyticsFact(models.Model):
             )
         ]
         indexes = [
+            models.Index(fields=("occurred_at",), name="analytics_occurred_at_idx"),
             models.Index(fields=("metric", "occurred_at"), name="analytics_metric_time_idx"),
             models.Index(fields=("actor_id", "occurred_at"), name="analytics_actor_time_idx"),
             models.Index(

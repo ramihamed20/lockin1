@@ -1,11 +1,11 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWorkspacePaneVisible, useWorkspaceSplit } from "./workspacePane.js";
 import { assetPath } from "../../lib/utils.js";
-import { boundedOutputScale, pdfPageAspectRatio } from "../document/coordinateTransforms.js";
+import { pdfPageAspectRatio } from "../document/coordinateTransforms.js";
 import { WORKSPACE_RENDER } from "../config.js";
-import { PdfRenderQueue, pdfRenderGenerationIsCurrent } from "./pdfRenderQueue.js";
+import { PdfRenderQueue, pdfRenderGenerationIsCurrent, releasePdfPageResources } from "./pdfRenderQueue.js";
 import { loadPdfLibrary } from "./pdfJsAdapter.js";
-import { catalogCanvasPixelBudget, catalogDetailCanvasPixelBudget, deferDuringScroll } from "./renderBudget.js";
+import { catalogCanvasPixelBudget, catalogDetailCanvasPixelBudget, catalogPageBitmapScale, catalogRenderOverscan, deferDuringScroll, limitCatalogBitmapScale } from "./renderBudget.js";
 import { pdfDetailArea, pdfDetailCovers, pdfDetailNeeded, visiblePageArea } from "./pdfDetailArea.js";
 import { visiblePdfPages } from "./visiblePdfPages.js";
 import { recordWorkspacePdfLoadTiming } from "./workspacePerformance.js";
@@ -18,7 +18,6 @@ export const A4_PAGE_GAP = 14;
 export const MAX_A4_CANVAS_PIXELS = WORKSPACE_RENDER.maximumCatalogCanvasPixels;
 export const MAX_A4_CANVAS_EDGE = WORKSPACE_RENDER.maximumCatalogCanvasEdge;
 
-const A4_RENDER_OVERSCAN_PAGES = WORKSPACE_RENDER.catalogOverscanPages;
 const RENDER_SCALE_SETTLE_MS = WORKSPACE_RENDER.renderScaleSettleMs;
 const SCROLL_SETTLE_MS = WORKSPACE_RENDER.scrollSettleMs;
 const CANVAS_EVICTION_MS = WORKSPACE_RENDER.catalogCanvasEvictionMs;
@@ -35,11 +34,7 @@ const SLOW_LOAD_NOTICE_MS = 15_000;
  */
 export function a4RenderQualityScale(renderZoom, devicePixelRatio = 1, pageAspectRatio = A4_PAGE_RATIO, maximumPixels = MAX_A4_CANVAS_PIXELS) {
   const pageHeight = A4_PAGE_WIDTH * pdfPageAspectRatio(1, pageAspectRatio);
-  const budgetScale = boundedOutputScale(A4_PAGE_WIDTH, pageHeight, devicePixelRatio, renderZoom, maximumPixels);
-  const limitedScale = Math.min(budgetScale, MAX_A4_CANVAS_EDGE / A4_PAGE_WIDTH, MAX_A4_CANVAS_EDGE / pageHeight);
-  // Quantize only the offscreen canvas backing-store density to avoid repeated
-  // raster allocations. The visual document zoom remains the exact CSS scale.
-  return Math.max(1, Math.round(limitedScale * 8) / 8);
+  return catalogPageBitmapScale(A4_PAGE_WIDTH, pageHeight, renderZoom, devicePixelRatio, maximumPixels);
 }
 
 const GEOMETRY_MEASURE_CONCURRENCY = 8;
@@ -66,12 +61,14 @@ function releaseCanvas(canvas) {
  * scroll position that never moved, so the reader slid forward through pages it
  * was never asked to turn.
  */
-async function measureEveryPage(documentProxy, isCancelled) {
-  const total = documentProxy.numPages;
+async function measurePageRange(documentProxy, startPage, endPage, isCancelled) {
+  const first = Math.max(1, startPage);
+  const last = Math.min(documentProxy.numPages, endPage);
   const geometry = new Map();
-  let nextPage = 1;
+  if (first > last) return geometry;
+  let nextPage = first;
   async function measure() {
-    while (nextPage <= total) {
+    while (nextPage <= last) {
       const pageNumber = nextPage;
       nextPage += 1;
       if (isCancelled()) return;
@@ -81,7 +78,7 @@ async function measureEveryPage(documentProxy, isCancelled) {
       geometry.set(pageNumber, { width: viewport.width, height: viewport.height });
     }
   }
-  const workers = Math.max(1, Math.min(GEOMETRY_MEASURE_CONCURRENCY, total));
+  const workers = Math.max(1, Math.min(GEOMETRY_MEASURE_CONCURRENCY, last - first + 1));
   await Promise.all(Array.from({ length: workers }, measure));
   return geometry;
 }
@@ -92,6 +89,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
   const paneActive = useWorkspacePaneVisible();
   const canvasRefs = useRef([null, null]);
   const visibleCanvasRef = useRef(0);
+  const loadedPageRef = useRef(null);
   const renderedRef = useRef({ documentProxy: null, qualityScale: 0 });
   const evictionTimerRef = useRef(null);
   const retiredCanvasRafRef = useRef(null);
@@ -266,10 +264,13 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
   }, [releaseDetail, renderController, renderQueue]);
 
   useEffect(() => {
+    // A long sheet may have hundreds of shells, but only live raster pages
+    // need to respond to each viewport settle.
+    if (!paneActive || !documentProxy || !shouldRender) return undefined;
     const listeners = renderController.viewportListeners;
     listeners?.add(updateDetail);
     return () => { listeners?.delete(updateDetail); };
-  }, [renderController, updateDetail]);
+  }, [documentProxy, paneActive, renderController, shouldRender, updateDetail]);
 
   useEffect(() => {
     // Cached bounds do not prove the bitmap survived backgrounding on iOS.
@@ -315,6 +316,8 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
             canvas.height = 0;
           }
           renderedRef.current = { documentProxy: null, qualityScale: 0 };
+          releasePdfPageResources(loadedPageRef.current);
+          loadedPageRef.current = null;
         }, evictionDelayMs);
       }
       return undefined;
@@ -349,10 +352,14 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
         const renderStarted = window.performance.now();
         try {
           const pdfPage = await documentProxy.getPage(pageNumber);
-          if (!pdfRenderGenerationIsCurrent(renderController, renderGeneration, isCancelled())) return;
+          if (!pdfRenderGenerationIsCurrent(renderController, renderGeneration, isCancelled())) {
+            releasePdfPageResources(pdfPage);
+            return;
+          }
+          loadedPageRef.current = pdfPage;
           const rawViewport = pdfPage.getViewport({ scale: 1 });
           onPageGeometry?.(pageNumber, rawViewport.width, rawViewport.height);
-          const pdfScale = (A4_PAGE_WIDTH / rawViewport.width) * qualityScale;
+          const pdfScale = limitCatalogBitmapScale(rawViewport.width, rawViewport.height, (A4_PAGE_WIDTH / rawViewport.width) * qualityScale, maximumPixels);
           const viewport = pdfPage.getViewport({ scale: pdfScale });
           const nextCanvasIndex = visibleCanvasRef.current === 0 ? 1 : 0;
           backCanvasIndex = nextCanvasIndex;
@@ -459,13 +466,29 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
     });
 
     return cancelQueuedRender;
-  }, [documentProxy, evictionDelayMs, onPageGeometry, onPageOutcome, onPageRendered, pageNumber, paneActive, priority, qualityScale, renderController, renderQueue, renderRevision, shouldRender, wakeToken]);
+  }, [documentProxy, evictionDelayMs, onPageGeometry, onPageOutcome, onPageRendered, pageNumber, paneActive, priority, qualityScale, maximumPixels, renderController, renderQueue, renderRevision, shouldRender, wakeToken]);
+
+  useLayoutEffect(() => {
+    const primaryCanvases = [...canvasRefs.current];
+    const detailCanvases = [...detailCanvasRefs.current];
+    return () => {
+      // Zero canvas backing stores before React detaches DOM nodes so WebKit /
+      // iPad Safari releases GPU memory immediately on tab switch or unmount.
+      for (const canvas of [...primaryCanvases, ...detailCanvases]) {
+        if (!canvas) continue;
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    };
+  }, []);
 
   useEffect(() => () => {
     renderQueue.cancel(`page:${pageNumber}`);
+    releasePdfPageResources(loadedPageRef.current);
+    loadedPageRef.current = null;
     if (evictionTimerRef.current) window.clearTimeout(evictionTimerRef.current);
     if (retiredCanvasRafRef.current !== null) cancelAnimationFrame(retiredCanvasRafRef.current);
-  }, [pageNumber, renderQueue]);
+  }, [documentProxy, pageNumber, renderQueue]);
 
   return <>
     <canvas ref={(canvas) => { canvasRefs.current[0] = canvas; }} className="workspace-v2-a4-canvas is-visible" width={0} height={0} aria-label={`PDF page ${pageNumber}`} />
@@ -529,7 +552,7 @@ export function ContinuousA4Pdf({
   const [renderRevision, setRenderRevision] = useState(0);
   // Bumped when a kept pane or the browser page returns, see A4PdfCanvas.
   const paneActive = useWorkspacePaneVisible();
-  const { isMulti: isSplitPane } = useWorkspaceSplit();
+  const { isMulti: isSplitPane, splitIds } = useWorkspaceSplit();
   const [wakeToken, setWakeToken] = useState(0);
   const wasPaneActiveRef = useRef(paneActive);
   useEffect(() => {
@@ -871,6 +894,7 @@ export function ContinuousA4Pdf({
     let cancelled = false;
     let loadingTask;
     let finishPdfRead = () => {};
+    let rememberTimer = 0;
     async function load() {
       const measureLoad = import.meta.env.VITE_WORKSPACE_BENCHMARK === "1";
       const started = measureLoad ? window.performance.now() : 0;
@@ -899,17 +923,25 @@ export function ContinuousA4Pdf({
           // connection goes; an unreachable server then opens the stored copy.
           const stored = !cancelled && isPdfNetworkFailure(error) ? await downloadedPdfSource(pdfUrl) : null;
           if (!stored || cancelled) throw error;
-          void loadingTask.destroy();
+          await loadingTask.destroy().catch(() => undefined);
+          if (cancelled) return;
           loadingTask = pdfjs.getDocument(stored);
           nextDocument = await loadingTask.promise;
           usingStoredBytes = true;
         }
         if (cancelled) return;
         const parsed = measureLoad ? window.performance.now() : 0;
-        const geometry = await measureEveryPage(nextDocument, () => cancelled);
+        // Measure short/medium PDFs completely up front (eliminates mixed-height
+        // scroll shifts). For large textbooks (>16 pages), measure the opening
+        // window up front so page 1 paints immediately, then measure the rest in
+        // the background.
+        const total = nextDocument.numPages;
+        const targetStart = Math.max(1, Math.min(total, primaryPageRef.current || 1));
+        const immediateLimit = total <= 16 ? total : Math.min(total, Math.max(12, targetStart + 4));
+        const geometry = await measurePageRange(nextDocument, 1, immediateLimit, () => cancelled);
         if (cancelled) return;
         if (measureLoad) recordWorkspacePdfLoadTiming({
-          pageCount: nextDocument.numPages,
+          pageCount: total,
           libraryMs: libraryReady - started,
           sourceMs: sourceReady - libraryReady,
           parseMs: parsed - sourceReady,
@@ -917,10 +949,25 @@ export function ContinuousA4Pdf({
         });
         applyMeasuredGeometry(geometry);
         setDocumentProxy(nextDocument);
-        // Reuse PDF.js's transport, then save all bytes in the background.
-        if (!usingStoredBytes) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
-        onPageCount(nextDocument.numPages);
+        onPageCount(total);
         setStatus("");
+        if (immediateLimit < total) {
+          void measurePageRange(nextDocument, immediateLimit + 1, total, () => cancelled)
+            .then((rest) => {
+              if (cancelled || !rest.size) return;
+              const merged = new Map(geometry);
+              rest.forEach((value, key) => merged.set(key, value));
+              applyMeasuredGeometry(merged);
+            })
+            .catch(() => undefined);
+        }
+        // Defer full-file offline capture slightly so page-1 byte-range fetches
+        // and canvas rasterization complete uncontested.
+        if (!usingStoredBytes) {
+          rememberTimer = window.setTimeout(() => {
+            if (!cancelled) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
+          }, 1500);
+        }
       } catch (error) {
         if (!cancelled) {
           const message = error.message || "This PDF could not be displayed.";
@@ -932,9 +979,10 @@ export function ContinuousA4Pdf({
     load();
     return () => {
       cancelled = true;
+      window.clearTimeout(rememberTimer);
       finishPdfRead();
       renderQueueRef.current?.clear();
-      loadingTask?.destroy();
+      void loadingTask?.destroy().catch(() => undefined);
     };
   }, [applyMeasuredGeometry, loadRevision, onPageCount, pdfUrl]);
 
@@ -968,7 +1016,7 @@ export function ContinuousA4Pdf({
     const stage = stageRef.current;
     const documentRoot = documentRootRef.current;
     if (!stage || !documentRoot || !pageElementsRef.current.size) return undefined;
-    const renderVisibility = new Map();
+    const renderVisibility = new Set();
     const pageRatios = new Map();
     const geometryIsLocked = () => documentRoot.classList.contains("is-live-pinching") || documentRoot.classList.contains("is-zoom-settling");
     const updateCurrentFromGeometry = () => {
@@ -994,18 +1042,21 @@ export function ContinuousA4Pdf({
     const renderObserver = new window.IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         const pdfPage = Number(/** @type {HTMLElement} */ (entry.target).dataset.pdfPage);
-        if (pdfPage > 0) renderVisibility.set(pdfPage, entry.isIntersecting);
+        if (pdfPage <= 0) return;
+        if (entry.isIntersecting) renderVisibility.add(pdfPage);
+        else renderVisibility.delete(pdfPage);
       });
-      const nextPages = new Set();
-      renderVisibility.forEach((isVisible, pageNumber) => {
-        if (isVisible) nextPages.add(pageNumber);
-      });
+      const nextPages = new Set(renderVisibility);
       if (!nextPages.size) return;
       if (renderControllerRef.current.suspended) pendingNearbyPagesRef.current = nextPages;
       else commitNearbyPages(nextPages);
     }, { root: stage, rootMargin: isHorizontal ? "0px 160%" : "160% 0px", threshold: 0 });
     const pageObserver = new window.IntersectionObserver((entries) => {
-      entries.forEach((entry) => pageRatios.set(Number(/** @type {HTMLElement} */ (entry.target).dataset.workspacePage), entry.isIntersecting ? entry.intersectionRatio : 0));
+      entries.forEach((entry) => {
+        const key = Number(/** @type {HTMLElement} */ (entry.target).dataset.workspacePage);
+        if (entry.isIntersecting && entry.intersectionRatio > 0) pageRatios.set(key, entry.intersectionRatio);
+        else pageRatios.delete(key);
+      });
       if (geometryIsLocked()) return;
       let currentPage = primaryPageKeyRef.current;
       let currentRatio = 0;
@@ -1049,7 +1100,7 @@ export function ContinuousA4Pdf({
   const lastVisiblePage = pdfPages.at(-1) || firstVisiblePage;
   // Enlarged page bitmaps consume much more GPU memory. Keep fewer off-screen
   // pages rasterized while zoomed in; retain the wider buffer at fit/zoom-out.
-  const renderOverscanPages = zoom > 1 ? 2 : A4_RENDER_OVERSCAN_PAGES;
+  const renderOverscanPages = catalogRenderOverscan(zoom, isSplitPane ? splitIds.length : 1);
   // The render observer's margin is a share of the stage height, so a sheet of
   // short 16:9 slides admits several times more pages than a tall A4 one, and
   // every extra page is a full-size canvas held in memory. This is how far the
@@ -1080,8 +1131,8 @@ export function ContinuousA4Pdf({
   // gets its own wider slot, so students can still pan the enlarged page.
   const slotWidth = horizontalPageSlotWidth(stageViewport.width, zoom, A4_PAGE_WIDTH);
   const pageGap = slotWidth / zoom - A4_PAGE_WIDTH;
-  const maximumPageHeight = pages.reduce((height, entry) => Math.max(height,
-    A4_PAGE_WIDTH * (entry.kind === "virtual" ? A4_PAGE_RATIO : pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio)), 0);
+  const maximumPageHeight = useMemo(() => pages.reduce((height, entry) => Math.max(height,
+    A4_PAGE_WIDTH * (entry.kind === "virtual" ? A4_PAGE_RATIO : pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio)), 0), [defaultPageAspectRatio, pageAspectRatios, pages]);
   const horizontalDocumentHeight = maximumPageHeight * zoom;
   // Render the whiteboard action outside the zoomed page layer. Previously it
   // was scaled with the PDF and could sit below the scrollable surface's final
@@ -1223,13 +1274,13 @@ export function ContinuousA4Pdf({
             }}
             aria-label={entry.kind === "virtual" ? `${entry.background} workspace page after PDF page ${entry.pdfPage}` : `PDF page ${entry.pdfPage} of ${pageCount}`}
           >
-            {entry.kind === "pdf" && <A4PdfCanvas
+            {entry.kind === "pdf" && paneActive && (pagesToRender.has(entry.pdfPage) || Math.abs(entry.pdfPage - primaryPage) <= renderReach * 2) && <A4PdfCanvas
               documentProxy={documentProxy}
               pageNumber={entry.pdfPage}
               pageAspectRatio={pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio}
               renderZoom={renderScale}
               shouldRender={pagesToRender.has(entry.pdfPage)}
-              evictionDelayMs={Math.abs(entry.pdfPage - primaryPage) > renderReach * 2 ? DISTANT_CANVAS_EVICTION_MS : CANVAS_EVICTION_MS}
+              evictionDelayMs={isSplitPane || Math.abs(entry.pdfPage - primaryPage) > renderReach * 2 ? DISTANT_CANVAS_EVICTION_MS : CANVAS_EVICTION_MS}
               renderRevision={pagesToRender.has(entry.pdfPage) ? renderRevision : 0}
               wakeToken={wakeToken}
               renderController={renderControllerRef.current}

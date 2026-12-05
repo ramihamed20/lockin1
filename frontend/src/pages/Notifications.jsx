@@ -1,3 +1,4 @@
+import "../styles/route-notifications.css";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motivationApi } from "../api/motivation.js";

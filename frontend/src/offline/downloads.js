@@ -3,6 +3,7 @@ import { offlineDatabase } from "./database.js";
 import { offlineAccessStatus } from "./lease.js";
 import { captureOfflineSession, mutateOfflineCache } from "./sessionScope.js";
 import { fetchPdfBlob } from "./pdfTransfer.js";
+import { warmOfflineReader } from "./readerWarmerRegistry.js";
 
 const cacheName = (userId) => `lock-in-private-offline-v1-${userId}`;
 const cacheKey = (userId, itemId, checksum = "") => new URL(`/__lockin_offline__/${encodeURIComponent(userId)}/${encodeURIComponent(itemId)}${checksum ? `/${encodeURIComponent(checksum)}` : ""}`, globalThis.location.origin).href;
@@ -133,8 +134,8 @@ export async function offlineItemState(userId, item, manifest = null) {
   return metadata.some(Boolean) || stored.some(Boolean) ? "incomplete" : "download";
 }
 
-async function sha256(blob) {
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+async function sha256(bytes) {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -224,6 +225,7 @@ async function downloadFile(userId, item, onProgress, assertCurrent, signal) {
 }
 
 async function storePdfBlob(userId, item, blob, received, assertCurrent) {
+  await warmOfflineReader().catch(() => undefined);
   return mutateOfflineCache(userId, async () => {
     assertCurrent();
     if (await isOfflineItemRemoved(userId, item.id)) return null;
@@ -238,9 +240,9 @@ async function storePdfBlob(userId, item, blob, received, assertCurrent) {
     const key = cacheKey(userId, item.id, item.checksum);
     const previous = await cache.match(key);
     await cache.put(key, new Response(blob, { headers: { "Content-Type": blob.type, "Content-Length": String(received) } }));
-    const metadata = { ...item, downloadedAt: new Date().toISOString(), storedSize: received };
+    const nextMetadata = { ...item, downloadedAt: new Date().toISOString(), storedSize: received };
     try {
-      await offlineDatabase.putScoped(userId, `download:${item.id}`, metadata, assertCurrent);
+      await offlineDatabase.putScoped(userId, `download:${item.id}`, nextMetadata, assertCurrent);
     } catch (error) {
       // The same checksum may already belong to the previous document version.
       if (previous) await cache.put(key, previous).catch(() => undefined);
@@ -253,7 +255,7 @@ async function storePdfBlob(userId, item, blob, received, assertCurrent) {
       const url = cacheRequestUrl(request);
       if (belongsToItem(url, userId, item.id) && url !== key) await cache.delete(request);
     }
-    return metadata;
+    return nextMetadata;
   });
 }
 
@@ -261,7 +263,10 @@ async function performDownload(userId, item, onProgress, assertCurrent, signal) 
   assertCurrent();
   if (!item?.available || typeof item.download_url !== "string") throw new Error("Invalid download item.");
   if (await isOfflineItemRemoved(userId, item.id)) return null;
-  if (await isOwnContentStored(userId, item)) return readDownloadMetadata(userId, item.id);
+  if (await isOwnContentStored(userId, item)) {
+    if (!JSON_TYPES.has(item.type)) await warmOfflineReader().catch(() => undefined);
+    return readDownloadMetadata(userId, item.id);
+  }
   if (!JSON_TYPES.has(item.type)) {
     const stored = await readDownloadMetadata(userId, item.id);
     if (stored?.blocked && stored.download_url === item.download_url) return null;
@@ -370,7 +375,7 @@ export async function readOfflinePdfBytes(userId, itemId, { onlineAuthorized = f
   if (!bytes.length || (stored.storedSize && bytes.length !== stored.storedSize) || PDF_SIGNATURE.some((value, index) => bytes[index] !== value)) {
     throw new Error("The downloaded copy of this PDF is damaged. Download it again.");
   }
-  if (stored.checksum && await sha256(new Blob([bytes])) !== stored.checksum.toLowerCase()) {
+  if (stored.checksum && await sha256(bytes) !== stored.checksum.toLowerCase()) {
     throw new Error("The downloaded copy of this PDF is damaged. Download it again.");
   }
   assertCurrent();
@@ -408,11 +413,11 @@ export async function storeOpenedPdf(userId, viewUrl, data) {
   if (!item) return null;
   if (await isOwnContentStored(userId, item) && await readOfflinePdfBytes(userId, item.id, { onlineAuthorized: true }).catch(() => null)) return null;
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-  const blob = new Blob([bytes], { type: "application/pdf" });
   if (!/^[a-f0-9]{64}$/i.test(item.checksum || "") || !bytes.length ||
       (item.size && bytes.length !== item.size) || PDF_SIGNATURE.some((value, index) => bytes[index] !== value) ||
-      await sha256(blob) !== item.checksum.toLowerCase()) throw new Error("Download integrity check failed.");
+      await sha256(bytes) !== item.checksum.toLowerCase()) throw new Error("Download integrity check failed.");
   assertCurrent();
+  const blob = new Blob([bytes], { type: "application/pdf" });
   return storePdfBlob(userId, item, blob, bytes.length, assertCurrent);
 }
 

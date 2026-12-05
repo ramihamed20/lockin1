@@ -8,8 +8,8 @@ import {
   useSyncExternalStore
 } from "react";
 import { registerSW } from "virtual:pwa-register";
+import { Check, Plus } from "lucide-react";
 import { pwaUpdates } from "./updateManager.js";
-import { Icon } from "../lib/icons.jsx";
 import { assetPath } from "../lib/utils.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import {
@@ -27,6 +27,9 @@ import {
   rememberPwaInstalled
 } from "./platform.js";
 import { FINAL_PWA_LAUNCH_STATES, resolvePwaLaunchState } from "./launchState.js";
+import { registerOfflineReaderWarmer } from "../offline/readerWarmerRegistry.js";
+
+registerOfflineReaderWarmer(() => import("../offline/warmReader.js").then((module) => module.warmOfflinePdfReader()));
 
 const PwaLifecycleContext = createContext(null);
 
@@ -95,7 +98,7 @@ function PwaLaunchScreen({ status, platform, busy, error, onInstall, onContinue 
         {status === "installable" && (
           <ul className="pwa-launch-benefits" aria-label={t("pwa.benefitsLabel")}>
             {["pwa.benefit.launch", "pwa.benefit.fullscreen", "pwa.benefit.offline"].map((key) => (
-              <li key={key}><Icon name="check" size={18} />{t(key)}</li>
+              <li key={key}><Check size={18} strokeWidth={1.8} aria-hidden="true" />{t(key)}</li>
             ))}
           </ul>
         )}
@@ -112,7 +115,7 @@ function PwaLaunchScreen({ status, platform, busy, error, onInstall, onContinue 
         <div className="pwa-launch-actions">
           {status === "installable" && (
             <button className="btn btn-primary" type="button" onClick={onInstall} disabled={busy}>
-              <Icon name="plus" size={18} />
+              <Plus size={18} strokeWidth={1.8} aria-hidden="true" />
               {busy ? t("pwa.installing") : t("pwa.install")}
             </button>
           )}

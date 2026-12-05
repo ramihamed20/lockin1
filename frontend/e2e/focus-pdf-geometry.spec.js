@@ -33,6 +33,9 @@ test("mixed and rotated pages keep exact offsets through last-page jumps, painti
   await openSyntheticReader(page, "mixed-probe");
   const before = await geometry(page);
   expect(before).toHaveLength(64);
+  // Retain every layout shell, but never mount four canvases for every page.
+  const rasterNodes = () => page.locator(".workspace-pane.is-active .workspace-v2-a4-canvas, .workspace-pane.is-active .workspace-v2-a4-detail-canvas").count();
+  await expect.poll(rasterNodes).toBeLessThan(128);
   const ratios = [1100 / 595, 595 / 842, 595 / 842, 595 / 420, 700 / 1200];
   let expectedTop = 0;
   for (let index = 0; index < before.length; index++) {
@@ -46,6 +49,7 @@ test("mixed and rotated pages keep exact offsets through last-page jumps, painti
     await jump.fill(String(number));
     await jump.press("Enter");
     await painted(page, number);
+    await expect.poll(rasterNodes).toBeLessThan(128);
     await expect(jump).toHaveValue(String(number));
     const after = await geometry(page);
     after.forEach((box, index) => expect(Math.abs(box.top - before[index].top)).toBeLessThan(.5));

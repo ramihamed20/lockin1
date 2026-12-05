@@ -431,7 +431,7 @@ def submit_manual_recharge(
     # only one pending submission at a time.
 
     subscription = (
-        Subscription.objects.select_for_update()
+        Subscription.objects.select_for_update(of=("self",))
         .select_related("plan_version", "account")
         .filter(account=account)
         .order_by("-created_at")
@@ -660,7 +660,7 @@ def submit_installment_payment(
     ).exists():
         raise ManualPaymentError("A recharge card is already awaiting review.")
     agreement = (
-        InstallmentAgreement.objects.select_for_update()
+        InstallmentAgreement.objects.select_for_update(of=("self",))
         .select_related("price__plan_version")
         .filter(id=agreement_id, account=account, status=InstallmentAgreement.Status.ACTIVE)
         .first()
@@ -809,7 +809,7 @@ def review_manual_recharge(
     Subscription.objects.select_for_update().get(id=identity.subscription_id)
     Payment.objects.select_for_update().get(id=payment_id)
     submission = (
-        ManualRechargeSubmission.objects.select_for_update()
+        ManualRechargeSubmission.objects.select_for_update(of=("self",))
         .select_related("payment__subscription__plan_version", "user")
         .get(payment_id=payment_id)
     )

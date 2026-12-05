@@ -28,7 +28,7 @@ from apps.content.views import _owned_question_sheet, _sheet_questions, _student
 from apps.entitlements.access_permissions import require_subscription_access
 from apps.entitlements.offline_lease import issue_offline_lease, verify_offline_lease
 from apps.entitlements.services import require_entitlement
-from apps.files.services import managed_file_delivery_size
+from apps.files.services import managed_file_delivery_ready
 from apps.focus.managed_active_study import ManagedActiveStudyRuleError, offline_bundle
 from apps.questions.models import Question, QuestionAnswer
 
@@ -111,9 +111,9 @@ class OfflineQuestionsView(APIView):
         )
         answers = {
             answer.question_id: answer
-            for answer in QuestionAnswer.objects.filter(
-                user=user, question__in=questions
-            ).prefetch_related("version__options")
+            for answer in QuestionAnswer.objects.filter(user=user, question__in=questions)
+            .select_related("version")
+            .prefetch_related("version__options")
         }
         results = [_student_question(question, answers.get(question.id)) for question in questions]
         keys = {
@@ -237,7 +237,7 @@ class OfflineManifestView(APIView):
                     if asset
                     else None
                 )
-                if file is None or managed_file_delivery_size(file) is None:
+                if file is None or not managed_file_delivery_ready(file):
                     continue
                 items.append(
                     {

@@ -1,9 +1,9 @@
 import hashlib
 import json
+import secrets
 from typing import Any, cast
 from uuid import UUID
 
-from django.conf import settings
 from django.db import models, transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -21,7 +21,6 @@ from apps.entitlements.services import require_entitlement
 from apps.files.models import ManagedFile
 from apps.files.services import (
     managed_file_delivery_ready,
-    managed_file_delivery_size,
 )
 from apps.focus.selectors import annotation_collection_revision
 from apps.focus.services import touch_reading_session
@@ -34,7 +33,7 @@ from apps.questions.answering import (
 from apps.questions.models import Question, QuestionAnswer, QuestionVersion
 from apps.xp.models import XpBalance
 
-from .active_study_readiness import readiness_payload
+from .active_study_readiness import effective_settings, readiness_payload
 from .added_subjects import (
     AddedSubjectError,
     add_subject,
@@ -54,6 +53,8 @@ from .editions import (
     summary_role,
 )
 from .models import (
+    ActiveStudyQuestionContent,
+    ActiveStudySettings,
     CatalogDocument,
     CatalogSubject,
     CatalogWorkspaceReceipt,
@@ -61,7 +62,7 @@ from .models import (
     LearningObject,
     LearningObjectVersion,
 )
-from .policies import can_view_learning_object
+from .policies import can_view_learning_object, viewable_academic_node_q
 from .selectors import (
     manageable_learning_objects,
     published_learning_object,
@@ -149,7 +150,7 @@ def _catalog_document(*, user: User, material_slug: str, sheet_slug: str) -> Cat
         or not can_view_learning_object(user=user, learning_object=version.learning_object)
     ):
         raise PermissionDenied("You cannot access this catalog document.")
-    if managed_file_delivery_size(document.managed_file) is None:
+    if not managed_file_delivery_ready(document.managed_file):
         raise CatalogFileUnavailable()
     return document
 
@@ -187,7 +188,7 @@ class CatalogDocumentResolveView(APIView):
         )
         if asset is None:
             raise NotFound("This sheet has no summary.")
-        if managed_file_delivery_size(asset.managed_file) is None:
+        if not managed_file_delivery_ready(asset.managed_file):
             raise CatalogFileUnavailable()
         return Response(
             {
@@ -253,7 +254,26 @@ def _published_documents_by_subject(
             "version__learning_object__published_version",
         )
         .prefetch_related("version__learning_object__active_study_settings_set")
-        .prefetch_related("version__learning_object__active_study_question_content")
+        .prefetch_related(
+            models.Prefetch(
+                "version__learning_object__active_study_question_content",
+                queryset=ActiveStudyQuestionContent.objects.filter(
+                    models.Exists(
+                        ActiveStudySettings.objects.filter(
+                            sheet_id=models.OuterRef("sheet_id"), enabled=True
+                        )
+                    )
+                ).only(
+                    "id",
+                    "sheet_id",
+                    "difficulty",
+                    "revision",
+                    "updated_at",
+                    "plan_signature",
+                    "source_version_id",
+                ),
+            )
+        )
         .prefetch_related("version__assets__managed_file")
         .order_by("version__learning_object__position", "sheet_slug", "id")
     )
@@ -298,11 +318,15 @@ def _sheet_edition(*, document: CatalogDocument) -> dict[str, object]:
         (asset for asset in version.assets.all() if asset.role == primary_role(edition)),
         None,
     )
-    readiness = readiness_payload(sheet=version.learning_object, edition=edition)
-    active_ready = any(
-        cast(dict[str, object], item["readiness"])["ready"] is True
-        for item in cast(list[dict[str, object]], readiness["difficulties"])
-    )
+    active_ready = False
+    # A disabled edition cannot advertise Active Study. Avoid validating or
+    # loading large question banks simply to report a false catalog flag.
+    if effective_settings(sheet=version.learning_object, edition=edition).enabled:
+        readiness = readiness_payload(sheet=version.learning_object, edition=edition)
+        active_ready = bool(readiness["enabled"]) and any(
+            cast(dict[str, object], item["readiness"])["ready"] is True
+            for item in cast(list[dict[str, object]], readiness["difficulties"])
+        )
     summary_deliverable = summary_asset is not None and managed_file_delivery_ready(
         summary_asset.managed_file
     )
@@ -335,7 +359,7 @@ def _sheet_edition(*, document: CatalogDocument) -> dict[str, object]:
         "pageCount": page_count if isinstance(page_count, int) and page_count > 0 else None,
         # ``enabled`` already accounts for a Lock-in edition that shares the
         # University Sheet's settings and question bank.
-        "hasActiveStudy": bool(readiness["enabled"] and active_ready),
+        "hasActiveStudy": active_ready,
         "deliverable": managed_file_delivery_ready(document.managed_file),
     }
 
@@ -633,21 +657,29 @@ class CatalogMixedQuestionsView(APIView):
         sheet_ids = [sheet.id for sheets in eligible.values() for sheet in sheets]
         if not sheet_ids:
             return Response({"count": 0, "results": []})
-        questions = list(
+        question_ids = list(
             Question.objects.filter(
                 published_version__source_learning_object_id__in=sheet_ids,
                 published_version__isnull=False,
                 retired_at__isnull=True,
-            )
+            ).values_list("id", flat=True)
+        )
+        if not question_ids:
+            return Response({"count": 0, "results": []})
+        sample_size = min(40, len(question_ids))
+        sampled_ids = secrets.SystemRandom().sample(question_ids, sample_size)
+        questions_by_id = {
+            question.id: question
+            for question in Question.objects.filter(id__in=sampled_ids)
             .select_related("published_version")
             .prefetch_related("published_version__options")
-            .order_by("?")[:40]
-        )
+        }
+        questions = [questions_by_id[qid] for qid in sampled_ids if qid in questions_by_id]
         answers = {
             answer.question_id: answer
-            for answer in QuestionAnswer.objects.filter(
-                user=user, question__in=questions
-            ).prefetch_related("version__options")
+            for answer in QuestionAnswer.objects.filter(user=user, question__in=questions)
+            .select_related("version")
+            .prefetch_related("version__options")
         }
         results = []
         for question in questions:
@@ -756,9 +788,9 @@ class CatalogSheetQuestionListView(APIView):
         ]
         answers = {
             answer.question_id: answer
-            for answer in QuestionAnswer.objects.filter(
-                user=user, question__in=questions
-            ).prefetch_related("version__options")
+            for answer in QuestionAnswer.objects.filter(user=user, question__in=questions)
+            .select_related("version")
+            .prefetch_related("version__options")
         }
         results = [_student_question(question, answers.get(question.id)) for question in questions]
         version = cast(LearningObjectVersion, sheet.current_version)
@@ -1068,14 +1100,10 @@ class PublicLearningObjectListView(ListAPIView[LearningObject]):
         # catalogue itself is an access surface too.
         user = _user(self.request)
         candidates = published_learning_objects(node_id=node_id, content_type=content_type)
-        if not getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False):
+        scope_q = viewable_academic_node_q(user=user)
+        if scope_q is None:
             return candidates
-        allowed_ids = [
-            item.id
-            for item in candidates
-            if can_view_learning_object(user=user, learning_object=item)
-        ]
-        return candidates.filter(id__in=allowed_ids)
+        return candidates.filter(scope_q)
 
     def get_serializer_context(self) -> dict[str, object]:
         context = super().get_serializer_context()

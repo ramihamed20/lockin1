@@ -2,6 +2,9 @@ from collections.abc import Sequence
 
 from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
 
+from apps.accounts.models import User
+from apps.content.policies import viewable_academic_node_q
+
 from .indexing import normalize_search_text, search_terms
 from .models import SearchEntry
 
@@ -9,11 +12,16 @@ from .models import SearchEntry
 def search(
     *,
     query: str,
+    user: User | None = None,
     resource_kinds: Sequence[str] = (),
     content_types: Sequence[str] = (),
     academic_path: str | None = None,
 ) -> QuerySet[SearchEntry]:
     queryset = SearchEntry.objects.filter(is_discoverable=True)
+    if user is not None:
+        node_q = viewable_academic_node_q(user=user, path_field="academic_path")
+        if node_q is not None:
+            queryset = queryset.filter(node_q)
     if resource_kinds:
         queryset = queryset.filter(resource_kind__in=resource_kinds)
     if content_types:

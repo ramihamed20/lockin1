@@ -19,14 +19,16 @@ export default function OfflineIndicator({ userId, inline = false }) {
         if (active) setRemaining(status.claims ? Math.max(0, status.claims.exp * 1000 - Date.now()) : 0);
       }
     };
+    const onVisible = () => { if (document.visibilityState === "visible") void update(); };
     const sync = (event) => { if (event.detail?.userId === userId) setState(event.detail.state); };
     void update();
-    const timer = window.setInterval(update, 60_000);
+    const timer = window.setInterval(onVisible, 60_000);
+    document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
     window.addEventListener("lock-in:offline-sync", sync);
     const unsubscribe = subscribeConnection(() => { void update(); });
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener("online", update); window.removeEventListener("offline", update); window.removeEventListener("lock-in:offline-sync", sync); unsubscribe(); };
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("online", update); window.removeEventListener("offline", update); window.removeEventListener("lock-in:offline-sync", sync); unsubscribe(); };
   }, [userId]);
 
   // Sync outcomes are transient notices while online. A failed background sync

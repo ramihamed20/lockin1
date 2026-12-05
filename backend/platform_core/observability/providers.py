@@ -38,6 +38,12 @@ class StatsDMetricSink:
     def __init__(self, *, host: str, port: int, prefix: str = "lockin") -> None:
         self.address = (host, port)
         self.prefix = _statsd_token(prefix)
+        self._socket: socket.socket | None = None
+
+    def _get_socket(self) -> socket.socket:
+        if self._socket is None:
+            self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        return self._socket
 
     def _send(
         self,
@@ -54,11 +60,16 @@ class StatsDMetricSink:
         if tags:
             metric += "|#" + ",".join(tags)
         try:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
-                client.sendto(metric.encode("ascii", errors="replace"), self.address)
+            self._get_socket().sendto(metric.encode("ascii", errors="replace"), self.address)
         except OSError:
             # Metrics must never make the product request fail. Collector
             # reachability is checked independently by the deployment alert drill.
+            if self._socket is not None:
+                import contextlib
+
+                with contextlib.suppress(OSError):
+                    self._socket.close()
+                self._socket = None
             return
 
     def increment(

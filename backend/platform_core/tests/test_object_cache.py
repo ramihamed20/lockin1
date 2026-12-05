@@ -209,3 +209,93 @@ def test_schedule_fill_copies_in_the_background_once(cache_dir: Path) -> None:
     assert cached is not None
     cached[0].close()
     assert storage.calls.count(f"open:{NAME}") == 1
+
+
+def test_cold_cache_burst_cannot_queue_unbounded_background_copies(
+    cache_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    submitted: list[str] = []
+
+    class Pool:
+        def submit(self, fn: Any, storage: Any, name: str, size: int, checksum: str) -> None:
+            submitted.append(name)
+
+    monkeypatch.setattr(object_cache, "_pool", lambda: Pool())
+    monkeypatch.setattr(object_cache, "_in_flight", set())
+    for index in range(100):
+        object_cache.schedule_fill(
+            storage=_Storage(),
+            name=f"managed/pdf/{index}.pdf",
+            size=len(PAYLOAD),
+            checksum=CHECKSUM,
+        )
+    assert len(submitted) == object_cache.MAX_IN_FLIGHT_FILLS
+    assert len(object_cache._in_flight) == object_cache.MAX_IN_FLIGHT_FILLS
+    object_cache._in_flight.remove(submitted[0])
+    object_cache.schedule_fill(storage=_Storage(), name=NAME, size=len(PAYLOAD), checksum=CHECKSUM)
+    assert submitted[-1] == NAME
+
+
+def test_low_disk_space_skips_optional_copy_without_opening_provider(
+    cache_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    usage = type("Usage", (), {"free": object_cache.MIN_FREE_DISK_BYTES + len(PAYLOAD) - 1})()
+    monkeypatch.setattr(object_cache.shutil, "disk_usage", lambda _path: usage)
+    storage = _Storage()
+
+    assert not _fill(storage)
+    assert storage.calls == []
+    assert list(cache_dir.iterdir()) == []
+
+
+def test_low_disk_space_evicts_older_cached_copies_before_refusing_new_fill(
+    cache_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old_name = "managed/pdf/old.pdf"
+    assert _fill(_Storage(), old_name)
+    free_state = {"bytes": object_cache.MIN_FREE_DISK_BYTES}
+    real_unlink = Path.unlink
+
+    def fake_disk_usage(_path: Path) -> Any:
+        return type("Usage", (), {"free": free_state["bytes"]})()
+
+    def tracking_unlink(self: Path, *args: Any, **kwargs: Any) -> None:
+        size = self.stat().st_size if self.exists() else 0
+        real_unlink(self, *args, **kwargs)
+        free_state["bytes"] += size
+
+    monkeypatch.setattr(object_cache.shutil, "disk_usage", fake_disk_usage)
+    monkeypatch.setattr(Path, "unlink", tracking_unlink)
+
+    assert _fill(_Storage(), "managed/pdf/new.pdf")
+    assert object_cache.open_cached(old_name) is None
+    newest = object_cache.open_cached("managed/pdf/new.pdf")
+    assert newest is not None
+    newest[0].close()
+
+
+def test_provider_handle_is_closed_if_opening_partial_file_fails(
+    cache_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    closed = {"count": 0}
+
+    class _TrackedHandle(_Handle):
+        def close(self) -> None:
+            closed["count"] += 1
+
+    class _TrackedStorage(_Storage):
+        def open(self, name: str, mode: str) -> _Handle:
+            self.calls.append(f"open:{name}")
+            return _TrackedHandle(_Remote(self.payload, self.ranges))
+
+    real_open = Path.open
+
+    def fail_partial_open(self: Path, *args: Any, **kwargs: Any) -> Any:
+        if self.name.endswith(object_cache.PARTIAL_SUFFIX):
+            raise OSError("simulated partial open failure")
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", fail_partial_open)
+    with pytest.raises(OSError, match="simulated partial open failure"):
+        _fill(_TrackedStorage())
+    assert closed["count"] == 1

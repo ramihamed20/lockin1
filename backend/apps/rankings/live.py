@@ -69,10 +69,13 @@ def live_ranking(*, viewer: User, period: str = "weekly") -> dict[str, object]:
         .filter(score__gt=0)
         .order_by("-score", "user_id")
     )
-    top = list(scores[:100])
-    own = next((row for row in top if row["user_id"] == viewer.id), None)
-    if own is None:
-        own = scores.filter(user_id=viewer.id).first()
+    all_scores = list(scores)
+    top = all_scores[:100]
+    own_index = next(
+        (idx for idx, row in enumerate(all_scores) if row["user_id"] == viewer.id),
+        None,
+    )
+    own = all_scores[own_index] if own_index is not None else None
     user_ids = {row["user_id"] for row in top}
     if own:
         user_ids.add(viewer.id)
@@ -110,11 +113,19 @@ def live_ranking(*, viewer: User, period: str = "weekly") -> dict[str, object]:
             last_score = row["score"]
         entries.append(serialize(row, position))
     own_entry = next((entry for entry in entries if entry["is_me"]), None)
-    if own is not None and own_entry is None:
-        own_entry = serialize(own, scores.filter(score__gt=own["score"]).count() + 1)
-    if own is not None:
-        next_score = scores.filter(score__gt=own["score"]).order_by("score", "user_id").first()
-        if next_score:
-            payload["points_to_next_rank"] = next_score["score"] - own["score"]
-    payload.update(participant_count=scores.count(), entries=entries, own_entry=own_entry)
+    if own is not None and own_index is not None:
+        higher_count = 0
+        next_higher_score: int | None = None
+        for idx in range(own_index - 1, -1, -1):
+            candidate_score = all_scores[idx]["score"]
+            if candidate_score > own["score"]:
+                if next_higher_score is None:
+                    next_higher_score = candidate_score
+                higher_count = idx + 1
+                break
+        if own_entry is None:
+            own_entry = serialize(own, higher_count + 1)
+        if next_higher_score is not None:
+            payload["points_to_next_rank"] = next_higher_score - own["score"]
+    payload.update(participant_count=len(all_scores), entries=entries, own_entry=own_entry)
     return payload

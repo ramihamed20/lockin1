@@ -1,4 +1,5 @@
-import { findDownloadedPdfItem, readOfflinePdfBytes, storeOpenedPdf, prioritizePdfRead } from "./downloads.js";
+import { findDownloadedPdfItem, isOfflineItemRemoved, mayAutoDownload, readOfflinePdfBytes, storeOpenedPdf, prioritizePdfRead } from "./downloads.js";
+import { offlineDatabase } from "./database.js";
 import { isOfflinePdfUrl, offlinePdfItemId } from "./pdfUrl.js";
 import { currentOfflineUserId, captureOfflineSession } from "./sessionScope.js";
 
@@ -86,8 +87,16 @@ export async function rememberOpenedPdf(url, pdfDocument) {
   const userId = currentOfflineUserId();
   if (!userId || isOfflinePdfUrl(url) || !/^\/api\/v1\/files\/[0-9a-f-]+\/view$/i.test(url)) return;
   const assertCurrent = captureOfflineSession(userId);
+  const storedPreferences = await offlineDatabase.get(userId, "preferences").catch(() => null);
+  if (storedPreferences) {
+    if (storedPreferences.automatic === false) return;
+    if (storedPreferences.network && !mayAutoDownload(storedPreferences.network)) return;
+  }
   const item = await findDownloadedPdfItem(userId, url).catch(() => null);
-  if (item && await readOfflinePdfBytes(userId, item.id, { onlineAuthorized: true }).catch(() => null)) return;
+  if (item) {
+    if (await isOfflineItemRemoved(userId, item.id).catch(() => false)) return;
+    if (await readOfflinePdfBytes(userId, item.id, { onlineAuthorized: true }).catch(() => null)) return;
+  }
   const bytes = await pdfDocument.getData();
   assertCurrent();
   await storeOpenedPdf(userId, url, bytes);

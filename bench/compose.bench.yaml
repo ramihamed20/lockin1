@@ -83,6 +83,7 @@ services:
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.production
       DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
+      OFFLINE_LEASE_ED25519_PRIVATE_KEY_FILE: /run/secrets/offline_lease_ed25519_private_key
       DJANGO_ALLOWED_HOSTS: ${LOCKIN_PUBLIC_HOST:?Set LOCKIN_PUBLIC_HOST}
       DJANGO_CSRF_TRUSTED_ORIGINS: https://${LOCKIN_PUBLIC_HOST:?Set LOCKIN_PUBLIC_HOST}
       DJANGO_TRUST_PROXY_SSL_HEADER: "true"
@@ -130,6 +131,7 @@ services:
       LOCKIN_BENCH_ALLOW: ${LOCKIN_BENCH_ALLOW:-}
     secrets:
       - django_secret_key
+      - offline_lease_ed25519_private_key
       - email_host_password
       - payment_code_encryption_key
       - observability_error_webhook_token

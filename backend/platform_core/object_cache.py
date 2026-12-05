@@ -25,6 +25,7 @@ import contextlib
 import hashlib
 import logging
 import os
+import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -36,11 +37,17 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 FILL_CHUNK_SIZE = 1024 * 1024
+# Two running fills and at most two queued per serving process. A cold-cache
+# burst must not build an unbounded executor queue behind foreground readers.
+FILL_WORKERS = 2
+MAX_IN_FLIGHT_FILLS = 4
 # A fill that has not finished in this long belongs to a worker that died.
 STALE_PARTIAL_SECONDS = 15 * 60
 # Reads refresh a copy's age for eviction, but not more often than this.
 TOUCH_INTERVAL_SECONDS = 60 * 60
 PARTIAL_SUFFIX = ".partial"
+# Optional copies must never crowd out the database, logs or deployment.
+MIN_FREE_DISK_BYTES = 512 * 1024 * 1024
 
 _executor: ThreadPoolExecutor | None = None
 _executor_lock = threading.Lock()
@@ -98,7 +105,7 @@ def schedule_fill(*, storage: Any, name: str, size: int, checksum: str) -> None:
     if _path(name).exists():
         return
     with _in_flight_lock:
-        if name in _in_flight:
+        if name in _in_flight or len(_in_flight) >= MAX_IN_FLIGHT_FILLS:
             return
         _in_flight.add(name)
     try:
@@ -124,7 +131,9 @@ def _pool() -> ThreadPoolExecutor:
     global _executor
     with _executor_lock:
         if _executor is None:
-            _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="object-cache")
+            _executor = ThreadPoolExecutor(
+                max_workers=FILL_WORKERS, thread_name_prefix="object-cache"
+            )
         return _executor
 
 
@@ -155,10 +164,20 @@ def fill(*, storage: Any, name: str, size: int, checksum: str) -> bool:
             logger.warning("Managed object cache directory is not writable; cache disabled.")
         _unwritable = True
         return False
+    try:
+        free_bytes = shutil.disk_usage(directory).free
+        needed_bytes = MIN_FREE_DISK_BYTES + size
+        if free_bytes < needed_bytes:
+            evict(extra_free_bytes=needed_bytes - free_bytes)
+            if shutil.disk_usage(directory).free < needed_bytes:
+                return False
+    except OSError:
+        return False
     final = directory / _key(name)
     partial = final.with_name(final.name + PARTIAL_SUFFIX)
     if final.exists() or not _claim(partial):
         return False
+    source = None
     try:
         # A fresh handle on this thread: the request's own provider object is
         # still streaming to its client and is not shared across threads.
@@ -176,6 +195,8 @@ def fill(*, storage: Any, name: str, size: int, checksum: str) -> bool:
             return False
         os.replace(partial, final)
     finally:
+        if source is not None:
+            source.close()
         with contextlib.suppress(OSError):
             partial.unlink()
     evict()
@@ -201,8 +222,8 @@ def _claim(partial: Path) -> bool:
     return False
 
 
-def evict() -> None:
-    """Delete the least recently read copies until the cache is under 90% of its limit."""
+def evict(*, extra_free_bytes: int = 0) -> None:
+    """Delete least-recently-read copies to stay under 90% of limit and free needed disk space."""
 
     limit = max_bytes()
     directory = cache_directory()
@@ -218,9 +239,11 @@ def evict() -> None:
                 total += stat.st_size
     except OSError:
         return
-    if total <= limit:
+    if total <= limit and extra_free_bytes <= 0:
         return
-    target = int(limit * 0.9)
+    target = int(limit * 0.9) if total > limit else total
+    if extra_free_bytes > 0:
+        target = min(target, max(0, total - extra_free_bytes))
     for _, entry_size, path in sorted(entries):
         if total <= target:
             break

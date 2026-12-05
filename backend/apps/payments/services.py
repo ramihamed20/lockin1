@@ -247,7 +247,9 @@ def apply_admin_reconciled_payment_state(
 
 @transaction.atomic
 def apply_successful_refund(*, payment_id: UUID, amount_minor: int, refund_id: UUID) -> Payment:
-    payment = Payment.objects.select_for_update().select_related("account").get(id=payment_id)
+    payment = (
+        Payment.objects.select_for_update(of=("self",)).select_related("account").get(id=payment_id)
+    )
     transition_key = f"refund:{refund_id}"
     if PaymentTransition.objects.filter(payment=payment, idempotency_key=transition_key).exists():
         return payment

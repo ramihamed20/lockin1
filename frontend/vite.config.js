@@ -1,4 +1,5 @@
 import { writePublicKnowledge } from "./scripts/build-public-knowledge.mjs";
+import { prunePublicOriginalsPlugin } from "./scripts/prune-public-originals.mjs";
 import { publicKnowledgeInDevelopment } from "./scripts/public-knowledge-dev.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -116,8 +117,10 @@ function localeChunks() {
       if (!literal.test(code) || code.split(loaded).length !== 2) {
         this.error("lib/i18n.js no longer has the shape localeChunks rewrites; update the plugin.");
       }
+      const messageImports = /^(?:import\s+\{\s*[A-Za-z]+Messages\s*\}\s+from\s+"\.\/[A-Za-z]+Messages\.js";\r?\n)+/;
       return {
         code: code
+          .replace(messageImports, "")
           .replace(loaded, "const loadedLocales = new Set();")
           .replace(literal, `const messages = { en: ${JSON.stringify(routeNames)}, ar: {} };`),
         map: null
@@ -153,17 +156,28 @@ export default defineConfig(async ({ mode, command }) => {
   // Browser CI serves the built dist, not Vite dev. Compile the fixture entry
   // pages in E2E-only builds so they exercise the production React bundle.
   // These pages are never emitted by an ordinary production build.
-  build: process.env.LOCKIN_E2E_CATALOG === "1" ? {
+  build: {
     rollupOptions: {
-      input: {
-        app: fileURLToPath(new URL("./index.html", import.meta.url)),
-        ...Object.fromEntries(["companion-ready", "companion-import", "profile-companion"].map(name => [
-          `e2e/fixtures/${name}/index`,
-          fileURLToPath(new URL(`./e2e/fixtures/${name}/index.html`, import.meta.url))
-        ]))
+      ...(process.env.LOCKIN_E2E_CATALOG === "1" ? {
+        input: {
+          app: fileURLToPath(new URL("./index.html", import.meta.url)),
+          ...Object.fromEntries(["companion-ready", "companion-import", "profile-companion"].map(name => [
+            `e2e/fixtures/${name}/index`,
+            fileURLToPath(new URL(`./e2e/fixtures/${name}/index.html`, import.meta.url))
+          ]))
+        }
+      } : {}),
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (/\/node_modules\/(?:react|react-dom|scheduler|react-router|react-router-dom)\//.test(id)) {
+            return "react-vendor";
+          }
+          return undefined;
+        }
       }
     }
-  } : undefined,
+  },
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_SEMVER__: JSON.stringify(appSemver),
@@ -172,6 +186,7 @@ export default defineConfig(async ({ mode, command }) => {
   },
   plugins: [
     react(),
+    prunePublicOriginalsPlugin(),
     localeChunks(),
     releaseNotesFile(WHATS_NEW),
     publicKnowledgeInDevelopment(),
@@ -241,26 +256,78 @@ export default defineConfig(async ({ mode, command }) => {
       },
       injectManifest: {
         injectionPoint: "self.__WB_MANIFEST",
-        // Offline navigation needs lazy route chunks before the reader opens
-        // them. Every file is build-hashed, so Workbox safely drops stale app
-        // code on upgrade. Large media and authenticated API data stay outside
-        // the precache and are explicit user downloads only.
+        // Precache the app shell and core offline-capable routes. Heavy
+        // on-demand features (PDF.js engine, Focus workspace, marketing QR
+        // card, staff consoles, online-only tabs, and inactive language packs)
+        // are cached on demand in the versioned service-worker runtime cache
+        // and warmed automatically whenever a student downloads offline PDFs.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         globPatterns: [
           "index.html",
           "manifest.webmanifest",
-          // The QR presentation is public and self-contained.
-          "card/*.{html,css,js,webp,svg,woff2}",
           "assets/*.js",
-          "assets/*.mjs",
           "assets/*.css"
         ],
-        // The operations and moderation consoles are staff-only and work only
-        // online, so every student device need not download them on each
-        // release. They load from the network when opened, as before.
         globIgnores: [
+          "assets/ar-*.js",
+          "assets/en-*.js",
           "assets/OperationsAdmin-*",
-          "assets/Moderation-*"
+          "assets/Moderation-*",
+          "assets/pdf-*",
+          "assets/CatalogFocusWorkspace-*",
+          "assets/catalog-focus-workspace-*",
+          "assets/focus-workspace-menu-refresh-*",
+          "assets/LockInEntry-*",
+          "assets/lock-in-live-*",
+          "assets/StudyPlanEntry-*",
+          "assets/CompanionCharacter-*",
+          "assets/study-companion-*",
+          "assets/PaperWorkspace-*",
+          "assets/KnowledgeWorkspace-*",
+          "assets/sheetSummaries-*",
+          "assets/Community-*",
+          "assets/Leaderboard-*",
+          "assets/Subscription-*",
+          "assets/SubscriptionStatus-*",
+          "assets/Notifications-*",
+          "assets/Profile-*",
+          "assets/WelcomeOnboarding-*",
+          "assets/AuthPage-*",
+          "assets/TokenActionPage-*",
+          "assets/PublicInfoPage-*",
+          "assets/Achievements-*",
+          "assets/Analytics-*",
+          "assets/Streak-*",
+          "assets/policyContent-*",
+          "assets/StudyCompanion-*",
+          "assets/MapEditor-*",
+          "assets/adminControl-*",
+          "assets/summaryPdf-*",
+          "assets/MyGroup-*",
+          "assets/MyGroupControls-*",
+          "assets/RefundRequests-*",
+          "assets/Ranked-*",
+          "assets/Biweekly-*",
+          "assets/PracticeMark-*",
+          "assets/Attempt-*",
+          "assets/Progress-*",
+          "assets/AssessmentResult-*",
+          "assets/SummaryEditor-*",
+          "assets/MySummaries-*",
+          "assets/StudyAssistancePanel-*",
+          "assets/DrawingPad-*",
+          "assets/MediaControls-*",
+          "assets/studyPlan-*",
+          "assets/route-admin-*",
+          "assets/route-lockin-*",
+          "assets/route-study-plan-*",
+          "assets/route-moderation-*",
+          "assets/route-community-*",
+          "assets/route-notifications-*",
+          "assets/route-subscription-*",
+          "assets/route-profile-*",
+          "assets/route-welcome-*",
+          "assets/route-auth-*"
         ]
       }
     })

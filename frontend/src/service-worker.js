@@ -11,7 +11,7 @@ clientsClaim();
 const workerScope = /** @type {any} */ (self);
 
 workerScope.addEventListener("message", (event) => {
-  if (event.data?.type === "SKIP_WAITING") workerScope.skipWaiting();
+  if (event.data?.type === "SKIP_WAITING") event.waitUntil(workerScope.skipWaiting());
 });
 
 // @ts-expect-error Workbox injects this compile-time manifest placeholder.
@@ -20,9 +20,28 @@ cleanupOutdatedCaches();
 
 const runtimeCachePrefix = "lock-in-optional-assets-";
 const optionalAssetCache = `${runtimeCachePrefix}${__APP_VERSION__}`;
-const optionalAssetExtensions = /\.(?:avif|webp|png|jpe?g|svg|gif|woff2?|js|css)$/i;
+const optionalAssetExtensions = /\.(?:avif|webp|png|jpe?g|svg|gif|woff2?|m?js|css)$/i;
+const publicAssetDirectory = /^(?:assets|avatars|card|icons|static)\//;
+const publicStyles = new Set(["startup.css", "public-search.css", "public-search-tokens.css"]);
+const privateCacheControl = /(?:^|,)\s*(?:private|no-store)(?=\s*(?:[,=]|$))/i;
 const optionalAssetCacheLimit = 96;
+// Optional art is not a downloaded study document. Avoid retaining unusually
+// large responses whose transfer length exceeds this cap.
+const optionalAssetMaxTransferBytes = 2 * 1024 * 1024;
 const pendingAssetRequests = new Map();
+const precachedPaths = new Set(
+  (Array.isArray(workerScope.__WB_MANIFEST) ? workerScope.__WB_MANIFEST : [])
+    .map((entry) => (typeof entry === "string" ? entry : entry?.url))
+    .filter(Boolean)
+    .map((entryUrl) => {
+      try {
+        return new URL(entryUrl, workerScope.registration?.scope || workerScope.location.origin).pathname;
+      } catch {
+        return "";
+      }
+    })
+    .filter(Boolean)
+);
 
 async function trimOptionalAssetCache(cache) {
   const keys = await cache.keys();
@@ -30,20 +49,46 @@ async function trimOptionalAssetCache(cache) {
   if (overflow > 0) await Promise.all(keys.slice(0, overflow).map((request) => cache.delete(request)));
 }
 
-async function fetchAndCacheOptionalAsset(cache, request) {
+function fetchOptionalAsset(cache, request) {
   const key = request.url;
-  if (pendingAssetRequests.has(key)) return pendingAssetRequests.get(key).then((response) => response.clone());
-  const pending = fetch(request)
-    .then(async (response) => {
-      if (response.ok && response.type === "basic") {
-        await cache.put(request, response.clone());
-        await trimOptionalAssetCache(cache);
-      }
-      return response;
+  const active = pendingAssetRequests.get(key);
+  if (active) {
+    active.waiters += 1;
+    return active.promise.then(({ takeClone, cacheWrite }) => ({ response: takeClone(), cacheWrite }));
+  }
+  const entry = { waiters: 1, promise: null };
+  entry.promise = fetch(request)
+    .then((response) => {
+      // Clone synchronously for Cache.put and any overlapping same-URL callers
+      // before returning the primary response to event.respondWith.
+      const canCache = response.status === 200 && response.type === "basic" && !response.redirected
+        && !privateCacheControl.test(response.headers.get("Cache-Control") || "");
+      const hasContentLength = response.headers.has("Content-Length");
+      const transferBytes = hasContentLength ? Number(response.headers.get("Content-Length")) : 0;
+      const cacheCopy = canCache && !(transferBytes > optionalAssetMaxTransferBytes) ? response.clone() : null;
+      const extraClones = Array.from({ length: Math.max(0, entry.waiters - 1) }, () => response.clone());
+      const takeClone = () => (extraClones.length ? extraClones.pop() : response.clone());
+      const cacheWrite = cacheCopy
+        ? (async () => {
+          if (!hasContentLength && typeof cacheCopy.blob === "function" && typeof Response === "function") {
+            const body = await cacheCopy.blob();
+            if (body.size > optionalAssetMaxTransferBytes) return;
+            await cache.put(request, new Response(body, {
+              status: cacheCopy.status,
+              statusText: cacheCopy.statusText,
+              headers: cacheCopy.headers
+            }));
+          } else {
+            await cache.put(request, cacheCopy);
+          }
+          await trimOptionalAssetCache(cache);
+        })().catch(() => {})
+        : Promise.resolve();
+      return { response, takeClone, cacheWrite };
     })
     .finally(() => pendingAssetRequests.delete(key));
-  pendingAssetRequests.set(key, pending);
-  return pending;
+  pendingAssetRequests.set(key, entry);
+  return entry.promise;
 }
 
 // Cache public presentation assets only after they are requested. The cache is
@@ -54,17 +99,37 @@ async function fetchAndCacheOptionalAsset(cache, request) {
 // contain private account or study data.
 workerScope.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
+  if (request.method !== "GET" || request.mode === "navigate" || request.cache === "no-store" || request.headers.has("Range")) return;
   const url = new URL(request.url);
   if (url.origin !== workerScope.location.origin || url.pathname.startsWith("/api/")) return;
-  if (!url.pathname.startsWith("/assets/") && !optionalAssetExtensions.test(url.pathname)) return;
+  // Workbox precacheAndRoute already responds to precached manifest entries.
+  // Handling them a second time would throw InvalidStateError and duplicate I/O.
+  if (precachedPaths.has(url.pathname)) return;
+  const scopePath = new URL(workerScope.registration.scope).pathname;
+  if (!url.pathname.startsWith(scopePath)) return;
+  const path = url.pathname.slice(scopePath.length);
+  // Keep routing aligned with servers that decode separators before dispatch.
+  if (/%(?:25|2e|2f|5c)/i.test(path)) return;
+  if (!publicStyles.has(path) && !(publicAssetDirectory.test(path) && optionalAssetExtensions.test(path))) return;
 
-  event.respondWith((async () => {
-    const cache = await caches.open(optionalAssetCache);
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    return await fetchAndCacheOptionalAsset(cache, request).catch(() => Response.error());
-  })());
+  let cacheWrite = Promise.resolve();
+  const delivery = (async () => {
+    let cache;
+    try {
+      cache = await caches.open(optionalAssetCache);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+    } catch {
+      // Private browsing, quota pressure or eviction may make the cache
+      // unavailable. Serve the asset directly without attempting a cache write.
+      return await fetch(request).catch(() => Response.error());
+    }
+    const asset = await fetchOptionalAsset(cache, request);
+    cacheWrite = asset.cacheWrite;
+    return asset.response;
+  })().catch(() => Response.error());
+  event.respondWith(delivery);
+  event.waitUntil(delivery.then(() => cacheWrite));
 });
 
 // Version 1 of the replacement cached authenticated API GET responses. Delete

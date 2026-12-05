@@ -147,9 +147,12 @@ class Client:
         label: str,
         json_body: dict | None = None,
         expect_json: bool = True,
+        extra_headers: dict[str, str] | None = None,
     ) -> tuple[int, object]:
         url = path if path.startswith("http") else f"{self.base_url}{path}"
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": "application/json" if expect_json else "*/*"}
+        if extra_headers:
+            headers.update(extra_headers)
         if method not in {"GET", "HEAD", "OPTIONS"}:
             # Django's default header name; the project does not override
             # CSRF_HEADER_NAME.
@@ -242,7 +245,10 @@ async def discover(client: Client) -> Catalogue:
     catalogue = Catalogue()
 
     _, quizzes = await client.request(
-        "GET", f"{API}/quizzes?page_size=100", scenario="setup", label="discover-quizzes"
+        "GET",
+        f"{API}/quizzes?page_size=100",
+        scenario="setup",
+        label="discover-quizzes",
     )
     if isinstance(quizzes, dict):
         for row in quizzes.get("results") or []:
@@ -286,12 +292,20 @@ async def scenario_browsing(client: Client, cat: Catalogue, rng: random.Random) 
     name = "A_browsing"
     await client.request("GET", f"{API}/auth/session", scenario=name, label="session")
     await client.request("GET", f"{API}/dashboard", scenario=name, label="dashboard")
-    await client.request("GET", f"{API}/education/nodes", scenario=name, label="nodes")
     await client.request(
-        "GET", f"{API}/learning-objects?page_size=25", scenario=name, label="content-list"
+        "GET", f"{API}/catalog/materials", scenario=name, label="catalog"
     )
     await client.request(
-        "GET", f"{API}/notifications/summary", scenario=name, label="notification-summary"
+        "GET",
+        f"{API}/learning-objects?page_size=25",
+        scenario=name,
+        label="content-list",
+    )
+    await client.request(
+        "GET",
+        f"{API}/notifications/summary",
+        scenario=name,
+        label="notification-summary",
     )
 
 
@@ -304,18 +318,26 @@ async def scenario_content(client: Client, cat: Catalogue, rng: random.Random) -
     if cat.learning_object_ids:
         object_id = rng.choice(cat.learning_object_ids)
         await client.request(
-            "GET", f"{API}/learning-objects/{object_id}", scenario=name, label="content-detail"
+            "GET",
+            f"{API}/learning-objects/{object_id}",
+            scenario=name,
+            label="content-detail",
         )
     if cat.document_version_ids:
         document_id = rng.choice(cat.document_version_ids)
         await client.request(
-            "GET", f"{API}/focus/documents/{document_id}", scenario=name, label="focus-document"
+            "GET",
+            f"{API}/focus/documents/{document_id}",
+            scenario=name,
+            label="focus-document",
         )
     await client.request("GET", f"{API}/progress/resume", scenario=name, label="resume")
     await client.request("GET", f"{API}/bookmarks", scenario=name, label="bookmarks")
 
 
-async def scenario_assessment(client: Client, cat: Catalogue, rng: random.Random) -> None:
+async def scenario_assessment(
+    client: Client, cat: Catalogue, rng: random.Random
+) -> None:
     """C — the write path: row locks, transactions and synchronous event fan-out.
 
     Start an attempt, answer its questions, submit, read the result. Submission
@@ -324,30 +346,37 @@ async def scenario_assessment(client: Client, cat: Catalogue, rng: random.Random
     the response is returned.
     """
     name = "C_assessment"
-    await client.request("GET", f"{API}/quizzes?page_size=25", scenario=name, label="quiz-list")
+    await client.request(
+        "GET", f"{API}/quizzes?page_size=25", scenario=name, label="quiz-list"
+    )
     if not cat.quiz_ids:
         return
     quiz_id = rng.choice(cat.quiz_ids)
-    await client.request("GET", f"{API}/quizzes/{quiz_id}", scenario=name, label="quiz-detail")
+    await client.request(
+        "GET", f"{API}/quizzes/{quiz_id}", scenario=name, label="quiz-detail"
+    )
 
-    status, attempt = await client.request(
+    status, started = await client.request(
         "POST",
         f"{API}/quizzes/{quiz_id}/attempts",
         scenario=name,
         label="attempt-start",
-        json_body={"idempotency_key": str(uuid.uuid4()), "question_count": 5},
+        json_body={"idempotency_key": str(uuid.uuid4())},
     )
-    if not (200 <= status < 300) or not isinstance(attempt, dict):
+    if not 200 <= status < 300:
         return
-    attempt_id = attempt.get("id")
-    if not attempt_id:
-        return
+    attempt = started.get("attempt") if isinstance(started, dict) else None
+    if not isinstance(attempt, dict) or not attempt.get("id"):
+        raise ValueError("A successful attempt response must contain its attempt ID.")
+    attempt_id = attempt["id"]
 
-    for question in (attempt.get("questions") or [])[:5]:
-        if not isinstance(question, dict):
+    for question in attempt["questions"]:
+        if question.get("answer") is not None:
             continue
         options = question.get("option_snapshot") or []
-        chosen = [str(options[0]["id"])] if options and isinstance(options[0], dict) else []
+        chosen = (
+            [str(options[0]["id"])] if options and isinstance(options[0], dict) else []
+        )
         await client.request(
             "PUT",
             f"{API}/attempts/{attempt_id}/questions/{question.get('id')}/answer",
@@ -384,10 +413,17 @@ async def scenario_search(client: Client, cat: Catalogue, rng: random.Random) ->
     if rng.random() < 0.5:
         second = f"{rng.choice(SEARCH_TERMS)}%20{rng.choice(SEARCH_TERMS)}"
         await client.request(
-            "GET", f"{API}/search?q={second}&limit=12", scenario=name, label="search-multiterm"
+            "GET",
+            f"{API}/search?q={second}&limit=12",
+            scenario=name,
+            label="search-multiterm",
         )
-    await client.request("GET", f"{API}/review-queue", scenario=name, label="review-queue")
-    await client.request("GET", f"{API}/review-bank", scenario=name, label="review-bank")
+    await client.request(
+        "GET", f"{API}/review-queue", scenario=name, label="review-queue"
+    )
+    await client.request(
+        "GET", f"{API}/review-bank", scenario=name, label="review-bank"
+    )
 
 
 async def scenario_files(client: Client, cat: Catalogue, rng: random.Random) -> None:
@@ -395,14 +431,31 @@ async def scenario_files(client: Client, cat: Catalogue, rng: random.Random) -> 
 
     These stream through Gunicorn rather than being handed to nginx or
     redirected to object storage, so each one occupies a worker thread for the
-    whole transfer. This scenario exists to find out what that costs.
+    whole transfer. Simulates PDF.js's progressive byte-range opening burst
+    (header, trailer, and first 256 KiB chunk) in addition to full fetches.
     """
     name = "E_files"
     if not cat.file_view_urls:
         return
+    url = rng.choice(cat.file_view_urls)
+    if rng.random() < 0.7:
+        for label, byte_range in (
+            ("file-range-header", "bytes=0-65535"),
+            ("file-range-trailer", "bytes=-16384"),
+            ("file-range-chunk", "bytes=65536-327679"),
+        ):
+            await client.request(
+                "GET",
+                url,
+                scenario=name,
+                label=label,
+                expect_json=False,
+                extra_headers={"Range": byte_range},
+            )
+        return
     await client.request(
         "GET",
-        rng.choice(cat.file_view_urls),
+        url,
         scenario=name,
         label="file-view",
         expect_json=False,
@@ -501,7 +554,11 @@ async def virtual_user(
 
 
 def summarise(
-    *, args: argparse.Namespace, recorder: Recorder, wall_seconds: float, failures: Counter
+    *,
+    args: argparse.Namespace,
+    recorder: Recorder,
+    wall_seconds: float,
+    failures: Counter,
 ) -> dict:
     steady = [s for s in recorder.samples if s.phase == "steady"]
     warmup = [s for s in recorder.samples if s.phase == "warmup"]
@@ -515,7 +572,9 @@ def summarise(
         conn = [s for s in samples if s.error.startswith(("conn_", "os_"))]
         server = [s for s in samples if 500 <= s.status < 600]
         client_err = [s for s in samples if 400 <= s.status < 500]
-        span = max((s.t for s in samples), default=0) - min((s.t for s in samples), default=0)
+        span = max((s.t for s in samples), default=0) - min(
+            (s.t for s in samples), default=0
+        )
         span = span or wall_seconds or 1.0
         return {
             "requests": len(samples),
@@ -616,7 +675,10 @@ async def run(args: argparse.Namespace) -> int:
         connector=aiohttp.TCPConnector(ssl=connector_ssl),
     ) as session:
         probe = Client(
-            base_url=args.base_url, session=session, recorder=Recorder(), started=started
+            base_url=args.base_url,
+            session=session,
+            recorder=Recorder(),
+            started=started,
         )
         if not await probe.login(bench_email(1), bench_password(args.password_seed)):
             print(
@@ -638,7 +700,10 @@ async def run(args: argparse.Namespace) -> int:
         )
         return 2
     if args.mode == "files" and not catalogue.file_view_urls:
-        print("FATAL: --mode files needs deliverable files; none were found.", file=sys.stderr)
+        print(
+            "FATAL: --mode files needs deliverable files; none were found.",
+            file=sys.stderr,
+        )
         return 2
 
     deadline = time.perf_counter() + args.duration + args.ramp_up
@@ -660,7 +725,9 @@ async def run(args: argparse.Namespace) -> int:
     await asyncio.gather(*tasks, return_exceptions=True)
     wall = time.perf_counter() - started
 
-    summary = summarise(args=args, recorder=recorder, wall_seconds=wall, failures=failures)
+    summary = summarise(
+        args=args, recorder=recorder, wall_seconds=wall, failures=failures
+    )
 
     if args.out:
         with open(args.out, "w", encoding="utf-8") as handle:
@@ -687,7 +754,9 @@ def parse_weights(raw: str) -> dict[str, int]:
         name, _, value = part.partition("=")
         name = name.strip()
         if name not in SCENARIOS:
-            raise SystemExit(f"Unknown scenario '{name}'. Known: {', '.join(SCENARIOS)}")
+            raise SystemExit(
+                f"Unknown scenario '{name}'. Known: {', '.join(SCENARIOS)}"
+            )
         weights[name] = int(value)
     if not weights or sum(weights.values()) <= 0:
         raise SystemExit("Scenario weights must sum to a positive number.")
@@ -697,9 +766,15 @@ def parse_weights(raw: str) -> dict[str, int]:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Lock-in closed-loop load generator.")
     parser.add_argument("base_url", help="e.g. https://lockin.example")
-    parser.add_argument("--users", type=int, default=25, help="Concurrent virtual users.")
-    parser.add_argument("--duration", type=int, default=300, help="Steady-state seconds.")
-    parser.add_argument("--ramp-up", type=int, default=30, help="Seconds to stagger sign-in over.")
+    parser.add_argument(
+        "--users", type=int, default=25, help="Concurrent virtual users."
+    )
+    parser.add_argument(
+        "--duration", type=int, default=300, help="Steady-state seconds."
+    )
+    parser.add_argument(
+        "--ramp-up", type=int, default=30, help="Seconds to stagger sign-in over."
+    )
     parser.add_argument("--think-min", type=float, default=2.0)
     parser.add_argument("--think-max", type=float, default=6.0)
     parser.add_argument("--timeout", type=float, default=60.0)
@@ -717,7 +792,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--label", default="")
     parser.add_argument("--out", default="", help="Write the summary JSON here.")
-    parser.add_argument("--samples-out", default="", help="Write per-request JSONL here.")
+    parser.add_argument(
+        "--samples-out", default="", help="Write per-request JSONL here."
+    )
     parser.add_argument(
         "--insecure",
         action="store_true",

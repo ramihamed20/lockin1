@@ -2,6 +2,7 @@ from enum import StrEnum
 
 from django.contrib.auth.models import Group
 from django.db import transaction
+from django.db.models.signals import m2m_changed
 
 from platform_core.events import publish_after_commit
 
@@ -23,13 +24,31 @@ class RoleChangeError(ValueError):
     pass
 
 
+def _clear_group_names_cache(sender: object, instance: object, **kwargs: object) -> None:
+    del sender, kwargs
+    if isinstance(instance, User) and hasattr(instance, "_lockin_group_names_cache"):
+        delattr(instance, "_lockin_group_names_cache")
+
+
+m2m_changed.connect(_clear_group_names_cache, sender=User.groups.through, weak=False)
+
+
+def _user_group_names(user: User) -> frozenset[str]:
+    prefetched = getattr(user, "_prefetched_objects_cache", None)
+    if isinstance(prefetched, dict) and "groups" in prefetched:
+        return frozenset(group.name for group in user.groups.all())
+    cached = getattr(user, "_lockin_group_names_cache", None)
+    if isinstance(cached, frozenset):
+        return cached
+    names = frozenset(user.groups.values_list("name", flat=True))
+    user._lockin_group_names_cache = names  # type: ignore[attr-defined]
+    return names
+
+
 def get_user_roles(user: User) -> tuple[str, ...]:
     roles: set[str] = {Role.STUDENT.value}
-    roles.update(
-        name
-        for name in user.groups.values_list("name", flat=True)
-        if name in {role.value for role in MANAGED_ROLES}
-    )
+    managed_values = {role.value for role in MANAGED_ROLES}
+    roles.update(name for name in _user_group_names(user) if name in managed_values)
     if user.is_superuser:
         roles.add(Role.ADMINISTRATOR.value)
     return tuple(role.value for role in Role if role.value in roles)
@@ -40,7 +59,7 @@ def user_has_role(user: User, role: Role) -> bool:
         return True
     if role is Role.ADMINISTRATOR and user.is_superuser:
         return True
-    return user.groups.filter(name=role.value).exists()
+    return role.value in _user_group_names(user)
 
 
 def is_subscription_exempt(user: User) -> bool:

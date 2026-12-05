@@ -333,3 +333,58 @@ def test_scoring_evidence_cannot_cross_file_or_bank_revision(curriculum):
     reconcile_review_tasks(curriculum["user"])
     task.refresh_from_db()
     assert task.status == "planned"
+
+
+def test_reconciliation_keeps_latest_exact_checkpoint_even_when_failed(curriculum, monkeypatch):
+    from apps.focus import planning
+
+    from ..task_progress import reconcile_active_tasks
+
+    setup_plan(curriculum)
+    configure_active(curriculum)
+    value = preview(curriculum, include_active_study=True).json()
+    assert apply(curriculum, value, include_active_study=True).status_code == 200
+    task = StudyPlanItem.objects.filter(activity="active_study").order_by("page_start").first()
+    stamp = timezone.now() + timedelta(seconds=2)
+    evidence = {
+        "study_source_version": str(task.content_version_id),
+        "study_source_file": str(task.source_file_id),
+        "edition": task.edition,
+        "difficulty": task.difficulty,
+        "page_start": task.page_start,
+        "page_end": task.page_end,
+        "bank_revision": (task.planning_key or "::").split(":")[-2],
+        "submitted_at": stamp.isoformat(),
+        "passed": True,
+    }
+    rows = [
+        {**evidence, "passed": False},
+        {**evidence, "submitted_at": (stamp - timedelta(seconds=1)).isoformat()},
+    ]
+    monkeypatch.setattr(planning, "scored_checkpoints", lambda **kwargs: rows)
+    reconcile_active_tasks(curriculum["user"])
+    task.refresh_from_db()
+    assert task.status == "planned"
+
+    rows[0] = {**evidence, "study_source_file": str(uuid4()), "passed": False}
+    reconcile_active_tasks(curriculum["user"])
+    task.refresh_from_db()
+    assert task.status == "completed"
+
+
+def test_reconciliation_skips_malformed_checkpoint_rows_without_key_error(curriculum, monkeypatch):
+    from apps.focus import planning
+
+    from ..task_progress import reconcile_active_tasks
+
+    setup_plan(curriculum)
+    configure_active(curriculum)
+    value = preview(curriculum, include_active_study=True).json()
+    assert apply(curriculum, value, include_active_study=True).status_code == 200
+    monkeypatch.setattr(
+        planning,
+        "scored_checkpoints",
+        lambda **kwargs: [{"passed": True}, {"edition": "university", "page_start": 1}],
+    )
+    reconcile_active_tasks(curriculum["user"])
+    assert preview(curriculum, include_active_study=True).status_code == 200

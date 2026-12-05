@@ -147,13 +147,13 @@ class PublicQuizListView(ListAPIView[Quiz]):
             except ValueError as error:
                 raise NotFound("Education node not found.") from error
         mode = self.request.query_params.get("mode") or None
-        return published_quizzes(node_id=node_id, mode=mode)
+        return published_quizzes(user=_user(self.request), node_id=node_id, mode=mode)
 
 
 class PublicQuizDetailView(APIView):
     def get(self, request: Request, quiz_id: UUID) -> Response:
         try:
-            quiz = published_quiz(quiz_id=quiz_id)
+            quiz = published_quiz(quiz_id=quiz_id, user=_user(request))
         except Quiz.DoesNotExist as error:
             raise NotFound("Quiz not found.") from error
         return Response(QuizPublicSerializer(quiz).data)

@@ -40,6 +40,10 @@ def _yesterday_options() -> dict[str, str]:
     return {"date_from": value, "date_to": value}
 
 
+def _motivation_window_options() -> dict[str, int]:
+    return {"since_days": 7}
+
+
 # Jobs run one after another in a single loop, so a job's position is a delay
 # for everything behind it. Account email goes first: a verification code is
 # only good for ten minutes and the reader is waiting on the screen for it,
@@ -114,7 +118,7 @@ JOBS = (
         "rebuild_motivation",
         "MOTIVATION_REBUILD_INTERVAL_SECONDS",
         86400,
-        _no_options,
+        _motivation_window_options,
     ),
 )
 
@@ -140,7 +144,11 @@ class Command(BaseCommand):
         run_once = bool(options["once"])
         self.stdout.write(f"Operations scheduler polling every {poll_seconds} seconds.")
 
+        from django.db import close_old_connections
+
         while not stopped.is_set():
+            if not run_once:
+                close_old_connections()
             for job in JOBS:
                 interval = max(
                     60,
@@ -190,6 +198,9 @@ class Command(BaseCommand):
                         value=float(duration_ms),
                         attributes=attributes,
                     )
+                finally:
+                    if not run_once:
+                        close_old_connections()
             if run_once:
                 return
             stopped.wait(poll_seconds)

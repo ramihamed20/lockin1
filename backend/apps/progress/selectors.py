@@ -80,9 +80,14 @@ def due_question_reviews(
 def learning_dashboard(*, user: User) -> dict[str, object]:
     next_progress = resumable_progress(user=user).first()
     recent_bookmark = bookmarks_for_user(user=user).filter(learning_object__isnull=False).first()
+    from apps.content.policies import viewable_academic_node_q
     from apps.content.selectors import published_learning_objects
 
-    recent_content = published_learning_objects()[:4]
+    recent_queryset = published_learning_objects()
+    node_q = viewable_academic_node_q(user=user)
+    if node_q is not None:
+        recent_queryset = recent_queryset.filter(node_q)
+    recent_content = recent_queryset[:4]
     next_item = None
     if next_progress is not None:
         version = next_progress.learning_object.published_version

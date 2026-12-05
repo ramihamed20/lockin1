@@ -350,3 +350,41 @@ def test_university_questions_are_the_lockin_questions_without_a_second_copy() -
     assert lockin_questions["part-1"][0].startswith("v2 ")
     assert lockin_questions["final"][0].startswith("v2 ")
     assert lockin_questions == question_set(university_run)
+
+
+def test_catalog_skips_disabled_question_banks_but_preserves_imported_content() -> None:
+    from ..models import ActiveStudyQuestionContent, ActiveStudySettings, CatalogSubject
+    from ..views import _published_documents_by_subject
+
+    _, sheet, client, student, base = _world()
+    current = client.get(f"{base}/active-study").json()
+    assert (
+        client.patch(
+            f"{base}/active-study",
+            {"expected_revision": current["revision"], "enabled": True},
+            format="json",
+        ).status_code
+        == 200
+    )
+    assert (
+        client.put(
+            f"{base}/active-study/questions/medium",
+            {"expected_revision": 0, "payload": _questions(parts=4)},
+            format="json",
+        ).status_code
+        == 200
+    )
+    assert _student_editions(student)[UNIVERSITY]["hasActiveStudy"] is True
+    ActiveStudySettings.objects.filter(sheet=sheet).update(enabled=False)
+    assert _student_editions(student)[UNIVERSITY]["hasActiveStudy"] is False
+    grouped = _published_documents_by_subject(list(CatalogSubject.objects.all()))
+    document = next(
+        item
+        for documents in grouped.values()
+        for item in documents
+        if item.version.learning_object_id == sheet.id
+    )
+    assert not list(document.version.learning_object.active_study_question_content.all())
+    assert ActiveStudyQuestionContent.objects.filter(sheet=sheet).count() == 1
+    ActiveStudySettings.objects.filter(sheet=sheet).update(enabled=True)
+    assert _student_editions(student)[UNIVERSITY]["hasActiveStudy"] is True

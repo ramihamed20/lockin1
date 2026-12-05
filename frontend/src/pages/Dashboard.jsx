@@ -1,3 +1,4 @@
+import "../styles/route-dashboard.css";
 import "./dashboard.css";
 import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
 import { Link } from "react-router-dom";

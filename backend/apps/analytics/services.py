@@ -91,8 +91,10 @@ def rebuild_daily_projections(*, start: date, end: date) -> dict[str, int]:
         raise AnalyticsError("Projection rebuilds must cover between 1 and 367 days.")
     DailyMetric.objects.filter(day__gte=start, day__lte=end).delete()
     DailyActiveLearner.objects.filter(day__gte=start, day__lte=end).delete()
+    start_dt = datetime(start.year, start.month, start.day, tzinfo=UTC)
+    end_exclusive_dt = datetime(end.year, end.month, end.day, tzinfo=UTC) + timedelta(days=1)
     facts = AnalyticsFact.objects.filter(
-        occurred_at__date__gte=start, occurred_at__date__lte=end
+        occurred_at__gte=start_dt, occurred_at__lt=end_exclusive_dt
     ).order_by("occurred_at", "id")
     active_pairs: set[tuple[date, UUID]] = set()
     for fact in facts.iterator(chunk_size=1000):

@@ -11,7 +11,6 @@ import "./styles/system.css";
 import "./styles/polish.css";
 import "./styles/refine.css";
 import "./styles/v2.css";
-import "./styles/rail.css";
 import "./styles/motion.css";
 // Declared last: the interaction layer owns hover, press, focus and selection
 // for the whole application, and layers — not import order — decide the winner
@@ -53,12 +52,9 @@ window.__LOCKIN_BUILD__ = BUILD_INFO;
 // cannot arrive at all, render anyway rather than hold the startup screen.
 startEarlySessionCheck(authApi.me);
 if (!getSessionMarker() && navigator.onLine !== false) prefetchSignInData();
-// Keep study-session styles available before first paint while loading them
-// in a separate CSS chunk, rather than inflating the global entry stylesheet.
-Promise.all([
-  loadLocaleMessages(initialAppLocale()).catch(() => undefined),
-  import("./styles/study-flow.css").catch(() => undefined)
-]).then(render);
+loadLocaleMessages(initialAppLocale())
+  .catch(() => undefined)
+  .then(render);
 
 function render() {
   createRoot(document.getElementById("root")).render(

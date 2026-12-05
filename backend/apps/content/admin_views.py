@@ -22,7 +22,7 @@ from apps.administration.permissions import HasOperationalCapability, has_operat
 from apps.audit.models import AuditRecord
 from apps.education.models import EducationNode
 from apps.files.models import ManagedFile
-from apps.files.services import managed_file_delivery_size
+from apps.files.services import managed_file_delivery_ready
 from apps.progress.models import Bookmark, LearningProgress
 from apps.questions.importing import QuestionImportValidationError
 from apps.questions.models import Question, QuestionImportBatch
@@ -286,9 +286,7 @@ class _SheetListFacts:
             .order_by("pk")
         ):
             if document.version_id not in visibility:
-                visibility[document.version_id] = (
-                    managed_file_delivery_size(document.managed_file) is not None
-                )
+                visibility[document.version_id] = managed_file_delivery_ready(document.managed_file)
         return cls(
             question_counts=grouped(
                 Question.objects.filter(current_version__source_learning_object_id__in=ids),
@@ -411,7 +409,7 @@ def serialize_sheet(
                 # Content Studio shows the draft version; students only ever see
                 # the published one.  These two say whether what is shown here is
                 # the summary a student can actually open.
-                "deliverable": managed_file_delivery_size(summary_asset.managed_file) is not None,
+                "deliverable": managed_file_delivery_ready(summary_asset.managed_file),
                 "student_visible": (
                     (sheet.published_version_id, summary_asset.managed_file_id)
                     in facts.published_summaries

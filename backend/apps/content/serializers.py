@@ -34,9 +34,12 @@ class LearningObjectAssetSerializer(serializers.ModelSerializer[LearningObjectAs
         return f"/api/v1/files/{asset.managed_file_id}/view"
 
     def get_download_url(self, asset: LearningObjectAsset) -> str | None:
+        block_export = self.context.get("block_file_export")
+        if block_export is None:
+            block_export = asset.version.learning_object.block_file_export
         return (
             f"/api/v1/files/{asset.managed_file_id}/download"
-            if asset.version.allow_download and not asset.version.learning_object.block_file_export
+            if asset.version.allow_download and not block_export
             else None
         )
 
@@ -86,7 +89,12 @@ class PublicLearningObjectSerializer(serializers.ModelSerializer[LearningObject]
 
     def get_version(self, learning_object: LearningObject) -> dict[str, Any] | None:
         version = learning_object.published_version
-        return LearningObjectVersionSerializer(version).data if version is not None else None
+        if version is None:
+            return None
+        return LearningObjectVersionSerializer(
+            version,
+            context={**self.context, "block_file_export": learning_object.block_file_export},
+        ).data
 
     def get_is_bookmarked(self, learning_object: LearningObject) -> bool:
         bookmarked_ids = self.context.get("bookmarked_ids", set())

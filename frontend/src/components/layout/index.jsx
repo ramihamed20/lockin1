@@ -1,3 +1,5 @@
+import "../../styles/route-shell.css";
+import "../../styles/rail.css";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -435,6 +437,7 @@ function useLargeTitle(topbarRef, pathname) {
     let intersection = null;
     let observed = null;
     let frame = 0;
+    let headingFrame = 0;
 
     const publishScroll = () => {
       frame = 0;
@@ -446,6 +449,8 @@ function useLargeTitle(topbarRef, pathname) {
     };
 
     const watchHeading = () => {
+      headingFrame = 0;
+      if (observed && observed.isConnected && !observed.classList.contains("visually-hidden")) return;
       const heading = [...main.querySelectorAll("h1")].find((node) => !node.classList.contains("visually-hidden") && node.getClientRects().length > 0);
       if (heading === observed) return;
       intersection?.disconnect();
@@ -460,9 +465,13 @@ function useLargeTitle(topbarRef, pathname) {
       }, { rootMargin: `-${inset}px 0px 0px 0px` });
       intersection.observe(heading);
     };
+    const queueWatchHeading = () => {
+      if (observed && observed.isConnected && !observed.classList.contains("visually-hidden")) return;
+      if (!headingFrame) headingFrame = window.requestAnimationFrame(watchHeading);
+    };
 
     // Pages render their heading after their data arrives.
-    const mutations = new window.MutationObserver(watchHeading);
+    const mutations = new window.MutationObserver(queueWatchHeading);
     mutations.observe(main, { childList: true, subtree: true });
     watchHeading();
     publishScroll();
@@ -472,6 +481,7 @@ function useLargeTitle(topbarRef, pathname) {
       mutations.disconnect();
       intersection?.disconnect();
       window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(headingFrame);
       main.removeEventListener("scroll", onScroll);
       window.removeEventListener("scroll", onScroll);
       bar.removeAttribute("data-large-title");
@@ -717,6 +727,9 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
     setUnreadCount(0);
   }, [user?.id]);
 
+  const notificationsOpenRef = useRef(notificationsOpen);
+  notificationsOpenRef.current = notificationsOpen;
+
   useEffect(() => {
     let active = true;
     let pending = false;
@@ -730,7 +743,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
         const previous = notificationRevisionRef.current;
         notificationRevisionRef.current = revision;
         setUnreadCount(Math.max(0, Number(summary.unread_count) || 0));
-        if (notificationsOpen && previous !== null && revision !== previous) {
+        if (notificationsOpenRef.current && previous !== null && revision !== previous) {
           const feed = await motivationApi.listNotifications();
           if (active) setNotifications(feed.results);
         }
@@ -753,7 +766,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
       window.removeEventListener("focus", onResume);
       window.removeEventListener("online", onResume);
     };
-  }, [notificationVersion, notificationsOpen, user?.id]);
+  }, [notificationVersion, user?.id]);
 
   function logoutFromMenu() {
     closeProfileMenu({ restoreFocus: false });

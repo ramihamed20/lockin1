@@ -1,5 +1,7 @@
 """Consume authoritative review results without awarding points twice."""
 
+from typing import Any
+
 from django.db import transaction
 
 from apps.accounts.models import User
@@ -64,22 +66,38 @@ def reconcile_active_tasks(user: User) -> None:
     scores = scored_checkpoints(
         user=user, version_ids=list({str(task.content_version_id) for task in tasks})
     )
+    # scored_checkpoints returns newest first. Keep the first result per
+    # exact source and range, including failed attempts, just as before.
+    latest: dict[tuple[object, ...], dict[str, Any]] = {}
+    for score in scores:
+        key = (
+            score.get("study_source_version"),
+            score.get("study_source_file"),
+            score.get("edition"),
+            score.get("difficulty"),
+            score.get("page_start"),
+            score.get("page_end"),
+            str(score.get("bank_revision")),
+        )
+        if None in key[:6]:
+            continue
+        latest.setdefault(key, score)
     changed = []
     for task in tasks:
-        candidates = [
-            score
-            for score in scores
-            if score["study_source_version"] == str(task.content_version_id)
-            and score["study_source_file"] == str(task.source_file_id)
-            and score["edition"] == task.edition
-            and score["difficulty"] == task.difficulty
-            and score["page_start"] == task.page_start
-            and score["page_end"] == task.page_end
-            and str(score.get("bank_revision")) == (task.planning_key or "::").split(":")[-2]
-        ]
-        if not candidates or not candidates[0]["passed"]:
+        candidate = latest.get(
+            (
+                str(task.content_version_id),
+                str(task.source_file_id),
+                task.edition,
+                task.difficulty,
+                task.page_start,
+                task.page_end,
+                (task.planning_key or "::").split(":")[-2],
+            )
+        )
+        if not candidate or not candidate["passed"]:
             continue
-        stamp = datetime.fromisoformat(candidates[0]["submitted_at"])
+        stamp = datetime.fromisoformat(candidate["submitted_at"])
         if stamp <= (task.status_changed_at or task.created_at):
             continue
         task.status = "completed"

@@ -16,7 +16,7 @@ from apps.accounts.models import User
 from apps.content.active_study import DIFFICULTIES, ActiveStudyDifficulty
 from apps.content.active_study_questions import (
     ActiveStudyQuestionValidationError,
-    validate_active_study_questions,
+    ensure_valid_active_study_questions,
 )
 from apps.content.active_study_readiness import (
     edition_plan,
@@ -180,7 +180,12 @@ def _synchronize_run_to_plan(
 
 
 def _content(
-    *, sheet: LearningObject, difficulty: str, edition: str = UNIVERSITY
+    *,
+    sheet: LearningObject,
+    difficulty: str,
+    edition: str = UNIVERSITY,
+    preloaded_content: ActiveStudyQuestionContent | None = None,
+    use_cached_validation: bool = False,
 ) -> tuple[ActiveStudyQuestionContent, dict[str, Any]]:
     """The sheet's one question bank, with the plan of the chosen edition.
 
@@ -196,12 +201,15 @@ def _content(
         questions_per_checkpoint=cast(int, plan["questions_per_checkpoint"]),
         final_exam_questions=cast(int, plan["final_exam_questions"]),
     )
-    try:
-        content = ActiveStudyQuestionContent.objects.get(sheet=sheet, difficulty=difficulty)
-    except ActiveStudyQuestionContent.DoesNotExist as error:
-        raise ManagedActiveStudyRuleError(
-            "Active Study questions are not configured yet."
-        ) from error
+    if preloaded_content is not None:
+        content = preloaded_content
+    else:
+        try:
+            content = ActiveStudyQuestionContent.objects.get(sheet=sheet, difficulty=difficulty)
+        except ActiveStudyQuestionContent.DoesNotExist as error:
+            raise ManagedActiveStudyRuleError(
+                "Active Study questions are not configured yet."
+            ) from error
     # Questions are signed against the university plan, which is the structure
     # every edition inherits.
     imported_plan = plan
@@ -230,8 +238,24 @@ def _content(
         raise ManagedActiveStudyRuleError(
             "Active Study questions need review because the source PDF changed."
         )
+    if use_cached_validation:
+        from apps.content.active_study_readiness import _validate_content_cached
+
+        validation_status, _ = _validate_content_cached(
+            content=content,
+            rule_key=difficulty_rule.key,
+            rule=difficulty_rule,
+            questions_per_checkpoint=difficulty_rule.questions_per_checkpoint,
+            final_exam_questions=difficulty_rule.final_exam_questions,
+            number_of_parts=cast(int, plan["number_of_parts"]),
+            page_ranges=cast(list[dict[str, int]], imported_plan["page_ranges"]),
+            question_format=str(imported_plan.get("question_format", "parts")),
+        )
+        if validation_status != "ready":
+            raise ManagedActiveStudyRuleError("Active Study questions are incomplete.")
+        return content, plan
     try:
-        validate_active_study_questions(
+        ensure_valid_active_study_questions(
             content.payload,
             difficulty=difficulty_rule,
             number_of_parts=cast(int, plan["number_of_parts"]),
@@ -605,23 +629,16 @@ def start(
 
 def _locked_run(*, user: User, run_id: UUID) -> ActiveStudyRun:
     try:
-        run = (
-            # `sheet` is nullable for the legacy runtime.  Lock only the run
-            # row so PostgreSQL does not attempt to lock the nullable side of
-            # the `select_related` outer join below.
-            ActiveStudyRun.objects.select_for_update(of=("self",))
-            .select_related("sheet__published_version__academic_node")
-            .prefetch_related(
-                "sheet__active_study_settings_set",
-                "sheet__published_version__assets__managed_file",
-            )
-            .get(id=run_id, user=user, sheet__isnull=False)
+        # Lock the run, then load and authorize its sheet exactly once.
+        # The authorized sheet already carries the settings and assets.
+        run = ActiveStudyRun.objects.select_for_update(of=("self",)).get(
+            id=run_id, user=user, sheet__isnull=False
         )
     except ActiveStudyRun.DoesNotExist as error:
         raise ManagedActiveStudyRuleError("Active Study session not found.") from error
-    if run.sheet is None:
+    if run.sheet_id is None:
         raise ManagedActiveStudyRuleError("This is not a managed Active Study session.")
-    _sheet_for_user(user=user, sheet_id=cast(UUID, run.sheet_id))
+    run.sheet = _sheet_for_user(user=user, sheet_id=run.sheet_id)
     return run
 
 

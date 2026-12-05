@@ -718,31 +718,33 @@ def move_slide(*, practice_set: PracticeSet, slide: PracticeSlide, position: int
         PracticeSlide.objects.filter(id=slide_id).update(position=index)
 
 
-@transaction.atomic
 def replace_slide_image(
     *, slide: PracticeSlide, upload: UploadedFile, owner: User
 ) -> PracticeSlide:
     """Swap the picture and keep the slide's name, position and mark."""
 
-    locked = (
-        PracticeSlide.objects.select_for_update().select_related("managed_file").get(id=slide.id)
-    )
     try:
         fresh = create_managed_file(
             owner=owner, upload=upload, kind=ManagedFile.Kind.PRACTICE_IMAGE
         )
     except FileValidationError as error:
         raise PracticeError(str(error)) from error
-    previous = locked.managed_file
     try:
-        locked.managed_file = fresh
-        locked.save(update_fields=["managed_file"])
+        with transaction.atomic():
+            locked = (
+                PracticeSlide.objects.select_for_update(of=("self",))
+                .select_related("managed_file")
+                .get(id=slide.id)
+            )
+            previous = locked.managed_file
+            locked.managed_file = fresh
+            locked.save(update_fields=["managed_file"])
+            _delete_blob_after_commit(previous)
+            ManagedFile.objects.filter(id=previous.id).delete()
+            return locked
     except Exception:
         _discard_rejected_upload(fresh)
         raise
-    _delete_blob_after_commit(previous)
-    ManagedFile.objects.filter(id=previous.id).delete()
-    return locked
 
 
 def _copy_title(subject_id: UUID, source_title: str) -> str:

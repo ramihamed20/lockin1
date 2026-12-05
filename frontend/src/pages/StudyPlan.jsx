@@ -1,3 +1,4 @@
+import "../styles/route-study-plan.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { studyPlanApi } from "../api/studyPlan.js";

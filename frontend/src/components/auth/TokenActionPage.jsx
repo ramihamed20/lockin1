@@ -1,3 +1,4 @@
+import "../../styles/route-auth.css";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
