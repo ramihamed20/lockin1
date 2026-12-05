@@ -3,6 +3,7 @@ import { offlineDatabase } from "./database.js";
 import { offlineAccessStatus } from "./lease.js";
 import { captureOfflineSession, mutateOfflineCache } from "./sessionScope.js";
 import { fetchPdfBlob } from "./pdfTransfer.js";
+import { warmOfflineReader } from "./readerWarmerRegistry.js";
 
 const cacheName = (userId) => `lock-in-private-offline-v1-${userId}`;
 const cacheKey = (userId, itemId, checksum = "") => new URL(`/__lockin_offline__/${encodeURIComponent(userId)}/${encodeURIComponent(itemId)}${checksum ? `/${encodeURIComponent(checksum)}` : ""}`, globalThis.location.origin).href;
@@ -224,6 +225,7 @@ async function downloadFile(userId, item, onProgress, assertCurrent, signal) {
 }
 
 async function storePdfBlob(userId, item, blob, received, assertCurrent) {
+  await warmOfflineReader().catch(() => undefined);
   return mutateOfflineCache(userId, async () => {
     assertCurrent();
     if (await isOfflineItemRemoved(userId, item.id)) return null;
@@ -238,9 +240,9 @@ async function storePdfBlob(userId, item, blob, received, assertCurrent) {
     const key = cacheKey(userId, item.id, item.checksum);
     const previous = await cache.match(key);
     await cache.put(key, new Response(blob, { headers: { "Content-Type": blob.type, "Content-Length": String(received) } }));
-    const metadata = { ...item, downloadedAt: new Date().toISOString(), storedSize: received };
+    const nextMetadata = { ...item, downloadedAt: new Date().toISOString(), storedSize: received };
     try {
-      await offlineDatabase.putScoped(userId, `download:${item.id}`, metadata, assertCurrent);
+      await offlineDatabase.putScoped(userId, `download:${item.id}`, nextMetadata, assertCurrent);
     } catch (error) {
       // The same checksum may already belong to the previous document version.
       if (previous) await cache.put(key, previous).catch(() => undefined);
@@ -253,7 +255,7 @@ async function storePdfBlob(userId, item, blob, received, assertCurrent) {
       const url = cacheRequestUrl(request);
       if (belongsToItem(url, userId, item.id) && url !== key) await cache.delete(request);
     }
-    return metadata;
+    return nextMetadata;
   });
 }
 
@@ -261,7 +263,10 @@ async function performDownload(userId, item, onProgress, assertCurrent, signal) 
   assertCurrent();
   if (!item?.available || typeof item.download_url !== "string") throw new Error("Invalid download item.");
   if (await isOfflineItemRemoved(userId, item.id)) return null;
-  if (await isOwnContentStored(userId, item)) return readDownloadMetadata(userId, item.id);
+  if (await isOwnContentStored(userId, item)) {
+    if (!JSON_TYPES.has(item.type)) await warmOfflineReader().catch(() => undefined);
+    return readDownloadMetadata(userId, item.id);
+  }
   if (!JSON_TYPES.has(item.type)) {
     const stored = await readDownloadMetadata(userId, item.id);
     if (stored?.blocked && stored.download_url === item.download_url) return null;

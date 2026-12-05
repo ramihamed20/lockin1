@@ -6,6 +6,11 @@
 # The VPS deployment uses frontend/nginx/default.conf instead, which terminates
 # TLS itself. Both keep the SPA and the API on one origin so the __Host- session
 # cookie and CSRF contract are unchanged by a migration.
+upstream lockin_backend {
+    server 127.0.0.1:8000;
+    keepalive 32;
+}
+
 server {
     listen ${PORT};
     server_name _;
@@ -31,18 +36,41 @@ server {
         return 200 '{"status":"alive"}';
     }
 
-    location /api/ {
-        proxy_pass http://127.0.0.1:8000;
+    location /api/v1/files/ {
+        proxy_pass http://lockin_backend;
         proxy_set_header Host $host;
+        proxy_set_header Connection "";
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
         proxy_set_header X-Real-IP $remote_addr;
+        proxy_hide_header Strict-Transport-Security;
         proxy_http_version 1.1;
         proxy_request_buffering off;
         # Large study material streams through the API so entitlement and scan
         # checks still apply; buffering it here would stall downloads.
         proxy_buffering off;
         proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+    }
+
+    location /api/ {
+        proxy_pass http://lockin_backend;
+        proxy_set_header Host $host;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_hide_header Strict-Transport-Security;
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
+        # Bounded in-memory JSON buffering frees Gunicorn threads promptly;
+        # private file downloads stay unbuffered on /api/v1/files/.
+        proxy_buffering on;
+        proxy_buffers 16 16k;
+        proxy_buffer_size 16k;
+        proxy_max_temp_file_size 0;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
     }
 
     # Operators use the capability-gated React console. Django's built-in admin
@@ -58,6 +86,12 @@ server {
     location /static/ {
         alias /app/staticfiles/;
         access_log off;
+        gzip on;
+        gzip_types text/css application/javascript image/svg+xml;
+        gzip_min_length 1024;
+        gzip_comp_level 4;
+        gzip_vary on;
+        gzip_proxied any;
         expires 1h;
     }
 
@@ -88,7 +122,15 @@ server {
         gzip_comp_level 5;
         gzip_vary on;
         gzip_proxied any;
-        expires max;
+        add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://www.youtube-nocookie.com; img-src 'self' blob: https://i.ytimg.com; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; style-src-elem 'self'; worker-src 'self' blob:" always;
+        add_header Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Robots-Tag $lockin_robots always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
         try_files $uri =404;
     }
 
@@ -101,12 +143,26 @@ server {
         gzip_comp_level 5;
         gzip_vary on;
         gzip_proxied any;
-        expires max;
+        add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://www.youtube-nocookie.com; img-src 'self' blob: https://i.ytimg.com; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; style-src-elem 'self'; worker-src 'self' blob:" always;
+        add_header Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Robots-Tag $lockin_robots always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Cross-Origin-Opener-Policy "same-origin" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
         try_files $uri =404;
     }
 
     location = /service-worker.js {
         expires epoch;
+        gzip on;
+        gzip_types application/javascript;
+        gzip_min_length 1024;
+        gzip_comp_level 5;
+        gzip_vary on;
+        gzip_proxied any;
         # Nginx drops server-level add_header directives in any location that defines its own add_header.
         add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://www.youtube-nocookie.com; img-src 'self' blob: https://i.ytimg.com; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; style-src-elem 'self'; worker-src 'self' blob:" always;
         add_header Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()" always;
@@ -122,6 +178,12 @@ server {
 
     location = /manifest.webmanifest {
         default_type application/manifest+json;
+        gzip on;
+        gzip_types application/manifest+json;
+        gzip_min_length 256;
+        gzip_comp_level 4;
+        gzip_vary on;
+        gzip_proxied any;
         expires -1;
         try_files $uri =404;
     }

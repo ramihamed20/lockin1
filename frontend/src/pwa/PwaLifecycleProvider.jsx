@@ -27,6 +27,9 @@ import {
   rememberPwaInstalled
 } from "./platform.js";
 import { FINAL_PWA_LAUNCH_STATES, resolvePwaLaunchState } from "./launchState.js";
+import { registerOfflineReaderWarmer } from "../offline/readerWarmerRegistry.js";
+
+registerOfflineReaderWarmer(() => import("../offline/warmReader.js").then((module) => module.warmOfflinePdfReader()));
 
 const PwaLifecycleContext = createContext(null);
 

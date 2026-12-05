@@ -269,36 +269,69 @@ export default defineConfig(async ({ mode, command }) => {
       },
       injectManifest: {
         injectionPoint: "self.__WB_MANIFEST",
-        // Offline navigation needs lazy route chunks before the reader opens
-        // them. Every file is build-hashed, so Workbox safely drops stale app
-        // code on upgrade. Large media and authenticated API data stay outside
-        // the precache and are explicit user downloads only.
+        // Keep the install-time precache lean (<1.5 MiB) so first-visit and
+        // mobile devices download only the shell and core routes upfront.
+        // Heavy PDF.js, locale, admin, and secondary route chunks are cached
+        // on demand by the service worker runtime cache (and warmed by
+        // warmOfflinePdfReader() when a student saves an offline PDF).
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         globPatterns: [
           "index.html",
           "manifest.webmanifest",
-          // The QR presentation is public and self-contained.
-          "card/index.html",
-          "en/card/index.html",
-          "card/release/**/*.{css,js,webp,svg,woff2}",
           "assets/*.js",
-          "assets/*.mjs",
           "assets/*.css"
         ],
-        dontCacheBustURLsMatching: /^card\/release\/[a-f0-9]{16}\//,
-        manifestTransforms: [async (entries) => ({
-          manifest: entries.map((entry) =>
-            /^(?:en\/)?card\/index\.html$/.test(entry.url)
-              ? { ...entry, url: entry.url.replace(/index\.html$/, "") }
-              : entry
-          )
-        })],
-        // The operations and moderation consoles are staff-only and work only
-        // online, so every student device need not download them on each
-        // release. They load from the network when opened, as before.
         globIgnores: [
+          "assets/pdf.worker*",
+          "assets/pdf-*",
+          "assets/CatalogFocusWorkspace-*",
           "assets/OperationsAdmin-*",
-          "assets/Moderation-*"
+          "assets/Admin*",
+          "assets/Moderation-*",
+          "assets/KnowledgeGraphAdmin-*",
+          "assets/StudyPlanAdmin-*",
+          "assets/PaymentsConsole-*",
+          "assets/SubscriptionsConsole-*",
+          "assets/Students-*",
+          "assets/Analytics-*",
+          "assets/Communication-*",
+          "assets/CommandCenter-*",
+          "assets/ContentQualityAdmin-*",
+          "assets/System-*",
+          "assets/LofiScenesPanel-*",
+          "assets/ActiveStudySettings-*",
+          "assets/StudyPlanV3-*",
+          "assets/StudyPlanEntry-*",
+          "assets/LockIn*",
+          "assets/lock-in-live-*",
+          "assets/ar-*",
+          "assets/en-*",
+          "assets/Subscription-*",
+          "assets/PaperWorkspace-*",
+          "assets/MapEditor-*",
+          "assets/KnowledgeWorkspace-*",
+          "assets/StudyCompanion-*",
+          "assets/study-companion-*",
+          "assets/Settings-*",
+          "assets/Profile-*",
+          "assets/Progress-*",
+          "assets/Biweekly-*",
+          "assets/Ranked-*",
+          "assets/MyGroup-*",
+          "assets/Review-*",
+          "assets/Questions-*",
+          "assets/Materials-*",
+          "assets/Attempt-*",
+          "assets/RefundRequests-*",
+          "assets/WorkspaceKeepAlive-*",
+          "assets/catalog-focus-workspace-*",
+          "assets/sheetSummaries-*",
+          "assets/policyContent-*",
+          "assets/workspaceSnapshot-*",
+          "assets/activeStudy-*",
+          "assets/LearningMemory-*",
+          "assets/SearchableDirectory-*",
+          "assets/allQuestionsPrompt-*"
         ]
       }
     })
