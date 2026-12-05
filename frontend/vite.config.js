@@ -279,8 +279,8 @@ export default defineConfig(async ({ mode, command }) => {
           "index.html",
           "manifest.webmanifest",
           // The QR presentation is public and self-contained (0.1.6 offline-first contract).
-          "card/index.html",
-          "en/card/index.html",
+          "home/index.html",
+          "en/home/index.html",
           "card/release/**/*.{css,js,webp,svg,woff2}",
           "assets/*.js",
           "assets/*.css"
@@ -288,7 +288,7 @@ export default defineConfig(async ({ mode, command }) => {
         dontCacheBustURLsMatching: /^card\/release\/[a-f0-9]{16}\//,
         manifestTransforms: [async (entries) => ({
           manifest: entries.map((entry) =>
-            /^(?:en\/)?card\/index\.html$/.test(entry.url)
+            /^(?:en\/)?home\/index\.html$/.test(entry.url)
               ? { ...entry, url: entry.url.replace(/index\.html$/, "") }
               : entry
           )

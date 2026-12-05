@@ -14,7 +14,7 @@ workerScope.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") event.waitUntil(workerScope.skipWaiting());
 });
 
-const cardPages = new Set(["card/", "en/card/"]);
+const cardPages = new Set(["home/", "en/home/"]);
 const cardReleasePath = /^card\/release\/([a-f0-9]{16})\//;
 const cardCachePrefix = "lock-in-card-release-";
 // @ts-expect-error Workbox injects this compile-time manifest placeholder.
@@ -32,7 +32,7 @@ const cardPrecache = cardToken ? new PrecacheController({
     async cacheWillUpdate({ request, response }) {
       if (response.status !== 200) return null;
       const path = new URL(request.url).pathname;
-      if (path.endsWith("/card/")) {
+      if (cardPages.has(path.replace(/^\//, ""))) {
         // Deployments can switch between the worker request and its install.
         // Reject HTML from another release so activation remains atomic.
         const marker = `name="lock-in-card-release" content="${cardToken}"`;

@@ -142,6 +142,8 @@ Allow: /$
 Allow: /en/$
 Allow: /card/$
 Allow: /en/card/$
+Allow: /home/$
+Allow: /en/home/$
 Allow: /pricing/$
 Allow: /en/pricing/$
 Allow: /how-it-works/$
@@ -327,6 +329,8 @@ Allow: /$
 Allow: /en/$
 Allow: /card/$
 Allow: /en/card/$
+Allow: /home/$
+Allow: /en/home/$
 Allow: /pricing/$
 Allow: /en/pricing/$
 Allow: /how-it-works/$
@@ -512,6 +516,8 @@ Allow: /$
 Allow: /en/$
 Allow: /card/$
 Allow: /en/card/$
+Allow: /home/$
+Allow: /en/home/$
 Allow: /pricing/$
 Allow: /en/pricing/$
 Allow: /how-it-works/$
@@ -697,6 +703,8 @@ Allow: /$
 Allow: /en/$
 Allow: /card/$
 Allow: /en/card/$
+Allow: /home/$
+Allow: /en/home/$
 Allow: /pricing/$
 Allow: /en/pricing/$
 Allow: /how-it-works/$
@@ -882,6 +890,8 @@ Allow: /$
 Allow: /en/$
 Allow: /card/$
 Allow: /en/card/$
+Allow: /home/$
+Allow: /en/home/$
 Allow: /pricing/$
 Allow: /en/pricing/$
 Allow: /how-it-works/$
@@ -1067,6 +1077,8 @@ Allow: /$
 Allow: /en/$
 Allow: /card/$
 Allow: /en/card/$
+Allow: /home/$
+Allow: /en/home/$
 Allow: /pricing/$
 Allow: /en/pricing/$
 Allow: /how-it-works/$
@@ -1252,6 +1264,8 @@ Allow: /$
 Allow: /en/$
 Allow: /card/$
 Allow: /en/card/$
+Allow: /home/$
+Allow: /en/home/$
 Allow: /pricing/$
 Allow: /en/pricing/$
 Allow: /how-it-works/$
@@ -1437,6 +1451,8 @@ Allow: /$
 Allow: /en/$
 Allow: /card/$
 Allow: /en/card/$
+Allow: /home/$
+Allow: /en/home/$
 Allow: /pricing/$
 Allow: /en/pricing/$
 Allow: /how-it-works/$
@@ -1622,6 +1638,8 @@ Allow: /$
 Allow: /en/$
 Allow: /card/$
 Allow: /en/card/$
+Allow: /home/$
+Allow: /en/home/$
 Allow: /pricing/$
 Allow: /en/pricing/$
 Allow: /how-it-works/$
@@ -1807,6 +1825,8 @@ Allow: /$
 Allow: /en/$
 Allow: /card/$
 Allow: /en/card/$
+Allow: /home/$
+Allow: /en/home/$
 Allow: /pricing/$
 Allow: /en/pricing/$
 Allow: /how-it-works/$

@@ -164,8 +164,8 @@ def pages(language: str) -> dict[str, dict[str, Any]]:
 
 def page_path(key: str, language: str = "ar") -> str:
     prefix = "/en" if language == "en" else ""
-    if key == "home":
-        return f"{prefix}/"
+    if key in {"home", "card"}:
+        return f"{prefix}/home/"
     if key.startswith("tool-"):
         return f"{prefix}/study-tools/{key[5:]}/"
     return f"{prefix}/{key}/"

@@ -177,7 +177,7 @@ export function buildPublicFiles() {
     : [];
   const rules = paths.map((path) => "Allow: " + path + "$").join("\n") + "\nAllow: /public-search.css$\nAllow: /public-search-tokens.css$\nAllow: /icons/\nAllow: /favicon.ico$\nAllow: /sitemap.xml$\nAllow: /llms.txt$\n";
   const siteRules = [
-    "/", "/en/", "/card/", "/features/", "/pricing/", "/how-it-works/", "/dentistry/",
+    "/", "/en/", "/card/", "/home/", "/features/", "/pricing/", "/how-it-works/", "/dentistry/",
     "/medicine/", "/universities/", "/study-tools/", "/faq/", "/updates/", "/about/", "/contact/"
   ].flatMap((route) => route === "/en/" ? [route] : [route, "/en" + route]);
   const publicSiteRules = [...new Set([...siteRules, ...indexableToolRoutes])]
@@ -188,12 +188,10 @@ export function buildPublicFiles() {
   const trainingRules = trainingBots.map((bot) => "User-agent: " + bot + "\nDisallow: /\n").join("\n");
   files.set("robots.txt", agents.map((agent) => "User-agent: " + agent + "\nDisallow: /\n" + rules + publicSiteRules).join("\n") + "\n" + trainingRules + "\nSitemap: " + origin + "/sitemap.xml\n");
   const coreLinks = [
-    ["Lock-in (AR)", origin + "/"],
-    ["Lock-in (EN)", origin + "/en/"],
+    ["Lock-in (AR)", origin + "/home/"],
+    ["Lock-in (EN)", origin + "/en/home/"],
     ["Official Facts (AR)", origin + "/about/#official-facts"],
     ["Official Facts (EN)", origin + "/en/about/#official-facts"],
-    ["Interactive Showcase (AR)", origin + "/card/"],
-    ["Interactive Showcase (EN)", origin + "/en/card/"],
     ["Pricing (AR)", origin + "/pricing/"],
     ["Pricing (EN)", origin + "/en/pricing/"],
     ["Universities & Study Paths (AR)", origin + "/universities/"],

@@ -1,11 +1,25 @@
+from django.http import HttpResponseRedirect
 from django.urls import path, re_path
+from django.views.decorators.http import require_safe
 from django.urls.resolvers import URLPattern
 
 from .views import PUBLIC_ROUTES, canonical_redirect, public_page, sitemap, tool_page, tool_redirect
 
+@require_safe
+def app_entry(request):
+    query = request.META.get("QUERY_STRING", "")
+    response = HttpResponseRedirect("/index.html" + ("?" + query if query else ""))
+    response.headers["X-Robots-Tag"] = "noindex, follow"
+    return response
+
+
 urlpatterns: list[URLPattern] = [
-    path("", public_page, name="public-home"),
-    path("en/", public_page, {"language": "en"}, name="public-home-en"),
+    path("", app_entry, name="app-entry"),
+    path("home/", public_page, name="public-home"),
+    path("en/home/", public_page, {"language": "en"}, name="public-home-en"),
+    path("home", canonical_redirect),
+    path("en/home", canonical_redirect, {"language": "en"}),
+    path("en/", canonical_redirect, {"language": "en"}),
     path("en", canonical_redirect, {"language": "en"}),
     path("sitemap.xml", sitemap),
 ]

@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 
 export const cardPages = ["card/index.html", "en/card/index.html"];
+export const homePages = ["home/index.html", "en/home/index.html"];
 const maxCardBytes = 2 * 1024 * 1024;
 const assetName = /^[a-z\d-]+(?:\/[a-z\d-]+)*\.(?:css|js|webp|svg|woff2)$/;
 
@@ -44,7 +45,7 @@ export function writeCardRelease(publicDir, outDir) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, source);
   }
-  for (const [index, page] of cardPages.entries()) {
+  for (const [index, page] of homePages.entries()) {
     const path = join(outDir, page);
     const html = pages[index].replace(assetAttribute, (_, attr, name) => `${attr}="/${prefix}/${name}"`);
     mkdirSync(dirname(path), { recursive: true });

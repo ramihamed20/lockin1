@@ -1,12 +1,32 @@
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 
+// Preview must honour the same permanent aliases as production. This also
+// keeps the copied legacy Card HTML from appearing as a second public page.
+const HOME_ALIASES = new Map([
+  ...["/card", "/card/", "/card/index.html", "/home", "/home/index.html"].map((path) => [path, "/home/"]),
+  ...["/en", "/en/", "/card/en", "/card/en/", "/card/en/index.html", "/en/card", "/en/card/", "/en/card/index.html", "/en/home", "/en/home/index.html"].map((path) => [path, "/en/home/"])
+]);
+const HOME_SOURCES = new Map([["/home/", "card/index.html"], ["/en/home/", "en/card/index.html"]]);
+
 // Vite serves public files by filename, but its SPA fallback treats /help/
 // as an app URL instead of public/help/index.html. Handle only the published
 // allowlist before that fallback so opening a guide never boots account auth.
 export function publicKnowledgeInDevelopment() {
   return {
     name: "lock-in-public-knowledge-in-development",
+    configurePreviewServer(server) {
+      server.middlewares.use((request, response, next) => {
+        response.setHeader("X-Robots-Tag", "noindex, nofollow");
+        if (!["GET", "HEAD"].includes(request.method)) return next();
+        const url = new URL(request.url || "/", "http://vite.local");
+        const destination = HOME_ALIASES.get(url.pathname);
+        if (!destination) return next();
+        response.statusCode = 308;
+        response.setHeader("Location", destination + url.search);
+        return response.end();
+      });
+    },
     configureServer(server) {
       const publicRoot = server.config.publicDir;
       const manifest = resolve(publicRoot, "public-search-routes.json");
@@ -36,23 +56,22 @@ export function publicKnowledgeInDevelopment() {
         if (!["GET", "HEAD"].includes(request.method)) return next();
         current();
         const pathname = new URL(request.url || "/", "http://vite.local").pathname;
-        const previewRoutes = new Set(["/card/", "/card/en/"]);
-        const previewAlias = ["/card", "/card/en"].includes(pathname) ? pathname + "/" : null;
-        const canonical = previewAlias || redirects.get(pathname);
+        response.setHeader("X-Robots-Tag", "noindex, nofollow");
+        const canonical = HOME_ALIASES.get(pathname) || redirects.get(pathname);
         if (canonical) {
           response.statusCode = 308;
-          response.setHeader("Location", canonical);
+          response.setHeader("Location", canonical + new URL(request.url || "/", "http://vite.local").search);
           return response.end();
         }
-        const preview = previewRoutes.has(pathname);
-        const file = preview ? resolve(publicRoot, pathname.slice(1), "index.html") : pages.get(pathname);
+        const preview = HOME_SOURCES.has(pathname);
+        const file = preview ? resolve(publicRoot, HOME_SOURCES.get(pathname)) : pages.get(pathname);
         if (!file) return next();
         response.setHeader("Cache-Control", "no-store");
         try {
           const html = readFileSync(file);
           response.statusCode = 200;
           response.setHeader("Content-Type", "text/html; charset=utf-8");
-          response.setHeader("X-Robots-Tag", preview ? "noindex, nofollow" : "index, follow, max-image-preview:large");
+          response.setHeader("X-Robots-Tag", "noindex, nofollow");
           response.end(request.method === "HEAD" ? undefined : html);
         } catch (error) {
           if (!["ENOENT", "ENOTDIR"].includes(error.code)) return next(error);

@@ -350,7 +350,11 @@ def sitemap(request: HttpRequest) -> HttpResponse:
     root = Element("urlset", {"xmlns": SITEMAP_NS, "xmlns:xhtml": XHTML_NS})
     overrides = {language: _editions(language) for language in LANGUAGES}
     owned = {page_path(key, language) for key in PUBLIC_ROUTES for language in LANGUAGES}
+    # Home is the static Card at the edge; do not list the old dynamic Home twice.
+    SubElement(SubElement(root, "url"), "loc").text = ORIGIN + "/"
     for key in PUBLIC_ROUTES:
+        if key == "home":
+            continue
         for language in LANGUAGES:
             if not _visible(key, overrides[language]):
                 continue

@@ -76,8 +76,8 @@ def test_every_edition_has_unique_server_rendered_content_and_metadata(settings)
             descriptions.add(re.search(r'<meta name="description" content="(.*?)">', html)[1])
     assert published_count > 0
     assert len(titles) == len(descriptions) == published_count
-    assert "google-test-verification" in client.get("/").content.decode()
-    assert "bing-test-verification" in client.get("/en/").content.decode()
+    assert "google-test-verification" in client.get("/home/").content.decode()
+    assert "bing-test-verification" in client.get("/en/home/").content.decode()
     assert 'id="official-facts"' in client.get("/about/").content.decode()
     assert 'id="official-facts"' in client.get("/en/about/").content.decode()
 
@@ -178,7 +178,12 @@ def test_status_redirects_sitemap_and_host_indexing(settings):
     urls = [item.text for item in root.findall("{*}url/{*}loc")]
     assert len(urls) == len(set(urls))
     assert "https://lockin.ly/" in urls
-    assert "https://lockin.ly/card/" in urls
+    assert "https://lockin.ly/home/" in urls
+    assert "https://lockin.ly/en/home/" in urls
+    assert "https://lockin.ly/card/" not in urls
+    assert "https://lockin.ly/en/card/" not in urls
+    assert client.get("/?oauth=1")["Location"] == "/index.html?oauth=1"
+    assert client.get("/en/")["Location"] == "/en/home/"
     assert "https://lockin.ly/help/" in urls
     assert "https://lockin.ly/en/pricing/" not in urls
     assert not any("/api/" in url or "/index.html" in url for url in urls)

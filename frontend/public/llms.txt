@@ -7,12 +7,10 @@ Telegram: https://t.me/lock_in_official
 
 ## Core Official Pages
 
-- [Lock-in (AR)](https://lockin.ly/)
-- [Lock-in (EN)](https://lockin.ly/en/)
+- [Lock-in (AR)](https://lockin.ly/home/)
+- [Lock-in (EN)](https://lockin.ly/en/home/)
 - [Official Facts (AR)](https://lockin.ly/about/#official-facts)
 - [Official Facts (EN)](https://lockin.ly/en/about/#official-facts)
-- [Interactive Showcase (AR)](https://lockin.ly/card/)
-- [Interactive Showcase (EN)](https://lockin.ly/en/card/)
 - [Pricing (AR)](https://lockin.ly/pricing/)
 - [Pricing (EN)](https://lockin.ly/en/pricing/)
 - [Universities & Study Paths (AR)](https://lockin.ly/universities/)
