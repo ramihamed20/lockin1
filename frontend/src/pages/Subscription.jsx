@@ -2,6 +2,7 @@ import { RefundRequests } from "../components/subscription/RefundRequests.jsx";
 import { accountsApi } from "../api/accounts.js";
 import { POLICY_VERSION } from "../lib/policyContent.js";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { billingApi } from "../api/billing.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { formatDate, formatDateTime } from "../lib/i18n.js";
@@ -406,6 +407,7 @@ export default function Subscription({ onPoliciesAccepted }) {
 
   return (
     <Page title={t("subscription.title")} headingHandled>
+      {import.meta.env.VITE_WALLET_PILOT === "true" && <Link className="btn btn-soft" to="/wallet">{locale === "ar" ? "محفظتي — تجريبي" : "My wallet — pilot"}</Link>}
       <div className="subscription-premium subscription-v2">
         {/* While an installment holds access back, the review banner's "your
             access is on" is not true; the installment panel says what is. */}

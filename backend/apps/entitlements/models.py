@@ -61,6 +61,7 @@ class PlanEntitlementRule(models.Model):
 class EntitlementGrant(models.Model):
     class SourceType(models.TextChoices):
         SUBSCRIPTION = "subscription", "Subscription"
+        TRIAL_REMAINDER = "trial_remainder", "Remaining converted trial"
         MANUAL = "manual", "Administrator override"
         PROMOTION = "promotion", "Promotion (future)"
         FAMILY = "family", "Family (future)"

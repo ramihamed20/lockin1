@@ -55,6 +55,37 @@ def apply_runtime_grants(*, connection: BaseDatabaseWrapper, runtime_role: str) 
             cursor.execute(
                 f"REVOKE UPDATE, DELETE, TRUNCATE ON TABLE audit_auditrecord FROM {role}"
             )
+        cursor.execute("SELECT to_regprocedure('public.wallet3_post(text,uuid)')")
+        if cursor.fetchone()[0] is not None:
+            cursor.execute(
+                "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "
+                f"public.wallet2_ledgeraccount, public.wallet2_journalentry, "
+                f"public.wallet2_journalline FROM {role}"
+            )
+            cursor.execute(f"GRANT EXECUTE ON FUNCTION public.wallet3_post(text, uuid) TO {role}")
+        cursor.execute("SELECT to_regclass('public.wallet2_providersettlement')")
+        if cursor.fetchone()[0] is not None:
+            cursor.execute(
+                "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "
+                f"public.wallet2_providersettlement FROM {role}"
+            )
+        cursor.execute("SELECT to_regprocedure('public.wallet3_post_bank_refund(uuid)')")
+        if cursor.fetchone()[0] is not None:
+            cursor.execute(
+                "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "
+                f"public.wallet2_bankrefundevidence FROM {role}"
+            )
+            cursor.execute(
+                f"GRANT EXECUTE ON FUNCTION public.wallet3_post_bank_refund(uuid) TO {role}"
+            )
+        signature = "public.wallet3_restrict(uuid,uuid,text,bigint,text,text)"
+        cursor.execute("SELECT to_regprocedure(%s)", [signature])
+        if cursor.fetchone()[0] is not None:
+            cursor.execute(
+                "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "
+                f"public.wallet2_walletrestrictionevent FROM {role}"
+            )
+            cursor.execute(f"GRANT EXECUTE ON FUNCTION {signature} TO {role}")
 
 
 def collect_database_evidence(*, connection: BaseDatabaseWrapper) -> DatabaseEvidence:

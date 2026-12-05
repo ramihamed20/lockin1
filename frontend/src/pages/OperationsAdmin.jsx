@@ -20,6 +20,7 @@ const Exports = lazyWithRecovery(() => import("../features/admin/System.jsx").th
 const Plans = lazyWithRecovery(() => import("../features/admin/Finance.jsx").then(module => ({ default: module.Plans })));
 const AdminContentManagement = lazyWithRecovery(() => import("./AdminContentManagement.jsx"));
 const AdminAutomationHub = lazyWithRecovery(() => import("./admin/AdminAutomationHub.jsx"));
+const WalletAdminPilot = lazyWithRecovery(() => import("./admin/WalletAdminPilot.jsx"));
 const PaymentsConsole = lazyWithRecovery(() => import("./admin/PaymentsConsole.jsx"));
 const SubscriptionsConsole = lazyWithRecovery(() => import("./admin/SubscriptionsConsole.jsx"));
 const LofiScenesPanel = lazyWithRecovery(() => import("./admin/LofiScenesPanel.jsx"));
@@ -51,6 +52,7 @@ export default function OperationsAdmin({ operationsSession, theme, onThemeChang
     "study-plan": <StudyPlanAdmin operationsSession={operationsSession} />,
     "knowledge-graph": <KnowledgeGraphAdmin canManage={hasOperationalCapability(operationsSession, "content.manage")} />,
     "content-quality": <ContentQualityAdmin canManage={hasOperationalCapability(operationsSession, "content.manage")} />,
+    "wallet-finance": <WalletAdminPilot />,
     purchases: <PaymentsConsole canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} key={initialQuery} initialQuery={initialQuery} canManage={hasOperationalCapability(operationsSession, "payments.manage")} />,
     subscriptions: <><SubscriptionsConsole canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} key={initialQuery} initialQuery={initialQuery} canManage={hasOperationalCapability(operationsSession, "subscriptions.manage")} /><Plans operationsSession={operationsSession} /></>,
     notifications: <Notifications operationsSession={operationsSession} />,

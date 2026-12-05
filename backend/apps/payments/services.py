@@ -112,6 +112,8 @@ def apply_provider_payment_state(
         .select_related("account", "subscription")
         .get(id=payment_id)
     )
+    if payment.method == Payment.Method.WALLET:
+        raise ValueError("Provider events cannot settle wallet payments.")
     idempotency_key = f"provider-event:{provider_event_id}"
     if PaymentTransition.objects.filter(payment=payment, idempotency_key=idempotency_key).exists():
         return PaymentTransitionResult(payment=payment, changed=False)
@@ -195,6 +197,8 @@ def apply_admin_reconciled_payment_state(
         .select_related("account", "subscription")
         .get(id=payment_id)
     )
+    if payment.method == Payment.Method.WALLET:
+        raise ValueError("Wallet payments require dedicated reconciliation.")
     idempotency_key = f"admin-correction:{correction_id}"
     if PaymentTransition.objects.filter(payment=payment, idempotency_key=idempotency_key).exists():
         return PaymentTransitionResult(payment=payment, changed=False)
@@ -250,6 +254,8 @@ def apply_successful_refund(*, payment_id: UUID, amount_minor: int, refund_id: U
     payment = (
         Payment.objects.select_for_update(of=("self",)).select_related("account").get(id=payment_id)
     )
+    if payment.method == Payment.Method.WALLET:
+        raise ValueError("Wallet refunds require a matching ledger reversal.")
     transition_key = f"refund:{refund_id}"
     if PaymentTransition.objects.filter(payment=payment, idempotency_key=transition_key).exists():
         return payment

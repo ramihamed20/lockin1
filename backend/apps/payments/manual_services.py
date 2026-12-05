@@ -408,6 +408,8 @@ def submit_manual_recharge(
             subscription=existing_payment.subscription,
             created=False,
         )
+    if settings.LEGACY_RECHARGE_NEW_PURCHASES_PAUSED:
+        raise ManualPaymentError("New recharge-card purchases are temporarily unavailable.")
     # Recheck eligibility after taking the account lock; another payment or
     # admin change cannot leave an earlier quote valid for the wrong plan.
     if price.eligibility and price.eligibility not in price_eligibilities(user=user):

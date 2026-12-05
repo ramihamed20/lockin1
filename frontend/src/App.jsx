@@ -106,6 +106,7 @@ const THEME_META_COLORS = {
   night: "#070B16"
 };
 const Subscription = lazyWithRecovery(() => import("./pages/Subscription.jsx"));
+const WalletPilot = lazyWithRecovery(() => import("./pages/WalletPilot.jsx"));
 const WelcomeOnboarding = lazyWithRecovery(() => import("./pages/WelcomeOnboarding.jsx"));
 const Moderation = lazyWithRecovery(() => import("./pages/Moderation.jsx"));
 const SESSION_USER_SNAPSHOT_KEY = "lock-in.session-user";
@@ -951,6 +952,7 @@ function App() {
                 <Route path="/profile" element={<Profile user={user} onUserUpdate={setUser} />} />
                 <Route path="/security" element={<Navigate to="/settings" replace />} />
                 <Route path="/subscription" element={<Subscription onPoliciesAccepted={setUser} />} />
+                {import.meta.env.VITE_WALLET_PILOT === "true" && <Route path="/wallet" element={<WalletPilot />} />}
                 <Route path="/settings" element={<Settings user={user} onUserUpdate={setUser} settings={themeSettings} activeTheme={activeTheme} onSettingsChange={updateThemeSettings} onSignedOut={clearAuthenticatedUi} />} />
                 {/* Same content.view gate as /creator; /admin/* also requires the administrator role. */}
                 <Route path="/creator/*" element={<Navigate to="/operations/admin/content" replace />} />

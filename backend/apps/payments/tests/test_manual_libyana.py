@@ -70,6 +70,40 @@ def test_new_user_receives_exactly_one_seven_day_trial() -> None:
     assert Subscription.objects.filter(account__primary_user=user).count() == 1
 
 
+def test_recharge_pause_preserves_review_and_retry(settings):
+    user, _ = _trial_user(email="recharge-pause@example.com")
+    new_user, _ = _trial_user(email="recharge-paused-new@example.com")
+    plan, _ = _monthly_plan_and_price()
+    client = APIClient()
+    client.force_authenticate(user)
+    code = "5634567890123"
+    key = "manual-recharge-pause-test"
+    started = _submit(client, plan=plan, code=code, key=key)
+    assert started.status_code == 201
+    payment_id = started.json()["payment"]["id"]
+
+    settings.LEGACY_RECHARGE_NEW_PURCHASES_PAUSED = True
+    replay = _submit(client, plan=plan, code=code, key=key)
+    assert replay.status_code == 200
+    assert replay.json()["payment"]["id"] == payment_id
+    client.force_authenticate(new_user)
+    paused = _submit(client, plan=plan, code="6634567890123", key="manual-recharge-paused-new")
+    assert paused.status_code == 400
+    assert "temporarily unavailable" in str(paused.json())
+
+    from apps.payments.manual_services import review_manual_recharge
+
+    admin = create_user(email="recharge-pause-admin@example.com", is_superuser=True)
+    review_manual_recharge(
+        payment_id=payment_id, actor=admin, decision="approve",
+        reason="Verified synthetic recharge", idempotency_key="manual-recharge-pause-review",
+    )
+    assert Payment.objects.get(pk=payment_id).status == Payment.Status.SUCCEEDED
+    settings.LEGACY_RECHARGE_NEW_PURCHASES_PAUSED = False
+    resumed = _submit(client, plan=plan, code="6634567890123", key="manual-recharge-paused-new")
+    assert resumed.status_code == 201
+
+
 def test_submission_uses_server_plan_terms_and_grants_provisional_access() -> None:
     user, trial = _trial_user()
     plan, price = _monthly_plan_and_price()

@@ -13,7 +13,8 @@ pytestmark = pytest.mark.django_db
 
 @pytest.mark.parametrize("year", ["year-1", "year-2"])
 def test_benghazi_dentistry_free_until_december_25(year: str) -> None:
-    user = create_user(email=f"benghazi-{year}@example.com", username=f"benghazi_{year}")
+    username = f"benghazi_{year}".replace("-", "_")
+    user = create_user(email=f"benghazi-{year}@example.com", username=username)
     user.cohort = StudentCohort.objects.get(program__code="dentistry-benghazi", code=year)
     user.save(update_fields=("cohort", "updated_at"))
     deadline = free_access.BENGHAZI_FREE_ACCESS_ENDS_AT

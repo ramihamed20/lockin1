@@ -31,6 +31,7 @@ const routeDefinitions = [
   { match: (path) => path.startsWith("/settings"), key: "route.settings" },
   { match: (path) => path.startsWith("/security"), key: "route.security" },
   { match: (path) => path.startsWith("/subscription"), key: "route.subscription" },
+  { match: (path) => path === "/wallet" && import.meta.env?.VITE_WALLET_PILOT === "true", key: "route.wallet" },
   { match: (path) => path.startsWith("/moderation"), key: "route.moderation" },
   { match: (path) => path.startsWith("/operations") || path.startsWith("/admin"), key: "route.operations" },
   { match: (path) => path.startsWith("/creator"), key: "route.creator" }

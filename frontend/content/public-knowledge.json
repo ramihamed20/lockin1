@@ -1835,10 +1835,10 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "ac7f1946a2e157b3c9a3a585ae584ecb6364990be793b8dd010153bb39dbfba9",
+    "frontend/src/App.jsx": "880222ea43951f9ed1fbf84ae33670b2a301774ff1c4acd5b6e1c98c67a8c8b5",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
     "frontend/tests/materials-catalog.test.js": "873c8cb457df4ca18d372cb908f164e86f5da4a149431f03728af0b84f2cff7c",
-    "frontend/src/lib/i18n.js": "0cf57be41477ce1fc8484945a21a62a863409975da55852121c9970bf90f036c",
+    "frontend/src/lib/i18n.js": "27fe9d35be45efffcb4306fed07eb3bc2f017e25ac2c5ad61111bab63bdcb15b",
     "frontend/src/pages/Materials.jsx": "c7d385859972b5ba9d39e4e642dfb4b86667ec2fcba3d59f773762cacb944ce8",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "073cb44bcbbf60d613b67a83d7c414d02ac1471bf827e669bba84c2d3ecef7ed",
     "backend/apps/content/tests/test_catalog_workspace.py": "690f59f8d3285dd07edb8b4420fc9d93a7ab3c196350dcbae7a4c3dcb812e6c8",

@@ -55,7 +55,12 @@ def effective_grants_for_user(
         )
         .filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
         .filter(
-            ~Q(source_type=EntitlementGrant.SourceType.SUBSCRIPTION)
+            ~Q(
+                source_type__in=(
+                    EntitlementGrant.SourceType.SUBSCRIPTION,
+                    EntitlementGrant.SourceType.TRIAL_REMAINDER,
+                )
+            )
             | Q(source_id__in=Subquery(live_subscription_ids))
         )
         .select_related("entitlement")
