@@ -558,8 +558,8 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
   }, [location.pathname, menuOpen]);
 
   useEffect(() => {
-    onDropdownOpenChange?.(notificationsOpen || globalSearchOpen);
-  }, [globalSearchOpen, notificationsOpen, onDropdownOpenChange]);
+    onDropdownOpenChange?.(globalSearchOpen);
+  }, [globalSearchOpen, onDropdownOpenChange]);
 
   useEffect(() => {
     if (!globalSearchOpen) return;

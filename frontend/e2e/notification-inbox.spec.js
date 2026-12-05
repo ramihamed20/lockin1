@@ -174,3 +174,51 @@ test("a change from a second tab reconciles the bell and the visible feed", asyn
   await expect(page.locator(".notification-feed-row[data-unread]")).toHaveCount(1);
   await otherTab.close();
 });
+
+test("opening notifications focuses only the panel above the topbar and traps keyboard focus", async ({ page }) => {
+  await mockInbox(page);
+  await page.goto("/#/");
+  const bell = page.locator(".notification-bell");
+  await bell.click();
+
+  const panel = page.locator(".notifications-dropdown");
+  const backdrop = page.locator(".notifications-backdrop");
+  await expect(panel).toBeVisible();
+  await expect(backdrop).toBeVisible();
+  await expect(page.locator(".dropdown-backdrop.open")).toHaveCount(0);
+
+  const layers = await page.evaluate(() => {
+    const z = (selector) => Number.parseInt(getComputedStyle(document.querySelector(selector)).zIndex, 10) || 0;
+    return {
+      topbar: z(".topbar"),
+      backdrop: z(".notifications-backdrop"),
+      panel: z(".notifications-dropdown")
+    };
+  });
+  expect(layers.backdrop).toBeGreaterThan(layers.topbar);
+  expect(layers.panel).toBeGreaterThan(layers.backdrop);
+
+  await expect.poll(async () => page.evaluate(() => {
+    const dialog = document.querySelector(".notifications-dropdown");
+    return Boolean(dialog && dialog.contains(document.activeElement));
+  })).toBe(true);
+
+  for (let step = 0; step < 6; step += 1) {
+    await page.keyboard.press("Tab");
+    const insidePanel = await page.evaluate(() => {
+      const dialog = document.querySelector(".notifications-dropdown");
+      return Boolean(dialog && dialog.contains(document.activeElement));
+    });
+    expect(insidePanel).toBe(true);
+  }
+
+  // Clicking on the backdrop over the topbar dismisses notifications without triggering topbar controls.
+  const themeBefore = await page.evaluate(() => document.documentElement.dataset.theme || "");
+  const themeButton = page.locator(".topbar .icon-btn[aria-label*='theme' i]");
+  const themeButtonBox = await themeButton.boundingBox();
+  expect(themeButtonBox).not.toBeNull();
+  await page.mouse.click(themeButtonBox.x + themeButtonBox.width / 2, themeButtonBox.y + themeButtonBox.height / 2);
+  await expect(panel).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.dataset.theme || "")).toBe(themeBefore);
+});
+

@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { Bell, CheckCheck, ChevronRight } from "lucide-react";
 import { useI18n } from "../I18nProvider.jsx";
@@ -10,29 +11,98 @@ import { notificationPresentation } from "../../lib/notificationPresentation.js"
 import { useNotificationAction, useNotificationInbox } from "./NotificationInboxProvider.jsx";
 import "./notification-bell.css";
 
+const FOCUSABLE_SELECTOR = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])";
+
 export function NotificationBell({ open, onOpenChange }) {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const id = useId();
   const wrap = useRef(null);
   const bell = useRef(null);
+  const panelRef = useRef(null);
+  const positionFrameRef = useRef(0);
+  const [position, setPosition] = useState({ left: 12, top: 64 });
   const presence = usePresence(open, 150);
   const { inbox, feed, unread, busy, arrived, arrivalCount, act } = useNotificationInbox("all", open);
   const action = useNotificationAction(act);
 
+  const updatePosition = useCallback(() => {
+    const trigger = bell.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const panelWidth = Math.min(392, Math.max(296, viewportWidth - 24));
+    const isRtl = document.documentElement.dir === "rtl";
+    const preferredLeft = isRtl ? rect.left : rect.right - panelWidth;
+    const left = Math.round(Math.min(Math.max(12, preferredLeft), Math.max(12, viewportWidth - panelWidth - 12)));
+    const top = Math.round(Math.max(12, rect.bottom + 10));
+    setPosition((current) => current.left === left && current.top === top ? current : { left, top });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    updatePosition();
+    const scheduleReposition = () => {
+      if (positionFrameRef.current) return;
+      positionFrameRef.current = window.requestAnimationFrame(() => {
+        positionFrameRef.current = 0;
+        updatePosition();
+      });
+    };
+    window.addEventListener("resize", scheduleReposition, { passive: true });
+    window.addEventListener("scroll", scheduleReposition, { capture: true, passive: true });
+    return () => {
+      window.cancelAnimationFrame(positionFrameRef.current);
+      positionFrameRef.current = 0;
+      window.removeEventListener("resize", scheduleReposition);
+      window.removeEventListener("scroll", scheduleReposition, true);
+    };
+  }, [open, updatePosition]);
+
   useEffect(() => {
     if (!open) return undefined;
-    const closeOutside = (event) => { if (!wrap.current?.contains(event.target)) onOpenChange(false); };
-    const escape = (event) => {
-      if (event.defaultPrevented || event.key !== "Escape") return;
-      onOpenChange(false);
-      if (wrap.current?.contains(document.activeElement)) bell.current?.focus({ preventScroll: true });
+    const focusTimer = window.setTimeout(() => {
+      panelRef.current?.focus({ preventScroll: true });
+    }, 0);
+    const closeOutside = (event) => {
+      if (!wrap.current?.contains(event.target) && !panelRef.current?.contains(event.target)) {
+        onOpenChange(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onOpenChange(false);
+        if (wrap.current?.contains(document.activeElement) || panelRef.current?.contains(document.activeElement)) {
+          bell.current?.focus({ preventScroll: true });
+        }
+        return;
+      }
+      if (event.key === "Tab" && panelRef.current) {
+        const focusable = Array.from(panelRef.current.querySelectorAll(FOCUSABLE_SELECTOR));
+        if (!focusable.length) {
+          event.preventDefault();
+          panelRef.current.focus({ preventScroll: true });
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === panelRef.current)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("keydown", escape);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
+      window.clearTimeout(focusTimer);
       document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("keydown", escape);
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [onOpenChange, open]);
 
@@ -48,10 +118,124 @@ export function NotificationBell({ open, onOpenChange }) {
   const canMarkAll = unread > 0 || Boolean(feed.items?.some((item) => !item.read_at));
   const marked = action.status === "notifications.allRead" && !canMarkAll;
   const recent = feed.items?.slice(0, 6);
+
+  const panelContent = presence.mounted ? (
+    <>
+      <div
+        className={`notifications-backdrop${presence.closing ? " is-closing" : ""}`}
+        aria-hidden="true"
+        onClick={() => onOpenChange(false)}
+      />
+      <section
+        ref={panelRef}
+        className={`notifications-dropdown${presence.closing ? " is-closing" : ""}`}
+        id={id}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("common.notifications")}
+        tabIndex={-1}
+        style={{
+          "--notifications-panel-left": `${position.left}px`,
+          "--notifications-panel-top": `${position.top}px`
+        }}
+        inert={presence.closing ? "" : undefined}
+        aria-hidden={presence.closing || undefined}
+      >
+        <header className="notifications-header notification-panel-heading">
+          <div className="notification-panel-title">
+            <h3>{t("common.notifications")}</h3>
+            {unread > 0 && (
+              <span className="notification-panel-badge" aria-hidden="true">
+                {unread > 99 ? `${formatNumber(99, {}, locale)}+` : count}
+              </span>
+            )}
+          </div>
+          <button
+            className="notification-mark-all"
+            type="button"
+            aria-disabled={Boolean(busy) || !canMarkAll}
+            aria-busy={busy === "all"}
+            onClick={() => { if (!busy && canMarkAll) void action.perform(); }}
+          >
+            <CheckCheck size={15} aria-hidden="true" />
+            <span>{t(marked ? "notifications.allRead" : busy === "all" ? "notifications.marking" : "common.markAllRead")}</span>
+          </button>
+        </header>
+        <span className="visually-hidden" role="status">{action.status ? t(action.status) : ""}</span>
+        {(action.error || feed.error) && (
+          <div className="notification-panel-error" role="status">
+            <span>{t(action.error || feed.error)}</span>
+            {feed.error && (
+              <button className="text-link" type="button" onClick={() => { void inbox.load("all", { force: true }); }}>
+                {t("common.tryAgain")}
+              </button>
+            )}
+          </div>
+        )}
+        <div className="notifications-list" aria-busy={feed.items === null && !feed.error || undefined}>
+          {feed.items === null && !feed.error ? (
+            <div className="notifications-loading" aria-label={t("common.loading")}>
+              {Array.from({ length: 3 }, (_, index) => (
+                <div className="notifications-loading-row" key={index}>
+                  <SkeletonAvatar />
+                  <SkeletonText lines={2} />
+                </div>
+              ))}
+            </div>
+          ) : recent?.length ? recent.map((item) => {
+            const presentation = notificationPresentation(item.category);
+            const viewable = !item.read_at || item.has_target;
+            return (
+              <button
+                key={item.id}
+                className={`notification-item notification-item--${presentation.tone} ${item.read_at ? "read" : "unread"}`}
+                type="button"
+                aria-disabled={Boolean(busy) || !viewable}
+                aria-busy={busy === item.id}
+                onClick={() => { if (!busy && viewable) void openItem(item); }}
+              >
+                <span className="notification-item-icon" aria-hidden="true"><Icon name={presentation.icon} size={17} /></span>
+                <span className="notification-item-copy">
+                  <span className="notification-item-heading">
+                    <strong dir="auto">{item.title}</strong>
+                    <i className="notification-status-dot" aria-hidden="true" />
+                  </span>
+                  {item.body && <small dir="auto">{item.body}</small>}
+                  <span className="notification-item-meta">
+                    <span className="notification-item-category">{t(presentation.labelKey)}</span>
+                    <span className="notification-item-sep" aria-hidden="true">·</span>
+                    <time dateTime={item.created_at}>{formatDateTime(item.created_at, { dateStyle: undefined, timeStyle: "short" })}</time>
+                    {!item.read_at && <span className="visually-hidden">{t("notifications.unread")}</span>}
+                  </span>
+                </span>
+              </button>
+            );
+          }) : !feed.error && (
+            <div className="notifications-empty">
+              <span className="notifications-empty-icon" aria-hidden="true"><Bell size={22} /></span>
+              <p>{t("common.noNotifications")}</p>
+            </div>
+          )}
+        </div>
+        <footer className="notifications-header notification-panel-footer">
+          <Link className="notification-view-all" to="/notifications" onClick={() => onOpenChange(false)}>
+            <span>{t("common.viewAllNotifications")}</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </Link>
+        </footer>
+      </section>
+    </>
+  ) : null;
+
   return (
     <div className="notifications-menu-wrap" ref={wrap}>
-      <button className="icon-btn notification-bell" type="button" ref={bell}
-        onClick={() => onOpenChange(!open)} aria-expanded={open}
+      <button
+        className="icon-btn notification-bell"
+        type="button"
+        ref={bell}
+        onClick={() => onOpenChange(!open)}
+        aria-expanded={open}
+        aria-haspopup="dialog"
         aria-controls={presence.mounted ? id : undefined}
         aria-label={unread ? `${t("common.notifications")} · ${t("notifications.unreadCount", { count })}` : t("common.notifications")}
       >
@@ -59,52 +243,7 @@ export function NotificationBell({ open, onOpenChange }) {
         {unread > 0 && <span className="notification-count" aria-hidden="true">{unread > 99 ? `${formatNumber(99, {}, locale)}+` : count}</span>}
       </button>
       <span className="visually-hidden" role="status">{arrived ? t("notifications.arrived", { count: formatNumber(arrivalCount, {}, locale) }) : ""}</span>
-      {presence.mounted && (
-        <section className={`notifications-dropdown${presence.closing ? " is-closing" : ""}`} id={id} aria-label={t("common.notifications")} inert={presence.closing ? "" : undefined} aria-hidden={presence.closing || undefined}>
-          <header className="notifications-header notification-panel-heading">
-            <h3>{t("common.notifications")}</h3>
-            <button className="notification-mark-all" type="button" aria-disabled={Boolean(busy) || !canMarkAll} aria-busy={busy === "all"}
-              onClick={() => { if (!busy && canMarkAll) void action.perform(); }}>
-              <CheckCheck size={16} aria-hidden="true" />
-              <span>{t(marked ? "notifications.allRead" : busy === "all" ? "notifications.marking" : "common.markAllRead")}</span>
-            </button>
-          </header>
-          <span className="visually-hidden" role="status">{action.status ? t(action.status) : ""}</span>
-          {(action.error || feed.error) && <div className="notification-panel-error" role="status">
-            <span>{t(action.error || feed.error)}</span>
-            {feed.error && <button className="text-link" type="button" onClick={() => { void inbox.load("all", { force: true }); }}>{t("common.tryAgain")}</button>}
-          </div>}
-          <div className="notifications-list" aria-busy={feed.items === null && !feed.error || undefined}>
-            {feed.items === null && !feed.error ? <div className="notifications-loading" aria-label={t("common.loading")}>
-              {Array.from({ length: 3 }, (_, index) => <div className="notifications-loading-row" key={index}><SkeletonAvatar /><SkeletonText lines={2} /></div>)}
-            </div> : recent?.length ? recent.map((item) => {
-              const presentation = notificationPresentation(item.category);
-              const viewable = !item.read_at || item.has_target;
-              return <button key={item.id} className={`notification-item notification-item--${presentation.tone} ${item.read_at ? "read" : "unread"}`} type="button"
-                aria-disabled={Boolean(busy) || !viewable} aria-busy={busy === item.id} onClick={() => { if (!busy && viewable) void openItem(item); }}>
-                <span className="notification-item-icon" aria-hidden="true"><Icon name={presentation.icon} size={17} /></span>
-                <span className="notification-item-copy">
-                  <span className="notification-item-heading"><strong dir="auto">{item.title}</strong><i className="notification-status-dot" aria-hidden="true" /></span>
-                  {item.body && <small dir="auto">{item.body}</small>}
-                  <span className="notification-item-meta">
-                    <span>{t(presentation.labelKey)}</span>
-                    <time dateTime={item.created_at}>{formatDateTime(item.created_at, { dateStyle: undefined, timeStyle: "short" })}</time>
-                    {!item.read_at && <span className="visually-hidden">{t("notifications.unread")}</span>}
-                  </span>
-                </span>
-              </button>;
-            }) : !feed.error && <div className="notifications-empty">
-              <Bell size={23} aria-hidden="true" />
-              <p>{t("common.noNotifications")}</p>
-            </div>}
-          </div>
-          <footer className="notifications-header notification-panel-footer">
-            <Link className="text-link" to="/notifications" onClick={() => onOpenChange(false)}>
-              {t("common.viewAllNotifications")}<ChevronRight size={16} aria-hidden="true" />
-            </Link>
-          </footer>
-        </section>
-      )}
+      {typeof document !== "undefined" && panelContent ? createPortal(panelContent, document.body) : null}
     </div>
   );
 }
