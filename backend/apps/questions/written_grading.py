@@ -3,12 +3,13 @@
 import json
 import re
 import unicodedata
-import urllib.request
 from typing import Any
 
 from django.conf import settings
 
-MODEL = "@cf/google/gemma-4-26b-a4b-it"
+from .written_ai_transport import GEMMA_MODEL as MODEL
+from .written_ai_transport import InferenceError, request_completion
+
 MODELS = frozenset({MODEL, "@cf/openai/gpt-oss-20b"})
 NEGATION = re.compile(r"\b(?:not|no|never|without|false|ليس|لا|غير|لم|لن|بدون)\b")
 
@@ -233,34 +234,18 @@ def classify(snapshot: dict[str, Any], answer: str, verdicts: list[str]) -> list
             },
             {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
         ],
+        "model": settings.WRITTEN_AI_MODEL,
+        "response_format": {"type": "json_object"},
         "temperature": 0,
         "max_completion_tokens": 320,
         "stream": False,
         "store": False,
     }
-    account = settings.WRITTEN_AI_ACCOUNT_ID
-    model = settings.WRITTEN_AI_MODEL
-    req = urllib.request.Request(
-        f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{model}",
-        data=json.dumps(data).encode(),
-        headers={
-            "Authorization": f"Bearer {settings.WRITTEN_AI_API_TOKEN}",
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
+    if settings.WRITTEN_AI_MODEL == MODEL:
+        data["chat_template_kwargs"] = {"enable_thinking": False}
+    body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
     try:
-        with urllib.request.urlopen(req, timeout=12) as response:  # noqa: S310
-            wire = response.read(16385)
-        if len(wire) > 16384:
-            raise ProviderUnavailable()
-        payload = json.loads(wire)
-        if not payload.get("success"):
-            raise ProviderUnavailable()
-        result = payload["result"]
-        raw = result.get("response")
-        if not isinstance(raw, str):
-            raw = result["choices"][0]["message"]["content"]
-        return validate_ai(json.loads(raw), answer, verdicts, snapshot)
-    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
-        raise ProviderUnavailable() from exc
+        content, _ = request_completion(body)
+    except InferenceError:
+        raise ProviderUnavailable() from None
+    return validate_ai(content, answer, verdicts, snapshot)

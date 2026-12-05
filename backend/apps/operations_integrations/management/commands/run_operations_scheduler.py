@@ -199,20 +199,14 @@ class Command(BaseCommand):
                     continue
                 if job.code == "written_exams" and not settings.WRITTEN_EXAMS_ENABLED:
                     continue
-                interval = max(
-                    job.min_interval_seconds,
-                    int(
-                        getattr(
-                            settings,
-                            job.interval_setting,
-                            job.default_interval_seconds,
-                        )
-                    ),
+                interval = int(
+                    getattr(settings, job.interval_setting, job.default_interval_seconds)
                 )
                 claim = claim_scheduled_job(
                     code=job.code,
                     interval_seconds=interval,
                     lease_seconds=lease_seconds,
+                    minimum_interval_seconds=job.min_interval_seconds,
                 )
                 if claim is None:
                     continue

@@ -13,3 +13,11 @@ EMAIL_BACKEND = env("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.E
 # implementation stays exercised while it waits.
 COMMUNITY_ENABLED = env_bool("COMMUNITY_ENABLED", True)
 FREE_ACCESS_V1_ENABLED = env_bool("FREE_ACCESS_V1_ENABLED", True)
+
+if env_bool("LOCKIN_LOCAL_HTTPS_PREVIEW", False):
+    # The loopback-only preview gateway validates the host and sets this header.
+    DEBUG = False
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"

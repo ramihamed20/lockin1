@@ -380,6 +380,8 @@ class WrittenAttempt(models.Model):
 class WrittenAIBudget(models.Model):
     day = models.DateField(primary_key=True)
     reserved_calls = models.PositiveIntegerField(default=0)
+    reserved_neurons = models.PositiveIntegerField(default=0)
+    provider_exhausted = models.BooleanField(default=False)
 
     def __str__(self) -> str:
         return str(self.day)

@@ -101,14 +101,24 @@ def test_written_scope_publication_grading_and_staff_review(subjects, admin):
     question = create_bank_question(admin, own)
     other = create_bank_question(admin, foreign)
     publish(admin, other)
-    student = client_for(create_user(email="written-student@example.com", cohort=own.cohort))
+    student = client_for(
+        create_user(email="written-student@example.com", cohort=own.cohort, with_trial=True)
+    )
     directory = "/api/v1/written-questions"
     subject_url = f"{directory}/subjects/{own.id}"
     assert student.get(directory).json()["results"] == []
     publish(admin, question)
     rows = student.get(subject_url).json()["results"]
     assert len(rows) == 1
-    assert set(rows[0]) == {"id", "prompt", "result", "kind", "response_slots"}
+    assert set(rows[0]) == {
+        "id",
+        "prompt",
+        "result",
+        "kind",
+        "response_slots",
+        "is_free",
+        "is_locked",
+    }
     assert rows[0]["result"] is None
     assert student.get(f"{directory}/subjects/{foreign.id}").status_code == 404
     url = f"{directory}/{question['id']}/answer"
@@ -136,7 +146,9 @@ def test_written_scope_publication_grading_and_staff_review(subjects, admin):
 def test_review_queue_paginates_and_audits_final_grade_corrections(subjects, admin, monkeypatch):
     monkeypatch.setattr("apps.questions.written_views.REVIEW_PAGE_SIZE", 1)
     own, _ = subjects
-    student = client_for(create_user(email="written-regrade@example.com", cohort=own.cohort))
+    student = client_for(
+        create_user(email="written-regrade@example.com", cohort=own.cohort, with_trial=True)
+    )
     attempts = []
     for _ in range(2):
         question = create_bank_question(admin, own)
@@ -183,7 +195,9 @@ def test_written_selective_ai_quota_and_replay(subjects, admin, settings):
     settings.WRITTEN_AI_ACCOUNT_ID = "a" * 32
     settings.WRITTEN_AI_API_TOKEN = "test"
     settings.WRITTEN_AI_USER_DAILY_LIMIT = 1
-    student = client_for(create_user(email="written-ai@example.com", cohort=own.cohort))
+    student = client_for(
+        create_user(email="written-ai@example.com", cohort=own.cohort, with_trial=True)
+    )
     first = create_bank_question(admin, own)
     second = create_bank_question(admin, own)
     publish(admin, first)
@@ -316,7 +330,9 @@ def test_structured_submission_round_trip(subjects, admin, kind, prompt, respons
     assert created.status_code == 201, created.content
     question = created.json()
     publish(admin, question)
-    student = client_for(create_user(email="written-form@example.com", cohort=own.cohort))
+    student = client_for(
+        create_user(email="written-form@example.com", cohort=own.cohort, with_trial=True)
+    )
     url = f"/api/v1/written-questions/{question['id']}/answer"
     assert student.post(url, {"answer": "oral cavity"}, format="json").status_code == 400
     assert student.post(url, {"responses": ["oral cavity"]}, format="json").status_code == 400

@@ -13,7 +13,12 @@ from apps.content.models import CatalogSubject, LearningObject, LearningObjectVe
 from apps.content.tests.test_practice_sets import client_for
 from apps.education.models import AcademicProgram, StudentCohort
 from apps.education.tests.helpers import create_admin, published_path
-from apps.questions.models import WrittenExam, WrittenExamAIRequest, WrittenExamSession
+from apps.questions.models import (
+    WrittenAIBudget,
+    WrittenExam,
+    WrittenExamAIRequest,
+    WrittenExamSession,
+)
 from apps.questions.written_exam_ai import InferenceError, validate_assessments
 from apps.questions.written_exam_grading import local_grade
 from apps.questions.written_exam_worker import provider_question, tick
@@ -248,6 +253,32 @@ def test_timeout_hides_provisional_grade_and_audits_review(exam_data, settings, 
         ).count()
         == 1
     )
+
+
+@pytest.mark.django_db
+def test_neuron_limit_preserves_submitted_answers_and_delays_retry(
+    exam_data, settings, monkeypatch
+):
+    exam, student, _ = exam_data
+    settings.WRITTEN_AI_ENABLED = True
+    settings.WRITTEN_AI_ACCOUNT_ID = "a" * 32
+    settings.WRITTEN_AI_API_TOKEN = "test-secret"
+    WrittenAIBudget.objects.create(day=timezone.now().date(), reserved_neurons=9_000)
+    client = client_for(student)
+    session = start(client, exam)
+    answers = {"1": ["It contracts, so thoracic volume falls."]}
+    submit(client, session, answers, ai=True)
+    monkeypatch.setattr(
+        "apps.questions.written_ai_transport.HTTPSConnection",
+        lambda *args, **kwargs: pytest.fail("Provider called after quota exhausted"),
+    )
+    assert tick() and tick()
+    attempt = WrittenExamSession.objects.get(pk=session["id"])
+    assert attempt.status == Status.FAILED and attempt.failure == "daily_limit"
+    assert attempt.responses == answers
+    path = f"{BASE}/sessions/{attempt.pk}"
+    forbidden_keys(client.get(path).json())
+    assert client.post(f"{path}/retry").status_code == 400
 
 
 @pytest.mark.django_db

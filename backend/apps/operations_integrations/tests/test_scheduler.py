@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.test import override_settings
 from django.utils import timezone
 
 from apps.accounts.models import AccountSession, AuthAttempt, OAuthFlow, OneTimeToken
@@ -65,6 +66,17 @@ def test_scheduled_job_claim_is_atomic_leased_and_token_protected() -> None:
     assert state.status == ScheduledJobState.Status.SUCCEEDED
     assert state.run_count == 1
     assert state.last_succeeded_at is not None
+    assert state.next_run_at == claim.started_at + timedelta(seconds=60)
+
+
+@override_settings(WRITTEN_EXAMS_ENABLED=True, WRITTEN_EXAM_INTERVAL_SECONDS=15)
+def test_scheduler_honors_written_exam_interval() -> None:
+    call_command("run_operations_scheduler", once=True, only="written_exams", stdout=StringIO())
+
+    state = ScheduledJobState.objects.get(code="written_exams")
+    assert state.status == ScheduledJobState.Status.SUCCEEDED
+    assert state.last_started_at is not None
+    assert state.next_run_at == state.last_started_at + timedelta(seconds=15)
 
 
 def test_scheduler_isolates_failures_and_records_health() -> None:
