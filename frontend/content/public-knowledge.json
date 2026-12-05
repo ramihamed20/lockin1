@@ -302,14 +302,16 @@
     {
       "id": "study-plan",
       "name": "خطة الدراسة",
-      "status": "coming-soon",
+      "status": "conditional",
       "entry": "/#/study-plan",
-      "requirements": "قادم قريبًا للعامة. النسخة التجريبية محددة خادميًا لحسابات مخولة؛ معاينة القراءة لا تحفظ مهام ولا تمثل خطة تعلم ومراجعة مكتملة.",
+      "requirements": "الخطة الدراسية متاحة حسب صلاحيات الحساب وإعدادات المسار. الإصدار 3.0 يتطلب تفعيل الدفعة؛ عند عدم تفعيله يعود التطبيق إلى الخطة السابقة. الدليل العام المعتمد في الموقع هو صفحة أدوات الخطة الدراسية؛ لا يعلن هذا السجل عن إتاحة الإصدار 3.0 لجميع الطلبة.",
       "evidence": [
-        "frontend/src/lib/featureAvailability.js"
+        "frontend/src/lib/featureAvailability.js",
+        "frontend/src/studyPlan/StudyPlanEntry.jsx",
+        "backend/apps/study_plans/v3_views.py"
       ],
-      "lastVerified": "2026-10-25",
-      "verificationScope": "repository_and_existing_tests",
+      "lastVerified": "2026-12-05",
+      "verificationScope": "repository_static_review",
       "publicDocumentable": false
     },
     {
