@@ -90,7 +90,9 @@ def pdf_payload(*, number: int, target_bytes: int) -> bytes:
     test measures bytes moved through Gunicorn, and a 900-byte stand-in would
     measure nothing.
     """
-    body = f"BT\n/F1 20 Tf\n72 720 Td\n(Lock-in benchmark study guide {number}) Tj\nET\n"
+    body = (
+        f"BT\n/F1 20 Tf\n72 720 Td\n(Lock-in benchmark study guide {number}) Tj\nET\n"
+    )
     overhead = 520 + len(body)
     padding = max(0, target_bytes - overhead)
     stream = body.encode("ascii") + b"% " + (b"L" * padding) + b"\n"
@@ -156,6 +158,7 @@ class Loader:
         self.now = timezone.now()
         self.created: dict[str, int] = {}
         self.warnings: list[str] = []
+        self.cohort = None
         self.started = time.perf_counter()
 
     def note(self, key: str, count: int) -> None:
@@ -225,8 +228,12 @@ class Loader:
             obj.save()
             return obj
 
-        institution = node(None, "institution", "bench-university", "Benchmark University", 1)
-        college = node(institution, "college", "health-sciences", "College of Health Sciences", 1)
+        institution = node(
+            None, "institution", "bench-university", "Benchmark University", 1
+        )
+        college = node(
+            institution, "college", "health-sciences", "College of Health Sciences", 1
+        )
         department = node(college, "department", "dentistry", "Dentistry", 1)
         year = node(department, "academic_year", "year-3", "Year 3", 1)
         semester = node(year, "semester", "fall-2026", "Fall 2026", 1)
@@ -268,12 +275,20 @@ class Loader:
         subjects = []
         for si in range(self.args.subjects):
             name = subject_names[si % len(subject_names)]
-            title = name if si < len(subject_names) else f"{name} {si // len(subject_names) + 1}"
+            title = (
+                name
+                if si < len(subject_names)
+                else f"{name} {si // len(subject_names) + 1}"
+            )
             subject = node(semester, "subject", f"subject-{si + 1}", title, si + 1)
             subjects.append(subject)
             for ui in range(self.args.units_per_subject):
                 unit = node(
-                    subject, "unit", f"chapter-{ui + 1}", f"Chapter {ui + 1}: {title}", ui + 1
+                    subject,
+                    "unit",
+                    f"chapter-{ui + 1}",
+                    f"Chapter {ui + 1}: {title}",
+                    ui + 1,
                 )
                 for li in range(self.args.lessons_per_unit):
                     lessons.append(
@@ -285,6 +300,43 @@ class Loader:
                             li + 1,
                         )
                     )
+        from apps.content.models import CatalogSubject
+        from apps.education.models import AcademicProgram, StudentCohort
+
+        program, _ = AcademicProgram.objects.update_or_create(
+            code="bench-dentistry",
+            defaults={
+                "name_en": "Benchmark Dentistry",
+                "name_ar": "طب الأسنان التجريبي",
+                "is_active": True,
+                "position": 1,
+            },
+        )
+        cohort, _ = StudentCohort.objects.update_or_create(
+            program=program,
+            code="bench-year-3",
+            defaults={
+                "name_en": "Benchmark Year 3",
+                "name_ar": "السنة الثالثة التجريبية",
+                "is_active": True,
+                "position": 1,
+            },
+        )
+        cohort.content_nodes.add(semester, *subjects)
+        for index, subject in enumerate(subjects, 1):
+            CatalogSubject.objects.update_or_create(
+                cohort=cohort,
+                slug=subject.slug,
+                defaults={
+                    "source_node": subject,
+                    "title": subject.title,
+                    "material_slug": f"bench-{subject.slug}",
+                    "position": index,
+                    "is_active": True,
+                },
+            )
+        self.cohort = cohort
+        self.note("catalog_subjects", len(subjects))
         self.note(
             "education_nodes",
             5 + len(subjects) * (1 + self.args.units_per_subject) + len(lessons),
@@ -295,19 +347,32 @@ class Loader:
     # -- content -----------------------------------------------------------
 
     def build_content(self, creator, lessons):
-        from apps.content.models import LearningObject, LearningObjectAsset, LearningObjectVersion
+        from apps.content.models import (
+            CatalogDocument,
+            CatalogSubject,
+            LearningObject,
+            LearningObjectAsset,
+            LearningObjectVersion,
+        )
         from apps.discovery.indexing import upsert_search_entry
         from apps.files.models import ManagedFile
 
+        subject_by_node_id = {
+            row.source_node_id: row.material_slug
+            for row in CatalogSubject.objects.filter(source_node_id__isnull=False)
+        }
         target_bytes = self.args.pdf_kb * 1024
         documents = []
+        catalog_docs = 0
         for index, lesson in enumerate(lessons):
             if index % 25 == 0:
                 self.step(f"  content {index}/{len(lessons)}")
             with transaction.atomic():
                 title = f"{lesson.title} - Study Guide {index + 1}"
                 existing = (
-                    LearningObjectVersion.objects.filter(title=title, created_by=creator)
+                    LearningObjectVersion.objects.filter(
+                        title=title, created_by=creator
+                    )
                     .select_related("learning_object")
                     .first()
                 )
@@ -356,6 +421,19 @@ class Loader:
                 obj.published_version = version
                 obj.save(update_fields=["current_version", "published_version"])
 
+                subject_id = lesson.parent.parent_id if lesson.parent_id else None
+                material_slug = subject_by_node_id.get(subject_id, "bench-subject-1")
+                CatalogDocument.objects.update_or_create(
+                    material_slug=material_slug,
+                    sheet_slug=f"sheet-{index + 1:04d}",
+                    defaults={
+                        "version": version,
+                        "managed_file": managed,
+                        "is_active": True,
+                    },
+                )
+                catalog_docs += 1
+
                 upsert_search_entry(
                     resource_kind="learning_object",
                     resource_id=obj.id,
@@ -369,6 +447,7 @@ class Loader:
                 documents.append(version)
         self.note("managed_files", len(documents))
         self.note("learning_objects", len(documents))
+        self.note("catalog_documents", catalog_docs)
         return documents
 
     # -- questions and quizzes --------------------------------------------
@@ -395,10 +474,14 @@ class Loader:
                         f"{stems[qi % len(stems)]} the core outcome of {lesson.title} "
                         f"(item {qi + 1})?"
                     )
-                    if QuestionVersion.objects.filter(prompt=prompt, created_by=creator).exists():
+                    if QuestionVersion.objects.filter(
+                        prompt=prompt, created_by=creator
+                    ).exists():
                         continue
                     question = Question.objects.create(
-                        owner=creator, workflow_status="published", published_at=self.now
+                        owner=creator,
+                        workflow_status="published",
+                        published_at=self.now,
                     )
                     version = QuestionVersion.objects.create(
                         question=question,
@@ -421,11 +504,16 @@ class Loader:
                         )
                     ):
                         QuestionOption.objects.create(
-                            version=version, text=text, position=pos, is_correct=pos == 0
+                            version=version,
+                            text=text,
+                            position=pos,
+                            is_correct=pos == 0,
                         )
                     question.current_version = version
                     question.published_version = version
-                    question.save(update_fields=["current_version", "published_version"])
+                    question.save(
+                        update_fields=["current_version", "published_version"]
+                    )
                     upsert_search_entry(
                         resource_kind="question",
                         resource_id=question.id,
@@ -519,7 +607,9 @@ class Loader:
         password_hash = make_password(bench_password(self.args.password_seed))
 
         existing = set(
-            User.objects.filter(email__endswith=BENCH_DOMAIN).values_list("email", flat=True)
+            User.objects.filter(email__endswith=BENCH_DOMAIN).values_list(
+                "email", flat=True
+            )
         )
         pending = [
             User(
@@ -532,6 +622,7 @@ class Loader:
                 policy_accepted_at=self.now - timedelta(days=30),
                 policy_version=BENCH_POLICY_VERSION,
                 password=password_hash,
+                cohort=self.cohort,
             )
             for index in range(1, self.args.users + 1)
             if bench_email(index) not in existing
@@ -539,12 +630,22 @@ class Loader:
         for offset in range(0, len(pending), self.args.batch_size):
             chunk = pending[offset : offset + self.args.batch_size]
             User.objects.bulk_create(chunk, batch_size=self.args.batch_size)
-            self.step(f"  accounts {min(offset + len(chunk), len(pending))}/{len(pending)}")
+            self.step(
+                f"  accounts {min(offset + len(chunk), len(pending))}/{len(pending)}"
+            )
         self.note("accounts", len(pending))
+        if self.cohort is not None:
+            User.objects.filter(
+                email__endswith=BENCH_DOMAIN, cohort__isnull=True
+            ).exclude(
+                email__in=[f"bench-admin{BENCH_DOMAIN}", f"bench-creator{BENCH_DOMAIN}"]
+            ).update(cohort=self.cohort)
 
         users = list(
             User.objects.filter(email__endswith=BENCH_DOMAIN)
-            .exclude(email__in=[f"bench-admin{BENCH_DOMAIN}", f"bench-creator{BENCH_DOMAIN}"])
+            .exclude(
+                email__in=[f"bench-admin{BENCH_DOMAIN}", f"bench-creator{BENCH_DOMAIN}"]
+            )
             .order_by("email")[: self.args.users]
         )
 
@@ -555,7 +656,9 @@ class Loader:
         failures = 0
         for index, user in enumerate(users):
             try:
-                trial, created = create_trial_for_user(user=user, source_reference="benchmark-dataset")
+                trial, created = create_trial_for_user(
+                    user=user, source_reference="benchmark-dataset"
+                )
                 if trial.trial_ends_at is None or trial.trial_ends_at <= self.now:
                     failures += 1
                     if failures <= 3:
@@ -622,7 +725,9 @@ class Loader:
             for document in rng.sample(
                 documents, min(self.args.bookmarks_per_learner, len(documents))
             ):
-                bookmark_rows.append(Bookmark(user=user, learning_object=document.learning_object))
+                bookmark_rows.append(
+                    Bookmark(user=user, learning_object=document.learning_object)
+                )
 
             for item in range(self.args.review_items_per_learner):
                 if not question_versions:
@@ -659,7 +764,9 @@ class Loader:
                     Notification(
                         recipient=user,
                         deduplication_key=f"bench-{user.id}-{item}",
-                        category=("learning", "achievement", "community", "system")[item % 4],
+                        category=("learning", "achievement", "community", "system")[
+                            item % 4
+                        ],
                         template_key="benchmark",
                         title=(
                             "Your review queue is ready",
@@ -675,7 +782,9 @@ class Loader:
                 )
             counter_rows.append(
                 NotificationCounter(
-                    user=user, unread_count=self.args.notifications_per_learner, revision=1
+                    user=user,
+                    unread_count=self.args.notifications_per_learner,
+                    revision=1,
                 )
             )
 
@@ -712,9 +821,13 @@ class Loader:
             self.warn(f"{label}: nothing to insert.")
             return
         try:
-            model.objects.bulk_create(rows, batch_size=self.args.batch_size, ignore_conflicts=True)
+            model.objects.bulk_create(
+                rows, batch_size=self.args.batch_size, ignore_conflicts=True
+            )
         except Exception as error:  # noqa: BLE001 - reported, never swallowed
-            self.warn(f"{label}: bulk insert failed ({error!r}). Dataset is incomplete.")
+            self.warn(
+                f"{label}: bulk insert failed ({error!r}). Dataset is incomplete."
+            )
             return
         self.note(label, len(rows))
         self.step(f"  inserted {len(rows)} {label} rows")
@@ -726,7 +839,9 @@ class Loader:
         admin, creator = self.build_staff()
         self.step("Creating education hierarchy")
         _, lessons = self.build_hierarchy(admin, creator)
-        self.step(f"Creating {len(lessons)} learning objects with {self.args.pdf_kb} KiB PDFs")
+        self.step(
+            f"Creating {len(lessons)} learning objects with {self.args.pdf_kb} KiB PDFs"
+        )
         documents = self.build_content(creator, lessons)
         self.step("Creating questions")
         question_versions = self.build_questions(creator, lessons)
@@ -774,7 +889,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--questions-per-quiz", type=int, default=10)
     parser.add_argument("--quizzes", type=int, default=60)
     parser.add_argument(
-        "--pdf-kb", type=int, default=1024, help="Approximate size of each generated PDF, in KiB."
+        "--pdf-kb",
+        type=int,
+        default=1024,
+        help="Approximate size of each generated PDF, in KiB.",
     )
     parser.add_argument("--bookmarks-per-learner", type=int, default=6)
     parser.add_argument("--review-items-per-learner", type=int, default=12)
