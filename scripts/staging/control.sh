@@ -5,11 +5,13 @@ root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$root"
 [ -f .env.staging ] || { echo "Run sudo python3 scripts/staging/prepare.py first." >&2; exit 2; }
 compose() {
-    if [ -f .runtime/staging/dev-enabled ]; then
-        set -- -f compose.production.yaml -f compose.staging.yaml -f compose.staging-dev.yaml "$@"
-    else
-        set -- -f compose.production.yaml -f compose.staging.yaml "$@"
+    if [ -s .runtime/staging/written_ai_api_token ]; then
+        set -- -f compose.written-ai.yaml -f compose.staging-written-ai.yaml "$@"
     fi
+    if [ -f .runtime/staging/dev-enabled ]; then
+        set -- -f compose.staging-dev.yaml "$@"
+    fi
+    set -- -f compose.production.yaml -f compose.staging.yaml "$@"
     # A production variable exported in the operator's shell must not win over
     # .env.staging. Keep Docker credentials, clear all Compose/application env.
     env -i PATH="$PATH" HOME="$HOME" DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}" \
@@ -33,6 +35,12 @@ case "${1:-status}" in
         compose run --rm -T --interactive=false --no-deps release
         compose run --rm -T --interactive=false --no-deps preflight
         compose up -d --no-deps backend edge
+        if grep -Eq '^WRITTEN_EXAMS_ENABLED=(true|1|yes|on)$' .env.staging; then
+            compose --profile staging-written pull written-exam-worker
+            compose --profile staging-written up -d --no-deps written-exam-worker
+        else
+            compose --profile staging-written stop written-exam-worker
+        fi
         echo "Staging containers started. Check: sudo sh scripts/staging/control.sh status"
         ;;
     connect)
@@ -54,8 +62,9 @@ case "${1:-status}" in
         fi
         ;;
     admin) compose exec backend python manage.py createsuperuser ;;
-    status) compose --profile staging-tunnel --profile staging-quick ps -a ;;
-    stop) compose --profile staging-tunnel --profile staging-quick stop ;;
+    written-ai-test) compose exec backend python manage.py check_written_ai --live ;;
+    status) compose --profile staging-tunnel --profile staging-quick --profile staging-written ps -a ;;
+    stop) compose --profile staging-tunnel --profile staging-quick --profile staging-written stop ;;
     logs) compose logs --tail 80 backend edge ;;
-    *) echo "Usage: $0 {start|connect|preview|dev|dev-off|admin|status|stop|logs}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {start|connect|preview|dev|dev-off|admin|written-ai-test|status|stop|logs}" >&2; exit 2 ;;
 esac

@@ -233,6 +233,15 @@ def task_start_url(item: StudyPlanItem) -> str | None:
         subject = item.catalog_subject
         if subject is not None:
             if item.question_ids:
+                if (
+                    item.pool_item_id
+                    and item.pool_item
+                    and item.pool_item.canonical_key.startswith("curriculum:written-exam:")
+                ):
+                    return (
+                        f"/questions/categories/written?subject={subject.pk}"
+                        f"&exam={item.question_ids[0]}"
+                    )
                 return f"/questions/categories/written?subject={subject.pk}&plan_task={item.pk}"
             slug = quote(subject.material_slug, safe="")
             return f"/questions/categories/practice/subjects/{slug}"

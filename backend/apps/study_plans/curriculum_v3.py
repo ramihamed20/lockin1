@@ -14,7 +14,8 @@ from apps.content.added_subjects import student_subjects
 from apps.content.models import CatalogDocument, CatalogSubject, StudyAssistanceIdea
 from apps.content.planning import published_planning_sheets
 from apps.focus.planning import checkpoint_targets
-from apps.questions.models import Question, QuestionVersion
+from apps.questions.models import Question, QuestionVersion, WrittenExam, WrittenExamSession
+from apps.questions.written_exams import feature_enabled
 from apps.review.models import ReviewItem
 
 from .curriculum_sources_v3 import (
@@ -60,6 +61,24 @@ def refresh_curriculum(
     }
     grouped = published_planning_sheets(user=user, subjects=list(allowed.values()))
     sheet_ids = list({sheet.pk for sheets in grouped.values() for sheet in sheets})
+    written_exams: dict[UUID, list[WrittenExam]] = defaultdict(list)
+    if sheet_ids and feature_enabled():
+        completed_exams = (
+            WrittenExamSession.objects.filter(
+                user=user,
+                status=WrittenExamSession.Status.COMPLETED,
+            )
+            .exclude(responses={})
+            .exclude(snapshot__has_key="preview")
+            .order_by()
+            .values("exam_id")
+        )
+        for written_exam in WrittenExam.objects.filter(
+            is_published=True,
+            sheet_id__in=sheet_ids,
+            subject_id__in=allowed,
+        ).exclude(pk__in=completed_exams):
+            written_exams[written_exam.subject_id].append(written_exam)
     difficulty = resolve_sheet_difficulty_map(sheet_ids)
     question_sources = set(
         Question.objects.filter(
@@ -203,6 +222,25 @@ def refresh_curriculum(
                     estimated_minutes=max(5, len(written_ids) * 4),
                 )
                 links_by_plan[plan.pk].add(written.pk)
+            eligible_sheets = {sheet.pk for sheet in grouped[subject.pk]} - excluded
+            if explicit:
+                eligible_sheets &= explicit
+            for written_exam in written_exams[subject.pk]:
+                if written_exam.sheet_id not in eligible_sheets:
+                    continue
+                written_task, _, _ = upsert_pool_item(
+                    user,
+                    plan=plan,
+                    plan_deadline=deadline,
+                    canonical_key=f"curriculum:written-exam:{written_exam.pk}",
+                    activity=TaskPoolItem.Activity.WRITTEN,
+                    title=written_exam.title,
+                    catalog_subject=subject,
+                    question_ids=[str(written_exam.pk)],
+                    question_source="written",
+                    estimated_minutes=max(5, len(written_exam.questions) * 4),
+                )
+                links_by_plan[plan.pk].add(written_task.pk)
             if subject.source_node_id:
                 for quiz_version in mastery_assessments[subject.source_node_id]:
                     quiz_deadline = deadline

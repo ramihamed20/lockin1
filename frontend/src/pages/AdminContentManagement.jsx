@@ -1,3 +1,4 @@
+import { WrittenExamSettings, WrittenExamStudio, WrittenExamSubjects } from "./admin/WrittenExamStudio.jsx";
 import WrittenBank from "./admin/WrittenBank.jsx";
 import QuestionChecks from "../features/admin/content/QuestionChecks.jsx";
 import { StudyAssistancePanel } from "./admin/StudyAssistancePanel.jsx";
@@ -144,7 +145,7 @@ export default function AdminContentManagement({ operationsSession, initialArea 
     </header>
     {active === "sheets" && <SheetsArea canManage={hasOperationalCapability(operationsSession, "content.manage")} canManageQuestions={hasOperationalCapability(operationsSession, "assessments.manage")} />}
     {active === "questions" && <QuestionsArea canManage={hasOperationalCapability(operationsSession, "assessments.manage")} />}
-    {active === "written" && <WrittenArea canManage={hasOperationalCapability(operationsSession, "assessments.manage")} />}
+    {active === "written" && <WrittenArea canManage={hasOperationalCapability(operationsSession, "assessments.manage")} canViewSettings={hasOperationalCapability(operationsSession, "configuration.view")} canManageSettings={hasOperationalCapability(operationsSession, "configuration.manage")} />}
     {active === "practice" && <PracticeArea canManage={hasOperationalCapability(operationsSession, "content.manage")} />}
     {active === "imports" && <ImportHistory canManage={hasOperationalCapability(operationsSession, "assessments.manage")} />}
   </section>;
@@ -180,11 +181,16 @@ function SubjectBrowser({ onSelect, purpose = "sheets" }) {
   </section>;
 }
 
-function WrittenArea({ canManage }) {
+function WrittenArea({ canManage, canViewSettings, canManageSettings }) {
+  const { locale } = useI18n();
   const { params, open, back } = useContentLocation();
   const subjectId = params.get("subject");
-  if (!subjectId) return <SubjectBrowser onSelect={(subject) => open("subject", subject.id)} purpose="written questions" />;
-  return <WrittenBank key={subjectId} subjectId={subjectId} canManage={canManage} onBack={() => back("subject")} />;
+  if (canViewSettings && params.get("written-settings")) return <WrittenExamSettings canManage={canManageSettings} onBack={() => back("written-settings")} />;
+  if (subjectId && params.get("legacy")) return <WrittenBank key={subjectId} subjectId={subjectId} canManage={canManage} onBack={() => back("legacy")} />;
+  return <>
+    {canViewSettings && <button className="btn btn-soft" type="button" onClick={() => open("written-settings", "1")}>{locale.startsWith("ar") ? "إعدادات التصحيح واستهلاك AI" : "Grading settings and AI usage"}</button>}
+    {subjectId ? <WrittenExamStudio key={subjectId} subjectId={subjectId} canManage={canManage} onBack={() => back("subject")} onLegacy={() => open("legacy", "1")} /> : <WrittenExamSubjects onSelect={(id) => open("subject", id)} />}
+  </>;
 }
 
 function PracticeArea({ canManage }) {

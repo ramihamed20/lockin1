@@ -62,7 +62,20 @@ QUESTION_CONTENT_ROUTES = frozenset(
 )
 
 
-WRITTEN_QUESTION_ROUTES = frozenset({"written-directory", "written-subject", "written-answer"})
+WRITTEN_QUESTION_ROUTES = frozenset(
+    {
+        "written-directory",
+        "written-subject",
+        "written-answer",
+        "written-exam-directory",
+        "written-exam-subject",
+        "written-exam-start",
+        "written-exam-history",
+        "written-exam-session",
+        "written-exam-submit",
+        "written-exam-retry",
+    }
+)
 
 # Routes that enforce resource-level Free Access 1.0 inside the view when
 # FREE_ACCESS_V1_ENABLED is True. Paid-only apps (study_plans, biweekly) and

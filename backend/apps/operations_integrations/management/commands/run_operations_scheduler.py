@@ -153,6 +153,9 @@ JOBS = (
         600,
         lambda: {"batch_size": 15, "max_seconds": 20.0},
     ),
+    JobSpec(
+        "written_exams", "grade_written_exams", "WRITTEN_EXAM_INTERVAL_SECONDS", 15, _no_options, 5
+    ),
 )
 
 
@@ -161,6 +164,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--once", action="store_true")
+        parser.add_argument("--only", choices=[job.code for job in JOBS])
 
     def handle(self, *args: object, **options: object) -> None:
         del args
@@ -183,6 +187,10 @@ class Command(BaseCommand):
             if not run_once:
                 close_old_connections()
             for job in JOBS:
+                if options.get("only") and job.code != options["only"]:
+                    continue
+                if job.code == "written_exams" and not settings.WRITTEN_EXAMS_ENABLED:
+                    continue
                 interval = max(
                     job.min_interval_seconds,
                     int(
