@@ -1,3 +1,4 @@
+import "../styles/route-study-plan.css";
 import { Suspense, useEffect, useState } from "react";
 import { studyPlanApi } from "../api/studyPlan.js";
 import { studyPlanV3Api } from "../api/studyPlanV3.js";

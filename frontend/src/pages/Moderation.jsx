@@ -1,3 +1,4 @@
+import "../styles/route-moderation.css";
 import { useEffect, useState } from "react";
 import { moderationApi } from "../api/community.js";
 import { Icon } from "../lib/icons.jsx";

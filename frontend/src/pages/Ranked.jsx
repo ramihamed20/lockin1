@@ -1,3 +1,4 @@
+import "../styles/route-community.css";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { motivationApi } from "../api/motivation.js";

@@ -1,3 +1,4 @@
+import "../../styles/route-admin.css";
 import { useContentReveal } from "../../hooks/useContentReveal.js";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";

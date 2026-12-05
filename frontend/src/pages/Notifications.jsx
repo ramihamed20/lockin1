@@ -1,3 +1,4 @@
+import "../styles/route-notifications.css";
 import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Check, CheckCheck, ChevronRight, RefreshCw, Settings } from "lucide-react";

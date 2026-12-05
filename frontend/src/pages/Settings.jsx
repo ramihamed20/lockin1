@@ -1,3 +1,4 @@
+import "../styles/route-settings.css";
 import MotionPreferences from "../components/motion/MotionPreferences.jsx";
 import { CompanionCard } from "../components/profile/CompanionCard.jsx";
 import LearnFromOthersSettings from "../components/settings/LearnFromOthersSettings.jsx";

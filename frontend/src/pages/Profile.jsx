@@ -1,3 +1,4 @@
+import "../styles/route-profile.css";
 import { useEffect, useState } from "react";
 import { accountsApi } from "../api/accounts.js";
 import { motivationApi } from "../api/motivation.js";

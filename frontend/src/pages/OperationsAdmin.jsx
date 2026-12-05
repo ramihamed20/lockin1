@@ -1,3 +1,4 @@
+import "../styles/route-admin.css";
 import { Suspense, useMemo } from "react";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
 import { Navigate, useLocation } from "react-router-dom";

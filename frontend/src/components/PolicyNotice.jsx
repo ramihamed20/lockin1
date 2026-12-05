@@ -1,3 +1,4 @@
+import "../styles/route-auth.css";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { accountsApi } from "../api/accounts.js";

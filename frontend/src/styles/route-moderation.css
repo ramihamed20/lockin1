@@ -1,0 +1,89 @@
+/* Auto-extracted route-scoped styles for route-moderation. Preserves original @layer and cascade order. */
+@layer app {
+
+.subscription-facts,
+.moderation-metadata {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.subscription-facts small,
+.moderation-metadata dt {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.moderation-metadata dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.subscription-confirm {
+  border-inline-start: 3px solid var(--danger);
+}
+
+.subscription-confirm p + p {
+  margin-top: var(--space-2);
+  color: var(--muted);
+}
+.moderation-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.moderation-workspace.has-detail {
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr);
+  align-items: start;
+}
+
+.moderation-queue,
+.moderation-detail,
+.moderation-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.moderation-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.moderation-detail {
+  position: sticky;
+  top: calc(var(--safe-top) + var(--space-5));
+  max-height: calc(var(--app-viewport-height) - var(--safe-top) - var(--space-10));
+  overflow: auto;
+}
+
+.moderation-load-more {
+  justify-self: center;
+  margin-top: var(--space-3);
+}
+
+@media (max-width: 980px) {
+  .subscription-grid,
+  .subscription-overview,
+  .moderation-workspace.has-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .moderation-detail {
+    position: static;
+    max-height: none;
+  }
+}
+
+@media (max-width: 639px) {
+
+  .subscription-facts,
+  .moderation-metadata,
+  .moderation-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+}

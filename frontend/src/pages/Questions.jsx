@@ -1,3 +1,4 @@
+import "../styles/route-questions.css";
 import { WrittenCategory, WrittenTile } from "../components/learning/WrittenQuestions.jsx";
 import "../styles/study-flow.css";
 import { SearchableDirectory } from "../components/learning/SearchableDirectory.jsx";

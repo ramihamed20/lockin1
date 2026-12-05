@@ -1,3 +1,4 @@
+import "../styles/route-review.css";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { request } from "../api/client.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";

@@ -1,3 +1,4 @@
+import "../styles/route-community.css";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { myGroupApi } from "../api/myGroup.js";
