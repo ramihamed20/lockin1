@@ -1,13 +1,26 @@
+from __future__ import annotations
+
+from typing import Any
 from uuid import UUID
 
-from django.db.models import Q, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.education.models import CreatorScope
 from apps.education.policies import is_content_administrator
 
-from .models import LearningObject
+from .models import LearningObject, LearningObjectAsset
+
+
+def _prefetched_assets(relation: str) -> Prefetch[Any]:
+    return Prefetch(
+        relation,
+        queryset=LearningObjectAsset.objects.select_related(
+            "managed_file",
+            "version__learning_object",
+        ),
+    )
 
 
 def published_learning_objects(
@@ -32,8 +45,9 @@ def published_learning_objects(
         queryset.select_related(
             "owner",
             "published_version__academic_node",
+            "published_version__learning_object",
         )
-        .prefetch_related("published_version__assets__managed_file")
+        .prefetch_related(_prefetched_assets("published_version__assets"))
         .order_by("position", "published_version__title", "id")
     )
 
@@ -46,8 +60,9 @@ def manageable_learning_objects(*, user: User) -> QuerySet[LearningObject]:
     queryset = LearningObject.objects.select_related(
         "owner",
         "current_version__academic_node",
+        "current_version__learning_object",
         "published_version__academic_node",
-    ).prefetch_related("current_version__assets__managed_file")
+    ).prefetch_related(_prefetched_assets("current_version__assets"))
     if is_content_administrator(user):
         return queryset.order_by("position", "-updated_at", "id")
     scope_paths = list(
