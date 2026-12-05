@@ -607,7 +607,8 @@ def test_batch_free_sheet_resolution_avoids_n_plus_1_queries(django_assert_max_n
     assert all(len(ids) == 1 for ids in resolved.values())
 
 
-@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+@pytest.mark.postgres
+@pytest.mark.django_db(transaction=True)
 def test_concurrent_written_ai_budget_reservation_prevents_overrun() -> None:
     from concurrent.futures import ThreadPoolExecutor
 

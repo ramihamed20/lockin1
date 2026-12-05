@@ -124,7 +124,7 @@ def test_discovery_assessments_and_progress_enforce_cohort_and_preserve_added_su
     assert str(fx["quiz_2"].id) in returned_ids
     assert str(fx["quiz_1"].id) not in returned_ids
 
-    assert client.get(f"/api/v1/quizzes/{fx['quiz_1'].id}").status_code == 404
+    assert client.get(f"/api/v1/quizzes/{fx['quiz_1'].id}").status_code == 403
     start_denied = client.post(
         f"/api/v1/quizzes/{fx['quiz_1'].id}/attempts",
         {"idempotency_key": str(uuid4())},

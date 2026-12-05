@@ -41,3 +41,5 @@ if env_bool("LOCKIN_TEST_USE_SQLITE", False):
 LOCKIN_MODE_ENABLED = True
 LOCKIN_MODE_ALLOW_LEGACY_STARTS = True
 FREE_ACCESS_V1_ENABLED = env_bool("FREE_ACCESS_V1_ENABLED", True)
+# Tests explicitly seed legacy trials to cover expiry, billing and existing access.
+FREE_TRIAL_CREATION_ENABLED = True

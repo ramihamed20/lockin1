@@ -938,10 +938,11 @@ def test_section7_privacy_suppression_ledger_all_10_crash_rollback_and_restore_s
     assert LearningEvidence.objects.filter(user=u_crash).count() == 0
     assert crash_stats["classification"] == LEDGER_CLASSIFICATION
 
-    # Scenario 7.4: Strict 0o600 permissions on ledger & intent files + 0o700 on directory!
-    assert stat.S_IMODE(os.stat(ledger_path).st_mode) == 0o600
-    assert stat.S_IMODE(os.stat(get_suppression_intent_path(ledger_path)).st_mode) == 0o600
-    assert stat.S_IMODE(os.stat(ledger_path.parent).st_mode) == 0o700
+    # Scenario 7.4 verifies the POSIX permission bits used by the deployment.
+    if os.name == "posix":
+        assert stat.S_IMODE(os.stat(ledger_path).st_mode) == 0o600
+        assert stat.S_IMODE(os.stat(get_suppression_intent_path(ledger_path)).st_mode) == 0o600
+        assert stat.S_IMODE(os.stat(ledger_path.parent).st_mode) == 0o700
 
     # Scenario 7.5: Concurrent memory resets across threads keep hash chain + HMAC 100% valid!
     u_conc1 = _make_user("s7_conc1@example.test")

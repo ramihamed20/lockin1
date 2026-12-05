@@ -9,7 +9,8 @@ from seed_bench_data import Loader
 
 
 @pytest.mark.django_db
-def test_seeded_trial_enables_the_protected_benchmark_workload():
+def test_seeded_trial_enables_the_protected_benchmark_workload(settings):
+    settings.FREE_TRIAL_CREATION_ENABLED = False
     loader = Loader(Namespace(users=1, batch_size=1, password_seed="synthetic-fixture"))
 
     [user] = loader.build_accounts()
@@ -17,6 +18,7 @@ def test_seeded_trial_enables_the_protected_benchmark_workload():
     assert not loader.warnings
     assert loader.created["trials_created"] == 1
     assert entitlement_decision(user=user, entitlement_code="content.premium").allowed
+    assert settings.FREE_TRIAL_CREATION_ENABLED is False
 
 
 @pytest.mark.django_db

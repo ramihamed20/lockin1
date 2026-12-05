@@ -15,17 +15,17 @@ Legal & Privacy Classification:
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import hmac
 import json
 import os
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 from uuid import UUID
 
 from django.conf import settings
+from django.core.files import locks
 from django.db import connection, transaction
 from django.utils import timezone
 
@@ -47,6 +47,11 @@ _HMAC_DOMAIN = b"lockin:privacy_suppression_ledger:v2"
 
 class SuppressionLedgerIntegrityError(ValueError):
     """Raised fail-closed when the ledger is corrupt, tampered, rolled back, or unwritable."""
+
+
+def _acquire_file_lock(file: TextIO, flags: int) -> None:
+    if not locks.lock(file, flags):
+        raise OSError("Could not acquire the suppression ledger file lock.")
 
 
 def get_suppression_ledger_path() -> Path:
@@ -231,11 +236,11 @@ def verify_external_ledger(
     lock_path = target.with_suffix(".lock")
     with lock_path.open("a+", encoding="utf-8") as lock_fh:
         _enforce_secure_permissions(lock_path)
-        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_SH)
+        _acquire_file_lock(lock_fh, locks.LOCK_SH)
         try:
             entries = _read_ledger_entries_locked(target)
         finally:
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+            locks.unlock(lock_fh)
 
     prev_hash = GENESIS_HASH
     for idx, entry in enumerate(entries, start=1):
@@ -319,7 +324,7 @@ def write_durable_suppression_intent(
     try:
         with lock_path.open("a+", encoding="utf-8") as lock_fh:
             _enforce_secure_permissions(lock_path)
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+            _acquire_file_lock(lock_fh, locks.LOCK_EX)
             try:
                 with intent_path.open("a", encoding="utf-8") as out_fh:
                     out_fh.write(line)
@@ -328,7 +333,7 @@ def write_durable_suppression_intent(
                 _enforce_secure_permissions(intent_path)
                 _fsync_directory(intent_path.parent)
             finally:
-                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+                locks.unlock(lock_fh)
     except OSError as exc:
         raise SuppressionLedgerIntegrityError(
             f"Unable to write durable pre-commit suppression intent to {intent_path}: {exc}"
@@ -361,7 +366,7 @@ def write_durable_suppression_abort(
     try:
         with lock_path.open("a+", encoding="utf-8") as lock_fh:
             _enforce_secure_permissions(lock_path)
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+            _acquire_file_lock(lock_fh, locks.LOCK_EX)
             try:
                 with intent_path.open("a", encoding="utf-8") as out_fh:
                     out_fh.write(line)
@@ -370,7 +375,7 @@ def write_durable_suppression_abort(
                 _enforce_secure_permissions(intent_path)
                 _fsync_directory(intent_path.parent)
             finally:
-                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+                locks.unlock(lock_fh)
     except OSError as exc:
         raise SuppressionLedgerIntegrityError(
             f"Unable to write suppression rollback abort marker to {intent_path}: {exc}"
@@ -448,7 +453,7 @@ def persist_suppression_record_durably(
     try:
         with lock_path.open("a+", encoding="utf-8") as lock_fh:
             _enforce_secure_permissions(lock_path)
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+            _acquire_file_lock(lock_fh, locks.LOCK_EX)
             try:
                 existing_entries = _read_ledger_entries_locked(target)
                 matched = _append_entry_to_chain_locked(
@@ -462,7 +467,7 @@ def persist_suppression_record_durably(
                     reason=str(record.reason or "")[:120],
                 )
             finally:
-                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+                locks.unlock(lock_fh)
     except OSError as exc:
         raise SuppressionLedgerIntegrityError(
             f"Unable to lock/write durable suppression ledger {target}: {exc}"
@@ -515,7 +520,7 @@ def _promote_unacked_intents(*, ledger_path: Path) -> tuple[int, int]:
     aborted_skipped = 0
     with lock_path.open("a+", encoding="utf-8") as lock_fh:
         _enforce_secure_permissions(lock_path)
-        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        _acquire_file_lock(lock_fh, locks.LOCK_EX)
         try:
             intents = _read_ledger_entries_locked(intent_path)
             if not intents:
@@ -595,7 +600,7 @@ def _promote_unacked_intents(*, ledger_path: Path) -> tuple[int, int]:
                 _enforce_secure_permissions(intent_path)
                 _fsync_directory(intent_path.parent)
         finally:
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+            locks.unlock(lock_fh)
     return promoted, aborted_skipped
 
 
@@ -629,7 +634,7 @@ def suppression_ledger_health(*, ledger_path: Path | None = None) -> dict[str, A
             lock_path = target.with_suffix(".lock")
             with lock_path.open("a+", encoding="utf-8") as lock_fh:
                 _enforce_secure_permissions(lock_path)
-                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_SH)
+                _acquire_file_lock(lock_fh, locks.LOCK_SH)
                 try:
                     existing_ids = {
                         str(e.get("record_id")) for e in _read_ledger_entries_locked(target)
@@ -648,7 +653,7 @@ def suppression_ledger_health(*, ledger_path: Path | None = None) -> dict[str, A
                         and str(it.get("record_id", "")) not in aborted_ids
                     )
                 finally:
-                    fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+                    locks.unlock(lock_fh)
         except SuppressionLedgerIntegrityError:
             ver["chain_valid"] = False
             pending_intents = -1
@@ -772,11 +777,11 @@ def reconcile_external_suppression_ledger(
     lock_path = target.with_suffix(".lock")
     with lock_path.open("a+", encoding="utf-8") as lock_fh:
         _enforce_secure_permissions(lock_path)
-        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_SH)
+        _acquire_file_lock(lock_fh, locks.LOCK_SH)
         try:
             entries = _read_ledger_entries_locked(target)
         finally:
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+            locks.unlock(lock_fh)
 
     rehydrated_count = 0
     intelligence_evidences_purged = 0

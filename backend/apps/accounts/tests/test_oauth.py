@@ -1,5 +1,4 @@
 import json
-from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.error import URLError
@@ -158,8 +157,7 @@ def test_google_callback_creates_user_in_existing_session_system(
     session_user = client.get("/api/v1/auth/session").json()["user"]
     assert session_user["onboarding_required"]
     assert session_user["username_required"]
-    subscription = Subscription.objects.get(account__primary_user=user)
-    assert subscription.trial_ends_at - subscription.trial_started_at == timedelta(days=7)
+    assert not Subscription.objects.filter(account__primary_user=user).exists()
 
     rotated_csrf = client.get("/api/v1/auth/csrf").json()["csrf_token"]
     username_completed = client.patch(

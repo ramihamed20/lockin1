@@ -4,9 +4,8 @@
 This is benchmark tooling. It lives outside the application, imports no private
 internals, and changes nothing: it drives the same models, the same service
 functions and the same storage backend that a real deployment uses. In
-particular it entitles accounts by calling ``create_trial_for_user``, so the
-subscription -> entitlement grant path runs exactly as it does in production
-rather than being faked with hand-written rows.
+particular it uses ``create_trial_for_user`` for synthetic accounts to exercise
+the subscription and entitlement lifecycle of existing trials.
 
 ``platform_core.management.commands.seed_demo`` cannot be used here: it refuses
 to run under production settings by design, and its dataset is a handful of
@@ -51,6 +50,7 @@ django.setup()
 from django.contrib.auth.hashers import make_password  # noqa: E402
 from django.core.files.base import ContentFile  # noqa: E402
 from django.db import transaction  # noqa: E402
+from django.test.utils import override_settings  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
 BENCH_DOMAIN = "@bench.invalid"
@@ -656,9 +656,12 @@ class Loader:
         failures = 0
         for index, user in enumerate(users):
             try:
-                trial, created = create_trial_for_user(
-                    user=user, source_reference="benchmark-dataset"
-                )
+                # The seeder is a separate, guarded process and uses only
+                # benchmark accounts. Regular signup still cannot start a trial.
+                with override_settings(FREE_TRIAL_CREATION_ENABLED=True):
+                    trial, created = create_trial_for_user(
+                        user=user, source_reference="benchmark-dataset"
+                    )
                 if trial.trial_ends_at is None or trial.trial_ends_at <= self.now:
                     failures += 1
                     if failures <= 3:

@@ -110,7 +110,7 @@ test("Catalog sheet prioritizes Focus Workspace and keeps only the page count", 
   assert.match(materials, /<ErrorPanel message=\{t\("materials\.sheetNotFoundText"\)\} \/>/);
   const sheetCard = await readFile(new URL("../src/components/learning/CatalogSheetCard.jsx", import.meta.url), "utf8");
   assert.match(sheetCard, /const unavailable = sheet\.deliverable === false/);
-  assert.match(sheetCard, /return unavailable/);
+  assert.match(sheetCard, /if \(unavailable\) \{\s*return <article/);
   assert.match(sheetCard, /data-unavailable="true"/);
   assert.match(materials, /sheets\/\$\{item\.slug\}\/workspace/);
   assert.match(materials, /returnTo: location\.pathname/);

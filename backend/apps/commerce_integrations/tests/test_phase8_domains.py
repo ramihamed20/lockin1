@@ -138,7 +138,7 @@ def _settled_payment(
     return Payment.objects.get(id=payment_id), intent
 
 
-def test_verified_event_creates_one_trial_and_server_owned_entitlements(
+def test_verified_event_does_not_create_a_trial_or_grant_entitlements(
     django_capture_on_commit_callbacks: Any,
 ) -> None:
     user = create_user()
@@ -153,13 +153,11 @@ def test_verified_event_creates_one_trial_and_server_owned_entitlements(
         domain_events.publish(event)
         domain_events.publish(event)
 
-    subscription = Subscription.objects.get(account__primary_user=user)
-    assert subscription.status == Subscription.Status.TRIALING
-    assert SubscriptionAccount.objects.filter(primary_user=user).count() == 1
-    assert EntitlementGrant.objects.filter(user=user, status="active").count() == 3
-    assert entitlement_decision(user=user, entitlement_code="focus.workspace").allowed is True
+    assert not Subscription.objects.filter(account__primary_user=user).exists()
+    assert not EntitlementGrant.objects.filter(user=user, status="active").exists()
+    assert entitlement_decision(user=user, entitlement_code="focus.workspace").allowed is False
     assert entitlement_decision(user=user, entitlement_code="ai.assistance").allowed is False
-    assert Notification.objects.filter(
+    assert not Notification.objects.filter(
         recipient=user, category=Notification.Category.BILLING
     ).exists()
 
@@ -474,19 +472,8 @@ def test_reconciliation_expires_overdue_trial_and_revokes_access() -> None:
     assert entitlement_decision(user=user, entitlement_code="focus.workspace").allowed is False
 
 
-def test_current_plan_entitlement_and_cancellation_apis_use_authoritative_state(
-    django_capture_on_commit_callbacks: Any,
-) -> None:
-    user = create_user()
-    assert user.email_verified_at is not None
-    with django_capture_on_commit_callbacks(execute=True):
-        domain_events.publish(
-            UserEmailVerified(
-                user_id=user.id,
-                actor_id=user.id,
-                occurred_at=user.email_verified_at,
-            )
-        )
+def test_current_plan_entitlement_and_cancellation_apis_use_authoritative_state() -> None:
+    user = create_user(with_trial=True)
     client = APIClient()
     client.force_authenticate(user)
 
@@ -506,7 +493,11 @@ def test_current_plan_entitlement_and_cancellation_apis_use_authoritative_state(
 
     no_plan = create_user(email="no-plan@example.com")
     client.force_authenticate(no_plan)
-    assert client.get("/api/v1/subscriptions/current").json() == {"subscription": None}
+    assert client.get("/api/v1/subscriptions/current").json() == {
+        "subscription": None,
+        "access_tier": "free",
+        "free_access_v1_enabled": True,
+    }
 
 
 def test_administrator_can_grant_auditable_manual_entitlement() -> None:

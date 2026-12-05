@@ -1835,14 +1835,14 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "880222ea43951f9ed1fbf84ae33670b2a301774ff1c4acd5b6e1c98c67a8c8b5",
+    "frontend/src/App.jsx": "dc0c0f360104b86a7243c003bee343e2012bb3aa2f80406be859a4a756134a75",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
-    "frontend/tests/materials-catalog.test.js": "873c8cb457df4ca18d372cb908f164e86f5da4a149431f03728af0b84f2cff7c",
+    "frontend/tests/materials-catalog.test.js": "1a299908edb3d356bfad3fa12e816ae9d85ff9fa433088ea3612c1c49fc3da44",
     "frontend/src/lib/i18n.js": "27fe9d35be45efffcb4306fed07eb3bc2f017e25ac2c5ad61111bab63bdcb15b",
-    "frontend/src/pages/Materials.jsx": "2088265c3b01cc548c98519ea1487e9540b70e8865e4711c1b9861ec41a97f6f",
+    "frontend/src/pages/Materials.jsx": "42425f1678302418f46fe0e09b1ddb51324d04ce5d9492b43672e1b65fa315ba",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "38d727bd1c848391301572b94cbb31e07692c47fc90e2a86e0ef718114ded116",
     "backend/apps/content/tests/test_catalog_workspace.py": "690f59f8d3285dd07edb8b4420fc9d93a7ab3c196350dcbae7a4c3dcb812e6c8",
-    "frontend/src/pages/CatalogFocusWorkspace.jsx": "afeaba7d28e8c212b7c76df7b6bb827dbf68f603ec46ce2e879bc1b87ee8b00d",
+    "frontend/src/pages/CatalogFocusWorkspace.jsx": "0814923eafc9d28ec20a5564eba7c4e910535b26d618f8288f0ea31dabb1efac",
     "backend/apps/focus/annotation_services.py": "f69372630ac361d91b813f3746df864e0977c77dc4f406d91b46fc852dc840e2",
     "backend/apps/focus/tests/test_annotation_document_scope.py": "f3e6728a5fc81fe587f22ad6f720c7ced9b8ceadbf4d50be8e8219bf5fca2939",
     "frontend/e2e/focus-workspace-persistence.spec.js": "43a37b2ae87954a928f1806f377077d4565a510c226d2114305daba0389dcdaa",
