@@ -4,9 +4,13 @@ import json
 import re
 import unicodedata
 import urllib.request
+from contextlib import suppress
 from typing import Any
+from urllib.error import HTTPError
 
 from django.conf import settings
+
+from .written_ai_budget import mark_provider_exhaustion, reserve_neurons
 
 MODEL = "@cf/google/gemma-4-26b-a4b-it"
 MODELS = frozenset({MODEL, "@cf/openai/gpt-oss-20b"})
@@ -234,15 +238,21 @@ def classify(snapshot: dict[str, Any], answer: str, verdicts: list[str]) -> list
             {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
         ],
         "temperature": 0,
-        "max_completion_tokens": 320,
+        "max_tokens": 320,
         "stream": False,
         "store": False,
     }
     account = settings.WRITTEN_AI_ACCOUNT_ID
     model = settings.WRITTEN_AI_MODEL
+    if model == MODEL:
+        data["chat_template_kwargs"] = {"enable_thinking": False}
+    body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+    request_day = reserve_neurons(model, len(body), 320)
+    if request_day is None:
+        raise ProviderUnavailable()
     req = urllib.request.Request(
         f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{model}",
-        data=json.dumps(data).encode(),
+        data=body,
         headers={
             "Authorization": f"Bearer {settings.WRITTEN_AI_API_TOKEN}",
             "Content-Type": "application/json",
@@ -262,5 +272,11 @@ def classify(snapshot: dict[str, Any], answer: str, verdicts: list[str]) -> list
         if not isinstance(raw, str):
             raw = result["choices"][0]["message"]["content"]
         return validate_ai(json.loads(raw), answer, verdicts, snapshot)
+    except HTTPError as error:
+        with error:
+            if error.code == 429:
+                with suppress(OSError):
+                    mark_provider_exhaustion(request_day, error.read(4096))
+        raise ProviderUnavailable() from None
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         raise ProviderUnavailable() from exc
