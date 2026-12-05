@@ -130,7 +130,7 @@ def _published_sheets_by_subject_ids(subjects: list) -> dict[UUID, list[UUID]]:
     node_to_subjects: dict[str, list[UUID]] = {}
     for subject in subjects:
         if subject.source_node_id and getattr(subject, "source_node", None) is not None:
-            path = subject.source_node.path
+            path = subject.source_node.path.rstrip("/")
             node_to_subjects.setdefault(path, []).append(subject.id)
 
     if not node_to_subjects:

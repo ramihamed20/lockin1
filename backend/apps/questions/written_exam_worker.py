@@ -8,6 +8,13 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.entitlements.free_access_policy import (
+    has_question_bank_access,
+    is_free_access_v1_enabled,
+    is_sheet_free,
+    reserve_free_written_ai_call,
+)
+
 from .models import WrittenAIBudget, WrittenAttempt, WrittenExamAIRequest, WrittenExamSession
 from .written_exam_ai import InferenceError, infer, inference_payload, validate_assessments
 from .written_exam_grading import BATCH_SIZE, UNSAFE_TO_FORWARD, local_grade
@@ -113,6 +120,25 @@ def reserve(
     previous: WrittenExamAIRequest | None,
 ) -> WrittenExamAIRequest | None:
     now = timezone.now()
+    sequence = previous.sequence + 1 if previous else 1
+    if (
+        is_free_access_v1_enabled()
+        and not session.snapshot.get("preview")
+        and not has_question_bank_access(session.user, at=now)
+    ):
+        if not session.user.is_active or session.user.status != session.user.Status.ACTIVE:
+            return None
+        if not is_sheet_free(session.exam.sheet, subject=session.exam.subject, at=now):
+            return None
+        allowed, _, _ = reserve_free_written_ai_call(
+            user=session.user,
+            subject=session.exam.subject,
+            learning_object=session.exam.sheet,
+            dedupe_key=f"written-exam-ai:{session.pk}:{batch}:{sequence}",
+            at=now,
+        )
+        if not allowed:
+            return None
     budget, _ = WrittenAIBudget.objects.get_or_create(day=now.date())
     budget = WrittenAIBudget.objects.select_for_update().get(pk=budget.pk)
     counts = (
@@ -127,13 +153,14 @@ def reserve(
         budget.reserved_calls >= settings.WRITTEN_AI_SITE_DAILY_LIMIT
         or counts >= settings.WRITTEN_AI_USER_DAILY_LIMIT
     ):
+        transaction.set_rollback(True)
         return None
     budget.reserved_calls += 1
     budget.save(update_fields=("reserved_calls",))
     return WrittenExamAIRequest.objects.create(
         session=session,
         batch=batch,
-        sequence=previous.sequence + 1 if previous else 1,
+        sequence=sequence,
         model=settings.WRITTEN_AI_MODEL,
         input_bytes=size,
     )

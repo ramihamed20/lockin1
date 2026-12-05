@@ -14,6 +14,11 @@ from apps.accounts.models import User
 from apps.content.added_subjects import student_subjects
 from apps.content.models import CatalogSubject, LearningObject
 from apps.content.planning import published_planning_sheets
+from apps.entitlements.free_access_policy import (
+    has_question_bank_access,
+    is_free_access_v1_enabled,
+    resolve_free_sheet_ids_for_subjects,
+)
 from platform_core.events import publish_after_commit
 
 from .events import WrittenExamCompleted
@@ -44,11 +49,20 @@ def ai_available() -> bool:
 
 
 def subject_scope(user: User) -> QuerySet[CatalogSubject]:
+    if not user.is_active or user.status != User.Status.ACTIVE:
+        return CatalogSubject.objects.none()
     return student_subjects(user).select_related("source_node").order_by("position", "title", "id")
 
 
 def visible_sheets(user: User, subjects: list[CatalogSubject]) -> dict[UUID, list[LearningObject]]:
-    return published_planning_sheets(user=user, subjects=subjects)
+    eligible = published_planning_sheets(user=user, subjects=subjects)
+    if not is_free_access_v1_enabled() or has_question_bank_access(user):
+        return eligible
+    free_by_subject = resolve_free_sheet_ids_for_subjects(subjects)
+    return {
+        subject_id: [sheet for sheet in sheets if sheet.pk in free_by_subject.get(subject_id, ())]
+        for subject_id, sheets in eligible.items()
+    }
 
 
 def exam_public(exam: WrittenExam) -> dict[str, Any]:

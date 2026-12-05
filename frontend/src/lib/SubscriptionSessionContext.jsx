@@ -22,6 +22,7 @@ const ACTIVE_WATCH_POLL_INTERVAL_MS = 30_000;
 function sameSubscriptionState(current, next) {
   if (current === next) return true;
   if (current.ready !== next.ready || current.error !== next.error) return false;
+  if (current.freeAccessV1Enabled !== next.freeAccessV1Enabled || current.accessTier !== next.accessTier) return false;
   try {
     return (
       JSON.stringify(current.subscription) === JSON.stringify(next.subscription)
@@ -55,7 +56,8 @@ export function SubscriptionSessionProvider({ user, children }) {
     const next = writeSubscriptionSnapshot(
       userId,
       subscription,
-      entitlements === undefined ? state.entitlements : entitlements
+      entitlements === undefined ? state.entitlements : entitlements,
+      { freeAccessV1Enabled: state.freeAccessV1Enabled }
     );
     if (!isSubscriptionSnapshotFresh(next, userId)) {
       retryAttemptRef.current += 1;
@@ -67,7 +69,7 @@ export function SubscriptionSessionProvider({ user, children }) {
     const readyState = { ready: true, error: "", ...next };
     setState((current) => (sameSubscriptionState(current, readyState) ? current : readyState));
     return next;
-  }, [state.entitlements, userId]);
+  }, [state.entitlements, state.freeAccessV1Enabled, userId]);
 
   const refresh = useCallback(({ blocking = true } = {}) => {
     if (!userId) return Promise.resolve(null);
@@ -90,7 +92,10 @@ export function SubscriptionSessionProvider({ user, children }) {
       try {
         const snapshot = await billingApi.accessSnapshot();
         if (requestRef.current !== requestId) return null;
-        const next = writeSubscriptionSnapshot(userId, snapshot.subscription, snapshot.entitlements);
+        const next = writeSubscriptionSnapshot(userId, snapshot.subscription, snapshot.entitlements, {
+          freeAccessV1Enabled: snapshot.freeAccessV1Enabled === true,
+          accessTier: snapshot.accessTier || "free"
+        });
         if (!isSubscriptionSnapshotFresh(next, userId)) {
           throw new Error("Subscription access did not include a valid expiration.");
         }
@@ -98,9 +103,7 @@ export function SubscriptionSessionProvider({ user, children }) {
         const readyState = {
           ready: true,
           error: "",
-          ...next,
-          freeAccessV1Enabled: snapshot.freeAccessV1Enabled === true,
-          accessTier: snapshot.accessTier || "free"
+          ...next
         };
         setState((current) => (sameSubscriptionState(current, readyState) ? current : readyState));
         return next;

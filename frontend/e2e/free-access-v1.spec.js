@@ -138,6 +138,9 @@ test("free student sees Free badge on sheet 1 and Upgrade Modal on locked sheet 
 
   await dialog.getByRole("button", { name: "متابعة الدراسة المجانية" }).click();
   await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".free-badge-pill", { hasText: "مجاني" })).toBeVisible();
+  await expect(lockedCard).toBeVisible();
 });
 
 test("paid subscriber sees no unnecessary locks on materials", async ({ page }) => {

@@ -13,6 +13,7 @@ from apps.content.models import CatalogSubject, LearningObject, LearningObjectVe
 from apps.content.tests.test_practice_sets import client_for
 from apps.education.models import AcademicProgram, StudentCohort
 from apps.education.tests.helpers import create_admin, published_path
+from apps.entitlements.models import FreeAccessConfig, FreeAccessEvent
 from apps.questions.models import (
     WrittenAIBudget,
     WrittenExam,
@@ -282,6 +283,80 @@ def test_neuron_limit_preserves_submitted_answers_and_delays_retry(
 
 
 @pytest.mark.django_db
+def test_free_exam_respects_sheet_access_and_the_shared_free_ai_limit(
+    exam_data, settings, monkeypatch
+):
+    exam, student, staff = exam_data
+    settings.FREE_ACCESS_V1_ENABLED = True
+    settings.WRITTEN_AI_ENABLED = True
+    settings.WRITTEN_AI_ACCOUNT_ID = "a" * 32
+    settings.WRITTEN_AI_API_TOKEN = "test-secret"
+    free_user = create_user(email="written-exam-free@example.com", cohort=student.cohort)
+    client = client_for(free_user)
+    paid_sheet = LearningObject.objects.create(
+        owner=staff, workflow_status="published", position=20, published_at=timezone.now()
+    )
+    paid_version = LearningObjectVersion.objects.create(
+        learning_object=paid_sheet,
+        version_number=1,
+        academic_node=exam.sheet.published_version.academic_node,
+        title="Locked anatomy sheet",
+        content_type="pdf",
+        created_by=staff,
+    )
+    paid_sheet.published_version = paid_sheet.current_version = paid_version
+    paid_sheet.save(update_fields=("published_version", "current_version"))
+    locked = WrittenExam.objects.create(
+        subject=exam.subject,
+        sheet=paid_sheet,
+        title="Locked exam",
+        questions=exam.questions,
+        is_published=True,
+    )
+    another = WrittenExam.objects.create(
+        subject=exam.subject,
+        sheet=exam.sheet,
+        title="Another free exam",
+        questions=exam.questions,
+        is_published=True,
+    )
+    FreeAccessConfig.objects.update_or_create(
+        pk=1, defaults={"written_ai_enabled": True, "written_ai_per_user_daily_limit": 1}
+    )
+    directory = client.get(f"{BASE}/subjects/{exam.subject_id}")
+    assert directory.status_code == 200
+    assert {row["id"] for row in directory.json()["results"]} == {str(exam.sheet_id)}
+    assert (
+        client.post(f"{BASE}/{locked.pk}/start", {"key": str(uuid4())}, format="json").status_code
+        == 404
+    )
+
+    calls = []
+
+    def infer(batch, payload):
+        calls.append(batch)
+        return {}, {}
+
+    monkeypatch.setattr("apps.questions.written_exam_worker.infer", infer)
+    answers = {"1": ["The chest cavity expands as the muscle tightens."]}
+    submit(client, start(client, exam), answers, ai=True)
+    assert tick() and tick()
+    second = start(client, another)
+    submit(client, second, answers, ai=True)
+    assert tick() and tick()
+    assert len(calls) == 1
+    assert (
+        FreeAccessEvent.objects.filter(
+            user=free_user, event_type=FreeAccessEvent.EventType.WRITTEN_AI_GRADED
+        ).count()
+        == 1
+    )
+    attempt = WrittenExamSession.objects.get(pk=second["id"])
+    assert attempt.status == Status.FAILED and attempt.failure == "daily_limit"
+    assert attempt.responses == answers
+
+
+@pytest.mark.django_db
 def test_admin_source_validation_bulk_and_flag(exam_data):
     exam, student, staff = exam_data
     admin, client = client_for(staff), client_for(student)
@@ -428,7 +503,7 @@ def test_structured_ai_does_not_accept_fake_evidence_score_or_contradiction():
             validate_assessments({"items": [{**verdict, **change}]}, batch)
 
 
-@override_settings(WRITTEN_EXAMS_ENABLED=True)
+@override_settings(WRITTEN_EXAMS_ENABLED=True, FREE_ACCESS_V1_ENABLED=False)
 @pytest.mark.django_db
 def test_expired_and_questions_only_entitlements():
     from apps.entitlements.tests.test_questions_only_subscription import (

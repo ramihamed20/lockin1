@@ -117,7 +117,7 @@ function Set-DjangoEnvironment {
     $env:WRITTEN_AI_ENABLED = if (Test-Path -LiteralPath $EnabledFile) { 'true' } else { 'false' }
     $env:WRITTEN_AI_MODEL = '@cf/google/gemma-4-26b-a4b-it'
     $env:WRITTEN_AI_USER_DAILY_LIMIT = '10'
-    $env:WRITTEN_AI_SITE_DAILY_LIMIT = '100'
+    $env:WRITTEN_AI_SITE_DAILY_LIMIT = '300'
     $env:WRITTEN_EXAM_INTERVAL_SECONDS = '15'
     $env:WRITTEN_AI_ACCOUNT_ID = ''
     if ((Test-Path -LiteralPath $AccountFile) -and (Test-Path -LiteralPath $TokenFile)) {

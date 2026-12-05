@@ -115,10 +115,8 @@ FREE_ACCESS_RESOURCE_ROUTES = frozenset(
         "focus:managed-active-study-answer",
         "focus:managed-active-study-submit",
         "focus:managed-active-study-action",
-        # Written questions (enforced per-question + AI budget)
-        "questions:written-directory",
-        "questions:written-subject",
-        "questions:written-answer",
+        # Written questions and exams enforce their resource scopes inside the views.
+        *(f"questions:{route}" for route in WRITTEN_QUESTION_ROUTES),
         # Assessments / past-year exams (enforced per-quiz)
         "assessments:quiz-list",
         "assessments:quiz-detail",

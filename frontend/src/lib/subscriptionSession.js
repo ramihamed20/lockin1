@@ -118,12 +118,16 @@ export function readSubscriptionSnapshot(userId, now = Date.now()) {
   return null;
 }
 
-export function writeSubscriptionSnapshot(userId, subscription, entitlements = []) {
+export function writeSubscriptionSnapshot(
+  userId, subscription, entitlements = [], { freeAccessV1Enabled, accessTier } = {}
+) {
   const snapshot = {
     version: CACHE_VERSION,
     userId: String(userId),
     subscription: subscription ?? null,
     entitlements: Array.isArray(entitlements) ? entitlements : [],
+    ...(typeof freeAccessV1Enabled === "boolean" ? { freeAccessV1Enabled } : {}),
+    ...(accessTier ? { accessTier } : {}),
     storedAt: new Date().toISOString()
   };
   const storage = sessionStorageOrNull();
