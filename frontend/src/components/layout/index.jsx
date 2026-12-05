@@ -727,6 +727,9 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
     setUnreadCount(0);
   }, [user?.id]);
 
+  const notificationsOpenRef = useRef(notificationsOpen);
+  notificationsOpenRef.current = notificationsOpen;
+
   useEffect(() => {
     let active = true;
     let pending = false;
@@ -740,7 +743,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
         const previous = notificationRevisionRef.current;
         notificationRevisionRef.current = revision;
         setUnreadCount(Math.max(0, Number(summary.unread_count) || 0));
-        if (notificationsOpen && previous !== null && revision !== previous) {
+        if (notificationsOpenRef.current && previous !== null && revision !== previous) {
           const feed = await motivationApi.listNotifications();
           if (active) setNotifications(feed.results);
         }
@@ -763,7 +766,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
       window.removeEventListener("focus", onResume);
       window.removeEventListener("online", onResume);
     };
-  }, [notificationVersion, notificationsOpen, user?.id]);
+  }, [notificationVersion, user?.id]);
 
   function logoutFromMenu() {
     closeProfileMenu({ restoreFocus: false });
