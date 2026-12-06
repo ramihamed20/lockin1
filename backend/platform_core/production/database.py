@@ -63,6 +63,9 @@ def apply_runtime_grants(*, connection: BaseDatabaseWrapper, runtime_role: str) 
                 f"public.wallet2_journalline FROM {role}"
             )
             cursor.execute(f"GRANT EXECUTE ON FUNCTION public.wallet3_post(text, uuid) TO {role}")
+        cursor.execute("SELECT to_regprocedure('public.wallet3_post_peer_transfer(uuid)')")
+        if cursor.fetchone()[0] is not None:
+            cursor.execute(f"GRANT EXECUTE ON FUNCTION public.wallet3_post_peer_transfer(uuid) TO {role}")
         cursor.execute("SELECT to_regclass('public.wallet2_providersettlement')")
         if cursor.fetchone()[0] is not None:
             cursor.execute(

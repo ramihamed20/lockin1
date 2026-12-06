@@ -6,10 +6,14 @@ services:
     shm_size: 128mb
   release:
     mem_limit: 512m
+    environment: &staging-settings
+      DJANGO_SETTINGS_MODULE: config.settings.staging
   preflight:
     mem_limit: 384m
+    environment: *staging-settings
   backend:
     mem_limit: 768m
+    environment: *staging-settings
   edge:
     # Cloudflare Tunnel is the only ingress. No host port competes with production.
     ports: !reset []
@@ -21,6 +25,9 @@ services:
       - ./deploy/staging/badge.css:/usr/share/nginx/html/__staging.css:ro
   operations-scheduler:
     profiles: [staging-workers]
+    environment: *staging-settings
+  file-scan-worker:
+    environment: *staging-settings
   written-exam-worker:
     profiles: [staging-written]
     extends:
@@ -28,6 +35,7 @@ services:
       service: operations-scheduler
     command: ["python", "manage.py", "run_operations_scheduler", "--only", "written_exams"]
     mem_limit: 256m
+    environment: *staging-settings
   mailpit:
     image: axllent/mailpit:v1.31.1
     restart: unless-stopped

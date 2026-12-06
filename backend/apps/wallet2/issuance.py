@@ -4,6 +4,7 @@ import re
 from uuid import UUID
 
 from django.conf import settings
+from platform_core.wallet_environment import wallet_pilot_environment
 from django.db import transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -30,7 +31,7 @@ class IssuedVoucher:
 
 def _operator(actor_id: UUID) -> User:
     if (
-        getattr(settings, "ENVIRONMENT", "") != "testing"
+        not wallet_pilot_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_ISSUANCE_ENABLED", False) is not True
     ):

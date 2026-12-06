@@ -1,0 +1,18 @@
+"""Wallet staging routes; no gateway intake or bank refund endpoints."""
+from django.urls import path
+from config.urls import urlpatterns as existing_patterns
+from apps.wallet2.admin_views import WalletAccountingView, WalletAdminPilotView
+from apps.wallet2.views import WalletOperationView, WalletPilotView
+from apps.wallet2.refund_views import (
+    WalletRefundCompletionView, WalletRefundConsentView,
+)
+from apps.wallet2.restriction_views import WalletRestrictionView
+
+urlpatterns = [*existing_patterns, path("api/v1/wallet-pilot", WalletPilotView.as_view(), name="wallet-pilot"),
+    path("api/v1/wallet-pilot/operation", WalletOperationView.as_view(), name="wallet-operation"),
+    path("api/v1/wallet-admin-pilot", WalletAdminPilotView.as_view(), name="wallet-admin-pilot"),
+    path("api/v1/wallet-admin-pilot/trial-balance", WalletAccountingView.as_view(), name="wallet-trial-balance"),
+    path("api/v1/wallet-admin-pilot/restrictions", WalletRestrictionView.as_view(), name="wallet-restrictions"),
+    path("api/v1/wallet-pilot/refunds/<uuid:claim_id>/consent", WalletRefundConsentView.as_view(), name="wallet-refund-consent"),
+    path("api/v1/wallet-admin-pilot/refunds/<uuid:claim_id>/complete", WalletRefundCompletionView.as_view(), name="wallet-refund-complete"),
+]

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.conf import settings
+from platform_core.wallet_environment import wallet_pilot_environment
 from django.db.models import QuerySet
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -21,7 +22,7 @@ from .models import RefundClaim
 
 def wallet_refunds_enabled() -> bool:
     return (
-        getattr(settings, "ENVIRONMENT", "") == "testing"
+        wallet_pilot_environment()
         and getattr(settings, "WALLET2_ENABLED", False) is True
         and getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True
     )

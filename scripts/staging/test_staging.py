@@ -12,6 +12,7 @@ from validate import validate
 def plan():
     env = {
         "POSTGRES_HOST": "db", "POSTGRES_DB": "lockin_staging",
+        "DJANGO_SETTINGS_MODULE": "config.settings.staging",
         "DJANGO_ALLOWED_HOSTS": "staging.lockin.ly", "PUBLIC_APP_URL": "https://staging.lockin.ly",
         "DJANGO_CSRF_TRUSTED_ORIGINS": "https://staging.lockin.ly",
         "EMAIL_HOST": "mailpit", "STORAGE_BACKEND": "filesystem", "PAYMENT_PROVIDER": "none",
@@ -40,6 +41,8 @@ class IsolationTests(unittest.TestCase):
             lambda p: p.update(name="lockin-production"),
             lambda p: p["services"]["edge"].update(ports=[{"published": "443"}]),
             lambda p: p["services"]["backend"]["environment"].update(POSTGRES_HOST="production-db"),
+            lambda p: p["services"]["backend"]["environment"].update(DJANGO_SETTINGS_MODULE="config.settings.production"),
+            lambda p: p["services"]["release"]["environment"].update(DJANGO_SETTINGS_MODULE="config.settings.wallet2_test"),
             lambda p: p["services"]["backend"]["environment"].update(EMAIL_HOST="smtp.zoho.com"),
             lambda p: p["services"]["backend"]["environment"].update(TELEGRAM_BOT_TOKEN="forbidden"),
             lambda p: p["volumes"]["data"].update(name="lockin-production_lockin_postgres_data"),

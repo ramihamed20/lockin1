@@ -4,6 +4,7 @@ import re
 from uuid import UUID
 
 from django.conf import settings
+from platform_core.wallet_environment import wallet_pilot_environment
 from django.db import transaction
 from django.utils import timezone
 
@@ -88,7 +89,7 @@ def purchase_subscription(
 ) -> CheckoutResult:
     # Hard test-only boundary in addition to the independent feature flag.
     if (
-        getattr(settings, "ENVIRONMENT", "") != "testing"
+        not wallet_pilot_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_CHECKOUT_ENABLED", False) is not True
     ):

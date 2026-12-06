@@ -4,6 +4,7 @@ import re
 from uuid import UUID
 
 from django.conf import settings
+from platform_core.wallet_environment import wallet_pilot_environment
 from django.db import DatabaseError, connection, transaction
 from django.views.decorators.debug import sensitive_variables
 
@@ -22,7 +23,7 @@ _KEY = re.compile(r"[A-Za-z0-9_-]{12,100}", re.ASCII)
 
 def wallet_restrictions_enabled() -> bool:
     return (
-        getattr(settings, "ENVIRONMENT", "") == "testing"
+        wallet_pilot_environment()
         and getattr(settings, "WALLET2_ENABLED", False) is True
         and getattr(settings, "WALLET3_RESTRICTIONS_ENABLED", False) is True
         and connection.vendor == "postgresql"
