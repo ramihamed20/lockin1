@@ -7,7 +7,7 @@ from django.http import HttpRequest, HttpResponse
 from django.views.decorators.http import require_safe
 
 from .content import LANGUAGES, ORIGIN, feature_registry, page_path, pages
-from .views import NOINDEX, _editions, _visible, is_indexable_host
+from .views import NOINDEX, _editions, _visible, is_indexable_host, legacy_search_paths
 
 
 def _markdown(key, language, editions):
@@ -72,12 +72,52 @@ def learning_markdown(request: HttpRequest, slug: str, language: str = "ar") -> 
     return response
 
 
+def _published_keys(language, editions):
+    return tuple(
+        key for key in pages(language)
+        if (key in _feature_keys() or key.startswith("learn-")
+            or key in ("features", "study-tools", "learn", "faq", "about", "pricing", "universities"))
+        and _visible(key, editions)
+    )
+
+
+@require_safe
+def llms_index(request: HttpRequest) -> HttpResponse:
+    parts = [
+        "# Lock-in",
+        "",
+        "> Independent educational platform for students in Libya. Official public documentation in Arabic and English.",
+        "",
+        "Public guides describe product behavior, not individual account access.",
+        "HTML is canonical. Do not infer live enablement from a development reference.",
+        "",
+        "## Official entry points",
+        "- [Arabic home](https://lockin.ly/home/)",
+        "- [English home](https://lockin.ly/en/home/)",
+        "- [Full public documentation](https://lockin.ly/llms-full.txt)",
+    ]
+    owned = {page_path(key, lang) for lang in LANGUAGES for key in pages(lang)}
+    for language in LANGUAGES:
+        editions = _editions(language)
+        parts.extend(["", "## " + ("العربية" if language == "ar" else "English")])
+        for key in _published_keys(language, editions):
+            default = pages(language)[key]
+            page = {**default, **(editions[key].published if key in editions else {})}
+            title = page["heading"].replace("\n", " ").replace("[", "(").replace("]", ")")
+            parts.append(f'- [{title}]({ORIGIN + page_path(key, language)}): {page["lead"]}')
+    parts.extend(["", "## Support guides"])
+    for path in legacy_search_paths():
+        if path not in owned and (path.startswith("/help/") or path.startswith("/en/help/")):
+            parts.append(f"- {ORIGIN + path}")
+    return _response(request, "\n".join(parts) + "\n", "text/plain")
+
+
 @require_safe
 def llms_full(request: HttpRequest) -> HttpResponse:
     parts = [
         "# Lock-in — Official product documentation",
         "",
-        "Public feature guides in Arabic and English. HTML is the canonical source.",
+        "Public product guides and learning articles in Arabic and English. HTML is the canonical source.",
         "The index at https://lockin.ly/llms.txt also lists support answers.",
         "Feature access depends on deployment, account permissions and published content.",
         "For current prices and registration paths, consult the live HTML pages.",
@@ -87,7 +127,8 @@ def llms_full(request: HttpRequest) -> HttpResponse:
     ]
     for language in LANGUAGES:
         editions = _editions(language)
-        for key in _feature_keys():
-            if key in pages(language) and _visible(key, editions):
+        for key in _published_keys(language, editions):
+            # Live pricing and cohort tables are not part of text exports; link to the canonical pages instead.
+            if key not in ("pricing", "universities"):
                 parts.extend([_markdown(key, language, editions), "---", ""])
     return _response(request, "\n".join(parts), "text/plain")

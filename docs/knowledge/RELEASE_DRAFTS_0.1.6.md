@@ -136,3 +136,27 @@ will finish a curriculum within a fixed time. Verify the release gate and
 how it differs from the standard study planner.
 Evidence: frontend/src/rescue/model.js.
 Gate: held; separate launch approval.
+
+
+## Release acceptance: documented behavior is not activation
+
+Before publishing any held guide, verify the deployed version and the following
+student-facing scenarios using test accounts. Record actual outcomes and evidence
+in the release report; a passed static check alone is not sufficient.
+
+| Area | Acceptance scenario | Publication boundary |
+| --- | --- | --- |
+| Reading Mode | Enter and exit in a single pane; retain page, zoom, scroll and eligible Active Study | No general claim until deployed reader is verified |
+| Written 2.0 | Start, save, reload, resume, submit and review published exam; verify inaccessible exam remains blocked | Distinguish exam results from legacy practice |
+| Written AI | Explicit consent, accepted and ambiguous answers, disabled provider, exhausted quota, pending feedback | Never claim perfect grading or universal AI |
+| Study Plan 3.0 | Enabled and disabled cohorts, permission denial, feasibility, pause/resume, previous planner fallback | Do not describe v3 as universal |
+| Intelligence P1 | Core and map enabled independently of P2; missing/insufficient data; export/reset and privacy rights | No historic import or proactive action claim |
+| Intelligence P2 | Keep advanced recommendations, bundles and Starmo proactive actions disabled for initial rollout | Held until separate approval |
+| Free Access | Allowed and denied resources, expired rules, paid-only boundaries and questions-only account | No offer amount or expiry without live confirmation |
+| Learn from Others | Eligible and ineligible destinations; switch and cancel; no cohort or entitlement leak | Pilot scope only |
+| Wallet | Test-only status; no real transfer route or unsupported payment instructions | No real-money launch claim |
+
+For Intelligence P1, the approved **target** is core, content-quality and
+knowledge-map enabled, with history backfill and all P2 flags off.
+This target is not evidence that production configuration has changed.
+Use the actual account status and server gates at validation time.

@@ -40,6 +40,22 @@
       {
         "heading": "Planning and motivation",
         "text": "Study Plan organises tasks using the path's available settings. Progress and points reflect recorded activity, and standings may appear under Rank Mode's rules. These tools support organisation and tracking, rather than replacing academic assessment or understanding."
+      },
+      {
+        "heading": "Which study tool should you choose?",
+        "text": "For unfamiliar material, start with the reader and available Companion or translation content. To check understanding of the section just read, use Active Study. For material you have already studied, select a relevant question bank. When errors recur, return to Review. Study Plan organizes these activities rather than performing them for you."
+      },
+      {
+        "heading": "Active Study or independent questions?",
+        "text": "Active Study starts with a sheet and checkpoints after reading according to the selected mode. Question banks start from the question source and subject, with independent practice where permitted. Written Questions require producing an answer instead of selecting an option; Review uses eligible questions from recorded practice."
+      },
+      {
+        "heading": "Translation, Companion and intelligent features",
+        "text": "Translation helps with the language of a passage, while Study Companion supplies page-linked educational ideas. AI-assisted marking and other intelligent functions have separate availability controls. Companion content or a practice button does not establish that open AI chat or a knowledge map is enabled for your account."
+      },
+      {
+        "heading": "Progress, rankings and planning",
+        "text": "Progress reports recorded activity, while Rank Mode presents participant standings within the displayed scope and rules. Study Plan schedules future work using available options, whereas Review focuses on eligible previous practice. These indicators are not university marks or comprehensive measures of academic ability."
       }
     ]
   },
@@ -62,6 +78,10 @@
       {
         "heading": "Source of prices",
         "text": "Prices come from published offers and may vary by path, duration, eligibility and temporary promotions. The subscription page in your account is the reference for your actual offer. This guide does not promise an amount that is not supplied by current data or renewal of an expired promotion."
+      },
+      {
+        "heading": "Understanding free access and offers",
+        "text": "An access policy may provide particular content or a limited access period without a full subscription. Check what your account shows for each sheet or question source. Free access does not mean all tools or resources are unlocked. Offers vary by path and time; this guide does not announce a specific offer or expiry date."
       }
     ]
   },
@@ -250,6 +270,22 @@
       {
         "heading": "Does the platform guarantee an exam result?",
         "text": "No. Lock-in supports organisation, understanding, practice and revision, but does not guarantee an academic result or repetition of past exam questions."
+      },
+      {
+        "heading": "Can I read Lock-in guides without an account?",
+        "text": "Yes. The public showcase, feature guides and Learning Hub articles are public. Course sheets, practice and personal annotations require appropriate account access. Documentation exports do not contain private study data."
+      },
+      {
+        "heading": "Are written exams and AI marking available to everyone?",
+        "text": "The Written Questions category alone does not establish that. Published practice is subject to account access; newer exams and AI marking have separate enablement. Check the options displayed in the category and the Written Questions guide. Practice marks are not university grades."
+      },
+      {
+        "heading": "Does free access mean a full subscription is free?",
+        "text": "No. Specific content or an offer may be available for a limited period according to the study path and applicable policy. Access to one sheet or question bank does not automatically unlock the rest or grant download rights. Check the resource and offer in your account."
+      },
+      {
+        "heading": "Does every student see the same Study Plan?",
+        "text": "No. Settings depend on path, content, dates and permissions. Version 3.0 has a cohort rollout condition, and the earlier planner may appear for eligible accounts when the newer version is unavailable."
       }
     ]
   },
@@ -778,6 +814,10 @@
       {
         "heading": "When a study day does not go to plan",
         "text": "Do not move every overdue task to tomorrow without checking available time. Identify the nearest exam and the reading and practice it needs, then spread revision across realistic sessions. Review the rescheduling options in your planner version; changing a date does not complete a task. Practice results help choose priorities, but students still need to follow their schedule."
+      },
+      {
+        "heading": "Setting up version 3.0 when enabled",
+        "text": "In the newer planner, begin with the plan and select dates and the study scope offered to your account. Planning supports workload feasibility before accepting a plan, as well as pause and resume actions. Creating a schedule does not guarantee completion without doing the work; review content and available time when changing priorities."
       }
     ],
     "related": "review"
@@ -1354,6 +1394,10 @@
       {
         "heading": "Practise effectively",
         "text": "Answer from memory, then return to the sheet for missing concepts. When practising again, produce a fresh response rather than copying the model answer. Use distinct points for enumeration and explain the relevant reason or relationship for justification. A Lock-in practice score is not an official university mark."
+      },
+      {
+        "heading": "Moving from practice to a sheet exam",
+        "text": "When the newer exam path is enabled, select a subject and a published sheet exam. The interface distinguishes starting, resuming and viewing an existing attempt. After completion, results and attempt history can be reviewed using available options. Legacy practice may remain available when the newer path is disabled. Do not assume a practice score transfers to a different exam."
       }
     ]
   },

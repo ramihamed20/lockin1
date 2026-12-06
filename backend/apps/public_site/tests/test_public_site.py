@@ -484,3 +484,40 @@ def test_expanded_feature_guides_are_discoverable(settings):
             assert canonical in client.get("/llms-full.txt").content.decode()
             assert client.get(canonical.rstrip("/") + ".md").status_code == 200
         assert len([key for key in pages(language) if key.startswith("learn-")]) >= 20
+
+
+def test_llms_index_and_full_follow_public_visibility(settings):
+    client = production(settings)
+    for path in ("/llms.txt", "/llms-full.txt"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response["Content-Type"].startswith("text/plain")
+        assert "Set-Cookie" not in response
+        text = response.content.decode()
+        for language in LANGUAGES:
+            for key in pages(language):
+                if key.startswith(("tool-", "learn-")):
+                    canonical = "https://lockin.ly" + page_path(key, language)
+                    if is_held_page(key):
+                        assert canonical not in text
+                    else:
+                        assert canonical in text
+        staging = client.get(path, HTTP_HOST="staging.lockin.ly")
+        assert staging["X-Robots-Tag"].startswith("noindex, nofollow")
+        assert "no-store" in staging["Cache-Control"]
+    page = PublicPage.objects.create(
+        key="learn-verify-ai", language="ar", visible=True,
+        draft={"lead": "PRIVATE_DRAFT_INDEX_MARKER"},
+        published={"lead": "PUBLISHED_INDEX_MARKER"},
+    )
+    for path in ("/llms.txt", "/llms-full.txt"):
+        text = client.get(path).content.decode()
+        assert "PUBLISHED_INDEX_MARKER" in text
+        assert "PRIVATE_DRAFT_INDEX_MARKER" not in text
+    page.visible = False
+    page.save(update_fields=["visible"])
+    for path in ("/llms.txt", "/llms-full.txt"):
+        text = client.get(path).content.decode()
+        assert "https://lockin.ly/learn/verify-ai/" not in text
+        assert "https://lockin.ly/en/learn/verify-ai/" in text
+        assert "PUBLISHED_INDEX_MARKER" not in text

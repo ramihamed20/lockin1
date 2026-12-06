@@ -3,7 +3,7 @@ from django.urls import path, re_path
 from django.views.decorators.http import require_safe
 from django.urls.resolvers import URLPattern
 
-from .knowledge_exports import feature_markdown, learning_markdown, llms_full
+from .knowledge_exports import feature_markdown, learning_markdown, llms_full, llms_index
 from .views import PUBLIC_ROUTES, canonical_redirect, public_page, sitemap, tool_page, tool_redirect
 
 @require_safe
@@ -24,6 +24,7 @@ urlpatterns: list[URLPattern] = [
     path("en", canonical_redirect, {"language": "en"}),
     path("sitemap.xml", sitemap),
     path("llms-full.txt", llms_full),
+    path("llms.txt", llms_index),
 ]
 
 keys = "|".join(key for key in PUBLIC_ROUTES if key != "home" and not key.startswith(("tool-", "learn-")))

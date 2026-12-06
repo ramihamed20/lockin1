@@ -254,8 +254,11 @@ server {
         return 308 /$1/$is_args$args;
     }
     location = /llms.txt {
-        default_type text/plain;
-        try_files $uri =404;
+        set $lockin_robots "";
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Forwarded-For $remote_addr;
     }
     # END GENERATED PUBLIC KNOWLEDGE
 

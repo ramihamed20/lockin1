@@ -8,7 +8,7 @@ const HOME_ALIASES = new Map([
   ...["/en", "/en/", "/card/en", "/card/en/", "/card/en/index.html", "/en/card", "/en/card/", "/en/card/index.html", "/en/home", "/en/home/index.html"].map((path) => [path, "/en/home/"])
 ]);
 // Same Django-owned public routes as the production edge, excluding app and Card.
-export const PUBLIC_DJANGO_ROUTE = "^/(?:llms-full\\.txt|(?:en/)?(?:about|medicine|dentistry|features|pricing|how-it-works|universities|learn(?:/[a-z0-9-]+)?|study-tools(?:/[a-z0-9-]+)?|faq|updates|contact)(?:/index\\.html|/)?|(?:en/)?(?:study-tools|learn)/[a-z0-9-]+\\.md)(?:\\?.*)?$";
+export const PUBLIC_DJANGO_ROUTE = "^/(?:llms(?:-full)?\\.txt|(?:en/)?(?:about|medicine|dentistry|features|pricing|how-it-works|universities|learn(?:/[a-z0-9-]+)?|study-tools(?:/[a-z0-9-]+)?|faq|updates|contact)(?:/index\\.html|/)?|(?:en/)?(?:study-tools|learn)/[a-z0-9-]+\\.md)(?:\\?.*)?$";
 const djangoOwned = new RegExp(PUBLIC_DJANGO_ROUTE);
 const HOME_SOURCES = new Map([["/home/", "card/index.html"], ["/en/home/", "en/card/index.html"]]);
 
