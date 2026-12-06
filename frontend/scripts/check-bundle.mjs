@@ -45,8 +45,8 @@ const budgets = {
   entryJsGzip: 115 * 1024,
   entryCssRaw: 260 * 1024,
   entryCssGzip: 55 * 1024,
-  // Lean app shell (~1.40 MiB) + 0.1.6 offline-first QR Card release (~1.10 MiB), down from 7.00 MiB.
-  precacheRaw: Math.round(2.75 * 1024 * 1024)
+  // Shell-only allowlist (~0.75 MiB) + 0.1.6 offline-first QR Card release (~1.10 MiB), down from 2.53 MiB.
+  precacheRaw: Math.round(2.10 * 1024 * 1024)
 };
 
 console.log(`Total entry JS: ${kib(entryJsRaw)} KiB raw (budget ${kib(budgets.entryJsRaw)} KiB), ${kib(entryJsGzip)} KiB gzip (budget ${kib(budgets.entryJsGzip)} KiB)`);

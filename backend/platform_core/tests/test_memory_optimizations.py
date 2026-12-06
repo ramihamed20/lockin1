@@ -103,3 +103,105 @@ def test_readiness_validation_does_not_pin_deferred_payload(monkeypatch):
     assert status == "not_configured"
     assert "payload" not in fake_content.__dict__
     mock_filter.assert_called_once_with(pk=fake_pk)
+
+
+def test_biweekly_pdf_render_slot_raises_busy_error_on_lock_timeout(tmp_path, monkeypatch):
+    """Fail fast with BiweeklyPdfBusyError if the WeasyPrint lock stays held past timeout."""
+    import fcntl
+
+    from apps.biweekly.pdf import BiweeklyPdfBusyError, _weasyprint_render_slot
+
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    lock_path = tmp_path / "lockin-biweekly-pdf.lock"
+    with lock_path.open("a+b") as holder:
+        fcntl.flock(holder.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            with pytest.raises(BiweeklyPdfBusyError), _weasyprint_render_slot(timeout_seconds=0.05):
+                pass
+        finally:
+            fcntl.flock(holder.fileno(), fcntl.LOCK_UN)
+
+
+def test_biweekly_pdf_subprocess_terminates_process_group_on_timeout(tmp_path, monkeypatch):
+    """A hung WeasyPrint subprocess must be terminated via process group and release its slot."""
+    import subprocess
+
+    from apps.biweekly import pdf as biweekly_pdf
+
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    monkeypatch.setattr(biweekly_pdf, "_render_timeout_seconds", lambda: 0.05)
+
+    fake_proc = MagicMock()
+    fake_proc.pid = 999999
+    fake_proc.poll.return_value = None
+    fake_proc.communicate.side_effect = subprocess.TimeoutExpired(cmd=["python"], timeout=0.05)
+
+    with (
+        patch("subprocess.Popen", return_value=fake_proc),
+        patch.object(biweekly_pdf, "_terminate_process_group") as mock_terminate,
+        pytest.raises(RuntimeError, match="timed out"),
+    ):
+        biweekly_pdf._render_html_in_subprocess(html="<html></html>", base_url=str(tmp_path))
+
+    mock_terminate.assert_called_once_with(fake_proc)
+    # Lock must be released so a subsequent acquisition succeeds immediately.
+    with biweekly_pdf._weasyprint_render_slot(timeout_seconds=0.1):
+        pass
+
+
+@pytest.mark.django_db
+def test_biweekly_pdf_view_returns_503_retry_after_when_busy():
+    from datetime import UTC, datetime, timedelta
+
+    from rest_framework.test import APIClient
+
+    from apps.accounts.tests.helpers import create_user
+    from apps.biweekly.models import BiweeklySnapshot
+    from apps.biweekly.pdf import BiweeklyPdfBusyError
+
+    user = create_user(email="biweekly-busy@example.com", with_trial=True)
+    now = datetime(2026, 2, 1, tzinfo=UTC)
+    report = BiweeklySnapshot.objects.create(
+        user=user,
+        report_type=BiweeklySnapshot.Type.ANALYSIS,
+        period_start=now - timedelta(days=14),
+        period_end=now,
+        data={"metrics": {}},
+    )
+    client = APIClient()
+    client.force_authenticate(user)
+    with patch(
+        "apps.biweekly.views.ensure_pdf",
+        side_effect=BiweeklyPdfBusyError("PDF renderer is busy"),
+    ):
+        response = client.get(f"/api/v1/biweekly/analysis/{report.id}/pdf")
+    assert response.status_code == 503
+    assert response["Retry-After"] == "5"
+
+
+@pytest.mark.django_db
+def test_dashboard_and_subscription_endpoints_stay_within_query_budgets():
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from rest_framework.test import APIClient
+
+    from apps.accounts.tests.helpers import create_user
+
+    user = create_user(email="sql-budget@example.com", with_trial=True)
+    client = APIClient()
+    client.force_authenticate(user)
+
+    # Warm one-time process caches (e.g. system_configuration) before measuring steady state.
+    assert client.get("/api/v1/learning/dashboard").status_code == 200
+
+    with CaptureQueriesContext(connection) as dash_ctx:
+        dash_resp = client.get("/api/v1/learning/dashboard")
+    assert dash_resp.status_code == 200
+    assert len(dash_ctx.captured_queries) <= 8
+
+    with CaptureQueriesContext(connection) as sub_ctx:
+        sub_resp = client.get("/api/v1/subscriptions/current")
+    assert sub_resp.status_code == 200
+    assert len(sub_ctx.captured_queries) <= 10
+
