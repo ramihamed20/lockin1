@@ -77,7 +77,7 @@ def _published_keys(language, editions):
     return tuple(
         key for key in pages(language)
         if (key in _feature_keys() or key.startswith("learn-")
-            or key in ("features", "study-tools", "learn", "faq", "about", "pricing", "universities"))
+            or key in ("features", "study-tools", "learn", "faq", "about", "founder", "pricing", "universities"))
         and _visible(key, editions)
     )
 

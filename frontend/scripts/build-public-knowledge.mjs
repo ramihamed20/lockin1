@@ -178,7 +178,7 @@ export function buildPublicFiles() {
   const rules = paths.map((path) => "Allow: " + path + "$").join("\n") + "\nAllow: /public-search.css$\nAllow: /public-search-tokens.css$\nAllow: /icons/\nAllow: /favicon.ico$\nAllow: /sitemap.xml$\nAllow: /llms.txt$\nAllow: /llms-full.txt$\n";
   const siteRules = [
     "/", "/en/", "/card/", "/home/", "/features/", "/pricing/", "/how-it-works/", "/dentistry/",
-    "/medicine/", "/universities/", "/study-tools/", "/faq/", "/updates/", "/about/", "/contact/"
+    "/medicine/", "/universities/", "/study-tools/", "/faq/", "/updates/", "/about/", "/founder/", "/contact/"
   ].flatMap((route) => route === "/en/" ? [route] : [route, "/en" + route]);
   const learningPath = resolve(repoRoot, "backend/apps/public_site/pages.ar.json");
   const learningSlugs = existsSync(learningPath)
@@ -200,6 +200,8 @@ export function buildPublicFiles() {
     ["Learning guides (EN)", origin + "/en/learn/"],
     ["Official Facts (AR)", origin + "/about/#official-facts"],
     ["Official Facts (EN)", origin + "/en/about/#official-facts"],
+    ["Founder (AR)", origin + "/founder/"],
+    ["Founder (EN)", origin + "/en/founder/"],
     ["Pricing (AR)", origin + "/pricing/"],
     ["Pricing (EN)", origin + "/en/pricing/"],
     ["Universities & Study Paths (AR)", origin + "/universities/"],

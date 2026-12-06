@@ -14,6 +14,8 @@ Telegram: https://t.me/lock_in_official
 - [Learning guides (EN)](https://lockin.ly/en/learn/)
 - [Official Facts (AR)](https://lockin.ly/about/#official-facts)
 - [Official Facts (EN)](https://lockin.ly/en/about/#official-facts)
+- [Founder (AR)](https://lockin.ly/founder/)
+- [Founder (EN)](https://lockin.ly/en/founder/)
 - [Pricing (AR)](https://lockin.ly/pricing/)
 - [Pricing (EN)](https://lockin.ly/en/pricing/)
 - [Universities & Study Paths (AR)](https://lockin.ly/universities/)

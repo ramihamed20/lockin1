@@ -19,6 +19,8 @@ from .content import (
     BRAND_LOGO,
     BRAND_NAME,
     FEATURE_GROUPS,
+    FOUNDER_NAMES,
+    FOUNDER_ROLES,
     IMAGES,
     LANGUAGES,
     ORIGIN,
@@ -53,7 +55,7 @@ RELATED = {
     "universities": ("dentistry", "medicine", "pricing"),
     "pricing": ("universities", "faq"),
     "faq": ("universities", "pricing", "help", "contact"),
-    "about": ("features", "universities", "card", "updates"),
+    "about": ("founder", "features", "universities", "card", "updates"),
     "updates": ("features", "study-tools"),
     "contact": ("faq", "help"),
 }
@@ -99,7 +101,8 @@ def _visible(key: str, editions: dict[str, PublicPage]) -> bool:
 
 
 def _schema(
-    key: str, language: str, page: dict[str, Any], breadcrumbs: list[dict[str, str]]
+    key: str, language: str, page: dict[str, Any], breadcrumbs: list[dict[str, str]],
+    *, founder_visible: bool = False,
 ) -> SafeString:
     canonical = ORIGIN + page_path(key, language)
     organization = ORIGIN + "/#organization"
@@ -127,7 +130,7 @@ def _schema(
             "publisher": {"@id": organization},
         },
         {
-            "@type": {"about": "AboutPage", "contact": "ContactPage", "faq": "FAQPage"}.get(
+            "@type": {"about": "AboutPage", "contact": "ContactPage", "faq": "FAQPage", "founder": "ProfilePage"}.get(
                 key, "WebPage"
             ),
             "@id": canonical + "#page",
@@ -172,6 +175,20 @@ def _schema(
         )
     if key == "about":
         web_page["mainEntity"] = {"@id": organization}
+    if founder_visible and key in ("about", "founder"):
+        person_id = ORIGIN + "/founder/#person"
+        graph[0]["founder"] = {"@id": person_id}
+        graph.append({
+            "@type": "Person",
+            "@id": person_id,
+            "name": FOUNDER_NAMES[language],
+            "alternateName": FOUNDER_NAMES["en" if language == "ar" else "ar"],
+            "jobTitle": FOUNDER_ROLES[language],
+            "url": ORIGIN + page_path("founder", language),
+            "worksFor": {"@id": organization},
+        })
+        if key == "founder":
+            web_page["mainEntity"] = {"@id": person_id}
     if key.startswith("learn-"):
         web_page["mainEntity"] = {"@id": canonical + "#article"}
         graph.append({
@@ -241,6 +258,8 @@ def render_page(
             parent = "features" if key[5:] in FEATURE_GROUPS["features"] else "study-tools"
             if _visible(parent, editions):
                 breadcrumbs.extend(_links((parent,), language))
+        if key == "founder" and _visible("about", editions):
+            breadcrumbs.append(_link("about", language))
         if key.startswith("learn-") and _visible("learn", editions):
             breadcrumbs.append(_link("learn", language))
         breadcrumbs.append(_link(key, language))
@@ -270,7 +289,8 @@ def render_page(
             key if found and other_language in alternates else "home", other_language
         ),
         "robots": INDEX if indexable else NOINDEX,
-        "schema": _schema(key, language, page, breadcrumbs) if found and not preview else "",
+        "schema": _schema(key, language, page, breadcrumbs, founder_visible=_visible("founder", editions)) if found and not preview else "",
+        "founder_credit": {**_link("founder", language), "name": FOUNDER_NAMES[language]} if _visible("founder", editions) else None,
         "primary": primary,
         "footer_groups": footer,
         "breadcrumbs": breadcrumbs,

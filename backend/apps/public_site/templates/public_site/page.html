@@ -183,6 +183,7 @@
     <div>
       <a href="{{ home }}" class="brand" dir="ltr">Lock-in</a>
       <p>{% if ar %}منصة تعليمية مترابطة للطلاب{% else %}A connected educational platform for students{% endif %}</p>
+      {% if founder_credit %}<p class="founder-credit">{% if ar %}تأسيس وتطوير:{% else %}Founded and developed by{% endif %} <a href="{{ founder_credit.path }}">{{ founder_credit.name }}</a></p>{% endif %}
       <a href="{{ telegram }}">{% if ar %}قناة <bdi dir="ltr">Lock-in</bdi> الرسمية{% else %}Official Lock-in channel{% endif %}</a>
     </div>
     <nav class="footer-nav" aria-label="{% if ar %}صفحات Lock-in{% else %}Lock-in pages{% endif %}">

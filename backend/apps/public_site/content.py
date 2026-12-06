@@ -165,6 +165,11 @@ def pages(language: str) -> dict[str, dict[str, Any]]:
     return json.loads(path.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
 
 
+# Owner-provided, public professional identity. No unverified profile links or portraits.
+FOUNDER_NAMES = {"ar": "رامي وائل أحمد حمد", "en": "Rami Wael Ahmed Hamad"}
+FOUNDER_ROLES = {"ar": "مؤسس ومطوّر Lock-in", "en": "Founder & Developer of Lock-in"}
+
+
 def page_path(key: str, language: str = "ar") -> str:
     prefix = "/en" if language == "en" else ""
     if key in {"home", "card"}:

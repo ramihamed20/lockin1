@@ -334,6 +334,10 @@
       {
         "heading": "Identity and availability",
         "text": "The platform's identity is not limited to a university or discipline, while current availability focuses on published registration paths. Consult the paths, subscription and feature pages for details, and contact support about unclear content."
+      },
+      {
+        "heading": "Who founded Lock-in?",
+        "text": "Lock-in was founded by Rami Wael Ahmed Hamad, a dentistry student who began developing it in March 2026. It officially launched on September 14, 2026. He currently develops and manages the platform, with a vision of bringing students' study needs into one connected environment."
       }
     ]
   },
@@ -1897,6 +1901,42 @@
       "tool-review",
       "learn-spaced-practice",
       "learn-review-mistakes"
+    ]
+  },
+  "founder": {
+    "label": "Founder",
+    "heading": "Rami Wael Ahmed Hamad",
+    "title": "Rami Wael Ahmed Hamad — Founder & Developer of Lock-in",
+    "description": "Meet Rami Wael Ahmed Hamad, a dentistry student and the founder and developer of Lock-in, and learn about its development since March 2026 and educational vision.",
+    "lead": "Founder and developer of Lock-in, and a dentistry student. He began developing the platform in March 2026 and officially launched it on September 14, 2026.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "From the student experience to Lock-in",
+        "text": "The idea for Lock-in grew out of Rami's experience as a university student. Course sheets, explanations and questions were scattered across different sources, and students could struggle with inconsistent content and information quality. The problem was not simply finding study materials; it was the absence of an environment that connected the different stages of studying."
+      },
+      {
+        "heading": "The beginning of the project",
+        "text": "Rami began developing Lock-in in March 2026 and officially launched the platform on September 14, 2026. The project set out to bring study content, reading tools, practice, revision and planning into a connected experience rather than requiring students to move between separate services."
+      },
+      {
+        "heading": "His role in Lock-in",
+        "text": "Rami is the founder and currently the sole developer of Lock-in. He develops and manages the website, oversees the student experience, builds the technical tools and organizes content and services. His experience as a dentistry student informs his understanding of students' daily needs. His role as a developer does not imply medical advice or academic accreditation."
+      },
+      {
+        "heading": "A vision beyond course sheets",
+        "text": "His vision is to build a comprehensive learning platform for students across disciplines. He aims to bring individual and collaborative learning together and extend Lock-in beyond course sheets and revision tools to include explanations and connected learning experiences. This is a development vision; current availability is described in the platform's official guides."
+      },
+      {
+        "heading": "Official website",
+        "text": "Official information about Lock-in, its tools and available study paths is published at lockin.ly. The platform overview and feature guides describe what it offers today, and official support channels are available for questions."
+      }
+    ],
+    "related_keys": [
+      "about",
+      "features",
+      "learn",
+      "contact"
     ]
   }
 }

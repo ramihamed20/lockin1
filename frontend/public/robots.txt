@@ -157,6 +157,8 @@ Allow: /faq/$
 Allow: /en/faq/$
 Allow: /updates/$
 Allow: /en/updates/$
+Allow: /founder/$
+Allow: /en/founder/$
 Allow: /contact/$
 Allow: /en/contact/$
 Allow: /study-tools/active/$
@@ -467,6 +469,8 @@ Allow: /faq/$
 Allow: /en/faq/$
 Allow: /updates/$
 Allow: /en/updates/$
+Allow: /founder/$
+Allow: /en/founder/$
 Allow: /contact/$
 Allow: /en/contact/$
 Allow: /study-tools/active/$
@@ -777,6 +781,8 @@ Allow: /faq/$
 Allow: /en/faq/$
 Allow: /updates/$
 Allow: /en/updates/$
+Allow: /founder/$
+Allow: /en/founder/$
 Allow: /contact/$
 Allow: /en/contact/$
 Allow: /study-tools/active/$
@@ -1087,6 +1093,8 @@ Allow: /faq/$
 Allow: /en/faq/$
 Allow: /updates/$
 Allow: /en/updates/$
+Allow: /founder/$
+Allow: /en/founder/$
 Allow: /contact/$
 Allow: /en/contact/$
 Allow: /study-tools/active/$
@@ -1397,6 +1405,8 @@ Allow: /faq/$
 Allow: /en/faq/$
 Allow: /updates/$
 Allow: /en/updates/$
+Allow: /founder/$
+Allow: /en/founder/$
 Allow: /contact/$
 Allow: /en/contact/$
 Allow: /study-tools/active/$
@@ -1707,6 +1717,8 @@ Allow: /faq/$
 Allow: /en/faq/$
 Allow: /updates/$
 Allow: /en/updates/$
+Allow: /founder/$
+Allow: /en/founder/$
 Allow: /contact/$
 Allow: /en/contact/$
 Allow: /study-tools/active/$
@@ -2017,6 +2029,8 @@ Allow: /faq/$
 Allow: /en/faq/$
 Allow: /updates/$
 Allow: /en/updates/$
+Allow: /founder/$
+Allow: /en/founder/$
 Allow: /contact/$
 Allow: /en/contact/$
 Allow: /study-tools/active/$
@@ -2327,6 +2341,8 @@ Allow: /faq/$
 Allow: /en/faq/$
 Allow: /updates/$
 Allow: /en/updates/$
+Allow: /founder/$
+Allow: /en/founder/$
 Allow: /contact/$
 Allow: /en/contact/$
 Allow: /study-tools/active/$
@@ -2637,6 +2653,8 @@ Allow: /faq/$
 Allow: /en/faq/$
 Allow: /updates/$
 Allow: /en/updates/$
+Allow: /founder/$
+Allow: /en/founder/$
 Allow: /contact/$
 Allow: /en/contact/$
 Allow: /study-tools/active/$
@@ -2947,6 +2965,8 @@ Allow: /faq/$
 Allow: /en/faq/$
 Allow: /updates/$
 Allow: /en/updates/$
+Allow: /founder/$
+Allow: /en/founder/$
 Allow: /contact/$
 Allow: /en/contact/$
 Allow: /study-tools/active/$

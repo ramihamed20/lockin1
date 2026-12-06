@@ -560,3 +560,35 @@ def test_public_listing_names_and_hidden_navigation(settings):
     assert 'href="/en/learn/"' not in missing.content.decode()
     assert "no-store" in missing["Cache-Control"]
     assert "no-store" in client.get("/en/study-tools/plan/", HTTP_HOST="staging.lockin.ly")["Cache-Control"]
+
+
+def test_founder_profile_identity_and_discovery(settings):
+    client = production(settings)
+    for language, name in (("ar", "رامي وائل أحمد حمد"), ("en", "Rami Wael Ahmed Hamad")):
+        path = page_path("founder", language)
+        profile = client.get(path)
+        assert profile.status_code == 200
+        assert "Set-Cookie" not in profile
+        body = profile.content.decode()
+        assert name in body
+        assert f'href="{path}"' in client.get(page_path("about", language)).content.decode()
+        graph = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', body)[1])["@graph"]
+        person = next(node for node in graph if node["@type"] == "Person")
+        organization = next(node for node in graph if node["@type"] == "Organization")
+        webpage = next(node for node in graph if node["@type"] == "ProfilePage")
+        assert person["name"] == name
+        assert person["@id"] == "https://lockin.ly/founder/#person"
+        assert webpage["mainEntity"] == organization["founder"] == {"@id": person["@id"]}
+        assert person["worksFor"] == {"@id": organization["@id"]}
+        assert "sameAs" not in person and "image" not in person
+        assert "https://lockin.ly" + path in client.get("/llms.txt").content.decode()
+        assert "https://lockin.ly" + path in client.get("/llms-full.txt").content.decode()
+        assert ("https://lockin.ly" + path).encode() in client.get("/sitemap.xml").content
+        assert client.get(path.rstrip("/") + "?src=test")["Location"] == path + "?src=test"
+        assert client.get(path, HTTP_HOST="staging.lockin.ly")["X-Robots-Tag"].startswith("noindex")
+    PublicPage.objects.create(key="founder", language="ar", visible=False)
+    assert client.get("/founder/").status_code == 404
+    assert client.get("/en/founder/").status_code == 200
+    assert 'href="/founder/"' not in client.get("/about/").content.decode()
+    assert "https://lockin.ly/founder/" not in client.get("/llms.txt").content.decode()
+    assert "https://lockin.ly/founder/" not in client.get("/llms-full.txt").content.decode()
