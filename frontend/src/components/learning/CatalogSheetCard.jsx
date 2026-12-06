@@ -4,9 +4,10 @@ import { Icon } from "../../lib/icons.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 import { FreeAccessUpgradeModal } from "../subscription/FreeAccessUpgradeModal.jsx";
 import { sheetCoverTone, sheetReadingPosition } from "../../lib/sheetPresentation.js";
+import { SmartSheetProgressBar } from "./SmartSheetProgressBar.jsx";
 
 /** Shared sheet affordance for Materials and Questions catalogue routes. */
-export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail = "", readingEntry = null }) {
+export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail = "", readingEntry = null, smartSheet = null }) {
   const { t, locale } = useI18n();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const isAr = locale === "ar";
@@ -78,5 +79,24 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
       />
     </>;
   }
-  return <Link className={className} to={to} aria-label={`${action}: ${title}`}>{contents}</Link>;
+  const handleLinkClick = smartSheet?.onOpen
+    ? (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      smartSheet.onOpen();
+    }
+    : undefined;
+  const link = <Link className={className} to={to} onClick={handleLinkClick} aria-label={`${action}: ${title}`}>{contents}</Link>;
+  if (!smartSheet) return link;
+  return (
+    <div className="smart-sheet-card-wrap">
+      {link}
+      <SmartSheetProgressBar
+        snapshot={smartSheet.snapshot}
+        onCancel={smartSheet.onCancel}
+        onRetry={smartSheet.onOpen}
+        onStreamFallback={smartSheet.onStreamFallback}
+      />
+    </div>
+  );
 }

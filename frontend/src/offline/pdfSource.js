@@ -2,6 +2,7 @@ import { findDownloadedPdfItem, isOfflineItemRemoved, mayAutoDownload, readOffli
 import { offlineDatabase } from "./database.js";
 import { isOfflinePdfUrl, offlinePdfItemId } from "./pdfUrl.js";
 import { currentOfflineUserId, captureOfflineSession } from "./sessionScope.js";
+import { readVerifiedCachedSheet } from "./smartSheetCache.js";
 
 /**
  * Where the reader's PDF.js document comes from.
@@ -20,6 +21,9 @@ import { currentOfflineUserId, captureOfflineSession } from "./sessionScope.js";
  * @returns {Promise<{ data: Uint8Array<ArrayBuffer> } | { url: string }>}
  */
 const authorizations = new Map();
+const stagedPdfBytes = new Map();
+const STAGED_PDF_TTL_MS = 60_000;
+const MAX_STAGED_PDFS = 3;
 
 export function beginReaderPdfLoad(url) {
   const userId = currentOfflineUserId();
@@ -34,15 +38,65 @@ export function authorizeCachedPdf(userId, url) {
   if (authorizations.size > 100) authorizations.delete(authorizations.keys().next().value);
 }
 
+/**
+ * Short-lived, session-fenced in-memory handoff from Smart Sheet Loading to
+ * ContinuousA4Pdf so the reader paints immediately without a second fetch or
+ * redundant Cache Storage read. Cleared automatically on read, TTL expiry, or
+ * session invalidation/logout.
+ */
+export function stagePreparedPdfBytes(userId, url, bytes) {
+  if (!userId || !url || !(bytes instanceof Uint8Array) || !bytes.byteLength) return;
+  const assertCurrent = captureOfflineSession(userId);
+  const key = `${userId}|${url}`;
+  stagedPdfBytes.delete(key);
+  stagedPdfBytes.set(key, {
+    bytes,
+    assertCurrent,
+    until: Date.now() + STAGED_PDF_TTL_MS
+  });
+  while (stagedPdfBytes.size > MAX_STAGED_PDFS) {
+    stagedPdfBytes.delete(stagedPdfBytes.keys().next().value);
+  }
+}
+
+export function clearStagedPdfBytes(userId = "") {
+  if (!userId) {
+    stagedPdfBytes.clear();
+    authorizations.clear();
+    return;
+  }
+  const prefix = `${userId}|`;
+  for (const key of [...stagedPdfBytes.keys()]) {
+    if (key.startsWith(prefix)) stagedPdfBytes.delete(key);
+  }
+  for (const key of [...authorizations.keys()]) {
+    if (key.startsWith(prefix)) authorizations.delete(key);
+  }
+}
+
+function consumeStagedPdfBytes(userId, url) {
+  const key = `${userId}|${url}`;
+  const entry = stagedPdfBytes.get(key);
+  if (!entry) return null;
+  stagedPdfBytes.delete(key);
+  if (entry.until <= Date.now() || !entry.assertCurrent.isCurrent()) return null;
+  // Pass a fresh view copy because PDF.js transfers the ArrayBuffer to its worker.
+  return new Uint8Array(entry.bytes);
+}
+
 export async function pdfDocumentSource(url, resolveUrl = (value) => value) {
   if (!isOfflinePdfUrl(url)) {
     const owner = currentOfflineUserId();
     const grant = authorizations.get(`${owner}|${url}`);
     const onlineAuthorized = Boolean(grant && grant.until > Date.now() && grant.assertCurrent.isCurrent());
     if (owner) {
+      const staged = consumeStagedPdfBytes(owner, url);
+      if (staged) return { data: staged };
       const item = await findDownloadedPdfItem(owner, url).catch(() => null);
       const bytes = item ? await readOfflinePdfBytes(owner, item.id, { onlineAuthorized }).catch(() => null) : null;
       if (bytes) return { data: bytes };
+      const smart = await readVerifiedCachedSheet(owner, { pdfUrl: url, onlineAuthorized }).catch(() => null);
+      if (smart?.bytes) return { data: smart.bytes };
     }
     return { url: resolveUrl(url) };
   }
@@ -64,7 +118,9 @@ export async function downloadedPdfSource(url) {
   if (!userId || isOfflinePdfUrl(url)) return null;
   const item = await findDownloadedPdfItem(userId, url).catch(() => null);
   const data = item ? await readOfflinePdfBytes(userId, item.id).catch(() => null) : null;
-  return data ? { data } : null;
+  if (data) return { data };
+  const smart = await readVerifiedCachedSheet(userId, { pdfUrl: url, onlineAuthorized: false }).catch(() => null);
+  return smart?.bytes ? { data: smart.bytes } : null;
 }
 
 /**

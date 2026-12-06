@@ -19,7 +19,15 @@ import { useI18n } from "../components/I18nProvider.jsx";
 import { formatNumber } from "../lib/i18n.js";
 import { MyGroupCard } from "../components/myGroup/MyGroupCard.jsx";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
+import { Suspense, lazy } from "react";
+import { useSmartSheetOpen } from "../hooks/useSmartSheetOpen.js";
+import { buildSheetKey } from "../offline/smartSheetConfig.js";
+import { currentOfflineUserId } from "../offline/sessionScope.js";
 import { sheetCoverTone, sheetReadingPosition } from "../lib/sheetPresentation.js";
+
+const SmartSheetProgressBar = lazy(() =>
+  import("../components/learning/SmartSheetProgressBar.jsx").then((m) => ({ default: m.SmartSheetProgressBar }))
+);
 
 /**
  * Next action first: Continue (or a first step), then a quiet summary, then
@@ -32,7 +40,7 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
   const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: `dashboard-recent:${user?.id || ""}` });
   const bank = useAsyncData(signal => reviewApi.getBank("", { signal }), [user?.id], { cacheKey: `dashboard-bank:${user?.id || ""}` });
   const xp = useAsyncData(signal => motivationApi.xpSummary({ signal }), [user?.id], { cacheKey: `dashboard-xp:${user?.id || ""}` });
-  const streak = useAsyncData(() => motivationApi.streakSummary({ scope: user }), [user?.id], { cacheKey: `dashboard-streak:${user?.id || ""}` });
+  const streak = useAsyncData(() => motivationApi.streakSummary({ scope: user }), [user?.id], { cacheKey: `dashboard-streak:${user?.id || ""}`, freshMs: 10_000 });
   const review = useAsyncData(signal => reviewApi.getQueue("", { signal }), [user?.id], { cacheKey: `dashboard-queue:${user?.id || ""}` });
   const summaries = [learning, bank, xp, streak];
   const summaryLoading = summaries.some(section => section.loading);
@@ -127,12 +135,35 @@ function StudyStates({ learning, bank, xp, streak, loading }) {
   );
 }
 
+function parseCatalogWorkspacePath(path) {
+  const match = /^\/materials\/catalog\/([^/]+)\/sheets\/([^/]+)\/workspace$/.exec(String(path || ""));
+  if (!match) return null;
+  try {
+    return { materialSlug: decodeURIComponent(match[1]), sheetSlug: decodeURIComponent(match[2]) };
+  } catch {
+    return null;
+  }
+}
+
 function ContinueCard({ sheetEntry, user, character = "none", theme, loading = false }) {
   const { t, direction } = useI18n();
   const { materials } = useCatalogMaterials(user);
+  const { openSheet, cancelSheet, openWithoutSaving, snapshotFor } = useSmartSheetOpen(user?.id || "");
   const material = materials.find(item => item.slug === sheetEntry?.material?.slug) || sheetEntry?.material;
   const sheet = material?.sheets?.find(item => item.slug === sheetEntry?.sheet?.slug || item.editions?.some(edition => edition.slug === sheetEntry?.sheet?.slug)) || sheetEntry?.sheet;
   const position = sheetReadingPosition(sheetEntry);
+  const parsedWorkspace = parseCatalogWorkspacePath(sheetEntry?.path);
+  const smartDescriptor = parsedWorkspace ? { materialSlug: parsedWorkspace.materialSlug, sheetSlug: parsedWorkspace.sheetSlug } : null;
+  const smartKey = smartDescriptor ? buildSheetKey(smartDescriptor) : "";
+  const smartSnapshot = smartDescriptor ? snapshotFor(smartDescriptor) : null;
+  const triggerContinueOpen = smartDescriptor
+    ? () => void openSheet({
+      to: sheetEntry.path,
+      materialSlug: smartDescriptor.materialSlug,
+      sheetSlug: smartDescriptor.sheetSlug,
+      title: sheet?.title || ""
+    })
+    : null;
   if (loading) return <section className="continue-section has-sheet" aria-busy="true">
     <span className="visually-hidden" role="status">{t("common.loading")}</span>
     <article className="panel continue-card continue-card--sheet continue-card--loading">
@@ -159,7 +190,22 @@ function ContinueCard({ sheetEntry, user, character = "none", theme, loading = f
           <div className="continue-sheet-progress-labels"><span>{t("dashboard.readingPage", { page: position.page, total: position.total })}</span><span dir="ltr">{position.percent}%</span></div>
           <div className="continue-sheet-meter" role="progressbar" aria-label={t("dashboard.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={position.percent} aria-valuetext={t("dashboard.readingPage", { page: position.page, total: position.total })}><span style={{ width: `${position.percent}%` }} /></div>
         </div>}
-        <Link className="btn btn-primary" to={sheetEntry.path}>{t("dashboard.resumeSheet")}<Icon className="dashboard-forward" name="chevron-right" size={18} aria-hidden="true" /></Link>
+        <Link
+          className="btn btn-primary"
+          to={sheetEntry.path}
+          onClick={triggerContinueOpen ? (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+            event.preventDefault();
+            triggerContinueOpen();
+          } : undefined}
+        >{t("dashboard.resumeSheet")}<Icon className="dashboard-forward" name="chevron-right" size={18} aria-hidden="true" /></Link>
+        {smartDescriptor && smartSnapshot && <Suspense fallback={null}><SmartSheetProgressBar
+          compact
+          snapshot={smartSnapshot}
+          onCancel={() => cancelSheet(smartKey)}
+          onRetry={triggerContinueOpen}
+          onStreamFallback={() => openWithoutSaving(sheetEntry.path, undefined, smartKey)}
+        /></Suspense>}
       </> : <>
         <Link className="btn btn-primary" to="/materials">{t("dashboard.browseMaterials")}</Link>
       </>}
@@ -172,25 +218,61 @@ function ContinueCard({ sheetEntry, user, character = "none", theme, loading = f
 
 function RecentContent({ sheetEntries }) {
   const { t } = useI18n();
+  const smart = useSmartSheetOpen(currentOfflineUserId());
   const visibleSheets = sheetEntries.slice(0, 4);
   return (
     <article className={`panel dashboard-review-card dashboard-recent-sheets${visibleSheets.length ? "" : " is-empty"}`}>
       <div className="panel-title"><h2>{t("dashboard.recentSheets")}</h2><span><Icon name="layers" size={16} /></span></div>
       <div className="dashboard-review-list">
         {visibleSheets.length
-          ? visibleSheets.map((entry) => <RecentSheetLink key={entry.path} entry={entry} />)
+          ? visibleSheets.map((entry) => <RecentSheetLink key={entry.path} entry={entry} smart={smart} />)
           : <p className="dashboard-recent-empty"><span aria-hidden="true"><Icon name="layers" size={20} /></span>{t("dashboard.recentOthersEmpty")}</p>}
       </div>
     </article>
   );
 }
 
-function RecentSheetLink({ entry }) {
+function RecentSheetLink({ entry, smart }) {
   const { t, direction } = useI18n();
   const { material, sheet, path } = entry;
   const displayName = sheet.number ? t("dashboard.sheetName", { name: material.title, number: sheet.number }) : material.title;
   const accessibleName = sheet.title ? `${sheet.title} · ${displayName}` : displayName;
-  return <Link className="dashboard-review-item dashboard-recent-material" to={path} aria-label={t("materials.openNamed", { name: accessibleName })}><span><strong dir="auto">{sheet.title}</strong><small><bdi dir={direction}>{displayName}</bdi></small></span><Icon className="dashboard-forward" name="arrow-up-right" size={15} aria-hidden="true" /></Link>;
+  const parsed = parseCatalogWorkspacePath(path);
+  const descriptor = parsed ? { materialSlug: parsed.materialSlug, sheetSlug: parsed.sheetSlug } : null;
+  const sheetKey = descriptor ? buildSheetKey(descriptor) : "";
+  const snapshot = descriptor ? smart.snapshotFor(descriptor) : null;
+  const triggerOpen = descriptor
+    ? () => void smart.openSheet({
+      to: path,
+      materialSlug: descriptor.materialSlug,
+      sheetSlug: descriptor.sheetSlug,
+      title: sheet.title || ""
+    })
+    : null;
+  return (
+    <div className="smart-sheet-card-wrap">
+      <Link
+        className="dashboard-review-item dashboard-recent-material"
+        to={path}
+        onClick={triggerOpen ? (event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          event.preventDefault();
+          triggerOpen();
+        } : undefined}
+        aria-label={t("materials.openNamed", { name: accessibleName })}
+      >
+        <span><strong dir="auto">{sheet.title}</strong><small><bdi dir={direction}>{displayName}</bdi></small></span>
+        <Icon className="dashboard-forward" name="arrow-up-right" size={15} aria-hidden="true" />
+      </Link>
+      {descriptor && snapshot && <Suspense fallback={null}><SmartSheetProgressBar
+        compact
+        snapshot={snapshot}
+        onCancel={() => smart.cancelSheet(sheetKey)}
+        onRetry={triggerOpen}
+        onStreamFallback={() => smart.openWithoutSaving(path, undefined, sheetKey)}
+      /></Suspense>}
+    </div>
+  );
 }
 
 function ReviewQueue({ items, loading, error, onRetry, refreshing = false, emptyState = "new", dueCount = 0 }) {

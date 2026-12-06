@@ -18,6 +18,10 @@ import { useI18n } from "../components/I18nProvider.jsx";
 import OfflineSheetAction from "../offline/OfflineSheetAction.jsx";
 import { PersonalSheetsBranch } from "../components/learning/PersonalSheets.jsx";
 import { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx";
+import { SmartSheetProgressBar } from "../components/learning/SmartSheetProgressBar.jsx";
+import { useSmartSheetOpen } from "../hooks/useSmartSheetOpen.js";
+import { getAdaptivePolicy } from "../lib/adaptivePerformance.js";
+import { buildSheetKey } from "../offline/smartSheetLoader.js";
 
 export { PersonalSheetsPage } from "../components/learning/PersonalSheets.jsx";
 
@@ -266,6 +270,8 @@ export function CatalogSheetStudy({ user = null }) {
 
   useEffect(() => {
     if (!material || !editions.length) return;
+    const policy = getAdaptivePolicy();
+    if (!policy.allowRoutePrefetch) return;
     // Focus is the primary action from this page. Warm its route and each
     // available edition's protected-document resolution while the student is
     // reading the choices, so Open does not begin from two cold loads.
@@ -309,9 +315,10 @@ export function CatalogSheetStudy({ user = null }) {
   );
 }
 
-/** Each available edition opens its Focus Workspace directly. */
+/** Each available edition opens its Focus Workspace directly via Smart Sheet Loading. */
 function SheetEditionChooser({ material, editions, navigationState, userId }) {
   const { t } = useI18n();
+  const { openSheet, cancelSheet, openWithoutSaving, snapshotFor } = useSmartSheetOpen(userId);
   if (!editions.length) return null;
   return (
     <section className={`catalog-edition-chooser ${editions.length > 1 ? "has-choice" : "is-single"}`} aria-label={t("materials.editionLabel")}>
@@ -319,21 +326,51 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
       {editions.length > 1 && <div className="catalog-sheet-section-heading"><h2>{t("materials.editionLabel")}</h2></div>}
       <div className="catalog-edition-options" role="group">
         {editions.map((item) => {
+          const to = `/materials/catalog/${material.slug}/sheets/${item.slug}/workspace`;
+          const routeState = { ...navigationState, studyMode: "normal" };
+          const descriptor = {
+            materialSlug: material.slug,
+            sheetSlug: item.slug,
+            edition: item.edition
+          };
+          const sheetKey = buildSheetKey(descriptor);
+          const snapshot = snapshotFor(descriptor);
+          const triggerOpen = () => void openSheet({
+            to,
+            state: routeState,
+            materialSlug: material.slug,
+            sheetSlug: item.slug,
+            edition: item.edition,
+            title: item.title || t(`materials.edition.${item.edition}`)
+          });
           return (
-            <div key={item.edition} className="catalog-edition-offline-row">
-            <Link
-              className="catalog-edition-option"
-              to={`/materials/catalog/${material.slug}/sheets/${item.slug}/workspace`}
-              state={{ ...navigationState, studyMode: "normal" }}
-            >
-              <Icon name={item.edition === "lockin" ? "lock" : "file"} size={17} />
-              <span>
-                <strong>{t(`materials.edition.${item.edition}`)}</strong>
-                <small>{t(`materials.editionDescription.${item.edition}`)}{item.pageCount ? ` · ${t("materials.pageCount", { count: item.pageCount })}` : ""}</small>
-              </span>
-              <span className="catalog-edition-open">{t("common.open")}</span>
-            </Link>
-            <OfflineSheetAction userId={userId} materialSlug={material.slug} sheetSlug={item.slug} edition={item.edition} />
+            <div key={item.edition} className="smart-sheet-card-wrap">
+              <div className="catalog-edition-offline-row">
+                <Link
+                  className="catalog-edition-option"
+                  to={to}
+                  state={routeState}
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                    event.preventDefault();
+                    triggerOpen();
+                  }}
+                >
+                  <Icon name={item.edition === "lockin" ? "lock" : "file"} size={17} />
+                  <span>
+                    <strong>{t(`materials.edition.${item.edition}`)}</strong>
+                    <small>{t(`materials.editionDescription.${item.edition}`)}{item.pageCount ? ` · ${t("materials.pageCount", { count: item.pageCount })}` : ""}</small>
+                  </span>
+                  <span className="catalog-edition-open">{t("common.open")}</span>
+                </Link>
+                <OfflineSheetAction userId={userId} materialSlug={material.slug} sheetSlug={item.slug} edition={item.edition} />
+              </div>
+              <SmartSheetProgressBar
+                snapshot={snapshot}
+                onCancel={() => cancelSheet(sheetKey)}
+                onRetry={triggerOpen}
+                onStreamFallback={() => openWithoutSaving(to, routeState, sheetKey)}
+              />
             </div>
           );
         })}

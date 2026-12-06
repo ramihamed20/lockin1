@@ -7,9 +7,20 @@ export function currentOfflineUserId() {
   catch { return ""; }
 }
 
+const sessionInvalidationListeners = new Set();
+
+export function onOfflineSessionInvalidated(listener) {
+  sessionInvalidationListeners.add(listener);
+  return () => sessionInvalidationListeners.delete(listener);
+}
+
 export function invalidateOfflineSession() {
   // This is a non-secret local revision, never a server authentication token.
   globalThis.localStorage?.setItem(REVISION_KEY, globalThis.crypto.randomUUID());
+  for (const listener of sessionInvalidationListeners) {
+    try { listener(); }
+    catch { /* never block logout on listener error */ }
+  }
 }
 
 export function captureOfflineSession(userId) {

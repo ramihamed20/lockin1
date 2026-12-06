@@ -10,6 +10,7 @@ import { clearOfflineDownloads, downloadOfflineItem, fetchOfflineManifest, offli
 import { DEFAULT_OFFLINE_PREFERENCES, readOfflinePreferences, saveOfflinePreferences, synchronizeOffline } from "./coordinator.js";
 import { offlineAccessStatus } from "./lease.js";
 import { dismissFailedOperation, offlineOperationConflicts, pendingOfflineOperations } from "./queue.js";
+import { clearSmartSheetCacheOnly, getSmartSheetStorageSummary } from "./smartSheetCache.js";
 import { isDefinitelyOffline, subscribeConnection } from "../lib/connectionState.js";
 
 const CONTENT_TYPES = [["sheet", "offline.sheets"], ["summary", "offline.summaries"], ["active_study", "offline.activeStudy"], ["questions", "offline.questions"]];
@@ -64,11 +65,13 @@ export default function OfflineSettings({ userId }) {
   // browser's: { message, run }.
   const [confirming, setConfirming] = useState(/** @type {{ message: string, run: () => Promise<void> } | null} */ (null));
   const [online, setOnline] = useState(() => !isDefinitelyOffline());
+  const [smartStorage, setSmartStorage] = useState({ smartBytes: 0, smartCount: 0, budgetBytes: 0, smartItems: [] });
 
   const refresh = useCallback(async () => {
-    const [nextPreferences, nextManifest, nextDownloads, nextLease, nextSync, nextPending, nextConflicts] = await Promise.all([
+    const [nextPreferences, nextManifest, nextDownloads, nextLease, nextSync, nextPending, nextConflicts, nextSmartStorage] = await Promise.all([
       readOfflinePreferences(userId), readOfflineManifest(userId), offlineDownloadStats(userId),
-      offlineAccessStatus(userId), offlineDatabase.get(userId, "lastSync"), pendingOfflineOperations(userId), offlineOperationConflicts(userId)
+      offlineAccessStatus(userId), offlineDatabase.get(userId, "lastSync"), pendingOfflineOperations(userId), offlineOperationConflicts(userId),
+      getSmartSheetStorageSummary(userId)
     ]);
     setPreferences(nextPreferences);
     setManifest(nextManifest);
@@ -79,6 +82,7 @@ export default function OfflineSettings({ userId }) {
     setLastSync(nextSync);
     setPendingCount(nextPending.length);
     setConflicts(nextConflicts);
+    setSmartStorage(nextSmartStorage);
   }, [userId]);
 
   useEffect(() => {
@@ -310,6 +314,14 @@ export default function OfflineSettings({ userId }) {
           <span className="ui-row-body"><span>{t("offline.storageUsed")}</span></span>
           <span className="ui-row-value">{t("offline.storageSummary", { size: bytesLabel(downloads.bytes), count: downloads.count })}</span>
         </div>
+        {smartStorage.smartCount > 0 && <div className="ui-row">
+          <span className="ui-row-body"><span>{t("smartSheet.cachedSheetsTitle")}</span></span>
+          <span className="ui-row-value">{t("smartSheet.cachedSheetsSummary", {
+            size: bytesLabel(smartStorage.smartBytes),
+            count: smartStorage.smartCount,
+            budget: bytesLabel(smartStorage.budgetBytes)
+          })}</span>
+        </div>}
         <div className="ui-row">
           <span className="ui-row-body"><span>{t("offline.lastSync")}</span></span>
           <span className="ui-row-value">{dateLabel(lastSync)}</span>
@@ -320,6 +332,17 @@ export default function OfflineSettings({ userId }) {
         </button>
       </div>
       {manage && <div className="offline-manage">
+        {smartStorage.smartItems.length > 0 && <section className="ui-group offline-v2-manage-subject" aria-label={t("smartSheet.cachedSheetsTitle")}>
+          <div className="ui-row">
+            <span className="ui-row-body"><strong>{t("smartSheet.cachedSheetsTitle")}</strong><small>{bytesLabel(smartStorage.smartBytes)}</small></span>
+          </div>
+          {smartStorage.smartItems.map((item) => (
+            <div key={item.id} className="ui-row">
+              <span className="ui-row-body"><span dir="auto">{item.title || item.sheetSlug || item.sheetKey}</span><small>{bytesLabel(item.storedSize || 0)}</small></span>
+              <button type="button" className="btn btn-soft compact" disabled={busy} onClick={() => removeAll(item.id, [item])}>{t("offline.remove")}</button>
+            </div>
+          ))}
+        </section>}
         {groupedSubjects.map((group) => <section key={group.key} className="offline-subject-group" aria-label={group.label}>{group.subjects.map((subject) => {
           const items = manifest.items.filter((item) => item.subject_id === subject.id && item.available);
           const size = items.reduce((sum, item) => sum + (stored.get(item.id)?.storedSize || 0), 0);
@@ -352,11 +375,27 @@ export default function OfflineSettings({ userId }) {
         })}</section>)}
       </div>}
       <div className="ui-group">
+        {smartStorage.smartCount > 0 && <button
+          type="button"
+          className="ui-row"
+          disabled={busy}
+          onClick={() => setConfirming({
+            message: t("smartSheet.clearCachedOnlyConfirm"),
+            run: async () => {
+              setBusyId("smart-only");
+              try { await clearSmartSheetCacheOnly(userId, { smartOnly: true }); await refresh(); }
+              catch (cause) { setError(cause.message); }
+              finally { setBusyId(""); }
+            }
+          })}
+        >
+          <span className="ui-row-body"><span>{t("smartSheet.clearCachedOnly")}</span></span>
+        </button>}
         <button type="button" className="ui-row is-danger" disabled={!downloads.count || busy} onClick={clearAll}>
           <span className="ui-row-body"><span>{t("offline.clearAll")}</span></span>
         </button>
       </div>
-      <p className="ui-group-footer">{t("offline.description")}</p>
+      <p className="ui-group-footer">{t("smartSheet.annotationsPreserved")} {t("offline.description")}</p>
     </div>
 
     <ConfirmDialog
