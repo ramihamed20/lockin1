@@ -6,7 +6,7 @@ Never export drafts, held features, entitlement data or personal study content.
 from django.http import HttpRequest, HttpResponse
 from django.views.decorators.http import require_safe
 
-from .content import LANGUAGES, ORIGIN, feature_registry, page_path, pages, public_page_copy
+from .content import FOUNDER_LINKEDIN, LANGUAGES, ORIGIN, feature_registry, page_path, pages, public_page_copy
 from .views import NOINDEX, _editions, _visible, is_indexable_host, legacy_search_paths
 
 
@@ -26,6 +26,9 @@ def _markdown(key, language, editions):
     ]
     for block in page.get("blocks", []):
         lines.extend(["", "## " + block["heading"], "", block["text"]])
+    if key == "founder":
+        label = "حساب المؤسس على LinkedIn" if language == "ar" else "Founder's LinkedIn profile"
+        lines.extend(["", f"[{label}]({FOUNDER_LINKEDIN})"])
     if page.get("sources"):
         lines.extend(["", "## المصادر / References", ""])
         for source in page["sources"]:
@@ -106,6 +109,9 @@ def llms_index(request: HttpRequest) -> HttpResponse:
             page = public_page_copy(key, {**default, **(editions[key].published if key in editions else {})})
             title = page["heading"].replace("\n", " ").replace("[", "(").replace("]", ")")
             parts.append(f'- [{title}]({ORIGIN + page_path(key, language)}): {page["lead"]}')
+            if key == "founder":
+                label = "حساب المؤسس على LinkedIn" if language == "ar" else "Founder’s LinkedIn profile"
+                parts.append(f"  - [{label}]({FOUNDER_LINKEDIN})")
     parts.extend(["", "## Support guides"])
     for path in legacy_search_paths():
         if path not in owned and (path.startswith("/help/") or path.startswith("/en/help/")):

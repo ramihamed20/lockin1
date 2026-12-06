@@ -16,6 +16,7 @@ from apps.audit.models import AuditRecord
 from apps.education.models import AcademicProgram, StudentCohort
 from apps.product_catalog.models import Plan, Price
 from apps.public_site.content import (
+    FOUNDER_LINKEDIN,
     LANGUAGES,
     feature_registry,
     held_page_keys,
@@ -580,7 +581,15 @@ def test_founder_profile_identity_and_discovery(settings):
         assert person["@id"] == "https://lockin.ly/founder/#person"
         assert webpage["mainEntity"] == organization["founder"] == {"@id": person["@id"]}
         assert person["worksFor"] == {"@id": organization["@id"]}
-        assert "sameAs" not in person and "image" not in person
+        assert person["sameAs"] == [FOUNDER_LINKEDIN]
+        assert "image" not in person
+        assert FOUNDER_LINKEDIN not in organization["sameAs"]
+        assert f'href="{FOUNDER_LINKEDIN}"' in body
+        assert 'rel="me noopener noreferrer"' in body
+        assert "utm_source" not in person["sameAs"][0]
+        assert FOUNDER_LINKEDIN in client.get("/llms.txt").content.decode()
+        assert FOUNDER_LINKEDIN in client.get("/llms-full.txt").content.decode()
+        assert FOUNDER_LINKEDIN not in client.get("/contact/").content.decode()
         assert "https://lockin.ly" + path in client.get("/llms.txt").content.decode()
         assert "https://lockin.ly" + path in client.get("/llms-full.txt").content.decode()
         assert ("https://lockin.ly" + path).encode() in client.get("/sitemap.xml").content
@@ -592,3 +601,13 @@ def test_founder_profile_identity_and_discovery(settings):
     assert 'href="/founder/"' not in client.get("/about/").content.decode()
     assert "https://lockin.ly/founder/" not in client.get("/llms.txt").content.decode()
     assert "https://lockin.ly/founder/" not in client.get("/llms-full.txt").content.decode()
+
+
+def test_founder_profile_withdrawal_removes_social_link(settings):
+    client = production(settings)
+    for language in LANGUAGES:
+        PublicPage.objects.create(key="founder", language=language, visible=False)
+        assert FOUNDER_LINKEDIN not in client.get(page_path("founder", language)).content.decode()
+        assert FOUNDER_LINKEDIN not in client.get(page_path("about", language)).content.decode()
+    for path in ("/llms.txt", "/llms-full.txt"):
+        assert FOUNDER_LINKEDIN not in client.get(path).content.decode()

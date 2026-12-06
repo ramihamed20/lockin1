@@ -20,6 +20,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[2]
 CONTENT = ROOT / "backend/apps/public_site"
 ORIGIN = "https://lockin.ly"
+FOUNDER_LINKEDIN = "https://www.linkedin.com/in/rami-hamad-0672b93a0"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -123,6 +124,9 @@ def main():
                 check(status == 404 and "noindex" in h.get("X-Robots-Tag", "").lower(), path + " held")
                 continue
             check(status == 200, path + " status")
+            if key == "founder":
+                check(FOUNDER_LINKEDIN in Page(body).links, path + " LinkedIn link")
+                check(FOUNDER_LINKEDIN in body and '"sameAs"' in body, path + " profile structured data")
             page = Page(body)
             check(page.lang == lang and page.h1 == 1, path + " locale and H1")
             check(page.canonicals == [ORIGIN + path], path + " canonical")
@@ -139,6 +143,7 @@ def main():
     for path in ("/llms.txt", "/llms-full.txt"):
         status, h, body = get(path)
         check(status == 200 and h.get("Content-Type", "").startswith("text/plain"), path + " type/status")
+        check(FOUNDER_LINKEDIN in body, path + " founder profile link")
         check("Set-Cookie" not in h, path + " no session cookie")
         check("noindex" in h.get("X-Robots-Tag", "").lower(), path + " noindex")
         for url in expected:

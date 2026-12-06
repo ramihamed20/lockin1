@@ -66,6 +66,8 @@
         {% if journey %}<a class="button" href="{{ journey }}">{% if ar %}كيف تدرس مع <bdi dir="ltr">Lock-in</bdi>؟{% else %}See how to study{% endif %}</a>{% endif %}
         <a class="button secondary" href="{% if ar %}/home/{% else %}/en/home/{% endif %}">{% if ar %}العرض التفاعلي{% else %}Interactive showcase{% endif %}</a>
       </div>
+      {% elif key == "founder" and founder_linkedin %}
+      <div class="actions"><a class="button secondary" href="{{ founder_linkedin }}" rel="me noopener noreferrer">{% if ar %}الحساب المهني على <bdi dir="ltr">LinkedIn</bdi>{% else %}Professional profile on LinkedIn{% endif %}</a></div>
       {% elif key == "pricing" or key == "how-it-works" %}
       <div class="actions"><a class="button" href="/index.html#/">{% if ar %}افتح <bdi dir="ltr">Lock-in</bdi>{% else %}Open Lock-in{% endif %}</a></div>
       {% endif %}

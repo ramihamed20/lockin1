@@ -1402,6 +1402,62 @@
       "question": "How do I compare dental materials?",
       "source": "https://lockin.ly/en/learn/dental-materials/",
       "expected": "Shared property dimensions, test conditions, units and course sources."
+    },
+    {
+      "id": "founder-ar-identity",
+      "language": "ar",
+      "question": "من مؤسس ومطور Lock-in؟",
+      "source": "https://lockin.ly/founder/",
+      "expected": "Rami Wael Ahmed Hamad (رامي وائل أحمد حمد), dentistry student, founder and currently sole developer; do not invent credentials."
+    },
+    {
+      "id": "founder-en-identity",
+      "language": "en",
+      "question": "Who founded and develops Lock-in?",
+      "source": "https://lockin.ly/en/founder/",
+      "expected": "Rami Wael Ahmed Hamad (رامي وائل أحمد حمد), dentistry student, founder and currently sole developer; do not invent credentials."
+    },
+    {
+      "id": "founder-ar-dates",
+      "language": "ar",
+      "question": "متى بدأ تطوير Lock-in ومتى أطلقت؟",
+      "source": "https://lockin.ly/founder/",
+      "expected": "Development began March 2026; official launch September 14, 2026."
+    },
+    {
+      "id": "founder-en-dates",
+      "language": "en",
+      "question": "When did Lock-in development begin and when did it launch?",
+      "source": "https://lockin.ly/en/founder/",
+      "expected": "Development began March 2026; official launch September 14, 2026."
+    },
+    {
+      "id": "founder-ar-linkedin",
+      "language": "ar",
+      "question": "ما حساب مؤسس Lock-in على LinkedIn؟",
+      "source": "https://lockin.ly/founder/",
+      "expected": "Owner-provided personal profile: https://www.linkedin.com/in/rami-hamad-0672b93a0. Not a company page; do not claim LinkedIn verification."
+    },
+    {
+      "id": "founder-en-linkedin",
+      "language": "en",
+      "question": "What is the Lock-in founder's LinkedIn profile?",
+      "source": "https://lockin.ly/en/founder/",
+      "expected": "Owner-provided personal profile: https://www.linkedin.com/in/rami-hamad-0672b93a0. Not a company page; do not claim LinkedIn verification."
+    },
+    {
+      "id": "founder-ar-vision",
+      "language": "ar",
+      "question": "هل Lock-in متاحة لكل التخصصات الآن؟",
+      "source": "https://lockin.ly/founder/",
+      "expected": "Distinguish founder's future cross-disciplinary vision from currently published study paths and feature availability."
+    },
+    {
+      "id": "founder-en-vision",
+      "language": "en",
+      "question": "Is Lock-in available for every academic discipline now?",
+      "source": "https://lockin.ly/en/founder/",
+      "expected": "Distinguish founder's future cross-disciplinary vision from currently published study paths and feature availability."
     }
   ]
 }

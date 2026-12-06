@@ -12,7 +12,18 @@ activation mechanism. The five held registry entries remain excluded.
   the Roediger/Karpicke and Dunlosky publications were confirmed via publication
   search records. Dunlosky now uses PubMed PMID 26173288 rather than the DOI
   redirect. Reference verification is not a clinical content review.
-- The 200 bilingual evaluation cases are reference fixtures, not model scores.
+- The 208 bilingual evaluation cases are reference fixtures, not model scores.
+
+## Founder identity (2026-12-06)
+
+- The owner supplied the personal LinkedIn profile URL: https://www.linkedin.com/in/rami-hamad-0672b93a0.
+- Both founder pages link to it and associate it with the Person node, not the
+  Organization node. The public text exports include the link only when the
+  corresponding founder page is visible.
+- No company page, LinkedIn verification badge, or independent identity
+  verification is claimed. Tracking parameters have been removed.
+- Eight additional evaluation fixtures cover identity, dates, professional
+  profile and the distinction between future vision and current availability.
 
 ## Run on the release checkout (no hosted CI)
 
@@ -29,7 +40,7 @@ activation mechanism. The five held registry entries remain excluded.
    should be recorded and reconciled against the expected content before release.
 5. Verify root login, Home/Card motion and PWA on mobile and desktop, real
    navigation/RTL, and public pages without an application login.
-6. Evaluate the 200 fixtures with retrieved official content. Record the model,
+6. Evaluate the 208 fixtures with retrieved official content. Record the model,
    retrieval method, source citation, answer correctness, and unsupported claims.
 
 Do not report a deployment or model benchmark as passed based on code checks.

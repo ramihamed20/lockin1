@@ -19,6 +19,7 @@ from .content import (
     BRAND_LOGO,
     BRAND_NAME,
     FEATURE_GROUPS,
+    FOUNDER_LINKEDIN,
     FOUNDER_NAMES,
     FOUNDER_ROLES,
     IMAGES,
@@ -186,6 +187,7 @@ def _schema(
             "jobTitle": FOUNDER_ROLES[language],
             "url": ORIGIN + page_path("founder", language),
             "worksFor": {"@id": organization},
+            "sameAs": [FOUNDER_LINKEDIN],
         })
         if key == "founder":
             web_page["mainEntity"] = {"@id": person_id}
@@ -290,6 +292,7 @@ def render_page(
         ),
         "robots": INDEX if indexable else NOINDEX,
         "schema": _schema(key, language, page, breadcrumbs, founder_visible=_visible("founder", editions)) if found and not preview else "",
+        "founder_linkedin": FOUNDER_LINKEDIN if found and key == "founder" and _visible("founder", editions) and not preview else "",
         "founder_credit": {**_link("founder", language), "name": FOUNDER_NAMES[language]} if _visible("founder", editions) else None,
         "primary": primary,
         "footer_groups": footer,
