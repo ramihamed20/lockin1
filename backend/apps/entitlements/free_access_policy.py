@@ -72,28 +72,51 @@ def _window_active(starts_at: datetime | None, ends_at: datetime | None, now: da
     return not (ends_at is not None and ends_at <= now)
 
 
-def user_access_tier(user: User, at: datetime | None = None) -> str:
+_UNSET: object = object()
+
+
+def user_access_tier(
+    user: User,
+    at: datetime | None = None,
+    *,
+    subscription: object = _UNSET,
+    exempt: bool | None = None,
+    free_until: object = _UNSET,
+) -> str:
     """Classify the user's current access tier for analytics and UI."""
 
     current = at or timezone.now()
-    if is_subscription_exempt(user):
+    if exempt if exempt is not None else is_subscription_exempt(user):
         return FreeAccessEvent.AccessTier.PAID
-    if free_access_ends_at(user, current) is not None:
+    resolved_free_until = (
+        free_access_ends_at(user, current) if free_until is _UNSET else free_until
+    )
+    if resolved_free_until is not None:
         return FreeAccessEvent.AccessTier.FREE_WINDOW
     from apps.subscriptions.models import Subscription
 
-    live_sub = (
-        Subscription.objects.filter(
-            account__primary_user=user,
-            status__in=(
-                Subscription.Status.TRIALING,
-                Subscription.Status.ACTIVE,
-                Subscription.Status.GRACE,
-            ),
+    live_sub: Subscription | None
+    if subscription is _UNSET:
+        live_sub = (
+            Subscription.objects.filter(
+                account__primary_user=user,
+                status__in=(
+                    Subscription.Status.TRIALING,
+                    Subscription.Status.ACTIVE,
+                    Subscription.Status.GRACE,
+                ),
+            )
+            .order_by("-created_at")
+            .first()
         )
-        .order_by("-created_at")
-        .first()
-    )
+    elif isinstance(subscription, Subscription) and subscription.status in (
+        Subscription.Status.TRIALING,
+        Subscription.Status.ACTIVE,
+        Subscription.Status.GRACE,
+    ):
+        live_sub = subscription
+    else:
+        live_sub = None
     if live_sub is not None:
         if live_sub.status == Subscription.Status.TRIALING and (
             live_sub.trial_ends_at is None or live_sub.trial_ends_at > current

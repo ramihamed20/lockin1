@@ -6,8 +6,10 @@ from .models import Subscription
 
 
 def subscriptions_for_user(*, user: User) -> QuerySet[Subscription]:
-    return Subscription.objects.filter(account__primary_user=user).select_related(
-        "account", "plan_version__plan__product"
+    return (
+        Subscription.objects.filter(account__primary_user=user)
+        .select_related("account__primary_user", "plan_version__plan__product")
+        .prefetch_related("transitions")
     )
 
 

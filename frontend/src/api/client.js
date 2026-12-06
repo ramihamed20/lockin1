@@ -31,6 +31,13 @@ const CSRF_COOKIE_NAMES = ["__Host-lockin_csrf", "csrftoken"];
 const unauthorizedSubscribers = new Set();
 let cachedCsrfToken = "";
 let pendingCsrfToken = null;
+/**
+ * Coalesces strictly overlapping identical JSON GET requests while in flight.
+ * Entries are removed immediately upon settlement (never cached across time),
+ * preserving fresh server-authoritative answers for wallet, auth, and billing.
+ * @type {Map<string, { promise: Promise<any>, waiters: number, controller: AbortController | null }>}
+ */
+const inFlightGetRequests = new Map();
 
 function runtimeOrigin() {
   return typeof window === "undefined" ? "http://lock-in.invalid" : window.location.origin;
@@ -337,6 +344,7 @@ export function clearCsrfToken() {
 function notifyUnauthorized() {
   setSessionMarker(false);
   clearCsrfToken();
+  inFlightGetRequests.clear();
   unauthorizedSubscribers.forEach((subscriber) => subscriber());
 }
 
@@ -453,10 +461,28 @@ async function parseResponse(response, responseType) {
   }
 }
 
+function cloneCoalescedPayload(value) {
+  if (value === null || typeof value !== "object") return value;
+  if (typeof globalThis.structuredClone === "function") {
+    try { return globalThis.structuredClone(value); } catch { /* fall through */ }
+  }
+  return value;
+}
+
+function canCoalesceGet(method, options, headers) {
+  if (method !== "GET" || options.dedupe === false || options.body != null) return false;
+  if (options.timeoutMs === 0) return false;
+  if ((options.responseType || "json") !== "json") return false;
+  for (const key of headers.keys()) {
+    if (key.toLowerCase() !== "accept-language") return false;
+  }
+  return true;
+}
+
 /**
  * Makes a same-origin request inside the configured Django API path.
  * @param {string} path
- * @param {ApiRequestOptions} [options]
+ * @param {ApiRequestOptions & { dedupe?: boolean }} [options]
  * The API modules perform endpoint-specific validation where a strict shape is
  * security- or workflow-critical. Unspecified JSON remains dynamic in this JS client.
  * @returns {Promise<any>}
@@ -484,26 +510,65 @@ export async function request(path, options = {}) {
   }) : () => {};
   const retryable = options.retryable === true || ["GET", "HEAD", "OPTIONS"].includes(method);
   let requestSent = false;
-  try {
-    if (isUnsafe(method)) headers.set("X-CSRFToken", await withinSignal(ensureCsrfToken(), signal));
+
+  const resolvedPath = apiPath(path);
+  const coalesceKey = canCoalesceGet(method, options, headers)
+    ? `${resolvedPath}|${headers.get("Accept-Language") || ""}`
+    : "";
+
+  const executeTransport = async (transportSignal) => {
+    if (isUnsafe(method)) headers.set("X-CSRFToken", await withinSignal(ensureCsrfToken(), transportSignal));
     let response;
     for (let attempt = 0; ; attempt += 1) {
       try {
         requestSent = true;
-        response = await withinSignal(fetch(apiPath(path), { method, headers, body: /** @type {BodyInit | null | undefined} */ (body), credentials: "include", signal }), signal);
+        response = await withinSignal(fetch(resolvedPath, { method, headers, body: /** @type {BodyInit | null | undefined} */ (body), credentials: "include", signal: transportSignal }), transportSignal);
         reportConnectionSuccess();
         break;
       } catch (error) {
-        if (error instanceof ApiError || isAbortError(error) || signal?.aborted) throw error;
+        if (error instanceof ApiError || isAbortError(error) || transportSignal?.aborted) throw error;
         reportConnectionFailure();
         if (retryable && attempt < 2 && !browserReportsOffline()) {
-          await withinSignal(new Promise(resolve => setTimeout(resolve, [400, 1100][attempt])), signal);
+          await withinSignal(new Promise(resolve => setTimeout(resolve, [400, 1100][attempt])), transportSignal);
           continue;
         }
         throw new ApiError(0, null, "Network error. Check your connection and try again.", "network_error");
       }
     }
-    return await withinSignal(parseResponse(response, options.responseType || "json"), signal);
+    return await withinSignal(parseResponse(response, options.responseType || "json"), transportSignal);
+  };
+
+  try {
+    if (coalesceKey) {
+      let entry = inFlightGetRequests.get(coalesceKey);
+      let joinedExisting = false;
+      if (entry) {
+        entry.waiters += 1;
+        joinedExisting = true;
+        requestSent = true;
+      } else {
+        const sharedController = typeof AbortController === "undefined" ? null : new AbortController();
+        const sharedEntry = { promise: null, waiters: 1, controller: sharedController };
+        sharedEntry.promise = executeTransport(sharedController?.signal).finally(() => {
+          if (inFlightGetRequests.get(coalesceKey) === sharedEntry) inFlightGetRequests.delete(coalesceKey);
+        });
+        // Prevent unhandled rejection when all callers abort before the shared transport settles.
+        sharedEntry.promise.catch(() => undefined);
+        inFlightGetRequests.set(coalesceKey, sharedEntry);
+        entry = sharedEntry;
+      }
+      try {
+        const data = await withinSignal(entry.promise, signal);
+        return joinedExisting || entry.waiters > 1 ? cloneCoalescedPayload(data) : data;
+      } finally {
+        entry.waiters -= 1;
+        if (entry.waiters <= 0) {
+          if (inFlightGetRequests.get(coalesceKey) === entry) inFlightGetRequests.delete(coalesceKey);
+          entry.controller?.abort();
+        }
+      }
+    }
+    return await executeTransport(signal);
   } catch (cause) {
     let error = cause;
     if (deadline?.expired) {
@@ -567,6 +632,7 @@ export const __testing = {
   reset() {
     cachedCsrfToken = "";
     pendingCsrfToken = null;
+    inFlightGetRequests.clear();
     unauthorizedSubscribers.clear();
     setSessionMarker(false);
   }

@@ -16,7 +16,7 @@ from apps.review.models import ReviewAnswerLog, ReviewItem
 from apps.review.services import ReviewRuleError, answer_review_item
 
 from .models import BiweeklyReviewTest, BiweeklySnapshot
-from .pdf import ensure_pdf
+from .pdf import BiweeklyPdfBusyError, ensure_pdf
 from .services import ensure_latest_closed, period_at
 
 
@@ -80,9 +80,21 @@ class BiweeklyReportView(APIView):
 
 
 class BiweeklyPdfView(APIView):
-    def get(self, request: Request, report_type: str, snapshot_id: UUID) -> FileResponse:
+    def get(self, request: Request, report_type: str, snapshot_id: UUID) -> FileResponse | Response:
         report = _report(_user(request), report_type, snapshot_id)
-        report = ensure_pdf(report)
+        try:
+            report = ensure_pdf(report)
+        except BiweeklyPdfBusyError:
+            return Response(
+                {
+                    "detail": (
+                        "Report generation is temporarily busy. "
+                        "Please try again in a few seconds."
+                    )
+                },
+                status=503,
+                headers={"Retry-After": "5"},
+            )
         period_last_day = report.period_end.astimezone(UTC) - timedelta(days=1)
         filename = (
             f"lockin-{report_type}-{report.period_start.astimezone(UTC):%Y-%m-%d}_"

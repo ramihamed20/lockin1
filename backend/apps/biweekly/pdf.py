@@ -167,30 +167,84 @@ def _report_fetcher() -> Any:
 _PDF_SUBPROCESS_FALLBACK_LOCK = threading.Lock()
 
 
+class BiweeklyPdfBusyError(RuntimeError):
+    """Raised when the single-concurrency PDF render slot cannot be acquired in time."""
+
+
+def _lock_timeout_seconds() -> float:
+    return max(0.05, float(getattr(settings, "BIWEEKLY_PDF_LOCK_TIMEOUT_SECONDS", 20.0)))
+
+
+def _render_timeout_seconds() -> float:
+    return max(1.0, float(getattr(settings, "BIWEEKLY_PDF_RENDER_TIMEOUT_SECONDS", 35.0)))
+
+
 @contextlib.contextmanager
-def _weasyprint_render_slot() -> Any:
+def _weasyprint_render_slot(timeout_seconds: float | None = None) -> Any:
     """Allow at most one WeasyPrint subprocess at a time per container.
 
     Each WeasyPrint render transiently allocates ~55-75 MiB in its child
     process. Serializing concurrent first-time renders prevents a burst of
-    simultaneous downloads from multiplying peak cgroup memory across workers.
+    simultaneous downloads from multiplying peak cgroup memory across workers,
+    while a bounded non-blocking acquisition timeout ensures queued requests
+    return 503 Retry-After cleanly instead of stalling worker threads past
+    Gunicorn's worker timeout.
     """
     import tempfile
+    import time
+
+    timeout = _lock_timeout_seconds() if timeout_seconds is None else max(0.0, timeout_seconds)
+    deadline = time.monotonic() + timeout
 
     try:
         import fcntl
     except ImportError:  # pragma: no cover - non-POSIX fallback
-        with _PDF_SUBPROCESS_FALLBACK_LOCK:
+        if not _PDF_SUBPROCESS_FALLBACK_LOCK.acquire(timeout=timeout):
+            raise BiweeklyPdfBusyError("PDF renderer is busy; please retry shortly.") from None
+        try:
             yield
+        finally:
+            _PDF_SUBPROCESS_FALLBACK_LOCK.release()
         return
 
     lock_path = Path(tempfile.gettempdir()) / "lockin-biweekly-pdf.lock"
     with lock_path.open("a+b") as lock_file:
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        while True:
+            try:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise BiweeklyPdfBusyError(
+                        "PDF renderer is busy; please retry shortly."
+                    ) from None
+                time.sleep(min(0.05, remaining))
         try:
             yield
         finally:
-            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            with contextlib.suppress(OSError):
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
+def _terminate_process_group(proc: Any) -> None:
+    import os
+    import signal
+
+    if proc.poll() is not None:
+        return
+    try:
+        if hasattr(os, "killpg"):
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:  # pragma: no cover - non-POSIX fallback
+            proc.kill()
+    except ProcessLookupError:
+        return
+    except OSError:
+        with contextlib.suppress(OSError):
+            proc.kill()
+    with contextlib.suppress(Exception):
+        proc.wait(timeout=5)
 
 
 def _render_html_in_subprocess(*, html: str, base_url: str) -> bytes:
@@ -215,20 +269,31 @@ def _render_html_in_subprocess(*, html: str, base_url: str) -> bytes:
     env["PYTHONPATH"] = str(settings.BASE_DIR)
     env["MALLOC_ARENA_MAX"] = "2"
     payload = json.dumps({"html": html, "base_url": base_url}).encode("utf-8")
+    render_timeout = _render_timeout_seconds()
     with _weasyprint_render_slot():
-        completed = subprocess.run(  # noqa: S603 - fixed module invocation with controlled stdin
+        proc = subprocess.Popen(  # noqa: S603 - fixed module invocation with controlled stdin
             [sys.executable, "-m", "apps.biweekly.pdf_child"],
-            input=payload,
-            capture_output=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             cwd=str(settings.BASE_DIR),
             env=env,
-            timeout=60,
-            check=False,
+            start_new_session=True,
         )
-    if completed.returncode != 0 or not completed.stdout.startswith(b"%PDF"):
-        detail = completed.stderr.decode("utf-8", errors="replace").strip()[:400]
-        raise RuntimeError(f"Biweekly PDF subprocess failed (rc={completed.returncode}): {detail}")
-    return completed.stdout
+        try:
+            stdout, stderr = proc.communicate(input=payload, timeout=render_timeout)
+        except subprocess.TimeoutExpired as error:
+            _terminate_process_group(proc)
+            raise RuntimeError(
+                f"Biweekly PDF subprocess timed out after {render_timeout:.0f}s."
+            ) from error
+        except BaseException:
+            _terminate_process_group(proc)
+            raise
+    if proc.returncode != 0 or not stdout.startswith(b"%PDF"):
+        detail = stderr.decode("utf-8", errors="replace").strip()[:400]
+        raise RuntimeError(f"Biweekly PDF subprocess failed (rc={proc.returncode}): {detail}")
+    return stdout
 
 
 def render_pdf(report: BiweeklySnapshot) -> bytes:

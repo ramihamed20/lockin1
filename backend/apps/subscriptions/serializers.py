@@ -153,6 +153,28 @@ class SubscriptionSerializer(serializers.ModelSerializer[Subscription]):
             "transitions",
         )
 
+    def _user_access_flags(self, subscription: Subscription) -> tuple[bool, datetime | None]:
+        primary_user = subscription.account.primary_user
+        if primary_user is None:
+            return False, None
+        cache: dict[object, tuple[bool, datetime | None]] = getattr(
+            self, "_access_flags_cache", None
+        ) or {}
+        self._access_flags_cache = cache
+        cached = cache.get(primary_user.pk)
+        if cached is not None:
+            return cached
+        ctx_flags = self.context.get("user_access_flags")
+        if isinstance(ctx_flags, dict) and primary_user.pk in ctx_flags:
+            flags = ctx_flags[primary_user.pk]
+            cache[primary_user.pk] = flags
+            return flags
+        exempt = is_subscription_exempt(primary_user)
+        free_until = free_access_ends_at(primary_user)
+        flags = (exempt, free_until)
+        cache[primary_user.pk] = flags
+        return flags
+
     def get_installment_plan(self, subscription: Subscription) -> dict[str, object] | None:
         # Imported here: payments reads subscription models.
         from apps.payments.installments import installment_payload
@@ -163,26 +185,26 @@ class SubscriptionSerializer(serializers.ModelSerializer[Subscription]):
         return _manual_payment_review(subscription)
 
     def get_free_access_until(self, subscription: Subscription) -> str | None:
-        primary_user = subscription.account.primary_user
-        ends_at = free_access_ends_at(primary_user) if primary_user is not None else None
+        _exempt, ends_at = self._user_access_flags(subscription)
         return ends_at.isoformat() if ends_at else None
 
     def get_access_allowed(self, subscription: Subscription) -> bool:
         primary_user = subscription.account.primary_user
-        if primary_user is not None and is_subscription_exempt(primary_user):
-            return True
         if primary_user is None:
             return False
+        exempt, free_until = self._user_access_flags(subscription)
+        if exempt:
+            return True
+        if free_until is not None and primary_user.is_active:
+            return True
         return any(
             entitlement_decision(user=primary_user, entitlement_code=code).allowed
             for code in DIRECT_STUDY_ENTITLEMENTS
         )
 
     def get_access_exempt(self, subscription: Subscription) -> bool:
-        primary_user = subscription.account.primary_user
-        return primary_user is not None and (
-            is_subscription_exempt(primary_user) or free_access_ends_at(primary_user) is not None
-        )
+        exempt, free_until = self._user_access_flags(subscription)
+        return exempt or free_until is not None
 
     def get_expires_at(self, subscription: Subscription) -> datetime | None:
         """Return the authoritative deadline for the currently granted access state."""
@@ -208,10 +230,8 @@ class SubscriptionSerializer(serializers.ModelSerializer[Subscription]):
         return int((seconds + 86_399) // 86_400)
 
     def get_early_renewal_available(self, subscription: Subscription) -> bool:
-        primary_user = subscription.account.primary_user
-        if primary_user is not None and (
-            is_subscription_exempt(primary_user) or free_access_ends_at(primary_user) is not None
-        ):
+        exempt, free_until = self._user_access_flags(subscription)
+        if exempt or free_until is not None:
             return False
         end = subscription.current_period_ends_at
         now = timezone.now()

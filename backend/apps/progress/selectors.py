@@ -79,15 +79,9 @@ def due_question_reviews(
 
 def learning_dashboard(*, user: User) -> dict[str, object]:
     next_progress = resumable_progress(user=user).first()
-    recent_bookmark = bookmarks_for_user(user=user).filter(learning_object__isnull=False).first()
-    from apps.content.selectors import published_learning_objects
+    from apps.content.models import LearningObject
     from apps.education.policies import filter_queryset_by_cohort_path
 
-    recent_content = filter_queryset_by_cohort_path(
-        published_learning_objects(),
-        user=user,
-        path_field="published_version__academic_node__path",
-    )[:4]
     next_item = None
     if next_progress is not None:
         version = next_progress.learning_object.published_version
@@ -100,17 +94,58 @@ def learning_dashboard(*, user: User) -> dict[str, object]:
                 "reason": "resume",
                 "completion_percent": next_progress.completion_percent,
             }
-    elif recent_bookmark is not None and recent_bookmark.learning_object is not None:
-        version = recent_bookmark.learning_object.published_version
-        if version is not None:
-            next_item = {
-                "learning_object_id": recent_bookmark.learning_object_id,
-                "focus_document_version_id": version.id if version.content_type == "pdf" else None,
-                "title": version.title,
-                "content_type": version.content_type,
-                "reason": "bookmark",
-                "completion_percent": 0,
-            }
+    else:
+        recent_bookmark = (
+            Bookmark.objects.filter(
+                user=user,
+                learning_object__isnull=False,
+                learning_object__archived_at__isnull=True,
+                learning_object__published_version__academic_node__is_discoverable=True,
+            )
+            .select_related("learning_object__published_version")
+            .only(
+                "id",
+                "learning_object_id",
+                "learning_object__published_version__id",
+                "learning_object__published_version__title",
+                "learning_object__published_version__content_type",
+            )
+            .first()
+        )
+        if recent_bookmark is not None and recent_bookmark.learning_object is not None:
+            version = recent_bookmark.learning_object.published_version
+            if version is not None:
+                next_item = {
+                    "learning_object_id": recent_bookmark.learning_object_id,
+                    "focus_document_version_id": (
+                        version.id if version.content_type == "pdf" else None
+                    ),
+                    "title": version.title,
+                    "content_type": version.content_type,
+                    "reason": "bookmark",
+                    "completion_percent": 0,
+                }
+
+    # Dashboard only displays id, title, and content_type; skip owner and
+    # published_version__assets__managed_file prefetches from published_learning_objects().
+    recent_content_rows = list(
+        filter_queryset_by_cohort_path(
+            LearningObject.objects.filter(
+                archived_at__isnull=True,
+                published_version__isnull=False,
+                published_version__academic_node__is_discoverable=True,
+            ),
+            user=user,
+            path_field="published_version__academic_node__path",
+        )
+        .order_by("-updated_at", "id")
+        .values_list(
+            "id",
+            "published_version__title",
+            "published_version__content_type",
+        )[:4]
+    )
+
     from apps.review.models import ReviewItem
 
     review_due_items = list(
@@ -127,22 +162,43 @@ def learning_dashboard(*, user: User) -> dict[str, object]:
             path_field="question__published_version__academic_node__path",
         )
         .select_related("question__published_version__academic_node")
+        .only(
+            "id",
+            "question_id",
+            "next_review_at",
+            "review_correct_count",
+            "question__id",
+            "question__published_version__id",
+            "question__published_version__prompt",
+            "question__published_version__academic_node_id",
+            "question__published_version__academic_node__title",
+        )
         .order_by("next_review_at", "id")[:4]
+    )
+    bookmark_count = (
+        Bookmark.objects.filter(user=user)
+        .filter(
+            Q(learning_object__isnull=True)
+            | Q(
+                learning_object__archived_at__isnull=True,
+                learning_object__published_version__academic_node__is_discoverable=True,
+            )
+        )
+        .count()
     )
     return {
         "next_item": next_item,
-        "bookmark_count": bookmarks_for_user(user=user).count(),
+        "bookmark_count": bookmark_count,
         "completed_count": LearningProgress.objects.filter(
             user=user, status=LearningProgress.Status.COMPLETED
         ).count(),
         "recent_content": [
             {
-                "learning_object_id": item.id,
-                "title": item.published_version.title,
-                "content_type": item.published_version.content_type,
+                "learning_object_id": object_id,
+                "title": title,
+                "content_type": content_type,
             }
-            for item in recent_content
-            if item.published_version is not None
+            for object_id, title, content_type in recent_content_rows
         ],
         "review_due": [
             {

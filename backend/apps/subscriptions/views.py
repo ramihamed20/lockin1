@@ -35,11 +35,12 @@ class CurrentSubscriptionView(APIView):
             raise NotFound()
         subscription = current_subscription_for_user(user=user)
         free_v1 = is_free_access_v1_enabled()
+        exempt = is_subscription_exempt(user)
+        free_until = free_access_ends_at(user)
         if subscription is None:
-            free_until = free_access_ends_at(user)
             snapshot = (
                 founder_access_snapshot()
-                if is_subscription_exempt(user)
+                if exempt
                 else free_access_snapshot(free_until)
                 if free_until
                 else None
@@ -48,15 +49,29 @@ class CurrentSubscriptionView(APIView):
                 {
                     "subscription": snapshot,
                     "free_access_v1_enabled": free_v1,
-                    "access_tier": user_access_tier(user),
+                    "access_tier": user_access_tier(
+                        user,
+                        subscription=None,
+                        exempt=exempt,
+                        free_until=free_until,
+                    ),
                 }
             )
         subscription = refresh_subscription(subscription=subscription)
+        serializer = SubscriptionSerializer(
+            subscription,
+            context={"user_access_flags": {user.pk: (exempt, free_until)}},
+        )
         return Response(
             {
-                "subscription": SubscriptionSerializer(subscription).data,
+                "subscription": serializer.data,
                 "free_access_v1_enabled": free_v1,
-                "access_tier": user_access_tier(user),
+                "access_tier": user_access_tier(
+                    user,
+                    subscription=subscription,
+                    exempt=exempt,
+                    free_until=free_until,
+                ),
             }
         )
 
