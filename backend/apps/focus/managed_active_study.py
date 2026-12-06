@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from math import ceil
+from threading import Lock
 from typing import Any, cast
 from uuid import UUID
 
@@ -375,6 +377,50 @@ def _runtime_plan(
     }
 
 
+_PAGE_COUNTS_CACHE_MAX = 512
+_PAGE_COUNTS_CACHE_LOCK = Lock()
+_PAGE_COUNTS_CACHE: OrderedDict[tuple[object, ...], tuple[int, ...]] = OrderedDict()
+
+
+def _page_counts_for_sheet(sheet: LearningObject) -> dict[str, list[int]]:
+    from django.db import connection
+
+    use_cache = not connection.in_atomic_block
+    result: dict[str, list[int]] = {}
+    for row in ActiveStudyQuestionContent.objects.filter(sheet=sheet).only(
+        "id", "difficulty", "revision", "updated_at"
+    ):
+        updated_marker = row.updated_at.isoformat() if row.updated_at else ""
+        cache_key = (row.pk, row.revision, updated_marker)
+        if use_cache:
+            with _PAGE_COUNTS_CACHE_LOCK:
+                cached = _PAGE_COUNTS_CACHE.get(cache_key)
+                if cached is not None:
+                    _PAGE_COUNTS_CACHE.move_to_end(cache_key)
+                    if cached:
+                        result[row.difficulty] = list(cached)
+                    continue
+        payload = (
+            ActiveStudyQuestionContent.objects.filter(pk=row.pk)
+            .values_list("payload", flat=True)
+            .first()
+        )
+        counts: tuple[int, ...] = (
+            tuple(page_question_counts(payload))
+            if isinstance(payload, dict) and isinstance(payload.get("pages"), list)
+            else ()
+        )
+        if use_cache:
+            with _PAGE_COUNTS_CACHE_LOCK:
+                _PAGE_COUNTS_CACHE[cache_key] = counts
+                _PAGE_COUNTS_CACHE.move_to_end(cache_key)
+                while len(_PAGE_COUNTS_CACHE) > _PAGE_COUNTS_CACHE_MAX:
+                    _PAGE_COUNTS_CACHE.popitem(last=False)
+        if counts:
+            result[row.difficulty] = list(counts)
+    return result
+
+
 def availability(
     *,
     user: User,
@@ -387,13 +433,9 @@ def availability(
     readiness = readiness_payload(sheet=sheet, edition=edition)
     rows: list[dict[str, Any]] = []
     # Counts only: no answers or full question banks in the availability response.
-    page_counts_by_difficulty: dict[str, list[int]] = {}
-    if sheet.active_study_page_bank_enabled:
-        for difficulty, payload in ActiveStudyQuestionContent.objects.filter(
-            sheet=sheet
-        ).values_list("difficulty", "payload"):
-            if isinstance(payload, dict) and isinstance(payload.get("pages"), list):
-                page_counts_by_difficulty[difficulty] = page_question_counts(payload)
+    page_counts_by_difficulty: dict[str, list[int]] = (
+        _page_counts_for_sheet(sheet) if sheet.active_study_page_bank_enabled else {}
+    )
     for item in cast(list[dict[str, Any]], readiness["difficulties"]):
         status = cast(dict[str, str], item["readiness"])["status"]
         active = (

@@ -148,24 +148,6 @@ def _csv_safe_value(value: Any) -> Any:
 
 def _xlsx_content(*, columns: tuple[str, ...], rows: Any) -> tuple[bytes, int]:
     """Create a minimal standards-compliant workbook without evaluating formulas."""
-    row_xml: list[str] = []
-    count = 0
-    all_rows = [dict(zip(columns, columns, strict=True))]
-    for raw_row in rows.iterator(chunk_size=500):
-        all_rows.append({key: _csv_safe_value(raw_row.get(key, "")) for key in columns})
-        count += 1
-    for row_index, row in enumerate(all_rows, start=1):
-        cells = "".join(
-            f'<c r="{chr(64 + column_index)}{row_index}" t="inlineStr"><is><t>'
-            f"{escape(str(value if value is not None else ''))}</t></is></c>"
-            for column_index, value in enumerate(row.values(), start=1)
-        )
-        row_xml.append(f'<row r="{row_index}">{cells}</row>')
-    worksheet = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-        "<sheetData>" + "".join(row_xml) + "</sheetData></worksheet>"
-    )
     content_types = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -201,13 +183,39 @@ def _xlsx_content(*, columns: tuple[str, ...], rows: Any) -> tuple[bytes, int]:
         'Target="worksheets/sheet1.xml"/>'
         "</Relationships>"
     )
+    count = 0
     buffer = io.BytesIO()
     with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
         archive.writestr("[Content_Types].xml", content_types)
         archive.writestr("_rels/.rels", relationships)
         archive.writestr("xl/workbook.xml", workbook)
         archive.writestr("xl/_rels/workbook.xml.rels", workbook_relationships)
-        archive.writestr("xl/worksheets/sheet1.xml", worksheet)
+        with archive.open("xl/worksheets/sheet1.xml", "w") as sheet_stream:
+            sheet_stream.write(
+                b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                b"<sheetData>"
+            )
+            header_cells = "".join(
+                f'<c r="{chr(64 + column_index)}1" t="inlineStr"><is><t>'
+                f"{escape(str(col))}</t></is></c>"
+                for column_index, col in enumerate(columns, start=1)
+            )
+            sheet_stream.write(f'<row r="1">{header_cells}</row>'.encode())
+            row_index = 1
+            for raw_row in rows.iterator(chunk_size=500):
+                row_index += 1
+                count += 1
+                cell_parts: list[str] = []
+                for column_index, key in enumerate(columns, start=1):
+                    val = _csv_safe_value(raw_row.get(key, ""))
+                    text = escape(str(val if val is not None else ""))
+                    cell_parts.append(
+                        f'<c r="{chr(64 + column_index)}{row_index}" t="inlineStr">'
+                        f"<is><t>{text}</t></is></c>"
+                    )
+                sheet_stream.write(f'<row r="{row_index}">{"".join(cell_parts)}</row>'.encode())
+            sheet_stream.write(b"</sheetData></worksheet>")
     return buffer.getvalue(), count
 
 

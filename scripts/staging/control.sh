@@ -23,8 +23,18 @@ compose config --format json | python3 scripts/staging/validate.py
 case "${1:-status}" in
     start)
         [ "$(id -u)" -eq 0 ] || { echo "Run this command with sudo." >&2; exit 2; }
+        min_mem_mib="${STAGING_MIN_AVAILABLE_MIB:-640}"
+        min_disk_kib="${STAGING_MIN_FREE_DISK_KIB:-2097152}"
         available=$(awk '/MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
-        [ "$available" -ge 1800 ] || { echo "Staging needs at least 1800 MiB free; use a separate host or free capacity first." >&2; exit 2; }
+        free_disk_kib=$(df -Pk . | awk 'END {print $4}')
+        if [ "$free_disk_kib" -lt "$min_disk_kib" ]; then
+            echo "Staging needs at least $((min_disk_kib / 1024)) MiB free disk (found $((free_disk_kib / 1024)) MiB); refusing before pulling images." >&2
+            exit 2
+        fi
+        if [ "$available" -lt "$min_mem_mib" ]; then
+            echo "Staging needs at least ${min_mem_mib} MiB MemAvailable (found ${available} MiB); refusing before mutating containers or database." >&2
+            exit 2
+        fi
         compose config --quiet
         compose pull db mailpit backend release preflight edge
         edge_image=$(compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["edge"]["image"])')

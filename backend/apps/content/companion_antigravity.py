@@ -16,8 +16,6 @@ from collections.abc import Callable
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError
 from rest_framework.exceptions import ValidationError
 
 from .assistance_import import ImportSerializer, manifest
@@ -64,6 +62,9 @@ def read_companion_pdf_pages(
     file = asset.managed_file
     if not file.blob.name:
         raise CompanionGenerationError("The PDF has no stored file.")
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError
+
     try:
         with file.blob.storage.open(file.blob.name, "rb") as handle:
             reader = PdfReader(handle, strict=False)

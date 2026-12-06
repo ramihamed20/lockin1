@@ -86,6 +86,54 @@ class IsolationTests(unittest.TestCase):
                     prepare(Path(tmp), tag)
                 self.assertFalse((Path(tmp) / ".runtime").exists())
 
+    def test_enforces_1024_mib_staging_runtime_memory_budget(self):
+        value = plan()
+        value["services"]["db"] = {"mem_limit": 256 * 1024 * 1024}
+        value["services"]["backend"]["mem_limit"] = 512 * 1024 * 1024
+        value["services"]["edge"]["mem_limit"] = 64 * 1024 * 1024
+        value["services"]["mailpit"] = {"mem_limit": 64 * 1024 * 1024}
+        value["services"]["tunnel"] = {"mem_limit": 64 * 1024 * 1024}
+        validate(value)
+
+        over_budget = copy.deepcopy(value)
+        over_budget["services"]["backend"]["mem_limit"] = 768 * 1024 * 1024
+        with self.assertRaises(AssertionError):
+            validate(over_budget)
+
+    def test_staging_nginx_allows_password_free_entry_and_protects_mailpit(self):
+        root = Path(__file__).resolve().parents[2]
+        for rel in ("deploy/staging/nginx.conf", "deploy/staging/nginx.dev.conf"):
+            text = (root / rel).read_text(encoding="utf-8")
+            with self.subTest(config=rel):
+                before_mail = text.split("location /__mail/", 1)[0]
+                mail_block = text.split("location /__mail/", 1)[1].split("}", 1)[0]
+                self.assertNotIn("auth_basic_user_file", before_mail)
+                self.assertIn("auth_basic ", mail_block)
+                self.assertIn("auth_basic_user_file /run/staging/htpasswd;", mail_block)
+
+    def test_compose_staging_persistent_limits_fit_within_1024_mib(self):
+        root = Path(__file__).resolve().parents[2]
+        import re
+        from validate import CORE_RUNTIME_SERVICES, STAGING_RUNTIME_BUDGET_BYTES, TUNNEL_SERVICES, _mem_limit_bytes
+
+        text = (root / "compose.staging.yaml").read_text(encoding="utf-8")
+        limits = {}
+        current = None
+        for line in text.splitlines():
+            svc_match = re.match(r"^  ([a-z0-9-]+):\s*$", line)
+            if svc_match:
+                current = svc_match.group(1)
+                continue
+            mem_match = re.match(r"^    mem_limit:\s*(\S+)\s*$", line)
+            if current and mem_match:
+                limits[current] = _mem_limit_bytes({"mem_limit": mem_match.group(1)})
+        for svc in (*CORE_RUNTIME_SERVICES, *TUNNEL_SERVICES):
+            self.assertIn(svc, limits, f"Missing persistent mem_limit for {svc}")
+        total = sum(limits[svc] for svc in CORE_RUNTIME_SERVICES) + max(
+            limits[svc] for svc in TUNNEL_SERVICES
+        )
+        self.assertLessEqual(total, STAGING_RUNTIME_BUDGET_BYTES)
+
 
 if __name__ == "__main__":
     unittest.main()

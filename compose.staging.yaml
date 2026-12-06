@@ -1,19 +1,49 @@
 # Use only with compose.production.yaml through scripts/staging/control.sh.
 # Compose >= 2.24.4 is needed for !override / !reset.
+# Persistent staging runtime budget:
+#   db (256m) + backend (512m) + edge (64m) + mailpit (64m) + tunnel (64m) = 960 MiB <= 1024 MiB.
+# One-shot release (512m) and preflight (384m) run sequentially before backend/edge start.
 services:
   db:
-    mem_limit: 512m
-    shm_size: 128mb
+    mem_limit: 256m
+    shm_size: 64mb
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=128MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=25
+      - -c
+      - max_worker_processes=2
+      - -c
+      - max_parallel_workers=1
+      - -c
+      - max_parallel_workers_per_gather=0
   release:
     mem_limit: 512m
   preflight:
     mem_limit: 384m
   backend:
-    mem_limit: 768m
+    mem_limit: 512m
+    environment:
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-1}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
+      GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-500}
+      GUNICORN_MAX_REQUESTS_JITTER: ${GUNICORN_MAX_REQUESTS_JITTER:-50}
+      GUNICORN_MALLOC_TRIM_INTERVAL: ${GUNICORN_MALLOC_TRIM_INTERVAL:-25}
+      POSTGRES_CONN_MAX_AGE: ${POSTGRES_CONN_MAX_AGE:-30}
+      MALLOC_ARENA_MAX: "2"
+      MALLOC_TRIM_THRESHOLD_: "131072"
   edge:
     # Cloudflare Tunnel is the only ingress. No host port competes with production.
     ports: !reset []
-    mem_limit: 128m
+    mem_limit: 64m
     volumes:
       - ./deploy/staging/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./deploy/staging/real-ip.conf:/etc/nginx/conf.d/00-cloudflare-real-ip.conf:ro
@@ -21,17 +51,18 @@ services:
       - ./deploy/staging/badge.css:/usr/share/nginx/html/__staging.css:ro
   operations-scheduler:
     profiles: [staging-workers]
+    mem_limit: 256m
   written-exam-worker:
     profiles: [staging-written]
     extends:
       file: compose.production.yaml
       service: operations-scheduler
     command: ["python", "manage.py", "run_operations_scheduler", "--only", "written_exams"]
-    mem_limit: 256m
+    mem_limit: 192m
   mailpit:
     image: axllent/mailpit:v1.31.1
     restart: unless-stopped
-    mem_limit: 128m
+    mem_limit: 64m
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: "true"
       MP_SMTP_AUTH_ALLOW_INSECURE: "true"
@@ -48,7 +79,7 @@ services:
     command: [tunnel, --no-autoupdate, --url, http://edge:8080]
     user: "10001:10001"
     restart: "no"
-    mem_limit: 128m
+    mem_limit: 64m
     networks: [application]
     logging:
       driver: json-file
@@ -61,7 +92,7 @@ services:
     user: "10001:10001"
     secrets: [tunnel_token]
     restart: unless-stopped
-    mem_limit: 128m
+    mem_limit: 64m
     depends_on:
       edge: {condition: service_started}
     networks: [application]

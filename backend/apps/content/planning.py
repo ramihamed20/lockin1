@@ -10,7 +10,6 @@ from apps.accounts.models import User
 from apps.education.policies import is_content_administrator
 
 from .models import CatalogSubject, CatalogWorkspaceSnapshot, LearningObject
-from .selectors import published_learning_objects
 
 
 def planning_catalog_positions(
@@ -44,8 +43,16 @@ def planning_catalog_positions(
 
 
 def published_planning_sheets(
-    *, user: User, subjects: Sequence[CatalogSubject]
+    *,
+    user: User,
+    subjects: Sequence[CatalogSubject],
+    include_assets: bool = True,
 ) -> dict[UUID, list[LearningObject]]:
+    from django.db.models import Prefetch
+    from django.utils import timezone
+
+    from .models import LearningObjectAsset
+
     grouped: dict[UUID, list[LearningObject]] = {subject.id: [] for subject in subjects}
     paths = {
         subject.id: subject.source_node.path
@@ -57,7 +64,42 @@ def published_planning_sheets(
     condition = Q(pk__in=[])
     for path in paths.values():
         condition |= Q(published_version__academic_node__path__startswith=path)
-    queryset = published_learning_objects(content_type="pdf").filter(condition)
+    now = timezone.now()
+    queryset = (
+        LearningObject.objects.filter(
+            published_version__isnull=False,
+            archived_at__isnull=True,
+            published_version__academic_node__is_discoverable=True,
+            published_version__content_type="pdf",
+        )
+        .filter(
+            Q(published_version__available_from__isnull=True)
+            | Q(published_version__available_from__lte=now),
+            Q(published_version__available_until__isnull=True)
+            | Q(published_version__available_until__gt=now),
+        )
+        .filter(condition)
+        .select_related(
+            "published_version__academic_node",
+        )
+        .order_by("position", "published_version__title", "id")
+    )
+    if include_assets:
+        queryset = queryset.prefetch_related(
+            Prefetch(
+                "published_version__assets",
+                queryset=LearningObjectAsset.objects.select_related("managed_file"),
+            )
+        )
+    else:
+        queryset = queryset.only(
+            "id",
+            "position",
+            "published_version__id",
+            "published_version__title",
+            "published_version__academic_node__id",
+            "published_version__academic_node__path",
+        )
     if getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False) and not is_content_administrator(
         user
     ):

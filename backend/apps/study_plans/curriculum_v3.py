@@ -59,7 +59,9 @@ def refresh_curriculum(
         .filter(pk__in=subject_ids)
         .select_related("source_node")
     }
-    grouped = published_planning_sheets(user=user, subjects=list(allowed.values()))
+    grouped = published_planning_sheets(
+        user=user, subjects=list(allowed.values()), include_assets=False
+    )
     sheet_ids = list({sheet.pk for sheets in grouped.values() for sheet in sheets})
     written_exams: dict[UUID, list[WrittenExam]] = defaultdict(list)
     if sheet_ids and feature_enabled():

@@ -1,6 +1,8 @@
 """Render one persistent private PDF from a frozen snapshot only."""
 
 import base64
+import contextlib
+import threading
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -157,21 +159,79 @@ def _report_fetcher() -> Any:
     fetcher is now a ``URLFetcher`` whose ``fetch`` may refuse. Importing the old
     name raised on every PDF, so each report download answered 500.
     """
+    from .pdf_child import build_report_fetcher
 
-    from weasyprint.urls import URLFetcher
+    return build_report_fetcher()
 
-    class ReportFetcher(URLFetcher):  # type: ignore[misc]
-        def fetch(self, url: str, headers: Any = None) -> Any:
-            if url.startswith("data:image/png;base64,"):
-                return super().fetch(url, headers)
-            raise ValueError("External resources are not permitted in a study report.")
 
-    return ReportFetcher(allowed_protocols={"data"})
+_PDF_SUBPROCESS_FALLBACK_LOCK = threading.Lock()
+
+
+@contextlib.contextmanager
+def _weasyprint_render_slot() -> Any:
+    """Allow at most one WeasyPrint subprocess at a time per container.
+
+    Each WeasyPrint render transiently allocates ~55-75 MiB in its child
+    process. Serializing concurrent first-time renders prevents a burst of
+    simultaneous downloads from multiplying peak cgroup memory across workers.
+    """
+    import tempfile
+
+    try:
+        import fcntl
+    except ImportError:  # pragma: no cover - non-POSIX fallback
+        with _PDF_SUBPROCESS_FALLBACK_LOCK:
+            yield
+        return
+
+    lock_path = Path(tempfile.gettempdir()) / "lockin-biweekly-pdf.lock"
+    with lock_path.open("a+b") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
+def _render_html_in_subprocess(*, html: str, base_url: str) -> bytes:
+    import json
+    import os
+    import subprocess
+    import sys
+
+    allowed_env = {
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "LANG",
+        "LC_ALL",
+        "FONTCONFIG_PATH",
+        "FONTCONFIG_FILE",
+        "XDG_CACHE_HOME",
+    }
+    env = {key: value for key, value in os.environ.items() if key in allowed_env}
+    env["PYTHONPATH"] = str(settings.BASE_DIR)
+    env["MALLOC_ARENA_MAX"] = "2"
+    payload = json.dumps({"html": html, "base_url": base_url}).encode("utf-8")
+    with _weasyprint_render_slot():
+        completed = subprocess.run(  # noqa: S603 - fixed module invocation with controlled stdin
+            [sys.executable, "-m", "apps.biweekly.pdf_child"],
+            input=payload,
+            capture_output=True,
+            cwd=str(settings.BASE_DIR),
+            env=env,
+            timeout=60,
+            check=False,
+        )
+    if completed.returncode != 0 or not completed.stdout.startswith(b"%PDF"):
+        detail = completed.stderr.decode("utf-8", errors="replace").strip()[:400]
+        raise RuntimeError(f"Biweekly PDF subprocess failed (rc={completed.returncode}): {detail}")
+    return completed.stdout
 
 
 def render_pdf(report: BiweeklySnapshot) -> bytes:
-    from weasyprint import HTML
-
     context = {
         "report": report,
         "logo_data": _logo_data(),
@@ -186,9 +246,12 @@ def render_pdf(report: BiweeklySnapshot) -> bytes:
         context.update(_review_context(report))
         template = "biweekly/review.html"
     html = render_to_string(template, context)
-    document = HTML(string=html, base_url=str(settings.BASE_DIR), url_fetcher=_report_fetcher())
-    rendered: bytes = document.write_pdf()
-    return rendered
+    base_url = str(settings.BASE_DIR)
+    if getattr(settings, "BIWEEKLY_PDF_SUBPROCESS", True):
+        return _render_html_in_subprocess(html=html, base_url=base_url)
+    from .pdf_child import render_html_to_pdf
+
+    return render_html_to_pdf(html=html, base_url=base_url)
 
 
 @transaction.atomic

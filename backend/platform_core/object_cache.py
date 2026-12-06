@@ -36,11 +36,11 @@ from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-FILL_CHUNK_SIZE = 1024 * 1024
-# Two running fills and at most two queued per serving process. A cold-cache
-# burst must not build an unbounded executor queue behind foreground readers.
-FILL_WORKERS = 2
-MAX_IN_FLIGHT_FILLS = 4
+FILL_CHUNK_SIZE = 256 * 1024
+# One running fill and at most one queued per serving process keeps background
+# thread arenas and in-flight S3 read buffers bounded on 4 GB hosts.
+FILL_WORKERS = 1
+MAX_IN_FLIGHT_FILLS = 2
 # A fill that has not finished in this long belongs to a worker that died.
 STALE_PARTIAL_SECONDS = 15 * 60
 # Reads refresh a copy's age for eviction, but not more often than this.

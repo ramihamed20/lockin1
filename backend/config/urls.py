@@ -2,7 +2,6 @@ from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 from django.urls.resolvers import URLPattern, URLResolver
-from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 handler404 = "apps.public_site.views.public_not_found"
 
@@ -13,6 +12,8 @@ urlpatterns: list[URLPattern | URLResolver] = [
 ]
 
 if settings.EXPOSE_API_DOCS:
+    from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+
     urlpatterns += [
         path("api/v1/schema/", SpectacularAPIView.as_view(), name="api-schema"),
         path(

@@ -82,9 +82,17 @@ def _validate_content_cached(
             if cached is not None:
                 _VALIDATION_CACHE.move_to_end(cache_key)
                 return cached
+    if "payload" in content.get_deferred_fields() and content.pk is not None:
+        payload = (
+            ActiveStudyQuestionContent.objects.filter(pk=content.pk)
+            .values_list("payload", flat=True)
+            .first()
+        )
+    else:
+        payload = content.payload
     try:
         ensure_valid_active_study_questions(
-            content.payload,
+            payload,
             difficulty=replace(
                 rule,
                 questions_per_checkpoint=questions_per_checkpoint,

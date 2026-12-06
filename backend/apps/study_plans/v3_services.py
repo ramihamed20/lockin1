@@ -709,7 +709,9 @@ def _apply_scopes_and_exclusions(
             )
             sheet_ids = scope_entry.get("sheet_ids") or []
             if sheet_ids or not scope.include_future_sheets:
-                valid_sheets = published_planning_sheets(user=user, subjects=[subject])[subject.pk]
+                valid_sheets = published_planning_sheets(
+                    user=user, subjects=[subject], include_assets=False
+                )[subject.pk]
                 if sheet_ids:
                     chosen = set(sheet_ids)
                     valid_sheets = [sheet for sheet in valid_sheets if sheet.pk in chosen]

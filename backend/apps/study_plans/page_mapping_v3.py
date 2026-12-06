@@ -8,7 +8,6 @@ from io import BytesIO
 from typing import Any
 
 from django.db import transaction
-from pypdf import PdfReader
 
 from apps.content.models import LearningObjectVersion
 from apps.files.models import ManagedFile
@@ -24,6 +23,8 @@ def _normalize_text(raw: str) -> str:
 
 def _extract_page_signatures(pdf_bytes: bytes) -> list[dict[str, Any]]:
     """Extract normalized text SHA-256 and content/image structure SHA-256 per page."""
+    from pypdf import PdfReader
+
     reader = PdfReader(BytesIO(pdf_bytes))
     signatures: list[dict[str, Any]] = []
     for idx, page in enumerate(reader.pages, start=1):

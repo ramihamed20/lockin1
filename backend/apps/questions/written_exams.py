@@ -54,33 +54,58 @@ def subject_scope(user: User) -> QuerySet[CatalogSubject]:
     return student_subjects(user).select_related("source_node").order_by("position", "title", "id")
 
 
-def visible_sheets(user: User, subjects: list[CatalogSubject]) -> dict[UUID, list[LearningObject]]:
-    eligible = published_planning_sheets(user=user, subjects=subjects)
+def _json_array_length_expr(field_name: str) -> Any:
+    from django.db import connection
+    from django.db.models import Func, IntegerField
+
+    function = "jsonb_array_length" if connection.vendor == "postgresql" else "json_array_length"
+    return Func(field_name, function=function, output_field=IntegerField())
+
+
+def visible_sheets(
+    user: User,
+    subjects: list[CatalogSubject],
+    *,
+    free_by_subject: dict[UUID, set[UUID]] | None = None,
+) -> dict[UUID, list[LearningObject]]:
+    eligible = published_planning_sheets(user=user, subjects=subjects, include_assets=False)
     if not is_free_access_v1_enabled() or has_question_bank_access(user):
         return eligible
-    free_by_subject = resolve_free_sheet_ids_for_subjects(subjects)
+    resolved_free = (
+        free_by_subject
+        if free_by_subject is not None
+        else resolve_free_sheet_ids_for_subjects(subjects)
+    )
     return {
-        subject_id: [sheet for sheet in sheets if sheet.pk in free_by_subject.get(subject_id, ())]
+        subject_id: [sheet for sheet in sheets if sheet.pk in resolved_free.get(subject_id, ())]
         for subject_id, sheets in eligible.items()
     }
 
 
 def published_question_counts(sheet_ids: set[UUID]) -> dict[tuple[UUID, UUID], int]:
-    counts: dict[tuple[UUID, UUID], int] = {}
-    for subject_id, sheet_id, questions in WrittenExam.objects.filter(
-        is_published=True, sheet_id__in=sheet_ids
-    ).values_list("subject_id", "sheet_id", "questions"):
-        key = (subject_id, sheet_id)
-        counts[key] = counts.get(key, 0) + len(questions)
-    return counts
+    if not sheet_ids:
+        return {}
+    from django.db.models import Sum
+
+    rows = (
+        WrittenExam.objects.filter(is_published=True, sheet_id__in=sheet_ids)
+        .values("subject_id", "sheet_id")
+        .annotate(total_questions=Sum(_json_array_length_expr("questions")))
+    )
+    return {
+        (row["subject_id"], row["sheet_id"]): int(row["total_questions"] or 0) for row in rows
+    }
 
 
 def exam_public(exam: WrittenExam) -> dict[str, Any]:
+    annotated_count = getattr(exam, "question_count", None)
     return {
         "id": str(exam.pk),
         "title": exam.title,
         "total": exam.total,
-        "question_count": len(exam.questions),
+        "question_count": int(annotated_count)
+        if annotated_count is not None
+        else len(exam.questions),
     }
 
 

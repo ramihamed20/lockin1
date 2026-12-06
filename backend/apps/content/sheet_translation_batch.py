@@ -28,13 +28,10 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from botocore.exceptions import BotoCoreError, ClientError
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
 from django.db.models import Q
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError
 
 from apps.accounts.models import User
 from apps.administration.catalog import Capability
@@ -863,6 +860,10 @@ def extract_pdf_pages_text(
 
     if managed_file.kind != ManagedFile.Kind.PDF or not managed_file.blob.name:
         return {}
+    from botocore.exceptions import BotoCoreError, ClientError
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError
+
     handle = None
     pages_text: dict[int, str] = {}
     try:

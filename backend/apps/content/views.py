@@ -423,20 +423,29 @@ class CatalogMaterialListView(APIView):
             has_full_study_access,
             resolve_free_sheet_ids_for_subjects,
         )
-
-        from apps.questions.written_exams import feature_enabled, published_question_counts, visible_sheets
+        from apps.questions.written_exams import (
+            feature_enabled,
+            published_question_counts,
+            visible_sheets,
+        )
 
         documents_by_subject = _published_documents_by_subject(branches)
-        eligible_written = set()
+        full_access = has_full_study_access(user)
+        free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(branches)
+        eligible_written: set[tuple[UUID, UUID]] = set()
         if any(documents_by_subject.values()) and feature_enabled():
             eligible_written = {
                 (subject_id, sheet.pk)
-                for subject_id, sheets in visible_sheets(user, branches).items()
+                for subject_id, sheets in visible_sheets(
+                    user, branches, free_by_subject=free_sheets_by_subject
+                ).items()
                 for sheet in sheets
             }
-        written_counts = published_question_counts({sheet_id for _, sheet_id in eligible_written})
-        full_access = has_full_study_access(user)
-        free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(branches)
+        written_counts = (
+            published_question_counts({sheet_id for _, sheet_id in eligible_written})
+            if eligible_written
+            else {}
+        )
         results = []
         for subject in branches:
             documents = documents_by_subject.get(subject.id, [])

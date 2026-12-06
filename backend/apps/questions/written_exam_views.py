@@ -93,9 +93,9 @@ class ExamDirectoryView(APIView):
         sheet_ids = {sheet.pk for sheets in grouped.values() for sheet in sheets}
         exams = published_question_counts(sheet_ids)
         legacy = set(
-            WrittenQuestion.objects.filter(is_published=True, subject__in=subjects).values_list(
-                "subject_id", flat=True
-            )
+            WrittenQuestion.objects.filter(is_published=True, subject__in=subjects)
+            .values_list("subject_id", flat=True)
+            .distinct()
         )
         rows = []
         for subject in subjects:
@@ -115,6 +115,8 @@ class ExamDirectoryView(APIView):
 
 class ExamSubjectView(WrittenExamView):
     def get(self, request: Request, subject_id: UUID) -> Response:
+        from .written_exams import _json_array_length_expr
+
         user = user_for(request)
         subject = get_object_or_404(subject_scope(user), pk=subject_id)
         sheets = visible_sheets(user, [subject])[subject.pk]
@@ -129,9 +131,11 @@ class ExamSubjectView(WrittenExamView):
                 | Q(pk__in=history.order_by().values("exam_id"))
             )
             .select_related("sheet__published_version", "sheet__current_version")
+            .defer("questions")
         )
         latest = history.filter(exam_id=OuterRef("pk"))
         exams = exams.annotate(
+            question_count=_json_array_length_expr("questions"),
             latest_id=Subquery(latest.values("id")[:1]),
             latest_status=Subquery(latest.values("status")[:1]),
             latest_score=Subquery(latest.values("score_hundredths")[:1]),

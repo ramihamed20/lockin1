@@ -77,6 +77,61 @@ class LearningObjectVersionSerializer(serializers.ModelSerializer[LearningObject
         return {"context_type": "study", "context_id": str(version.id)}
 
 
+_ISO_DATETIME = serializers.DateTimeField()
+
+
+def _serialize_version_fast(
+    version: LearningObjectVersion, *, block_file_export: bool
+) -> dict[str, Any]:
+    """Serialize a prefetched LearningObjectVersion without per-row DRF serializer churn."""
+    allow_export = version.allow_download and not block_file_export
+    assets = [
+        {
+            "id": str(asset.id),
+            "file_id": str(asset.managed_file_id),
+            "role": asset.role,
+            "position": asset.position,
+            "original_name": asset.managed_file.original_name,
+            "content_type": asset.managed_file.content_type,
+            "size_bytes": asset.managed_file.size_bytes,
+            "view_url": f"/api/v1/files/{asset.managed_file_id}/view",
+            "download_url": (
+                f"/api/v1/files/{asset.managed_file_id}/download" if allow_export else None
+            ),
+        }
+        for asset in version.assets.all()
+    ]
+    return {
+        "id": str(version.id),
+        "version_number": version.version_number,
+        "academic_node_id": str(version.academic_node_id),
+        "academic_node_title": version.academic_node.title,
+        "content_type": version.content_type,
+        "title": version.title,
+        "summary": version.summary,
+        "language": version.language,
+        "allow_download": version.allow_download,
+        "metadata": version.metadata,
+        "available_from": (
+            _ISO_DATETIME.to_representation(version.available_from)
+            if version.available_from is not None
+            else None
+        ),
+        "available_until": (
+            _ISO_DATETIME.to_representation(version.available_until)
+            if version.available_until is not None
+            else None
+        ),
+        "assets": assets,
+        "focus_context": (
+            {"context_type": "study", "context_id": str(version.id)}
+            if version.content_type == LearningObjectVersion.ContentType.PDF
+            else None
+        ),
+        "created_at": _ISO_DATETIME.to_representation(version.created_at),
+    }
+
+
 class PublicLearningObjectSerializer(serializers.ModelSerializer[LearningObject]):
     version = serializers.SerializerMethodField()
     is_bookmarked = serializers.SerializerMethodField()
@@ -91,10 +146,10 @@ class PublicLearningObjectSerializer(serializers.ModelSerializer[LearningObject]
         version = learning_object.published_version
         if version is None:
             return None
-        return LearningObjectVersionSerializer(
+        return _serialize_version_fast(
             version,
-            context={**self.context, "block_file_export": learning_object.block_file_export},
-        ).data
+            block_file_export=learning_object.block_file_export,
+        )
 
     def get_is_bookmarked(self, learning_object: LearningObject) -> bool:
         bookmarked_ids = self.context.get("bookmarked_ids", set())

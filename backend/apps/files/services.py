@@ -5,13 +5,10 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from botocore.exceptions import BotoCoreError, ClientError
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.utils import timezone
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError
 
 from apps.accounts.models import User
 from apps.audit.services import record_audit
@@ -40,11 +37,16 @@ def inspect_managed_pdf(managed_file: ManagedFile) -> PdfObjectInspection:
 
     if managed_file.kind != ManagedFile.Kind.PDF:
         return PdfObjectInspection(None, None, "not_pdf")
+    from botocore.exceptions import BotoCoreError, ClientError
+
     handle = None
     try:
         stored_size = int(managed_file.blob.storage.size(managed_file.blob.name))
     except (BotoCoreError, ClientError, OSError, TypeError, ValueError):
         return PdfObjectInspection(None, None, "missing_object")
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError
+
     try:
         handle = managed_file.blob.storage.open(managed_file.blob.name, "rb")
         count = len(PdfReader(handle, strict=False).pages)
@@ -163,6 +165,9 @@ def _checksum(upload: UploadedFile) -> str:
 
 
 def _pdf_page_count(upload: UploadedFile) -> int | None:
+    from pypdf import PdfReader
+    from pypdf.errors import PdfReadError
+
     upload.seek(0)
     try:
         count = len(PdfReader(upload, strict=False).pages)
