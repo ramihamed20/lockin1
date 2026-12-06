@@ -306,21 +306,25 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
                   <span className="checkout-method-check" aria-hidden="true"><Check size={15} /></span>
                 </label>)}
               </fieldset>
-              {method === "split" && <label className="field"><span>{t("المبلغ من المحفظة بالدينار", "Amount from wallet in LYD")}</span>
-                <input inputMode="decimal" dir="ltr" value={contribution} placeholder="0.000" maxLength={10} onChange={event => setContribution(event.target.value)} />
-              </label>}
-              {usingCodes && <div className="checkout-code-fields">
-                <p><Ticket size={17} aria-hidden="true" />{t("استخدم كرت ليبيانا تجريبي من 13 رقمًا أو كود Lock-in.", "Use a 13-digit Libyana preview card or a prepaid Lock-in code.")}</p>
-                {codes.map((code, index) => <label className="field" key={index}><span>{t("الكرت أو الكود", "Card or code")} {index + 1}</span>
-                  <input type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={29} required value={code}
-                    onChange={event => setCodes(codes.map((item, i) => i === index ? normalizeWalletDigits(event.target.value.trim()).toUpperCase() : item))} />
-                </label>)}
-                <div className="checkout-actions">
-                  {codes.length < 5 && <button className="btn btn-soft" type="button" onClick={() => setCodes([...codes, ""])}>{t("إضافة رمز", "Add code")}</button>}
-                  {codes.length > 1 && <button className="btn btn-soft" type="button" onClick={() => setCodes(codes.slice(0, -1))}>{t("حذف آخر رمز", "Remove last code")}</button>}
-                </div>
-              </div>}
-              {walletShare > balance && <p className="form-alert error" role="status">{t("رصيد المحفظة أقل من المبلغ المختار.", "Your wallet balance is below the selected amount.")}</p>}
+              <div className="checkout-funding" data-code-methods={methods.length > 1 || undefined}>
+                {method === "split" && <label className="field"><span>{t("المبلغ من المحفظة بالدينار", "Amount from wallet in LYD")}</span>
+                  <input inputMode="decimal" dir="ltr" value={contribution} placeholder="0.000" maxLength={10} onChange={event => setContribution(event.target.value)} />
+                </label>}
+                {usingCodes ? <div className="checkout-code-fields">
+                  <p><Ticket size={17} aria-hidden="true" />{t("استخدم كرت ليبيانا تجريبي من 13 رقمًا أو كود Lock-in.", "Use a 13-digit Libyana preview card or a prepaid Lock-in code.")}</p>
+                  {codes.map((code, index) => <label className="field" key={index}><span>{t("الكرت أو الكود", "Card or code")} {index + 1}</span>
+                    <input type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={29} required value={code}
+                      onChange={event => setCodes(codes.map((item, i) => i === index ? normalizeWalletDigits(event.target.value.trim()).toUpperCase() : item))} />
+                  </label>)}
+                  <div className="checkout-actions">
+                    {codes.length < 5 && <button className="btn btn-soft" type="button" onClick={() => setCodes([...codes, ""])}>{t("إضافة رمز", "Add code")}</button>}
+                    {codes.length > 1 && <button className="btn btn-soft" type="button" onClick={() => setCodes(codes.slice(0, -1))}>{t("حذف آخر رمز", "Remove last code")}</button>}
+                  </div>
+                </div> : <div className="checkout-wallet-funds">
+                  <span>{t("رصيد المحفظة", "Wallet balance")}</span><strong><bdi>{money(balance)}</bdi></strong>
+                </div>}
+                {walletShare > balance && <p className="form-alert error" role="status">{t("رصيد المحفظة أقل من المبلغ المختار.", "Your wallet balance is below the selected amount.")}</p>}
+              </div>
               {!!error && <p className="form-alert error" role="alert">{error}</p>}
               <div className="checkout-actions">
                 <button className="btn btn-soft" type="button" onClick={() => goTo(0)}><Back size={17} aria-hidden="true" />{t("رجوع", "Back")}</button>

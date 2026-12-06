@@ -68,8 +68,8 @@ export const catalogWorkspaceApi = {
     }), () => answerQuestionOffline(userId, sheetId, source, questionId, choiceIds));
   },
   /**
-   * Try an answered question again. The recorded answer and XP stay put; a
-   * wrong try is one more mistake in Review, counted once per `retryKey`.
+   * Try an answered question again. The first correct retry can earn reduced
+   * XP. Wrong tries count in Review once per `retryKey`.
    * @param {string} sheetId
    * @param {string} questionId
    * @param {string[]} choiceIds

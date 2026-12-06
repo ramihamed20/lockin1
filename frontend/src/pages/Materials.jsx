@@ -12,6 +12,7 @@ import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { preloadCatalogDocument } from "../hooks/useCatalogDocument.js";
 import { LoadingPanel, EmptyState, ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
 import { CatalogSheetCard } from "../components/learning/CatalogSheetCard.jsx";
+import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
 import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
 import { sheetCoverTone } from "../lib/sheetPresentation.js";
 import { useI18n } from "../components/I18nProvider.jsx";
@@ -31,15 +32,15 @@ export default function Materials({ user = null }) {
   const options = useAsyncData(
     signal => user?.id ? learnFromOthersApi.options(signal) : Promise.resolve(null), [user?.id]
   );
-  const destination = options.data?.selected;
+  const destination = options.data?.selected?.sheets ? options.data.selected : null;
   const showingPilot = params.has("curriculum");
   const validPilot = destination && params.get("curriculum") === destination.id;
   const university = direction === "rtl" ? destination?.program_name_ar : destination?.program_name_en;
   return <Page width="sheets" title={t("route.materials")} headingHandled>
     {showingPilot ? (
       <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
-        <CatalogDirectoryHeader id="cohort-materials-heading" title={validPilot ? university : t("route.materials")}
-          backTo={validPilot ? "/materials" : ""} backLabel={t("pilot.primary")} />
+        <CatalogDirectoryHeader id="cohort-materials-heading" title={validPilot ? university : t("route.materials")} />
+        {validPilot && <CurriculumSwitch university={university} to="/materials" showingPilot />}
         {options.loading ? <LoadingPanel /> : validPilot
           ? <PilotMaterials key={`${user.id}/${destination.id}`} destination={destination} />
           : <ErrorPanel message={t("pilot.unavailable")} />}
@@ -84,9 +85,7 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
   return (
     <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
       <CatalogDirectoryHeader id="cohort-materials-heading" title={t("route.materials")} />
-      {destination && <Link className="btn btn-soft" to={pilotMaterialsPath(destination.id)}>
-        {t("materials.openNamed", { name: university })}
-      </Link>}
+      {destination && <CurriculumSwitch university={university} to={pilotMaterialsPath(destination.id)} showingPilot={false} />}
       {materials.length === 0
         ? <EmptyState icon="study" title={t("materials.noCohortMaterialsTitle")} text={t("materials.noCohortMaterialsText")} />
         : (

@@ -11,6 +11,7 @@ export const writtenKinds = {
 };
 
 export const stages = {
+  discarded: ["Discarded", "تم تجاهل المحاولة"],
   in_progress: ["In progress", "قيد الحل"], submitted: ["Submitted", "تم تسليم الامتحان"],
   queued: ["Queued", "في طابور التصحيح"], analyzing: ["Analyzing", "تحليل الإجابات"],
   grading: ["Grading", "تصحيح الإجابات"], completed: ["Completed", "اكتمل التصحيح"],

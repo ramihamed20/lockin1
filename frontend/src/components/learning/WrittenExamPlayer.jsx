@@ -15,7 +15,7 @@ function storeDraft(key, draft) {
   } catch { return false; }
 }
 
-export function WrittenExamPlayer({ session, userId, onUpdate }) {
+export function WrittenExamPlayer({ session, userId, onUpdate, onDiscard }) {
   const label = useWrittenLabels();
   const key = `lockin:written-exam:draft:${userId}:${session.id}`;
   const endpoint = `/written-exams/sessions/${session.id}`;
@@ -23,7 +23,7 @@ export function WrittenExamPlayer({ session, userId, onUpdate }) {
   const [server, setServer] = useState(session);
   const [error, setError] = useState("");
   const [stored, setStored] = useState(true);
-  const [dialog, setDialog] = useState(false);
+  const [dialog, setDialog] = useState("");
   const dialogRef = useRef(null);
   const [allowAi, setAllowAi] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -37,6 +37,7 @@ export function WrittenExamPlayer({ session, userId, onUpdate }) {
   const values = responses[position] ?? Array(question.response_slots).fill("");
   const answered = Object.values(responses).filter((row) => row.some((value) => value.trim())).length;
   const conflict = draft && draft.revision !== server.revision;
+  const discarding = dialog === "discard";
 
   function edit(nextPosition, nextResponses) {
     const next = { revision: current.current?.revision ?? server.revision, position: nextPosition,
@@ -102,7 +103,7 @@ export function WrittenExamPlayer({ session, userId, onUpdate }) {
     } catch (problem) {
       setError(problem.message);
       if (problem.status === 409) {
-        setDialog(false);
+        setDialog("");
         try {
           const fresh = await request(endpoint);
           if (fresh.status === "in_progress") setServer(fresh);
@@ -110,6 +111,25 @@ export function WrittenExamPlayer({ session, userId, onUpdate }) {
         } catch (refreshError) { setError(refreshError.message); }
       }
     } finally { setSubmitting(false); }
+  }
+
+  async function discard() {
+    setSubmitting(true);
+    setError("");
+    try {
+      await inFlight.current?.catch(() => null);
+      await onDiscard();
+      storeDraft(key, null);
+    } catch (problem) {
+      setError(problem.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function openDialog(action) {
+    setError("");
+    setDialog(action);
   }
 
   function resolveConflict(keepLocal) {
@@ -137,15 +157,20 @@ export function WrittenExamPlayer({ session, userId, onUpdate }) {
       <div className="written-exam-toolbar">
         <button type="button" className="btn btn-soft" disabled={position === 0 || submitting} onClick={() => edit(position - 1, {})}>{label("Previous", "السابق")}</button>
         {position + 1 < session.question_count && <button type="button" className="btn btn-soft" disabled={submitting} onClick={() => edit(position + 1, {})}>{values.some((value) => value.trim()) ? label("Next", "التالي") : label("Skip", "تخطَّ")}</button>}
-        <button type="button" className="btn btn-primary" disabled={Boolean(conflict) || submitting} onClick={() => setDialog(true)}>{label("Finish exam", "إنهاء الامتحان")}</button>
+        {onDiscard && <button type="button" className="btn btn-soft" disabled={submitting} onClick={() => openDialog("discard")}>{label("Start over", "البدء من جديد")}</button>}
+        <button type="button" className="btn btn-primary" disabled={Boolean(conflict) || submitting} onClick={() => openDialog("submit")}>{label("Finish exam", "إنهاء الامتحان")}</button>
       </div>
     </section>
-    <dialog ref={dialogRef} className="written-exam-dialog" aria-labelledby="written-confirm-title" onCancel={(event) => { event.preventDefault(); if (!submitting) setDialog(false); }}>
-      <div className="written-form"><h2 id="written-confirm-title">{label("Submit your exam?", "هل تريد تسليم الامتحان؟")}</h2>
-        <p>{session.question_count - answered} {label("unanswered questions. Answers lock once submitted.", "أسئلة بلا إجابة. تُقفل الإجابات بعد التسليم.")}</p>
-        {server.ai_available && <label className="written-exam-consent"><input type="checkbox" checked={allowAi} disabled={submitting} onChange={(event) => setAllowAi(event.target.checked)} /><span>{label("Allow Cloudflare Workers AI to evaluate answers that need semantic review. Keep personal information out of answers. Without consent those answers go to manual review.", "أوافق على معالجة الإجابات التي تحتاج تقييم المعنى عبر Cloudflare Workers AI. تجنّب كتابة معلومات شخصية. عند عدم الموافقة، تُحال هذه الإجابات للمراجعة اليدوية.")}</span></label>}
+    <dialog ref={dialogRef} className="written-exam-dialog" aria-labelledby="written-confirm-title" onCancel={(event) => { event.preventDefault(); if (!submitting) setDialog(""); }}>
+      <div className="written-form"><h2 id="written-confirm-title">{discarding ? label("Start a new attempt?", "هل تريد بدء محاولة جديدة؟") : label("Submit your exam?", "هل تريد تسليم الامتحان؟")}</h2>
+        <p>{discarding ? label("Your current answers will be discarded.", "سيتم تجاهل إجابات المحاولة الحالية.") : <>{session.question_count - answered} {label("unanswered questions. Answers lock once submitted.", "أسئلة بلا إجابة. تُقفل الإجابات بعد التسليم.")}</>}</p>
+        {!discarding && server.ai_available && <label className="written-exam-consent"><input type="checkbox" checked={allowAi} disabled={submitting} onChange={(event) => setAllowAi(event.target.checked)} /><span>{label("Allow Cloudflare Workers AI to evaluate answers that need semantic review. Keep personal information out of answers. Without consent those answers go to manual review.", "أوافق على معالجة الإجابات التي تحتاج تقييم المعنى عبر Cloudflare Workers AI. تجنّب كتابة معلومات شخصية. عند عدم الموافقة، تُحال هذه الإجابات للمراجعة اليدوية.")}</span></label>}
         {error && dialog && <p role="alert">{error}</p>}
-        <div className="written-exam-toolbar"><button className="btn btn-soft" type="button" disabled={submitting} onClick={() => setDialog(false)}>{label("Keep writing", "تابع الإجابة")}</button><button className="btn btn-primary" type="button" disabled={submitting} onClick={submit}>{submitting ? label("Submitting…", "جارٍ التسليم…") : label("Submit exam", "تسليم الامتحان")}</button></div>
+        <div className="written-exam-toolbar">
+          <button className="btn btn-soft" type="button" disabled={submitting} onClick={() => setDialog("")}>{label("Keep writing", "تابع الإجابة")}</button>
+          {discarding ? <button className="btn btn-danger" type="button" disabled={submitting} onClick={discard}>{submitting ? label("Starting…", "جارٍ البدء…") : label("Start without saving", "البدء دون حفظ")}</button>
+            : <button className="btn btn-primary" type="button" disabled={submitting} onClick={submit}>{submitting ? label("Submitting…", "جارٍ التسليم…") : label("Submit exam", "تسليم الامتحان")}</button>}
+        </div>
       </div>
     </dialog>
   </div>;

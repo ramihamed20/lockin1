@@ -95,6 +95,11 @@
 .wallet-hero-label svg { color: var(--accent-text); }
 .wallet-hero-actions { justify-content: space-between; flex-wrap: wrap; }
 .wallet-hero-actions > span { color: var(--muted); font-size: .8rem; font-weight: 650; }
+.wallet-student .wallet-skeleton-label { inline-size: 7rem; block-size: 1rem; }
+.wallet-student .wallet-skeleton-refresh { inline-size: 44px; block-size: 44px; }
+.wallet-student .wallet-skeleton-amount { inline-size: min(12rem, 100%); block-size: clamp(2.25rem, 6vw, 3.5rem); }
+.wallet-student .wallet-skeleton-code { block-size: 44px; }
+.wallet-student .skeleton-button { block-size: 44px; }
 .wallet-student .wallet-icon-button {
   width: 44px;
   height: 44px;

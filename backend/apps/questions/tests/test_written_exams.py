@@ -208,6 +208,43 @@ def test_sheet_flow_recovery_snapshot_scores_and_history(exam_data, total, point
 
 
 @pytest.mark.django_db
+def test_start_again_while_grading_and_after_discarding_saved_draft(exam_data):
+    exam, student, _ = exam_data
+    client = client_for(student)
+    first = start(client, exam)
+    answers = {"0": ["ulna", "radius"]}
+    pending, _ = submit(client, first, answers)
+    assert pending["practice_available"] is True
+
+    second = start(client, exam, previous=first["id"])
+    assert second["id"] != first["id"]
+    assert second["responses"] == {}
+    assert start(client, exam, previous=first["id"])["id"] == second["id"]
+    assert start(client, exam, previous=second["id"])["id"] == second["id"]
+    draft_path = f"{BASE}/sessions/{second['id']}"
+    saved = client.patch(
+        draft_path,
+        {"revision": second["revision"], "position": 1, "responses": answers},
+        format="json",
+    )
+    assert saved.status_code == 200
+
+    key = uuid4()
+    third = start(client, exam, key, previous=second["id"], discard_draft=True)
+    assert third["id"] != second["id"]
+    assert third["responses"] == {} and third["position"] == 0
+    assert start(client, exam, key, previous=second["id"], discard_draft=True)["id"] == third["id"]
+    assert client.get(draft_path).json()["status"] == Status.DISCARDED
+    assert WrittenExamSession.objects.get(pk=second["id"]).responses == {}
+    assert WrittenExamSession.objects.get(pk=first["id"]).responses == answers
+    stale_submit = client.post(
+        f"{draft_path}/submit", {"revision": saved.json()["revision"]}, format="json"
+    )
+    assert stale_submit.status_code == 409
+    assert WrittenExamSession.objects.filter(user=student, status=Status.IN_PROGRESS).count() == 1
+
+
+@pytest.mark.django_db
 def test_timeout_hides_provisional_grade_and_audits_review(exam_data, settings, monkeypatch):
     exam, student, staff = exam_data
     settings.WRITTEN_AI_ENABLED = True

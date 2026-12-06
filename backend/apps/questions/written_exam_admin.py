@@ -474,7 +474,7 @@ class AdminExamPreviewStatusView(_AssessmentPermissionView):
 class AdminExamAttemptsView(_AssessmentPermissionView):
     def get(self, request: Request, exam_id: UUID) -> Response:
         exam = get_object_or_404(WrittenExam, pk=exam_id)
-        queryset = exam.sessions.exclude(status=Status.IN_PROGRESS).exclude(
+        queryset = exam.sessions.exclude(status__in=(Status.IN_PROGRESS, Status.DISCARDED)).exclude(
             snapshot__has_key="preview"
         )
         state = request.query_params.get("state")
@@ -496,9 +496,9 @@ class AdminExamAttemptsView(_AssessmentPermissionView):
 class AdminExamGradeView(_AssessmentPermissionView):
     def get(self, request: Request, session_id: UUID) -> Response:
         item = get_object_or_404(
-            WrittenExamSession.objects.exclude(status=Status.IN_PROGRESS).exclude(
-                snapshot__has_key="preview"
-            ),
+            WrittenExamSession.objects.exclude(
+                status__in=(Status.IN_PROGRESS, Status.DISCARDED)
+            ).exclude(snapshot__has_key="preview"),
             pk=session_id,
         )
         return Response(

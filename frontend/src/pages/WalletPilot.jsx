@@ -5,6 +5,7 @@ import { walletApi } from "../api/wallet.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
+import { Skeleton, SkeletonButton, SkeletonText } from "../components/ui/index.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { normalizeWalletDigits, walletAmount, walletMillimes } from "./walletMoney.js";
 import "./wallet-pilot.css";
@@ -142,7 +143,20 @@ export default function WalletPilot() {
       <h1 id="wallet-heading">{t.title}</h1>
       <Link className="btn btn-soft" to="/subscription">{t.subscriptions}<ChevronRight className="wallet-chevron" size={16} aria-hidden="true" /></Link>
     </header>
-    {summary.loading && <p className="wallet-panel" role="status">{t.loading}</p>}
+    {summary.loading && <>
+      <span className="visually-hidden" role="status">{t.loading}</span>
+      <div className="wallet-hero" aria-hidden="true">
+        <div className="wallet-hero-top"><Skeleton className="wallet-skeleton-label" /><Skeleton shape="circle" className="wallet-skeleton-refresh" /></div>
+        <Skeleton className="wallet-skeleton-amount" />
+        <div className="wallet-hero-actions"><SkeletonButton /><Skeleton className="wallet-skeleton-label" /></div>
+      </div>
+      <div className="wallet-panel" aria-hidden="true">
+        <Skeleton className="wallet-skeleton-label" /><Skeleton className="wallet-skeleton-code" /><SkeletonButton />
+      </div>
+      <div className="wallet-panel" aria-hidden="true">
+        <Skeleton className="wallet-skeleton-label" /><SkeletonText lines={2} />
+      </div>
+    </>}
     {summary.error && <section className="wallet-panel" role="alert"><p>{t.loadError}</p><button className="btn btn-soft" onClick={summary.reload}>{t.retry}</button></section>}
     {data && <>
       <section className="wallet-hero" aria-label={t.balance}>

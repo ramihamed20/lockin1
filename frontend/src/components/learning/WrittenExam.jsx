@@ -1,7 +1,8 @@
 import { ArrowUpRight, BookOpen, FileText } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { request } from "../../api/client.js";
+import { generateIdempotencyKey } from "../../api/pagination.js";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { EmptyState, ErrorPanel, LoadingPanel } from "../ui/index.jsx";
 import { DirectoryState } from "./QuestionDirectory.jsx";
@@ -63,7 +64,7 @@ export function WrittenExamSubject({ subject, sheetId, userId, planExam }) {
     setError("");
     try {
       const next = await request(`/written-exams/${exam.id}/start`, {
-        method: "POST", body: { key: window.crypto.randomUUID() }, allowOfflineQueue: false,
+        method: "POST", body: { key: generateIdempotencyKey() }, allowOfflineQueue: false,
       });
       setParams({ subject, session: next.id });
     } catch (problem) { setError(problem.message); }
@@ -113,23 +114,38 @@ function SessionBody({ initial, userId }) {
   const [session, setSession] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const startKey = useRef(null);
   const [, setParams] = useSearchParams();
+  async function startAgain(discardDraft = false) {
+    if (startKey.current?.discardDraft !== discardDraft) {
+      startKey.current = { discardDraft, key: generateIdempotencyKey() };
+    }
+    const next = await request(`/written-exams/${session.exam}/start`, {
+      method: "POST", allowOfflineQueue: false,
+      body: { key: startKey.current.key, previous: session.id, discard_draft: discardDraft },
+    });
+    startKey.current = null;
+    if (next.id === session.id) setSession(next);
+    else setParams({ subject: session.subject, session: next.id }, { replace: discardDraft });
+  }
+
   async function practice() {
     setBusy(true);
     setError("");
-    try {
-      const next = await request(`/written-exams/${session.exam}/start`, {
-        method: "POST", body: { key: window.crypto.randomUUID(), previous: session.id }, allowOfflineQueue: false,
-      });
-      setParams({ subject: session.subject, session: next.id });
-    } catch (problem) { setError(problem.message); }
+    try { await startAgain(); }
+    catch (problem) { setError(problem.message); }
     finally { setBusy(false); }
   }
+  const practiceButton = session.practice_available && <button className="btn btn-primary" type="button" disabled={busy} onClick={practice}>
+    {label("Start a new attempt", "بدء محاولة جديدة")}
+  </button>;
   return <DirectoryState title={session.title} backTo={writtenLink({ subject: session.subject, sheet: session.sheet })} backLabel={label("Back to sheet", "العودة إلى الشيت")}>
     {error && <p role="alert">{error}</p>}
-    {session.status === "in_progress" ? <WrittenExamPlayer session={session} userId={userId} onUpdate={setSession} />
+    {session.status === "in_progress" ? <WrittenExamPlayer session={session} userId={userId} onUpdate={setSession} onDiscard={session.practice_available ? () => startAgain(true) : undefined} />
       : session.status === "completed" ? <WrittenExamResult session={session} onPractice={practice} busy={busy} practiceAvailable={session.practice_available} />
-        : <WrittenExamAnalysis session={session} onUpdate={setSession} />}
+        : session.status === "discarded" ? <section className="written-exam-surface written-form">
+          <h2>{label(...stages.discarded)}</h2>{practiceButton}
+        </section> : <WrittenExamAnalysis session={session} onUpdate={setSession}>{practiceButton}</WrittenExamAnalysis>}
     {session.status !== "in_progress" && <History session={session} subject={session.subject} userId={userId} />}
   </DirectoryState>;
 }

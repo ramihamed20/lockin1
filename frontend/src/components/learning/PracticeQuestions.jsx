@@ -223,7 +223,7 @@ function PracticePlayer({ set, backTo, onRoundEnd }) {
   const [queue, setQueue] = useState(/** @type {typeof set.slides | null} */ (null));
   const [round, setRound] = useState(0);
   const [sessionXp, setSessionXp] = useState(0);
-  if (!queue) return <PracticeStart set={set} onStart={(slides) => { setQueue(slides); setRound(1); }} />;
+  if (!queue) return <PracticeStart set={set} onStart={(slides) => { setQueue(slides); setRound(1); setSessionXp(0); }} />;
   return (
     <PracticeRound
       key={round}
