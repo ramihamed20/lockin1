@@ -361,7 +361,13 @@ export function SegmentedControl({ value, onChange, label, options, variant = "t
  * handler, so clicking elsewhere can neither add nor remove it.
  * @param {{ to: string, current: boolean, children: import("react").ReactNode, className?: string } & Record<string, any>} props
  */
-export function NavItem({ to, current, children, className = "", ...rest }) {
+export function NavItem({ to, current, children, className = "", onMouseEnter, onFocus, ...rest }) {
+  const warmRoute = () => {
+    if (typeof to !== "string" || current) return;
+    void import("../../lib/routePrefetch.js")
+      .then(({ prefetchRouteOnIntent }) => prefetchRouteOnIntent(to))
+      .catch(() => undefined);
+  };
   return (
     <Link
       to={to}
@@ -370,6 +376,14 @@ export function NavItem({ to, current, children, className = "", ...rest }) {
       {...(current ? { "data-ix-current": "" } : {})}
       className={classNames(className)}
       draggable="false"
+      onMouseEnter={(event) => {
+        warmRoute();
+        onMouseEnter?.(event);
+      }}
+      onFocus={(event) => {
+        warmRoute();
+        onFocus?.(event);
+      }}
       {...rest}
     >
       {children}

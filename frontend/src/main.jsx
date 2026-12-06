@@ -45,6 +45,14 @@ installInteractionRuntime();
 // layout is never waiting on this.
 installViewportSync();
 installClientErrorReporting();
+if (typeof document !== "undefined") {
+  const syncPageHidden = () => {
+    if (document.visibilityState === "hidden") document.documentElement.dataset.pageHidden = "1";
+    else delete document.documentElement.dataset.pageHidden;
+  };
+  syncPageHidden();
+  document.addEventListener("visibilitychange", syncPageHidden);
+}
 // `__LOCKIN_BUILD__` in the console answers "which build is this device on?"
 // when diagnosing a stale deployment. Settings shows the same values.
 window.__LOCKIN_BUILD__ = BUILD_INFO;

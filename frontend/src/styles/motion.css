@@ -48,3 +48,10 @@
     to { transform: translateX(var(--p2-exit-x, -8px)); opacity: 0; }
   }
 }
+
+/* Pause decorative/continuous CSS animations while the page is backgrounded. */
+:root[data-page-hidden="1"] *,
+:root[data-page-hidden="1"] *::before,
+:root[data-page-hidden="1"] *::after {
+  animation-play-state: paused !important;
+}

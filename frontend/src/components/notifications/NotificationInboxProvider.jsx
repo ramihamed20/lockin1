@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { createNotificationInbox, notificationActionMessage } from "../../lib/notificationInbox.js";
 
@@ -50,7 +50,9 @@ export function NotificationInboxProvider({ children, userId }) {
     return result;
   }, [inbox]);
 
-  return <InboxContext.Provider value={{ inbox, act }}>{children}</InboxContext.Provider>;
+  const value = useMemo(() => ({ inbox, act }), [act, inbox]);
+
+  return <InboxContext.Provider value={value}>{children}</InboxContext.Provider>;
 }
 
 export function useNotificationInbox(mode, active = true) {

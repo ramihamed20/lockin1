@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
 import { useI18n } from "../I18nProvider.jsx";
 import { routeDirection, effectiveMotion, motionPreference, readMotionPreference, storeMotionPreference, MOTION_KEY, MOTION_CHANGE, MOTION_PREVIEW, REDUCED_QUERY } from "../../lib/motionPolicy.js";
@@ -50,7 +50,16 @@ export function MotionProvider({ children }) {
     storeMotionPreference(next);
   }, []);
 
-  return <MotionContext.Provider value={{ enabled: MOTION_PREVIEW, preference, effective, systemReduced, setPreference, direction }}>
+  const value = useMemo(() => ({
+    enabled: MOTION_PREVIEW,
+    preference,
+    effective,
+    systemReduced,
+    setPreference,
+    direction
+  }), [direction, effective, preference, setPreference, systemReduced]);
+
+  return <MotionContext.Provider value={value}>
     {children}
   </MotionContext.Provider>;
 }

@@ -525,7 +525,7 @@ a.streak-card:hover:where(html.ix-hover *) {
 }
 
 .drawer-backdrop {
-  transition: opacity var(--motion-base), backdrop-filter var(--motion-base);
+  transition: opacity var(--motion-base);
 }
 
 @media (max-width: 900px) {

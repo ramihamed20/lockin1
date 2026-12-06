@@ -3,6 +3,9 @@ import { captureOfflineSession, currentOfflineUserId } from "./sessionScope.js";
 
 const runtimeAnchors = new Map();
 const reportedRollbacks = new Set();
+const importedKeyCache = new Map();
+const verifiedClaimsCache = new Map();
+const VERIFIED_CACHE_MAX = 8;
 
 function decodeBase64Url(value) {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -14,14 +17,27 @@ function decodeBase64(value) {
   return Uint8Array.from(globalThis.atob(value), (character) => character.charCodeAt(0));
 }
 
+async function importPublicKey(publicKeyBase64) {
+  const cached = importedKeyCache.get(publicKeyBase64);
+  if (cached) return cached;
+  const key = await globalThis.crypto.subtle.importKey("raw", decodeBase64(publicKeyBase64), "Ed25519", false, ["verify"]);
+  if (importedKeyCache.size >= VERIFIED_CACHE_MAX) importedKeyCache.clear();
+  importedKeyCache.set(publicKeyBase64, key);
+  return key;
+}
+
 /** Verify before reading claims. Production must pin the deployment key at build time. */
 export async function verifyLease(token, userId, publicKeyBase64) {
-  const segments = String(token || "").split(".");
+  const rawToken = String(token || "");
+  const segments = rawToken.split(".");
   if (segments.length !== 3 || !publicKeyBase64 || !globalThis.crypto?.subtle) return null;
+  const cacheKey = `${userId}|${publicKeyBase64}|${rawToken}`;
+  const cachedClaims = verifiedClaimsCache.get(cacheKey);
+  if (cachedClaims) return cachedClaims;
   try {
     const header = JSON.parse(new globalThis.TextDecoder().decode(decodeBase64Url(segments[0])));
     if (header.alg !== "EdDSA" || header.typ !== "offline-lease+jwt") return null;
-    const key = await globalThis.crypto.subtle.importKey("raw", decodeBase64(publicKeyBase64), "Ed25519", false, ["verify"]);
+    const key = await importPublicKey(publicKeyBase64);
     const valid = await globalThis.crypto.subtle.verify(
       "Ed25519", key, decodeBase64Url(segments[2]),
       new globalThis.TextEncoder().encode(`${segments[0]}.${segments[1]}`)
@@ -32,7 +48,10 @@ export async function verifyLease(token, userId, publicKeyBase64) {
         !Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.exp) ||
         claims.exp !== claims.offline_until || claims.exp - claims.iat > 86_400 ||
         (claims.subscription_until !== null && claims.exp > claims.subscription_until)) return null;
-    return claims;
+    const frozenClaims = Object.freeze({ ...claims });
+    if (verifiedClaimsCache.size >= VERIFIED_CACHE_MAX) verifiedClaimsCache.clear();
+    verifiedClaimsCache.set(cacheKey, frozenClaims);
+    return frozenClaims;
   } catch {
     // WebKit versions without Ed25519 fail closed: online study remains available.
     return null;

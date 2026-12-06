@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { createOriginalCompanionPlayer } from "../../lib/originalCompanion.js";
 
 export const companionCharacters = {
-  boy: { still: new URL("../../assets/study-companion/boy.png", import.meta.url).href },
-  girl: { still: new URL("../../assets/study-companion/girl.png", import.meta.url).href }
+  boy: { still: new URL("../../assets/study-companion/boy.webp", import.meta.url).href },
+  girl: { still: new URL("../../assets/study-companion/girl.webp", import.meta.url).href }
 };
 
 /** One articulated puppet; original artwork, arms, head and tail share a blended timeline. */

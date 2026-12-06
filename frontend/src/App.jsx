@@ -313,50 +313,31 @@ function App() {
   }, [activeUserId, onboardingRequired, welcomeRequired]);
 
   useEffect(() => {
-    if (!activeUserId || onboardingRequired || welcomeRequired || !userRef.current) return;
-    // Materials is a primary destination. Warm both its small route chunk and
-    // its shared server directory after sign-in so tapping the nav does not
-    // begin two cold requests while leaving the previous page on screen.
-    void loadMaterialsPage();
-    void import("./hooks/useCatalogMaterials.js")
-      .then(({ preloadCatalogMaterials }) => preloadCatalogMaterials(userRef.current))
-      .catch(() => undefined);
-  }, [activeUserId, onboardingRequired, welcomeRequired]);
-
-  // Every other sidebar destination is warmed too, one at a time while the
-  // device is idle, except on data-saver or very slow cellular links.
-  useEffect(() => {
-    if (!activeUserId || onboardingRequired || welcomeRequired) return undefined;
-    const connection = /** @type {any} */ (globalThis.navigator)?.connection;
-    if (connection?.saveData || connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g") {
-      return undefined;
-    }
-    const pages = [
-      () => import("./pages/Dashboard.jsx"),
-      () => import("./pages/Questions.jsx"),
-      () => import("./pages/Review.jsx"),
-      () => import("./pages/Progress.jsx"),
-      () => import("./pages/Notifications.jsx"),
-      () => import("./pages/Settings.jsx"),
-      () => import("./pages/Subscription.jsx"),
-      () => import("./pages/Store.jsx")
-    ];
+    if (!activeUserId || onboardingRequired || welcomeRequired || !userRef.current) return undefined;
+    // Warm the lightweight shared catalog directory only on non-constrained
+    // connections after initial paint so slow mobile cold loads never contend
+    // with the active route's primary API calls.
     let cancelled = false;
     let handle = 0;
-    const idle = (callback) => (typeof window.requestIdleCallback === "function"
-      ? window.requestIdleCallback(callback, { timeout: 3000 })
-      : window.setTimeout(callback, 400));
-    const cancelIdle = (id) => (typeof window.cancelIdleCallback === "function" ? window.cancelIdleCallback(id) : window.clearTimeout(id));
-    const next = (index) => {
-      if (cancelled || index >= pages.length) return;
-      handle = idle(() => {
-        pages[index]().catch(() => undefined).finally(() => next(index + 1));
-      });
-    };
-    next(0);
+    const schedule = (callback) => (typeof window.requestIdleCallback === "function"
+      ? window.requestIdleCallback(callback, { timeout: 2500 })
+      : window.setTimeout(callback, 600));
+    const cancelSchedule = (id) => (typeof window.cancelIdleCallback === "function"
+      ? window.cancelIdleCallback(id)
+      : window.clearTimeout(id));
+    handle = schedule(() => {
+      if (cancelled || !userRef.current) return;
+      void import("./lib/routePrefetch.js")
+        .then(({ canPrefetchOnConnection }) => {
+          if (cancelled || !canPrefetchOnConnection() || !userRef.current) return;
+          return import("./hooks/useCatalogMaterials.js")
+            .then(({ preloadCatalogMaterials }) => preloadCatalogMaterials(userRef.current));
+        })
+        .catch(() => undefined);
+    });
     return () => {
       cancelled = true;
-      cancelIdle(handle);
+      cancelSchedule(handle);
     };
   }, [activeUserId, onboardingRequired, welcomeRequired]);
 
