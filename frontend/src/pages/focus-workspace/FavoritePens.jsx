@@ -61,12 +61,18 @@ export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave,
     triggerRef.current = element;
     if (className.includes("is-toolbar")) {
       const box = element.getBoundingClientRect();
-      const width = 210;
+      const targetWidth = window.innerWidth >= 900 ? 228 : 210;
+      const width = Math.min(targetWidth, Math.max(160, window.innerWidth - 16));
+      const maxHeight = Math.max(96, window.innerHeight - 16);
+      const menuHeight = Math.min(106, maxHeight);
       setMenuPosition({
         position: "fixed",
         zIndex: 1000,
+        maxWidth: "calc(100vw - 16px)",
+        maxHeight,
+        overflowY: "auto",
         left: Math.max(8, Math.min(box.left, window.innerWidth - width - 8)),
-        top: box.bottom + 6 + 106 < window.innerHeight ? box.bottom + 6 : Math.max(8, box.top - 112)
+        top: box.bottom + 6 + menuHeight < window.innerHeight - 8 ? box.bottom + 6 : Math.max(8, box.top - menuHeight - 6)
       });
     }
     setMenuIndex(index);

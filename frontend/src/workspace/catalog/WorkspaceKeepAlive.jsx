@@ -70,6 +70,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
   const [splitRowsPercent, setSplitRowsPercent] = useState(50);
   const [focusedPath, setFocusedPath] = useState(location.pathname);
   const [toolbarHost, setToolbarHost] = useState(/** @type {Element|null} */ (null));
+  const [overlayHost, setOverlayHost] = useState(/** @type {Element|null} */ (null));
   const previousPrimary = useRef(location.pathname);
   const layoutRef = useRef(null);
   /** @type {import("react").MutableRefObject<Map<string, {location: any, seen: number}>>} */
@@ -404,10 +405,11 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     splitIds: stableSplitIds,
     isMulti,
     toolbarHost,
+    overlayHost,
     dropSplit: dropSplitStable,
     closeSplit: closeSplitStable,
     focusSheet: focusSheetStable
-  }), [closeSplitStable, dropSplitStable, focusSheetStable, isMulti, stableSplitIds, toolbarHost]);
+  }), [closeSplitStable, dropSplitStable, focusSheetStable, isMulti, overlayHost, stableSplitIds, toolbarHost]);
 
   const splitStyle = isMulti ? /** @type {import("react").CSSProperties} */ ({ "--workspace-split-primary": `${splitPercent}%`, "--workspace-split-secondary": `${splitRowsPercent}%` }) : undefined;
   const readers = <WorkspaceSplitContext.Provider value={splitContextValue}>
@@ -420,6 +422,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
         </div>
         {splitDivider("primary")}
         {liveSlots.length >= 3 && splitDivider("secondary")}
+        <div className="workspace-split-overlay-host workspace-v2" ref={setOverlayHost} />
       </>}
     </div>
   </WorkspaceSplitContext.Provider>;

@@ -165,7 +165,7 @@ function SheetChoice({ choice, open, onPick }) {
 export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, onSelect, onClose, onNewWhiteboard, onOpenSheet }) {
   const { t } = useI18n();
   const paneActive = useWorkspacePaneActive();
-  const { dropSplit, splitIds } = useWorkspaceSplit();
+  const { dropSplit, overlayHost, splitIds } = useWorkspaceSplit();
   const { startDrag, shouldSuppressClick, preview } = useWorkspaceTabDrag(dropSplit);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -174,7 +174,7 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
   const menuRef = useRef(null);
   const scrollerRef = useRef(null);
   const activeTabRef = useRef(null);
-  const portalTarget = portalRef?.current || null;
+  const portalTarget = overlayHost || portalRef?.current || null;
   const openIds = useMemo(() => new Set(tabs.map((tab) => tab.id)), [tabs]);
 
   // Each kept reader has its own strip. Reveal its selected document when

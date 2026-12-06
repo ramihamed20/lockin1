@@ -538,11 +538,12 @@
   .workspace-v2-body.has-side .workspace-v2-side {
     position: fixed;
     z-index: var(--z-drawer);
-    inset-block: auto max(8px, env(safe-area-inset-bottom));
-    inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
-    width: auto;
-    height: min(70dvh, 640px);
-    border-radius: 16px;
+    inset-block: auto max(12px, env(safe-area-inset-bottom));
+    inset-inline-start: auto;
+    inset-inline-end: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+    width: min(380px, calc(100vw - 24px));
+    height: min(76dvh, calc(100dvh - var(--workspace-toolbar-height, 56px) - 24px));
+    border-radius: 18px;
     box-shadow: 0 0 16px var(--shadow-color, rgba(0,0,0,.5));
     transform: translateY(0);
   }
@@ -554,11 +555,10 @@
 
   .workspace-v2-side,
   .workspace-v2-body.has-side .workspace-v2-side {
-    right: 0;
+    inset-inline: 0;
     bottom: 0;
-    left: 0;
     width: 100%;
-    height: min(78dvh, 620px);
+    height: min(68dvh, 560px);
     border-radius: 18px 18px 0 0;
   }
 
@@ -569,6 +569,11 @@
     border-radius: 99px;
     content: "";
     background: var(--border-subtle, #69738e);
+  } }
+@media (max-width: 1199px) and (max-height: 540px) {
+
+  .workspace-v2-body.has-side .workspace-v2-side {
+    height: calc(100dvh - var(--workspace-toolbar-height, 50px) - 12px);
   } } }
 
 @layer system {

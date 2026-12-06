@@ -586,3 +586,42 @@
   font-size: 0.78rem;
   opacity: 0.82;
 }
+
+/* Multi-device menu sizing for Study Companion panels and option popovers. */
+.study-companion-options {
+  max-inline-size: calc(100vw - 24px);
+}
+@media (min-width: 1200px) and (min-height: 551px) {
+  .study-companion-panel {
+    inline-size: min(400px, calc(100vw - 180px));
+    max-block-size: min(700px, calc(100dvh - 148px));
+  }
+  .study-companion-options {
+    inline-size: min(312px, calc(100vw - 180px));
+    max-inline-size: calc(100vw - 180px);
+  }
+}
+@media (min-width: 601px) and (max-width: 1199px) and (min-height: 551px) {
+  .study-companion-panel {
+    inline-size: clamp(296px, 44vw, 372px);
+    max-inline-size: calc(100vw - 152px);
+    max-block-size: min(600px, calc(100dvh - 125px));
+  }
+  .study-companion-options {
+    inline-size: min(304px, calc(100vw - 152px));
+    max-inline-size: calc(100vw - 152px);
+  }
+}
+@media (max-width: 399px) {
+  .study-companion-panel {
+    inline-size: min(312px, calc(100vw - 20px));
+    max-inline-size: calc(100vw - 20px);
+  }
+  .study-companion-options {
+    inline-size: min(296px, calc(100vw - 20px));
+    max-inline-size: calc(100vw - 20px);
+  }
+  .study-companion-settings {
+    inline-size: min(284px, calc(100vw - 20px));
+  }
+}

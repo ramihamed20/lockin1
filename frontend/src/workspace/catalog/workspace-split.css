@@ -51,10 +51,19 @@
 /* Original, fully functional Focus toolbar is portaled from the selected sheet,
    not reimplemented. Other readers never draw a second toolbar. */
 .workspace-split-layout.is-split > .workspace-split-shared-chrome.workspace-v2 {
-  position: absolute !important; z-index: 10; inset: 0 0 auto !important;
+  position: absolute !important; z-index: 230; inset: 0 0 auto !important;
   display: block; width: 100%; height: var(--split-toolbar-space);
   background: transparent !important; overflow: visible; pointer-events: none;
   animation: none !important;
+}
+.workspace-split-layout.is-split > .workspace-split-overlay-host.workspace-v2 {
+  position: fixed !important; z-index: 260; inset: 0 !important;
+  display: block; width: 100%; height: 100%;
+  background: transparent !important; overflow: visible; pointer-events: none;
+  animation: none !important;
+}
+.workspace-split-layout.is-split > .workspace-split-overlay-host.workspace-v2 > * {
+  pointer-events: auto;
 }
 .workspace-split-shared-chrome .workspace-v2-body,
 .workspace-split-shared-chrome .workspace-v2-reader {

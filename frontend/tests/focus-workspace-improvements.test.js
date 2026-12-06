@@ -188,3 +188,120 @@ test("Focus Workspace improvements preserve key UX, RTL, a11y, and theme contrac
   assert.match(companionCss, /\[dir="ltr"\] \.study-companion-followup > button\[aria-expanded="true"\] svg/);
   assert.match(menus, /\{studyMode === "active" && <hr className="workspace-v9-menu-separator" \/>\}/);
 });
+
+test("Focus Workspace menus scale cleanly across desktop, tablet/iPad, phones, short landscape, and Split View", async () => {
+  const [
+    menuCss,
+    glassCss,
+    thumbsCss,
+    routeCss,
+    dockCss,
+    favCss,
+    companionCss,
+    quickColorJsx,
+    favJsx,
+    dockJsx
+  ] = await Promise.all([
+    readFile(new URL("../src/pages/focus-workspace-menu-refresh.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace-glass.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/workspace/catalog/PageThumbnails.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/styles/route-workspace.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/dockable-tool-rail.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/favorite-pens.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/workspace/assistance/study-companion.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/QuickColorPicker.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/FavoritePens.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/DockableToolRail.jsx", import.meta.url), "utf8")
+  ]);
+
+  // Unified breakpoints & Split View containment in focus-workspace-menu-refresh.css
+  assert.match(menuCss, /@media \(min-width: 1200px\)/);
+  assert.match(menuCss, /@media \(min-width: 601px\) and \(max-width: 1199px\)/);
+  assert.match(menuCss, /@media \(max-width: 600px\)/);
+  assert.match(menuCss, /@media \(max-width: 399px\)/);
+  assert.match(menuCss, /@media \(max-height: 540px\)/);
+  assert.match(menuCss, /\.workspace-split-layout\.is-split \.workspace-v2 :is\(/);
+
+  // Guardrail: compact-ink inspector keeps <= 296px width & 368px max-height
+  assert.match(menuCss, /is-compact-ink[\s\S]*?width: min\(296px, calc\(100% - 16px\)\)/);
+  // Tabs picker stays scrollable and bounded on phones & short landscape
+  assert.match(glassCss, /\.workspace-tabs-picker[\s\S]*?width: min\(480px, calc\(100% - 8px\)\)/);
+  assert.match(glassCss, /@media \(max-width: 600px\), \(max-height: 540px\)[\s\S]*?\.workspace-tabs-picker/);
+
+  // Page thumbnails scale from phone bottom sheet to tablet/desktop grid without overflowing split panes
+  assert.match(thumbsCss, /width: min\(340px, calc\(100% - 20px\), calc\(100vw - 20px\)\)/);
+  assert.match(thumbsCss, /@media \(min-width: 601px\) and \(max-width: 1199px\)/);
+  assert.match(thumbsCss, /@media \(min-width: 1200px\)/);
+  assert.match(thumbsCss, /@media \(max-height: 540px\)/);
+
+  // Notes drawer uses a floating side sheet on tablet/iPad and bounded bottom sheet on phone
+  assert.match(routeCss, /width: min\(380px, calc\(100vw - 24px\)\)/);
+  assert.match(routeCss, /@media \(max-width: 1199px\) and \(max-height: 540px\)/);
+
+  // Dock rail menu, favorite pen menu, and Study Companion panels scale fluidly
+  assert.match(dockCss, /min-width: clamp\(136px, 38vw, 176px\)/);
+  assert.match(dockCss, /max-height: calc\(100dvh - 16px\)/);
+  assert.match(favCss, /min-width: min\(210px, calc\(100vw - 16px\)\)/);
+  assert.match(companionCss, /@media \(min-width: 601px\) and \(max-width: 1199px\) and \(min-height: 551px\)/);
+  assert.match(companionCss, /@media \(max-width: 399px\)/);
+
+  // Portaled JS popovers clamp both width and height to viewport/container bounds
+  assert.match(quickColorJsx, /const maxHeight = Math\.max\(120, Math\.floor\(root\.height - 16\)\)/);
+  assert.match(favJsx, /maxWidth: "calc\(100vw - 16px\)"/);
+  assert.match(dockJsx, /const dockMenuWidth = menu && typeof window !== 'undefined'/);
+  assert.match(dockJsx, /const dockMenuHeight = menu && typeof window !== 'undefined'/);
+});
+
+test("Focus toolbar removes glow halos, polishes icons/exit/reading-mode, and portals Split View overlays above panes", async () => {
+  const [
+    workspace,
+    keepAlive,
+    tabBar,
+    paneCtx,
+    splitCss,
+    toolIcon,
+    glassCss,
+    chromeCss,
+    phoneCss,
+    catalogCss
+  ] = await Promise.all([
+    readFile(new URL("../src/pages/CatalogFocusWorkspace.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/workspace/catalog/WorkspaceKeepAlive.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/workspace/catalog/WorkspaceTabBar.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/workspace/catalog/workspacePane.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/workspace/catalog/workspace-split.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/WorkspaceToolIcon.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace-glass.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/chrome-palette.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-phone.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/catalog-focus-workspace.css", import.meta.url), "utf8")
+  ]);
+
+  // Split View full-viewport overlayHost prevents clipped/covered + menus & sheet picker
+  assert.match(paneCtx, /overlayHost: null/);
+  assert.match(keepAlive, /className="workspace-split-overlay-host workspace-v2"/);
+  assert.match(splitCss, /\.workspace-split-layout\.is-split > \.workspace-split-overlay-host\.workspace-v2/);
+  assert.match(splitCss, /z-index: 260/);
+  assert.match(tabBar, /const portalTarget = overlayHost \|\| portalRef\?\.current \|\| null;/);
+  assert.match(workspace, /createPortal\(toolbarPopovers, overlayHost\)/);
+
+  // Integrated exit button + unified bottom Reading Mode pill inside .workspace-v2-page-dock
+  assert.match(workspace, /<ChevronLeft size=\{21\} strokeWidth=\{2\} \/>/);
+  assert.match(workspace, /className="workspace-v2-page-dock-pills"/);
+  assert.match(workspace, /className="workspace-reading-mode-toggle"/);
+  assert.doesNotMatch(workspace, /workspace-reading-mode-compact-toggle/);
+  assert.match(catalogCss, /\.workspace-v2-page-dock-pills/);
+
+  // Refined tool glyphs & dynamic highlighter ink tip color
+  assert.match(toolIcon, /stroke="var\(--workspace-tool-color, #e9b536\)"/);
+  assert.match(toolIcon, /strokeWidth="1\.75"/);
+
+  // Glow/halo removed on tool indicator & color trace; crisp pen-selection animation added
+  assert.match(glassCss, /\.workspace-v2-tool-indicator[\s\S]*?box-shadow: none;/);
+  assert.match(glassCss, /@keyframes workspace-tool-select-pop/);
+  assert.match(glassCss, /\[dir="rtl"\] \.workspace-v3-tool-color-trace/);
+  assert.match(chromeCss, /workspace-v2-tool-indicator[\s\S]*?visibility: visible;/);
+  assert.match(phoneCss, /\.workspace-v3-tool-button svg \{ width: 21px; height: 21px; \}/);
+});
+
+

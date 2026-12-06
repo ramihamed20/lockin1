@@ -22,13 +22,15 @@ export function QuickColorPicker({ colors, activeColor, enabled, allowAdd, onSel
       const anchor = plusRef.current?.getBoundingClientRect();
       const root = portalRoot.getBoundingClientRect();
       if (!anchor || root.width <= 0) return;
-      const width = Math.min(248, Math.max(184, root.width - 16));
-      const height = 156;
+      const targetWidth = root.width >= 900 ? 272 : root.width <= 399 ? 228 : 248;
+      const width = Math.min(targetWidth, Math.max(184, root.width - 16));
+      const maxHeight = Math.max(120, Math.floor(root.height - 16));
+      const height = Math.min(164, maxHeight);
       const left = Math.max(8, Math.min(anchor.right - root.left - width, root.width - width - 8));
       const below = anchor.bottom - root.top + 8;
       const top = below + height < root.height - 8 ? below : Math.max(8, anchor.top - root.top - height - 8);
-      setPosition((current) => current?.left === left && current?.top === top && current?.width === width
-        ? current : { left, top, width });
+      setPosition((current) => current?.left === left && current?.top === top && current?.width === width && current?.maxHeight === maxHeight
+        ? current : { left, top, width, maxHeight, overflowY: "auto" });
     };
     place();
     const observer = typeof window.ResizeObserver !== "undefined" ? new window.ResizeObserver(place) : null;

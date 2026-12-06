@@ -2,7 +2,7 @@
 .workspace-page-thumbs {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  width: min(340px, calc(100vw - 20px));
+  width: min(340px, calc(100% - 20px), calc(100vw - 20px));
   height: min(460px, 60dvh);
   padding: 8px;
   border: 1px solid var(--fx-edge, rgba(255,255,255,.14));
@@ -33,11 +33,28 @@ html.ix-hover .workspace-page-thumb:not(.is-locked):hover { background: var(--fx
 @media (pointer: coarse) {
   .workspace-page-thumbs-close { width: 44px; height: 44px; }
 }
+@media (min-width: 601px) and (max-width: 1199px) {
+  .workspace-page-thumbs {
+    width: min(368px, calc(100% - 20px), calc(100vw - 20px));
+    height: min(500px, 64dvh);
+  }
+}
+@media (min-width: 1200px) {
+  .workspace-page-thumbs {
+    width: min(432px, calc(100% - 24px), calc(100vw - 24px));
+    height: min(540px, 68dvh);
+  }
+}
 @media (max-width: 600px) {
   .workspace-page-thumbs {
-    position: fixed; z-index: 30; inset-inline: 0; bottom: 0; width: auto; height: min(62dvh, 520px);
+    position: fixed; z-index: 30; inset-inline: 0; bottom: 0; width: auto; height: min(60dvh, 480px);
     padding-bottom: max(8px, env(safe-area-inset-bottom));
     border-radius: 18px 18px 0 0;
+  }
+}
+@media (max-height: 540px) {
+  .workspace-page-thumbs {
+    height: min(74dvh, calc(100dvh - var(--workspace-toolbar-height, 50px) - 16px));
   }
 }
 @media (prefers-reduced-motion: no-preference) {
