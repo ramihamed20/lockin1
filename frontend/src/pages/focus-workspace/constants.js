@@ -104,6 +104,7 @@ export const LASSO_MODE_OPTIONS = [
   ["rectangle", "focus.lasso.rectangle", Square, "focus.lasso.rectangleShort"]
 ];
 /** Thickness moves continuously, in hundredths of a point, not whole steps. */
+export const MIN_INK_THICKNESS = .25;
 export const THICKNESS_STEP = .01;
 // The widest a fitted page gets on a desktop window, in CSS pixels.
 export const FIT_READING_WIDTH = 1000;

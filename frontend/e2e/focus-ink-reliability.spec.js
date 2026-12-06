@@ -292,7 +292,7 @@ test("the eraser shows its real reach at every zoom and one drag is one undo", a
   await page.mouse.down();
   for (let step = 1; step <= 12; step += 1) await page.mouse.move(x - 40 + step * 15, y + 40);
   await page.mouse.up();
-  const masks = page.locator('.workspace-v2-annotation-layer mask[id^="workspace-erase-"]');
+  const masks = page.locator('.workspace-v2-annotation-layer mask[id*="-erase-"]');
   await expect(masks).toHaveCount(2);
   await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
   await expect(masks).toHaveCount(0);
@@ -336,7 +336,7 @@ test("the stroke eraser removes each touched stroke whole and one drag is one un
   for (let step = 1; step <= 6; step += 1) await page.mouse.move(x - 30 + step * 12, y + 80);
   await page.mouse.up();
   await expect.poll(async () => (await savedAnnotations(page)).length).toBe(1);
-  await expect(page.locator('.workspace-v2-annotation-layer mask[id^="workspace-erase-"]')).toHaveCount(0);
+  await expect(page.locator('.workspace-v2-annotation-layer mask[id*="-erase-"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
   await expect.poll(async () => (await savedAnnotations(page)).length).toBe(2);
 });
@@ -882,7 +882,7 @@ test('dense precision previews keep native pixels and exact one-step history', a
   await dispatchPointer(stage,'pointerup',702,x,bounds.y+bounds.height*.5);
   await expect.poll(()=>savedAnnotations(page)).toEqual(original.filter(mark=>mark.locked));
   const committed = await savedAnnotations(page);
-  await expect(page.locator('mask[id^="workspace-erase-"]')).toHaveCount(0);
+  await expect(page.locator('mask[id*="-erase-"]')).toHaveCount(0);
   await page.getByRole('button',{name:'Undo (Ctrl+Z)'}).click();
   await expect.poll(()=>savedAnnotations(page)).toEqual(original);
   await page.getByRole('button',{name:'Redo (Ctrl+Shift+Z)'}).click();

@@ -244,11 +244,11 @@
   padding: 10px 16px; border-radius: 999px; background: var(--fx-panel, #fff);
   font: 600 13px/1.25 system-ui, sans-serif;
 }
-.workspace-split-layout.is-split > .workspace-pane.is-secondary {
-  animation: workspace-split-pane-reveal 260ms cubic-bezier(.2,.8,.2,1) both;
+:root:not([data-lockin-motion="reduced"]) .workspace-split-layout.is-split > .workspace-pane.is-secondary {
+  animation: workspace-split-pane-reveal 270ms cubic-bezier(.22,1,.36,1) both;
 }
-.workspace-split-layout.is-split > .workspace-split-divider {
-  animation: workspace-split-divider-reveal 230ms ease-out both;
+:root:not([data-lockin-motion="reduced"]) .workspace-split-layout.is-split > .workspace-split-divider {
+  animation: workspace-split-divider-reveal 220ms ease-out both;
 }
 @keyframes workspace-tab-ghost-enter {
   from { opacity: .55; transform: translate3d(-35%, -105%, 0) scale(.92) rotate(0); }
@@ -259,8 +259,8 @@
   to { opacity: 1; transform: scale(1); }
 }
 @keyframes workspace-split-pane-reveal {
-  from { opacity: .3; transform: scale(.97); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: .45; }
+  to { opacity: 1; }
 }
 @keyframes workspace-split-divider-reveal {
   from { opacity: 0; }
@@ -276,8 +276,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace-tab-drag-ghost, .workspace-tab-drop-highlight,
-  .workspace-split-layout.is-split > .workspace-pane.is-secondary,
-  .workspace-split-layout.is-split > .workspace-split-divider { animation: none; }
+  :root:not([data-lockin-motion="reduced"]) .workspace-split-layout.is-split > :is(.workspace-pane.is-secondary, .workspace-split-divider) { animation: none; }
 }
 
 /* Drop feedback uses the actual document stage, not the entire browser area. */

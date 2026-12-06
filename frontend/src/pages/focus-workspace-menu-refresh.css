@@ -1318,3 +1318,49 @@ html.ix-hover[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-i
   max-width: calc(100% - 16px);
   max-height: calc(100% - var(--workspace-toolbar-height, 54px) - 16px);
 }
+
+@keyframes workspace-selection-ring {
+  from { outline-offset: 7px; scale: .86; }
+  to { outline-offset: 3px; scale: 1; }
+}
+
+@keyframes workspace-tool-engage {
+  from { scale: .88; translate: 0 2px; }
+  65% { scale: 1.09; translate: 0 -1px; }
+  to { scale: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-lockin-motion="reduced"]) .workspace-v2 {
+    & :is(.workspace-v3-tool-button.is-active, .workspace-v4-pen-profiles button[aria-pressed="true"]) > :is(svg, .workspace-v4-nib),
+    & .workspace-v3-quick-color[aria-pressed="true"] > span,
+    & .workspace-tab.is-active > button[role="tab"] > svg {
+      animation: workspace-tool-engage 270ms var(--fx-spring) both;
+    }
+
+    & .workspace-v2-color-swatch[aria-pressed="true"]::before {
+      animation: workspace-selection-ring 210ms var(--fx-spring) both;
+    }
+
+    & :is(.workspace-v8-settings-panel, .workspace-v2-mode-card.is-active-study, .workspace-v2-checkpoint-dock, .workspace-tabs-picker-list) {
+      animation: workspace-glass-content 210ms var(--fx-spring) both;
+    }
+
+    & :is(.workspace-v2-mode-dialog, .workspace-v2-quiz-dialog, .workspace-v2-quiz-result, .workspace-tabs-picker) {
+      animation: workspace-glass-in 290ms var(--fx-spring) both;
+    }
+
+    & .workspace-tabs-backdrop {
+      animation: workspace-v7-insert 210ms ease-out both;
+    }
+
+    & .workspace-tabs-backdrop[data-exiting] {
+      pointer-events: none;
+      animation: workspace-v7-insert 160ms ease-in reverse both;
+    }
+
+    & .workspace-tabs-backdrop[data-exiting] > .workspace-tabs-picker {
+      animation: workspace-glass-out 160ms ease-in both;
+    }
+  }
+}

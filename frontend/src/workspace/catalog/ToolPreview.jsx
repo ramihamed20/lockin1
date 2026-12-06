@@ -52,7 +52,7 @@ function shapePath(shape) {
  * }} props
  */
 export function ToolPreview({ tool, color, size, opacity = 1, shape = "rectangle", fill = null, dashed = false, lassoMode = "freeform", penProfile = "ball" }) {
-  const width = Math.max(1, Number(size) || 1);
+  const width = Math.max(.25, Number(size) || 1);
   let body;
   if (tool === "highlighter") {
     body = <path className="workspace-v7-preview-draw" pathLength={1} d={BAND} fill="none" stroke={color} strokeLinecap="round" style={{ strokeWidth: 10 + width * 1.6, opacity }} />;

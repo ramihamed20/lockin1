@@ -27,8 +27,7 @@ export function createSvgEraserPreview() {
     return {
         get active() { return state !== null; },
         paint(canvas, annotations, hiddenIds, pageAspect) {
-            // At the mask cap the model may return new fragment geometry/IDs.
-            // Those need the isolated raster renderer rather than existing SVG marks.
+            // Bound the number of masks the browser composites on every pointer frame.
             if (annotations.some(annotation => (annotation.erasures?.length || 0) >= 32))
                 return false;
             const original = canvas?.parentElement?.querySelector(":scope > svg.workspace-v2-annotation-layer");

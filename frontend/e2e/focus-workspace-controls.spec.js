@@ -420,6 +420,65 @@ test("a horizontal trackpad gesture pans a zoomed page", async ({ page }) => {
   await expect.poll(async () => stage.evaluate((node) => node.scrollLeft)).toBeLessThan(afterRight - 50);
 });
 
+test("view settings lock sideways movement and allow a broader zoom range", async ({ page }) => {
+  test.slow();
+  await mockAuthenticatedWorkspace(page);
+  await openWorkspace(page);
+  const stage = page.locator(".workspace-v2-document-stage");
+  const zoomOut = page.getByRole("button", { name: "Zoom out", exact: true });
+  await expect(zoomOut).toBeDisabled();
+  const pageWidth = () => page.locator(".workspace-v2-a4-page").first().evaluate((node) => node.getBoundingClientRect().width);
+  const fittedWidth = await pageWidth();
+
+  await page.getByRole("button", { name: "More workspace actions" }).click();
+  await page.getByRole("button", { name: "Workspace settings" }).click();
+  await page.getByRole("tab", { name: "View", exact: true }).click();
+  await page.getByRole("switch", { name: "Lock horizontal movement" }).click();
+  await page.getByRole("switch", { name: "Desktop mode" }).click();
+  await page.getByRole("button", { name: "Close workspace settings" }).click();
+
+  await expect(stage).toHaveAttribute("data-horizontal-pan-locked", "");
+  for (let step = 0; step < 8 && await zoomOut.isEnabled(); step += 1) await zoomOut.click();
+  await expect(zoomOut).toBeDisabled();
+  await expect.poll(pageWidth).toBeCloseTo(fittedWidth * .25 / 1.2, 0);
+  await page.getByRole("button", { name: "Fit width", exact: true }).click();
+  await expect.poll(pageWidth).toBeCloseTo(fittedWidth, 0);
+  await page.getByRole("button", { name: "Zoom to 2 times fit width", exact: true }).click();
+  await expect.poll(() => stage.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(50);
+
+  const before = await stage.evaluate((node) => ({ left: node.scrollLeft, top: node.scrollTop }));
+  const box = await stage.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(220, 180);
+  await expect.poll(() => stage.evaluate((node) => node.scrollTop)).toBeGreaterThan(before.top + 100);
+  expect(await stage.evaluate((node) => node.scrollLeft)).toBe(before.left);
+  const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem("lock-in.catalog-workspace.reader-view.v1")));
+  expect(prefs).toEqual({ horizontalPanLocked: true, desktopMode: true });
+});
+
+test("the live highlighter stays below existing ink until its SVG takes over", async ({ page }) => {
+  await mockAuthenticatedWorkspace(page);
+  await openWorkspace(page);
+  const stage = page.locator(".workspace-v2-document-stage");
+  const bounds = await page.locator(".workspace-v2-a4-page").first().boundingBox();
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + 240;
+  await page.getByRole("button", { name: "Pen", exact: true }).click();
+  await drawStroke(stage, 41, [{ x: x - 60, y }, { x, y }, { x: x + 60, y }]);
+  await expect(visibleInk(page)).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Highlight", exact: true }).click();
+  await dispatchPointer(stage, "pointerdown", 42, x, y - 30);
+  await dispatchPointer(stage, "pointermove", 42, x, y + 30);
+  const live = stage.locator(".workspace-v2-live-annotation-canvas");
+  await expect(live).toHaveAttribute("data-under-ink", "");
+  const penLevel = await visibleInk(page).evaluate((node) => Number(getComputedStyle(node.closest("svg.workspace-v2-annotation-layer")).zIndex));
+  expect(await live.evaluate((node) => Number(getComputedStyle(node).zIndex))).toBeLessThan(penLevel);
+  await dispatchPointer(stage, "pointerup", 42, x, y + 30);
+  await expect(stage.locator(".workspace-v2-highlighter-group")).toHaveCount(1);
+  await expect(live).not.toHaveAttribute("data-under-ink", "");
+});
+
 test("controls drawn over the document keep their touch activation", async ({ page }) => {
   test.setTimeout(60_000);
   await mockAuthenticatedWorkspace(page);

@@ -157,7 +157,8 @@ test("split view provides independently mounted visible PDF panes with a draggab
   assert.match(host, /inert=\{visible \? undefined : ""\}/);
   assert.match(bar, /startDrag\(event, tab, label\)/);
   assert.match(bar, /<WorkspaceTabDragPreview preview=\{preview\} \/>/);
-  assert.match(host, /data-pane-count=\{isMulti \? liveSlots\.length : 1\}/);
+  assert.match(host, /const paneCount = Math\.max\(1, liveSlots\.length\)/);
+  assert.match(host, /data-pane-count=\{paneCount\}/);
   assert.match(host, /MAX_VISIBLE_WORKSPACE_SHEETS = 4/);
   assert.match(host, /workspace-split-shared-chrome/);
   assert.match(styles, /@media \(max-width: 640px\)/);

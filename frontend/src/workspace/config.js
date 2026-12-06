@@ -1,6 +1,7 @@
 /** Shared Focus Workspace interaction and rendering limits. */
 export const WORKSPACE_ZOOM = Object.freeze({
   minimum: 0.5,
+  overviewMinimum: 0.25,
   maximum: 5,
   catalogMaximum: 5,
   wheelSensitivity: 0.00075,

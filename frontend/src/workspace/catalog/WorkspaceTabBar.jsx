@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Columns2, FileText, Folder, NotebookPen, Plus, X, Youtube } from "lucide-react";
 import { personalSheetsApi } from "../../api/personalSheets.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
+import { usePresence } from "../../lib/motion.js";
 import { currentAppLocale } from "../../lib/i18n.js";
 import { requestFocusVideo } from "./focusVideo.js";
 import { personalTabId, sheetTabId } from "./workspaceTabs.js";
@@ -70,7 +71,7 @@ function usePersonalChoices(subject) {
  * Two plain steps instead of a search box, so a sheet is never lost to a
  * misspelt name: pick the subject, then pick the sheet in it.
  */
-function SheetPicker({ materials, openIds, onPick, onClose }) {
+function SheetPicker({ materials, openIds, onPick, onClose, closing }) {
   const { t } = useI18n();
   const [subject, setSubject] = useState(null);
   const panelRef = useRef(null);
@@ -79,6 +80,7 @@ function SheetPicker({ materials, openIds, onPick, onClose }) {
   const backRef = useRef(() => {});
   backRef.current = () => { if (subject) setSubject(null); else closeRef.current(); };
   useEffect(() => {
+    if (closing) return undefined;
     const escape = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -101,17 +103,18 @@ function SheetPicker({ materials, openIds, onPick, onClose }) {
     };
     document.addEventListener("keydown", escape, true);
     return () => document.removeEventListener("keydown", escape, true);
-  }, []);
+  }, [closing]);
   // The first step starts on its first subject; the second on "back", which is
   // there at once while the student's own sheets are still loading.
   useEffect(() => {
+    if (closing) return;
     const panel = panelRef.current;
     (panel?.querySelector(subject ? ".workspace-tabs-picker-back" : ".workspace-tabs-picker-list button") || panel?.querySelector("button"))?.focus({ preventScroll: true });
-  }, [subject]);
+  }, [closing, subject]);
   const published = useMemo(() => (subject ? subjectSheets(subject) : []), [subject]);
   const own = usePersonalChoices(subject);
   const title = subject ? subject.title : t("workspaceTabs.chooseSubject");
-  return <div className="workspace-tabs-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="workspace-tabs-backdrop" data-exiting={closing ? "" : undefined} aria-hidden={closing || undefined} inert={closing ? "" : undefined} onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={panelRef} className="workspace-tabs-picker" role="dialog" aria-modal="true" aria-label={t("workspaceTabs.openSheet")} data-step={subject ? "sheets" : "subjects"}>
       <header>
         {subject && <button type="button" className="workspace-tabs-picker-back" aria-label={t("workspaceTabs.backToSubjects")} title={t("workspaceTabs.backToSubjects")} onClick={() => setSubject(null)}><ChevronLeft size={18} /></button>}
@@ -121,7 +124,7 @@ function SheetPicker({ materials, openIds, onPick, onClose }) {
         </div>
         <button type="button" aria-label={t("common.close")} onClick={onClose}><X size={17} /></button>
       </header>
-      <div className="workspace-tabs-picker-list">
+      <div className="workspace-tabs-picker-list" key={subject?.slug || "subjects"}>
         {!subject && <>
           {(materials || []).length === 0 && <p className="workspace-tabs-empty">{t("workspaceTabs.noSubjects")}</p>}
           {(materials || []).map((material) => <button key={material.slug} type="button" onClick={() => setSubject(material)}>
@@ -169,6 +172,7 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
   const { startDrag, shouldSuppressClick, preview } = useWorkspaceTabDrag(dropSplit);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const picker = usePresence(pickerOpen);
   const [menuPosition, setMenuPosition] = useState(null);
   const addRef = useRef(null);
   const menuRef = useRef(null);
@@ -362,6 +366,6 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
     <button ref={addRef} type="button" className={`workspace-tabs-add${menuOpen ? " is-active" : ""}`} aria-label={t("workspaceTabs.newTab")} title={t("workspaceTabs.newTab")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={toggleMenu}><Plus size={16} /></button>
     <WorkspaceTabDragPreview preview={preview} />
     {paneActive && menu && portalTarget && createPortal(menu, portalTarget)}
-    {paneActive && pickerOpen && portalTarget && createPortal(<SheetPicker materials={materials} openIds={openIds} onClose={() => { setPickerOpen(false); restoreFocus(); }} onPick={(choice) => { setPickerOpen(false); onOpenSheet(choice); }} />, portalTarget)}
+    {paneActive && picker.mounted && portalTarget && createPortal(<SheetPicker materials={materials} openIds={openIds} closing={picker.closing} onClose={() => { setPickerOpen(false); restoreFocus(); }} onPick={(choice) => { setPickerOpen(false); onOpenSheet(choice); }} />, portalTarget)}
   </div>;
 }

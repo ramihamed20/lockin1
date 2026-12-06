@@ -147,9 +147,11 @@ export function createEraserSession({ idFactory = () => String(globalThis.crypto
     },
     getPreview() {
       materialize();
+      const annotations = [...working.values()].flat();
       return {
         hiddenIds: [...before.keys()],
-        annotations: [...working.values()].flat()
+        annotations,
+        svgCompatible: annotations.every((annotation) => before.get(annotation.id)?.points === annotation.points)
       };
     },
     getHiddenIds() {

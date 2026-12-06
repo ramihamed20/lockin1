@@ -245,6 +245,7 @@ import { WorkspaceToolIcon } from "./focus-workspace/WorkspaceToolIcon.jsx";
 import { WorkspaceIconButton } from "./focus-workspace/controls.jsx";
 import { useToolRail } from "./focus-workspace/useToolRail.js";
 import { PageNavigator, ZoomBar } from "./focus-workspace/pageControls.jsx";
+import { useReaderViewPreferences } from "./focus-workspace/readerViewPreferences.js";
 import { SettingsPopover } from "./focus-workspace/SettingsPopover.jsx";
 import { ToolOptionsPanel } from "./focus-workspace/ToolOptionsPanel.jsx";
 import { QuickColorPicker } from "./focus-workspace/QuickColorPicker.jsx";
@@ -645,6 +646,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     && openDocumentRef.current?.materialSlug === materialSlug
     && openDocumentRef.current?.sheetSlug === storageSlug);
   const storedWorkspaceSettings = useMemo(loadWorkspaceSettings, []);
+  const { horizontalPanLocked, desktopMode, setHorizontalPanLocked, setDesktopMode } = useReaderViewPreferences();
   const storedCircleErase = storedWorkspaceSettings.circleToErase ?? storedWorkspaceSettings.circleToLasso;
   const initialRememberLastPosition = storedWorkspaceSettings.rememberLastPosition !== false;
   const initialRememberZoomLevel = storedWorkspaceSettings.rememberZoomLevel !== false;
@@ -931,6 +933,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // The floor is half the stage's width even where fit is a reading width.
   const minimumAllowedZoom = useCallback(() => {
     if (!sheet?.pdfUrl) return MIN_FOCUS_ZOOM;
+    if (desktopMode) return WORKSPACE_ZOOM.overviewMinimum;
     // Applies to both button Zoom Out and two-finger/trackpad pinch.
     if (pageDirection === "horizontal") return HORIZONTAL_READING_ZOOM_FLOOR;
     // A desktop reader cannot zoom out beyond its 120% starting scale.
@@ -939,7 +942,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const stageWidth = stageRef.current?.clientWidth || window.innerWidth;
     const stageFit = Math.min(MAX_FOCUS_ZOOM, Math.max(MIN_FOCUS_ZOOM, fitWidthZoom(stageWidth, A4_PAGE_WIDTH, 0)));
     return Math.min(minimumPdfZoom(), Math.max(0.3, stageFit * 0.5));
-  }, [minimumPdfZoom, pageDirection, sheet?.pdfUrl]);
+  }, [desktopMode, minimumPdfZoom, pageDirection, sheet?.pdfUrl]);
 
   const clampReaderZoom = useCallback((value) => {
     return Math.min(MAX_FOCUS_ZOOM, Math.max(minimumAllowedZoom(), Number.isFinite(Number(value)) ? Number(value) : 1));
@@ -2783,7 +2786,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
 
   // The live canvas keeps the finished stroke until React has painted the same
   // stroke as SVG, so a heavy page hands over without a visible gap.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handoff = inkHandoffRef.current;
     if (!handoff) return undefined;
     if (annotations.some((annotation) => annotation.id === handoff.id)) {
@@ -3129,9 +3132,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (gesture.eraserPreviewRafId !== null) return;
     gesture.eraserPreviewRafId = requestAnimationFrame(() => {
       gesture.eraserPreviewRafId = null;
-      const preview = eraserSessionRef.current.getPreview().annotations;
+      const { annotations: preview, hiddenIds, svgCompatible } = eraserSessionRef.current.getPreview();
       performanceMonitorRef.current.measure("eraserFrame", () => {
-        liveStrokeCanvasRef.current?.drawAnnotations(preview, { svgPreview: eraserMode === ERASER_MODE.PRECISION, hiddenIds: eraserSessionRef.current.getHiddenIds() });
+        liveStrokeCanvasRef.current?.drawAnnotations(preview, { svgPreview: eraserMode === ERASER_MODE.PRECISION && svgCompatible, hiddenIds });
       });
       performanceMonitorRef.current.increment("liveCanvasRedraws");
     });
@@ -3510,7 +3513,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const delta = lockedGestureDelta(pan.direction, latest.x - pan.x, latest.y - pan.y);
     let elasticX = 0;
     let elasticY = 0;
-    const movesHorizontally = pan.direction === GESTURE_DIRECTION.HORIZONTAL || pan.direction === GESTURE_DIRECTION.FREE;
+    const movesHorizontally = !horizontalPanLocked && (pan.direction === GESTURE_DIRECTION.HORIZONTAL || pan.direction === GESTURE_DIRECTION.FREE);
     const movesVertically = pan.direction === GESTURE_DIRECTION.VERTICAL || pan.direction === GESTURE_DIRECTION.FREE;
     const hasHorizontalRange = pan.bounds.maxScrollLeft - pan.bounds.minScrollLeft > .5;
     if (movesHorizontally && hasHorizontalRange) {
@@ -3632,7 +3635,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     });
     const velocity = momentumVelocityForIntent(measuredVelocity, config);
     const bounds = readerScrollBounds();
-    const velocityX = bounds.maxScrollLeft > bounds.minScrollLeft ? velocity.x : 0;
+    const velocityX = !horizontalPanLocked && bounds.maxScrollLeft > bounds.minScrollLeft ? velocity.x : 0;
     const velocityY = bounds.maxScrollTop > bounds.minScrollTop ? velocity.y : 0;
     if (Math.hypot(velocityX, velocityY) < config.stopVelocity) {
       endScrollActivity();
@@ -4269,7 +4272,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const points = [...gesture.touches.values()];
       const focal = midpoint(points[0], points[1]);
       const distance = pointerDistance(points[0], points[1]);
-      gesture.pinch.currentFocalX = focal.x;
+      gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : focal.x;
       gesture.pinch.currentFocalY = focal.y;
       gesture.pinch.currentFingerDistance = distance;
       const rawScale = continuousPinchScale({
@@ -4297,7 +4300,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       event.preventDefault();
       const pan = gesture.pan;
       appendRecentPointerSamples(pan.samples, pointerEventSamples(event));
-      const direction = classifyGestureDirection(event.clientX - pan.x, event.clientY - pan.y, {
+      const direction = classifyGestureDirection(horizontalPanLocked ? 0 : event.clientX - pan.x, event.clientY - pan.y, {
         allowFreePan: true
       });
       if (direction === GESTURE_DIRECTION.PENDING) return;
@@ -4537,7 +4540,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (gesture.holdTimerId !== null) window.clearTimeout(gesture.holdTimerId);
     gesture.holdTimerId = null;
     const draft = draftRef.current;
-    if (gesture.mode === INTERACTION_STATE.ERASING) commitEraserGesture();
+    if (gesture.mode === INTERACTION_STATE.ERASING) {
+      for (const sample of eventSamples(event, gesture.annotationPage)) eraseAtPoint(sample, gesture.annotationPage);
+      commitEraserGesture();
+    }
     if (gesture.mode === INTERACTION_STATE.OBJECT_TRANSFORMING && transformRef.current?.pending) finishSelectionTap(event, transformRef.current);
     if (gesture.mode === INTERACTION_STATE.OBJECT_TRANSFORMING && transformRef.current?.after) {
       if (gesture.transformRafId !== null) cancelAnimationFrame(gesture.transformRafId);
@@ -4915,7 +4921,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const shiftPansHorizontally = event.shiftKey && !event.deltaX;
       const horizontalDelta = (shiftPansHorizontally ? event.deltaY : event.deltaX) * multiplier;
       const verticalDelta = (shiftPansHorizontally ? 0 : event.deltaY) * multiplier;
-      if (horizontalDelta) stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, stage.scrollLeft + horizontalDelta));
+      if (!horizontalPanLocked && horizontalDelta) stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, stage.scrollLeft + horizontalDelta));
       if (verticalDelta) stage.scrollTop = Math.min(bounds.maxScrollTop, Math.max(bounds.minScrollTop, stage.scrollTop + verticalDelta));
       return;
     }
@@ -4931,7 +4937,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       if (!started) return;
       gesture.pinch.source = "wheel";
     }
-    gesture.pinch.currentFocalX = event.clientX;
+    gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : event.clientX;
     gesture.pinch.currentFocalY = event.clientY;
     const zoomDelta = Math.max(-320, Math.min(320, event.deltaY * (event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 120 : 1)));
     gesture.pinch.currentScale = clampReaderZoom(
@@ -6712,7 +6718,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
 
           <ToolOptionsPanel favoritesStrip={favoritePensStrip("is-panel")} activeColor={activeColor} activePenOption={activePenOption} activeTool={activeTool} activeToolLabel={activeToolLabel} activeToolOpacity={activeToolOpacity} brushSize={brushSize} changePenProfile={changePenProfile} chooseAnnotationColor={chooseAnnotationColor} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} commitCustomColor={commitCustomColor} customColorDraft={customColorDraft} customColorEditorOpen={customColorEditorOpen} customColorSet={customColorSet} deleteCustomColor={deleteCustomColor} displayedToolOptions={displayedToolOptions} drawAndHold={drawAndHold} eraserMode={eraserMode} eraserSize={eraserSize} favoriteColors={favoriteColors} inkToolActive={inkToolActive} lassoMode={lassoMode} pageAnnotations={pageAnnotations} paletteColors={paletteColors} penProfile={penProfile} recentColors={recentColors} selectedAnnotations={selectedAnnotations} setBrushSize={setBrushSize} setCircleToErase={setCircleToErase} setCustomColorDraft={setCustomColorDraft} setCustomColorEditorOpen={setCustomColorEditorOpen} setDrawAndHold={setDrawAndHold} setEraserMode={setEraserMode} setEraserSize={setEraserSize} setLassoMode={setLassoMode} setShapeAngle={setShapeAngle} setShapeDashed={setShapeDashed} setShapeFill={setShapeFill} setShapeFillColor={setShapeFillColor} setShapeSnapGrid={setShapeSnapGrid} setShapeStyle={setShapeStyle} shapeAngle={shapeAngle} shapeDashed={shapeDashed} shapeFill={shapeFill} shapeFillColor={shapeFillColor} shapeSnapGrid={shapeSnapGrid} shapeStyle={shapeStyle} showColorPalette={showColorPalette} t={t} toggleFavoriteColor={toggleFavoriteColor} toolOptionsOpen={toolOptionsOpen} toolOptionsRef={toolOptionsRef} updateActiveToolOpacity={updateActiveToolOpacity} workspaceReady={workspaceReady} />
 
-          <SettingsPopover canExport={canExport} openNotes={() => selectTool("note")} activeVirtualPage={activeVirtualPage} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} annotationsHidden={annotationsHidden} applyRestoredBackup={applyRestoredBackup} autoImproveHandwriting={autoImproveHandwriting} backupBusy={backupBusy} backupInputRef={backupInputRef} changeDrawingInput={changeDrawingInput} changeVirtualPageBackground={changeVirtualPageBackground} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteBlankPage={deleteBlankPage} drawAndHold={drawAndHold} drawingInput={drawingInput} exportBusy={exportBusy} exportStudyDocument={exportStudyDocument} exportWorkspaceBackup={exportWorkspaceBackup} includeWorkspacePages={includeWorkspacePages} keepScreenAwake={keepScreenAwake} page={page} pageAnnotations={pageAnnotations} pdfDocumentReady={pdfDocumentReady} pendingImport={pendingImport} popover={popover} readWorkspaceBackup={readWorkspaceBackup} rememberLastPosition={rememberLastPosition} rememberZoomLevel={rememberZoomLevel} saveErrorReason={saveErrorReason} saveState={saveState} scribbleToErase={scribbleToErase} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setAutoImproveHandwriting={setAutoImproveHandwriting} setCircleToErase={setCircleToErase} setDrawAndHold={setDrawAndHold} setIncludeWorkspacePages={setIncludeWorkspacePages} setKeepScreenAwake={setKeepScreenAwake} setPendingImport={setPendingImport} setRememberLastPosition={setRememberLastPosition} setRememberZoomLevel={setRememberZoomLevel} setScribbleToErase={setScribbleToErase} setSelectedIds={setSelectedIds} setSettingsTab={setSettingsTab} setShowPageNumber={setShowPageNumber} settingsTab={settingsTab} sheet={sheet} showPageNumber={showPageNumber} t={t} wakeLockSupported={wakeLockSupported} workspaceReady={workspaceReady} />
+          <SettingsPopover desktopMode={desktopMode} horizontalPanLocked={horizontalPanLocked} setDesktopMode={setDesktopMode} setHorizontalPanLocked={setHorizontalPanLocked} canExport={canExport} openNotes={() => selectTool("note")} activeVirtualPage={activeVirtualPage} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} annotationsHidden={annotationsHidden} applyRestoredBackup={applyRestoredBackup} autoImproveHandwriting={autoImproveHandwriting} backupBusy={backupBusy} backupInputRef={backupInputRef} changeDrawingInput={changeDrawingInput} changeVirtualPageBackground={changeVirtualPageBackground} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteBlankPage={deleteBlankPage} drawAndHold={drawAndHold} drawingInput={drawingInput} exportBusy={exportBusy} exportStudyDocument={exportStudyDocument} exportWorkspaceBackup={exportWorkspaceBackup} includeWorkspacePages={includeWorkspacePages} keepScreenAwake={keepScreenAwake} page={page} pageAnnotations={pageAnnotations} pdfDocumentReady={pdfDocumentReady} pendingImport={pendingImport} popover={popover} readWorkspaceBackup={readWorkspaceBackup} rememberLastPosition={rememberLastPosition} rememberZoomLevel={rememberZoomLevel} saveErrorReason={saveErrorReason} saveState={saveState} scribbleToErase={scribbleToErase} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setAutoImproveHandwriting={setAutoImproveHandwriting} setCircleToErase={setCircleToErase} setDrawAndHold={setDrawAndHold} setIncludeWorkspacePages={setIncludeWorkspacePages} setKeepScreenAwake={setKeepScreenAwake} setPendingImport={setPendingImport} setRememberLastPosition={setRememberLastPosition} setRememberZoomLevel={setRememberZoomLevel} setScribbleToErase={setScribbleToErase} setSelectedIds={setSelectedIds} setSettingsTab={setSettingsTab} setShowPageNumber={setShowPageNumber} settingsTab={settingsTab} sheet={sheet} showPageNumber={showPageNumber} t={t} wakeLockSupported={wakeLockSupported} workspaceReady={workspaceReady} />
   </> : null;
 
   return (
@@ -6730,6 +6736,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           <div
             className={`workspace-v2-document-stage is-tool-${activeTool}`}
             data-page-direction={sheet.pdfUrl ? pageDirection : undefined}
+            data-horizontal-pan-locked={horizontalPanLocked ? "" : undefined}
             role={sheet.pdfUrl ? "application" : undefined}
             tabIndex={sheet.pdfUrl ? 0 : undefined}
             aria-label={sheet.pdfUrl ? t("focus.documentReader") : undefined}

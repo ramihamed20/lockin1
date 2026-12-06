@@ -792,8 +792,12 @@ test("a long eraser drag keeps one masked stroke without fragment growth", () =>
   assert.equal(clipped.changed, true);
   assert.equal(clipped.fragments.length, 1);
   assert.deepEqual(clipped.fragments[0].points, original.points);
-  assert.equal(clipped.fragments[0].erasures.length, 1);
-  assert.ok(clipped.fragments[0].erasures[0].points.length <= 96);
+  const [firstMask, secondMask] = clipped.fragments[0].erasures;
+  assert.equal(firstMask.points.length, 96);
+  assert.deepEqual(firstMask.points, path.slice(0, 96));
+  assert.deepEqual(secondMask.points, path.slice(95));
+  const shorter = eraseStrokeWithPolyline(original, path.slice(0, 96), 7, ERASER_MODE.PRECISION);
+  assert.deepEqual(firstMask, shorter.fragments[0].erasures[0]);
 
   const session = createEraserSession({ idFactory: () => "session-right" });
   session.begin(path[0], 1);
@@ -803,8 +807,8 @@ test("a long eraser drag keeps one masked stroke without fragment growth", () =>
   const preview = session.getPreview();
   assert.equal(preview.annotations.length, 1);
   assert.deepEqual(preview.annotations[0].points, original.points);
-  assert.equal(preview.annotations[0].erasures.length, 1);
-  assert.ok(preview.annotations[0].erasures[0].points.length <= 96);
+  assert.equal(preview.svgCompatible, true);
+  assert.deepEqual(preview.annotations[0].erasures, clipped.fragments[0].erasures);
   assert.equal(session.getDiagnostics().pathPointCount, path.length);
 });
 

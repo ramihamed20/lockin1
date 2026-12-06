@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
@@ -8,7 +9,7 @@ const ROUTE = "/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace";
 
 async function mockWorkspace(page, { language = "en" } = {}) {
   await withoutServiceWorker(page);
-  await page.route('**/e2e-fixtures/pdf/**', route => route.fulfill({ path: new URL('./fixtures/pdf/sheet-41.pdf', import.meta.url).pathname, contentType: 'application/pdf' }));
+  await page.route('**/e2e-fixtures/pdf/**', route => route.fulfill({ path: fileURLToPath(new URL('./fixtures/pdf/sheet-41.pdf', import.meta.url)), contentType: 'application/pdf' }));
   await page.addInitScript(() => localStorage.setItem("lock-in.pwa-launch.dismissed-at", String(Date.now())));
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
@@ -64,12 +65,15 @@ for (const viewport of [{width:390,height:844},{width:1180,height:820}]) {
   const swatch=panel.locator('.workspace-v2-color-swatch').nth(1);
   await swatch.click();await expect(swatch).toHaveAttribute('aria-pressed','true');
   await expect(swatch.locator('svg')).toHaveCount(0);
+  await expect.poll(() => swatch.evaluate((button) => getComputedStyle(button, '::before').outlineStyle)).toBe('solid');
   await panel.locator('.workspace-v2-custom-color').click();
   await panel.locator('.workspace-v2-custom-color-editor input').fill('#123456');
   await panel.locator('.workspace-v2-custom-color-editor button').click();
   const custom=panel.locator('.workspace-v2-color-swatch[title="#123456"]');
   await expect(custom).toBeVisible();await custom.click();await expect(custom).toHaveAttribute('aria-pressed','true');
   await swatch.click();
+  await panel.getByRole('slider').first().press('Home');
+  await expect(panel.getByRole('slider').first()).toHaveValue('0.25');
   await panel.getByRole('slider').first().fill('6');
   await expect(panel.getByRole('slider').first()).toHaveValue('6');
   const more=panel.locator('.workspace-tool-extras-toggle');

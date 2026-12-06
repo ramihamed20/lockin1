@@ -3,7 +3,7 @@
 .workspace-v2 .workspace-dock-grip { flex: 0 0 18px; width: 18px; height: 40px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--workspace-chrome-text); opacity: .55; cursor: grab; touch-action: none; user-select: none; }
 .workspace-v2 .workspace-dock-grip:is(:hover, :focus-visible) { opacity: 1; background: var(--workspace-control-hover); }
 .workspace-v2 .workspace-dock-grip:active { cursor: grabbing; }
-.workspace-v2 .workspace-tool-dock .workspace-v3-tool-button > svg { width: 22px; height: 22px; }
+.workspace-v2 .workspace-tool-dock .workspace-v3-tool-button > svg { width: 24px; height: 24px; }
 .workspace-v2 .workspace-v2-toolbar[data-tool-dock]:not([data-tool-dock="top"]) { overflow: visible; animation: none; transform: none; }
 .workspace-v2 .workspace-v2-toolbar[data-tool-dock]:not([data-tool-dock="top"]) > .workspace-tool-dock { position: absolute; z-index: 50; display: flex; justify-content: flex-start; width: max-content; max-width: min(calc(100vw - 16px), calc(100cqw - 16px)); padding: 6px; gap: 2px; border: 1px solid var(--workspace-border); border-radius: 14px; background: var(--workspace-panel); box-shadow: 0 12px 36px rgb(0 0 0 / .20); overflow: visible; isolation: isolate; }
 .workspace-v2 .workspace-v2-toolbar[data-tool-dock]:not([data-tool-dock="top"]) > .workspace-v2-history.is-docked { display: none; }

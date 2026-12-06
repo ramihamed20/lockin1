@@ -289,7 +289,7 @@ html.ix-hover[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-
 }
 
 /* ==========================================================================
-   3. Clean Color Picker (ZERO Checkmark, ZERO Ring, ZERO Halo)
+   3. Color Picker
    ========================================================================== */
 
 .workspace-v2 .workspace-v2-color-swatch > svg {
@@ -320,6 +320,12 @@ html.ix-hover[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-
 :root[data-theme] .workspace-v2 .workspace-v2-tool-options :is(.workspace-v6-color-strip button, .workspace-v7-fill-colors button).is-active {
   outline: none !important;
   box-shadow: inset 0 0 0 1px var(--fw3-swatch-edge) !important;
+}
+
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options .workspace-v2-color-swatch[aria-pressed="true"]::before,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-quick-color[aria-pressed="true"] > span {
+  outline: 1.5px solid var(--fw3-accent-ink) !important;
+  outline-offset: 3px !important;
 }
 
 html.ix-hover .workspace-v2 :is(.workspace-v2-color-swatch:hover::before, .workspace-v3-quick-color:hover > span) {

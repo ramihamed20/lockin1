@@ -31,5 +31,5 @@ export function WorkspaceToolIcon({ tool, fallback: Fallback }) {
       <path d="M11.1 19.7 13 21.3" />
     </>
   }[tool];
-  return art ? <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{art}</svg> : <Fallback size={20} strokeWidth={1.75} aria-hidden="true" />;
+  return art ? <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{art}</svg> : <Fallback size={20} strokeWidth={1.75} aria-hidden="true" />;
 }

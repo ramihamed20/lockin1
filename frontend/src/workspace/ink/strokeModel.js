@@ -828,14 +828,17 @@ export function eraseStrokeWithPolyline(annotation, eraserPoints, radius, mode =
   const eraserIndex = createEraserPathIndex(path, radius);
   if (!strokeIntersectsEraserIndex(stroke, eraserIndex, radius)) return { changed: false, fragments: [annotation] };
   if (mode === ERASER_MODE.STROKE) return { changed: true, fragments: [] };
-  if (mode === ERASER_MODE.PRECISION && (annotation.erasures?.length || 0) < 32) {
-    // A centerline cut removes the whole width of a stroke when the tip touches
-    // its edge. Mask the exact swept area while retaining the original ink.
-    const simplified = simplifyStrokePoints(path, Math.max(.75, radius * .2));
-    const stride = Math.max(1, Math.ceil(simplified.length / 96));
-    const samples = simplified.filter((_, index) => index % stride === 0 || index === simplified.length - 1)
-      .map((point) => (identity ? { x: point.x, y: point.y } : { x: point.x / scale.x, y: point.y / scale.y }));
-    const erasures = [...(annotation.erasures || []), { radius, points: samples }];
+  const previousErasures = annotation.erasures || [];
+  const maskCount = Math.max(1, Math.ceil((pagePath.length - 1) / 95));
+  if (mode === ERASER_MODE.PRECISION && previousErasures.length + maskCount <= 32) {
+    // Neighbouring masks share an endpoint. Keeping the samples in order
+    // prevents a long drag from moving or restoring an earlier erased area.
+    const erasures = [...previousErasures];
+    for (let index = 0; index < maskCount; index += 1) {
+      const start = index * 95;
+      const points = pagePath.slice(start, start + 96).map(({ x, y }) => ({ x, y }));
+      erasures.push({ radius, points });
+    }
     return { changed: true, fragments: [{ ...annotation, erasures }] };
   }
   const scaledFragments = mode === ERASER_MODE.SEGMENT
