@@ -1,5 +1,5 @@
-import re
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -181,8 +181,10 @@ def page_path(key: str, language: str = "ar") -> str:
 _PUBLIC_FEATURE_SUFFIX = re.compile(
     r"(?P<name>Study Plan|Written Questions|Written Exams|Written sheet exams|"
     r"Lock-in Intelligence|Free Access|Reading Mode|Learn from Others|"
+    r"Financial System|Admin Panel|Lock-in Mode|Study Companion|Active Study|"
+    r"النظام المالي|لوحة الإدارة|رفيق الدراسة|الدراسة النشطة|"
     r"الخطة الدراسية|الأسئلة الكتابية|امتحانات الشيتات الكتابية|"
-    r"الكتابي|الخطة|وضع القراءة|الوصول المجاني)\s+[vV]?[0-9]+(?:\.[0-9]+)+\b",
+    r"الكتابي|الخطة|وضع القراءة|الوصول المجاني)\s+(?:[vV]?[0-9]+(?:\.[0-9]+)+|P[12](?:\s*/\s*P[12])?)\b",
     re.IGNORECASE,
 )
 

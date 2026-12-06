@@ -28,6 +28,7 @@ from .content import (
     page_path,
     pages,
     public_page_copy,
+    public_feature_text,
 )
 from .models import PublicPage
 
@@ -204,7 +205,7 @@ def render_page(
     request: HttpRequest, key: str, language: str, *, preview: bool = False
 ) -> HttpResponse:
     default = pages(language).get(key)
-    editions = _editions(language) if default else {}
+    editions = _editions(language)
     edition = editions.get(key)
     found = bool(default and (preview or _visible(key, editions)))
     page = dict(default or {})
@@ -226,9 +227,9 @@ def render_page(
     tools = [
         {
             **_link(f"tool-{slug}", language),
-            "lead": (editions[f"tool-{slug}"].published if f"tool-{slug}" in editions else {}).get(
+            "lead": public_feature_text((editions[f"tool-{slug}"].published if f"tool-{slug}" in editions else {}).get(
                 "lead", pages(language)[f"tool-{slug}"]["lead"]
-            ),
+            )),
         }
         for slug in FEATURE_GROUPS.get(key, ())
         if _visible(f"tool-{slug}", editions)
@@ -283,7 +284,7 @@ def render_page(
         "image": IMAGES.get(page.get("image", "")),
         "tools": tools,
         "learning_articles": [
-            {**_link(article, language), "lead": (editions[article].published if article in editions else {}).get("lead", data["lead"])}
+            {**_link(article, language), "lead": public_feature_text((editions[article].published if article in editions else {}).get("lead", data["lead"]))}
             for article, data in pages(language).items()
             if key == "learn" and article.startswith("learn-") and _visible(article, editions)
         ] if found else [],
@@ -321,7 +322,7 @@ def render_page(
     response.headers["X-Robots-Tag"] = INDEX if indexable else NOINDEX
     response.headers["Cache-Control"] = (
         "private, no-store"
-        if preview or catalog_unavailable
+        if not indexable or catalog_unavailable
         else "public, max-age=0, must-revalidate"
     )
     response.headers["Content-Language"] = language

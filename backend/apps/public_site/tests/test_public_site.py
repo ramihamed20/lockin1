@@ -542,3 +542,21 @@ def test_public_feature_names_are_stable_across_representations(settings):
     row.refresh_from_db()
     assert row.published["heading"] == "Study Plan 3.0"
     assert "0.1.5" in client.get("/updates/").content.decode()
+
+
+def test_public_listing_names_and_hidden_navigation(settings):
+    client = production(settings)
+    PublicPage.objects.create(
+        key="tool-plan", language="en", visible=True,
+        published={"lead": "Study Plan 3.0 with Lock-in Intelligence P1/P2. Study for 2.5 hours."},
+    )
+    listing = client.get("/en/study-tools/").content.decode()
+    assert "Study Plan 3.0" not in listing
+    assert "Lock-in Intelligence P1/P2" not in listing
+    assert "Study for 2.5 hours." in listing
+    PublicPage.objects.create(key="learn", language="en", visible=False)
+    missing = client.get("/en/study-tools/unknown/")
+    assert missing.status_code == 404
+    assert 'href="/en/learn/"' not in missing.content.decode()
+    assert "no-store" in missing["Cache-Control"]
+    assert "no-store" in client.get("/en/study-tools/plan/", HTTP_HOST="staging.lockin.ly")["Cache-Control"]
