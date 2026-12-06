@@ -262,6 +262,7 @@ import "./focus-phone.css";
 import "./focus-workspace/compact-ink-options.css";
 import "./focus-workspace-menu-refresh.css";
 import "./focus-toolbar-rhythm.css";
+import "./focus-workspace/focus-visual-3.css";
 
 /**
  * The workspace mounts a large annotation and PDF stack, so the sheet is
@@ -1298,7 +1299,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       panel.style.removeProperty("--workspace-notch-offset");
       for (const property of ["position", "transform", "max-height", "top", "left"]) panel.style.removeProperty(property);
     };
-  }, [toolOptionsOpen]);
+  }, [toolOptionsOpen, isMulti, overlayHost]);
   // The inspector stays mounted while switching writing tools. Interpolate its
   // own height after content changes; it is absolutely positioned and does not
   // resize the reader or trigger PDF canvas work during this transition.

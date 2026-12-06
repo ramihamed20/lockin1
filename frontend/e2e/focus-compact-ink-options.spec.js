@@ -56,13 +56,14 @@ for (const viewport of [{width:390,height:844},{width:1180,height:820}]) {
   await expect(profiles.getByRole('button')).toHaveCount(5);
   await expect(profiles).toHaveText('');
   const rect=await panel.boundingBox();
-  expect(rect.width).toBeLessThanOrEqual(297);expect(rect.height).toBeLessThanOrEqual(370);
+  const maxWidth = viewport.width >= 601 ? 352 : 297;
+  expect(rect.width).toBeLessThanOrEqual(maxWidth);expect(rect.height).toBeLessThanOrEqual(432);
   await expect.poll(()=>profiles.getByRole('button').evaluateAll(items=>items.every(n=>n.offsetWidth>=44 && n.offsetHeight>=44 && n.getAttribute('aria-label')))).toBe(true);
   for(let i=0;i<5;i++) {const b=profiles.getByRole('button').nth(i);await b.click();await expect(b).toHaveAttribute('aria-pressed','true');}
   await profiles.getByRole('button').first().click();
   const swatch=panel.locator('.workspace-v2-color-swatch').nth(1);
   await swatch.click();await expect(swatch).toHaveAttribute('aria-pressed','true');
-  await expect(swatch.locator('svg')).toBeVisible();
+  await expect(swatch.locator('svg')).toHaveCount(0);
   await panel.locator('.workspace-v2-custom-color').click();
   await panel.locator('.workspace-v2-custom-color-editor input').fill('#123456');
   await panel.locator('.workspace-v2-custom-color-editor button').click();

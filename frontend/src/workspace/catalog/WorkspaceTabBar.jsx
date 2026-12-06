@@ -259,7 +259,7 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
       const bottom = Math.min(root.bottom, viewportTop + (viewport?.height || window.innerHeight)) - root.top - 8;
       const topEdge = Math.max(root.top, viewportTop) - root.top + 8;
       const width = Math.max(0, end - start);
-      const menuWidth = Math.min(menu.getBoundingClientRect().width, width);
+      const menuWidth = Math.min(menu.offsetWidth || menu.getBoundingClientRect().width, width);
       const desiredLeft = document.documentElement.dir === "rtl" ? button.right - root.left - menuWidth : button.left - root.left;
       const below = button.bottom - root.top + 6;
       const above = button.top - root.top - 6;

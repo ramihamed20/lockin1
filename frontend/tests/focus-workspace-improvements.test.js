@@ -293,7 +293,7 @@ test("Focus toolbar removes glow halos, polishes icons/exit/reading-mode, and po
   assert.match(catalogCss, /\.workspace-v2-page-dock-pills/);
 
   // Refined tool glyphs & dynamic highlighter ink tip color
-  assert.match(toolIcon, /stroke="var\(--workspace-tool-color, #e9b536\)"/);
+  assert.match(toolIcon, /stroke="var\(--workspace-tool-color, currentColor\)"/);
   assert.match(toolIcon, /strokeWidth="1\.75"/);
 
   // Glow/halo removed on tool indicator & color trace; crisp pen-selection animation added
@@ -303,5 +303,30 @@ test("Focus toolbar removes glow halos, polishes icons/exit/reading-mode, and po
   assert.match(chromeCss, /workspace-v2-tool-indicator[\s\S]*?visibility: visible;/);
   assert.match(phoneCss, /\.workspace-v3-tool-button svg \{ width: 21px; height: 21px; \}/);
 });
+
+test("Focus Workspace Visual Refinement 3.0 enforces solid opaque chrome, zero-halo ink icons, clean color dots, and responsive popovers", async () => {
+  const [workspace, panelJsx, toolIcon, visual3Css] = await Promise.all([
+    readFile(new URL("../src/pages/CatalogFocusWorkspace.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/ToolOptionsPanel.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/WorkspaceToolIcon.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/focus-visual-3.css", import.meta.url), "utf8")
+  ]);
+
+  assert.match(workspace, /import "\.\/focus-workspace\/focus-visual-3\.css";/);
+  assert.doesNotMatch(panelJsx, /workspace-v2-color-swatch[^\n]*?<Check/);
+  assert.match(panelJsx, /workspace-v2-color-swatch[\s\S]*?aria-pressed=\{activeColor === color\}/);
+  assert.match(toolIcon, /pencil:/);
+  assert.match(visual3Css, /backdrop-filter: none !important;/);
+  assert.match(visual3Css, /--fw3-bar-bg: #151820;/);
+  assert.match(visual3Css, /--fw3-bar-bg: #ffffff;/);
+  assert.match(visual3Css, /\.workspace-v2-tool-indicator[\s\S]*?background: transparent !important;/);
+  assert.match(visual3Css, /\[data-workspace-tool="pencil"\]/);
+  assert.match(visual3Css, /\.workspace-v2-color-swatch > svg \{[\s\S]*?display: none !important;/);
+  assert.match(visual3Css, /container-type: inline-size;/);
+  assert.match(visual3Css, /@container workspace-pane \(max-width: 440px\)/);
+  assert.match(visual3Css, /@media \(max-width: 359px\)/);
+  assert.match(visual3Css, /@media \(prefers-reduced-motion: reduce\)/);
+});
+
 
 

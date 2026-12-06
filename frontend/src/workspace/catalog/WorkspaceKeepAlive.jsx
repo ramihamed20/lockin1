@@ -70,7 +70,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
   const [splitRowsPercent, setSplitRowsPercent] = useState(50);
   const [focusedPath, setFocusedPath] = useState(location.pathname);
   const [toolbarHost, setToolbarHost] = useState(/** @type {Element|null} */ (null));
-  const [overlayHost, setOverlayHost] = useState(/** @type {Element|null} */ (null));
+  const [overlayHost, setOverlayHost] = useState(/** @type {HTMLElement|null} */ (null));
   const previousPrimary = useRef(location.pathname);
   const layoutRef = useRef(null);
   /** @type {import("react").MutableRefObject<Map<string, {location: any, seen: number}>>} */
