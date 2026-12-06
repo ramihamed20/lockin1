@@ -178,7 +178,8 @@ html.ix-hover .workspace-v2 .workspace-v8-settings :is(.workspace-v2-settings-to
 }
 .workspace-v2 .workspace-v8-settings > .workspace-v8-settings-head {
   min-height: 48px;
-  padding: 4px 6px 0 16px;
+  padding-block: 4px 0;
+  padding-inline: 16px 6px;
   border-bottom: 1px solid var(--fm-border);
 }
 .workspace-v2 .workspace-v8-settings > .workspace-v8-settings-head strong {
@@ -807,11 +808,27 @@ html.ix-hover[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active {
   color: var(--accent-text);
 }
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active > svg {
+  color: var(--accent-text);
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active[data-workspace-tool="pen"] > svg,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active[data-workspace-tool="highlighter"] > svg {
+  color: var(--workspace-tool-color, var(--accent-text));
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-tool-list > .workspace-v3-tool-button.is-active::after {
+  background: var(--accent);
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-quick-color.is-active > span {
+  box-shadow: 0 0 0 2px var(--focus-chrome-surface), 0 0 0 4px var(--accent);
+}
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-tool-indicator {
   border-color: var(--accent-border);
 }
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-control-group.is-exit .workspace-v2-icon-button {
   background: var(--surface-2);
+}
+[dir="rtl"] .workspace-v2 .workspace-v2-toolbar .workspace-v2-control-group.is-exit .workspace-v2-icon-button svg {
+  transform: scaleX(-1);
 }
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-toolbar-actions,
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-history {

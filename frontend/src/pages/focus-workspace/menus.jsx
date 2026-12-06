@@ -66,7 +66,7 @@ export function MoreMenu({ canBookmark = true, canExport = true, openTranslation
         <button type="button" className="is-phone-entry" onClick={() => chooseWritingTool("hand")}><Hand size={18} /><span><strong>{t("focus.tool.hand")}</strong></span></button>
         <button type="button" className="is-compact-entry" onClick={() => chooseWritingTool("shapes")}><Shapes size={18} /><span><strong>{t("focus.shapes")}</strong></span></button>
         <button type="button" className="is-phone-entry" data-workspace-action="add" onClick={() => setOpenSurface("add")}><Plus size={18} /><span><strong>{t("focus.addToPage")}</strong></span></button>
-        <hr className="workspace-v9-menu-separator" />
+        {(shareDocumentId || canExport) && <hr className="workspace-v9-menu-separator" />}
         {shareDocumentId && <button type="button" data-workspace-action="marks" onClick={() => { setOpenSurface(null); setMarksOpen(true); }}><Users size={18} /><span><strong>{t("marks.menu")}</strong><small>{t("marks.menuHint")}</small></span></button>}
         {canExport && <>
           <button type="button" onClick={() => { setExportRangeStart(page); setExportRangeEnd(page); setExportForShare(true); setOpenSurface("export"); }} disabled={exportBusy}><Share2 size={18} /><span><strong>{t("focus.share")}</strong></span></button>
@@ -112,7 +112,7 @@ export function TextEditor({ activeVirtualPageId, addTextAnnotation, closeSurfac
   return <>
     {workspaceReady && popover("text").shown && <section {...popover("text").props} className="workspace-v2-action-popover is-text" role="dialog" aria-label={editingTextId ? t("focus.editTextAnnotation") : t("focus.addTextAnnotation")} onPointerDown={(event) => event.stopPropagation()}>
       <header><strong>{editingTextId ? t("focus.editText") : activeVirtualPageId === null ? t("focus.addTextToPdfPage", { page }) : t("focus.addTextToBlankPage", { page })}</strong><button type="button" aria-label={t("focus.closeTextEditor")} onClick={() => closeSurfaceAndRestoreFocus('[data-workspace-surface="add"]')}><X size={17} /></button></header>
-      <label className="workspace-v3-text-entry"><span>{t("focus.annotationText")}</span><textarea ref={textInputRef} value={textDraft} maxLength={1000} rows={4} onChange={(event) => setTextDraft(event.target.value)} /></label>
+      <label className="workspace-v3-text-entry"><span>{t("focus.annotationText")}</span><textarea dir="auto" ref={textInputRef} value={textDraft} maxLength={1000} rows={4} onChange={(event) => setTextDraft(event.target.value)} /></label>
       <div className="workspace-v6-text-controls">
         <label>{t("focus.size")} <input type="number" min="18" max="64" value={textFontSize} onChange={(event) => setTextFontSize(Math.min(64, Math.max(18, Number(event.target.value) || 18)))} /></label>
         <label>{t("focus.color")} <input type="color" value={textColor} onChange={(event) => setTextColor(event.target.value)} /></label>
@@ -127,10 +127,10 @@ export function TextEditor({ activeVirtualPageId, addTextAnnotation, closeSurfac
 /**
  * Add or edit a note card.
  */
-export function CardEditor({ cardDraft, cardKind, deleteEditingCard, editingCardId, popover, saveCard, setCardDraft, setCardKind, setOpenSurface, t, workspaceReady }) {
+export function CardEditor({ cardDraft, cardKind, closeSurfaceAndRestoreFocus, deleteEditingCard, editingCardId, popover, saveCard, setCardDraft, setCardKind, setOpenSurface, t, workspaceReady }) {
   return <>
     {workspaceReady && popover("card").shown && <section {...popover("card").props} className="workspace-v2-action-popover is-add workspace-v6-card-editor" role="dialog" aria-label={editingCardId ? t("focus.editStudyCard") : t("focus.addStudyCard")} onPointerDown={(event) => event.stopPropagation()}>
-      <header><strong>{editingCardId ? t("focus.editStudyCard") : t("focus.addStudyCard")}</strong><button type="button" aria-label={t("focus.closeCardEditor")} onClick={() => setOpenSurface(null)}><X size={17} /></button></header>
+      <header><strong>{editingCardId ? t("focus.editStudyCard") : t("focus.addStudyCard")}</strong><button type="button" aria-label={t("focus.closeCardEditor")} onClick={() => closeSurfaceAndRestoreFocus ? closeSurfaceAndRestoreFocus('[data-workspace-surface="add"]') : setOpenSurface(null)}><X size={17} /></button></header>
       <div className="workspace-v6-card-kinds" role="group" aria-label={t("focus.cardStyle")}>
         {NOTE_CARD_KINDS.map((kind) => <button key={kind} type="button" className={cardKind === kind ? "is-active" : ""} aria-pressed={cardKind === kind} onClick={() => setCardKind(kind)}><i aria-hidden="true" className={`is-${kind}`} />{t(`focus.card.${kind}`)}</button>)}
       </div>
@@ -173,7 +173,7 @@ export function AddMenu({ companionUserId, companionAvailable, closeSurfaceAndRe
           saveCompanionPreferences(companionUserId, { ...readCompanionPreferences(companionUserId), hidden: false, phoneAdded: true });
           closeSurfaceAndRestoreFocus('[data-workspace-surface="add"]');
         }}><Sparkles size={18} aria-hidden="true" /><span><strong>{t(readCompanionPreferences(companionUserId).phoneAdded ? "studyCompanion.show" : "studyCompanion.add")}</strong><small>{t("studyCompanion.dragToMove")}</small></span></button>}
-        <hr className="workspace-v9-menu-separator" />
+        {studyMode === "active" && <hr className="workspace-v9-menu-separator" />}
       </div>
       {studyMode === "active" && <p className="workspace-v7-menu-note"><Info size={15} aria-hidden="true" />{t("focus.pagesYouAddBelongTo")}</p>}
     </section>}

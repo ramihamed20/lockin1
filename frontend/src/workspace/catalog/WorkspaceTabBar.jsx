@@ -310,13 +310,40 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
     <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); requestFocusVideo(); }}><Youtube size={18} /><span><strong>{t("focusVideo.menu")}</strong><small>{t("focusVideo.menuHint")}</small></span></button>
   </div>;
 
-  return <div className="workspace-tabs" role="tablist" aria-label={t("workspaceTabs.label")} data-single={tabs.length === 1 ? "" : undefined}>
-    <div ref={scrollerRef} className="workspace-tabs-scroller">
-      {tabs.map((tab) => {
+  const handleTabKeyDown = (event, tab, index, active) => {
+    if (event.altKey && event.key === "Enter" && !active) {
+      event.preventDefault();
+      dropSplit(tab.id, "end");
+      return;
+    }
+    if (tabs.length < 2) return;
+    const rtl = typeof window !== "undefined" && scrollerRef.current
+      && window.getComputedStyle(scrollerRef.current).direction === "rtl";
+    const forward = rtl ? "ArrowLeft" : "ArrowRight";
+    const backward = rtl ? "ArrowRight" : "ArrowLeft";
+    let nextIndex = -1;
+    if (event.key === forward) nextIndex = (index + 1) % tabs.length;
+    else if (event.key === backward) nextIndex = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+    if (nextIndex < 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const target = tabs[nextIndex];
+    if (target) {
+      onSelect(target);
+      const buttons = scrollerRef.current?.querySelectorAll('button[role="tab"]');
+      buttons?.[nextIndex]?.focus();
+    }
+  };
+
+  return <div className="workspace-tabs" data-single={tabs.length === 1 ? "" : undefined}>
+    <div ref={scrollerRef} className="workspace-tabs-scroller" role="tablist" aria-label={t("workspaceTabs.label")}>
+      {tabs.map((tab, index) => {
         const active = tab.id === activeId;
         const label = tabLabel(tab, t);
         return <div key={tab.id} ref={active ? activeTabRef : undefined} className={`workspace-tab${active ? " is-active" : ""}${preview?.id === tab.id ? " is-dragging" : ""}`} data-tab-kind={tab.kind}>
-          <button type="button" role="tab" aria-selected={active} title={currentAppLocale() === "ar" ? (active ? label : `${label} — اسحب لتقسيم الشاشة`) : (active ? label : `${label} — drag into the reader to split`)} onPointerDown={(event) => { if (tabs.length > 1) startDrag(event, tab, label); }} onClick={(event) => { if (shouldSuppressClick()) { event.preventDefault(); event.stopPropagation(); return; } if (!active) onSelect(tab); }} onKeyDown={(event) => { if (event.altKey && event.key === "Enter" && !active) { event.preventDefault(); dropSplit(tab.id, "end"); } }}>
+          <button type="button" role="tab" aria-selected={active} title={currentAppLocale() === "ar" ? (active ? label : `${label} — اسحب لتقسيم الشاشة`) : (active ? label : `${label} — drag into the reader to split`)} onPointerDown={(event) => { if (tabs.length > 1) startDrag(event, tab, label); }} onClick={(event) => { if (shouldSuppressClick()) { event.preventDefault(); event.stopPropagation(); return; } if (!active) onSelect(tab); }} onKeyDown={(event) => handleTabKeyDown(event, tab, index, active)}>
             {tab.kind === "whiteboard" ? <NotebookPen size={14} aria-hidden="true" /> : tab.kind === "personal" ? <Folder size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
             <span dir="auto">{label}</span>
           </button>

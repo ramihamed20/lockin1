@@ -40,9 +40,12 @@ function dropGeometry(x, y) {
     // Exclude only the toolbar itself, not everything above/below it.
     if (toolbarRect && x >= toolbarRect.left && x <= toolbarRect.right
         && y >= toolbarRect.top && y <= toolbarRect.bottom) continue;
+    const rtl = typeof window !== "undefined"
+      && window.getComputedStyle(document.documentElement).direction === "rtl";
     return {
       left, top: usableTop, width: right - left, height: bottom - usableTop,
-      stacked: window.matchMedia(MOBILE_BREAKPOINT).matches
+      stacked: window.matchMedia(MOBILE_BREAKPOINT).matches,
+      rtl
     };
   }
   return null;
@@ -51,9 +54,9 @@ export function splitDropZone(x, y) {
   const bounds = dropGeometry(x, y);
   if (!bounds) return null;
   if (x < bounds.left || x > bounds.left + bounds.width || y < bounds.top + 8 || y > bounds.top + bounds.height) return null;
-  return bounds.stacked
-    ? (y < bounds.top + bounds.height / 2 ? "start" : "end")
-    : (x < bounds.left + bounds.width / 2 ? "start" : "end");
+  if (bounds.stacked) return y < bounds.top + bounds.height / 2 ? "start" : "end";
+  const inLeftHalf = x < bounds.left + bounds.width / 2;
+  return bounds.rtl ? (inLeftHalf ? "end" : "start") : (inLeftHalf ? "start" : "end");
 }
 
 /**
@@ -141,7 +144,7 @@ export function WorkspaceTabDragPreview({ preview }) {
   return createPortal(
     <div className="workspace-tab-drag-overlay" aria-hidden="true">
       {preview.side && <div
-        className={`workspace-tab-drop-highlight is-${preview.side}${bounds?.stacked ? " is-stacked" : ""}`}
+        className={`workspace-tab-drop-highlight is-${preview.side}${bounds?.rtl ? " is-rtl" : ""}${bounds?.stacked ? " is-stacked" : ""}`}
         style={dropStyle}
       >
         <span>{ar ? "أفلت لفتح الشيت هنا" : "Release to open here"}</span>

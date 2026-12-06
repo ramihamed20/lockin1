@@ -50,6 +50,9 @@ cleanupOutdatedCaches();
 
 const runtimeCachePrefix = "lock-in-optional-assets-";
 const optionalAssetCache = `${runtimeCachePrefix}${__APP_VERSION__}`;
+const codeAssetCachePrefix = "lock-in-code-assets-";
+const codeAssetCache = `${codeAssetCachePrefix}${__APP_VERSION__}`;
+const codeAssetPattern = /^assets\/[^/]+\.(?:m?js|css)$/i;
 const optionalAssetExtensions = /\.(?:avif|webp|png|jpe?g|svg|gif|woff2?|m?js|css)$/i;
 const publicAssetDirectory = /^(?:assets|avatars|card|icons|static)\//;
 const publicStyles = new Set(["startup.css", "public-search.css", "public-search-tokens.css"]);
@@ -58,6 +61,10 @@ const optionalAssetCacheLimit = 96;
 // Optional art is not a downloaded study document. Avoid retaining unusually
 // large responses whose transfer length exceeds this cap.
 const optionalAssetMaxTransferBytes = 2 * 1024 * 1024;
+// Hashed lazy code chunks (including the PDF.js worker) are served gzipped
+// without Content-Length, so their decoded blob size can exceed 2 MiB; match
+// Vite/Workbox's 8 MiB ceiling and keep them out of the media FIFO bucket.
+const codeAssetMaxBytes = 8 * 1024 * 1024;
 const pendingAssetRequests = new Map();
 const precachedPaths = new Set(
   appEntries.map(entryPath)
@@ -78,7 +85,7 @@ async function trimOptionalAssetCache(cache) {
   if (overflow > 0) await Promise.all(keys.slice(0, overflow).map((request) => cache.delete(request)));
 }
 
-function fetchOptionalAsset(cache, request) {
+function fetchOptionalAsset(cache, request, { maxBytes = optionalAssetMaxTransferBytes, trim = true } = {}) {
   const key = request.url;
   const active = pendingAssetRequests.get(key);
   if (active) {
@@ -94,14 +101,14 @@ function fetchOptionalAsset(cache, request) {
         && !privateCacheControl.test(response.headers.get("Cache-Control") || "");
       const hasContentLength = response.headers.has("Content-Length");
       const transferBytes = hasContentLength ? Number(response.headers.get("Content-Length")) : 0;
-      const cacheCopy = canCache && !(transferBytes > optionalAssetMaxTransferBytes) ? response.clone() : null;
+      const cacheCopy = canCache && !(transferBytes > maxBytes) ? response.clone() : null;
       const extraClones = Array.from({ length: Math.max(0, entry.waiters - 1) }, () => response.clone());
       const takeClone = () => (extraClones.length ? extraClones.pop() : response.clone());
       const cacheWrite = cacheCopy
         ? (async () => {
           if (!hasContentLength && typeof cacheCopy.blob === "function" && typeof Response === "function") {
             const body = await cacheCopy.blob();
-            if (body.size > optionalAssetMaxTransferBytes) return;
+            if (body.size > maxBytes) return;
             await cache.put(request, new Response(body, {
               status: cacheCopy.status,
               statusText: cacheCopy.statusText,
@@ -110,7 +117,7 @@ function fetchOptionalAsset(cache, request) {
           } else {
             await cache.put(request, cacheCopy);
           }
-          await trimOptionalAssetCache(cache);
+          if (trim) await trimOptionalAssetCache(cache);
         })().catch(() => {})
         : Promise.resolve();
       return { response, takeClone, cacheWrite };
@@ -163,11 +170,13 @@ workerScope.addEventListener("fetch", (event) => {
   }
   if (!publicStyles.has(path) && !(publicAssetDirectory.test(path) && optionalAssetExtensions.test(path))) return;
 
+  const isCodeAsset = codeAssetPattern.test(path);
+  const targetCacheName = isCodeAsset ? codeAssetCache : optionalAssetCache;
   let cacheWrite = Promise.resolve();
   const delivery = (async () => {
     let cache;
     try {
-      cache = await caches.open(optionalAssetCache);
+      cache = await caches.open(targetCacheName);
       const cached = await cache.match(request);
       if (cached) return cached;
     } catch {
@@ -176,7 +185,10 @@ workerScope.addEventListener("fetch", (event) => {
       return await fetch(request).catch(() => Response.error());
     }
     try {
-      const asset = await fetchOptionalAsset(cache, request);
+      const asset = await fetchOptionalAsset(cache, request, {
+        maxBytes: isCodeAsset ? codeAssetMaxBytes : optionalAssetMaxTransferBytes,
+        trim: !isCodeAsset
+      });
       cacheWrite = asset.cacheWrite;
       return asset.response;
     } catch {
@@ -202,6 +214,7 @@ workerScope.addEventListener("activate", (event) => {
       .map((name) => caches.delete(name)));
     await Promise.all(cacheNames.map((cacheName) => {
       if (cacheName.startsWith(runtimeCachePrefix) && cacheName !== optionalAssetCache) return caches.delete(cacheName);
+      if (cacheName.startsWith(codeAssetCachePrefix) && cacheName !== codeAssetCache) return caches.delete(cacheName);
       return Promise.resolve(false);
     }));
   })());

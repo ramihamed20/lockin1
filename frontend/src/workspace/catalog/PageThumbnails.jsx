@@ -148,6 +148,11 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
     }
   }, [settledWindow, pdf, accessibleCount, cache, requested]);
 
+  const syncScrollRow = useCallback((nextScrollTop) => {
+    const quantized = Math.floor(Math.max(0, nextScrollTop) / (CELL_HEIGHT + GAP)) * (CELL_HEIGHT + GAP);
+    setScrollTop((current) => (current === quantized ? current : quantized));
+  }, []);
+
   const moveFocus = useCallback((next) => {
     const target = Math.min(total, Math.max(1, next));
     setFocusPage(target);
@@ -156,10 +161,10 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
       const top = Math.floor((target - 1) / columns) * (CELL_HEIGHT + GAP);
       if (top < scroller.scrollTop) scroller.scrollTop = top;
       else if (top + CELL_HEIGHT > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = top + CELL_HEIGHT - scroller.clientHeight;
-      setScrollTop(scroller.scrollTop);
+      syncScrollRow(scroller.scrollTop);
     }
     pendingFocusRef.current = true;
-  }, [columns, total]);
+  }, [columns, syncScrollRow, total]);
 
   useEffect(() => {
     if (!pendingFocusRef.current) return;
@@ -175,6 +180,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
   }, []);
 
   const onKeyDown = (event) => {
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); return; }
     const rtl = typeof window !== "undefined" && Boolean(scrollerRef.current)
       && window.getComputedStyle(scrollerRef.current).direction === "rtl";
     const horizontal = rtl ? -1 : 1;
@@ -191,22 +197,36 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
     if (!locked) onJump(pageNumber);
   }, [onJump]);
 
-  const cells = [];
-  for (let pageNumber = win.first; pageNumber <= win.last; pageNumber += 1) {
-    const locked = pageNumber > accessibleCount;
-    cells.push(
-      <Thumb
-        key={pageNumber}
-        pageNumber={pageNumber}
-        locked={locked}
-        current={pageNumber === currentPage}
-        tabbable={pageNumber === focusPage}
-        bitmap={locked ? null : cache.get(pageNumber)}
-        label={locked ? labels.locked(pageNumber) : labels.page(pageNumber)}
-        onActivate={handleActivate}
-        onFocus={setFocusPage}
-      />
-    );
+  const rows = [];
+  for (let rowIndex = win.firstRow; rowIndex <= win.lastRow; rowIndex += 1) {
+    const rowStart = rowIndex * columns + 1;
+    const rowEnd = Math.min(total, rowStart + columns - 1);
+    if (rowStart > win.last) break;
+    const rowCells = [];
+    for (let pageNumber = Math.max(win.first, rowStart); pageNumber <= Math.min(win.last, rowEnd); pageNumber += 1) {
+      const locked = pageNumber > accessibleCount;
+      rowCells.push(
+        <Thumb
+          key={pageNumber}
+          pageNumber={pageNumber}
+          colIndex={((pageNumber - 1) % columns) + 1}
+          locked={locked}
+          current={pageNumber === currentPage}
+          tabbable={pageNumber === focusPage}
+          bitmap={locked ? null : cache.get(pageNumber)}
+          label={locked ? labels.locked(pageNumber) : labels.page(pageNumber)}
+          onActivate={handleActivate}
+          onFocus={setFocusPage}
+        />
+      );
+    }
+    if (rowCells.length) {
+      rows.push(
+        <div key={rowIndex} role="row" aria-rowindex={rowIndex + 1} style={{ display: "contents" }}>
+          {rowCells}
+        </div>
+      );
+    }
   }
 
   return (
@@ -224,12 +244,12 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
         aria-rowcount={win.rows}
         aria-colcount={columns}
         data-thumb-columns={columns}
-        onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+        onScroll={(event) => syncScrollRow(event.currentTarget.scrollTop)}
         onKeyDown={onKeyDown}
       >
         <div className="workspace-page-thumbs-space" style={{ height: win.rows * (CELL_HEIGHT + GAP) }}>
           <div className="workspace-page-thumbs-grid" style={{ transform: `translateY(${win.firstRow * (CELL_HEIGHT + GAP)}px)`, gridTemplateColumns: `repeat(${columns}, ${CELL_WIDTH}px)` }}>
-            {cells}
+            {rows}
           </div>
         </div>
       </div>
@@ -240,6 +260,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
 /**
  * @param {{
  *   pageNumber: number,
+ *   colIndex: number,
  *   locked: boolean,
  *   current: boolean,
  *   tabbable: boolean,
@@ -249,7 +270,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
  *   onFocus: (pageNumber: number) => void
  * }} props
  */
-function ThumbImpl({ pageNumber, locked, current, tabbable, bitmap, label, onActivate, onFocus }) {
+function ThumbImpl({ pageNumber, colIndex, locked, current, tabbable, bitmap, label, onActivate, onFocus }) {
   const canvasRef = useRef(null);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -263,6 +284,7 @@ function ThumbImpl({ pageNumber, locked, current, tabbable, bitmap, label, onAct
     <button
       type="button"
       role="gridcell"
+      aria-colindex={colIndex}
       className={`workspace-page-thumb${current ? " is-current" : ""}${locked ? " is-locked" : ""}`}
       data-thumb-page={pageNumber}
       data-thumb-state={locked ? "locked" : bitmap ? "ready" : "pending"}

@@ -367,6 +367,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
       className={primary ? "workspace-pane is-active" : visible ? "workspace-pane is-secondary" : "workspace-pane is-kept"}
       data-split-slot={visible && isMulti ? slot : undefined}
       data-focused={focused ? "true" : undefined}
+      role={visible && isMulti ? "region" : undefined}
       aria-hidden={visible ? undefined : "true"}
       aria-label={visible && isMulti ? (tab?.title || (ar ? "شيت" : "Sheet")) : undefined}
       inert={visible ? undefined : ""}

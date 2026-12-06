@@ -1726,9 +1726,9 @@ html.ix-hover .workspace-tab:not(.is-active):is(:hover, :focus-within) .workspac
 
 .workspace-tabs-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / .45); }
 .workspace-tabs-picker { display: grid; width: min(460px, 100%); min-height: min(340px, calc(100% - 32px)); max-height: min(520px, calc(100% - 32px)); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border: 1px solid var(--fx-edge); border-radius: 18px; color: var(--fx-text); background: var(--fx-panel); box-shadow: var(--fx-shine), var(--fx-depth); backdrop-filter: blur(30px) saturate(1.8); -webkit-backdrop-filter: blur(30px) saturate(1.8); }
-.workspace-tabs-picker > header { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 8px 18px; }
+.workspace-tabs-picker > header { display: flex; align-items: center; justify-content: space-between; padding-block: 14px 8px; padding-inline: 18px 14px; }
 .workspace-tabs-picker > header strong { font-size: .95rem; }
-.workspace-tabs-picker > header button { display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 10px; color: var(--fx-text-2); background: var(--fx-fill); cursor: pointer; }
+.workspace-tabs-picker > header button { display: grid; width: 38px; height: 38px; place-items: center; border: 0; border-radius: 10px; color: var(--fx-text-2); background: var(--fx-fill); cursor: pointer; }
 .workspace-tabs-picker > header { gap: 10px; }
 .workspace-tabs-picker > header > div { display: grid; flex: 1; min-width: 0; gap: 1px; }
 .workspace-tabs-picker > header small { color: var(--fx-text-3); font-size: .64rem; font-weight: 600; }
@@ -2000,7 +2000,8 @@ html.ix-hover .workspace-tab:not(.is-active):is(:hover, :focus-within) .workspac
   align-items: center;
   gap: 7px;
   min-height: 48px;
-  padding: 5px 12px 5px 7px;
+  padding-block: 5px;
+  padding-inline: 7px 12px;
   color: var(--fx-text-2);
 }
 .workspace-v2 .workspace-v3-menu-document > svg { justify-self: center; }

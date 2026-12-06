@@ -103,7 +103,7 @@ export function SettingsPopover({ canExport = true, openNotes, activeVirtualPage
               <button type="button" className="workspace-v2-settings-action" onClick={() => exportStudyDocument("annotated")} disabled={exportBusy}><FileText size={18} /><span><strong>{t("focus.exportAsPDF")}</strong><small>{t("focus.yourPagesWithEveryMark")}</small></span></button>
               <button type="button" className="workspace-v2-settings-action" onClick={() => exportStudyDocument("png")} disabled={exportBusy}><ImageIcon size={18} /><span><strong>{t("focus.exportThisPageAsAn")}</strong><small>{t("focus.pngOfThePageYou")}</small></span></button>
             </>}
-            {!canExport && <p className="workspace-v2-settings-note" role="status">PDF downloads and exports are disabled by the administrator for this sheet.</p>}
+            {!canExport && <p className="workspace-v2-settings-note" role="status">{typeof document !== "undefined" && document.documentElement.lang === "ar" ? "قام المسؤول بتعطيل تحميل وتصدير ملف PDF لهذا الشيت." : "PDF downloads and exports are disabled by the administrator for this sheet."}</p>}
             <SettingsToggle icon={BookOpen} label={t("focus.includeAddedPages")} description={t("focus.putPagesYouAddedInto")} checked={includeWorkspacePages} onChange={setIncludeWorkspacePages} />
           </div>
           <div className="workspace-v8-settings-group">

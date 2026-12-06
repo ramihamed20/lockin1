@@ -44,21 +44,23 @@ export function QuickColorPicker({ colors, activeColor, enabled, allowAdd, onSel
 
   useEffect(() => {
     if (!open) return undefined;
+    const frame = requestAnimationFrame(() => popoverRef.current?.querySelector('input[type="color"]')?.focus());
     const outside = (event) => {
       if (!plusRef.current?.contains(event.target) && !popoverRef.current?.contains(event.target)) setOpen(false);
     };
     const escape = (event) => {
-      if (event.key === "Escape") { event.preventDefault(); setOpen(false); plusRef.current?.focus(); }
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); plusRef.current?.focus(); }
     };
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("keydown", escape, true);
-    return () => { document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", escape, true); };
+    return () => { cancelAnimationFrame(frame); document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", escape, true); };
   }, [open]);
 
-  const save = () => { onSave(draft); setOpen(false); };
+  const closeAndFocus = () => { setOpen(false); plusRef.current?.focus(); };
+  const save = () => { onSave(draft); closeAndFocus(); };
   const picker = open && portalRoot && position && <div ref={popoverRef} className="workspace-quick-color-popover"
     role="dialog" aria-label={t("focus.addColor")} style={position}>
-    <header><strong>{t("focus.addColor")}</strong><button type="button" aria-label={t("common.close")} onClick={() => setOpen(false)}><X size={16} /></button></header>
+    <header><strong>{t("focus.addColor")}</strong><button type="button" aria-label={t("common.close")} onClick={closeAndFocus}><X size={16} /></button></header>
     <div className="workspace-quick-color-picker-row">
       <input type="color" aria-label={t("focus.chooseCustomColor")} value={draft} onChange={(event) => setDraft(event.target.value)} />
       <span className="workspace-quick-color-value" dir="ltr">{draft.toUpperCase()}</span>

@@ -246,8 +246,11 @@ export function createCatalogServerSync({
     syncedVirtualPages = new Map(virtualPages.map((item) => [item.id, virtualPrint(item)]));
     syncedVirtualAnnotations = new Map(virtualAnnotations.map((item) => [item.id, virtualPrint(item)]));
     syncedView = JSON.stringify({ view: workspace?.state?.view ?? null, virtualPages, virtualAnnotations });
+    lastPushedAnnotations = null;
     remote = { annotations, notes, virtualPages, virtualAnnotations };
   }
+
+  let lastPushedAnnotations = null;
 
   /**
    * Merges this device's content with the server's copy read by `load`.
@@ -298,6 +301,7 @@ export function createCatalogServerSync({
   }
 
   async function pushAnnotations(annotations) {
+    if (annotations && annotations === lastPushedAnnotations) return;
     const current = new Map();
     for (const item of annotations || []) if (isServerSyncableAnnotation(item)) current.set(item.id, item);
     const mutations = [];
@@ -308,10 +312,15 @@ export function createCatalogServerSync({
     for (const id of syncedAnnotations.keys()) if (!current.has(id)) mutations.push({ id, print: null, wire: null });
     for (let start = 0; start < mutations.length; start += MAX_SYNC_MUTATIONS) {
       const batch = mutations.slice(start, start + MAX_SYNC_MUTATIONS);
-      await sendAnnotations(
-        batch.filter((item) => item.wire).map((item) => item.wire),
-        batch.filter((item) => !item.wire).map((item) => item.id)
-      );
+      try {
+        await sendAnnotations(
+          batch.filter((item) => item.wire).map((item) => item.wire),
+          batch.filter((item) => !item.wire).map((item) => item.id)
+        );
+      } catch (error) {
+        lastPushedAnnotations = null;
+        throw error;
+      }
       for (const item of batch) {
         if (item.wire) syncedAnnotations.set(item.id, item.print);
         else syncedAnnotations.delete(item.id);
@@ -321,6 +330,7 @@ export function createCatalogServerSync({
     // Also when nothing was sent: the merged content now matches the server,
     // and that agreement is the baseline the next merge needs. This only runs
     // from `push`, after the caller has applied the merge locally.
+    lastPushedAnnotations = annotations || null;
     saveBaseline();
   }
 
