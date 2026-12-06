@@ -148,7 +148,7 @@ test("the single static startup signature is available before React and offline"
   assert.match(config, /theme_color: "#070b16"/);
   assert.match(config, /"startup\.css",\s*"startup-motion\.js"/);
   assert.match(html, /rel="stylesheet" href="%BASE_URL%startup\.css"/);
-  assert.match(opening, /<div id="root"><\/div>\s*<div id="startup-intro"/);
+  assert.match(opening, /<div id="root"><\/div>\s*<noscript>[\s\S]*?href="\/home\/"[\s\S]*?href="\/en\/home\/"[\s\S]*?<\/noscript>\s*<div id="startup-intro"/);
   assert.equal((opening.match(/class="signature-mark"/g) || []).length, 1);
   assert.match(opening, /<script defer src="%BASE_URL%startup-motion\.js"/);
   assert.doesNotMatch(opening, /lock-in:signature|startup-progress|startup-message/);
@@ -338,7 +338,7 @@ test("large optional assets are delivered but not retained in runtime cache", as
 });
 
 
-test("public app shell and card compression do not extend to protected APIs", async () => {
+test("public app shell and home showcase compression do not extend to protected APIs", async () => {
   for (const path of ["../nginx/default.conf", "../../deploy/container-host/nginx.conf.template", "../../deploy/staging/nginx.conf"]) {
     const config = await readFile(new URL(path, import.meta.url), "utf8");
     assert.match(config, /absolute_redirect off;/);
@@ -346,14 +346,14 @@ test("public app shell and card compression do not extend to protected APIs", as
       /location = \/index\.html \{[^}]*?gzip on;/,
       /location \/assets\/ \{[\s\S]*?gzip on;/,
       /location \^~ \/public-site\/ \{[\s\S]*?gzip on;/,
-      /location = \/card\/ \{[\s\S]*?gzip on;/,
-      /location \^~ \/card\/ \{[\s\S]*?gzip on;/,
-      /location = \/en\/card\/ \{[\s\S]*?gzip on;/
+      /location = \/home\/ \{[^}]*?gzip on;/,
+      /location = \/en\/home\/ \{[^}]*?gzip on;/,
+      /location \^~ \/card\/ \{[\s\S]*?gzip on;/
     ]) {
       assert.match(config, publicBlock, `${path}: missing public static gzip rule`);
     }
-    assert.match(config, /location = \/card \{\s*return 308 \/card\/\$is_args\$args;/, `${path}: /card redirect must preserve query`);
-    assert.match(config, /location = \/en\/card \{\s*return 308 \/en\/card\/\$is_args\$args;/, `${path}: /en/card redirect must preserve query`);
+    assert.match(config, /location = \/card \{\s*return 308 \/home\/\$is_args\$args;/, `${path}: /card redirect must preserve query`);
+    assert.match(config, /location = \/en\/card \{\s*return 308 \/en\/home\/\$is_args\$args;/, `${path}: /en/card redirect must preserve query`);
     for (const fallback of config.matchAll(/location \/ \{([\s\S]*?)\n    \}/g)) {
       assert.doesNotMatch(fallback[1], /\bgzip on;/);
     }
@@ -370,19 +370,19 @@ test("public app shell and card compression do not extend to protected APIs", as
 });
 
 
-test("Card aliases use query-preserving relative redirects in every edge configuration", async () => {
+test("Card and Home aliases use query-preserving relative redirects in every edge configuration", async () => {
   const variants = [
     "../nginx/default.conf",
     "../../deploy/container-host/nginx.conf.template",
     "../../deploy/staging/nginx.conf",
     "../../deploy/staging/nginx.dev.conf"
   ];
-  const arabic = ["/card", "/card/index.html"];
-  const english = ["/en/card", "/en/card/index.html", "/card/en", "/card/en/", "/card/en/index.html"];
+  const arabic = ["/card", "/card/", "/card/index.html", "/home", "/home/index.html"];
+  const english = ["/en/card", "/en/card/", "/en/card/index.html", "/card/en", "/card/en/", "/card/en/index.html", "/en/home", "/en/home/index.html"];
   for (const path of variants) {
     const config = await readFile(new URL(path, import.meta.url), "utf8");
     for (const alias of [...arabic, ...english]) {
-      const canonical = arabic.includes(alias) ? "/card/" : "/en/card/";
+      const canonical = arabic.includes(alias) ? "/home/" : "/en/home/";
       const match = config.split(`location = ${alias} {`)[1]?.split("}")[0]?.trim();
       assert.equal(match, `return 308 ${canonical}$is_args$args;`, `${path}: ${alias}`);
     }

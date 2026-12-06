@@ -89,19 +89,21 @@ test("public answers have explicit evidence and withholding is enforced",()=>{
   try { knowledge.evidenceDigests[source]="changed";assert.throws(verifyKnowledgeEvidence,/needs_verification/); }
   finally { knowledge.evidenceDigests[source]=saved; }
 });
-test("app remains noindex and About/Support are reachable through settings",async()=>{
-  const [shell,settings,links,auth]=await Promise.all([
+test("app root stays canonical while /index.html stays noindex and About/Support remain reachable through settings",async()=>{
+  const [shell,nginx,settings,links,auth]=await Promise.all([
     readFile(new URL("../index.html",import.meta.url),"utf8"),
+    readFile(new URL("../nginx/default.conf",import.meta.url),"utf8"),
     readFile(new URL("../src/pages/Settings.jsx",import.meta.url),"utf8"),
     readFile(new URL("../src/pages/PublicKnowledgeSettings.jsx",import.meta.url),"utf8"),
     readFile(new URL("../src/components/auth/AuthPage.jsx",import.meta.url),"utf8")
   ]);
-  assert.match(shell,/name="robots" content="noindex, nofollow, noarchive"/);
-  assert.doesNotMatch(shell,/rel="canonical"/);
+  assert.match(shell,/name="robots" content="index, follow, max-image-preview:large"/);
+  assert.match(shell,/rel="canonical" href="https:\/\/lockin\.ly\/"/);
+  assert.match(nginx,/location = \/index\.html \{[^}]*set \$lockin_robots "noindex, follow";/);
   assert.match(settings,/const SECTIONS = SETTINGS_SECTIONS/);
   for (const id of ["about", "support"]) assert.ok(SETTINGS_SECTIONS.some(section => section.id === id));
   assert.match(links,/"\/about\/"/);assert.match(links,/"\/help\/"/);
-  assert.match(auth,/"\/about\/"/);assert.match(auth,/"\/en\/about\/"/);
+  assert.match(auth,/"\/home\/"/);assert.match(auth,/"\/en\/home\/"/);
 });
 
 test("withdrawing a verified guide removes its old public HTML and rejects unsafe paths",()=>{
