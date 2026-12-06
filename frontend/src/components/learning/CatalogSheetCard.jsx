@@ -47,7 +47,9 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
         <span className="sheet-library-meter" role="progressbar" aria-label={t("dashboard.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={position.percent}><span style={{ width: `${position.percent}%` }} /></span>
       </span>}
       <span className="sheet-library-footer">
-        <span className="sheet-library-detail"><Icon name="book-open" size={16} aria-hidden="true" /><span dir="auto">{detail || (sheet.summary ? meta : (sheet.number ? t("materials.coverSheet", { number: sheet.number }) : meta))}</span></span>
+        <span className="sheet-library-detail"><Icon name={sheet.writtenQuestions ? "file-question" : "book-open"} size={16} aria-hidden="true" /><span dir="auto">{detail || (sheet.writtenQuestions
+          ? t("questions.questionCount", { count: sheet.writtenQuestions.count }) + " · " + (isAr ? "كتابي" : "Written")
+          : (sheet.summary ? meta : (sheet.number ? t("materials.coverSheet", { number: sheet.number }) : meta)))}</span></span>
         <span className="sheet-library-open" aria-hidden="true">{!unavailable && !locked && <span>{action}</span>}<Icon name={unavailable || locked ? "lock" : "chevron-right"} size={17} /></span>
       </span>
     </span>

@@ -70,6 +70,7 @@ class WalletEntry(models.Model):
     class Source(models.TextChoices):
         CODE = "prepaid_code", "Prepaid code"
         TRANSFER = "transfer", "Verified transfer"
+        PEER = "peer_transfer", "Wallet transfer"
         PURCHASE = "purchase", "Purchase"
         REVERSAL = "reversal", "Reversal"
 
@@ -90,11 +91,26 @@ class WalletEntry(models.Model):
             models.CheckConstraint(
                 condition=Q(source__in=("prepaid_code", "transfer"), direction="credit")
                 | Q(source="purchase", direction="debit")
-                | Q(source="reversal", direction__in=("credit", "debit")),
+                | Q(source__in=("reversal", "peer_transfer"), direction__in=("credit", "debit")),
                 name="wallet2_entry_valid_kind",
             ),
         ]
         indexes = [models.Index(fields=("wallet", "-created_at"), name="wallet2_entry_history_idx")]
+
+
+class PeerTransfer(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sender = models.ForeignKey(Wallet, on_delete=models.PROTECT, related_name="outgoing_transfers")
+    recipient = models.ForeignKey(Wallet, on_delete=models.PROTECT, related_name="incoming_transfers")
+    debit = models.OneToOneField(WalletEntry, on_delete=models.PROTECT, related_name="sent_transfer")
+    credit = models.OneToOneField(WalletEntry, on_delete=models.PROTECT, related_name="received_transfer")
+    idempotency_key = models.CharField(max_length=100)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("sender", "idempotency_key"), name="wallet2_peer_key_once"),
+            models.CheckConstraint(condition=~Q(sender=models.F("recipient")), name="wallet2_peer_distinct_wallets"),
+        ]
 
 
 class PrepaidCode(models.Model):
@@ -383,6 +399,7 @@ class JournalEntry(models.Model):
         VOUCHER_ISSUE = "voucher_issue", "Voucher issuance"
         VOUCHER_REDEEM = "voucher_redeem", "Voucher redemption"
         TRANSFER = "transfer", "Reviewed transfer"
+        PEER = "peer_transfer", "Wallet transfer"
         PURCHASE = "purchase", "Subscription payment"
         REFUND = "refund", "Subscription refund"
         BANK_REFUND = "bank_refund", "Bank-settled subscription refund"
@@ -409,7 +426,7 @@ class JournalEntry(models.Model):
             models.CheckConstraint(
                 condition=(
                     Q(kind="voucher_issue", wallet_entry__isnull=True, reverses__isnull=True)
-                    | Q(kind__in=("voucher_redeem", "transfer", "purchase"),
+                    | Q(kind__in=("voucher_redeem", "transfer", "purchase", "peer_transfer"),
                         wallet_entry__isnull=False, reverses__isnull=True)
                     | Q(kind="refund", wallet_entry__isnull=False, reverses__isnull=False)
                     | Q(kind="bank_refund", wallet_entry__isnull=True, reverses__isnull=False)

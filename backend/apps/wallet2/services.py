@@ -50,6 +50,12 @@ def voucher_keyring() -> dict[str, bytes]:
 
 
 def _code_bytes(code: str) -> bytes:
+    if isinstance(code, str) and (
+        getattr(settings, "ENVIRONMENT", "") == "testing"
+        and getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False)
+        and re.fullmatch(r"[0-9]{13}", code)
+    ):
+        return b"libyana-demo:" + code.encode("ascii")
     if not isinstance(code, str) or not _CODE.fullmatch(code):
         raise InvalidCode("Invalid or unavailable code.")
     return code.encode("ascii")

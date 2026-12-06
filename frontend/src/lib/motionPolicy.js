@@ -59,8 +59,7 @@ export const motionTokens = Object.freeze({
 
 /** The route list excludes sheets, the reader and every administrative surface. */
 export function motionRoute(path) {
-  return /^(?:\/|\/dashboard\/?|\/materials\/?|\/materials\/catalog\/[^/]+\/?)$/.test(path)
-    && path.replace(/\/$/, "") !== "/materials/catalog";
+  return /^(?:\/|\/dashboard\/?)$/.test(path);
 }
 
 export function routeDirection({ action, index, previous, rtl }) {

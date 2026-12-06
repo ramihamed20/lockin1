@@ -92,9 +92,9 @@ export default function Questions({ user = null }) {
             : <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
               {categories.map((category) => <Fragment key={category.id}>
                 <CategoryCard category={category} />
-                {category.id === "ai-sheet" && <WrittenTile user={user} />}
+                {category.id === "ai-sheet" && <WrittenTile />}
               </Fragment>)}
-              {!categories.some(category => category.id === "ai-sheet") && <WrittenTile user={user} />}
+              {!categories.some(category => category.id === "ai-sheet") && <WrittenTile />}
             </section>}
       </section>
     </Page>

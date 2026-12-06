@@ -836,7 +836,6 @@ h3 {
 }
 
 :root[data-theme="dawn"] .btn-primary,
-:root[data-theme="dawn"] .bottom-nav .active,
 :root[data-theme="dawn"] .tabs-row a.active,
 :root[data-theme="dawn"] .choices button.selected,
 :root[data-theme="dawn"] .difficulty-card span,
@@ -856,7 +855,6 @@ h3 {
 }
 
 :root[data-theme="sunset"] .btn-primary,
-:root[data-theme="sunset"] .bottom-nav .active,
 :root[data-theme="sunset"] .tabs-row a.active,
 :root[data-theme="sunset"] .choices button.selected,
 :root[data-theme="sunset"] .difficulty-card span,
@@ -1740,7 +1738,7 @@ h3 {
   background: var(--interactive-hover);
 }
 
-:root:is([data-theme="light"], [data-theme="day"], [data-theme="dawn"], [data-theme="sunset"]) :is(.nav-btn.active, .icon-btn.active, .bottom-nav .active, .tabs-row a.active, .profile-menu a:hover:where(html.ix-hover *), .profile-menu button:hover:where(html.ix-hover *)) {
+:root:is([data-theme="light"], [data-theme="day"], [data-theme="dawn"], [data-theme="sunset"]) :is(.nav-btn.active, .icon-btn.active, .tabs-row a.active, .profile-menu a:hover:where(html.ix-hover *), .profile-menu button:hover:where(html.ix-hover *)) {
   color: var(--accent-text);
   border-color: var(--accent-border);
   background: var(--interactive-selected);
@@ -3320,13 +3318,6 @@ h3 {
     white-space: nowrap;
   }
 
-  .bottom-nav .active {
-    color: var(--color-focus-contrast);
-    background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
-    border-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
-    box-shadow: 0 4px 14px color-mix(in srgb, var(--color-primary) 20%, transparent);
-  }
-
   .topbar {
     min-height: 92px;
     align-items: center;
@@ -3830,11 +3821,6 @@ textarea:focus {
   .bottom-nav a {
     min-height: 58px;
     border-radius: var(--radius-lg);
-  }
-
-  .bottom-nav .active {
-    color: var(--button-text);
-    background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
   }
 
   .stats-grid {

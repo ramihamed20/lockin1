@@ -28,13 +28,11 @@ export function NotificationBell({ open, onOpenChange }) {
 
   const updatePosition = useCallback(() => {
     const trigger = bell.current;
-    if (!trigger) return;
+    const panel = panelRef.current;
+    if (!trigger || !panel) return;
     const rect = trigger.getBoundingClientRect();
-    const viewportWidth = window.innerWidth;
-    const panelWidth = Math.min(392, Math.max(296, viewportWidth - 24));
     const isRtl = document.documentElement.dir === "rtl";
-    const preferredLeft = isRtl ? rect.left : rect.right - panelWidth;
-    const left = Math.round(Math.min(Math.max(12, preferredLeft), Math.max(12, viewportWidth - panelWidth - 12)));
+    const left = Math.round(isRtl ? rect.left : rect.right - panel.offsetWidth);
     const top = Math.round(Math.max(12, rect.bottom + 10));
     setPosition((current) => current.left === left && current.top === top ? current : { left, top });
   }, []);

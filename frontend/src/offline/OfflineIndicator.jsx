@@ -49,5 +49,5 @@ export default function OfflineIndicator({ userId, inline = false }) {
     ? remaining > 0 ? inline ? t("dashboard.offlineAccessRemaining", { duration: t("offline.hoursLeft", { count: Math.floor(remaining / 3_600_000) }) }) : `${t("offline.offline")} · ${t("offline.hoursLeft", { count: Math.floor(remaining / 3_600_000) })}` : t("offline.offline")
     : ["connection", "signin", "access"].includes(state) ? t(`offline.sync.${state}`) : "";
   const tone = !online ? "offline" : "warning";
-  return label ? <span className="offline-indicator" data-tone={tone} role="status">{label}</span> : null;
+  return label ? <span className="offline-indicator" data-tone={tone} data-sync-state={online ? state : undefined} role="status">{label}</span> : null;
 }

@@ -7,7 +7,7 @@ export function installStartupHandoff(root) {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const started = Number(intro.dataset.motionStarted);
   const hadInert = root.inert;
-  if (Number.isFinite(started) && !reducedMotion.matches) root.inert = true;
+  if (Number.isFinite(started)) root.inert = true;
 
   let waitForSignature = 0;
   const observer = new window.MutationObserver(handoff);
@@ -19,9 +19,8 @@ export function installStartupHandoff(root) {
     const installScreen = root.querySelector(".pwa-launch-screen");
     if (!installScreen && (!view || view.hasAttribute("data-startup-pending"))) return;
 
-    const recovery = installScreen || view?.classList.contains("startup-shell");
     const remaining = started + SIGNATURE_HOLD_MS - window.performance.now();
-    if (!recovery && !reducedMotion.matches && remaining > 0) {
+    if (!reducedMotion.matches && remaining > 0) {
       if (!waitForSignature) {
         waitForSignature = window.setTimeout(() => {
           waitForSignature = 0;
@@ -35,11 +34,10 @@ export function installStartupHandoff(root) {
     reducedMotion.removeEventListener("change", handoff);
     window.clearTimeout(waitForSignature);
     root.inert = hadInert;
-    if (reducedMotion.matches || intro.dataset.motionPreference === "reduced") {
+    if (reducedMotion.matches) {
       intro.remove();
       return;
     }
-
     intro.addEventListener("transitionend", (event) => {
       if (event.target === intro && event.propertyName === "opacity") intro.remove();
     });

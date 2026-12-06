@@ -24,14 +24,20 @@
   }
 
   .notifications-dropdown {
+    --panel-gutter-left: max(12px, var(--safe-left));
+    --panel-gutter-right: max(12px, var(--safe-right));
+    --panel-available-width: calc(100vw - var(--panel-gutter-left) - var(--panel-gutter-right));
+    --panel-width: min(var(--panel-available-width), clamp(17rem, 43vw, 23rem));
     position: fixed;
-    inset: var(--notifications-panel-top, 64px) auto auto var(--notifications-panel-left, 12px);
+    inset: var(--notifications-panel-top, 64px) auto auto clamp(
+      var(--panel-gutter-left), var(--notifications-panel-left, 12px),
+      calc(100vw - var(--panel-width) - var(--panel-gutter-right))
+    );
     z-index: var(--z-popover);
     display: grid;
     grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-    inline-size: min(392px, calc(100vw - 24px));
-    max-inline-size: calc(100vw - 24px);
-    max-block-size: min(540px, calc(var(--app-viewport-height) - var(--notifications-panel-top, 64px) - 16px - max(var(--safe-bottom), var(--keyboard-inset))));
+    inline-size: var(--panel-width);
+    max-block-size: min(clamp(11rem, 58dvh, 28rem), calc(var(--app-viewport-height, 100dvh) - var(--notifications-panel-top, 64px) - 12px - max(var(--safe-bottom), var(--keyboard-inset))));
     border: 1px solid color-mix(in srgb, var(--text) 10%, var(--border));
     border-radius: var(--radius-xl);
     background: var(--material-thick);
@@ -399,13 +405,9 @@
     }
   }
 
-  @media (max-width: 639px), (max-height: 559px) {
+  @media (max-width: 639px) {
     .notifications-dropdown {
-      inset: calc(var(--app-header-height, 56px) + 8px) max(12px, var(--safe-right)) auto max(12px, var(--safe-left));
-      inline-size: auto;
-      max-inline-size: none;
-      max-block-size: calc(var(--app-viewport-height) - var(--app-header-height, 56px) - 20px - max(var(--safe-bottom), var(--keyboard-inset)));
-      transform-origin: top center;
+      --panel-width: min(var(--panel-available-width), clamp(14rem, 84vw, 20.5rem));
     }
   }
 }

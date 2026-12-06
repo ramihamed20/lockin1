@@ -1,9 +1,9 @@
+import SubscriptionWalletCheckout from "./SubscriptionWalletCheckout.jsx";
 import "../styles/route-subscription.css";
 import { RefundRequests } from "../components/subscription/RefundRequests.jsx";
 import { accountsApi } from "../api/accounts.js";
 import { POLICY_VERSION } from "../lib/policyContent.js";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { billingApi } from "../api/billing.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { formatDate, formatDateTime } from "../lib/i18n.js";
@@ -344,6 +344,14 @@ export default function Subscription({ onPoliciesAccepted }) {
       ? t("subscription.verified")
       : "—";
 
+  if (import.meta.env.VITE_WALLET_PILOT === "true") {
+    const reloadAccount = () => { details.reload(); void subscriptionSession.refresh(); };
+    return <Page title={t("subscription.title")} headingHandled>
+      <SubscriptionWalletCheckout subscription={subscription?.access_allowed ? subscription : null} payments={payments}
+        catalogOffers={lydOffers(catalog)} planCopy={PLAN_COPY} onPaid={reloadAccount} onRefundChanged={reloadAccount} />
+    </Page>;
+  }
+
   if (directAccess || accessExempt) {
     const freeUntil = subscription?.free_access_until || "";
     const heading = freeUntil ? t("subscription.freeAccess") : t("subscription.directAccess");
@@ -408,7 +416,6 @@ export default function Subscription({ onPoliciesAccepted }) {
 
   return (
     <Page title={t("subscription.title")} headingHandled>
-      {import.meta.env.VITE_WALLET_PILOT === "true" && <Link className="btn btn-soft" to="/wallet">{locale === "ar" ? "محفظتي — تجريبي" : "My wallet — pilot"}</Link>}
       <div className="subscription-premium subscription-v2">
         {/* While an installment holds access back, the review banner's "your
             access is on" is not true; the installment panel says what is. */}

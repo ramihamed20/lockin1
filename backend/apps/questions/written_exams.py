@@ -65,6 +65,16 @@ def visible_sheets(user: User, subjects: list[CatalogSubject]) -> dict[UUID, lis
     }
 
 
+def published_question_counts(sheet_ids: set[UUID]) -> dict[tuple[UUID, UUID], int]:
+    counts: dict[tuple[UUID, UUID], int] = {}
+    for subject_id, sheet_id, questions in WrittenExam.objects.filter(
+        is_published=True, sheet_id__in=sheet_ids
+    ).values_list("subject_id", "sheet_id", "questions"):
+        key = (subject_id, sheet_id)
+        counts[key] = counts.get(key, 0) + len(questions)
+    return counts
+
+
 def exam_public(exam: WrittenExam) -> dict[str, Any]:
     return {
         "id": str(exam.pk),

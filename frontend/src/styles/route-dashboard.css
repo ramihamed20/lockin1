@@ -322,7 +322,7 @@
 .dashboard-review-queue .review-queue-item-copy { gap: 2px; }
 .dashboard-review-queue .review-queue-item-copy p { display: block; margin: 0; color: var(--muted); font-size: var(--text-xs); font-weight: 650; }
 .review-queue-chevron { flex: 0 0 auto; color: var(--muted); }
-.review-queue-link:hover:where(html.ix-hover *) .review-queue-chevron { color: var(--review-queue-tone); transform: translateX(2px); }
+.review-queue-link:hover:where(html.ix-hover *) .review-queue-chevron { color: var(--review-queue-tone); }
 @media (max-width: 639px) {
   .dashboard-review-queue .review-queue-item { align-items: center; flex-wrap: nowrap; }
 }

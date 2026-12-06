@@ -10,9 +10,6 @@ import { Icon } from "../lib/icons.jsx";
 import { rememberLastOpenedCatalogSheet, resolveSheetEdition } from "../lib/materialCatalog.js";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { preloadCatalogDocument } from "../hooks/useCatalogDocument.js";
-import { useMotionRouteRegion } from "../components/motion/useMotionRouteRegion.js";
-import { MOTION_ROUTES } from "../lib/motionPolicy.js";
-import { useMaterialTransition } from "../hooks/useMaterialTransition.js";
 import { LoadingPanel, EmptyState, ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
 import { CatalogSheetCard } from "../components/learning/CatalogSheetCard.jsx";
 import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
@@ -38,7 +35,7 @@ export default function Materials({ user = null }) {
   const showingPilot = params.has("curriculum");
   const validPilot = destination && params.get("curriculum") === destination.id;
   const university = direction === "rtl" ? destination?.program_name_ar : destination?.program_name_en;
-  return <Page width="sheets" title={t("route.materials")} headingHandled motionStage="route">
+  return <Page width="sheets" title={t("route.materials")} headingHandled>
     {showingPilot ? (
       <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
         <CatalogDirectoryHeader id="cohort-materials-heading" title={validPilot ? university : t("route.materials")}
@@ -77,12 +74,11 @@ function PilotMaterials({ destination }) {
 function PrimaryMaterials({ user, destination = null, university = "" }) {
   const { t } = useI18n();
   const { materials, loading, error, reload, refresh } = useCatalogMaterials(user);
-  const { ref: revealRef } = useMotionRouteRegion(loading || error ? "" : "content");
 
   // A directory that has not arrived is not a directory that is empty. Telling a
   // student "you have no subjects" while the request is still in flight -- or
   // because it failed -- is how a transient error reads as lost content.
-  if (loading) return MOTION_ROUTES ? <LoadingPanel variant="sheet-library" routePending /> : <RouteLoadingPage />;
+  if (loading) return <LoadingPanel variant="sheet-library" />;
   if (error) return <ErrorPanel message={error} onRetry={reload} />;
 
   return (
@@ -94,7 +90,7 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
       {materials.length === 0
         ? <EmptyState icon="study" title={t("materials.noCohortMaterialsTitle")} text={t("materials.noCohortMaterialsText")} />
         : (
-          <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.catalogLabel")} ref={revealRef}>
+          <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.catalogLabel")}>
             {materials.map((material) => <CatalogMaterialCard key={material.slug} material={material} />)}
           </section>
         )}
@@ -106,11 +102,10 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
 function CatalogMaterialCard({ material }) {
   const { t } = useI18n();
   const to = `/materials/catalog/${material.slug}`;
-  const animateOpen = useMaterialTransition(material.slug, to);
   const count = t("materials.sheetCount", { count: material.sheets.length });
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
   return (
-    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to} onClick={animateOpen} data-p2-stagger>
+    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to}>
       <span className="sheet-library-cover subject-banner" data-tone={sheetCoverTone(material)} aria-hidden="true">
         <SubjectBanner material={material} />
       </span>
@@ -223,7 +218,6 @@ function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLab
 
 export function CatalogMaterialSheets({ user = null }) {
   const { materialSlug } = useParams();
-  const animateBack = useMaterialTransition(materialSlug, "/materials");
   const { t } = useI18n();
   const { materials, loading, error, reload } = useCatalogMaterials(user);
   const material = materials.find((item) => item.slug === materialSlug) || null;
@@ -232,14 +226,14 @@ export function CatalogMaterialSheets({ user = null }) {
   const readingFor = sheet => history.find(entry => entry.material_slug === materialSlug && (entry.sheet_slug === sheet.slug || sheet.editions?.some(edition => edition.slug === entry.sheet_slug)));
 
 
-  if (loading) return <RouteLoadingPage />;
+  if (loading) return <LoadingPanel variant="sheet-library" />;
   if (error) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={error} onRetry={reload} /></Page>;
   if (!material) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={t("materials.notFoundText")} /></Page>;
 
   return (
     <Page width="sheets" title={material.title} headingHandled motionStage="content">
       <section className="catalog-directory catalog-sheet-directory" aria-labelledby="catalog-subject-heading">
-        <CatalogDirectoryHeader id="catalog-subject-heading" title={material.title} backTo="/materials" backLabel={t("route.materials")} onBackClick={animateBack} materialSlug={material.slug} />
+        <CatalogDirectoryHeader id="catalog-subject-heading" title={material.title} backTo="/materials" backLabel={t("route.materials")} materialSlug={material.slug} />
         {/* The student's own sheets are a branch of every subject, so the
             subject is never a dead end even before anything is published. */}
         <PersonalSheetsBranch material={material} user={user} />
@@ -261,7 +255,7 @@ export function CatalogMaterialSheets({ user = null }) {
 export function CatalogSheetStudy({ user = null }) {
   const { materialSlug, sheetSlug } = useParams();
   const location = useLocation();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { materials, loading, error, reload } = useCatalogMaterials(user);
   const material = materials.find((item) => item.slug === materialSlug) || null;
   const { sheet, edition, editions } = resolveSheetEdition(material, sheetSlug);
@@ -298,6 +292,14 @@ export function CatalogSheetStudy({ user = null }) {
           breadcrumb={<nav className="catalog-sheet-breadcrumb" aria-label={t("materials.breadcrumbs")}><Link to="/materials">{t("route.materials")}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><Link to={`/materials/catalog/${material.slug}`} dir="auto">{material.title}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><span dir="auto" aria-current="page">{sheet.title}</span></nav>}
         />
         <SheetEditionChooser material={material} editions={editions} navigationState={navigationState} userId={user?.id || ""} />
+        {sheet.writtenQuestions && <div className="catalog-action-list">
+          <Link className="catalog-action-row" to={`/questions/categories/written?${new URLSearchParams({ subject: sheet.writtenQuestions.subjectId, sheet: sheet.learningObjectId })}`}>
+            <span className="catalog-action-icon"><Icon name="file-question" size={20} aria-hidden="true" /></span>
+            <span><strong>{locale === "ar" ? "الأسئلة الكتابية" : "Written Questions"}</strong>
+              <small>{t("questions.questionCount", { count: sheet.writtenQuestions.count })}</small></span>
+            <Icon name="chevron-right" size={18} aria-hidden="true" />
+          </Link>
+        </div>}
         {edition.summaryPdf?.viewUrl && <section className="catalog-sheet-section" aria-labelledby="catalog-resources-heading">
           <div className="catalog-sheet-section-heading"><h2 id="catalog-resources-heading">{t("materials.resourcesSection")}</h2></div>
           <div className="catalog-action-list"><Link className="catalog-action-row" to={`/materials/catalog/${material.slug}/sheets/${edition.slug}/summary`}><span className="catalog-action-icon"><Icon name="file" size={20} /></span><span><strong>{t("materials.sheetSummary")}</strong><small>{t("materials.summaryDescription")}</small></span><Icon name="chevron-right" size={18} aria-hidden="true" /></Link></div>

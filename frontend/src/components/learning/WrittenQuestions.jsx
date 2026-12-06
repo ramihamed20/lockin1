@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useState } from "react";
+import { Check, Clock3, FileCheck2, Send } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { request } from "../../api/client.js";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
@@ -6,6 +7,7 @@ import { readWrittenDraft, writeWrittenDraft, writtenDraftKey } from "../../lib/
 import { useI18n } from "../I18nProvider.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel } from "../ui/index.jsx";
 import { WrittenExamDirectory, WrittenExamSessionPage, WrittenExamSubject } from "./WrittenExam.jsx";
+import { WrittenBlankFields } from "./WrittenExamFields.jsx";
 import { CatalogTile } from "./CatalogTile.jsx";
 import { DirectoryState } from "./QuestionDirectory.jsx";
 import "./written-questions.css";
@@ -22,11 +24,8 @@ function useLabels() {
   return (english, arabic) => ar ? arabic : english;
 }
 
-export function WrittenTile({ user }) {
+export function WrittenTile() {
   const label = useLabels();
-  const data = useAsyncData((signal) => request("/written-questions", { signal }), [user?.id]);
-  const exams = useAsyncData((signal) => request("/written-exams", { signal }), [user?.id]);
-  if (!exams.data?.enabled && !data.data?.results?.length) return null;
   return <CatalogTile title={label("Written Questions", "الأسئلة الكتابية")} meta={label("Sheet exams and practice", "امتحانات الشيتات والتدريب")} icon="file-question" kind="question" to="/questions/categories/written" />;
 }
 
@@ -37,17 +36,18 @@ export function WrittenCategory({ user }) {
   const planTask = params.get("plan_task");
   const session = params.get("session");
   const exam = params.get("exam");
+  const sheet = params.get("sheet");
   if (session) return <WrittenExamSessionPage key={`${user?.id}:${session}`} id={session} userId={user?.id} />;
   if (subject && exam) return <WrittenExamSubject key={`${subject}:${exam}`} subject={subject} userId={user?.id} planExam={exam} />;
-  if (subject && (planTask || params.get("legacy"))) return <WrittenSubject key={planTask || subject} subject={{ id: subject }} planTask={planTask || ""} user={user} onBack={() => setParams(planTask ? {} : { subject })} />;
-  return <WrittenLanding key={subject || "directory"} user={user} subject={subject} label={label} />;
+  if (subject && (planTask || params.get("legacy"))) return <WrittenSubject key={planTask || subject} subject={{ id: subject }} planTask={planTask || ""} user={user} onBack={() => setParams({})} />;
+  return <WrittenLanding key={subject || "directory"} user={user} subject={subject} sheet={sheet} label={label} />;
 }
 
-function WrittenLanding({ user, subject, label }) {
+function WrittenLanding({ user, subject, sheet, label }) {
   const data = useAsyncData((signal) => request("/written-exams", { signal }), [user?.id]);
   if (data.loading) return <DirectoryState title={label("Written Questions", "الأسئلة الكتابية")} backTo="/questions" backLabel={label("Questions", "الأسئلة")}><LoadingPanel /></DirectoryState>;
   if (data.error) return <DirectoryState title={label("Written Questions", "الأسئلة الكتابية")} backTo="/questions" backLabel={label("Questions", "الأسئلة")}><ErrorPanel message={data.error} onRetry={data.reload} /></DirectoryState>;
-  if (data.data?.enabled) return subject ? <WrittenExamSubject subject={subject} userId={user?.id} /> : <WrittenExamDirectory subjects={data.data.results} />;
+  if (data.data?.enabled) return subject ? <WrittenExamSubject subject={subject} sheetId={sheet} userId={user?.id} /> : <WrittenExamDirectory subjects={data.data.results} />;
   return <WrittenDirectory user={user} />;
 }
 
@@ -94,14 +94,20 @@ function WrittenAnswer({ userId, question, aiAvailable, refreshing, onRefresh })
   const [saved, setSaved] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const resultRef = useRef(null);
   const result = question.result?.final ? question.result : saved || question.result;
   const submitted = Boolean(result);
   useEffect(() => {
     if (submitted) writeWrittenDraft(draftKey, []);
   }, [draftKey, submitted]);
+  useEffect(() => {
+    if (saved) resultRef.current?.focus();
+  }, [saved]);
   const length = responses.reduce((sum, value) => sum + value.length, 0);
   const valid = length <= 2400 && responses.some((value) => value.trim());
   const type = WRITTEN_KINDS.find((item) => item.id === question.kind);
+  const resultTone = !result?.final ? "pending" : Number(result.score) === 10 ? "correct" : "graded";
+  const ResultIcon = resultTone === "correct" ? Check : resultTone === "pending" ? Clock3 : FileCheck2;
   function change(index, value) {
     const next = responses.map((item, i) => i === index ? value : item);
     setResponses(next);
@@ -123,22 +129,46 @@ function WrittenAnswer({ userId, question, aiAvailable, refreshing, onRefresh })
   }
   return <article className="written-card written-player">
     <span className="written-type">{label(type?.en, type?.ar)}</span>
-    {(result || question.kind !== "complete") && <h2 dir="auto">{question.prompt}</h2>}
+    {(result || question.kind !== "complete") && <h2 dir="auto">{question.prompt.replaceAll("___", "…")}</h2>}
     {result ? <>
-      <p className="written-score">{result.score} / 10 <small>{result.final ? label("Final score", "الدرجة النهائية") : label("Provisional · awaiting review", "درجة مبدئية · بانتظار المراجعة")}</small></p>
+      <div className={`written-score-panel${saved ? " written-score-reveal" : ""}`} data-tone={resultTone} role="status" ref={resultRef} tabIndex={-1}>
+        <span className="written-score-icon" aria-hidden="true"><ResultIcon size={24} /></span>
+        <p className="written-score"><bdi>{result.score} / 10</bdi>
+          <small>{result.final ? label("Final score", "الدرجة النهائية") : label("Provisional · awaiting review", "درجة مبدئية · بانتظار المراجعة")}</small></p>
+      </div>
       {free ? <p dir="auto" className="written-response">{result.answer}</p> : <ol className="written-result-list">{(result.responses || [result.answer]).map((value, index) => <li key={index} dir="auto">{value || label("Unanswered", "لم تتم الإجابة")}</li>)}</ol>}
       {Boolean(result.corrections?.length) && <div className="written-spelling"><strong>{label("Accepted with spelling corrections", "إجابتك مقبولة مع تصحيح الإملاء")}</strong>{result.corrections.map((item, index) => <p key={index} dir="auto"><s>{item.typed}</s> → <b>{item.correct}</b></p>)}</div>}
       {result.criteria.map((item, index) => <div className="written-criterion" key={index}><span dir="auto">{item.concept}<small>{item.verdict === "supported" ? label("Correct", "صحيح") : item.verdict === "missing" ? label("Missing / incorrect", "ناقص / خطأ") : label("Needs review", "يحتاج مراجعة")}</small></span><strong>{item.verdict === "supported" ? item.points : item.verdict === "missing" ? "0" : "?"} / {item.points}</strong></div>)}
       {result.final && <details><summary>{label("Model answer", "الإجابة النموذجية")}</summary><p dir="auto" className="written-response">{result.reference_answer}</p></details>}
       {!result.final && <button type="button" className="btn btn-soft" disabled={refreshing} onClick={onRefresh}>{label("Refresh grade", "تحديث الدرجة")}</button>}
-    </> : <form onSubmit={submit} className="written-form">
-      {question.kind === "complete" ? <div className="written-blanks" dir="auto">{question.prompt.split("___").map((part, index) => <Fragment key={index}>{part}{index < responses.length && <input aria-label={label("Blank", "الفراغ") + " " + (index + 1)} dir="auto" maxLength={600} autoComplete="off" value={responses[index]} readOnly={busy} onChange={(event) => change(index, event.target.value)} placeholder={String(index + 1)} />}</Fragment>)}</div> : question.kind === "enumerate" ? <div className="written-form"><p>{label("Write one different point in each field. Order does not matter.", "اكتب نقطة مختلفة في كل خانة. الترتيب غير مهم.")}</p>{responses.map((value, index) => <label className="written-point" key={index}><span>{index + 1}</span><textarea aria-label={label("Point", "النقطة") + " " + (index + 1)} dir="auto" rows={2} maxLength={600} value={value} readOnly={busy} onChange={(event) => change(index, event.target.value)} /></label>)}</div> : <label className="field"><span>{label("Your answer", "إجابتك")}</span><textarea dir="auto" rows={7} maxLength={2400} required value={responses[0]} readOnly={busy} onChange={(event) => change(0, event.target.value)} /></label>}
-      <small>{length} / 2400</small>
-      <small role="status">{length > 0 && (draftSaved ? label("Draft saved in this tab", "المسودة محفوظة في هذا التبويب") : label("This tab could not save your draft.", "تعذّر حفظ المسودة في هذا التبويب."))}</small>
+    </> : <form onSubmit={submit} className="written-form" aria-busy={busy}>
+      {question.kind === "complete" ? (
+        <WrittenBlankFields question={question} responses={responses} onChange={change} maxLength={600} readOnly={busy} />
+      ) : question.kind === "enumerate" ? (
+        <div className="written-form">
+          <p>{label("Write one different point in each field. Order does not matter.", "اكتب نقطة مختلفة في كل خانة. الترتيب غير مهم.")}</p>
+          {responses.map((value, index) => <label className="written-point" key={index}>
+            <span aria-hidden="true">{index + 1}</span>
+            <textarea aria-label={label("Point", "النقطة") + " " + (index + 1)} dir="auto" rows={2} maxLength={600}
+              value={value} readOnly={busy} onChange={event => change(index, event.target.value)} />
+          </label>)}
+        </div>
+      ) : (
+        <label className="field"><span>{label("Your answer", "إجابتك")}</span>
+          <textarea dir="auto" rows={7} maxLength={2400} required value={responses[0]} readOnly={busy}
+            onChange={event => change(0, event.target.value)} />
+        </label>
+      )}
+      <div className="written-form-meta">
+        <small role="status">{length > 0 && (draftSaved ? label("Draft saved in this tab", "المسودة محفوظة في هذا التبويب") : label("This tab could not save your draft.", "تعذّر حفظ المسودة في هذا التبويب."))}</small>
+        <small><bdi>{length} / 2400</bdi></small>
+      </div>
       {aiAvailable && <label className="check-row"><input type="checkbox" checked={allowAi} disabled={busy} onChange={(event) => setAllowAi(event.target.checked)} />{label("Allow Cloudflare AI to review unclear concepts in my answer", "أوافق على إرسال إجابتي إلى Cloudflare AI لتقييم المفاهيم غير الواضحة")}</label>}
       <p>{label("Clear minor spelling mistakes are accepted. Uncertain meanings may need review.", "تُقبل الأخطاء الإملائية البسيطة الواضحة، وقد تحتاج المعاني غير المؤكدة إلى مراجعة.")}</p>
       {error && <p role="alert">{error}</p>}
-      <button type="submit" className="btn btn-primary" disabled={busy || !valid}>{busy ? label("Grading…", "جاري التصحيح…") : label("Submit answer", "إرسال الإجابة")}</button>
+      <button type="submit" className="btn btn-primary written-submit" disabled={busy || !valid} aria-busy={busy}>
+        {!busy && <Send size={17} aria-hidden="true" />}{busy ? label("Grading…", "جاري التصحيح…") : label("Submit answer", "إرسال الإجابة")}
+      </button>
     </form>}
   </article>;
 }

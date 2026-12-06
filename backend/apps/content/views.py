@@ -424,7 +424,17 @@ class CatalogMaterialListView(APIView):
             resolve_free_sheet_ids_for_subjects,
         )
 
+        from apps.questions.written_exams import feature_enabled, published_question_counts, visible_sheets
+
         documents_by_subject = _published_documents_by_subject(branches)
+        eligible_written = set()
+        if any(documents_by_subject.values()) and feature_enabled():
+            eligible_written = {
+                (subject_id, sheet.pk)
+                for subject_id, sheets in visible_sheets(user, branches).items()
+                for sheet in sheets
+            }
+        written_counts = published_question_counts({sheet_id for _, sheet_id in eligible_written})
         full_access = has_full_study_access(user)
         free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(branches)
         results = []
@@ -458,6 +468,7 @@ class CatalogMaterialListView(APIView):
                 )
                 is_free = sheet_lo_id in subject_free_ids
                 is_locked = not full_access and not is_free
+                written_count = written_counts.get((subject.pk, sheet_lo_id), 0)
                 sheets.append(
                     {
                         "slug": university.sheet_slug,
@@ -471,6 +482,15 @@ class CatalogMaterialListView(APIView):
                         "pageCount": primary["pageCount"],
                         "hasActiveStudy": primary["hasActiveStudy"],
                         "deliverable": primary["deliverable"],
+                        **(
+                            {
+                                "writtenQuestions": {
+                                    "subjectId": str(subject.pk), "count": written_count
+                                }
+                            }
+                            if written_count and (subject.pk, sheet_lo_id) in eligible_written
+                            else {}
+                        ),
                         "editions": rows,
                         "is_free": is_free,
                         "is_locked": is_locked,

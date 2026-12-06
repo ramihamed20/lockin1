@@ -10,7 +10,8 @@ test("system reduction wins and stale settings resolve to Auto", () => {
 });
 
 test("the prototype stops before sheet, PDF and operations routes", () => {
-  assert.equal(motionRoute("/materials/catalog/anatomy"), true);
+  assert.equal(motionRoute("/materials"), false);
+  assert.equal(motionRoute("/materials/catalog/anatomy"), false);
   for (const route of ["/materials/catalog/", "/materials/catalog/anatomy/sheets/one", "/materials/extra/one/two/workspace", "/operations/admin/overview"]) {
     assert.equal(motionRoute(route), false, route);
   }

@@ -93,7 +93,10 @@ def checkout_quotes(user, account):
                     continue
                 mode = "trial_conversion" if trial else "new"
             base = {"mode": mode, "title": version.title, "plan_id": str(plan.pk),
+                    "plan_code": plan.code, "description": version.description,
                     "price_id": str(price.pk), "amount_millimes": str(to_millimes(price.amount_minor, price.currency_exponent, price.currency))}
+            if term_end := fixed_period_end(version):
+                base["term_ends_at"] = term_end.isoformat()
             if sub:
                 base.update(subscription_id=str(sub.pk), expected_revision=str(sub.revision),
                             period_ends_at=sub.current_period_ends_at.isoformat())

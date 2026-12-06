@@ -153,9 +153,8 @@ export default defineConfig(async ({ mode, command }) => {
   const djangoProxyTarget = env.VITE_DJANGO_PROXY_TARGET || "http://127.0.0.1:8000";
   const djangoOrigin = new URL(djangoProxyTarget).origin;
 
-  const motionPreview = command === "serve" || (env.LOCKIN_MOTION_PREVIEW !== "0" && /^staging-[0-9a-f]{40}$/i.test(appVersion));
+  const motionPreview = env.LOCKIN_MOTION_PREVIEW === "1" || command === "serve" || (env.LOCKIN_MOTION_PREVIEW !== "0" && /^staging-[0-9a-f]{40}$/i.test(appVersion));
   const motionLaunch = env.LOCKIN_MOTION_LAUNCH !== "0";
-  const signatureEnabled = motionLaunch && (motionPreview || process.env.LOCKIN_E2E_CATALOG === "1");
 
   return {
   base: basePath,
@@ -196,7 +195,7 @@ export default defineConfig(async ({ mode, command }) => {
   },
   plugins: [
     react(),
-    brandMotionPlugin(signatureEnabled),
+    brandMotionPlugin(),
     prunePublicOriginalsPlugin(),
     cardReleasePlugin(),
     localeChunks(),

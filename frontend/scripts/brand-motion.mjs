@@ -31,19 +31,9 @@ export function inlineBrandMotion(html) {
   return html.replace(placeholder, () => mark);
 }
 
-export function brandMotionPlugin(signatureEnabled) {
-  function transformOpening(html) {
-    if (signatureEnabled || !html.includes(placeholder)) return inlineBrandMotion(html);
-    return html
-      .replace(/^    <script defer src="%BASE_URL%startup-motion\.js"><\/script>\n/m, "")
-      .replace(
-        /^    <div id="root"><\/div>\n    <div id="startup-intro"[\s\S]*?^    <\/div>/m,
-        () => read("../brand-motion/startup-poster.html").trimEnd()
-      );
-  }
-
+export function brandMotionPlugin() {
   return {
     name: "lock-in-inline-brand-motion",
-    transformIndexHtml: { order: "pre", handler: transformOpening }
+    transformIndexHtml: { order: "pre", handler: inlineBrandMotion }
   };
 }

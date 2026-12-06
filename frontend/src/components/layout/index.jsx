@@ -1118,7 +1118,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
             lockBalance={lockBalance}
             storeCommerceEnabled={storeCommerceEnabled}
           />
-          <main ref={mainRef} className="page-shell" id="main-content" tabIndex={-1} aria-label="Lock-in page content">{!studio && <HubTabs pathname={location.pathname} />}{children}</main>
+          <main ref={mainRef} className="page-shell" id="main-content" data-static-materials={/^\/materials(?:\/catalog\/[^/]+)?\/?$/.test(location.pathname) || undefined} tabIndex={-1} aria-label="Lock-in page content">{!studio && <HubTabs pathname={location.pathname} />}{children}</main>
         </div>
         <BottomNav onMore={openDrawer} menuOpen={drawerOpen} inert={drawerOpen} studio={studio} operationsSession={operationsSession} />
         <div className={`dropdown-backdrop ${dropdownActive ? "open" : ""}`} />

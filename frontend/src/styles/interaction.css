@@ -578,7 +578,6 @@
   .sidebar .nav-btn[aria-current="page"] {
     background-color: color-mix(in srgb, var(--color-primary) 13%, var(--surface));
     box-shadow: none;
-    outline: none;
   }
   .progress-mobile-nav [role="tab"],
   .rank-mode .rank-mode-periods [role="tab"] {
@@ -625,10 +624,9 @@
   min-block-size: 48px;
 }
 :root .sidebar .nav-btn[aria-current="page"] {
-  background-color: color-mix(in srgb, var(--color-primary, #3b82f6) 14%, var(--surface, #ffffff)) !important;
+  background-color: transparent !important;
   background-image: none;
   box-shadow: none;
-  outline: none;
 }
 
 /* Desktop account menu still works if the native Popover top-layer API is unavailable. */

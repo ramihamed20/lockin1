@@ -344,8 +344,6 @@ body {
   touch-action: none;
 }
 
-.startup-intro[data-motion-preference="light"] { transition-duration: 120ms; }
-.startup-intro[data-motion-preference="light"] .signature-lockup { transition: none; }
 
 .startup-intro[data-exit] {
   opacity: 0;
@@ -400,77 +398,70 @@ body {
   transform-origin: 47% 2%;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .startup-intro:not([data-motion]) .signature-lockup {
-    /* Reserve the first paint for the animation. Keep a visible static
-       mark if the deferred startup script cannot load. */
-    animation: signature-static-frame 1ms 350ms steps(1, end) both;
-  }
-
-  [data-motion="play"] .signature-l-pen,
-  [data-motion="play"] .signature-arch-pen {
-    stroke-dasharray: 1;
-    animation: signature-trace calc(var(--stroke-duration) * var(--signature-rate))
-      calc(var(--stroke-delay) * var(--signature-rate)) cubic-bezier(.52, .08, .18, 1) both;
-  }
-
-  [data-motion="play"] .signature-l-pen {
-    --stroke-duration: 940ms;
-    --stroke-delay: 0ms;
-  }
-
-  [data-motion="play"] .signature-arch-pen {
-    --stroke-duration: 810ms;
-    --stroke-delay: 500ms;
-  }
-
-  [data-motion="play"] .signature-cap-gate {
-    animation: signature-cap calc(640ms * var(--signature-rate))
-      calc(925ms * var(--signature-rate)) cubic-bezier(.64, .08, .19, 1) both;
-  }
-
-  [data-motion="play"] .signature-ribbon-gate {
-    animation: signature-ribbon calc(635ms * var(--signature-rate))
-      calc(1210ms * var(--signature-rate)) cubic-bezier(.52, .05, .18, 1) both;
-  }
-
-  [data-motion="play"] .signature-tassel {
-    animation: signature-tassel-settle calc(970ms * var(--signature-rate))
-      calc(1380ms * var(--signature-rate)) ease-out both;
-  }
-
-  [data-motion="play"] .signature-reflection {
-    animation: signature-reflect calc(880ms * var(--signature-rate))
-      calc(1820ms * var(--signature-rate)) cubic-bezier(.28, .12, .61, 1) both;
-  }
-
-  [data-motion="play"] .signature-wordmark {
-    animation: signature-type calc(650ms * var(--signature-rate))
-      calc(1770ms * var(--signature-rate)) cubic-bezier(.26, .61, .3, 1) both;
-  }
-
-  [data-model="signature"][data-motion="play"] .signature-wordmark {
-    animation: none;
-  }
-
-  [data-model="signature"][data-motion="play"] .signature-wordmark path {
-    animation: signature-letter calc(380ms * var(--signature-rate))
-      calc((1660ms + var(--letter-offset, 0ms)) * var(--signature-rate))
-      cubic-bezier(.22, .62, .27, 1) both;
-  }
-
-  .signature-wordmark path:nth-child(2) { --letter-offset: 56ms; }
-  .signature-wordmark path:nth-child(3) { --letter-offset: 105ms; }
-  .signature-wordmark path:nth-child(4) { --letter-offset: 150ms; }
-  .signature-wordmark path:nth-child(5) { --letter-offset: 189ms; }
-  .signature-wordmark path:nth-child(6) { --letter-offset: 223ms; }
-  .signature-wordmark path:nth-child(7) { --letter-offset: 259ms; }
+.startup-intro:not([data-motion]) .signature-lockup {
+  /* Reserve the first paint for the animation. Keep a visible static
+     mark if the deferred startup script cannot load. */
+  animation: signature-static-frame 1ms 350ms steps(1, end) both;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .startup-intro,
-  .startup-intro .signature-lockup { transition: none; }
+[data-motion="play"] .signature-l-pen,
+[data-motion="play"] .signature-arch-pen {
+  stroke-dasharray: 1;
+  animation: signature-trace calc(var(--stroke-duration) * var(--signature-rate))
+    calc(var(--stroke-delay) * var(--signature-rate)) cubic-bezier(.52, .08, .18, 1) both;
 }
+
+[data-motion="play"] .signature-l-pen {
+  --stroke-duration: 940ms;
+  --stroke-delay: 0ms;
+}
+
+[data-motion="play"] .signature-arch-pen {
+  --stroke-duration: 810ms;
+  --stroke-delay: 500ms;
+}
+
+[data-motion="play"] .signature-cap-gate {
+  animation: signature-cap calc(640ms * var(--signature-rate))
+    calc(925ms * var(--signature-rate)) cubic-bezier(.64, .08, .19, 1) both;
+}
+
+[data-motion="play"] .signature-ribbon-gate {
+  animation: signature-ribbon calc(635ms * var(--signature-rate))
+    calc(1210ms * var(--signature-rate)) cubic-bezier(.52, .05, .18, 1) both;
+}
+
+[data-motion="play"] .signature-tassel {
+  animation: signature-tassel-settle calc(970ms * var(--signature-rate))
+    calc(1380ms * var(--signature-rate)) ease-out both;
+}
+
+[data-motion="play"] .signature-reflection {
+  animation: signature-reflect calc(880ms * var(--signature-rate))
+    calc(1820ms * var(--signature-rate)) cubic-bezier(.28, .12, .61, 1) both;
+}
+
+[data-motion="play"] .signature-wordmark {
+  animation: signature-type calc(650ms * var(--signature-rate))
+    calc(1770ms * var(--signature-rate)) cubic-bezier(.26, .61, .3, 1) both;
+}
+
+[data-model="signature"][data-motion="play"] .signature-wordmark {
+  animation: none;
+}
+
+[data-model="signature"][data-motion="play"] .signature-wordmark path {
+  animation: signature-letter calc(380ms * var(--signature-rate))
+    calc((1660ms + var(--letter-offset, 0ms)) * var(--signature-rate))
+    cubic-bezier(.22, .62, .27, 1) both;
+}
+
+.signature-wordmark path:nth-child(2) { --letter-offset: 56ms; }
+.signature-wordmark path:nth-child(3) { --letter-offset: 105ms; }
+.signature-wordmark path:nth-child(4) { --letter-offset: 150ms; }
+.signature-wordmark path:nth-child(5) { --letter-offset: 189ms; }
+.signature-wordmark path:nth-child(6) { --letter-offset: 223ms; }
+.signature-wordmark path:nth-child(7) { --letter-offset: 259ms; }
 
 @keyframes signature-static-frame {
   from { opacity: 0; }

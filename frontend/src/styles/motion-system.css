@@ -71,6 +71,61 @@
     }
   }
 
+  @keyframes navigation-icon-settle {
+    from { transform: translateY(2px) scale(.88); }
+    55% { transform: translateY(-1px) scale(1.08); }
+    to { transform: none; }
+  }
+
+  @keyframes study-surface-enter {
+    from { opacity: .8; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-lockin-motion="light"], [data-lockin-motion="reduced"]) {
+      --motion-forward-offset: 3px;
+
+      &[dir="rtl"] { --motion-forward-offset: -3px; }
+
+      .nav-list .nav-btn[aria-current="page"] > svg,
+      .bottom-nav > a[aria-current="page"] > svg {
+        animation: navigation-icon-settle 220ms var(--ease-out-soft);
+      }
+
+      .bottom-nav > button[aria-controls="mobile-drawer"] > svg {
+        transition: transform var(--motion-control-duration) var(--ease-out-soft);
+      }
+
+      .bottom-nav > button[aria-controls="mobile-drawer"][aria-expanded="true"] > svg {
+        transform: rotate(90deg);
+      }
+
+      /* Only the first few tiles enter in sequence. Keep the focused tile still. */
+      .questions-category-grid > .catalog-tile:nth-child(-n+4):not(:focus-within),
+      .review-center-layout > :is(.review-daily-entry, .weekly-recall-entry):not(:focus-within),
+      :is(.question-player, .review-session-question) .question-explanation-text {
+        animation: study-surface-enter 210ms var(--ease-out-soft) backwards;
+      }
+
+      .questions-category-grid > .catalog-tile:nth-child(2) { animation-delay: 24ms; }
+      .questions-category-grid > .catalog-tile:nth-child(3) { animation-delay: 48ms; }
+      .questions-category-grid > .catalog-tile:nth-child(4) { animation-delay: 72ms; }
+
+      :where(.catalog-tile--question .catalog-tile__end:not(.is-status), .dashboard-forward, .review-queue-chevron, .review-subject-count > svg) {
+        transition: translate var(--motion-control-duration) var(--ease-out-soft);
+      }
+
+      :where(a:is(:focus-visible, [data-ix-pressed]), .ix-hover a:hover) :where(.catalog-tile--question .catalog-tile__end:not(.is-status), .dashboard-forward, .review-queue-chevron, .review-subject-count > svg) {
+        translate: var(--motion-forward-offset) 0;
+      }
+
+      :where(.question-player-card .choices button:is(.correct, .wrong) > svg, .review-answer-outcome > svg, .practice-verdict svg) {
+        animation: action-confirmed 210ms var(--ease-out-soft);
+      }
+    }
+  }
+
   /* Labels change colour with the move rather than snapping. */
   :where(.nav-list, .bottom-nav, .ix-tablist, .settings-local-nav) :is(a, button) {
     transition-property: background-color, border-color, color, box-shadow, transform, filter, opacity;

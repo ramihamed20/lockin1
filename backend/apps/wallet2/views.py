@@ -1,5 +1,7 @@
 """Student-facing API for disposable wallet pilot environments only."""
 
+from uuid import UUID
+
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
@@ -9,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.invoices.models import Invoice
 from apps.accounts.rate_limits import AttemptBudget, reserve_attempts
 from apps.accounts.services import auth_attempt_fingerprint
 from apps.payments.models import Payment
@@ -21,7 +24,8 @@ from apps.refunds.models import RefundClaim
 from .refunds import consent_to_wallet_refund, withdraw_wallet_refund_consent
 from .installment_checkout import pay_next_installment
 from .quotes import checkout_quotes
-from .models import TransferTopup, Wallet, WalletEntry
+from .models import PeerTransfer, TransferTopup, Wallet, WalletEntry
+from .peer_transfers import peer_transfers_enabled, send_credit
 from .services import redeem_prepaid_code
 from .settlements import bank_statements_enabled
 from .transfers import cancel_topup, request_topup
@@ -60,8 +64,14 @@ def _budget(request, user):
 
 
 class ActionSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=("redeem", "request", "cancel", "purchase", "renewal", "upgrade", "installments", "next_installment", "trial_conversion", "trial_installments", "consent_refund", "withdraw_refund_consent"))
+    action = serializers.ChoiceField(choices=("redeem", "request", "cancel", "send_credit", "purchase", "renewal", "upgrade", "installments", "next_installment", "trial_conversion", "trial_installments", "consent_refund", "withdraw_refund_consent"))
+    recipient_code = serializers.RegexField(r"\ALW-[0-9A-F]{32}\Z", required=False)
     code = serializers.CharField(max_length=29, required=False, trim_whitespace=False, write_only=True)
+    card_codes = serializers.ListField(
+        child=serializers.RegexField(r"\A(?:[0-9]{13}|LK-[A-Z2-7]{26})\Z", trim_whitespace=False),
+        min_length=1, max_length=5, required=False, write_only=True,
+    )
+    wallet_contribution_millimes = serializers.RegexField(r"^(0|[1-9][0-9]{0,17})$", required=False)
     channel = serializers.ChoiceField(choices=("libyana", "bank"), required=False)
     amount_millimes = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
     topup_id = serializers.UUIDField(required=False)
@@ -80,6 +90,7 @@ class ActionSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         fields = {"redeem": {"code"}, "request": {"channel", "amount_millimes"},
+                  "send_credit": {"recipient_code", "amount_millimes"},
                   "cancel": {"topup_id"}, "purchase": {"plan_id", "price_id", "amount_millimes"},
                   "renewal": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
                   "upgrade": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
@@ -89,7 +100,13 @@ class ActionSerializer(serializers.Serializer):
                   "next_installment": {"agreement_id", "expected_number", "amount_millimes"},
                   "consent_refund": {"claim_id", "approved_amount_minor", "consent_to_wallet"},
                   "withdraw_refund_consent": {"claim_id"}}
-        if set(attrs) != fields[attrs["action"]] | {"action"}:
+        allowed = fields[attrs["action"]] | {"action"}
+        funding = {"card_codes", "wallet_contribution_millimes"}
+        if set(attrs) & funding and attrs["action"] in {
+            "purchase", "renewal", "upgrade", "installments", "trial_conversion", "trial_installments",
+        }:
+            allowed |= funding
+        if set(attrs) != allowed:
             raise serializers.ValidationError("Invalid action fields.")
         if attrs["action"] == "consent_refund" and attrs["consent_to_wallet"] is not True:
             raise serializers.ValidationError("Explicit consent required.")
@@ -112,6 +129,10 @@ class WalletOperationView(WalletPrivateView):
         if account is None or not _KEY.fullmatch(key):
             raise NotFound()
         kind = request.query_params.get("kind")
+        if kind == "peer_transfer" and peer_transfers_enabled():
+            transfer = PeerTransfer.objects.filter(sender__account=account, idempotency_key=key).first()
+            if transfer is not None:
+                return Response({"transfer_id": str(transfer.pk)})
         if kind == "topup":
             item = TransferTopup.objects.filter(account=account, idempotency_key=key).first()
             if item is not None:
@@ -143,7 +164,12 @@ class WalletPilotView(WalletPrivateView):
         entries = WalletEntry.objects.filter(wallet=wallet).order_by("-created_at", "-id")[:50] if wallet else []
         topups = TransferTopup.objects.filter(account=account).order_by("-created_at", "-id")[:50] if account else []
         bank_enabled = bank_statements_enabled()
-        can_purchase = bool(account and wallet and not wallet.frozen and getattr(settings, "WALLET2_CHECKOUT_ENABLED", False))
+        demo_cards = getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False) is True
+        can_purchase = bool(
+            account and getattr(settings, "WALLET2_CHECKOUT_ENABLED", False)
+            and (not wallet.frozen if wallet else demo_cards)
+        )
+        peers_enabled = peer_transfers_enabled()
         refunds = []
         if account and getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
             for claim in RefundClaim.objects.filter(user=user, payment__account=account, payment__method="wallet", status="approved", remedy="refund", kind__in=("voluntary", "platform_error")).select_related("payment", "wallet_consent")[:50]:
@@ -164,13 +190,17 @@ class WalletPilotView(WalletPrivateView):
             "test_only": True,
             "refund_claims": refunds,
             "bank_refunds_enabled": bank_refunds_enabled(),
+            "wallet_code": f"LW-{account.pk.hex.upper()}" if account and peers_enabled else None,
+            "can_send_credit": bool(wallet and not wallet.frozen and peers_enabled),
             "checkout_quotes": checkout_quotes(user, account) if can_purchase else [],
             "balance_millimes": str(wallet.balance_millimes if wallet else 0),
             "frozen": bool(wallet and wallet.frozen),
+            "libyana_demo_cards_enabled": demo_cards,
+            "checkout_codes_enabled": demo_cards,
             "can_redeem": bool(account and not (wallet and wallet.frozen)),
             "can_transfer": bool(account and not (wallet and wallet.frozen) and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
             "can_cancel_topup": bool(account and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
-            "can_purchase": bool(account and wallet and not wallet.frozen and getattr(settings, "WALLET2_CHECKOUT_ENABLED", False)),
+            "can_purchase": can_purchase,
             "entries": [{"id": str(e.pk), "direction": e.direction, "source": e.source,
                          "amount_millimes": str(e.amount_millimes), "created_at": e.created_at.isoformat()} for e in entries],
             "topups": [{"id": str(t.pk), "channel": t.channel, "status": t.status,
@@ -190,6 +220,12 @@ class WalletPilotView(WalletPrivateView):
         data = serializer.validated_data
         key = request.headers.get("Idempotency-Key", "")
         try:
+            if data["action"] == "send_credit":
+                transfer = send_credit(
+                    sender_account_id=account.pk, recipient_account_id=UUID(data["recipient_code"][3:]),
+                    user_id=user.pk, amount=int(data["amount_millimes"]), key=key,
+                )
+                return Response({"transfer_id": str(transfer.pk)})
             if data["action"] == "redeem":
                 entry = redeem_prepaid_code(account_id=account.pk, authenticated_user_id=user.pk, code=data["code"])
                 return Response({"entry_id": str(entry.pk)})
@@ -218,8 +254,11 @@ class WalletPilotView(WalletPrivateView):
                     trial_subscription_id=data["subscription_id"] if trial else None,
                     expected_revision=int(data["expected_revision"]) if "expected_revision" in data else None,
                     upgrade=data["action"] == "upgrade", pay_in_installments=data["action"] in ("installments", "trial_installments"),
-                    expected_schedule_millimes=data.get("schedule_millimes"))
-            return Response({"payment_id": str(result.payment_id), "invoice_id": str(result.invoice_id),
+                    expected_schedule_millimes=data.get("schedule_millimes"),
+                    card_codes=tuple(data.get("card_codes", ())),
+                    wallet_contribution=int(data["wallet_contribution_millimes"]) if "wallet_contribution_millimes" in data else None)
+            invoice = Invoice.objects.get(pk=result.invoice_id)
+            return Response({"payment_id": str(result.payment_id), "invoice_id": str(result.invoice_id), "invoice_number": invoice.number,
                              "subscription_id": str(result.subscription_id), "created": result.created})
         except (ValueError, ObjectDoesNotExist):
             # Do not echo secret codes, raw exception text or other users' records.

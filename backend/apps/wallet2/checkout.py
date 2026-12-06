@@ -30,7 +30,7 @@ from .accounting import post_event
 from .ledger import assert_wallet_reconciled
 from .models import JournalEntry, Wallet, WalletEntry
 from .notifications import notify_wallet
-from .services import MAX_AMOUNT, WalletUnavailable, next_balance
+from .services import MAX_AMOUNT, WalletUnavailable, next_balance, redeem_prepaid_code
 from .trials import conversion_trial, trial_conversion_enabled
 
 _KEY = re.compile(r"[A-Za-z0-9_-]{12,100}", re.ASCII)
@@ -84,6 +84,7 @@ def purchase_subscription(
     upgrade: bool = False, pay_in_installments: bool = False,
     expected_schedule_millimes: list[str] | None = None,
     trial_subscription_id: UUID | None = None,
+    card_codes: tuple[str, ...] = (), wallet_contribution: int | None = None,
 ) -> CheckoutResult:
     # Hard test-only boundary in addition to the independent feature flag.
     if (
@@ -98,6 +99,16 @@ def purchase_subscription(
         raise ValueError("Invalid quote.")
     if type(upgrade) is not bool or type(pay_in_installments) is not bool:
         raise ValueError("Invalid checkout mode.")
+    if card_codes or wallet_contribution is not None:
+        if (
+            not getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False)
+            or not 1 <= len(card_codes) <= 5
+            or len(set(card_codes)) != len(card_codes)
+            or any(not re.fullmatch(r"[0-9]{13}|LK-[A-Z2-7]{26}", code) for code in card_codes)
+            or type(wallet_contribution) is not int
+            or not 0 <= wallet_contribution < quoted_millimes
+        ):
+            raise WalletUnavailable("Invalid split funding.")
     renewing = renewal_subscription_id is not None
     converting = trial_subscription_id is not None
     if (upgrade and not renewing) or (renewing and (pay_in_installments or converting)):
@@ -140,6 +151,11 @@ def purchase_subscription(
                        subscription_id=str(trial_subscription_id))
     if pay_in_installments:
         context["schedule_millimes"] = expected_schedule_millimes
+    if card_codes:
+        context["funding"] = {
+            "wallet_millimes": wallet_contribution,
+            "card_millimes": quoted_millimes - wallet_contribution,
+        }
     existing = Payment.objects.filter(account=account, idempotency_key=key).select_related("price__plan_version").first()
     if existing is not None:
         if (
@@ -221,9 +237,21 @@ def purchase_subscription(
     blocked = purchase_block_reason(subscription=subscription, price=price, now=timezone.now())
     if blocked:
         raise WalletUnavailable(blocked)
-    wallet = Wallet.objects.select_for_update().filter(account=account, frozen=False).first()
-    if wallet is None:
+    wallet = Wallet.objects.select_for_update().filter(account=account).first()
+    if wallet is None and card_codes:
+        wallet = Wallet.objects.create(account=account)
+    if wallet is None or wallet.frozen:
         raise WalletUnavailable("Wallet unavailable.")
+    starting_balance = assert_wallet_reconciled(wallet)
+    if card_codes:
+        funding = context["funding"]
+        if starting_balance < funding["wallet_millimes"]:
+            raise WalletUnavailable("Insufficient existing wallet balance.")
+        for code in card_codes:
+            redeem_prepaid_code(account_id=account.pk, authenticated_user_id=user.pk, code=code)
+        wallet.refresh_from_db(fields=("balance_millimes",))
+        if assert_wallet_reconciled(wallet) - starting_balance != funding["card_millimes"]:
+            raise WalletUnavailable("Cards must cover the quoted card contribution.")
     balance = next_balance(assert_wallet_reconciled(wallet), amount, "debit")
     if subscription is None:
         subscription, created = create_pending_subscription(

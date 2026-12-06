@@ -24,6 +24,7 @@ from .written_exams import (
     exam_public,
     feature_enabled,
     owned_session,
+    published_question_counts,
     save_session,
     session_payload,
     session_summary,
@@ -90,10 +91,7 @@ class ExamDirectoryView(APIView):
         subjects = list(subject_scope(user))
         grouped = visible_sheets(user, subjects)
         sheet_ids = {sheet.pk for sheets in grouped.values() for sheet in sheets}
-        exams: dict[tuple[UUID, UUID], int] = {}
-        for exam in WrittenExam.objects.filter(is_published=True, sheet_id__in=sheet_ids):
-            key = (exam.subject_id, exam.sheet_id)
-            exams[key] = exams.get(key, 0) + len(exam.questions)
+        exams = published_question_counts(sheet_ids)
         legacy = set(
             WrittenQuestion.objects.filter(is_published=True, subject__in=subjects).values_list(
                 "subject_id", flat=True

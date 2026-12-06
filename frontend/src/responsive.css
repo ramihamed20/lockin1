@@ -580,12 +580,6 @@
     flex: 0 0 auto;
   }
 
-  .bottom-nav .active {
-    color: var(--button-text);
-    background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
-    border-color: transparent;
-  }
-
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
