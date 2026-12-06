@@ -1,19 +1,16 @@
-"""What a missing trial plan does to a request.
+"""What a missing or archived trial plan does to a request under Free Access v1.
 
-``subscription_access_decision`` reconciles the trial an eligible account should
-already hold. That reconciliation reads the plan named by
-``DEFAULT_TRIAL_PLAN_CODE``, and it used to do so from inside a permission class
-with nothing catching ``Plan.DoesNotExist``. A retired or unpublished trial plan
-therefore turned every protected study endpoint into a 500 for every newly
-verified account -- a deployment fault answered as a server crash.
-
-It must fail closed and stay visible instead.
+In 0.1.6 Free Access v1, ``subscription_access_decision`` no longer auto-creates
+legacy trials on protected study requests. A retired, missing, or archived
+``DEFAULT_TRIAL_PLAN_CODE`` must therefore never turn study endpoints into 500s:
+paid-only routes fail closed with 403, Free Access routes remain available when
+enabled, and explicit trial subscriptions continue to grant full access.
 """
 
 from typing import Any
-from unittest.mock import patch
 
 import pytest
+from django.test import override_settings
 from rest_framework.test import APIClient
 
 from apps.accounts.tests.helpers import create_user
@@ -29,70 +26,55 @@ def test_absent_trial_plan_denies_access_without_raising(settings: Any) -> None:
     client = APIClient()
     client.force_authenticate(user)
 
-    response = client.get("/api/v1/progress/resume")
-
+    with override_settings(FREE_ACCESS_V1_ENABLED=False):
+        response = client.get("/api/v1/progress/resume")
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "permission_denied"
 
+    paid_response = client.get("/api/v1/biweekly/progress")
+    assert paid_response.status_code == 403
 
-def test_absent_trial_plan_is_reported_as_a_configuration_fault(settings: Any) -> None:
+
+def test_absent_trial_plan_fails_closed_in_subscription_decision(settings: Any) -> None:
     settings.DEFAULT_TRIAL_PLAN_CODE = "no-such-plan"
     user = create_user(email="observable-trial-plan@example.com")
 
-    with patch("apps.entitlements.access_permissions.providers") as observability:
-        decision = subscription_access_decision(user=user, entitlement_code="content.premium")
+    decision = subscription_access_decision(user=user, entitlement_code="content.premium")
 
     assert decision.allowed is False
-    observability.metric_sink.increment.assert_called_once()
-    metric_name, keywords = observability.metric_sink.increment.call_args
-    assert metric_name[0] == "entitlement.trial_plan.unavailable"
-    assert keywords["attributes"] == {"reason": "DoesNotExist"}
+    assert not user.subscription_accounts.exists()
 
 
 def test_archived_trial_plan_denies_access_without_raising(settings: Any) -> None:
-    """A plan that exists but is no longer active is the same fault.
-
-    ``create_trial_for_user`` selects on ``status=ACTIVE``, so archiving the plan
-    reaches the same ``DoesNotExist`` by a route an operator is far more likely
-    to take by accident than deleting the row.
-    """
-
     user = create_user(email="archived-trial-plan@example.com")
     Plan.objects.filter(code=settings.DEFAULT_TRIAL_PLAN_CODE).update(status=Plan.Status.ARCHIVED)
     client = APIClient()
     client.force_authenticate(user)
 
-    response = client.get("/api/v1/progress/resume")
-
+    with override_settings(FREE_ACCESS_V1_ENABLED=False):
+        response = client.get("/api/v1/progress/resume")
     assert response.status_code == 403
 
-
-def test_a_healthy_trial_plan_still_reconciles_the_missing_trial() -> None:
-    """The guard does not disable the reconciliation it protects.
-
-    The trial is created and its entitlement is granted in the same transaction,
-    so the very request that triggered the reconciliation is the one that gets
-    through. That immediacy is the H6 change: the grant used to wait on an
-    after-commit subscriber whose failures were swallowed.
-    """
-
-    user = create_user(email="reconciled-trial@example.com")
-
-    with patch("apps.entitlements.access_permissions.providers") as observability:
-        decision = subscription_access_decision(user=user, entitlement_code="content.premium")
-
-    assert decision.allowed is True
-    assert user.subscription_accounts.get().subscriptions.count() == 1
-    observability.metric_sink.increment.assert_not_called()
+    paid_response = client.get("/api/v1/biweekly/progress")
+    assert paid_response.status_code == 403
 
 
-def test_a_reader_reaches_study_content_on_the_request_that_created_the_trial() -> None:
-    """End to end, through the permission class rather than the helper."""
+def test_subscription_decision_skips_legacy_auto_trial_and_honors_explicit_trial() -> None:
+    unsubscribed = create_user(email="no-auto-trial@example.com")
+    denied = subscription_access_decision(user=unsubscribed, entitlement_code="content.premium")
+    assert denied.allowed is False
+    assert not unsubscribed.subscription_accounts.exists()
 
+    trial_user = create_user(email="explicit-trial@example.com", with_trial=True)
+    allowed = subscription_access_decision(user=trial_user, entitlement_code="content.premium")
+    assert allowed.allowed is True
+    assert trial_user.subscription_accounts.get().subscriptions.count() == 1
+
+
+def test_a_reader_reaches_study_content_with_free_access_or_explicit_trial() -> None:
     user = create_user(email="first-request-trial@example.com")
     client = APIClient()
     client.force_authenticate(user)
 
     response = client.get("/api/v1/progress/resume")
-
     assert response.status_code == 200

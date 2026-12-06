@@ -142,8 +142,12 @@ def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio()
     document = CatalogDocument.objects.get(version__learning_object=sheet)
     assert document.material_slug == own_subject.material_slug
 
-    own_student = create_user(email="catalog-materials-own@example.com", cohort=own)
-    other_student = create_user(email="catalog-materials-other@example.com", cohort=other)
+    own_student = create_user(
+        email="catalog-materials-own@example.com", cohort=own, with_trial=True
+    )
+    other_student = create_user(
+        email="catalog-materials-other@example.com", cohort=other, with_trial=True
+    )
     own_directory = client_for(own_student).get("/api/v1/catalog/materials")
     other_directory = client_for(other_student).get("/api/v1/catalog/materials")
     forbidden = client_for(other_student).get(
@@ -181,6 +185,9 @@ def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio()
                             "deliverable": True,
                         }
                     ],
+                    "is_free": True,
+                    "is_locked": False,
+                    "access_status": "full",
                 }
             ],
             "cohort": {"program_code": "catalog-materials", "cohort_code": "own", "name": "Own"},

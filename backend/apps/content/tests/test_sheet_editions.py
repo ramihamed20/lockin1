@@ -133,7 +133,7 @@ def test_both_editions_plan_the_same_parts_from_one_question_bank() -> None:
 
 def test_one_imported_question_bank_makes_both_editions_ready_for_students() -> None:
     admin = create_admin()
-    student = create_user()
+    student = create_user(with_trial=True)
     institution, subject, _ = published_path(admin=admin)
     program = AcademicProgram.objects.create(code="ed", name_en="E", name_ar="E")
     cohort = StudentCohort.objects.create(
@@ -249,7 +249,7 @@ def test_each_edition_document_points_at_its_own_file_through_replacements() -> 
     """The Catalog address of an edition must never serve another edition's PDF."""
 
     admin = create_admin()
-    student = create_user()
+    student = create_user(with_trial=True)
     institution, subject, _ = published_path(admin=admin)
     program = AcademicProgram.objects.create(code="bind", name_en="B", name_ar="B")
     cohort = StudentCohort.objects.create(
