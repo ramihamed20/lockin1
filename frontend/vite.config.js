@@ -285,64 +285,29 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/*.css"
         ],
         dontCacheBustURLsMatching: /^card\/release\/[a-f0-9]{16}\//,
-        manifestTransforms: [async (entries) => ({
-          manifest: entries.map((entry) =>
-            /^(?:en\/)?home\/index\.html$/.test(entry.url)
-              ? { ...entry, url: entry.url.replace(/index\.html$/, "") }
-              : entry
-          )
-        })],
+        manifestTransforms: [async (entries) => {
+          // Only precache the lean app shell and offline bootstrap chunks under
+          // assets/. Every Admin 3.0 view, PDF.js engine, locale dictionary, and
+          // secondary route is cached on demand by the versioned runtime cache
+          // in service-worker.js (and by warmOfflinePdfReader() for offline sheets).
+          const shellAssetPattern = /^assets\/(?:index-|react-vendor-|AuthPage-|ProtectedRoute-|SubscriptionSessionContext-|OfflineIndicator-|Dashboard-|workbox-window|lease-|database-|sessionScope-|billing-|subscriptionSession-|route-shell-|route-dashboard-|route-auth-)/;
+          const manifest = entries
+            .filter((entry) => !entry.url.startsWith("assets/") || shellAssetPattern.test(entry.url))
+            .map((entry) =>
+              /^(?:en\/)?home\/index\.html$/.test(entry.url)
+                ? { ...entry, url: entry.url.replace(/index\.html$/, "") }
+                : entry
+            );
+          return { manifest };
+        }],
         globIgnores: [
           "assets/pdf.worker*",
           "assets/pdf-*",
           "assets/CatalogFocusWorkspace-*",
-          "assets/OperationsAdmin-*",
           "assets/Admin*",
-          "assets/Moderation-*",
-          "assets/KnowledgeGraphAdmin-*",
-          "assets/StudyPlanAdmin-*",
-          "assets/PaymentsConsole-*",
-          "assets/SubscriptionsConsole-*",
-          "assets/Students-*",
-          "assets/Analytics-*",
-          "assets/Communication-*",
-          "assets/CommandCenter-*",
-          "assets/ContentQualityAdmin-*",
-          "assets/System-*",
-          "assets/LofiScenesPanel-*",
-          "assets/ActiveStudySettings-*",
-          "assets/StudyPlanV3-*",
-          "assets/StudyPlanEntry-*",
-          "assets/LockIn*",
-          "assets/lock-in-live-*",
+          "assets/OperationsAdmin-*",
           "assets/ar-*",
-          "assets/en-*",
-          "assets/Subscription-*",
-          "assets/PaperWorkspace-*",
-          "assets/MapEditor-*",
-          "assets/KnowledgeWorkspace-*",
-          "assets/StudyCompanion-*",
-          "assets/study-companion-*",
-          "assets/Settings-*",
-          "assets/Profile-*",
-          "assets/Progress-*",
-          "assets/Biweekly-*",
-          "assets/Ranked-*",
-          "assets/MyGroup-*",
-          "assets/Review-*",
-          "assets/Questions-*",
-          "assets/Materials-*",
-          "assets/Attempt-*",
-          "assets/RefundRequests-*",
-          "assets/WorkspaceKeepAlive-*",
-          "assets/catalog-focus-workspace-*",
-          "assets/sheetSummaries-*",
-          "assets/policyContent-*",
-          "assets/workspaceSnapshot-*",
-          "assets/activeStudy-*",
-          "assets/LearningMemory-*",
-          "assets/SearchableDirectory-*",
-          "assets/allQuestionsPrompt-*"
+          "assets/en-*"
         ]
       }
     })

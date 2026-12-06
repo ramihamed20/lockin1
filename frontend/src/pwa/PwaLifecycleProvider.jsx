@@ -148,6 +148,8 @@ export function PwaLifecycleProvider({ children }) {
     pwaUpdates.start(registerSW);
   }, []);
 
+  const warmedAssetUrlsRef = useRef(new Set());
+
   useEffect(() => {
     pwaDebug("Service worker status", serviceWorkerStatus);
     if (
@@ -157,20 +159,49 @@ export function PwaLifecycleProvider({ children }) {
     ) {
       return undefined;
     }
+    let cancelled = false;
+    let idleHandle = 0;
+    const cancelPending = () => {
+      if (!idleHandle) return;
+      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleHandle);
+      else window.cancelAnimationFrame(idleHandle);
+      idleHandle = 0;
+    };
     const warmLoadedAssets = () => {
-      if (!navigator.serviceWorker.controller) return;
-      const assetUrls = new Set();
+      if (cancelled || !navigator.serviceWorker.controller) return;
+      const warmed = warmedAssetUrlsRef.current;
+      const assetUrls = [];
       for (const entry of globalThis.performance.getEntriesByType("resource")) {
-        if (/\/assets\/[^?#]+\.(?:m?js|css)$/.test(entry.name)) assetUrls.add(entry.name);
+        if (/\/assets\/[^?#]+\.(?:m?js|css)$/.test(entry.name) && !warmed.has(entry.name)) {
+          warmed.add(entry.name);
+          assetUrls.push(entry.name);
+        }
       }
-      for (const url of assetUrls) {
-        void fetch(url).then((res) => res.arrayBuffer()).catch(() => undefined);
-      }
+      if (!assetUrls.length) return;
+      const run = () => {
+        idleHandle = 0;
+        if (cancelled) return;
+        for (const url of assetUrls) {
+          void fetch(url)
+            .then((res) => res.body?.cancel?.())
+            .catch(() => { warmed.delete(url); });
+        }
+      };
+      cancelPending();
+      idleHandle = typeof window.requestIdleCallback === "function"
+        ? window.requestIdleCallback(run, { timeout: 2000 })
+        : window.requestAnimationFrame(run);
+    };
+    const onControllerChange = () => {
+      warmedAssetUrlsRef.current.clear();
+      warmLoadedAssets();
     };
     warmLoadedAssets();
-    navigator.serviceWorker.addEventListener("controllerchange", warmLoadedAssets);
+    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
     return () => {
-      navigator.serviceWorker.removeEventListener("controllerchange", warmLoadedAssets);
+      cancelled = true;
+      cancelPending();
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
     };
   }, [serviceWorkerStatus]);
 

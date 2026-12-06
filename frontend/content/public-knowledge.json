@@ -1837,7 +1837,7 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "dc0c0f360104b86a7243c003bee343e2012bb3aa2f80406be859a4a756134a75",
+    "frontend/src/App.jsx": "5c550c6a59994020630d8bc82472fb5104073822c224211ef51d7d31260b742a",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
     "frontend/tests/materials-catalog.test.js": "1a299908edb3d356bfad3fa12e816ae9d85ff9fa433088ea3612c1c49fc3da44",
     "frontend/src/lib/i18n.js": "27fe9d35be45efffcb4306fed07eb3bc2f017e25ac2c5ad61111bab63bdcb15b",
