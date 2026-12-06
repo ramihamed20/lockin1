@@ -67,9 +67,12 @@ def visible_sheets(
     subjects: list[CatalogSubject],
     *,
     free_by_subject: dict[UUID, set[UUID]] | None = None,
+    has_access: bool | None = None,
 ) -> dict[UUID, list[LearningObject]]:
     eligible = published_planning_sheets(user=user, subjects=subjects, include_assets=False)
-    if not is_free_access_v1_enabled() or has_question_bank_access(user):
+    if not is_free_access_v1_enabled() or (
+        has_access if has_access is True else has_question_bank_access(user)
+    ):
         return eligible
     resolved_free = (
         free_by_subject

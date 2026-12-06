@@ -112,3 +112,43 @@ def test_deleting_a_file_removes_its_shared_copy() -> None:
     managed_file.delete()
 
     assert object_cache.open_cached(name) is None
+
+
+def test_pdf_delivery_supports_etag_and_if_range_while_staying_private_no_store() -> None:
+    _, managed_file = _sheet()
+    original = _cache(managed_file)
+    student = create_user(email="if-range-reader@example.com", with_trial=True)
+    client = APIClient()
+    client.force_authenticate(student)
+
+    whole = client.get(f"/api/v1/files/{managed_file.id}/view")
+    assert whole.status_code == 200
+    assert whole["Cache-Control"] == "private, no-store"
+    assert whole["Accept-Ranges"] == "bytes"
+    etag = whole["ETag"]
+    assert etag.startswith('"') and etag.endswith('"')
+    assert _body(whole) == original
+
+    # Matching If-Range serves 206 Partial Content with matching ETag
+    resumed = client.get(
+        f"/api/v1/files/{managed_file.id}/view",
+        HTTP_RANGE="bytes=10-25",
+        HTTP_IF_RANGE=etag,
+    )
+    assert resumed.status_code == 206
+    assert resumed["ETag"] == etag
+    assert resumed["Cache-Control"] == "private, no-store"
+    assert resumed["Content-Range"] == f"bytes 10-25/{len(original)}"
+    assert _body(resumed) == original[10:26]
+
+    # Stale/mismatched If-Range ignores Range and returns complete 200 OK
+    stale = client.get(
+        f"/api/v1/files/{managed_file.id}/view",
+        HTTP_RANGE="bytes=10-25",
+        HTTP_IF_RANGE='"stale-etag-version"',
+    )
+    assert stale.status_code == 200
+    assert stale["ETag"] == etag
+    assert stale["Cache-Control"] == "private, no-store"
+    assert _body(stale) == original
+

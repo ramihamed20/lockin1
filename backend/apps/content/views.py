@@ -287,6 +287,12 @@ def _published_documents_by_subject(
             "version__academic_node",
             "version__learning_object__published_version",
         )
+        .defer(
+            "version__summary",
+            "version__metadata",
+            "version__learning_object__published_version__summary",
+            "version__learning_object__published_version__metadata",
+        )
         .prefetch_related("version__learning_object__active_study_settings_set")
         .prefetch_related(
             models.Prefetch(
@@ -432,20 +438,26 @@ class CatalogMaterialListView(APIView):
         documents_by_subject = _published_documents_by_subject(branches)
         full_access = has_full_study_access(user)
         free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(branches)
+        all_sheet_ids = {
+            doc.version.learning_object_id
+            for docs in documents_by_subject.values()
+            for doc in docs
+        }
+        written_counts: dict[tuple[UUID, UUID], int] = {}
         eligible_written: set[tuple[UUID, UUID]] = set()
-        if any(documents_by_subject.values()) and feature_enabled():
-            eligible_written = {
-                (subject_id, sheet.pk)
-                for subject_id, sheets in visible_sheets(
-                    user, branches, free_by_subject=free_sheets_by_subject
-                ).items()
-                for sheet in sheets
-            }
-        written_counts = (
-            published_question_counts({sheet_id for _, sheet_id in eligible_written})
-            if eligible_written
-            else {}
-        )
+        if all_sheet_ids and feature_enabled():
+            written_counts = published_question_counts(all_sheet_ids)
+            if written_counts:
+                eligible_written = {
+                    (subject_id, sheet.pk)
+                    for subject_id, sheets in visible_sheets(
+                        user,
+                        branches,
+                        free_by_subject=free_sheets_by_subject,
+                        has_access=full_access,
+                    ).items()
+                    for sheet in sheets
+                }
         results = []
         for subject in branches:
             documents = documents_by_subject.get(subject.id, [])
