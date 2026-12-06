@@ -252,7 +252,7 @@ def render_page(
     related_keys = RELATED.get(key, page.get("related_keys", (f"tool-{page['related']}",) if page.get("related") else ()))
     if key.startswith("tool-"):
         learning_links = [article for article, data in pages(language).items()
-                          if article.startswith("learn-") and key in data.get("related_keys", [])]
+                          if article != key and article.startswith(("learn-", "tool-")) and key in data.get("related_keys", [])]
         related_keys = tuple(dict.fromkeys([*related_keys, *learning_links]))
     context = {
         "key": key,

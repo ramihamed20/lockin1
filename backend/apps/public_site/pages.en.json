@@ -1356,5 +1356,503 @@
         "text": "Answer from memory, then return to the sheet for missing concepts. When practising again, produce a fresh response rather than copying the model answer. Use distinct points for enumeration and explain the relevant reason or relationship for justification. A Lock-in practice score is not an official university mark."
       }
     ]
+  },
+  "learn-self-explanation": {
+    "label": "How to explain a concept to yourself",
+    "heading": "How to explain a concept to yourself",
+    "title": "How to explain a concept to yourself | Lock-in",
+    "description": "Use self-explanation to uncover gaps, then check the details against your source.",
+    "lead": "Use self-explanation to uncover gaps, then check the details against your source.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with a relationship",
+        "text": "Choose a small concept from the lecture and decide what needs explaining. Instead of reading its definition aloud, ask why it occurs or how the result follows from the cause. The approach often called the Feynman technique can help structure the attempt, but simplifying words alone does not establish accuracy."
+      },
+      {
+        "heading": "Explain without looking",
+        "text": "Write three or four sentences for someone encountering the topic for the first time. Keep essential technical terms and define them where necessary. If you cannot connect two sentences, mark the missing relationship instead of inventing a cause."
+      },
+      {
+        "heading": "Check, then test",
+        "text": "Compare your explanation with the reference. Look for a condition or exception you omitted, then close it and try again. Choose a new example that tests the same idea. Self-explanation works as part of accurate instruction and practice, not as a replacement for them."
+      },
+      {
+        "heading": "Study example",
+        "text": "When reviewing a relationship between two variables, explain what stays constant, what changes and why. Sketch the relationship or solve a new problem. If the wording sounds right but contradicts the equation, repair the concept before polishing the explanation."
+      }
+    ],
+    "related_keys": [
+      "learn-active-recall",
+      "tool-companion",
+      "tool-written"
+    ],
+    "sources": [
+      {
+        "label": "UC San Diego — Self-Explanation, Interleaved Practice, and Other Learning Techniques",
+        "url": "https://psychology.ucsd.edu/undergraduate-program/undergraduate-resources/academic-writing-resources/effective-studying/other-learning-techniques.html"
+      }
+    ]
+  },
+  "learn-anatomy": {
+    "label": "How to study anatomy",
+    "heading": "How to study anatomy",
+    "title": "How to study anatomy | Lock-in",
+    "description": "Connect names to location, orientation and anatomical relationships, and practise identification from different views.",
+    "lead": "Connect names to location, orientation and anatomical relationships, and practise identification from different views.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Map the region before memorizing names",
+        "text": "Identify the region and orientation before learning detailed labels. Use the lecture objectives to distinguish identification, relationships and function. Avoid memorizing lists disconnected from their positions."
+      },
+      {
+        "heading": "Use an unlabeled diagram",
+        "text": "Choose a permitted educational diagram and cover its labels. Identify structures, checking location and orientation as well as spelling. Repeat with another view when available so recall does not depend on the position of a single arrow."
+      },
+      {
+        "heading": "Compare relationships",
+        "text": "Make a small comparison table for confusing structures using dimensions from your lecture, such as position, attachment or neighboring structures. Explain the distinction aloud, then check the diagram. A simplified study model is not a clinical reference."
+      },
+      {
+        "heading": "Plan practical and written review",
+        "text": "Repeat unlabeled identification, then answer relationship prompts. Distinguish naming errors from orientation errors in your review log. Paper and pen suffice; where two sheets are available in Lock-in, split screen can support comparison of permitted sources."
+      }
+    ],
+    "related_keys": [
+      "tool-split",
+      "tool-reader",
+      "learn-active-recall"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Effective Study Strategies",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/effective-study-strategies/"
+      },
+      {
+        "label": "Cornell Learning Strategies Center — Learning from Digital Materials",
+        "url": "https://lsc.cornell.edu/learning-from-digital-materials/"
+      }
+    ]
+  },
+  "learn-histology": {
+    "label": "How to study histology",
+    "heading": "How to study histology",
+    "title": "How to study histology | Lock-in",
+    "description": "Learn to distinguish tissue features and relate structure to function instead of memorizing a single image.",
+    "lead": "Learn to distinguish tissue features and relate structure to function instead of memorizing a single image.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with the overall view",
+        "text": "Read the slide title and lecture objective, then observe tissue organization before cellular details. Identify what the instructor expects. Do not rely on image color alone; photographs, stains and magnification can vary."
+      },
+      {
+        "heading": "Build a discrimination card",
+        "text": "Choose two related tissue types from your lecture and record a distinguishing feature of each. Cover the names and identify a tissue with a reason. If the reason is insufficient, revisit the instructor's examples."
+      },
+      {
+        "heading": "Connect structure and function",
+        "text": "After identification, explain how the studied features relate to function according to the source. This exercise does not establish a diagnosis from a teaching image. Check terminology and exceptions before saving your explanation."
+      },
+      {
+        "heading": "Practise with new images and prompts",
+        "text": "Alternate visual identification with written prompts. In Lock-in, histology sheets and Study Companion or Active Study may be available on published material. Use errors to identify the slide or feature that needs review."
+      }
+    ],
+    "related_keys": [
+      "tool-companion",
+      "tool-active",
+      "learn-anatomy"
+    ],
+    "sources": [
+      {
+        "label": "UC San Diego — Self-Explanation, Interleaved Practice, and Other Learning Techniques",
+        "url": "https://psychology.ucsd.edu/undergraduate-program/undergraduate-resources/academic-writing-resources/effective-studying/other-learning-techniques.html"
+      },
+      {
+        "label": "Cornell Learning Strategies Center — Effective Study Strategies",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/effective-study-strategies/"
+      }
+    ]
+  },
+  "learn-physiology": {
+    "label": "How to study physiology",
+    "heading": "How to study physiology",
+    "title": "How to study physiology | Lock-in",
+    "description": "Understand causal chains and equations in physiology, then test them across different situations.",
+    "lead": "Understand causal chains and equations in physiology, then test them across different situations.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Turn a paragraph into a causal chain",
+        "text": "Identify the initial variable and order subsequent steps as taught in your lecture. Record starting conditions and the final outcome. If feedback regulation or an exception applies, include it rather than memorizing a direction of change alone."
+      },
+      {
+        "heading": "Understand the equation before substitution",
+        "text": "Record each symbol, its unit and the conditions under which the equation applies. Predict the direction of the result before calculation, then substitute values and check units. Separate equation-selection errors from arithmetic errors."
+      },
+      {
+        "heading": "Practise reading graphs",
+        "text": "Identify axes and units, then describe the trend within the displayed range. Find a lecture-based explanation for changes. Do not infer causation from a graph alone when the context does not support it."
+      },
+      {
+        "heading": "Test a different scenario",
+        "text": "After studying a worked example, choose a new problem with different values or conditions. Attempt it before reading the solution. Published question banks and the Lock-in Review Center may support this workflow when eligible."
+      }
+    ],
+    "related_keys": [
+      "tool-questions",
+      "tool-review",
+      "learn-self-explanation"
+    ],
+    "sources": [
+      {
+        "label": "UC San Diego — Self-Explanation, Interleaved Practice, and Other Learning Techniques",
+        "url": "https://psychology.ucsd.edu/undergraduate-program/undergraduate-resources/academic-writing-resources/effective-studying/other-learning-techniques.html"
+      },
+      {
+        "label": "Cornell Learning Strategies Center — Learning from Digital Materials",
+        "url": "https://lsc.cornell.edu/learning-from-digital-materials/"
+      }
+    ]
+  },
+  "learn-pharmacology": {
+    "label": "How to organize pharmacology study",
+    "heading": "How to organize pharmacology study",
+    "title": "How to organize pharmacology study | Lock-in",
+    "description": "Organize drug information by class, mechanism and distinctions without treating study notes as a prescribing reference.",
+    "lead": "Organize drug information by class, mechanism and distinctions without treating study notes as a prescribing reference.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Study the class before individual names",
+        "text": "Start with the classification used in your course. Record the shared concept, mechanism and required names. Avoid long lists without class context; drugs in a class do not necessarily share every effect or use."
+      },
+      {
+        "heading": "Build a lecture-based comparison table",
+        "text": "Use dimensions defined by course objectives: class, mechanism, distinguishing features and required cautions. Record page references and leave uncertain entries blank until verified. This is a study table, not a prescribing guide."
+      },
+      {
+        "heading": "Retrieve relationships, not just names",
+        "text": "Cover one column and recall its contents, then switch columns. Explain distinctions before revealing the answers. Spread reviews across sessions, and do not equate recalling a drug name with knowing its clinical use."
+      },
+      {
+        "heading": "Check approved references",
+        "text": "When AI output or practice feedback conflicts with the course or approved reference, identify the discrepancy and ask an instructor. Do not use this guide to select treatments or doses. Lock-in practice tools can organize learning on published content."
+      }
+    ],
+    "related_keys": [
+      "tool-active",
+      "tool-translation",
+      "learn-spaced-practice"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Effective Study Strategies",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/effective-study-strategies/"
+      },
+      {
+        "label": "UC San Diego — Self-Explanation, Interleaved Practice, and Other Learning Techniques",
+        "url": "https://psychology.ucsd.edu/undergraduate-program/undergraduate-resources/academic-writing-resources/effective-studying/other-learning-techniques.html"
+      }
+    ]
+  },
+  "learn-dental-materials": {
+    "label": "How to study dental materials",
+    "heading": "How to study dental materials",
+    "title": "How to study dental materials | Lock-in",
+    "description": "Connect material composition, properties and behavior, and practise comparisons using your course conditions.",
+    "lead": "Connect material composition, properties and behavior, and practise comparisons using your course conditions.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Organize material dimensions",
+        "text": "Start with classification and composition, then setting or reaction where relevant, followed by the properties taught in the lecture. Separate property definitions, measurement and influencing factors to avoid mixing similar materials."
+      },
+      {
+        "heading": "Compare under matching conditions",
+        "text": "Choose two materials and compare them on shared dimensions. Record test conditions and units for numerical values. Do not generalize results under particular conditions to every use or commercial product."
+      },
+      {
+        "heading": "Practise justification",
+        "text": "Choose a relationship taught in the lecture, such as a property linked to preparation conditions. Explain it step by step and check the source. For comparison questions, answer the requested dimension rather than listing unrelated memorized advantages."
+      },
+      {
+        "heading": "Plan practical revision",
+        "text": "Connect your table to course images or practical steps, using supervised lab instruction where needed. A study table is not a clinical procedure guide. Published Lock-in sheets and written practice can support revision where available."
+      }
+    ],
+    "related_keys": [
+      "tool-questions",
+      "tool-written",
+      "learn-written-answers"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Learning from Digital Materials",
+        "url": "https://lsc.cornell.edu/learning-from-digital-materials/"
+      },
+      {
+        "label": "UC San Diego — Self-Explanation, Interleaved Practice, and Other Learning Techniques",
+        "url": "https://psychology.ucsd.edu/undergraduate-program/undergraduate-resources/academic-writing-resources/effective-studying/other-learning-techniques.html"
+      }
+    ]
+  },
+  "learn-past-exams": {
+    "label": "How to use past exam questions",
+    "heading": "How to use past exam questions",
+    "title": "How to use past exam questions | Lock-in",
+    "description": "Use past exams to assess preparation rather than predict questions or replace the syllabus.",
+    "lead": "Use past exams to assess preparation rather than predict questions or replace the syllabus.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Check the source",
+        "text": "Identify the exam year, subject and question format, then compare its scope with the current syllabus. Topics or teaching approaches may change. Do not assume an unverified document is an official exam."
+      },
+      {
+        "heading": "Separate simulation from learning",
+        "text": "For a first simulation, set a time limit and attempt the questions without notes. Allocate separate time for feedback. If a concept is new, open-reference practice may be more appropriate than simulation."
+      },
+      {
+        "heading": "Analyze error patterns",
+        "text": "Classify errors by topic and cause: incomplete understanding, forgotten facts or misreading. Do more than tally a score. Repair weak topics and test them with different prompts instead of memorizing prior answers."
+      },
+      {
+        "heading": "Keep the full syllabus in view",
+        "text": "Repeated past questions do not guarantee future repetition. Reserve time for topics absent from old papers. Lock-in past-exam sources depend on published cohort content; check the source before attempting a bank."
+      }
+    ],
+    "related_keys": [
+      "tool-questions",
+      "learn-multiple-choice",
+      "learn-study-plan"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Studying and Taking Exams",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/"
+      }
+    ]
+  },
+  "learn-verify-ai": {
+    "label": "How to verify an AI answer",
+    "heading": "How to verify an AI answer",
+    "title": "How to verify an AI answer | Lock-in",
+    "description": "Separate a claim from its wording and check its source, date and conditions before using it in study.",
+    "lead": "Separate a claim from its wording and check its source, date and conditions before using it in study.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Extract the specific claim",
+        "text": "Turn a long answer into verifiable items: a definition, number, relationship or reference. An accurate introduction can contain an incorrect detail. Do not merely ask the model to confirm itself; seek independent evidence."
+      },
+      {
+        "heading": "Open the source yourself",
+        "text": "Check that the reference exists and addresses the actual claim. Read its passage and context, including date and the studied population. A valid link may fail to support a conclusion. For course topics, begin with the instructor's assigned material."
+      },
+      {
+        "heading": "Check calculations and conditions",
+        "text": "If the model gives a calculation, reconstruct inputs, units and steps independently. If results differ, find the first change in a relationship or unit. Do not use AI outputs to make treatment decisions or interpret patient cases without qualified supervision."
+      },
+      {
+        "heading": "Example: a Lock-in question",
+        "text": "When asking about a platform feature, open its official guide and check availability conditions. Distinguish code implementation from access in your account, and general documentation from personal subscription status. Do not ask AI to retrieve private account details or files."
+      }
+    ],
+    "related_keys": [
+      "learn-ai-study",
+      "tool-written",
+      "tool-companion"
+    ],
+    "sources": [
+      {
+        "label": "UNESCO — Guidance for generative AI in education and research",
+        "url": "https://www.iicba.unesco.org/en/africa-education-knowledge-platform/guidance-generative-ai-education-and-research"
+      }
+    ]
+  },
+  "learn-notes": {
+    "label": "How to take notes that support revision",
+    "heading": "How to take notes that support revision",
+    "title": "How to take notes that support revision | Lock-in",
+    "description": "Write cues that help retrieve ideas and leave room for prompts and corrections instead of copying the lecture.",
+    "lead": "Write cues that help retrieve ideas and leave room for prompts and corrections instead of copying the lecture.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Choose what deserves a note",
+        "text": "Identify definitions, relationships and examples you need to revisit. Mark unclear ideas with a focused question. Do not replace the source with abbreviated notes that omit essential conditions."
+      },
+      {
+        "heading": "Pair information with a prompt",
+        "text": "Write a question in the margin and a cue to its answer in the note. During review, cover the note and retrieve. Keep a diagram connected to its label and source page for easy reference."
+      },
+      {
+        "heading": "Correct notes when errors surface",
+        "text": "When practice reveals an inaccurate note, correct it or annotate the discrepancy rather than retaining unexplained conflicting versions. Record what you learned. Highlighting marks information; it does not test understanding."
+      },
+      {
+        "heading": "Digital annotations",
+        "text": "The Lock-in reader can annotate permitted documents, but check save and sync status and the edition. Check export and sharing permissions before sending a copy. The same method works on paper without software."
+      }
+    ],
+    "related_keys": [
+      "tool-annotations",
+      "tool-reader",
+      "learn-active-recall"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Learning from Digital Materials",
+        "url": "https://lsc.cornell.edu/learning-from-digital-materials/"
+      },
+      {
+        "label": "Cornell Learning Strategies Center — Effective Study Strategies",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/effective-study-strategies/"
+      }
+    ]
+  },
+  "learn-balance": {
+    "label": "How to balance studying and breaks",
+    "heading": "How to balance studying and breaks",
+    "title": "How to balance studying and breaks | Lock-in",
+    "description": "Plan realistic sessions, protect sleep and breaks, and evaluate focus instead of counting long hours alone.",
+    "lead": "Plan realistic sessions, protect sleep and breaks, and evaluate focus instead of counting long hours alone.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Estimate your day's capacity",
+        "text": "Consider classes, commitments, travel and rest before scheduling. Group tasks by their demands; solving problems needs a different kind of focus from reviewing a short list. Avoid turning every free moment into an obligation."
+      },
+      {
+        "heading": "Leave room for breaks",
+        "text": "Try focus periods and breaks that suit you, checking what was accomplished at each stopping point. If long sessions reduce work quality, split them. Protect sleep, particularly before exams, rather than trying to recover every overdue task overnight."
+      },
+      {
+        "heading": "Prioritize under time pressure",
+        "text": "When time is limited, prioritize upcoming exams and foundational concepts that cause recurring errors. Reduce secondary work and adjust the schedule instead of eliminating rest. If exhaustion persists or disrupts daily life, seek appropriate university or professional support."
+      },
+      {
+        "heading": "Review the week, not just the session",
+        "text": "At the end of the week, inspect completed tasks and remaining difficulties, then adjust. Study Plan and Pomodoro can help when available, but progress depends on understanding and review rather than timer counts or XP alone."
+      }
+    ],
+    "related_keys": [
+      "tool-plan",
+      "tool-pomodoro",
+      "learn-study-plan"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Effective Study Strategies",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/effective-study-strategies/"
+      }
+    ]
+  },
+  "tool-annotations": {
+    "label": "PDF annotations and notes",
+    "heading": "PDF annotations and notes",
+    "title": "PDF annotations and notes | Lock-in",
+    "description": "Use pen, highlight and text tools in the reader, and distinguish saving annotations from sharing a copy.",
+    "lead": "Use pen, highlight and text tools in the reader, and distinguish saving annotations from sharing a copy.",
+    "image": "reader",
+    "blocks": [
+      {
+        "heading": "What are annotations?",
+        "text": "They are marks associated with the document and account workspace rather than edits to the source PDF. Open the intended sheet edition before annotating."
+      },
+      {
+        "heading": "Pen, highlighting and text",
+        "text": "Choose the pen for writing and drawing, and adjust color and thickness with available controls. Use highlighting to mark a passage and text for legible comments. Keep marks from obscuring the original material."
+      },
+      {
+        "heading": "Saving and synchronization",
+        "text": "Monitor save status when changing pages or devices. If marks have not synced, check connectivity and save status before signing out or clearing browser data. A local mark does not prove it has reached another device."
+      },
+      {
+        "heading": "Privacy and sharing",
+        "text": "Unshared annotations remain tied to the account and document. If sharing a copy is supported and you choose it, viewing is subject to sheet access. Public documentation does not expose annotation data."
+      },
+      {
+        "heading": "Example",
+        "text": "Place a short prompt beside a diagram, then answer it before reading the comment on your next visit. Highlight the portion you need to revisit rather than the whole page."
+      }
+    ],
+    "related_keys": [
+      "tool-reader",
+      "learn-notes"
+    ]
+  },
+  "tool-editions": {
+    "label": "Course sheet editions",
+    "heading": "Course sheet editions",
+    "title": "Course sheet editions | Lock-in",
+    "description": "Understand published sheet editions, how to choose one and how annotations relate to documents.",
+    "lead": "Understand published sheet editions, how to choose one and how annotations relate to documents.",
+    "image": "reader",
+    "blocks": [
+      {
+        "heading": "Where are editions?",
+        "text": "Open Materials, choose a subject and sheet. Editions appear according to published content and access, potentially including University and Lock-in versions. Not every sheet contains both."
+      },
+      {
+        "heading": "Choosing a source",
+        "text": "Check the edition name before opening it. Choose the source suited to your lecture and do not assume identical pagination or ordering between editions. Additional material or summaries may vary by sheet."
+      },
+      {
+        "heading": "Annotations and checkpoints",
+        "text": "Annotations belong to the document being used, so do not assume they transfer automatically between editions. Active Study readiness may vary by edition and question inventory. Confirm the edition and difficulty before starting."
+      },
+      {
+        "heading": "If an edition is missing",
+        "text": "An absent edition may be unpublished or unavailable to your account. Use an available version or contact support for an access problem. Do not bypass permissions or redistribute a file without rights."
+      },
+      {
+        "heading": "Comparison example",
+        "text": "With two permitted editions, compare one concept using split screen if the device supports it. Keep the source of each annotation clear rather than treating both editions as a single file."
+      }
+    ],
+    "related_keys": [
+      "tool-reader",
+      "tool-split",
+      "learn-read-course-sheets"
+    ]
+  },
+  "tool-weekly-recall": {
+    "label": "Weekly Recall",
+    "heading": "Weekly Recall",
+    "title": "Weekly Recall | Lock-in",
+    "description": "Revisit previously corrected eligible questions and test recall under the review policy.",
+    "lead": "Revisit previously corrected eligible questions and test recall under the review policy.",
+    "image": "review",
+    "blocks": [
+      {
+        "heading": "How is it different from the mistake bank?",
+        "text": "The mistake bank holds recorded questions needing correction. Weekly Recall revisits eligible questions previously corrected in review. Not every question qualifies, and the name does not guarantee a session every week."
+      },
+      {
+        "heading": "How to begin",
+        "text": "Open the Review Center and use the start or resume action when memory testing is offered. If it is not ready, continue with the review bank. The passage of a week alone does not create an empty session."
+      },
+      {
+        "heading": "What happens after an error?",
+        "text": "A question missed in memory testing returns to active review according to the result and policy. Revisit the underlying concept before trying again rather than memorizing the option letter."
+      },
+      {
+        "heading": "Recall limits",
+        "text": "The tool depends on recorded review activity and eligible content; it is not an automatic spacing schedule for every concept in a course. Schedule a separate session for topics not represented in the test."
+      },
+      {
+        "heading": "Example",
+        "text": "After correcting questions about a concept, they may qualify for later recall under the policy. When memory testing appears, answer before opening the sheet, then revisit any missed idea."
+      }
+    ],
+    "related_keys": [
+      "tool-review",
+      "learn-spaced-practice",
+      "learn-review-mistakes"
+    ]
   }
 }

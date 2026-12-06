@@ -345,6 +345,66 @@
       "last_verified": "2026-12-06",
       "owner": "product-engineering",
       "disclosure": "Legacy written practice documented from code. Written Exams 2.0 and AI-assisted marking are separately gated; production rollout is not verified."
+    },
+    {
+      "id": "annotations",
+      "page_key": "tool-annotations",
+      "status": "conditional",
+      "public_indexable": true,
+      "name_ar": "الكتابة والملاحظات على الشيت",
+      "name_en": "PDF annotations and notes",
+      "public_route_ar": "/study-tools/annotations/",
+      "public_route_en": "/en/study-tools/annotations/",
+      "evidence_paths": [
+        "frontend/src/pages/CatalogFocusWorkspace.jsx",
+        "backend/apps/focus/annotation_services.py",
+        "backend/apps/focus/tests/test_annotation_document_scope.py"
+      ],
+      "client_gate": "existing authenticated workspace or review controls",
+      "server_gate": "Account and document-scoped annotation tools; sharing is permission-dependent.",
+      "last_verified": "2026-12-06",
+      "owner": "product-engineering",
+      "disclosure": "Account and document-scoped annotation tools; sharing is permission-dependent."
+    },
+    {
+      "id": "editions",
+      "page_key": "tool-editions",
+      "status": "conditional",
+      "public_indexable": true,
+      "name_ar": "نسخ الشيتات",
+      "name_en": "Course sheet editions",
+      "public_route_ar": "/study-tools/editions/",
+      "public_route_en": "/en/study-tools/editions/",
+      "evidence_paths": [
+        "frontend/src/pages/Materials.jsx",
+        "frontend/src/components/learning/CatalogSheetCard.jsx",
+        "backend/apps/content/tests/test_catalog_workspace.py"
+      ],
+      "client_gate": "existing authenticated workspace or review controls",
+      "server_gate": "Published editions and account access; no guarantee of multiple editions.",
+      "last_verified": "2026-12-06",
+      "owner": "product-engineering",
+      "disclosure": "Published editions and account access; no guarantee of multiple editions."
+    },
+    {
+      "id": "weekly-recall",
+      "page_key": "tool-weekly-recall",
+      "status": "conditional",
+      "public_indexable": true,
+      "name_ar": "الاستذكار الأسبوعي — Weekly Recall",
+      "name_en": "Weekly Recall",
+      "public_route_ar": "/study-tools/weekly-recall/",
+      "public_route_en": "/en/study-tools/weekly-recall/",
+      "evidence_paths": [
+        "frontend/src/pages/Review.jsx",
+        "backend/apps/review/policy.py",
+        "backend/apps/review/tests/test_review.py"
+      ],
+      "client_gate": "existing authenticated workspace or review controls",
+      "server_gate": "Eligible corrected questions and scheduled recall; no empty sessions or universal coverage.",
+      "last_verified": "2026-12-06",
+      "owner": "product-engineering",
+      "disclosure": "Eligible corrected questions and scheduled recall; no empty sessions or universal coverage."
     }
   ]
 }

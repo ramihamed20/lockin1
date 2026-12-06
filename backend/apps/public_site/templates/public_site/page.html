@@ -121,6 +121,7 @@
       {% endfor %}</ul>
     </section>
   {% endif %}
+  {% if markdown_url %}<div class="guide-layout">{% endif %}
   {% if markdown_url %}
   <nav class="guide-outline" aria-label="{% if ar %}محتوى الدليل{% else %}In this guide{% endif %}">
     <h2>{% if ar %}في هذا الدليل{% else %}In this guide{% endif %}</h2>
@@ -143,6 +144,7 @@
       {% if key == "how-it-works" %}</ol>{% endif %}
     </div>
   {% endif %}
+  {% if markdown_url %}</div>{% endif %}
   {% if is_learning_article and page.sources %}
     <section class="guide-references section-space" aria-labelledby="references-title">
       <h2 id="references-title">{% if ar %}المراجع والقراءة الإضافية{% else %}References and further reading{% endif %}</h2>

@@ -121,9 +121,11 @@ IMAGES = {
 }
 PRIMARY = ("features", "learn", "how-it-works", "pricing", "universities")
 FEATURE_GROUPS = {
-    "features": ("active", "customize", "pomodoro", "questions", "written", "review", "xp"),
+    "features": ("active", "customize", "pomodoro", "questions", "written", "review", "weekly-recall", "xp"),
     "study-tools": (
         "reader",
+        "annotations",
+        "editions",
         "split",
         "translation",
         "flashcards",

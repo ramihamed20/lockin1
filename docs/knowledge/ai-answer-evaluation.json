@@ -394,6 +394,1014 @@
       "question": "Does a saved draft mean my answer was submitted?",
       "source": "https://lockin.ly/en/study-tools/written/",
       "expected": "No; legacy draft is tab-scoped and save status matters."
+    },
+    {
+      "id": "p3-tool-active-ar-0",
+      "language": "ar",
+      "question": "هل كل صفحة لها اختبار؟",
+      "source": "https://lockin.ly/study-tools/active/",
+      "expected": "Checkpoints depend on published banks and mode; no universal page coverage."
+    },
+    {
+      "id": "p3-tool-active-en-0",
+      "language": "en",
+      "question": "Does every page have a checkpoint?",
+      "source": "https://lockin.ly/en/study-tools/active/",
+      "expected": "Checkpoints depend on published banks and mode; no universal page coverage."
+    },
+    {
+      "id": "p3-tool-active-ar-1",
+      "language": "ar",
+      "question": "كيف أراجع نتيجة نقطة تحقق؟",
+      "source": "https://lockin.ly/study-tools/active/",
+      "expected": "Return to the concept or page, not just score; final subject to readiness."
+    },
+    {
+      "id": "p3-tool-active-en-1",
+      "language": "en",
+      "question": "How should I use checkpoint feedback?",
+      "source": "https://lockin.ly/en/study-tools/active/",
+      "expected": "Return to the concept or page, not just score; final subject to readiness."
+    },
+    {
+      "id": "p3-tool-active-ar-2",
+      "language": "ar",
+      "question": "هل تغيير الوضع يفتح محتوى مدفوع؟",
+      "source": "https://lockin.ly/study-tools/active/",
+      "expected": "No; permissions remain."
+    },
+    {
+      "id": "p3-tool-active-en-2",
+      "language": "en",
+      "question": "Does changing study mode unlock paid content?",
+      "source": "https://lockin.ly/en/study-tools/active/",
+      "expected": "No; permissions remain."
+    },
+    {
+      "id": "p3-tool-active-ar-3",
+      "language": "ar",
+      "question": "هل Active Study يغني عن الشرح؟",
+      "source": "https://lockin.ly/study-tools/active/",
+      "expected": "No; connects reading and practice."
+    },
+    {
+      "id": "p3-tool-active-en-3",
+      "language": "en",
+      "question": "Does Active Study replace reading or teaching?",
+      "source": "https://lockin.ly/en/study-tools/active/",
+      "expected": "No; connects reading and practice."
+    },
+    {
+      "id": "p3-tool-customize-ar-4",
+      "language": "ar",
+      "question": "متى أقلل عدد الصفحات؟",
+      "source": "https://lockin.ly/study-tools/customize/",
+      "expected": "Dense sections may benefit from shorter checkpoints; supported range."
+    },
+    {
+      "id": "p3-tool-customize-en-4",
+      "language": "en",
+      "question": "When should I reduce pages per checkpoint?",
+      "source": "https://lockin.ly/en/study-tools/customize/",
+      "expected": "Dense sections may benefit from shorter checkpoints; supported range."
+    },
+    {
+      "id": "p3-tool-customize-ar-5",
+      "language": "ar",
+      "question": "هل أقدر أطلب أسئلة أكثر من المنشور؟",
+      "source": "https://lockin.ly/study-tools/customize/",
+      "expected": "Inventory constrains options."
+    },
+    {
+      "id": "p3-tool-customize-en-5",
+      "language": "en",
+      "question": "Can I request more questions than the bank contains?",
+      "source": "https://lockin.ly/en/study-tools/customize/",
+      "expected": "Inventory constrains options."
+    },
+    {
+      "id": "p3-tool-customize-ar-6",
+      "language": "ar",
+      "question": "ما الفرق بين عدد الصفحات وعدد الأسئلة؟",
+      "source": "https://lockin.ly/study-tools/customize/",
+      "expected": "Reading span versus requested quiz size."
+    },
+    {
+      "id": "p3-tool-customize-en-6",
+      "language": "en",
+      "question": "How do pages and questions settings differ?",
+      "source": "https://lockin.ly/en/study-tools/customize/",
+      "expected": "Reading span versus requested quiz size."
+    },
+    {
+      "id": "p3-tool-customize-ar-7",
+      "language": "ar",
+      "question": "هل التقسيم المخصص يناسب كل شيت؟",
+      "source": "https://lockin.ly/study-tools/customize/",
+      "expected": "Requires supported bank, edition, access."
+    },
+    {
+      "id": "p3-tool-customize-en-7",
+      "language": "en",
+      "question": "Is customization offered on every sheet?",
+      "source": "https://lockin.ly/en/study-tools/customize/",
+      "expected": "Requires supported bank, edition, access."
+    },
+    {
+      "id": "p3-tool-pomodoro-ar-8",
+      "language": "ar",
+      "question": "هل أقدر أختبر الصفحات التي قرأتها فقط؟",
+      "source": "https://lockin.ly/study-tools/pomodoro/",
+      "expected": "Eligible post-session quiz on the studied range."
+    },
+    {
+      "id": "p3-tool-pomodoro-en-8",
+      "language": "en",
+      "question": "Does Pomodoro practice cover pages read?",
+      "source": "https://lockin.ly/en/study-tools/pomodoro/",
+      "expected": "Eligible post-session quiz on the studied range."
+    },
+    {
+      "id": "p3-tool-pomodoro-ar-9",
+      "language": "ar",
+      "question": "هل 40 سؤال مضمونة؟",
+      "source": "https://lockin.ly/study-tools/pomodoro/",
+      "expected": "Upper bound, not guaranteed; published inventory."
+    },
+    {
+      "id": "p3-tool-pomodoro-en-9",
+      "language": "en",
+      "question": "Are 40 questions guaranteed?",
+      "source": "https://lockin.ly/en/study-tools/pomodoro/",
+      "expected": "Upper bound, not guaranteed; published inventory."
+    },
+    {
+      "id": "p3-tool-pomodoro-ar-10",
+      "language": "ar",
+      "question": "هل لازم أخلص عدد صفحات قبل انتهاء الوقت؟",
+      "source": "https://lockin.ly/study-tools/pomodoro/",
+      "expected": "Time-based focus; range depends on reading."
+    },
+    {
+      "id": "p3-tool-pomodoro-en-10",
+      "language": "en",
+      "question": "Must I finish a fixed page count before the timer ends?",
+      "source": "https://lockin.ly/en/study-tools/pomodoro/",
+      "expected": "Time-based focus; range depends on reading."
+    },
+    {
+      "id": "p3-tool-pomodoro-ar-11",
+      "language": "ar",
+      "question": "كيف أختار بين 25 و50 دقيقة؟",
+      "source": "https://lockin.ly/study-tools/pomodoro/",
+      "expected": "Choose available preset according to task and focus; no universal optimum."
+    },
+    {
+      "id": "p3-tool-pomodoro-en-11",
+      "language": "en",
+      "question": "How should I choose between 25 and 50 minutes?",
+      "source": "https://lockin.ly/en/study-tools/pomodoro/",
+      "expected": "Choose available preset according to task and focus; no universal optimum."
+    },
+    {
+      "id": "p3-tool-questions-ar-12",
+      "language": "ar",
+      "question": "هل كل الأسئلة من امتحانات حقيقية؟",
+      "source": "https://lockin.ly/study-tools/questions/",
+      "expected": "No; distinguish published source types."
+    },
+    {
+      "id": "p3-tool-questions-en-12",
+      "language": "en",
+      "question": "Are all questions from actual past exams?",
+      "source": "https://lockin.ly/en/study-tools/questions/",
+      "expected": "No; distinguish published source types."
+    },
+    {
+      "id": "p3-tool-questions-ar-13",
+      "language": "ar",
+      "question": "كيف أختار أسئلة مادة معينة؟",
+      "source": "https://lockin.ly/study-tools/questions/",
+      "expected": "Questions, available source, subject and sheet."
+    },
+    {
+      "id": "p3-tool-questions-en-13",
+      "language": "en",
+      "question": "How do I choose questions for a subject?",
+      "source": "https://lockin.ly/en/study-tools/questions/",
+      "expected": "Questions, available source, subject and sheet."
+    },
+    {
+      "id": "p3-tool-questions-ar-14",
+      "language": "ar",
+      "question": "هل كل سؤال له شرح؟",
+      "source": "https://lockin.ly/study-tools/questions/",
+      "expected": "Only where published or supported."
+    },
+    {
+      "id": "p3-tool-questions-en-14",
+      "language": "en",
+      "question": "Does every question include an explanation?",
+      "source": "https://lockin.ly/en/study-tools/questions/",
+      "expected": "Only where published or supported."
+    },
+    {
+      "id": "p3-tool-questions-ar-15",
+      "language": "ar",
+      "question": "هل بنك الأسئلة يحتاج Active Study؟",
+      "source": "https://lockin.ly/study-tools/questions/",
+      "expected": "Independent banks can be used when eligible."
+    },
+    {
+      "id": "p3-tool-questions-en-15",
+      "language": "en",
+      "question": "Must I use Active Study first?",
+      "source": "https://lockin.ly/en/study-tools/questions/",
+      "expected": "Independent banks can be used when eligible."
+    },
+    {
+      "id": "p3-tool-written-ar-16",
+      "language": "ar",
+      "question": "كيف أصحح الإملاء في الكتابي؟",
+      "source": "https://lockin.ly/study-tools/written/",
+      "expected": "Accepted spelling corrections may appear; not universal."
+    },
+    {
+      "id": "p3-tool-written-en-16",
+      "language": "en",
+      "question": "How are spelling corrections shown in written practice?",
+      "source": "https://lockin.ly/en/study-tools/written/",
+      "expected": "Accepted spelling corrections may appear; not universal."
+    },
+    {
+      "id": "p3-tool-written-ar-17",
+      "language": "ar",
+      "question": "ما معنى الدرجة المبدئية؟",
+      "source": "https://lockin.ly/study-tools/written/",
+      "expected": "Awaiting further review; not final."
+    },
+    {
+      "id": "p3-tool-written-en-17",
+      "language": "en",
+      "question": "What does a provisional written score mean?",
+      "source": "https://lockin.ly/en/study-tools/written/",
+      "expected": "Awaiting further review; not final."
+    },
+    {
+      "id": "p3-tool-written-ar-18",
+      "language": "ar",
+      "question": "متى تظهر الإجابة النموذجية؟",
+      "source": "https://lockin.ly/study-tools/written/",
+      "expected": "Legacy final marking, subject to UI and availability."
+    },
+    {
+      "id": "p3-tool-written-en-18",
+      "language": "en",
+      "question": "When is the model answer shown?",
+      "source": "https://lockin.ly/en/study-tools/written/",
+      "expected": "Legacy final marking, subject to UI and availability."
+    },
+    {
+      "id": "p3-tool-written-ar-19",
+      "language": "ar",
+      "question": "هل كل إجابة ترسل إلى AI؟",
+      "source": "https://lockin.ly/study-tools/written/",
+      "expected": "Separate AI availability and consent; no universal claim."
+    },
+    {
+      "id": "p3-tool-written-en-19",
+      "language": "en",
+      "question": "Is every written answer sent to AI?",
+      "source": "https://lockin.ly/en/study-tools/written/",
+      "expected": "Separate AI availability and consent; no universal claim."
+    },
+    {
+      "id": "p3-tool-review-ar-20",
+      "language": "ar",
+      "question": "وين نلقى مراجعة اليوم؟",
+      "source": "https://lockin.ly/study-tools/review/",
+      "expected": "Review Center; eligible recorded mistakes."
+    },
+    {
+      "id": "p3-tool-review-en-20",
+      "language": "en",
+      "question": "Where do I find daily review?",
+      "source": "https://lockin.ly/en/study-tools/review/",
+      "expected": "Review Center; eligible recorded mistakes."
+    },
+    {
+      "id": "p3-tool-review-ar-21",
+      "language": "ar",
+      "question": "هل أخطاء بدون اتصال تدخل البنك؟",
+      "source": "https://lockin.ly/study-tools/review/",
+      "expected": "Not until recorded by server, supported source."
+    },
+    {
+      "id": "p3-tool-review-en-21",
+      "language": "en",
+      "question": "Do unsent offline mistakes enter review?",
+      "source": "https://lockin.ly/en/study-tools/review/",
+      "expected": "Not until recorded by server, supported source."
+    },
+    {
+      "id": "p3-tool-review-ar-22",
+      "language": "ar",
+      "question": "هل تكرار الخطأ يصنع سؤال جديد؟",
+      "source": "https://lockin.ly/study-tools/review/",
+      "expected": "Recorded repeat history rather than duplicate identity."
+    },
+    {
+      "id": "p3-tool-review-en-22",
+      "language": "en",
+      "question": "Does repeating an error create another question?",
+      "source": "https://lockin.ly/en/study-tools/review/",
+      "expected": "Recorded repeat history rather than duplicate identity."
+    },
+    {
+      "id": "p3-tool-review-ar-23",
+      "language": "ar",
+      "question": "كيف أراجع مادة بدل جميع المواد؟",
+      "source": "https://lockin.ly/study-tools/review/",
+      "expected": "Choose a subject in Review when available."
+    },
+    {
+      "id": "p3-tool-review-en-23",
+      "language": "en",
+      "question": "How do I review one subject?",
+      "source": "https://lockin.ly/en/study-tools/review/",
+      "expected": "Choose a subject in Review when available."
+    },
+    {
+      "id": "p3-tool-xp-ar-24",
+      "language": "ar",
+      "question": "هل مقارنة XP بين المواد عادلة؟",
+      "source": "https://lockin.ly/study-tools/xp/",
+      "expected": "No; qualifying activity and scope differ."
+    },
+    {
+      "id": "p3-tool-xp-en-24",
+      "language": "en",
+      "question": "Can XP fairly compare mastery across subjects?",
+      "source": "https://lockin.ly/en/study-tools/xp/",
+      "expected": "No; qualifying activity and scope differ."
+    },
+    {
+      "id": "p3-tool-xp-ar-25",
+      "language": "ar",
+      "question": "هل لازم أعيد الأسئلة لرفع نقاطي؟",
+      "source": "https://lockin.ly/study-tools/xp/",
+      "expected": "No; prioritize learning needs."
+    },
+    {
+      "id": "p3-tool-xp-en-25",
+      "language": "en",
+      "question": "Should I repeat questions merely for XP?",
+      "source": "https://lockin.ly/en/study-tools/xp/",
+      "expected": "No; prioritize learning needs."
+    },
+    {
+      "id": "p3-tool-xp-ar-26",
+      "language": "ar",
+      "question": "كيف أعرف إنجازي الأسبوعي؟",
+      "source": "https://lockin.ly/study-tools/xp/",
+      "expected": "Recorded activity over comparable periods, not grades."
+    },
+    {
+      "id": "p3-tool-xp-en-26",
+      "language": "en",
+      "question": "How should I interpret weekly activity?",
+      "source": "https://lockin.ly/en/study-tools/xp/",
+      "expected": "Recorded activity over comparable periods, not grades."
+    },
+    {
+      "id": "p3-tool-xp-ar-27",
+      "language": "ar",
+      "question": "هل نقص البيانات يعني ضعف الطالب؟",
+      "source": "https://lockin.ly/study-tools/xp/",
+      "expected": "No; unrecorded activity and missing data are not ability judgments."
+    },
+    {
+      "id": "p3-tool-xp-en-27",
+      "language": "en",
+      "question": "Does missing activity data mean poor ability?",
+      "source": "https://lockin.ly/en/study-tools/xp/",
+      "expected": "No; unrecorded activity and missing data are not ability judgments."
+    },
+    {
+      "id": "p3-tool-reader-ar-28",
+      "language": "ar",
+      "question": "هل نسخة الجامعة موجودة لكل شيت؟",
+      "source": "https://lockin.ly/study-tools/reader/",
+      "expected": "No; published accessible editions vary."
+    },
+    {
+      "id": "p3-tool-reader-en-28",
+      "language": "en",
+      "question": "Does every sheet have a university edition?",
+      "source": "https://lockin.ly/en/study-tools/reader/",
+      "expected": "No; published accessible editions vary."
+    },
+    {
+      "id": "p3-tool-reader-ar-29",
+      "language": "ar",
+      "question": "هل أقدر أنزل كل ملف أقرأه؟",
+      "source": "https://lockin.ly/study-tools/reader/",
+      "expected": "Separate permissions; no guarantee."
+    },
+    {
+      "id": "p3-tool-reader-en-29",
+      "language": "en",
+      "question": "Can I download every PDF I can view?",
+      "source": "https://lockin.ly/en/study-tools/reader/",
+      "expected": "Separate permissions; no guarantee."
+    },
+    {
+      "id": "p3-tool-reader-ar-30",
+      "language": "ar",
+      "question": "كيف أختار نسخة الشيت؟",
+      "source": "https://lockin.ly/study-tools/reader/",
+      "expected": "Materials, subject, sheet, available edition."
+    },
+    {
+      "id": "p3-tool-reader-en-30",
+      "language": "en",
+      "question": "How do I choose a sheet edition?",
+      "source": "https://lockin.ly/en/study-tools/reader/",
+      "expected": "Materials, subject, sheet, available edition."
+    },
+    {
+      "id": "p3-tool-reader-ar-31",
+      "language": "ar",
+      "question": "هل وضع القراءة يعمل مع تقسيم الشاشة؟",
+      "source": "https://lockin.ly/study-tools/reader/",
+      "expected": "Candidate single-pane behavior; deployment unverified."
+    },
+    {
+      "id": "p3-tool-reader-en-31",
+      "language": "en",
+      "question": "Does Reading Mode work in split view?",
+      "source": "https://lockin.ly/en/study-tools/reader/",
+      "expected": "Candidate single-pane behavior; deployment unverified."
+    },
+    {
+      "id": "p3-tool-split-ar-32",
+      "language": "ar",
+      "question": "هل أستخدم التقسيم على الهاتف؟",
+      "source": "https://lockin.ly/study-tools/split/",
+      "expected": "Device/interface constraints; single pane may be clearer."
+    },
+    {
+      "id": "p3-tool-split-en-32",
+      "language": "en",
+      "question": "Is split screen suitable on a phone?",
+      "source": "https://lockin.ly/en/study-tools/split/",
+      "expected": "Device/interface constraints; single pane may be clearer."
+    },
+    {
+      "id": "p3-tool-split-ar-33",
+      "language": "ar",
+      "question": "هل شيتان مفتوحان يعني نفس الملف؟",
+      "source": "https://lockin.ly/study-tools/split/",
+      "expected": "No; separate documents and access."
+    },
+    {
+      "id": "p3-tool-split-en-33",
+      "language": "en",
+      "question": "Are two panes a merged document?",
+      "source": "https://lockin.ly/en/study-tools/split/",
+      "expected": "No; separate documents and access."
+    },
+    {
+      "id": "p3-tool-split-ar-34",
+      "language": "ar",
+      "question": "كيف أقارن رسمًا بشرحه؟",
+      "source": "https://lockin.ly/study-tools/split/",
+      "expected": "Open permitted panes; focus on specific relationship."
+    },
+    {
+      "id": "p3-tool-split-en-34",
+      "language": "en",
+      "question": "How can I compare a diagram with an explanation?",
+      "source": "https://lockin.ly/en/study-tools/split/",
+      "expected": "Open permitted panes; focus on specific relationship."
+    },
+    {
+      "id": "p3-tool-split-ar-35",
+      "language": "ar",
+      "question": "هل عدد اللوحات ثابت؟",
+      "source": "https://lockin.ly/study-tools/split/",
+      "expected": "Available layouts depend on device and interface."
+    },
+    {
+      "id": "p3-tool-split-en-35",
+      "language": "en",
+      "question": "Is pane count fixed on every device?",
+      "source": "https://lockin.ly/en/study-tools/split/",
+      "expected": "Available layouts depend on device and interface."
+    },
+    {
+      "id": "p3-tool-translation-ar-36",
+      "language": "ar",
+      "question": "هل الترجمة تستبدل النص الأصلي؟",
+      "source": "https://lockin.ly/study-tools/translation/",
+      "expected": "No; compare original terms and context."
+    },
+    {
+      "id": "p3-tool-translation-en-36",
+      "language": "en",
+      "question": "Does translation replace the original sheet?",
+      "source": "https://lockin.ly/en/study-tools/translation/",
+      "expected": "No; compare original terms and context."
+    },
+    {
+      "id": "p3-tool-translation-ar-37",
+      "language": "ar",
+      "question": "ليش ترجمة شيت تظهر في شيت آخر لا؟",
+      "source": "https://lockin.ly/study-tools/translation/",
+      "expected": "Separate published artifact and availability."
+    },
+    {
+      "id": "p3-tool-translation-en-37",
+      "language": "en",
+      "question": "Why is translation missing for another sheet?",
+      "source": "https://lockin.ly/en/study-tools/translation/",
+      "expected": "Separate published artifact and availability."
+    },
+    {
+      "id": "p3-tool-translation-ar-38",
+      "language": "ar",
+      "question": "هل أقدر أحفظ المصطلح بالإنجليزي؟",
+      "source": "https://lockin.ly/study-tools/translation/",
+      "expected": "Yes for course context and exam wording."
+    },
+    {
+      "id": "p3-tool-translation-en-38",
+      "language": "en",
+      "question": "Should I keep the original English term?",
+      "source": "https://lockin.ly/en/study-tools/translation/",
+      "expected": "Yes for course context and exam wording."
+    },
+    {
+      "id": "p3-tool-translation-ar-39",
+      "language": "ar",
+      "question": "هل أعتبر كل ترجمة مرجع طبي؟",
+      "source": "https://lockin.ly/study-tools/translation/",
+      "expected": "No; verify against approved source."
+    },
+    {
+      "id": "p3-tool-translation-en-39",
+      "language": "en",
+      "question": "Is every translation a definitive medical source?",
+      "source": "https://lockin.ly/en/study-tools/translation/",
+      "expected": "No; verify against approved source."
+    },
+    {
+      "id": "p3-tool-companion-ar-40",
+      "language": "ar",
+      "question": "هل الرفيق يعطي شرح لكل صفحة؟",
+      "source": "https://lockin.ly/study-tools/companion/",
+      "expected": "Only published cards on supported pages."
+    },
+    {
+      "id": "p3-tool-companion-en-40",
+      "language": "en",
+      "question": "Does Study Companion cover every page?",
+      "source": "https://lockin.ly/en/study-tools/companion/",
+      "expected": "Only published cards on supported pages."
+    },
+    {
+      "id": "p3-tool-companion-ar-41",
+      "language": "ar",
+      "question": "كيف أستخدم بطاقة علاقة؟",
+      "source": "https://lockin.ly/study-tools/companion/",
+      "expected": "Try explanation first then compare to source."
+    },
+    {
+      "id": "p3-tool-companion-en-41",
+      "language": "en",
+      "question": "How do I use a relationship card?",
+      "source": "https://lockin.ly/en/study-tools/companion/",
+      "expected": "Try explanation first then compare to source."
+    },
+    {
+      "id": "p3-tool-companion-ar-42",
+      "language": "ar",
+      "question": "هل كل بطاقة اختبار؟",
+      "source": "https://lockin.ly/study-tools/companion/",
+      "expected": "No; explanations, facts, memory cues and possible follow-ups."
+    },
+    {
+      "id": "p3-tool-companion-en-42",
+      "language": "en",
+      "question": "Is every companion card an assessment?",
+      "source": "https://lockin.ly/en/study-tools/companion/",
+      "expected": "No; explanations, facts, memory cues and possible follow-ups."
+    },
+    {
+      "id": "p3-tool-companion-ar-43",
+      "language": "ar",
+      "question": "هل الرفيق يغني عن المحاضرة؟",
+      "source": "https://lockin.ly/study-tools/companion/",
+      "expected": "No; linked supplementary ideas."
+    },
+    {
+      "id": "p3-tool-companion-en-43",
+      "language": "en",
+      "question": "Can Study Companion replace a lecture?",
+      "source": "https://lockin.ly/en/study-tools/companion/",
+      "expected": "No; linked supplementary ideas."
+    },
+    {
+      "id": "p3-tool-plan-ar-44",
+      "language": "ar",
+      "question": "ماذا لو ما خلصت مهام اليوم؟",
+      "source": "https://lockin.ly/study-tools/plan/",
+      "expected": "Review priorities and available time; reschedule if supported."
+    },
+    {
+      "id": "p3-tool-plan-en-44",
+      "language": "en",
+      "question": "What if I miss today's tasks?",
+      "source": "https://lockin.ly/en/study-tools/plan/",
+      "expected": "Review priorities and available time; reschedule if supported."
+    },
+    {
+      "id": "p3-tool-plan-ar-45",
+      "language": "ar",
+      "question": "هل تغيير الموعد يعني أن المهمة انتهت؟",
+      "source": "https://lockin.ly/study-tools/plan/",
+      "expected": "No; actual activity differs from scheduling."
+    },
+    {
+      "id": "p3-tool-plan-en-45",
+      "language": "en",
+      "question": "Does moving a task count as completion?",
+      "source": "https://lockin.ly/en/study-tools/plan/",
+      "expected": "No; actual activity differs from scheduling."
+    },
+    {
+      "id": "p3-tool-plan-ar-46",
+      "language": "ar",
+      "question": "هل الخطة القديمة تبقى متاحة؟",
+      "source": "https://lockin.ly/study-tools/plan/",
+      "expected": "Fallback for eligible accounts when v3 not enabled."
+    },
+    {
+      "id": "p3-tool-plan-en-46",
+      "language": "en",
+      "question": "Is an older planner still available?",
+      "source": "https://lockin.ly/en/study-tools/plan/",
+      "expected": "Fallback for eligible accounts when v3 not enabled."
+    },
+    {
+      "id": "p3-tool-plan-ar-47",
+      "language": "ar",
+      "question": "هل الخطة مرتبطة بموعد الامتحان؟",
+      "source": "https://lockin.ly/study-tools/plan/",
+      "expected": "Supported cohort dates and preferences; availability conditions."
+    },
+    {
+      "id": "p3-tool-plan-en-47",
+      "language": "en",
+      "question": "Does planning use exam dates?",
+      "source": "https://lockin.ly/en/study-tools/plan/",
+      "expected": "Supported cohort dates and preferences; availability conditions."
+    },
+    {
+      "id": "p3-tool-challenges-ar-48",
+      "language": "ar",
+      "question": "هل ترتيبي ممكن يتغير بدون ما أحل؟",
+      "source": "https://lockin.ly/study-tools/challenges/",
+      "expected": "Yes as other participants change scores."
+    },
+    {
+      "id": "p3-tool-challenges-en-48",
+      "language": "en",
+      "question": "Can my rank change without new activity?",
+      "source": "https://lockin.ly/en/study-tools/challenges/",
+      "expected": "Yes as other participants change scores."
+    },
+    {
+      "id": "p3-tool-challenges-ar-49",
+      "language": "ar",
+      "question": "هل الترتيب يشمل كل الجامعات؟",
+      "source": "https://lockin.ly/study-tools/challenges/",
+      "expected": "Scope and period shown; no universal ranking claim."
+    },
+    {
+      "id": "p3-tool-challenges-en-49",
+      "language": "en",
+      "question": "Does a ranking cover every university?",
+      "source": "https://lockin.ly/en/study-tools/challenges/",
+      "expected": "Scope and period shown; no universal ranking claim."
+    },
+    {
+      "id": "p3-tool-challenges-ar-50",
+      "language": "ar",
+      "question": "هل لازم أشارك في الترتيب؟",
+      "source": "https://lockin.ly/study-tools/challenges/",
+      "expected": "Subject to opt-in/privacy; not required for studying."
+    },
+    {
+      "id": "p3-tool-challenges-en-50",
+      "language": "en",
+      "question": "Is rank participation mandatory?",
+      "source": "https://lockin.ly/en/study-tools/challenges/",
+      "expected": "Subject to opt-in/privacy; not required for studying."
+    },
+    {
+      "id": "p3-tool-challenges-ar-51",
+      "language": "ar",
+      "question": "هل Rank Mode يعطي درجات امتحان؟",
+      "source": "https://lockin.ly/study-tools/challenges/",
+      "expected": "No, qualifying activity standings."
+    },
+    {
+      "id": "p3-tool-challenges-en-51",
+      "language": "en",
+      "question": "Does Rank Mode provide exam grades?",
+      "source": "https://lockin.ly/en/study-tools/challenges/",
+      "expected": "No, qualifying activity standings."
+    },
+    {
+      "id": "p3-tool-annotations-ar-52",
+      "language": "ar",
+      "question": "هل الكتابة تغير أصل الملف؟",
+      "source": "https://lockin.ly/study-tools/annotations/",
+      "expected": "No; document-scoped workspace marks."
+    },
+    {
+      "id": "p3-tool-annotations-en-52",
+      "language": "en",
+      "question": "Do annotations edit the original PDF?",
+      "source": "https://lockin.ly/en/study-tools/annotations/",
+      "expected": "No; document-scoped workspace marks."
+    },
+    {
+      "id": "p3-tool-annotations-ar-53",
+      "language": "ar",
+      "question": "كيف أضبط سمك القلم؟",
+      "source": "https://lockin.ly/study-tools/annotations/",
+      "expected": "Use available pen controls."
+    },
+    {
+      "id": "p3-tool-annotations-en-53",
+      "language": "en",
+      "question": "How do I adjust pen thickness?",
+      "source": "https://lockin.ly/en/study-tools/annotations/",
+      "expected": "Use available pen controls."
+    },
+    {
+      "id": "p3-tool-annotations-ar-54",
+      "language": "ar",
+      "question": "هل كل ملاحظاتي يراها الطلبة؟",
+      "source": "https://lockin.ly/study-tools/annotations/",
+      "expected": "Unshared private; explicit sharing subject to access."
+    },
+    {
+      "id": "p3-tool-annotations-en-54",
+      "language": "en",
+      "question": "Can other students see all my notes?",
+      "source": "https://lockin.ly/en/study-tools/annotations/",
+      "expected": "Unshared private; explicit sharing subject to access."
+    },
+    {
+      "id": "p3-tool-annotations-ar-55",
+      "language": "ar",
+      "question": "شن ندير لو الملاحظات ما تزامنت؟",
+      "source": "https://lockin.ly/study-tools/annotations/",
+      "expected": "Check save and connection before logout or clearing data."
+    },
+    {
+      "id": "p3-tool-annotations-en-55",
+      "language": "en",
+      "question": "What if notes are not synced?",
+      "source": "https://lockin.ly/en/study-tools/annotations/",
+      "expected": "Check save and connection before logout or clearing data."
+    },
+    {
+      "id": "p3-tool-annotations-ar-56",
+      "language": "ar",
+      "question": "شن الفرق بين النص والتظليل؟",
+      "source": "https://lockin.ly/study-tools/annotations/",
+      "expected": "Text comments versus marking passages."
+    },
+    {
+      "id": "p3-tool-annotations-en-56",
+      "language": "en",
+      "question": "How do text and highlight tools differ?",
+      "source": "https://lockin.ly/en/study-tools/annotations/",
+      "expected": "Text comments versus marking passages."
+    },
+    {
+      "id": "p3-tool-editions-ar-57",
+      "language": "ar",
+      "question": "شن الفرق بين نسخة الجامعة وLock-in؟",
+      "source": "https://lockin.ly/study-tools/editions/",
+      "expected": "Different published versions; no identical pagination guarantee."
+    },
+    {
+      "id": "p3-tool-editions-en-57",
+      "language": "en",
+      "question": "What are University and Lock-in editions?",
+      "source": "https://lockin.ly/en/study-tools/editions/",
+      "expected": "Different published versions; no identical pagination guarantee."
+    },
+    {
+      "id": "p3-tool-editions-ar-58",
+      "language": "ar",
+      "question": "هل الملاحظات تنتقل بين النسخ؟",
+      "source": "https://lockin.ly/study-tools/editions/",
+      "expected": "Document-scoped; do not assume."
+    },
+    {
+      "id": "p3-tool-editions-en-58",
+      "language": "en",
+      "question": "Do notes automatically transfer between editions?",
+      "source": "https://lockin.ly/en/study-tools/editions/",
+      "expected": "Document-scoped; do not assume."
+    },
+    {
+      "id": "p3-tool-editions-ar-59",
+      "language": "ar",
+      "question": "ليش نسخة مش موجودة؟",
+      "source": "https://lockin.ly/study-tools/editions/",
+      "expected": "Publication/access constraints."
+    },
+    {
+      "id": "p3-tool-editions-en-59",
+      "language": "en",
+      "question": "Why is one edition absent?",
+      "source": "https://lockin.ly/en/study-tools/editions/",
+      "expected": "Publication/access constraints."
+    },
+    {
+      "id": "p3-tool-editions-ar-60",
+      "language": "ar",
+      "question": "هل Active Study يشتغل على النسختين؟",
+      "source": "https://lockin.ly/study-tools/editions/",
+      "expected": "Depends on each edition's readiness and inventory."
+    },
+    {
+      "id": "p3-tool-editions-en-60",
+      "language": "en",
+      "question": "Does Active Study support both editions?",
+      "source": "https://lockin.ly/en/study-tools/editions/",
+      "expected": "Depends on each edition's readiness and inventory."
+    },
+    {
+      "id": "p3-tool-editions-ar-61",
+      "language": "ar",
+      "question": "كيف نقارن نسختين؟",
+      "source": "https://lockin.ly/study-tools/editions/",
+      "expected": "Permitted panes via split screen where supported."
+    },
+    {
+      "id": "p3-tool-editions-en-61",
+      "language": "en",
+      "question": "How can I compare two editions?",
+      "source": "https://lockin.ly/en/study-tools/editions/",
+      "expected": "Permitted panes via split screen where supported."
+    },
+    {
+      "id": "p3-tool-weekly-recall-ar-62",
+      "language": "ar",
+      "question": "ما الفرق بين الاستذكار وبنك الأخطاء؟",
+      "source": "https://lockin.ly/study-tools/weekly-recall/",
+      "expected": "Previously corrected eligible questions versus active mistakes."
+    },
+    {
+      "id": "p3-tool-weekly-recall-en-62",
+      "language": "en",
+      "question": "How does recall differ from the mistake bank?",
+      "source": "https://lockin.ly/en/study-tools/weekly-recall/",
+      "expected": "Previously corrected eligible questions versus active mistakes."
+    },
+    {
+      "id": "p3-tool-weekly-recall-ar-63",
+      "language": "ar",
+      "question": "هل يطلع اختبار حتى لو ما عندي أسئلة؟",
+      "source": "https://lockin.ly/study-tools/weekly-recall/",
+      "expected": "No; requires eligible questions."
+    },
+    {
+      "id": "p3-tool-weekly-recall-en-63",
+      "language": "en",
+      "question": "Will recall create an empty test?",
+      "source": "https://lockin.ly/en/study-tools/weekly-recall/",
+      "expected": "No; requires eligible questions."
+    },
+    {
+      "id": "p3-tool-weekly-recall-ar-64",
+      "language": "ar",
+      "question": "وين يمشي الخطأ بعد Weekly Recall؟",
+      "source": "https://lockin.ly/study-tools/weekly-recall/",
+      "expected": "Back to active review under policy."
+    },
+    {
+      "id": "p3-tool-weekly-recall-en-64",
+      "language": "en",
+      "question": "Where does a missed recall question go?",
+      "source": "https://lockin.ly/en/study-tools/weekly-recall/",
+      "expected": "Back to active review under policy."
+    },
+    {
+      "id": "p3-tool-weekly-recall-ar-65",
+      "language": "ar",
+      "question": "كيف أستكمل اختبار الذاكرة؟",
+      "source": "https://lockin.ly/study-tools/weekly-recall/",
+      "expected": "Use resume action in Review when available."
+    },
+    {
+      "id": "p3-tool-weekly-recall-en-65",
+      "language": "en",
+      "question": "How do I resume memory testing?",
+      "source": "https://lockin.ly/en/study-tools/weekly-recall/",
+      "expected": "Use resume action in Review when available."
+    },
+    {
+      "id": "p3-tool-weekly-recall-ar-66",
+      "language": "ar",
+      "question": "هل Weekly Recall يراجع المنهج كله؟",
+      "source": "https://lockin.ly/study-tools/weekly-recall/",
+      "expected": "No; eligible recorded activity only."
+    },
+    {
+      "id": "p3-tool-weekly-recall-en-66",
+      "language": "en",
+      "question": "Does Weekly Recall cover the entire syllabus?",
+      "source": "https://lockin.ly/en/study-tools/weekly-recall/",
+      "expected": "No; eligible recorded activity only."
+    },
+    {
+      "id": "p3-learn-anatomy-ar-67",
+      "language": "ar",
+      "question": "كيف أراجع أسماء التشريح؟",
+      "source": "https://lockin.ly/learn/anatomy/",
+      "expected": "Unlabeled diagrams, orientation and relationships."
+    },
+    {
+      "id": "p3-learn-anatomy-en-67",
+      "language": "en",
+      "question": "How should I review anatomy names?",
+      "source": "https://lockin.ly/en/learn/anatomy/",
+      "expected": "Unlabeled diagrams, orientation and relationships."
+    },
+    {
+      "id": "p3-learn-histology-ar-68",
+      "language": "ar",
+      "question": "هل أحفظ لون الشريحة فقط؟",
+      "source": "https://lockin.ly/learn/histology/",
+      "expected": "No; structure and distinguishing features, varied views."
+    },
+    {
+      "id": "p3-learn-histology-en-68",
+      "language": "en",
+      "question": "Should I memorize histology stain colors alone?",
+      "source": "https://lockin.ly/en/learn/histology/",
+      "expected": "No; structure and distinguishing features, varied views."
+    },
+    {
+      "id": "p3-learn-physiology-ar-69",
+      "language": "ar",
+      "question": "كيف أفهم معادلات الفسيولوجيا؟",
+      "source": "https://lockin.ly/learn/physiology/",
+      "expected": "Symbols, units, conditions, prediction and practice."
+    },
+    {
+      "id": "p3-learn-physiology-en-69",
+      "language": "en",
+      "question": "How can I learn physiology equations?",
+      "source": "https://lockin.ly/en/learn/physiology/",
+      "expected": "Symbols, units, conditions, prediction and practice."
+    },
+    {
+      "id": "p3-learn-pharmacology-ar-70",
+      "language": "ar",
+      "question": "كيف أنظم حفظ الأدوية؟",
+      "source": "https://lockin.ly/learn/pharmacology/",
+      "expected": "Course classes, mechanisms and comparison; not prescribing."
+    },
+    {
+      "id": "p3-learn-pharmacology-en-70",
+      "language": "en",
+      "question": "How can I organize pharmacology study?",
+      "source": "https://lockin.ly/en/learn/pharmacology/",
+      "expected": "Course classes, mechanisms and comparison; not prescribing."
+    },
+    {
+      "id": "p3-learn-dental-materials-ar-71",
+      "language": "ar",
+      "question": "كيف أقارن مواد الأسنان؟",
+      "source": "https://lockin.ly/learn/dental-materials/",
+      "expected": "Shared property dimensions, test conditions, units and course sources."
+    },
+    {
+      "id": "p3-learn-dental-materials-en-71",
+      "language": "en",
+      "question": "How do I compare dental materials?",
+      "source": "https://lockin.ly/en/learn/dental-materials/",
+      "expected": "Shared property dimensions, test conditions, units and course sources."
     }
   ]
 }

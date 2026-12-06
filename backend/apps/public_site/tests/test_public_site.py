@@ -470,3 +470,17 @@ def test_learning_article_visibility_and_draft_isolation(settings):
     assert f'href="{path}"' not in client.get("/learn/").content.decode()
     assert ("https://lockin.ly" + path).encode() not in client.get("/sitemap.xml").content
     assert client.get("/en/learn/active-recall/").status_code == 200
+
+
+def test_expanded_feature_guides_are_discoverable(settings):
+    client = production(settings)
+    for language in LANGUAGES:
+        for slug, parent in (("annotations", "study-tools"), ("editions", "study-tools"), ("weekly-recall", "features")):
+            key = "tool-" + slug
+            canonical = page_path(key, language)
+            response = client.get(canonical)
+            assert response.status_code == 200
+            assert f'href="{canonical}"' in client.get(page_path(parent, language)).content.decode()
+            assert canonical in client.get("/llms-full.txt").content.decode()
+            assert client.get(canonical.rstrip("/") + ".md").status_code == 200
+        assert len([key for key in pages(language) if key.startswith("learn-")]) >= 20

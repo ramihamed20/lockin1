@@ -114,3 +114,11 @@ summary { font-size: 1.1rem; font-weight: 680; cursor: pointer; min-block-size: 
 .knowledge-count { font-size: .9rem; margin-block: .5rem; }
 .guide-references { max-inline-size: 78ch; }
 .guide-references li { margin-block: .65rem; overflow-wrap: anywhere; }
+
+/* Desktop reading layout; preserve linear reading order and mobile access. */
+.guide-layout { min-inline-size: 0; }
+@media (min-width: 1050px) {
+  .guide-layout { display: grid; grid-template-columns: minmax(210px, 270px) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
+  .guide-layout .guide-outline { position: sticky; inset-block-start: 1.2rem; max-block-size: calc(100vh - 2.4rem); overflow: auto; margin-block: 1.5rem; }
+  .guide-layout .editorial { min-inline-size: 0; }
+}
