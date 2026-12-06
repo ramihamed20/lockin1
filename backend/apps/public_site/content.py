@@ -119,9 +119,9 @@ IMAGES = {
         },
     },
 }
-PRIMARY = ("features", "how-it-works", "pricing", "universities")
+PRIMARY = ("features", "learn", "how-it-works", "pricing", "universities")
 FEATURE_GROUPS = {
-    "features": ("active", "customize", "pomodoro", "questions", "review", "xp"),
+    "features": ("active", "customize", "pomodoro", "questions", "written", "review", "xp"),
     "study-tools": (
         "reader",
         "split",
@@ -168,4 +168,6 @@ def page_path(key: str, language: str = "ar") -> str:
         return f"{prefix}/home/"
     if key.startswith("tool-"):
         return f"{prefix}/study-tools/{key[5:]}/"
+    if key.startswith("learn-"):
+        return f"{prefix}/learn/{key[6:]}/"
     return f"{prefix}/{key}/"

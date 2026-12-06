@@ -324,6 +324,27 @@
       "last_verified": "2026-11-28",
       "owner": "product-engineering",
       "disclosure": "Held from public indexing, navigation, and sitemap while disabled by default."
+    },
+    {
+      "id": "written",
+      "page_key": "tool-written",
+      "status": "conditional",
+      "public_indexable": true,
+      "name_ar": "الأسئلة الكتابية",
+      "name_en": "Written Questions",
+      "public_route_ar": "/study-tools/written/",
+      "public_route_en": "/en/study-tools/written/",
+      "evidence_paths": [
+        "frontend/src/components/learning/WrittenQuestions.jsx",
+        "frontend/src/components/learning/WrittenExam.jsx",
+        "frontend/src/pages/Questions.jsx",
+        "backend/config/settings/base.py"
+      ],
+      "client_gate": "WrittenTile shown for published legacy results or enabled exams",
+      "server_gate": "published content and account entitlement; new exams and AI separately configured",
+      "last_verified": "2026-12-06",
+      "owner": "product-engineering",
+      "disclosure": "Legacy written practice documented from code. Written Exams 2.0 and AI-assisted marking are separately gated; production rollout is not verified."
     }
   ]
 }

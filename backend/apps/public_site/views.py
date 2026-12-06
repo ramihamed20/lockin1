@@ -39,11 +39,11 @@ FACTS_VERIFIED_ON = "2026-11-28"
 FOOTER = (
     ("dentistry", "medicine", "universities", "pricing"),
     ("features", "study-tools", "how-it-works", "card"),
-    ("faq", "updates", "about", "contact", "help"),
+    ("learn", "faq", "updates", "about", "contact", "help"),
 )
 RELATED = {
     "home": ("features", "study-tools", "universities", "pricing", "about"),
-    "features": ("study-tools", "how-it-works", "card"),
+    "features": ("study-tools", "learn", "how-it-works", "card"),
     "study-tools": ("features", "how-it-works", "card"),
     "how-it-works": ("universities", "tool-reader", "tool-active", "tool-questions", "tool-review"),
     "dentistry": ("universities", "tool-reader", "tool-questions", "pricing"),
@@ -170,6 +170,19 @@ def _schema(
         )
     if key == "about":
         web_page["mainEntity"] = {"@id": organization}
+    if key.startswith("learn-"):
+        web_page["mainEntity"] = {"@id": canonical + "#article"}
+        graph.append({
+            "@type": "Article",
+            "@id": canonical + "#article",
+            "headline": page["heading"],
+            "description": page["description"],
+            "inLanguage": language,
+            "mainEntityOfPage": {"@id": canonical + "#page"},
+            "author": {"@id": organization},
+            "publisher": {"@id": organization},
+            "citation": [source["url"] for source in page.get("sources", [])],
+        })
     if key == "faq":
         web_page["mainEntity"] = [
             {
@@ -225,6 +238,8 @@ def render_page(
             parent = "features" if key[5:] in FEATURE_GROUPS["features"] else "study-tools"
             if _visible(parent, editions):
                 breadcrumbs.extend(_links((parent,), language))
+        if key.startswith("learn-") and _visible("learn", editions):
+            breadcrumbs.append(_link("learn", language))
         breadcrumbs.append(_link(key, language))
     other_language = "en" if language == "ar" else "ar"
     counterpart = (
@@ -234,7 +249,11 @@ def render_page(
     if found and (counterpart is None or counterpart.visible):
         alternates[other_language] = ORIGIN + page_path(key, other_language)
     indexable = found and not preview and is_indexable_host(request)
-    related_keys = RELATED.get(key, (f"tool-{page['related']}",) if page.get("related") else ())
+    related_keys = RELATED.get(key, page.get("related_keys", (f"tool-{page['related']}",) if page.get("related") else ()))
+    if key.startswith("tool-"):
+        learning_links = [article for article, data in pages(language).items()
+                          if article.startswith("learn-") and key in data.get("related_keys", [])]
+        related_keys = tuple(dict.fromkeys([*related_keys, *learning_links]))
     context = {
         "key": key,
         "language": language,
@@ -261,8 +280,14 @@ def render_page(
         else "",
         "image": IMAGES.get(page.get("image", "")),
         "tools": tools,
+        "learning_articles": [
+            {**_link(article, language), "lead": (editions[article].published if article in editions else {}).get("lead", data["lead"])}
+            for article, data in pages(language).items()
+            if key == "learn" and article.startswith("learn-") and _visible(article, editions)
+        ] if found else [],
+        "is_learning_article": found and key.startswith("learn-"),
         "markdown_url": page_path(key, language).rstrip("/") + ".md"
-        if found and not preview and key.startswith("tool-") and not is_held_page(key)
+        if found and not preview and (key.startswith("tool-") or key.startswith("learn-")) and not is_held_page(key)
         else "",
         "preview": preview,
         "support_email": settings.PUBLIC_SITE_SUPPORT_EMAIL,

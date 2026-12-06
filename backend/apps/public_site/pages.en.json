@@ -865,5 +865,496 @@
       }
     ],
     "related": "xp"
+  },
+  "learn": {
+    "label": "Learning guides",
+    "heading": "Learn how to study",
+    "title": "Student learning and study guides | Lock-in",
+    "description": "Free guides to active recall, time management, exam preparation, reading course sheets and using AI responsibly.",
+    "lead": "Practical ways to study, from your first lecture to your final review. Read the guides without an account or subscription.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with the problem you face",
+        "text": "If you forget what you have read, start with active recall and spaced practice. If lectures are piling up, try planning or the guide to long course sheets. The examples work with pen and paper and do not require any particular platform."
+      },
+      {
+        "heading": "About these guides",
+        "text": "We distinguish findings from learning research from practical examples suggested for students. Example timings and quantities are not fixed scientific rules or promises of success. Guides include further reading and links to relevant Lock-in features where useful."
+      }
+    ]
+  },
+  "learn-active-recall": {
+    "label": "Active recall: remembering what you study",
+    "heading": "Active recall: remembering what you study",
+    "title": "Active recall: remembering what you study | Lock-in",
+    "lead": "Practise retrieving information rather than relying on how familiar it feels while reading.",
+    "description": "Practise retrieving information rather than relying on how familiar it feels while reading.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Recognition versus recall",
+        "text": "A definition may feel familiar on its third reading, yet you may be unable to reproduce it with the book closed. Active recall is an attempt to produce an answer without looking. Research on practice testing supports its use for later retention. It does not remove the need for initial explanation or feedback."
+      },
+      {
+        "heading": "A four-step session",
+        "text": "Read a short section with a specific goal. Close the source and pose a question about its main idea. Answer in your own words or draw a diagram from memory. Reopen the source to identify accurate and missing elements. Retrieve the missing point in a later session instead of copying the answer repeatedly."
+      },
+      {
+        "heading": "A practical example",
+        "text": "After reading an anatomy topic, close the page, sketch a simple outline and label the structures you studied. Compare with the source and correct both names and positions. Then ask about the relationship between two structures, not just their names. If you recall nothing, reread the relevant section and try a smaller prompt."
+      },
+      {
+        "heading": "Make questions reveal understanding",
+        "text": "Vary prompts between definitions, comparisons, explanations and applications. Multiple choice can be useful, but recognition of an option is not always full recall; try answering before reading the choices. Do not label an idea mastered merely because you answered once while remembering the feedback."
+      },
+      {
+        "heading": "Using Lock-in tools",
+        "text": "Active Study connects reading with checkpoints on supported sheets. Eligible mistakes can later be revisited in the Review Center. These tools implement aspects of the method; they are not prerequisites. A lecture and a blank page are enough to begin."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Roediger & Karpicke (2006) — Test-enhanced learning",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16507066/"
+      },
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://doi.org/10.1177/1529100612453266"
+      }
+    ],
+    "related_keys": [
+      "tool-active",
+      "tool-review",
+      "learn-spaced-practice"
+    ]
+  },
+  "learn-spaced-practice": {
+    "label": "Spaced practice: when to revisit information",
+    "heading": "Spaced practice: when to revisit information",
+    "title": "Spaced practice: when to revisit information | Lock-in",
+    "lead": "Spread reviews across separate days rather than one long night, adapting intervals to performance and exam dates.",
+    "description": "Spread reviews across separate days rather than one long night, adapting intervals to performance and exam dates.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Why spread review out?",
+        "text": "Massed study clusters attempts into one period. Spaced practice creates opportunities to retrieve information after a delay. Research syntheses support distributed practice for retention, while appropriate gaps depend on the task and when knowledge is needed. There is no universally optimal sequence of days."
+      },
+      {
+        "heading": "Start with an adjustable schedule",
+        "text": "For an exam in two weeks, a student could read today, retrieve tomorrow, revisit several days later and review before the exam. These are trial intervals rather than a fixed algorithm. Shorten the gap and repair understanding if recall fails; lengthen it for reliable recall while respecting the exam date."
+      },
+      {
+        "heading": "What to do at each revisit",
+        "text": "Start with a prompt, diagram or problem before opening notes. Check against the source and correct omissions. Distinguish concepts you retrieved independently from those that required looking up; treat them differently in your next schedule. Record the attempt date and a short outcome."
+      },
+      {
+        "heading": "Avoid a review backlog",
+        "text": "If the queue grows long, prioritize foundational ideas and topics needed for upcoming exams rather than treating every fact equally. Group related material into manageable sessions and reserve time for new learning. Spacing does not guarantee that you will never forget."
+      },
+      {
+        "heading": "Weekly Recall in Lock-in",
+        "text": "Weekly Recall presents eligible questions when a session is ready under review rules. It does not replace a personal schedule for every concept, or imply that every question returns at a fixed interval. Read the Review Center guide for its availability conditions."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Cepeda et al. (2006) — Distributed practice in verbal recall tasks",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16719566/"
+      },
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://doi.org/10.1177/1529100612453266"
+      }
+    ],
+    "related_keys": [
+      "tool-review",
+      "tool-plan",
+      "learn-active-recall"
+    ]
+  },
+  "learn-read-course-sheets": {
+    "label": "How to study a long course sheet",
+    "heading": "How to study a long course sheet",
+    "title": "How to study a long course sheet | Lock-in",
+    "lead": "Turn a long lecture file into manageable reading goals and connect notes to questions and review.",
+    "description": "Turn a long lecture file into manageable reading goals and connect notes to questions and review.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Know the objective before reading",
+        "text": "Scan the lecture title, objectives, headings and figures. If learning outcomes are provided, use them to prioritize. The aim is not to memorize details during this pass, but to form a map of how the sections fit together."
+      },
+      {
+        "heading": "Read in units of meaning",
+        "text": "Divide the file at a conceptual transition or after a diagram, rather than enforcing a fixed page count. Give each section a question: what am I trying to understand? Read until you can explain the idea or solve its example. If understanding breaks down, revisit the prerequisite definition or diagram."
+      },
+      {
+        "heading": "Notes that help you return",
+        "text": "Avoid highlighting every line. Mark a definition, relationship or confusion and add a short prompt beside it. Try answering before reading the note during review. End a section by writing one sentence connecting it to the previous material instead of copying the paragraph."
+      },
+      {
+        "heading": "An end-of-section check",
+        "text": "Close the sheet and write three prompts, for example a definition, a comparison and an explanation of a result. Check against the source and identify points worth revisiting. Reaching the final page does not demonstrate understanding; not every word deserves equal attention either."
+      },
+      {
+        "heading": "Applying this in Lock-in",
+        "text": "The reader supports annotations, while Customize Study can adjust checkpoint sizes on supported content. Split screen helps when comparing two sources. File and tool availability remains subject to account access and published sheet content."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://doi.org/10.1177/1529100612453266"
+      }
+    ],
+    "related_keys": [
+      "tool-reader",
+      "tool-customize",
+      "tool-split"
+    ]
+  },
+  "learn-study-plan": {
+    "label": "How to build a study plan before an exam",
+    "heading": "How to build a study plan before an exam",
+    "title": "How to build a study plan before an exam | Lock-in",
+    "lead": "Start with the exam date and your realistic available time, then schedule achievable reading, practice and review tasks.",
+    "description": "Start with the exam date and your realistic available time, then schedule achievable reading, practice and review tasks.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Calculate realistic time",
+        "text": "Write the exam date, remaining days, classes and fixed commitments. Exclude sleep, breaks and travel rather than treating the entire day as study time. Leave room for subjects that take longer than expected."
+      },
+      {
+        "heading": "Turn the syllabus into specific tasks",
+        "text": "Replace a task called 'study physiology' with a measurable scope: read the first section, practise a set of questions and revisit errors. Attach a task to a known source and define what completion means. Allocate time to new material as well as retrieving prior learning."
+      },
+      {
+        "heading": "A five-day example",
+        "text": "Days one and two: map the content and study foundations. Day three: finish priority reading and check understanding. Day four: mixed practice and recurring errors. Day five: revisit the weakest areas and try a short simulation without overloading yourself. Adjust this example to the actual course; it does not guarantee completion."
+      },
+      {
+        "heading": "When you fall behind",
+        "text": "If a day's tasks are unfinished, identify why. You may need smaller tasks, less low-priority work or a revised schedule. Protect review time before the exam rather than shifting the entire backlog to tomorrow. Completion means what you actually studied and tested, not how many boxes you ticked."
+      },
+      {
+        "heading": "How Lock-in relates to planning",
+        "text": "Study Plan helps organize work according to path, dates and available settings. Version 3.0 has separate rollout conditions. The method itself needs no platform: use a paper schedule and then take advantage of tools available to your account."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — The Five-Day Study Plan",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/the-five-day-study-plan/"
+      },
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://doi.org/10.1177/1529100612453266"
+      }
+    ],
+    "related_keys": [
+      "tool-plan",
+      "learn-spaced-practice",
+      "learn-pomodoro"
+    ]
+  },
+  "learn-pomodoro": {
+    "label": "Pomodoro: organizing a useful focus session",
+    "heading": "Pomodoro: organizing a useful focus session",
+    "title": "Pomodoro: organizing a useful focus session | Lock-in",
+    "lead": "Use a timer to structure work and breaks, then check understanding at the end of the session.",
+    "description": "Use a timer to structure work and breaks, then check understanding at the end of the session.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "A timer organizes work",
+        "text": "Pomodoro divides work into focus periods and breaks. Starting a timer is not itself learning; the work done during it matters. Try a period such as 25 minutes followed by a short break, adjusting it when the task needs a longer stretch. Example timings are not a scientific optimum for everyone."
+      },
+      {
+        "heading": "Before starting",
+        "text": "Choose one concrete task: understanding a diagram, reading a section or solving a set of problems. Prepare the source and tools and silence unnecessary notifications. Decide what to do if you finish early, such as a recall prompt, to avoid switching between apps."
+      },
+      {
+        "heading": "During and after the session",
+        "text": "If another task comes to mind, note it and return to your goal. When the timer ends, identify what became clear and what remains confusing. Close the source, answer a question about the section, check it, and take the planned break rather than turning every break into extra work."
+      },
+      {
+        "heading": "Choosing time or page count",
+        "text": "A timer fits a day with a bounded period before class. If your goal is a particular coherent section, a content-based checkpoint may suit you better. Do not rush reading to satisfy a timer; understanding and managing effort are the objectives."
+      },
+      {
+        "heading": "Pomodoro in Lock-in",
+        "text": "On eligible sheets, Lock-in's Pomodoro mode connects focus time to questions covering pages studied, with app-defined timing and breaks. This implementation depends on published content. Consult the feature guide for its options and conditions."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://doi.org/10.1177/1529100612453266"
+      }
+    ],
+    "related_keys": [
+      "tool-pomodoro",
+      "tool-customize",
+      "learn-active-recall"
+    ]
+  },
+  "learn-multiple-choice": {
+    "label": "How to approach multiple-choice questions",
+    "heading": "How to approach multiple-choice questions",
+    "title": "How to approach multiple-choice questions | Lock-in",
+    "lead": "Read the task carefully, test your reasoning before feedback and learn from the options you missed.",
+    "description": "Read the task carefully, test your reasoning before feedback and learn from the options you missed.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Identify the task",
+        "text": "Read the entire stem before comparing options. Determine whether it asks for a definition, relationship, explanation or exception. Notice negation and phrases like 'most likely' when present. Avoid guessing rules such as assuming the longest option is correct."
+      },
+      {
+        "heading": "Construct the answer first",
+        "text": "Where possible, form an answer before reading the options. Compare each choice to the actual task, not merely whether it is true in another context. Eliminate options using evidence or a definition, not unfamiliarity. When two remain, identify the distinction the question is testing."
+      },
+      {
+        "heading": "A general practice example",
+        "text": "A question may ask which factor changes while others remain constant. Several statements may be true, but only one follows the stated condition. Restate that condition in words or symbols, then test each option against it. This checks reasoning rather than predicting the position of the correct answer."
+      },
+      {
+        "heading": "Review after feedback",
+        "text": "For each error, record why you chose it and why the correct option fits better. Treat a lucky guess as a topic worth reviewing too. Try a new question on the same concept to avoid learning option letters. In the real exam, follow its timing and any guessing-penalty rules."
+      },
+      {
+        "heading": "Practising in Lock-in",
+        "text": "Published banks support practice by subject, sheet and source. Explanations appear where available, and eligible mistakes may enter review according to source rules. Past exam questions do not guarantee repetition in a future exam."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — How to Tackle Exam Questions",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/exam-strategies-how-to-tackle-exam-questions-3/"
+      }
+    ],
+    "related_keys": [
+      "tool-questions",
+      "tool-review",
+      "learn-review-mistakes"
+    ]
+  },
+  "learn-written-answers": {
+    "label": "How to write clear and complete exam answers",
+    "heading": "How to write clear and complete exam answers",
+    "title": "How to write clear and complete exam answers | Lock-in",
+    "lead": "Practise retrieving and expressing knowledge in the requested format: fill in, enumerate, explain or justify.",
+    "description": "Practise retrieving and expressing knowledge in the requested format: fill in, enumerate, explain or justify.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with the instruction verb",
+        "text": "Define calls for a term's meaning, enumerate for distinct points, and justify for a reason or relationship explaining a result. A comparison needs shared dimensions across both items. Follow the question and instructor's requirements rather than writing everything you know about the topic."
+      },
+      {
+        "heading": "Plan before adding detail",
+        "text": "Check the requested number of points or available marks, then identify the core concepts. For a longer response, start with a direct statement and develop it logically. In enumeration, do not repeat one point as if it were two. For a blank, supply the required term rather than unrequested text."
+      },
+      {
+        "heading": "Practise writing from memory",
+        "text": "Choose a lecture question, set a realistic time and write before looking at a model response. Compare terminology, relationships and required points. A paraphrase can be correct, while similar wording may hide a conceptual error. Focus on content and the instructor's marking criteria."
+      },
+      {
+        "heading": "A final check",
+        "text": "Make sure every part has been answered, statements are consistent and terms are in the right places. Correct units and names where required. If you do not know one point, state what you know accurately rather than padding the answer. Respect the exam's own marking scheme."
+      },
+      {
+        "heading": "Written Questions in Lock-in",
+        "text": "Written practice is available for published content and eligible accounts; unlike multiple choice it requires entering an answer. The platform contains a newer sheet-exam and AI-assisted marking path that requires separate enablement. Practice scores are not official university grades."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — How to Tackle Exam Questions",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/exam-strategies-how-to-tackle-exam-questions-3/"
+      },
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://doi.org/10.1177/1529100612453266"
+      }
+    ],
+    "related_keys": [
+      "tool-written",
+      "tool-questions",
+      "learn-active-recall"
+    ]
+  },
+  "learn-review-mistakes": {
+    "label": "How to learn from mistakes instead of repeating questions",
+    "heading": "How to learn from mistakes instead of repeating questions",
+    "title": "How to learn from mistakes instead of repeating questions | Lock-in",
+    "lead": "Identify the cause, repair understanding and test the idea later in a different form.",
+    "description": "Identify the cause, repair understanding and test the idea later in a different form.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Classify the error",
+        "text": "Not every mistake comes from weak memorization. You may know a definition but misapply it, confuse similar concepts or read too quickly. Before checking feedback, identify what led to your answer. Afterwards, record the cause in a short phrase."
+      },
+      {
+        "heading": "Repair the underlying idea",
+        "text": "Return to the source explaining the relationship or rule. State the difference between your initial and corrected understanding. For a calculation, solve it again from the beginning. Do not merely memorize the question number and correct choice."
+      },
+      {
+        "heading": "Test transfer of understanding",
+        "text": "After a delay, try a new prompt on the same idea with different wording. Applying the concept offers more information than recognizing old feedback. If the error recurs, break the concept into smaller parts or ask an instructor. This is a progress check, not a comprehensive assessment of knowledge."
+      },
+      {
+        "heading": "Keep a small error log",
+        "text": "A review log can contain the topic, cause, correction and revisit date. There is no need to copy every long answer. Keep the record focused on work needed, prioritizing recurring errors and foundational concepts."
+      },
+      {
+        "heading": "The Lock-in Review Center",
+        "text": "The Review Center helps revisit recorded mistakes from supported sources, with Weekly Recall when eligible. It does not automatically identify every cause of error; checking the source and analyzing one's reasoning remain important."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Roediger & Karpicke (2006) — Test-enhanced learning",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16507066/"
+      },
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://doi.org/10.1177/1529100612453266"
+      }
+    ],
+    "related_keys": [
+      "tool-review",
+      "learn-spaced-practice",
+      "learn-multiple-choice"
+    ]
+  },
+  "learn-ai-study": {
+    "label": "How to use AI for studying without relying on it",
+    "heading": "How to use AI for studying without relying on it",
+    "title": "How to use AI for studying without relying on it | Lock-in",
+    "lead": "Use AI to generate practice prompts and support understanding, while checking sources, protecting privacy and respecting exam rules.",
+    "description": "Use AI to generate practice prompts and support understanding, while checking sources, protecting privacy and respecting exam rules.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with a learning goal",
+        "text": "Ask an assistant to clarify two terms or provide a practice prompt, but start with what you need to learn rather than requesting a broad summary without a goal. Try answering first, so you know where help is needed. Do not replace course materials and approved references with model outputs."
+      },
+      {
+        "heading": "Request a verifiable response",
+        "text": "Define the scope and request a stepwise explanation that distinguishes assumptions from sources. For example: 'Explain the difference using these definitions, then ask one question and wait for my attempt.' Check any suggested reference exists and actually supports the claim."
+      },
+      {
+        "heading": "Do not confuse fluency with accuracy",
+        "text": "A model can sound convincing while using an incorrect term, calculation or nonexistent reference. Especially in medical subjects, consult the approved material and original sources; a language model should not determine clinical decisions. Isolate conflicts and ask an instructor rather than choosing the most confident-sounding answer."
+      },
+      {
+        "heading": "Protect privacy and academic integrity",
+        "text": "Do not upload private files, restricted questions, patient information or classmates' data. Check institutional and tool policies before sharing material. Follow instructions for individual work or assessments that prohibit outside assistance. UNESCO's education guidance emphasizes human agency and privacy."
+      },
+      {
+        "heading": "Distinguish AI from Study Companion",
+        "text": "In Lock-in, Study Companion is published page-linked educational material, not necessarily a generative conversation. AI-assisted marking and other capabilities have separate availability controls. When asking an external assistant about a Lock-in feature, request its official guide rather than assuming every feature is present in every account."
+      }
+    ],
+    "sources": [
+      {
+        "label": "UNESCO — Guidance for generative AI in education and research",
+        "url": "https://www.unesco.org/en/articles/guidance-generative-ai-education-and-research?hub=387"
+      }
+    ],
+    "related_keys": [
+      "tool-companion",
+      "tool-written",
+      "learn-written-answers"
+    ]
+  },
+  "learn-medical-terminology": {
+    "label": "How to learn medical terminology in English",
+    "heading": "How to learn medical terminology in English",
+    "title": "How to learn medical terminology in English | Lock-in",
+    "lead": "Connect a term to its meaning and lecture context, then retrieve it in both directions instead of memorizing isolated translations.",
+    "description": "Connect a term to its meaning and lecture context, then retrieve it in both directions instead of memorizing isolated translations.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with meaning in context",
+        "text": "Record the term as it appears in the lecture and read its definition and use in a sentence or diagram. An everyday word may have a different meaning in medicine, so do not rely on a common translation alone. Check what an abbreviation means in the lecture's context."
+      },
+      {
+        "heading": "Make a two-way card",
+        "text": "Put the English term on one side and a clear definition or simple diagram plus a page reference on the other. Test term-to-definition and then definition-to-term. Avoid cramming dozens of facts onto one card; use a clearly testable idea."
+      },
+      {
+        "heading": "Compare similar terms carefully",
+        "text": "If two terms are confusing, place them in a small comparison table with the defining distinction and context of each. Create a discriminating example. Word roots and suffixes can help, but verify the complete medical meaning rather than deriving it from spelling alone."
+      },
+      {
+        "heading": "Practise in your language and the exam language",
+        "text": "Explain the concept in the language you understand best, then reproduce the definition or name in the language required for the exam. Check spelling against the source and record terms you cannot retrieve after a delay. Understanding a translation is not a substitute for practising the required answer."
+      },
+      {
+        "heading": "Related Lock-in tools",
+        "text": "Published sheet translations help compare English and Arabic text; Study Companion can provide page-linked ideas on supported material. Keep the original term as a reference. Translation does not replace the lecture source or a reliable medical dictionary."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Roediger & Karpicke (2006) — Test-enhanced learning",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16507066/"
+      },
+      {
+        "label": "Cepeda et al. (2006) — Distributed practice in verbal recall tasks",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16719566/"
+      }
+    ],
+    "related_keys": [
+      "tool-translation",
+      "tool-companion",
+      "learn-active-recall"
+    ]
+  },
+  "tool-written": {
+    "label": "Written Questions",
+    "heading": "Written Questions",
+    "title": "Written Questions and marking in Lock-in",
+    "description": "Guide to written practice in Lock-in: fill in, enumerate, explain, draft saving, marking criteria and sheet exams.",
+    "lead": "Enter an answer instead of selecting one, then review the required concepts and feedback according to question type and marking availability.",
+    "image": "",
+    "related": "questions",
+    "blocks": [
+      {
+        "heading": "Where to find written practice",
+        "text": "In Questions, the Written Questions tile appears when the system offers written content or enables sheet exams for your account. In legacy practice, select a subject and an available question; in the newer route, a sheet-exam directory appears when enabled. A missing tile may reflect unpublished content or access conditions. Not every subject's questions are written."
+      },
+      {
+        "heading": "Three response formats",
+        "text": "Complete: enter the required term in one or two blanks. Enumerate: enter distinct points in the displayed fields, up to ten according to the question. Explain or Mention: type a free response addressing the prompt. Do not repeat the same idea as multiple points, and follow the requested count."
+      },
+      {
+        "heading": "Writing and saving a draft",
+        "text": "In the legacy practice interface, the app attempts to retain a draft in the tab and displays its save status. Check the status before leaving; do not assume drafts move to another device. Submitting produces feedback or a pending-marking state. A draft is not a completed attempt."
+      },
+      {
+        "heading": "How to read marking feedback",
+        "text": "Legacy practice reports a score out of ten and criteria identifying supported, missing or review-needed concepts. Accepted spelling corrections may be shown. A score can be provisional while further review is pending, and the model answer appears when marking is final. Check the feedback against the source rather than relying on word overlap."
+      },
+      {
+        "heading": "AI-assisted marking",
+        "text": "An option to consent to AI review of unclear concepts may appear when account and service configuration permit. Written practice does not establish that AI review is available. Automated marking is not an official academic judgement and may need review. Do not enter personal or patient information in practice answers."
+      },
+      {
+        "heading": "Written sheet exams 2.0",
+        "text": "The 0.1.6 release candidate contains a sheet-based written-exam directory and attempt history, separately controlled from legacy practice. Deployment, configuration, published content and entitlements determine whether the newer exams and AI-assisted marking are usable. This is not a general release announcement."
+      },
+      {
+        "heading": "Practise effectively",
+        "text": "Answer from memory, then return to the sheet for missing concepts. When practising again, produce a fresh response rather than copying the model answer. Use distinct points for enumeration and explain the relevant reason or relationship for justification. A Lock-in practice score is not an official university mark."
+      }
+    ]
   }
 }

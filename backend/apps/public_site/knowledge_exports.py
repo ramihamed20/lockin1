@@ -25,6 +25,10 @@ def _markdown(key, language, editions):
     ]
     for block in page.get("blocks", []):
         lines.extend(["", "## " + block["heading"], "", block["text"]])
+    if page.get("sources"):
+        lines.extend(["", "## المصادر / References", ""])
+        for source in page["sources"]:
+            lines.append(f'- [{source["label"]}]({source["url"]})')
     return "\n".join(lines) + "\n"
 
 
@@ -58,6 +62,17 @@ def feature_markdown(request: HttpRequest, slug: str, language: str = "ar") -> H
 
 
 @require_safe
+def learning_markdown(request: HttpRequest, slug: str, language: str = "ar") -> HttpResponse:
+    key = "learn-" + slug
+    editions = _editions(language)
+    if key not in pages(language) or not _visible(key, editions):
+        return _response(request, "Not found.\n", "text/plain", status=404)
+    response = _response(request, _markdown(key, language, editions), "text/markdown", language=language)
+    response.headers["Link"] = f'<{ORIGIN + page_path(key, language)}>; rel="canonical"'
+    return response
+
+
+@require_safe
 def llms_full(request: HttpRequest) -> HttpResponse:
     parts = [
         "# Lock-in — Official product documentation",
@@ -67,6 +82,7 @@ def llms_full(request: HttpRequest) -> HttpResponse:
         "Feature access depends on deployment, account permissions and published content.",
         "For current prices and registration paths, consult the live HTML pages.",
         "https://lockin.ly/pricing/ | https://lockin.ly/universities/",
+        "Independent learning guides: https://lockin.ly/learn/ | https://lockin.ly/en/learn/",
         "",
     ]
     for language in LANGUAGES:

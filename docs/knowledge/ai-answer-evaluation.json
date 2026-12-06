@@ -338,6 +338,62 @@
       "question": "Does a higher rank mean greater academic ability?",
       "source": "https://lockin.ly/en/study-tools/challenges/",
       "expected": "No; scope, time and activity matter."
+    },
+    {
+      "id": "tool-written-ar-new-48",
+      "language": "ar",
+      "question": "كيف اكتب إجابة في لوك ان؟",
+      "source": "https://lockin.ly/study-tools/written/",
+      "expected": "Three response types; published content and account access; submit and review feedback."
+    },
+    {
+      "id": "tool-written-en-new-49",
+      "language": "en",
+      "question": "How do I answer a written question in Lock-in?",
+      "source": "https://lockin.ly/en/study-tools/written/",
+      "expected": "Three response types; published content and account access; submit and review feedback."
+    },
+    {
+      "id": "tool-written-ar-new-50",
+      "language": "ar",
+      "question": "هل نتيجة الكتابي درجة جامعية؟",
+      "source": "https://lockin.ly/study-tools/written/",
+      "expected": "No; training feedback, provisional or final; AI optional and separately enabled."
+    },
+    {
+      "id": "tool-written-en-new-51",
+      "language": "en",
+      "question": "Are written practice marks university grades?",
+      "source": "https://lockin.ly/en/study-tools/written/",
+      "expected": "No; training feedback, provisional or final; AI optional and separately enabled."
+    },
+    {
+      "id": "tool-written-ar-new-52",
+      "language": "ar",
+      "question": "هل امتحانات الكتابي 2.0 شغالة عند الكل؟",
+      "source": "https://lockin.ly/study-tools/written/",
+      "expected": "No universal availability claim; deployment, feature settings, entitlement and published content."
+    },
+    {
+      "id": "tool-written-en-new-53",
+      "language": "en",
+      "question": "Are Written Exams 2.0 enabled for everyone?",
+      "source": "https://lockin.ly/en/study-tools/written/",
+      "expected": "No universal availability claim; deployment, feature settings, entitlement and published content."
+    },
+    {
+      "id": "tool-written-ar-new-54",
+      "language": "ar",
+      "question": "هل حفظ المسودة يعني أنها وصلت للمدرس؟",
+      "source": "https://lockin.ly/study-tools/written/",
+      "expected": "No; legacy draft is tab-scoped and save status matters."
+    },
+    {
+      "id": "tool-written-en-new-55",
+      "language": "en",
+      "question": "Does a saved draft mean my answer was submitted?",
+      "source": "https://lockin.ly/en/study-tools/written/",
+      "expected": "No; legacy draft is tab-scoped and save status matters."
     }
   ]
 }

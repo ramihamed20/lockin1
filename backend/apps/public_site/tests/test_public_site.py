@@ -411,3 +411,62 @@ def test_product_documentation_exports_exclude_hidden_and_draft_content(settings
     assert "PUBLIC_PUBLISHED_EDITION" not in corpus
     assert "https://lockin.ly/study-tools/active/" not in corpus
     assert "https://lockin.ly/en/study-tools/active/" in corpus
+
+
+def test_learning_hub_articles_are_public_bilingual_and_cited(settings):
+    client = production(settings)
+    root = ElementTree.fromstring(client.get("/sitemap.xml").content)  # noqa: S314
+    sitemap_urls = {item.text for item in root.findall("{*}url/{*}loc")}
+    for language in LANGUAGES:
+        hub = page_path("learn", language)
+        hub_html = client.get(hub).content.decode()
+        assert 'id="learning-list"' in hub_html
+        assert "https://lockin.ly" + hub in sitemap_urls
+        articles = [key for key in pages(language) if key.startswith("learn-")]
+        assert len(articles) >= 10
+        for key in articles:
+            path = page_path(key, language)
+            article = client.get(path)
+            assert article.status_code == 200
+            assert article["X-Robots-Tag"].startswith("index, follow")
+            assert "Set-Cookie" not in article
+            assert f'href="{path}"' in hub_html
+            assert "https://lockin.ly" + path in sitemap_urls
+            html = article.content.decode()
+            assert 'id="references-title"' in html
+            assert 'id="section-1"' in html
+            schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1])
+            assert any(item["@type"] == "Article" for item in schema["@graph"])
+            md_path = path.rstrip("/") + ".md"
+            md = client.get(md_path)
+            assert md.status_code == 200
+            assert md["Content-Type"].startswith("text/markdown")
+            assert md["X-Robots-Tag"] == "noindex, follow"
+            assert md["Link"] == f'<https://lockin.ly{path}>; rel="canonical"'
+            for source in pages(language)[key]["sources"]:
+                assert source["url"] in md.content.decode()
+                assert source["label"] in html or source["url"].split("?")[0] in html
+            assert client.get(path.rstrip("/") + "?src=test")["Location"] == path + "?src=test"
+            assert client.get(path + "index.html")["Location"] == path
+            assert client.get(path, HTTP_HOST="staging.lockin.ly")["X-Robots-Tag"].startswith("noindex")
+        assert client.get(hub + "unknown/").status_code == 404
+        assert client.get(hub + "unknown.md").status_code == 404
+
+
+def test_learning_article_visibility_and_draft_isolation(settings):
+    client = production(settings)
+    key = "learn-active-recall"
+    path = page_path(key)
+    page = PublicPage.objects.create(
+        key=key, language="ar", draft={"lead": "PRIVATE_LEARNING_DRAFT"},
+        published={"lead": "PUBLISHED_LEARNING_ARTICLE"}, visible=True,
+    )
+    assert b"PUBLISHED_LEARNING_ARTICLE" in client.get(path).content
+    assert b"PRIVATE_LEARNING_DRAFT" not in client.get(path.rstrip("/") + ".md").content
+    page.visible = False
+    page.save(update_fields=["visible"])
+    assert client.get(path).status_code == 404
+    assert client.get(path.rstrip("/") + ".md").status_code == 404
+    assert f'href="{path}"' not in client.get("/learn/").content.decode()
+    assert ("https://lockin.ly" + path).encode() not in client.get("/sitemap.xml").content
+    assert client.get("/en/learn/active-recall/").status_code == 200

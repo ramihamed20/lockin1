@@ -180,8 +180,12 @@ export function buildPublicFiles() {
     "/", "/en/", "/card/", "/home/", "/features/", "/pricing/", "/how-it-works/", "/dentistry/",
     "/medicine/", "/universities/", "/study-tools/", "/faq/", "/updates/", "/about/", "/contact/"
   ].flatMap((route) => route === "/en/" ? [route] : [route, "/en" + route]);
-  const markdownRoutes = indexableToolRoutes.map((route) => route.slice(0, -1) + ".md");
-  const publicSiteRules = [...new Set([...siteRules, ...indexableToolRoutes, ...markdownRoutes])]
+  const learningPath = resolve(repoRoot, "backend/apps/public_site/pages.ar.json");
+  const learningSlugs = existsSync(learningPath)
+    ? Object.keys(JSON.parse(readFileSync(learningPath, "utf8"))).filter((key) => key.startsWith("learn-")).map((key) => key.slice(6)) : [];
+  const learningRoutes = ["/learn/", ...learningSlugs.map((slug) => "/learn/" + slug + "/")].flatMap((route) => [route, "/en" + route]);
+  const markdownRoutes = [...indexableToolRoutes, ...learningRoutes.filter((route) => !route.endsWith("/learn/"))].map((route) => route.slice(0, -1) + ".md");
+  const publicSiteRules = [...new Set([...siteRules, ...indexableToolRoutes, ...learningRoutes, ...markdownRoutes])]
     .filter((route) => !paths.includes(route))
     .map((route) => "Allow: " + route + "$")
     .join("\n")
@@ -192,6 +196,8 @@ export function buildPublicFiles() {
     ["Lock-in (AR)", origin + "/home/"],
     ["Lock-in (EN)", origin + "/en/home/"],
     ["Complete product feature guides (AR + EN)", origin + "/llms-full.txt"],
+    ["Learning guides (AR)", origin + "/learn/"],
+    ["Learning guides (EN)", origin + "/en/learn/"],
     ["Official Facts (AR)", origin + "/about/#official-facts"],
     ["Official Facts (EN)", origin + "/en/about/#official-facts"],
     ["Pricing (AR)", origin + "/pricing/"],

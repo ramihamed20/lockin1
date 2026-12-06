@@ -3,7 +3,7 @@ from django.urls import path, re_path
 from django.views.decorators.http import require_safe
 from django.urls.resolvers import URLPattern
 
-from .knowledge_exports import feature_markdown, llms_full
+from .knowledge_exports import feature_markdown, learning_markdown, llms_full
 from .views import PUBLIC_ROUTES, canonical_redirect, public_page, sitemap, tool_page, tool_redirect
 
 @require_safe
@@ -26,9 +26,18 @@ urlpatterns: list[URLPattern] = [
     path("llms-full.txt", llms_full),
 ]
 
-keys = "|".join(key for key in PUBLIC_ROUTES if key != "home" and not key.startswith("tool-"))
+keys = "|".join(key for key in PUBLIC_ROUTES if key != "home" and not key.startswith(("tool-", "learn-")))
 for prefix, language in (("", "ar"), ("en/", "en")):
     kwargs = {"language": language}
+    for key in PUBLIC_ROUTES:
+        if key.startswith("learn-"):
+            slug = key[6:]
+            urlpatterns.extend([
+                path(f"{prefix}learn/{slug}/", public_page, {"key": key, **kwargs}),
+                path(f"{prefix}learn/{slug}", canonical_redirect, {"key": key, **kwargs}),
+                path(f"{prefix}learn/{slug}/index.html", canonical_redirect, {"key": key, **kwargs}),
+                path(f"{prefix}learn/{slug}.md", learning_markdown, {"slug": slug, **kwargs}),
+            ])
     urlpatterns.extend(
         [
             re_path(rf"^{prefix}(?P<key>{keys})/$", public_page, kwargs),

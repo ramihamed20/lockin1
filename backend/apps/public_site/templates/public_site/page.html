@@ -34,6 +34,7 @@
 <link rel="stylesheet" href="/public-site/site.css">
 {% if key == "home" and ar and not preview %}<script src="/public-site/entry.js" defer></script>{% endif %}
 {% if schema %}<script type="application/ld+json">{{ schema }}</script>{% endif %}
+{% if tools or learning_articles %}<script src="/public-site/knowledge-filter.js" defer></script>{% endif %}
 </head>
 <body>
 <a class="skip" href="#main">{% if ar %}انتقل إلى المحتوى{% else %}Skip to content{% endif %}</a>
@@ -94,10 +95,28 @@
       <a class="button secondary" href="https://t.me/LockinTeam">{% if ar %}فريق الدعم على <bdi dir="ltr">Telegram</bdi>{% else %}Support team on Telegram{% endif %}</a>
     </div>
   {% endif %}
+  {% if learning_articles %}
+  <section class="section-space" aria-labelledby="learning-title">
+    <h2 id="learning-title">{% if ar %}المقالات التعليمية{% else %}Learning articles{% endif %}</h2>
+    <div class="knowledge-filter" hidden>
+      <label for="learning-filter">{% if ar %}ابحث في المقالات{% else %}Find an article{% endif %}</label>
+      <input type="search" id="learning-filter" autocomplete="off" data-knowledge-filter="learning-list">
+      <p class="knowledge-count" role="status" aria-live="polite" data-knowledge-count="learning-list"></p>
+    </div>
+    <ul class="tile-grid link-grid" id="learning-list">{% for item in learning_articles %}
+      <li><a class="tile" href="{{ item.path }}"><h3>{{ item.label }}</h3><p>{{ item.lead }}</p></a></li>
+    {% endfor %}</ul>
+  </section>
+  {% endif %}
   {% if tools %}
     <section class="section-space" aria-labelledby="tools-title">
       <h2 id="tools-title">{% if ar %}استكشف الأدوات{% else %}Explore the tools{% endif %}</h2>
-      <ul class="tile-grid link-grid">{% for item in tools %}
+      <div class="knowledge-filter" hidden>
+        <label for="feature-filter">{% if ar %}ابحث في الأدلة{% else %}Find a guide{% endif %}</label>
+        <input type="search" id="feature-filter" autocomplete="off" data-knowledge-filter="feature-list">
+        <p class="knowledge-count" role="status" aria-live="polite" data-knowledge-count="feature-list"></p>
+      </div>
+      <ul class="tile-grid link-grid" id="feature-list">{% for item in tools %}
         <li><a class="tile" href="{{ item.path }}"><h3>{{ item.label }}</h3><p>{{ item.lead }}</p></a></li>
       {% endfor %}</ul>
     </section>
@@ -123,6 +142,12 @@
       {% endfor %}
       {% if key == "how-it-works" %}</ol>{% endif %}
     </div>
+  {% endif %}
+  {% if is_learning_article and page.sources %}
+    <section class="guide-references section-space" aria-labelledby="references-title">
+      <h2 id="references-title">{% if ar %}المراجع والقراءة الإضافية{% else %}References and further reading{% endif %}</h2>
+      <ul>{% for source in page.sources %}<li><a href="{{ source.url }}" rel="noopener noreferrer" lang="en" dir="ltr">{{ source.label }}</a></li>{% endfor %}</ul>
+    </section>
   {% endif %}
   {% if key == "about" and official_facts %}
     <section id="official-facts" class="section-space" aria-labelledby="official-facts-title">
