@@ -15,7 +15,11 @@ import {
   smartSheetItemId,
   storeVerifiedSmartSheet
 } from "./smartSheetCache.js";
-import { SMART_SHEET_RESUME_MAX_BYTES } from "./smartSheetConfig.js";
+import {
+  SMART_SHEET_RESUME_MAX_BYTES,
+  SMART_SHEET_RETRY_BASE_MS,
+  SMART_SHEET_RETRY_MAX_ATTEMPTS
+} from "./smartSheetConfig.js";
 
 /**
  * Smart Sheet Loading & Secure Local Cache — Core State Machine & Transfer Engine.
@@ -171,6 +175,38 @@ export function getActiveSmartSheetSnapshot(sheetKey) {
  * Download PDF bytes with real chunked progress, idle timeout, and safe
  * ETag / If-Range / 206 resume support.
  */
+function isTransientDownloadError(error) {
+  if (!error) return false;
+  if (error.name === "AbortError" || error.code === "cancelled" || error.code === "too_large_for_device" || error.code === "integrity") {
+    return false;
+  }
+  if (isAccessDeniedError(error)) return false;
+  const status = Number(error.status);
+  if (status === 404 || status === 400 || status === 410) return false;
+  if (status === 429 || status === 502 || status === 503 || status === 504) return true;
+  return error.code === "interrupted"
+    || error.name === "TimeoutError"
+    || /network|failed to fetch|load failed|timeout|socket|reset/i.test(String(error.message || ""));
+}
+
+function waitWithAbort(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason || createAbortError());
+      return;
+    }
+    const timer = globalThis.setTimeout(() => {
+      signal?.removeEventListener?.("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      globalThis.clearTimeout(timer);
+      reject(signal.reason || createAbortError());
+    };
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+  });
+}
+
 async function downloadPdfWithProgress({
   userId,
   sheetKey,
@@ -179,6 +215,7 @@ async function downloadPdfWithProgress({
   assertCurrent,
   fetchImpl = globalThis.fetch,
   throttleMs = 140,
+  maxFullPrepareBytes = 0,
   onProgress
 }) {
   const resumeKey = `${userId}|${sheetKey}|${pdfUrl}`;
@@ -254,7 +291,7 @@ async function downloadPdfWithProgress({
         if (range && range.start !== 0) {
           controller.abort();
           return downloadPdfWithProgress({
-            userId, sheetKey, pdfUrl, signal, assertCurrent, fetchImpl, throttleMs, onProgress
+            userId, sheetKey, pdfUrl, signal, assertCurrent, fetchImpl, throttleMs, maxFullPrepareBytes, onProgress
           });
         }
       }
@@ -265,6 +302,17 @@ async function downloadPdfWithProgress({
       received = 0;
       totalBytes = hasLength ? contentLengthHeader : 0;
       etag = responseEtag;
+    }
+
+    // Never risk OOM on constrained devices for oversized PDFs; fall back cleanly to authorized streaming.
+    if (maxFullPrepareBytes > 0 && totalBytes > maxFullPrepareBytes) {
+      resumeBuffers.delete(resumeKey);
+      chunks.length = 0;
+      controller.abort();
+      throw Object.assign(
+        new Error("This sheet is too large for full local caching on this device."),
+        { code: "too_large_for_device", sizeBytes: totalBytes, limitBytes: maxFullPrepareBytes }
+      );
     }
 
     const indeterminate = totalBytes <= 0;
@@ -287,10 +335,19 @@ async function downloadPdfWithProgress({
           const { value, done } = await reader.read();
           if (done) break;
           if (!value || !value.byteLength) continue;
-          const copy = new Uint8Array(value.byteLength);
-          copy.set(value);
-          chunks.push(copy);
-          received += copy.byteLength;
+          const chunk = (value.byteOffset === 0 && value.byteLength === value.buffer.byteLength)
+            ? value
+            : value.slice();
+          chunks.push(chunk);
+          received += chunk.byteLength;
+          if (maxFullPrepareBytes > 0 && received > maxFullPrepareBytes) {
+            resumeBuffers.delete(resumeKey);
+            chunks.length = 0;
+            throw Object.assign(
+              new Error("This sheet is too large for full local caching on this device."),
+              { code: "too_large_for_device", sizeBytes: received, limitBytes: maxFullPrepareBytes }
+            );
+          }
           bumpIdle();
           emitProgress(false);
         }
@@ -300,6 +357,13 @@ async function downloadPdfWithProgress({
       }
     } else {
       const buf = new Uint8Array(await response.arrayBuffer());
+      if (maxFullPrepareBytes > 0 && buf.byteLength > maxFullPrepareBytes) {
+        resumeBuffers.delete(resumeKey);
+        throw Object.assign(
+          new Error("This sheet is too large for full local caching on this device."),
+          { code: "too_large_for_device", sizeBytes: buf.byteLength, limitBytes: maxFullPrepareBytes }
+        );
+      }
       if (buf.byteLength) {
         chunks.push(buf);
         received += buf.byteLength;
@@ -311,7 +375,9 @@ async function downloadPdfWithProgress({
     resumeBuffers.delete(resumeKey);
     emitProgress(true);
 
-    const bytes = concatChunks(chunks, received);
+    const bytes = chunks.length === 1 ? chunks[0] : concatChunks(chunks, received);
+    // Release intermediate chunk references immediately before verification & storage writes.
+    chunks.length = 0;
     return {
       bytes,
       expectedBytes: totalBytes,
@@ -324,7 +390,8 @@ async function downloadPdfWithProgress({
     // transient network interruption (never on explicit cancel, 401/403, or oversized buffer).
     const acceptsResume = Boolean(etag) && received > 0 && received < SMART_SHEET_RESUME_MAX_BYTES;
     const isManualCancel = error?.code === "cancelled" || signal.aborted;
-    if (acceptsResume && !isManualCancel && !isAccessDeniedError(error) && assertCurrent.isCurrent()) {
+    const isTooLarge = error?.code === "too_large_for_device";
+    if (acceptsResume && !isManualCancel && !isTooLarge && !isAccessDeniedError(error) && assertCurrent.isCurrent()) {
       resumeBuffers.set(resumeKey, {
         userId,
         pdfUrl,
@@ -336,6 +403,7 @@ async function downloadPdfWithProgress({
       });
     } else {
       resumeBuffers.delete(resumeKey);
+      chunks.length = 0;
     }
     throw error;
   } finally {
@@ -381,6 +449,8 @@ export function prepareSheetForOpen(options) {
     resolveDocument = null,
     fetchImpl = globalThis.fetch,
     warmReader = defaultWarmReader,
+    maxAutoRetries = SMART_SHEET_RETRY_MAX_ATTEMPTS,
+    retryBaseMs = SMART_SHEET_RETRY_BASE_MS,
     onStateChange = () => {}
   } = options;
 
@@ -574,9 +644,10 @@ export function prepareSheetForOpen(options) {
         return { opened: false, state: SMART_SHEET_STATES.FAILED };
       }
 
-      // Step 3: Cold download — pause background automatic downloads, warm reader in parallel if capable/balanced.
+      // Step 3: Cold download — pause background automatic downloads, warm reader in parallel so
+      // download-done -> first-page-paint does not stall sequentially on slow mobile connections.
       releasePriority = prioritizePdfRead(userId, pdfUrl);
-      const readerWarmupPromise = policy.parallelReaderWarmup ? warmReader() : Promise.resolve();
+      const readerWarmupPromise = policy.warmReaderDuringDownload !== false ? warmReader() : Promise.resolve();
       const downloadStartedAt = nowMs();
 
       emit({
@@ -589,26 +660,47 @@ export function prepareSheetForOpen(options) {
         error: ""
       });
 
-      const downloaded = await downloadPdfWithProgress({
-        userId,
-        sheetKey,
-        pdfUrl,
-        signal: controller.signal,
-        assertCurrent,
-        fetchImpl,
-        throttleMs: policy.progressThrottleMs,
-        onProgress: ({ receivedBytes, totalBytes, percent, indeterminate, resumed }) => {
-          if (controller.signal.aborted || !isForegroundIntentCurrent(intentId, background)) return;
-          emit({
-            state: SMART_SHEET_STATES.DOWNLOADING,
-            receivedBytes,
-            totalBytes,
-            percent: percent ?? 0,
-            indeterminate,
-            resumed
+      let downloaded = null;
+      const maxAttempts = 1 + Math.max(0, Number(maxAutoRetries) || 0);
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        try {
+          downloaded = await downloadPdfWithProgress({
+            userId,
+            sheetKey,
+            pdfUrl,
+            signal: controller.signal,
+            assertCurrent,
+            fetchImpl,
+            throttleMs: policy.progressThrottleMs,
+            maxFullPrepareBytes: policy.maxFullPrepareBytes || 0,
+            onProgress: ({ receivedBytes, totalBytes, percent, indeterminate, resumed }) => {
+              if (controller.signal.aborted || !isForegroundIntentCurrent(intentId, background)) return;
+              emit({
+                state: SMART_SHEET_STATES.DOWNLOADING,
+                receivedBytes,
+                totalBytes,
+                percent: percent ?? 0,
+                indeterminate,
+                resumed
+              });
+            }
           });
+          break;
+        } catch (attemptError) {
+          const canRetry = attempt + 1 < maxAttempts
+            && !controller.signal.aborted
+            && isForegroundIntentCurrent(intentId, background)
+            && assertCurrent.isCurrent()
+            && (typeof navigator === "undefined" || navigator.onLine !== false)
+            && isTransientDownloadError(attemptError);
+          if (!canRetry) throw attemptError;
+          const baseDelay = Math.max(0, Number(retryBaseMs) || 0);
+          const backoffMs = Math.min(5_000, baseDelay * Math.pow(3, attempt));
+          if (backoffMs > 0) {
+            await waitWithAbort(backoffMs, controller.signal);
+          }
         }
-      });
+      }
 
       if (controller.signal.aborted || !isForegroundIntentCurrent(intentId, background)) {
         emit({ state: SMART_SHEET_STATES.CANCELLED, error: "" });
@@ -757,6 +849,23 @@ export function prepareSheetForOpen(options) {
         emit({ state: SMART_SHEET_STATES.CANCELLED, error: "" });
         recordPerfMetric("smart_sheet_prepare", { outcome: "cancelled", prepareMs: nowMs() - startedAt });
         return { opened: false, state: SMART_SHEET_STATES.CANCELLED };
+      }
+      if (error?.code === "too_large_for_device") {
+        emit({
+          state: SMART_SHEET_STATES.STORAGE_UNAVAILABLE,
+          reason: "too_large_for_device",
+          error: error.message || "This sheet is too large for full local caching on this device.",
+          canStreamFallback: true,
+          pdfUrl: task.snapshot.pdfUrl || ""
+        });
+        recordPerfMetric("smart_sheet_prepare", { outcome: "too_large_for_device", prepareMs: nowMs() - startedAt });
+        return {
+          opened: false,
+          state: SMART_SHEET_STATES.STORAGE_UNAVAILABLE,
+          reason: "too_large_for_device",
+          canStreamFallback: true,
+          pdfUrl: task.snapshot.pdfUrl || ""
+        };
       }
       if (isAccessDeniedError(error)) {
         if (task.snapshot.pdfUrl) await setStoredPdfAccess(userId, task.snapshot.pdfUrl, false).catch(() => undefined);

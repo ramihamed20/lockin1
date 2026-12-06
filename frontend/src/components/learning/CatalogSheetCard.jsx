@@ -40,6 +40,7 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
         {material.title}
         {showFreeBadge && <span className="free-badge-pill" style={{ marginInlineStart: 8 }}>{isAr ? "مجاني" : "Free"}</span>}
         {locked && <span className="locked-badge-pill" style={{ marginInlineStart: 8 }}><Icon name="lock" size={12} aria-hidden="true" />{isAr ? "للمشتركين" : "Locked"}</span>}
+        {!unavailable && !locked && smartSheet?.cached && <span className="smart-sheet-cached-badge" title={t("smartSheet.cachedBadge")}>{t("smartSheet.cachedBadge")}</span>}
       </span>
       <strong className="sheet-library-title" dir="auto">{title}</strong>
       <span className="sheet-library-description" dir="auto">{unavailable ? t("materials.sheetNotFoundText") : (sheet.summary || availability)}</span>

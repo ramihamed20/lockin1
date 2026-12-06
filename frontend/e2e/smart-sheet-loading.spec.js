@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { expect, test } from "@playwright/test";
 
+test.use({ serviceWorkers: "block" });
+
 function makeMinimalPdf(pages = 2, padBytes = 64 * 1024) {
   const header = "%PDF-1.4\n";
   const objs = [

@@ -43,15 +43,7 @@ const profiles = argValue("--profiles", "mobile_slow,desktop_fast").split(",").m
 const outPath = argValue("--out", "");
 const runWebkit = hasFlag("--webkit");
 const chromePath = existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined;
-
-function findWebkitPath() {
-  if (!existsSync("/opt/ms-playwright")) return undefined;
-  const dir = readdirSync("/opt/ms-playwright").find((entry) => entry.startsWith("webkit-"));
-  if (!dir) return undefined;
-  const candidate = resolve("/opt/ms-playwright", dir, "pw_run.sh");
-  return existsSync(candidate) ? candidate : undefined;
-}
-const webkitPath = findWebkitPath();
+const webkitPath = undefined;
 
 const MIME = {
   ".css": "text/css; charset=utf-8",

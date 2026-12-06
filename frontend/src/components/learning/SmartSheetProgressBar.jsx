@@ -48,7 +48,9 @@ export function SmartSheetProgressBar({
   } else if (state === SMART_SHEET_STATES.ACCESS_DENIED) {
     label = error || t("smartSheet.accessDenied");
   } else if (state === SMART_SHEET_STATES.STORAGE_UNAVAILABLE) {
-    label = t("smartSheet.storageUnavailable");
+    label = snapshot.reason === "too_large_for_device"
+      ? t("smartSheet.tooLargeForDevice")
+      : t("smartSheet.storageUnavailable");
   } else if (state === SMART_SHEET_STATES.INTERRUPTED) {
     label = t("smartSheet.interrupted");
   } else {

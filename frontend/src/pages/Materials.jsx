@@ -318,7 +318,7 @@ export function CatalogSheetStudy({ user = null }) {
 /** Each available edition opens its Focus Workspace directly via Smart Sheet Loading. */
 function SheetEditionChooser({ material, editions, navigationState, userId }) {
   const { t } = useI18n();
-  const { openSheet, cancelSheet, openWithoutSaving, snapshotFor } = useSmartSheetOpen(userId);
+  const { openSheet, cancelSheet, openWithoutSaving, snapshotFor, isCached } = useSmartSheetOpen(userId);
   if (!editions.length) return null;
   return (
     <section className={`catalog-edition-chooser ${editions.length > 1 ? "has-choice" : "is-single"}`} aria-label={t("materials.editionLabel")}>
@@ -335,6 +335,7 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
           };
           const sheetKey = buildSheetKey(descriptor);
           const snapshot = snapshotFor(descriptor);
+          const cached = isCached(descriptor);
           const triggerOpen = () => void openSheet({
             to,
             state: routeState,
@@ -358,7 +359,10 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
                 >
                   <Icon name={item.edition === "lockin" ? "lock" : "file"} size={17} />
                   <span>
-                    <strong>{t(`materials.edition.${item.edition}`)}</strong>
+                    <strong>
+                      {t(`materials.edition.${item.edition}`)}
+                      {cached && <span className="smart-sheet-cached-badge">{t("smartSheet.cachedBadge")}</span>}
+                    </strong>
                     <small>{t(`materials.editionDescription.${item.edition}`)}{item.pageCount ? ` · ${t("materials.pageCount", { count: item.pageCount })}` : ""}</small>
                   </span>
                   <span className="catalog-edition-open">{t("common.open")}</span>

@@ -34,7 +34,7 @@ function installMemoryEnvironment(userId = "user-a") {
 }
 
 function makePdfBytes(sizeBytes = 4096, marker = "A") {
-  const header = new TextEncoder().encode(`%PDF-1.4\n%LockIn-${marker}\n`);
+  const header = new globalThis.TextEncoder().encode(`%PDF-1.4\n%LockIn-${marker}\n`);
   const bytes = new Uint8Array(Math.max(sizeBytes, header.byteLength + 16));
   bytes.set(header, 0);
   bytes.fill(marker.charCodeAt(0), header.byteLength);
@@ -254,12 +254,12 @@ test("interrupted download resumes safely with ETag + If-Range + 206, and restar
     });
   };
 
-  const first = await prepareSheetForOpen({ userId: "student-resume", materialSlug: "m", sheetSlug: "r", pdfUrl, fetchImpl, warmReader: async () => {} }).promise;
+  const first = await prepareSheetForOpen({ userId: "student-resume", materialSlug: "m", sheetSlug: "r", pdfUrl, fetchImpl, maxAutoRetries: 0, warmReader: async () => {} }).promise;
   assert.equal(first.opened, false);
   assert.equal(first.state, SMART_SHEET_STATES.INTERRUPTED);
   assert.equal(loaderTesting.resumeBufferCount(), 1);
 
-  const resumed = await prepareSheetForOpen({ userId: "student-resume", materialSlug: "m", sheetSlug: "r", pdfUrl, fetchImpl, warmReader: async () => {} }).promise;
+  const resumed = await prepareSheetForOpen({ userId: "student-resume", materialSlug: "m", sheetSlug: "r", pdfUrl, fetchImpl, maxAutoRetries: 0, warmReader: async () => {} }).promise;
   assert.equal(resumed.opened, true);
   assert.equal(resumed.resumed, true);
   assert.equal(seenHeaders[1].range, "bytes=2048-");
@@ -274,8 +274,8 @@ test("interrupted download resumes safely with ETag + If-Range + 206, and restar
     if (v2Attempt === 1) return chunkedPdfResponse(pdf, { etag: '"old-etag"', chunkSize: 2048, failAfterChunks: 1 });
     return chunkedPdfResponse(pdfV2, { status: 200, etag: '"new-etag"', chunkSize: 2048 });
   };
-  await prepareSheetForOpen({ userId: "student-resume", materialSlug: "m", sheetSlug: "r2", pdfUrl: pdfUrl2, fetchImpl: fetchV2, warmReader: async () => {} }).promise;
-  const cleanRestart = await prepareSheetForOpen({ userId: "student-resume", materialSlug: "m", sheetSlug: "r2", pdfUrl: pdfUrl2, fetchImpl: fetchV2, warmReader: async () => {} }).promise;
+  await prepareSheetForOpen({ userId: "student-resume", materialSlug: "m", sheetSlug: "r2", pdfUrl: pdfUrl2, fetchImpl: fetchV2, maxAutoRetries: 0, warmReader: async () => {} }).promise;
+  const cleanRestart = await prepareSheetForOpen({ userId: "student-resume", materialSlug: "m", sheetSlug: "r2", pdfUrl: pdfUrl2, fetchImpl: fetchV2, maxAutoRetries: 0, warmReader: async () => {} }).promise;
   assert.equal(cleanRestart.opened, true);
   assert.equal(cleanRestart.resumed, false);
   const stored = await readVerifiedCachedSheet("student-resume", { pdfUrl: pdfUrl2, onlineAuthorized: true });
@@ -285,7 +285,7 @@ test("interrupted download resumes safely with ETag + If-Range + 206, and restar
 
 test("corrupted PDF signature or checksum mismatch fails verification and stores nothing", async () => {
   installMemoryEnvironment("student-corrupt");
-  const notPdf = new TextEncoder().encode("<html>Not a PDF</html>");
+  const notPdf = new globalThis.TextEncoder().encode("<html>Not a PDF</html>");
   const pdfUrl = "/api/v1/files/55555555-5555-5555-5555-555555555551/view";
   const res = await prepareSheetForOpen({
     userId: "student-corrupt",
@@ -431,4 +431,69 @@ test("Split Screen queue caps concurrent downloads and feature flag rollback tog
   }
   assert.equal(cancelSmartSheetLoad("nonexistent"), false);
   resetSmartSheetSession("student-split");
+});
+
+test("transient network drops automatically retry with bounded backoff and resume via ETag + 206", async () => {
+  installMemoryEnvironment("student-retry");
+  const pdf = makePdfBytes(6144, "T");
+  const pdfUrl = "/api/v1/files/99999999-9999-9999-9999-999999999991/view";
+  let attempts = 0;
+  const fetchImpl = async () => {
+    attempts += 1;
+    if (attempts === 1) {
+      return chunkedPdfResponse(pdf, { etag: '"retry-etag"', chunkSize: 2048, failAfterChunks: 1 });
+    }
+    return chunkedPdfResponse(pdf.slice(2048), {
+      status: 206,
+      etag: '"retry-etag"',
+      chunkSize: 2048,
+      contentRange: `bytes 2048-${pdf.byteLength - 1}/${pdf.byteLength}`
+    });
+  };
+  const result = await prepareSheetForOpen({
+    userId: "student-retry",
+    materialSlug: "m",
+    sheetSlug: "auto-retry",
+    pdfUrl,
+    fetchImpl,
+    maxAutoRetries: 2,
+    retryBaseMs: 10,
+    warmReader: async () => {}
+  }).promise;
+  assert.equal(result.opened, true);
+  assert.equal(result.resumed, true);
+  assert.equal(attempts, 2);
+  assert.equal(loaderTesting.resumeBufferCount(), 0);
+  assert.equal(loaderTesting.activeTaskCount(), 0);
+});
+
+test("oversized PDFs on constrained devices abort before buffering and offer controlled streaming fallback", async () => {
+  installMemoryEnvironment("student-large");
+  const pdfUrl = "/api/v1/files/99999999-9999-9999-9999-999999999992/view";
+  // Simulate a 150 MiB Content-Length header (exceeds even capable 120 MiB full-prepare cap).
+  const fetchImpl = async () => new Response(new Uint8Array(0), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Length": String(150 * 1024 * 1024),
+      "Accept-Ranges": "bytes",
+      "ETag": '"huge-v1"'
+    }
+  });
+  const result = await prepareSheetForOpen({
+    userId: "student-large",
+    materialSlug: "m",
+    sheetSlug: "huge-150mb",
+    pdfUrl,
+    fetchImpl,
+    maxAutoRetries: 2,
+    retryBaseMs: 10,
+    warmReader: async () => {}
+  }).promise;
+  assert.equal(result.opened, false);
+  assert.equal(result.state, SMART_SHEET_STATES.STORAGE_UNAVAILABLE);
+  assert.equal(result.reason, "too_large_for_device");
+  assert.equal(result.canStreamFallback, true);
+  assert.equal(loaderTesting.resumeBufferCount(), 0);
+  assert.equal(loaderTesting.activeTaskCount(), 0);
 });

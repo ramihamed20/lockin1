@@ -80,8 +80,8 @@ function consumeStagedPdfBytes(userId, url) {
   if (!entry) return null;
   stagedPdfBytes.delete(key);
   if (entry.until <= Date.now() || !entry.assertCurrent.isCurrent()) return null;
-  // Pass a fresh view copy because PDF.js transfers the ArrayBuffer to its worker.
-  return new Uint8Array(entry.bytes);
+  // Ownership transfers directly to PDF.js without duplicating multi-MB buffers in JS memory.
+  return entry.bytes;
 }
 
 export async function pdfDocumentSource(url, resolveUrl = (value) => value) {

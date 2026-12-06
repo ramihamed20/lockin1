@@ -391,6 +391,31 @@ export async function cleanupIncompleteSmartEntries(userId) {
 }
 
 /**
+ * Lightweight metadata-only lookup of locally prepared sheet keys/slugs so
+ * sheet cards and edition rows can render a subtle "Ready locally" badge
+ * without opening Cache Storage or reading any PDF binaries.
+ */
+export async function listCachedSheetKeys(userId) {
+  const keys = new Set();
+  if (!userId) return keys;
+  try {
+    const downloads = await storedOfflineDownloads(userId);
+    for (const item of downloads.items || []) {
+      if (item.accessAllowed === false) continue;
+      if (item.sheetKey) keys.add(String(item.sheetKey));
+      if (item.materialSlug && item.sheetSlug) {
+        keys.add(`${item.materialSlug}/${item.sheetSlug}`);
+        if (item.edition) keys.add(`${item.materialSlug}/${item.sheetSlug}#${item.edition}`);
+      }
+      if (item.downloadUrl) keys.add(String(item.downloadUrl));
+    }
+  } catch {
+    // Best-effort UI hint only.
+  }
+  return keys;
+}
+
+/**
  * Storage summary for Settings: separates cached sheets and shows current budget.
  * Never counts or touches annotations, highlights, notes, or study progress.
  */

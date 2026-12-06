@@ -24,12 +24,21 @@ const BUSY_STATES = new Set(["checking_access", "downloading", "verifying", "sav
 export function useSmartSheetOpen(userId) {
   const navigate = useNavigate();
   const [snapshots, setSnapshots] = useState(() => ({}));
+  const [cachedKeys, setCachedKeys] = useState(() => new Set());
   const activeHandlesRef = useRef(new Map());
   const mountedRef = useRef(true);
 
   useEffect(() => {
     mountedRef.current = true;
     const handles = activeHandlesRef.current;
+    if (userId && isSmartSheetLoadingEnabled()) {
+      void import("../offline/smartSheetCache.js")
+        .then(({ listCachedSheetKeys }) => listCachedSheetKeys(userId))
+        .then((keys) => {
+          if (mountedRef.current && keys?.size) setCachedKeys(keys);
+        })
+        .catch(() => undefined);
+    }
     return () => {
       mountedRef.current = false;
       for (const handle of handles.values()) {
@@ -37,7 +46,7 @@ export function useSmartSheetOpen(userId) {
       }
       handles.clear();
     };
-  }, []);
+  }, [userId]);
 
   const clearSnapshot = useCallback((sheetKey) => {
     if (!mountedRef.current) return;
@@ -133,11 +142,22 @@ export function useSmartSheetOpen(userId) {
     });
   }, [clearSnapshot, navigate]);
 
+  const isCached = useCallback((descriptor) => {
+    if (!descriptor || cachedKeys.size === 0) return false;
+    const key = buildSheetKey(descriptor);
+    if (key && cachedKeys.has(key)) return true;
+    if (descriptor.materialSlug && descriptor.sheetSlug) {
+      return cachedKeys.has(`${descriptor.materialSlug}/${descriptor.sheetSlug}`);
+    }
+    return false;
+  }, [cachedKeys]);
+
   return {
     snapshots,
     openSheet,
     cancelSheet,
     openWithoutSaving,
+    isCached,
     snapshotFor: (descriptor) => snapshots[buildSheetKey(descriptor)] || null
   };
 }
