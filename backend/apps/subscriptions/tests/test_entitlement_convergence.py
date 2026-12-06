@@ -179,7 +179,13 @@ def test_stop_states_deny_even_if_a_subscription_grant_is_stale(
     assert entitlement_decision(user=user, entitlement_code="content.premium").allowed is False
     client = APIClient()
     client.force_authenticate(user)
-    assert client.get("/api/v1/bookmarks").status_code == 403
+    # Paid-only domains must fail closed even when Free Access v1 is enabled.
+    assert client.get("/api/v1/biweekly/progress").status_code == 403
+    from django.test import override_settings
+
+    # Progress routes (including bookmarks) must also fail closed when Free Access v1 is disabled.
+    with override_settings(FREE_ACCESS_V1_ENABLED=False):
+        assert client.get("/api/v1/bookmarks").status_code == 403
     assert subscription.transitions.count() == before_transitions + 1
 
 
