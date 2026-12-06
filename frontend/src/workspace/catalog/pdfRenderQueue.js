@@ -79,13 +79,18 @@ export class PdfRenderQueue {
     this.clear();
   }
 
-  scheduleDrain() {
+  scheduleDrain({ yieldFrame = false } = {}) {
     if (this.destroyed || this.drainScheduled) return;
     this.drainScheduled = true;
-    globalThis.queueMicrotask(() => {
+    const run = () => {
       this.drainScheduled = false;
       this.drain();
-    });
+    };
+    if (yieldFrame && typeof globalThis.requestAnimationFrame === "function") {
+      globalThis.requestAnimationFrame(run);
+      return;
+    }
+    globalThis.queueMicrotask(run);
   }
 
   drain() {
@@ -118,7 +123,9 @@ export class PdfRenderQueue {
         job.cancelActive = null;
         this.activeCount -= 1;
         if (this.jobs.get(job.key) === job) this.jobs.delete(job.key);
-        this.scheduleDrain();
+        // Yield a browser paint/input slice between consecutive heavy PDF page
+        // rasterizations so first paint commits immediately and mobile TBT stays low.
+        this.scheduleDrain({ yieldFrame: this.pending.length > 0 });
       });
   }
 }

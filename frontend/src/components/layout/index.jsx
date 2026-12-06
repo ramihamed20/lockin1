@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { useRouteScroll } from "../../hooks/useRouteScroll.js";
+import { seedAsyncDataCache } from "../../hooks/useAsyncData.js";
 import { Icon } from "../../lib/icons.jsx";
 import { getStreakTier } from "../../lib/streakTier.js";
 import { motivationApi } from "../../api/motivation.js";
@@ -264,7 +265,10 @@ export function StreakCard({ user, compact = false }) {
       if (!force && Date.now() - lastLoadedAt < 60_000) return;
       lastLoadedAt = Date.now();
       motivationApi.streakSummary({ scope: userRef.current, force })
-        .then((data) => { if (active) setState({ loading: false, error: "", data }); })
+        .then((data) => {
+          if (userRef.current?.id) seedAsyncDataCache(`dashboard-streak:${userRef.current.id}`, data);
+          if (active) setState({ loading: false, error: "", data });
+        })
         .catch((error) => { if (active) setState({ loading: false, error: error.message || "Streak unavailable", data: null }); });
     };
     const refreshWhenVisible = () => {

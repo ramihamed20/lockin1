@@ -156,9 +156,25 @@ workerScope.addEventListener("fetch", (event) => {
   if (/%(?:25|2e|2f|5c)/i.test(path)) return;
   const release = cardReleasePath.exec(path);
   if (release) {
-    // A tab that has not reloaded can still request its previous release.
-    event.respondWith(caches.match(request, { cacheName: cardCachePrefix + release[1] })
-      .catch(() => undefined).then((cached) => cached || fetch(request)));
+    // A tab that has not reloaded can still request its previous release; heavy
+    // Card marketing .webp visuals are populated into the versioned release cache
+    // on first visit to /home/ rather than during every student's app install.
+    const releaseCacheName = cardCachePrefix + release[1];
+    let releaseCacheWrite = Promise.resolve();
+    const releaseDelivery = (async () => {
+      try {
+        const cache = await caches.open(releaseCacheName);
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const asset = await fetchOptionalAsset(cache, request);
+        releaseCacheWrite = asset.cacheWrite;
+        return asset.response;
+      } catch {
+        return await fetch(request).catch(() => Response.error());
+      }
+    })();
+    event.respondWith(releaseDelivery);
+    event.waitUntil(releaseDelivery.then(() => releaseCacheWrite));
     return;
   }
   if (!publicStyles.has(path) && !(publicAssetDirectory.test(path) && optionalAssetExtensions.test(path))) return;

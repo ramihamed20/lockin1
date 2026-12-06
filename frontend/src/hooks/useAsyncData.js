@@ -4,19 +4,33 @@ import { normalizeUserError } from "../lib/errors.js";
 // Last loaded copy per `cacheKey`, for this tab only (memory, never storage).
 // Bounded so a long session moving between many records cannot grow it freely.
 const remembered = new Map();
+const rememberedAt = new Map();
 const REMEMBERED_LIMIT = 60;
 let cacheGeneration = 0;
 
 function remember(key, data) {
   remembered.delete(key);
+  rememberedAt.delete(key);
   remembered.set(key, data);
-  if (remembered.size > REMEMBERED_LIMIT) remembered.delete(remembered.keys().next().value);
+  rememberedAt.set(key, Date.now());
+  if (remembered.size > REMEMBERED_LIMIT) {
+    const oldest = remembered.keys().next().value;
+    remembered.delete(oldest);
+    rememberedAt.delete(oldest);
+  }
+}
+
+/** Seed a remembered cacheKey from a sibling surface (e.g. Shell -> Dashboard). */
+export function seedAsyncDataCache(key, data) {
+  if (!key) return;
+  remember(key, data);
 }
 
 /** Forget every remembered screen. Called on sign-out. */
 export function clearAsyncDataCache() {
   cacheGeneration += 1;
   remembered.clear();
+  rememberedAt.clear();
 }
 
 /**
@@ -52,12 +66,12 @@ export function clearAsyncDataCache() {
  *
  * @param {(signal: AbortSignal) => Promise<any>} loader
  * @param {unknown[]} deps
- * @param {{ keepPreviousData?: boolean, retainOnError?: boolean, cacheKey?: string }} [options]
+ * @param {{ keepPreviousData?: boolean, retainOnError?: boolean, cacheKey?: string, freshMs?: number }} [options]
  */
-export function useAsyncData(loader, deps = [], { keepPreviousData = false, retainOnError = false, cacheKey = "" } = {}) {
+export function useAsyncData(loader, deps = [], { keepPreviousData = false, retainOnError = false, cacheKey = "", freshMs = 0 } = {}) {
   const [state, setState] = useState(() => (
     cacheKey && remembered.has(cacheKey)
-      ? { loading: false, refreshing: true, error: "", errorDetails: /** @type {any} */ (null), data: remembered.get(cacheKey) }
+      ? { loading: false, refreshing: !(freshMs > 0 && Date.now() - (rememberedAt.get(cacheKey) || 0) < freshMs), error: "", errorDetails: /** @type {any} */ (null), data: remembered.get(cacheKey) }
       : { loading: true, refreshing: false, error: "", errorDetails: /** @type {any} */ (null), data: null }
   ));
   const [reloadVersion, setReloadVersion] = useState(0);
@@ -74,6 +88,19 @@ export function useAsyncData(loader, deps = [], { keepPreviousData = false, reta
       && previous.deps.every((value, index) => Object.is(value, deps[index]));
     const reloadOnly = sameRecord && previous.reloadVersion !== reloadVersion;
     lastRun.current = { deps, reloadVersion };
+
+    const freshHit = Boolean(
+      !reloadOnly
+      && freshMs > 0
+      && cacheKey
+      && remembered.has(cacheKey)
+      && Date.now() - (rememberedAt.get(cacheKey) || 0) < freshMs
+    );
+    if (freshHit) {
+      setState({ loading: false, refreshing: false, error: "", errorDetails: /** @type {any} */ (null), data: remembered.get(cacheKey) });
+      return () => { active = false; };
+    }
+
     setState((prev) => {
       // A remembered copy of *this* record is always safe to show while the
       // fresh one loads; it is never another record's data.
@@ -101,7 +128,10 @@ export function useAsyncData(loader, deps = [], { keepPreviousData = false, reta
         if (!active || generation !== cacheGeneration || error?.code === "aborted" || error?.name === "AbortError") return;
         // A failed refresh must not leave a copy that a later visit would show
         // as if it were current -- above all after an authorization error.
-        if (cacheKey) remembered.delete(cacheKey);
+        if (cacheKey) {
+          remembered.delete(cacheKey);
+          rememberedAt.delete(cacheKey);
+        }
         setState((prev) => ({
           loading: false,
           refreshing: false,

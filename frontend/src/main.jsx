@@ -37,8 +37,10 @@ import { loadLocaleMessages } from "./lib/i18n.js";
 import { authApi, prefetchSignInData } from "./lib/api.js";
 import { getSessionMarker } from "./api/client.js";
 import { startEarlySessionCheck } from "./lib/sessionBootstrap.js";
+import { installAdaptivePerformanceMonitor } from "./lib/adaptivePerformance.js";
 
 const handoffStartup = prepareMotionLaunch();
+installAdaptivePerformanceMonitor();
 installInteractionRuntime();
 // Installed before the first render so the keyboard token already has a value
 // on the first painted frame. The application's height is owned by CSS, so the

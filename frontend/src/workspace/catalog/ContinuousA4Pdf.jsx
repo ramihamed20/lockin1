@@ -61,12 +61,13 @@ function releaseCanvas(canvas) {
  * scroll position that never moved, so the reader slid forward through pages it
  * was never asked to turn.
  */
-async function measurePageRange(documentProxy, startPage, endPage, isCancelled) {
+async function measurePageRange(documentProxy, startPage, endPage, isCancelled, { yieldBetween = false } = {}) {
   const first = Math.max(1, startPage);
   const last = Math.min(documentProxy.numPages, endPage);
   const geometry = new Map();
   if (first > last) return geometry;
   let nextPage = first;
+  let measuredCount = 0;
   async function measure() {
     while (nextPage <= last) {
       const pageNumber = nextPage;
@@ -76,9 +77,13 @@ async function measurePageRange(documentProxy, startPage, endPage, isCancelled) 
       if (isCancelled()) return;
       const viewport = page.getViewport({ scale: 1 });
       geometry.set(pageNumber, { width: viewport.width, height: viewport.height });
+      measuredCount += 1;
+      if (yieldBetween && measuredCount % 4 === 0 && typeof window !== "undefined") {
+        await new Promise((resolve) => window.setTimeout(resolve, 0));
+      }
     }
   }
-  const workers = Math.max(1, Math.min(GEOMETRY_MEASURE_CONCURRENCY, last - first + 1));
+  const workers = Math.max(1, Math.min(yieldBetween ? 2 : GEOMETRY_MEASURE_CONCURRENCY, last - first + 1));
   await Promise.all(Array.from({ length: workers }, measure));
   return geometry;
 }
@@ -979,10 +984,10 @@ export function ContinuousA4Pdf({
         if (openingEnd < total) {
           const measureRemaining = async () => {
             const beforeResume = await measurePageRange(
-              nextDocument, openingEnd + 1, Math.min(total, resumeStart - 1), isCancelled
+              nextDocument, openingEnd + 1, Math.min(total, resumeStart - 1), isCancelled, { yieldBetween: true }
             );
             const afterResume = await measurePageRange(
-              nextDocument, Math.max(openingEnd + 1, resumeEnd + 1), total, isCancelled
+              nextDocument, Math.max(openingEnd + 1, resumeEnd + 1), total, isCancelled, { yieldBetween: true }
             );
             if (cancelled || (!beforeResume.size && !afterResume.size)) return;
             const merged = new Map([...geometry, ...beforeResume, ...afterResume]);

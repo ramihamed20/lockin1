@@ -1,5 +1,5 @@
 // Approved policy, issued 16 October 2026; immutable source linked below.
-export const POLICY_VERSION = "2026.10";
+export { POLICY_VERSION } from "./policyVersion.js";
 export const POLICY_PDF = "/policies/Lockin_User_Policies_2026.pdf";
 export const POLICY_CONTACT = { owner: "رامي وائل احمد حمد", email: "lockin.support.team@gmail.com", telegram: "https://t.me/LockinTeam", phone: "0916364280" };
 export const POLICY_SECTIONS = [

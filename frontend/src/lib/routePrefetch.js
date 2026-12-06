@@ -25,27 +25,16 @@ const ROUTE_LOADERS = [
   ["/profile", () => import("../pages/Profile.jsx")]
 ];
 
+import { classifyPerformanceProfile, isPageHidden, PERFORMANCE_PROFILES, readBrowserSignals } from "./adaptivePerformance.js";
+
 /**
- * Returns true only when the browser appears online and not on Save-Data,
- * slow cellular links (slow-2g / 2g / 3g / <2 Mbps), or very low-memory devices.
+ * Returns true only when the Adaptive Performance Engine allows route prefetching
+ * (online, visible tab, not on Save-Data, slow cellular links, or low-RAM devices).
  */
 export function canPrefetchOnConnection() {
   if (typeof navigator === "undefined") return false;
-  if (navigator.onLine === false) return false;
-  const nav = /** @type {any} */ (navigator);
-  const connection = nav.connection || nav.mozConnection || nav.webkitConnection;
-  if (connection) {
-    if (connection.saveData) return false;
-    const effectiveType = String(connection.effectiveType || "").toLowerCase();
-    if (effectiveType === "slow-2g" || effectiveType === "2g" || effectiveType === "3g") return false;
-    if (typeof connection.downlink === "number" && connection.downlink > 0 && connection.downlink < 2.0) {
-      return false;
-    }
-  }
-  if (typeof nav.deviceMemory === "number" && nav.deviceMemory > 0 && nav.deviceMemory <= 2) {
-    return false;
-  }
-  return true;
+  if (navigator.onLine === false || isPageHidden()) return false;
+  return classifyPerformanceProfile(readBrowserSignals()) !== PERFORMANCE_PROFILES.CONSTRAINED;
 }
 
 /**

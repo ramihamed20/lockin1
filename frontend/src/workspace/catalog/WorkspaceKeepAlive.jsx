@@ -12,14 +12,15 @@ import { X } from "lucide-react";
 import "../../styles/study-flow.css";
 import "./workspace-split.css";
 
+import { getAdaptivePolicy } from "../../lib/adaptivePerformance.js";
+
 export const KEPT_WORKSPACE_PANES = 4;
 export const MAX_VISIBLE_WORKSPACE_SHEETS = 4;
 
 function effectiveKeptWorkspacePanes() {
-  const memory = Number(/** @type {any} */ (globalThis.navigator)?.deviceMemory);
-  if (Number.isFinite(memory) && memory > 0) {
-    if (memory <= 2) return 2;
-    if (memory <= 4) return 3;
+  const adaptiveLimit = getAdaptivePolicy().keptWorkspacePanes;
+  if (Number.isFinite(adaptiveLimit) && adaptiveLimit > 0) {
+    return Math.min(KEPT_WORKSPACE_PANES, adaptiveLimit);
   }
   return KEPT_WORKSPACE_PANES;
 }
@@ -52,7 +53,7 @@ export function nextSplitSlots(slots, primaryId, addedId, side = "end") {
   return [...old, addedId];
 }
 
-if (typeof window !== "undefined") {
+if (typeof window !== "undefined" && getAdaptivePolicy().parallelReaderWarmup) {
   void import("./pdfJsAdapter.js").then(({ loadPdfLibrary }) => loadPdfLibrary()).catch(() => {});
 }
 

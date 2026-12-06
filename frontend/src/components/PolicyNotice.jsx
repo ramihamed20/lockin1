@@ -2,7 +2,7 @@ import "../styles/route-auth.css";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { accountsApi } from "../api/accounts.js";
-import { POLICY_VERSION } from "../lib/policyContent.js";
+import { POLICY_VERSION } from "../lib/policyVersion.js";
 
 export function PolicyNotice({ user, onAccepted }) {
   const [checked, setChecked] = useState(false);

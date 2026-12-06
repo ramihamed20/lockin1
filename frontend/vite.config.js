@@ -268,19 +268,19 @@ export default defineConfig(async ({ mode, command }) => {
       },
       injectManifest: {
         injectionPoint: "self.__WB_MANIFEST",
-        // Keep the install-time precache lean (<1.5 MiB) so first-visit and
-        // mobile devices download only the shell and core routes upfront.
-        // Heavy PDF.js, locale, admin, and secondary route chunks are cached
-        // on demand by the service worker runtime cache (and warmed by
-        // warmOfflinePdfReader() when a student saves an offline PDF).
+        // Keep the install-time precache lean (<= 1.3 MiB) so first-visit and
+        // mobile devices download only the shell, core routes, and Card HTML/CSS/JS/fonts.
+        // Heavy PDF.js, locale, admin, secondary route chunks, and Card WebP marketing
+        // visuals are cached on demand by the versioned runtime cache in service-worker.js.
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         globPatterns: [
           "index.html",
           "manifest.webmanifest",
-          // The QR presentation is public and self-contained (0.1.6 offline-first contract).
+          // The QR presentation shell/styles/scripts/fonts stay precached offline;
+          // heavy marketing .webp visuals cache on demand when /home/ is opened.
           "home/index.html",
           "en/home/index.html",
-          "card/release/**/*.{css,js,webp,svg,woff2}",
+          "card/release/**/*.{css,js,svg,woff2}",
           "assets/*.js",
           "assets/*.css"
         ],
@@ -290,7 +290,7 @@ export default defineConfig(async ({ mode, command }) => {
           // assets/. Every Admin 3.0 view, PDF.js engine, locale dictionary, and
           // secondary route is cached on demand by the versioned runtime cache
           // in service-worker.js (and by warmOfflinePdfReader() for offline sheets).
-          const shellAssetPattern = /^assets\/(?:index-|react-vendor-|AuthPage-|ProtectedRoute-|SubscriptionSessionContext-|OfflineIndicator-|Dashboard-|workbox-window|lease-|database-|sessionScope-|billing-|subscriptionSession-|route-shell-|route-dashboard-|route-auth-)/;
+          const shellAssetPattern = /^assets\/(?:index-|react-vendor-|icons-vendor-|AuthPage-|ProtectedRoute-|SubscriptionSessionContext-|OfflineIndicator-|Dashboard-|workbox-window|lease-|database-|sessionScope-|billing-|subscriptionSession-|route-shell-|route-dashboard-|route-auth-)/;
           const manifest = entries
             .filter((entry) => !entry.url.startsWith("assets/") || shellAssetPattern.test(entry.url))
             .map((entry) =>

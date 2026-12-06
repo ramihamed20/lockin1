@@ -2,7 +2,7 @@ import SubscriptionWalletCheckout from "./SubscriptionWalletCheckout.jsx";
 import "../styles/route-subscription.css";
 import { RefundRequests } from "../components/subscription/RefundRequests.jsx";
 import { accountsApi } from "../api/accounts.js";
-import { POLICY_VERSION } from "../lib/policyContent.js";
+import { POLICY_VERSION } from "../lib/policyVersion.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { billingApi } from "../api/billing.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
