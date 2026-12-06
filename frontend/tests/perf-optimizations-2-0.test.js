@@ -59,7 +59,7 @@ test("route prefetch is disabled on offline, Save-Data, slow cellular, and low-R
   }
 });
 
-test("concurrent identical JSON GET requests coalesce into one fetch and return isolated clones", async () => {
+test("concurrent identical opt-in JSON GET requests coalesce into one fetch and return isolated clones", async () => {
   apiTesting.reset();
   let fetchCount = 0;
   let release;
@@ -72,8 +72,8 @@ test("concurrent identical JSON GET requests coalesce into one fetch and return 
   };
 
   try {
-    const first = request("/catalog/materials");
-    const second = request("/catalog/materials");
+    const first = request("/catalog/materials", { dedupe: true });
+    const second = request("/catalog/materials", { dedupe: true });
     release();
     const [a, b] = await Promise.all([first, second]);
 
@@ -84,7 +84,7 @@ test("concurrent identical JSON GET requests coalesce into one fetch and return 
     assert.equal(b.items[0].title, "Biochemistry");
 
     // Sequential calls are never served from a stale response cache.
-    const third = await request("/catalog/materials");
+    const third = await request("/catalog/materials", { dedupe: true });
     assert.equal(fetchCount, 2, "completed responses are never cached across time");
     assert.equal(third.items[0].title, "Biochemistry");
   } finally {
@@ -110,8 +110,8 @@ test("aborting one caller of a coalesced GET preserves the sibling caller; abort
   try {
     const c1 = new AbortController();
     const c2 = new AbortController();
-    const p1 = request("/learning/dashboard", { signal: c1.signal });
-    const p2 = request("/learning/dashboard", { signal: c2.signal });
+    const p1 = request("/learning/dashboard", { signal: c1.signal, dedupe: true });
+    const p2 = request("/learning/dashboard", { signal: c2.signal, dedupe: true });
 
     c1.abort();
     await assert.rejects(p1, (err) => err?.code === "aborted");
@@ -135,8 +135,8 @@ test("aborting one caller of a coalesced GET preserves the sibling caller; abort
     };
     const c3 = new AbortController();
     const c4 = new AbortController();
-    const p3 = request("/learning/dashboard", { signal: c3.signal });
-    const p4 = request("/learning/dashboard", { signal: c4.signal });
+    const p3 = request("/learning/dashboard", { signal: c3.signal, dedupe: true });
+    const p4 = request("/learning/dashboard", { signal: c4.signal, dedupe: true });
     c3.abort();
     assert.equal(secondSignal?.aborted, false);
     c4.abort();
@@ -149,7 +149,7 @@ test("aborting one caller of a coalesced GET preserves the sibling caller; abort
   }
 });
 
-test("dedupe: false bypasses in-flight GET coalescing", async () => {
+test("unmarked GET requests never coalesce by default (fail-closed for auth, leases, and wallet)", async () => {
   apiTesting.reset();
   let fetchCount = 0;
   let release;
@@ -162,8 +162,8 @@ test("dedupe: false bypasses in-flight GET coalescing", async () => {
   };
 
   try {
-    const p1 = request("/auth/session", { dedupe: false });
-    const p2 = request("/auth/session", { dedupe: false });
+    const p1 = request("/offline/lease/");
+    const p2 = request("/offline/lease/");
     release();
     await Promise.all([p1, p2]);
     assert.equal(fetchCount, 2);

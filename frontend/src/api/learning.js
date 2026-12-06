@@ -10,14 +10,15 @@ import { buildQueryString } from "./pagination.js";
 export const educationApi = {
   async listNodes({ parentId = null, page = 1, pageSize = 25 } = {}) {
     const payload = await request(
-      "/education/nodes" + buildQueryString({ parent: parentId, page, page_size: pageSize })
+      "/education/nodes" + buildQueryString({ parent: parentId, page, page_size: pageSize }),
+      { dedupe: true }
     );
     return pagePayload(payload, "The education-node list response was incomplete.");
   },
 
   async getNode(nodeId) {
     const payload = objectPayload(
-      await request(`/education/nodes/${nodeId}`),
+      await request(`/education/nodes/${nodeId}`, { dedupe: true }),
       "The education-node response was incomplete."
     );
     if (!payload.node || typeof payload.node !== "object" || !Array.isArray(payload.breadcrumbs)) {
@@ -32,14 +33,15 @@ export const learningApi = {
   async listLearningObjects({ nodeId = null, contentType = null, page = 1, pageSize = 25 } = {}) {
     const payload = await request(
       "/learning-objects" +
-        buildQueryString({ node: nodeId, content_type: contentType, page, page_size: pageSize })
+        buildQueryString({ node: nodeId, content_type: contentType, page, page_size: pageSize }),
+      { dedupe: true }
     );
     return pagePayload(payload, "The learning-object list response was incomplete.");
   },
 
   async getLearningObject(learningObjectId) {
     return objectPayload(
-      await request(`/learning-objects/${learningObjectId}`),
+      await request(`/learning-objects/${learningObjectId}`, { dedupe: true }),
       "The learning-object response was incomplete."
     );
   }

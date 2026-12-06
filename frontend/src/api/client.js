@@ -330,6 +330,7 @@ export function getSessionMarker() {
  * @param {boolean} active
  */
 export function setSessionMarker(active) {
+  inFlightGetRequests.clear();
   const local = storage();
   if (!local) return;
   if (active) local.setItem(SESSION_MARKER_KEY, "active");
@@ -470,7 +471,7 @@ function cloneCoalescedPayload(value) {
 }
 
 function canCoalesceGet(method, options, headers) {
-  if (method !== "GET" || options.dedupe === false || options.body != null) return false;
+  if (method !== "GET" || options.dedupe !== true || options.body != null) return false;
   if (options.timeoutMs === 0) return false;
   if ((options.responseType || "json") !== "json") return false;
   for (const key of headers.keys()) {
@@ -517,7 +518,10 @@ export async function request(path, options = {}) {
     : "";
 
   const executeTransport = async (transportSignal) => {
-    if (isUnsafe(method)) headers.set("X-CSRFToken", await withinSignal(ensureCsrfToken(), transportSignal));
+    if (isUnsafe(method)) {
+      inFlightGetRequests.clear();
+      headers.set("X-CSRFToken", await withinSignal(ensureCsrfToken(), transportSignal));
+    }
     let response;
     for (let attempt = 0; ; attempt += 1) {
       try {

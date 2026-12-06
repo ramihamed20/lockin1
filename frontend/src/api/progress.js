@@ -6,12 +6,12 @@ import { buildQueryString } from "./pagination.js";
 export const progressApi = {
   /** @param {{ signal?: AbortSignal }} [options] */
   async recentCatalogStudy({ signal } = {}) {
-    return objectPayload(await request("/catalog/workspaces/recent", { signal }), "Recent study could not be loaded.");
+    return objectPayload(await request("/catalog/workspaces/recent", { signal, dedupe: true }), "Recent study could not be loaded.");
   },
   /** @param {{ signal?: AbortSignal }} [options] */
   async learningDashboard({ signal } = {}) {
     return objectPayload(
-      await request("/learning/dashboard", { signal }),
+      await request("/learning/dashboard", { signal, dedupe: true }),
       "The learning dashboard response was incomplete."
     );
   },
