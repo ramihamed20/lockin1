@@ -175,12 +175,13 @@ export function buildPublicFiles() {
         .filter((item) => item.public_indexable)
         .flatMap((item) => [item.public_route_ar, item.public_route_en])
     : [];
-  const rules = paths.map((path) => "Allow: " + path + "$").join("\n") + "\nAllow: /public-search.css$\nAllow: /public-search-tokens.css$\nAllow: /icons/\nAllow: /favicon.ico$\nAllow: /sitemap.xml$\nAllow: /llms.txt$\n";
+  const rules = paths.map((path) => "Allow: " + path + "$").join("\n") + "\nAllow: /public-search.css$\nAllow: /public-search-tokens.css$\nAllow: /icons/\nAllow: /favicon.ico$\nAllow: /sitemap.xml$\nAllow: /llms.txt$\nAllow: /llms-full.txt$\n";
   const siteRules = [
     "/", "/en/", "/card/", "/home/", "/features/", "/pricing/", "/how-it-works/", "/dentistry/",
     "/medicine/", "/universities/", "/study-tools/", "/faq/", "/updates/", "/about/", "/contact/"
   ].flatMap((route) => route === "/en/" ? [route] : [route, "/en" + route]);
-  const publicSiteRules = [...new Set([...siteRules, ...indexableToolRoutes])]
+  const markdownRoutes = indexableToolRoutes.map((route) => route.slice(0, -1) + ".md");
+  const publicSiteRules = [...new Set([...siteRules, ...indexableToolRoutes, ...markdownRoutes])]
     .filter((route) => !paths.includes(route))
     .map((route) => "Allow: " + route + "$")
     .join("\n")
@@ -190,6 +191,7 @@ export function buildPublicFiles() {
   const coreLinks = [
     ["Lock-in (AR)", origin + "/home/"],
     ["Lock-in (EN)", origin + "/en/home/"],
+    ["Complete product feature guides (AR + EN)", origin + "/llms-full.txt"],
     ["Official Facts (AR)", origin + "/about/#official-facts"],
     ["Official Facts (EN)", origin + "/en/about/#official-facts"],
     ["Pricing (AR)", origin + "/pricing/"],

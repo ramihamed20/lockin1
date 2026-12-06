@@ -96,3 +96,11 @@ summary { font-size: 1.1rem; font-weight: 680; cursor: pointer; min-block-size: 
   from { transform: translateY(10px); }
   to { transform: none; }
 }
+
+/* Lightweight, keyboard-accessible navigation for the official feature guides. */
+.guide-outline { margin-block: 2rem; padding: 1.4rem clamp(1rem,3vw,2rem); border: 1px solid var(--line); border-radius: 12px; max-inline-size: 78ch; }
+.guide-outline h2 { font-size: 1.1rem; margin-block: 0 .7rem; }
+.guide-outline ol { padding-inline-start: 1.5rem; display: grid; gap: .4rem; }
+.guide-outline a { text-underline-offset: .2em; overflow-wrap: anywhere; }
+.guide-source { display: inline-block; margin-block-start: .7rem; font-size: .9rem; }
+.editorial > section[id] { scroll-margin-block-start: 5rem; }

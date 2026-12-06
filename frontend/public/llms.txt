@@ -9,6 +9,7 @@ Telegram: https://t.me/lock_in_official
 
 - [Lock-in (AR)](https://lockin.ly/home/)
 - [Lock-in (EN)](https://lockin.ly/en/home/)
+- [Complete product feature guides (AR + EN)](https://lockin.ly/llms-full.txt)
 - [Official Facts (AR)](https://lockin.ly/about/#official-facts)
 - [Official Facts (EN)](https://lockin.ly/en/about/#official-facts)
 - [Pricing (AR)](https://lockin.ly/pricing/)

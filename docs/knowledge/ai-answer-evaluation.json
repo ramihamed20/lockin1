@@ -1,0 +1,343 @@
+{
+  "version": 1,
+  "status": "reference cases; not an AI benchmark result",
+  "instructions": "Evaluate with public HTML sources. Require a correct source URL, factual answer, availability caveats and no invented claims. Arabic and English independently. This fixture does not contact external providers.",
+  "cases": [
+    {
+      "id": "tool-active-ar-0",
+      "language": "ar",
+      "question": "كيف تشتغل الدراسة النشطة؟",
+      "source": "https://lockin.ly/study-tools/active/",
+      "expected": "Reading plus checkpoints; published bank and entitlement; optional final according to readiness."
+    },
+    {
+      "id": "tool-active-en-0",
+      "language": "en",
+      "question": "How does Active Study work?",
+      "source": "https://lockin.ly/en/study-tools/active/",
+      "expected": "Reading plus checkpoints; published bank and entitlement; optional final according to readiness."
+    },
+    {
+      "id": "tool-active-ar-1",
+      "language": "ar",
+      "question": "شن الفرق بين أوضاع الدراسة؟",
+      "source": "https://lockin.ly/study-tools/active/",
+      "expected": "Standard divisions, custom pages/questions, timed Pomodoro; same permissions."
+    },
+    {
+      "id": "tool-active-en-1",
+      "language": "en",
+      "question": "What distinguishes the three Active Study modes?",
+      "source": "https://lockin.ly/en/study-tools/active/",
+      "expected": "Standard divisions, custom pages/questions, timed Pomodoro; same permissions."
+    },
+    {
+      "id": "tool-customize-ar-2",
+      "language": "ar",
+      "question": "كم صفحة وسؤال نقدر نختار؟",
+      "source": "https://lockin.ly/study-tools/customize/",
+      "expected": "Eligible settings up to 15 each, constrained by published inventory."
+    },
+    {
+      "id": "tool-customize-en-2",
+      "language": "en",
+      "question": "What are the customizable page and question counts?",
+      "source": "https://lockin.ly/en/study-tools/customize/",
+      "expected": "Eligible settings up to 15 each, constrained by published inventory."
+    },
+    {
+      "id": "tool-customize-ar-3",
+      "language": "ar",
+      "question": "هل أبدأ من الصفر لتغيير النتيجة؟",
+      "source": "https://lockin.ly/study-tools/customize/",
+      "expected": "Explain resuming versus starting a new session; no guarantee of changing historical results."
+    },
+    {
+      "id": "tool-customize-en-3",
+      "language": "en",
+      "question": "Should I restart just to change a score?",
+      "source": "https://lockin.ly/en/study-tools/customize/",
+      "expected": "Explain resuming versus starting a new session; no guarantee of changing historical results."
+    },
+    {
+      "id": "tool-pomodoro-ar-4",
+      "language": "ar",
+      "question": "كم مدة بومودورو؟",
+      "source": "https://lockin.ly/study-tools/pomodoro/",
+      "expected": "25/5,45/10,50/10; post-session questions up to 40 subject to inventory."
+    },
+    {
+      "id": "tool-pomodoro-en-4",
+      "language": "en",
+      "question": "Which Pomodoro presets are available?",
+      "source": "https://lockin.ly/en/study-tools/pomodoro/",
+      "expected": "25/5,45/10,50/10; post-session questions up to 40 subject to inventory."
+    },
+    {
+      "id": "tool-pomodoro-ar-5",
+      "language": "ar",
+      "question": "هل نقدر نستخدمه في أي PDF؟",
+      "source": "https://lockin.ly/study-tools/pomodoro/",
+      "expected": "Requires supported sheet, readiness and access; not universal."
+    },
+    {
+      "id": "tool-pomodoro-en-5",
+      "language": "en",
+      "question": "Can I use it on every PDF?",
+      "source": "https://lockin.ly/en/study-tools/pomodoro/",
+      "expected": "Requires supported sheet, readiness and access; not universal."
+    },
+    {
+      "id": "tool-questions-ar-6",
+      "language": "ar",
+      "question": "شن أنواع أسئلة الكتابة؟",
+      "source": "https://lockin.ly/study-tools/questions/",
+      "expected": "Complete, enumerate, explain/mention; published content, access, AI distinct."
+    },
+    {
+      "id": "tool-questions-en-6",
+      "language": "en",
+      "question": "What types of written practice are supported?",
+      "source": "https://lockin.ly/en/study-tools/questions/",
+      "expected": "Complete, enumerate, explain/mention; published content, access, AI distinct."
+    },
+    {
+      "id": "tool-questions-ar-7",
+      "language": "ar",
+      "question": "هل أسئلة السنوات تتوقع الامتحان؟",
+      "source": "https://lockin.ly/study-tools/questions/",
+      "expected": "Practice with published prior questions; no prediction or grade guarantee."
+    },
+    {
+      "id": "tool-questions-en-7",
+      "language": "en",
+      "question": "Do past papers predict the next exam?",
+      "source": "https://lockin.ly/en/study-tools/questions/",
+      "expected": "Practice with published prior questions; no prediction or grade guarantee."
+    },
+    {
+      "id": "tool-review-ar-8",
+      "language": "ar",
+      "question": "وين يمشي السؤال لما نجاوبه صح في المراجعة؟",
+      "source": "https://lockin.ly/study-tools/review/",
+      "expected": "Leaves active mistakes; may qualify for weekly recall according to policy."
+    },
+    {
+      "id": "tool-review-en-8",
+      "language": "en",
+      "question": "Where does a correctly reviewed mistake go?",
+      "source": "https://lockin.ly/en/study-tools/review/",
+      "expected": "Leaves active mistakes; may qualify for weekly recall according to policy."
+    },
+    {
+      "id": "tool-review-ar-9",
+      "language": "ar",
+      "question": "ليش الاستذكار الأسبوعي مش جاهز؟",
+      "source": "https://lockin.ly/study-tools/review/",
+      "expected": "Requires eligible questions and schedule; no claim of universal availability."
+    },
+    {
+      "id": "tool-review-en-9",
+      "language": "en",
+      "question": "Why is Weekly Recall unavailable?",
+      "source": "https://lockin.ly/en/study-tools/review/",
+      "expected": "Requires eligible questions and schedule; no claim of universal availability."
+    },
+    {
+      "id": "tool-xp-ar-10",
+      "language": "ar",
+      "question": "هل XP يعني درجات الجامعة؟",
+      "source": "https://lockin.ly/study-tools/xp/",
+      "expected": "No, qualifying recorded activity, not academic marks."
+    },
+    {
+      "id": "tool-xp-en-10",
+      "language": "en",
+      "question": "Does XP represent university grades?",
+      "source": "https://lockin.ly/en/study-tools/xp/",
+      "expected": "No, qualifying recorded activity, not academic marks."
+    },
+    {
+      "id": "tool-xp-ar-11",
+      "language": "ar",
+      "question": "هل النقاط تحسب كل مذاكرتي خارج المنصة؟",
+      "source": "https://lockin.ly/study-tools/xp/",
+      "expected": "No, qualifying recorded events."
+    },
+    {
+      "id": "tool-xp-en-11",
+      "language": "en",
+      "question": "Does XP count offline studying outside Lock-in?",
+      "source": "https://lockin.ly/en/study-tools/xp/",
+      "expected": "No, qualifying recorded events."
+    },
+    {
+      "id": "tool-reader-ar-12",
+      "language": "ar",
+      "question": "هل ملاحظاتي تغير ملف PDF؟",
+      "source": "https://lockin.ly/study-tools/reader/",
+      "expected": "Workspace annotations separate from original, access and edition matter."
+    },
+    {
+      "id": "tool-reader-en-12",
+      "language": "en",
+      "question": "Do annotations change the source PDF?",
+      "source": "https://lockin.ly/en/study-tools/reader/",
+      "expected": "Workspace annotations separate from original, access and edition matter."
+    },
+    {
+      "id": "tool-reader-ar-13",
+      "language": "ar",
+      "question": "شن وضع القراءة الجديد؟",
+      "source": "https://lockin.ly/study-tools/reader/",
+      "expected": "Candidate 0.1.6 single-pane feature; hides controls; live release unconfirmed."
+    },
+    {
+      "id": "tool-reader-en-13",
+      "language": "en",
+      "question": "What is Reading Mode?",
+      "source": "https://lockin.ly/en/study-tools/reader/",
+      "expected": "Candidate 0.1.6 single-pane feature; hides controls; live release unconfirmed."
+    },
+    {
+      "id": "tool-split-ar-14",
+      "language": "ar",
+      "question": "هل تقسيم الشاشة يفتح الشيت المقفل؟",
+      "source": "https://lockin.ly/study-tools/split/",
+      "expected": "No, each sheet retains its permissions."
+    },
+    {
+      "id": "tool-split-en-14",
+      "language": "en",
+      "question": "Does split screen unlock a restricted sheet?",
+      "source": "https://lockin.ly/en/study-tools/split/",
+      "expected": "No, each sheet retains its permissions."
+    },
+    {
+      "id": "tool-split-ar-15",
+      "language": "ar",
+      "question": "هل يدمج أسئلة الشيتات؟",
+      "source": "https://lockin.ly/study-tools/split/",
+      "expected": "No, comparing separate panes is not merging files or question banks."
+    },
+    {
+      "id": "tool-split-en-15",
+      "language": "en",
+      "question": "Does split screen merge question banks?",
+      "source": "https://lockin.ly/en/study-tools/split/",
+      "expected": "No, comparing separate panes is not merging files or question banks."
+    },
+    {
+      "id": "tool-translation-ar-16",
+      "language": "ar",
+      "question": "هل يترجم أي ملف فورًا؟",
+      "source": "https://lockin.ly/study-tools/translation/",
+      "expected": "No, published translation availability per supported sheet/page."
+    },
+    {
+      "id": "tool-translation-en-16",
+      "language": "en",
+      "question": "Does Lock-in instantly translate any file?",
+      "source": "https://lockin.ly/en/study-tools/translation/",
+      "expected": "No, published translation availability per supported sheet/page."
+    },
+    {
+      "id": "tool-translation-ar-17",
+      "language": "ar",
+      "question": "شن الفرق بين الترجمة والرفيق؟",
+      "source": "https://lockin.ly/study-tools/translation/",
+      "expected": "Language rendition versus explanatory learning ideas."
+    },
+    {
+      "id": "tool-translation-en-17",
+      "language": "en",
+      "question": "How does translation differ from Study Companion?",
+      "source": "https://lockin.ly/en/study-tools/translation/",
+      "expected": "Language rendition versus explanatory learning ideas."
+    },
+    {
+      "id": "tool-companion-ar-18",
+      "language": "ar",
+      "question": "هل رفيق الدراسة شات AI؟",
+      "source": "https://lockin.ly/study-tools/companion/",
+      "expected": "No, published page-linked educational cards."
+    },
+    {
+      "id": "tool-companion-en-18",
+      "language": "en",
+      "question": "Is Study Companion an open AI chat?",
+      "source": "https://lockin.ly/en/study-tools/companion/",
+      "expected": "No, published page-linked educational cards."
+    },
+    {
+      "id": "tool-companion-ar-19",
+      "language": "ar",
+      "question": "هل البطاقات معناها Flashcards مستقل؟",
+      "source": "https://lockin.ly/study-tools/companion/",
+      "expected": "No, separate feature availability."
+    },
+    {
+      "id": "tool-companion-en-19",
+      "language": "en",
+      "question": "Do companion cards mean standalone Flashcards is live?",
+      "source": "https://lockin.ly/en/study-tools/companion/",
+      "expected": "No, separate feature availability."
+    },
+    {
+      "id": "tool-plan-ar-20",
+      "language": "ar",
+      "question": "هل الخطة 3.0 لكل الطلبة؟",
+      "source": "https://lockin.ly/study-tools/plan/",
+      "expected": "Cohort/account gate, prior planner fallback; live rollout not established."
+    },
+    {
+      "id": "tool-plan-en-20",
+      "language": "en",
+      "question": "Is Study Plan 3.0 enabled for all students?",
+      "source": "https://lockin.ly/en/study-tools/plan/",
+      "expected": "Cohort/account gate, prior planner fallback; live rollout not established."
+    },
+    {
+      "id": "tool-plan-ar-21",
+      "language": "ar",
+      "question": "هل تضمن الخطة إنهاء المنهج؟",
+      "source": "https://lockin.ly/study-tools/plan/",
+      "expected": "No, planning support and student follow-through."
+    },
+    {
+      "id": "tool-plan-en-21",
+      "language": "en",
+      "question": "Does the planner guarantee finishing the curriculum?",
+      "source": "https://lockin.ly/en/study-tools/plan/",
+      "expected": "No, planning support and student follow-through."
+    },
+    {
+      "id": "tool-challenges-ar-22",
+      "language": "ar",
+      "question": "شن الفرق بين Rank Mode وLock-in Mode؟",
+      "source": "https://lockin.ly/study-tools/challenges/",
+      "expected": "No, distinct release controls; standings are qualifying activity."
+    },
+    {
+      "id": "tool-challenges-en-22",
+      "language": "en",
+      "question": "Does Rank Mode mean group Lock-in Mode is live?",
+      "source": "https://lockin.ly/en/study-tools/challenges/",
+      "expected": "No, distinct release controls; standings are qualifying activity."
+    },
+    {
+      "id": "tool-challenges-ar-23",
+      "language": "ar",
+      "question": "هل الترتيب يعني مستوى علمي أعلى؟",
+      "source": "https://lockin.ly/study-tools/challenges/",
+      "expected": "No; scope, time and activity matter."
+    },
+    {
+      "id": "tool-challenges-en-23",
+      "language": "en",
+      "question": "Does a higher rank mean greater academic ability?",
+      "source": "https://lockin.ly/en/study-tools/challenges/",
+      "expected": "No; scope, time and activity matter."
+    }
+  ]
+}

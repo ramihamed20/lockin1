@@ -350,6 +350,14 @@
       {
         "heading": "Does every sheet support it?",
         "text": "No. It requires a supported sheet, published questions and suitable access. If a level or setting is missing, the required content may not exist for that sheet. Use ordinary reading or an available practice bank instead; a missing option does not necessarily mean your account has a problem."
+      },
+      {
+        "heading": "Choosing the right study mode",
+        "text": "Open a sheet from Materials and select Active Study when it appears in the reader. Standard study follows the sheet's prepared divisions; Customize Study lets you choose the checkpoint size; Pomodoro organizes the session around time rather than a fixed page count. These modes change the reading and assessment sequence, not your permission to access content. Start with standard study if you are unfamiliar with the topic, customize for uneven page density, and use a timer to protect focus time."
+      },
+      {
+        "heading": "What a checkpoint result tells you",
+        "text": "A checkpoint measures your answers to the questions presented, not your knowledge of every topic in the sheet. If two errors relate to the same concept, return to its paragraph or diagram and explain it from memory. Avoid restarting solely to improve a score; use the final assessment after revisiting weak areas. Missing questions for a page or difficulty do not mean that page is unimportant; its bank may not have been published."
       }
     ],
     "related": "review"
@@ -381,6 +389,14 @@
       {
         "heading": "Can I choose any number?",
         "text": "No. Counts are limited by eligible pages and actual question inventory, and customization may not appear for every sheet. If you want independent practice rather than sequential checkpoints, open the question bank published for your subject."
+      },
+      {
+        "heading": "Setting up a custom session",
+        "text": "After selecting Active Study for a supported sheet, edition and difficulty, choose Customize Study. Select pages per checkpoint and requested questions per assessment from the displayed options. Eligible page banks support ranges up to 15 for each setting, subject to published inventory. Review the configuration before starting. Change settings within an existing session only when the app offers that option."
+      },
+      {
+        "heading": "Pacing effort rather than collecting questions",
+        "text": "Three dense pages of diagrams and terminology may justify a short checkpoint, whereas lighter introductory pages can be grouped together. More requested questions do not necessarily improve coverage when the inventory is small. Resume a saved session when you want to preserve its sequence; starting a new session is not a way to edit an earlier result."
       }
     ],
     "related": "reader"
@@ -412,6 +428,14 @@
       {
         "heading": "Does it work on every sheet?",
         "text": "The mode requires a supported sheet and its options may vary by release and published content. If your goal is a fixed number of pages rather than a fixed time, Customize Study may be the better choice."
+      },
+      {
+        "heading": "From timer to review",
+        "text": "Choose a focus duration appropriate for the section and remove distractions before starting. Read within the sheet instead of switching between unrelated subjects. At the end, check the displayed page range and practise with available questions. Return to a weak page identified in the results before the next focus session. Breaks are part of the schedule, not extra time for repeated testing."
+      },
+      {
+        "heading": "When to use a timer or Customize Study",
+        "text": "If you have 50 minutes before a lecture, a timer helps define a realistic start and finish. If your target is five specific pages, Customize Study may be more suitable. Do not race the timer at the expense of understanding a diagram or explaining an equation; a short session may cover fewer pages than expected. Pomodoro manages time rather than guaranteeing a page count or exam grade."
       }
     ],
     "related": "plan"
@@ -443,6 +467,14 @@
       {
         "heading": "Are questions available for every cohort?",
         "text": "No. Availability depends on source, subject, sheet, published content and access rights. Lock-in does not guarantee a fixed count for each subject or that past questions will recur in a future exam."
+      },
+      {
+        "heading": "Written questions are not multiple choice",
+        "text": "Written practice is available from Questions when a bank is published for your study path. Rather than selecting an option, you type an answer: Complete for one or two blanks, Enumerate for distinct points, and Explain or Mention for a free response. The category depends on content and permissions. The newer sheet-based written exams and AI-assisted marking have separate availability controls; a written bank does not imply AI marking is enabled in your account."
+      },
+      {
+        "heading": "Choose a question source for your goal",
+        "text": "Sheet questions help connect testing to your current topic. Past exam questions help you recognize patterns in published previous assessments, but they do not predict the next exam. Use practical or mixed sources when they are available and relevant to your goal. Check the original study source when an explanation is unclear, and identify the concept behind a mistake instead of memorizing option positions."
       }
     ],
     "related": "review"
@@ -474,6 +506,14 @@
       {
         "heading": "Does review replace reading?",
         "text": "No. It directs reading and practice toward areas needing follow-up. Combine mistake review with the original concepts, especially when a mistake results from misunderstanding."
+      },
+      {
+        "heading": "How a question moves from mistakes to recall",
+        "text": "An eligible recorded mistake appears in the review bank according to the source's rules. Another incorrect answer leaves it in need of review. A correct review answer removes it from active mistakes and may make it eligible for later weekly recall under the applicable policy. If no recall session appears, there may not yet be enough eligible questions. Not every source follows identical review rules."
+      },
+      {
+        "heading": "Turn an error into a small task",
+        "text": "Before retrying, identify why you missed the question: an unrecalled fact, a confused concept, or a misread prompt. Try answering before viewing feedback, then check the original source if needed. If a concept causes repeated mistakes, reread its relevant passage before continuing. The Review Center reflects eligible recorded practice, not a complete list of everything you have yet to learn."
       }
     ],
     "related": "xp"
@@ -505,6 +545,14 @@
       {
         "heading": "Are points official grades?",
         "text": "No. They are part of the Lock-in experience and do not represent an institution's grades or guarantee success. The data also depends on what the system has actually recorded."
+      },
+      {
+        "heading": "Activity is not the same as understanding",
+        "text": "Points come from qualifying study events recorded by the system; they do not measure hours studied outside Lock-in. Compare progress across similar periods and consider the reading, practice and review completed. A student may earn more points by answering more questions without being academically stronger. Avoid unnecessary repetition solely to gain XP."
+      },
+      {
+        "heading": "Using Progress to choose the next step",
+        "text": "Review your week and ask which subjects were neglected, which errors recur, and whether your time matches exam priorities. Use the indicators to make a small decision, such as revisiting one topic in the next session. Missing data or unrecorded activity should not be interpreted as a judgement of ability."
       }
     ],
     "related": "plan"
@@ -536,6 +584,14 @@
       {
         "heading": "Can I add files or open more than one sheet?",
         "text": "The code includes personal-sheet and split-screen flows. Use the options actually shown in your account; uploading your own files and opening multiple panes depend on access and device compatibility."
+      },
+      {
+        "heading": "Reading Mode in the reader",
+        "text": "The 0.1.6 release candidate includes Reading Mode for a larger sheet view. In a single-pane reader, it hides unnecessary controls while retaining available Active Study controls and an exit button. It does not edit the source PDF or change file ownership. Reading Mode is not active in split view; return to one pane to use it. Live availability depends on the release being deployed, not on this description alone."
+      },
+      {
+        "heading": "Distinguishing the source from your annotations",
+        "text": "Pen marks, highlights and text notes remain separate from the original source inside the workspace. Consider one color for definitions and another for relationships or questions to revisit. Check the opened edition and save status before leaving, especially on an unstable connection. Notes on one edition do not necessarily transfer to every edition or become visible to other students; permission to read a file does not imply permission to download or redistribute it."
       }
     ],
     "related": "split"
@@ -567,6 +623,14 @@
       {
         "heading": "Does split screen replace revision?",
         "text": "No. It helps you understand the relationship between sources. After comparing them, test whether you can explain the distinction without relying on the open panes."
+      },
+      {
+        "heading": "A workflow for comparing sources",
+        "text": "Open your main sheet and add a pane through the available split controls. Use the first pane for a theoretical explanation and the second for a diagram or table. Decide what relationship you are looking for before opening more files, so the workspace does not become a collection of distractions. Focus on the relevant sheet when answering its questions and respect each source's access rules."
+      },
+      {
+        "heading": "Choosing a device and layout",
+        "text": "Side-by-side comparison may be easier on a tablet or wide computer screen. On a phone, one pane may offer more legible text and writing space. The interface and device determine available layouts. Opening several sheets does not combine their question banks or annotations into one file, and does not grant access to restricted sheets."
       }
     ],
     "related": "reader"
@@ -598,6 +662,14 @@
       {
         "heading": "Does every student get translation?",
         "text": "Availability depends on the sheet, page, published edition and access rights. A missing translation does not imply that the platform can automatically translate the file on demand."
+      },
+      {
+        "heading": "Learn terminology in its original language",
+        "text": "Open the published translation for the page you are reading and compare the English term with its Arabic equivalent. Keep the original term in your notes if your assessment uses English. Do not rely on translation alone to interpret a diagram, equation or abbreviation: read the original context and consult the approved source when meanings conflict."
+      },
+      {
+        "heading": "Translation and Study Companion serve different purposes",
+        "text": "Translation helps you understand the wording in another language. Study Companion adds an educational idea linked to the page, such as a relationship, explanation or follow-up question. Either can be available without the other because their published content is separate. A missing translation does not mean the original text is missing, and the feature should not be assumed to generate an instant translation for any file."
       }
     ],
     "related": "companion"
@@ -644,6 +716,14 @@
       {
         "heading": "Why is it missing on some pages?",
         "text": "Study Companion needs published companion content and suitable sheet and account access. The number and type of ideas can vary by page; there is no promised fixed count for every sheet."
+      },
+      {
+        "heading": "From card to understanding",
+        "text": "Read the source passage first, then select a card addressing the point you found unclear. If it explains a relationship between two structures, describe the connection in your own words before reading the explanation. Another card may offer a short fact, memory cue or follow-up question. Choose the format that addresses your need rather than merely finishing every card."
+      },
+      {
+        "heading": "Companion cards, flashcards and questions",
+        "text": "Study Companion is page-linked explanatory material; question banks assess information and report results according to the practice type. The presence of companion cards does not establish the availability of a separate flashcard system or unrestricted AI chat. If a card is unclear, check it against the sheet rather than treating every supporting explanation as a definitive scientific source."
       }
     ],
     "related": "active"
@@ -690,6 +770,14 @@
       {
         "heading": "Is the plan available for every path?",
         "text": "Availability depends on account and path configuration, dates and published content. The plan does not guarantee an exam result or completion of every subject in a fixed period. Use it as an organisation tool and consult your available options."
+      },
+      {
+        "heading": "Study Plan 3.0 and earlier planners",
+        "text": "When you open Study Plan, the app checks whether version 3.0 is enabled for your cohort. Eligible accounts see the new planner; others can use the previous planner according to access permissions. The newer version connects scheduled study tasks to dates and published content, and its customization options may differ from earlier versions. Not every account sees the same planner; this guide is not an announcement that 3.0 is live for everyone."
+      },
+      {
+        "heading": "When a study day does not go to plan",
+        "text": "Do not move every overdue task to tomorrow without checking available time. Identify the nearest exam and the reading and practice it needs, then spread revision across realistic sessions. Review the rescheduling options in your planner version; changing a date does not complete a task. Practice results help choose priorities, but students still need to follow their schedule."
       }
     ],
     "related": "review"
@@ -766,6 +854,14 @@
       {
         "heading": "Does rank measure my academic level?",
         "text": "Not by itself. Combine practice results, mistake review and understanding of the original material with recorded activity to assess your study needs."
+      },
+      {
+        "heading": "How to read the standings",
+        "text": "Rank Mode standings relate to the period, group and qualifying activity shown in the interface. Check their time frame and scope before comparing results. Your position may change as other participants earn points even if your score remains the same. Do not use rankings to estimate exam marks or compare academic ability across different subjects and universities."
+      },
+      {
+        "heading": "Privacy and the distinction from group study",
+        "text": "Participation in rankings is subject to privacy settings and availability rules. Rank Mode does not imply that group Lock-in sessions or teams and friends are available; they have separate release controls. Use standings as an optional activity indicator, not a requirement to study or a reason to expose data beyond your chosen participation scope."
       }
     ],
     "related": "xp"

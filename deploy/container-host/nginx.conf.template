@@ -207,6 +207,22 @@ server {
         proxy_set_header X-Forwarded-For $remote_addr;
     }
 
+    # Public, allowlisted plain-text editions; Django checks release visibility.
+    location = /llms-full.txt {
+        set $lockin_robots "";
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+    location ~ ^/(?:en/)?study-tools/[a-z0-9-]+\.md$ {
+        set $lockin_robots "";
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
     location ^~ /public-site/ {
         gzip on;
         gzip_types text/css application/javascript application/json image/svg+xml;

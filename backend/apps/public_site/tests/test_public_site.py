@@ -348,3 +348,66 @@ def test_universities_distinguishes_catalog_failure_from_empty_availability(sett
     assert b"temporarily unavailable" in unavailable.content
     assert b"no cohorts open" not in unavailable.content
     assert "no-store" in unavailable["Cache-Control"]
+
+
+def test_product_documentation_exports_match_public_editions(settings):
+    client = production(settings)
+    full = client.get("/llms-full.txt")
+    assert full.status_code == 200
+    assert full["Content-Type"].startswith("text/plain")
+    assert full["X-Robots-Tag"] == "noindex, follow"
+    assert "Set-Cookie" not in full
+    corpus = full.content.decode()
+    for language in LANGUAGES:
+        for key, entry in feature_registry().items():
+            canonical = page_path(key, language)
+            markdown_path = canonical.rstrip("/") + ".md"
+            response = client.get(markdown_path)
+            if not entry["public_indexable"]:
+                assert response.status_code == 404
+                assert "https://lockin.ly" + canonical not in corpus
+                continue
+            assert response.status_code == 200
+            assert response["Content-Type"].startswith("text/markdown")
+            assert response["Content-Language"] == language
+            assert response["Link"] == f'<https://lockin.ly{canonical}>; rel="canonical"'
+            assert response["X-Robots-Tag"] == "noindex, follow"
+            assert "Set-Cookie" not in response
+            markdown = response.content.decode()
+            assert markdown in corpus
+            assert pages(language)[key]["heading"] in markdown
+            html = client.get(canonical).content.decode()
+            assert f'href="{markdown_path}"' in html
+            assert 'id="section-1"' in html
+            for block in pages(language)[key]["blocks"]:
+                assert block["text"] in markdown
+    assert client.get("/study-tools/unknown.md").status_code == 404
+    assert client.head("/llms-full.txt").status_code == 200
+    assert client.post("/llms-full.txt").status_code in (403, 405)
+    staging = client.get("/llms-full.txt", HTTP_HOST="staging.lockin.ly")
+    assert staging["X-Robots-Tag"].startswith("noindex, nofollow")
+    assert "no-store" in staging["Cache-Control"]
+
+
+def test_product_documentation_exports_exclude_hidden_and_draft_content(settings):
+    client = production(settings)
+    key = "tool-active"
+    page = PublicPage.objects.create(
+        key=key,
+        language="ar",
+        draft={"lead": "PRIVATE_DRAFT_DO_NOT_EXPORT"},
+        published={"lead": "PUBLIC_PUBLISHED_EDITION"},
+        visible=True,
+    )
+    for path in ("/study-tools/active/", "/study-tools/active.md", "/llms-full.txt"):
+        content = client.get(path).content.decode()
+        assert "PUBLIC_PUBLISHED_EDITION" in content
+        assert "PRIVATE_DRAFT_DO_NOT_EXPORT" not in content
+    page.visible = False
+    page.save(update_fields=["visible"])
+    assert client.get("/study-tools/active/").status_code == 404
+    assert client.get("/study-tools/active.md").status_code == 404
+    corpus = client.get("/llms-full.txt").content.decode()
+    assert "PUBLIC_PUBLISHED_EDITION" not in corpus
+    assert "https://lockin.ly/study-tools/active/" not in corpus
+    assert "https://lockin.ly/en/study-tools/active/" in corpus

@@ -7,6 +7,7 @@
 <meta name="description" content="{{ page.description }}">
 <meta name="robots" content="{{ robots }}">
 {% if canonical %}<link rel="canonical" href="{{ canonical }}">{% endif %}
+{% if markdown_url %}<link rel="alternate" type="text/markdown" href="{{ markdown_url }}">{% endif %}
 {% for code, alternate in alternates %}<link rel="alternate" hreflang="{{ code }}" href="{{ alternate }}">{% endfor %}
 {% if default_alternate and not preview %}<link rel="alternate" hreflang="x-default" href="{{ default_alternate }}">{% endif %}
 {% if google_verification %}<meta name="google-site-verification" content="{{ google_verification }}">{% endif %}
@@ -101,6 +102,13 @@
       {% endfor %}</ul>
     </section>
   {% endif %}
+  {% if markdown_url %}
+  <nav class="guide-outline" aria-label="{% if ar %}محتوى الدليل{% else %}In this guide{% endif %}">
+    <h2>{% if ar %}في هذا الدليل{% else %}In this guide{% endif %}</h2>
+    <ol>{% for block in page.blocks %}<li><a href="#section-{{ forloop.counter }}">{{ block.heading }}</a></li>{% endfor %}</ol>
+    <a class="guide-source" href="{{ markdown_url }}">{% if ar %}نسخة نصية من الدليل (Markdown){% else %}Text edition (Markdown){% endif %}</a>
+  </nav>
+  {% endif %}
   {% if page.blocks %}
     <div class="editorial{% if key == "home" %} editorial-home{% endif %}">
       {% if key == "how-it-works" %}<ol class="journey">{% endif %}
@@ -110,7 +118,7 @@
         {% elif key == "how-it-works" %}
           <li><h2>{{ block.heading }}</h2><p>{{ block.text }}</p></li>
         {% else %}
-          <section><h2>{{ block.heading }}</h2><p>{{ block.text }}</p></section>
+          <section id="section-{{ forloop.counter }}"><h2>{{ block.heading }}</h2><p>{{ block.text }}</p></section>
         {% endif %}
       {% endfor %}
       {% if key == "how-it-works" %}</ol>{% endif %}

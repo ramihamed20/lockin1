@@ -261,6 +261,9 @@ def render_page(
         else "",
         "image": IMAGES.get(page.get("image", "")),
         "tools": tools,
+        "markdown_url": page_path(key, language).rstrip("/") + ".md"
+        if found and not preview and key.startswith("tool-") and not is_held_page(key)
+        else "",
         "preview": preview,
         "support_email": settings.PUBLIC_SITE_SUPPORT_EMAIL,
         "telegram": TELEGRAM,
