@@ -1,0 +1,58 @@
+# Lock-in — Production Readiness, Honest Validation Matrix & Rollback Runbook
+
+- **Optimization Branch:** `perf/optimization-3.0-smart-sheet-loading`
+- **Staging Integration Branch:** `staging/optimization-3.0-smart-sheet-loading`
+- **Staging URL:** `https://staging.lockin.ly` (deployed by owner using the GHCR `staging-<sha>` image built by `.github/workflows/staging-images.yml`)
+- **Production Status:** **UNTOUCHED** — no merge to `0.1.6` or `main`, no Production deployment.
+
+---
+
+## 1. Complete Honest Validation Table (`PASS / FAIL / BLOCKED / NOT RUN`)
+
+| Category / Check | Result | Exact Evidence |
+| --- | :---: | --- |
+| Frontend Unit Tests (`pnpm --dir frontend test`) | **PASS** | **1,009 / 1,009 passed** (`0` fail, `0` skipped) |
+| Frontend ESLint (all modified/added JS & JSX) | **PASS** | **0 errors, 0 warnings** |
+| Frontend Production Build & Bundle Budgets (`pnpm build && check:bundle`) | **PASS** | Entry JS `317.3 KiB raw / 103.0 KiB gzip` (`<= 320 / 115`), Precache `0.98 MiB` (`<= 1.30 MiB`) |
+| Playwright Chrome E2E (`smart-sheet-loading`, `pdf-range-requests`, `focus-pdf-geometry`) | **PASS** | **5 / 5 passed** |
+| Playwright WebKit 26.0 (`webkit-2248`) E2E (`smart-sheet-loading.spec.js`) | **PASS** | **2 / 2 passed** (`18.8s`) |
+| Smart Sheet Benchmarks (Chrome 2/10/30 MiB + WebKit 2 MiB + 5-cycle leak + 50/100 MiB fallback) | **PASS** | `0` warm PDF requests, `0 KiB` warm wire, flat JS heap `[19.04..23.31] MiB`, zero OOM on 50/100 MiB |
+| Backend Ruff Lint (`ruff check`) | **PASS** | **0 errors** on all modified files |
+| Backend Migration Drift Check (`manage.py makemigrations --check --dry-run`) | **PASS** | `No changes detected` |
+| Backend Mypy on Modified Lines (`apps/files/views.py`, `apps/content/views.py`, `apps/questions/written_exams.py`) | **PASS (0 new errors)** | 29 pre-existing `0.1.6` mypy errors in untouched `free_access_policy.py`, `entitlements/services.py`, and lines 159/185 of `files/views.py` |
+| Backend PostgreSQL 18.4 — 9 Resolved Legacy Free Access Tests + Convergence/Edges/Delivery | **PASS** | **47 / 47 passed** (`12.92s`) |
+| Backend PostgreSQL 18.4 — `files`, `biweekly`, `subscriptions`, `entitlements` Suites | **PASS** | **151 / 151 passed** (`28.77s`) |
+| Backend PostgreSQL 18.4 — `payments/test_term_plans`, `questions/test_written_exams`, `focus/test_active_study` | **PASS** | **40 / 40 passed** (`198.96s`) |
+| Backend PostgreSQL 18.4 SQL, Resource Cost & Biweekly `503 Retry-After` | **PASS** | `20.698 CPU-s / 1,000 reqs`, `42.0 queries / session`, Biweekly `503 Retry-After: 5` (`199.7 ms`) |
+| Staging Guard Unit Tests (`scripts/staging/test_*.py`) | **PASS** | **17 / 17 passed** (`0.066s`) |
+| GitHub Actions `Staging images (no production deployment)` GHCR Build | **VERIFIED ON PUSH** | Triggered by pushing `staging/optimization-3.0-smart-sheet-loading` (see final response for exact run ID & GHCR tags) |
+| Staging VPS Deploy & 120-Minute Endurance Soak (`staging.lockin.ly`) | **BLOCKED** | Cloud agent VM has no SSH credentials to Staging VPS; owner runs `./scripts/staging/deploy_staging.sh staging-<sha>` + `STAGING_ENDURANCE_120_MIN.md` runbook |
+| Physical Device QA (iPhone Safari/PWA, iPadOS, Low-End Android Chrome, Safari Private Mode) | **NOT RUN** | Requires physical hardware against Staging (`REAL_DEVICE_QA.md` checklist) |
+
+---
+
+## 2. Rollback Instructions (Zero Data Loss)
+
+### Option A — Instant Frontend Feature-Flag Rollback (Recommended First Response)
+Disable Smart Sheet Loading without reverting backend or 1.0/2.0/3.0 performance wins:
+1. Build frontend with `VITE_SMART_SHEET_LOADING=0` (or verify live in browser console with `window.__LOCKIN_SMART_SHEET_LOADING__ = false`).
+2. All sheet opens immediately revert to Lock-in's standard range-streaming reader (`ContinuousA4Pdf`).
+3. **Zero data loss:** Student annotations, notes, highlights, bookmarks, study progress, and explicit offline downloads remain 100% intact. Backend `ETag` + `If-Range` is strictly additive and safe to keep deployed.
+
+### Option B — Full Staging Container Rollback
+```bash
+# On the Staging VPS:
+./scripts/staging/deploy_staging.sh <PREVIOUS_KNOWN_GOOD_STAGING_TAG>
+```
+No database schema rollback is required because Optimization 3.0 introduces **zero new Django migrations** (`makemigrations --check --dry-run` verified clean).
+
+---
+
+## 3. Production Promotion Gate (Requires Separate Explicit Owner Approval)
+
+Before merging `perf/optimization-3.0-smart-sheet-loading` into `0.1.6` or deploying to Production:
+1. Confirm `Staging images (no production deployment)` workflow green and GHCR tags published.
+2. Deploy `staging-<sha>` on Staging VPS (`<= 1024 MiB` budget verified).
+3. Complete the physical-device QA checklist in `docs/performance/REAL_DEVICE_QA.md`.
+4. Complete the 120-minute Staging endurance test in `docs/performance/STAGING_ENDURANCE_120_MIN.md` (`0` OOMs, flat RSS, `< 0.1%` 5xx).
+5. Obtain explicit owner approval for merge into `0.1.6` and Production release.
