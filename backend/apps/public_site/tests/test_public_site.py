@@ -521,3 +521,24 @@ def test_llms_index_and_full_follow_public_visibility(settings):
         assert "https://lockin.ly/learn/verify-ai/" not in text
         assert "https://lockin.ly/en/learn/verify-ai/" in text
         assert "PUBLISHED_INDEX_MARKER" not in text
+
+
+def test_public_feature_names_are_stable_across_representations(settings):
+    client = production(settings)
+    for language in LANGUAGES:
+        for key, page in pages(language).items():
+            if key == "updates" or is_held_page(key):
+                continue
+            copy = json.dumps(page, ensure_ascii=False)
+            assert not re.search(r"(?:Study Plan|Written Questions|Written Exams|الخطة الدراسية|الأسئلة الكتابية)\s+\d+\.\d+", copy, re.I)
+    row = PublicPage.objects.create(
+        key="tool-plan", language="en", visible=True,
+        published={"heading": "Study Plan 3.0", "lead": "Use Study Plan 3.0 in a 2.5 hour session."},
+    )
+    for path in ("/en/study-tools/plan/", "/en/study-tools/plan.md", "/llms.txt", "/llms-full.txt"):
+        body = client.get(path).content.decode()
+        assert "Study Plan 3.0" not in body
+        assert "2.5 hour session" in body
+    row.refresh_from_db()
+    assert row.published["heading"] == "Study Plan 3.0"
+    assert "0.1.5" in client.get("/updates/").content.decode()

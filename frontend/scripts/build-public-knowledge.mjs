@@ -235,7 +235,7 @@ export function writePublicKnowledge({ check = false } = {}) {
     else { mkdirSync(dirname(absolute), { recursive: true }); writeFileSync(absolute, content); }
   }
   const routes = paths.map((path) => path.slice(1, -1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  const block = '    # BEGIN GENERATED PUBLIC KNOWLEDGE\n    # Exact published routes only; no prefix grant to private/help/API paths.\n    location ~ ^/(' + routes + ')/$ {\n        set $lockin_robots "index, follow, max-image-preview:large";\n        try_files ${uri}index.html =404;\n    }\n    location ~ ^/(' + routes + ')(?:/index\\.html)?$ {\n        return 308 /$1/$is_args$args;\n    }\n    location = /llms.txt {\n        default_type text/plain;\n        try_files $uri =404;\n    }\n    # END GENERATED PUBLIC KNOWLEDGE\n';
+  const block = '    # BEGIN GENERATED PUBLIC KNOWLEDGE\n    # Exact published routes only; no prefix grant to private/help/API paths.\n    location ~ ^/(' + routes + ')/$ {\n        set $lockin_robots "index, follow, max-image-preview:large";\n        try_files ${uri}index.html =404;\n    }\n    location ~ ^/(' + routes + ')(?:/index\\.html)?$ {\n        return 308 /$1/$is_args$args;\n    }\n    # END GENERATED PUBLIC KNOWLEDGE\n';
   for (const path of ["frontend/nginx/default.conf", "deploy/container-host/nginx.conf.template"]) {
     const absolute = resolve(repoRoot, path), original = readFileSync(absolute, "utf8").replace(/\r\n/g, "\n");
     const pattern = /    # BEGIN GENERATED PUBLIC KNOWLEDGE[\s\S]*?    # END GENERATED PUBLIC KNOWLEDGE\n(?:\n)?|    # Only these static, account-independent pages[\s\S]*?(?=    location = \/sitemap\.xml)/;

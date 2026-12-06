@@ -1,3 +1,4 @@
+import re
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -173,3 +174,34 @@ def page_path(key: str, language: str = "ar") -> str:
     if key.startswith("learn-"):
         return f"{prefix}/learn/{key[6:]}/"
     return f"{prefix}/{key}/"
+
+
+# Stable public feature names. Release numbers remain valid in release notes.
+# Do not alter study quantities, decimal values, or unrelated article citations.
+_PUBLIC_FEATURE_SUFFIX = re.compile(
+    r"(?P<name>Study Plan|Written Questions|Written Exams|Written sheet exams|"
+    r"Lock-in Intelligence|Free Access|Reading Mode|Learn from Others|"
+    r"الخطة الدراسية|الأسئلة الكتابية|امتحانات الشيتات الكتابية|"
+    r"الكتابي|الخطة|وضع القراءة|الوصول المجاني)\s+[vV]?[0-9]+(?:\.[0-9]+)+\b",
+    re.IGNORECASE,
+)
+
+
+def public_feature_text(value: str) -> str:
+    return _PUBLIC_FEATURE_SUFFIX.sub(r"\g<name>", value)
+
+
+def public_page_copy(key: str, page: dict[str, Any]) -> dict[str, Any]:
+    if key == "updates":
+        return page
+    result = dict(page)
+    for field in ("label", "heading", "title", "description", "lead"):
+        if isinstance(result.get(field), str):
+            result[field] = public_feature_text(result[field])
+    if "blocks" in result:
+        result["blocks"] = [
+            {**block, "heading": public_feature_text(block["heading"]),
+             "text": public_feature_text(block["text"])}
+            for block in result["blocks"]
+        ]
+    return result

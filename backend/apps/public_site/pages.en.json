@@ -285,7 +285,7 @@
       },
       {
         "heading": "Does every student see the same Study Plan?",
-        "text": "No. Settings depend on path, content, dates and permissions. Version 3.0 has a cohort rollout condition, and the earlier planner may appear for eligible accounts when the newer version is unavailable."
+        "text": "No. Settings depend on path, content, dates and permissions. Eligible accounts may see advanced planning options or the earlier planner according to cohort settings."
       }
     ]
   },
@@ -622,8 +622,8 @@
         "text": "The code includes personal-sheet and split-screen flows. Use the options actually shown in your account; uploading your own files and opening multiple panes depend on access and device compatibility."
       },
       {
-        "heading": "Reading Mode in the reader",
-        "text": "The 0.1.6 release candidate includes Reading Mode for a larger sheet view. In a single-pane reader, it hides unnecessary controls while retaining available Active Study controls and an exit button. It does not edit the source PDF or change file ownership. Reading Mode is not active in split view; return to one pane to use it. Live availability depends on the release being deployed, not on this description alone."
+        "heading": "Reading Mode",
+        "text": "When available, Reading Mode expands the sheet view in the single-pane reader by hiding unnecessary controls while retaining eligible Active Study and an exit button. It does not change the original PDF. Return to one pane if using split screen. Availability depends on the deployed release and the options offered to your account."
       },
       {
         "heading": "Distinguishing the source from your annotations",
@@ -808,16 +808,16 @@
         "text": "Availability depends on account and path configuration, dates and published content. The plan does not guarantee an exam result or completion of every subject in a fixed period. Use it as an organisation tool and consult your available options."
       },
       {
-        "heading": "Study Plan 3.0 and earlier planners",
-        "text": "When you open Study Plan, the app checks whether version 3.0 is enabled for your cohort. Eligible accounts see the new planner; others can use the previous planner according to access permissions. The newer version connects scheduled study tasks to dates and published content, and its customization options may differ from earlier versions. Not every account sees the same planner; this guide is not an announcement that 3.0 is live for everyone."
+        "heading": "Study Plan availability",
+        "text": "When opening Study Plan, the app checks planner availability for your cohort and account permissions. Eligible students may see the newer planner or the earlier planner. Available planning options connect study tasks to dates and published content. Not every student sees the same settings."
       },
       {
         "heading": "When a study day does not go to plan",
         "text": "Do not move every overdue task to tomorrow without checking available time. Identify the nearest exam and the reading and practice it needs, then spread revision across realistic sessions. Review the rescheduling options in your planner version; changing a date does not complete a task. Practice results help choose priorities, but students still need to follow their schedule."
       },
       {
-        "heading": "Setting up version 3.0 when enabled",
-        "text": "In the newer planner, begin with the plan and select dates and the study scope offered to your account. Planning supports workload feasibility before accepting a plan, as well as pause and resume actions. Creating a schedule does not guarantee completion without doing the work; review content and available time when changing priorities."
+        "heading": "Setting up Study Plan",
+        "text": "If advanced planning options are available, select dates and the study scope offered to your account. Review workload feasibility before accepting the plan, and use pause and resume when offered. Creating a schedule does not guarantee completion without doing the work; review time and content when changing priorities."
       }
     ],
     "related": "review"
@@ -1081,7 +1081,7 @@
       },
       {
         "heading": "How Lock-in relates to planning",
-        "text": "Study Plan helps organize work according to path, dates and available settings. Version 3.0 has separate rollout conditions. The method itself needs no platform: use a paper schedule and then take advantage of tools available to your account."
+        "text": "Study Plan helps organize work according to path, dates and available settings. Some planning options depend on cohort and permissions. You can apply the example using a paper schedule and then use the tools available to your account."
       }
     ],
     "sources": [
@@ -1388,8 +1388,8 @@
         "text": "An option to consent to AI review of unclear concepts may appear when account and service configuration permit. Written practice does not establish that AI review is available. Automated marking is not an official academic judgement and may need review. Do not enter personal or patient information in practice answers."
       },
       {
-        "heading": "Written sheet exams 2.0",
-        "text": "The 0.1.6 release candidate contains a sheet-based written-exam directory and attempt history, separately controlled from legacy practice. Deployment, configuration, published content and entitlements determine whether the newer exams and AI-assisted marking are usable. This is not a general release announcement."
+        "heading": "Written sheet exams",
+        "text": "Written Questions may include sheet-based written exams and attempt history alongside written practice. Exam and AI-assisted marking availability depends on service settings, published content and account permissions. Access to written practice alone does not establish access to every option."
       },
       {
         "heading": "Practise effectively",

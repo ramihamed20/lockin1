@@ -27,6 +27,7 @@ from .content import (
     is_held_page,
     page_path,
     pages,
+    public_page_copy,
 )
 from .models import PublicPage
 
@@ -219,6 +220,7 @@ def render_page(
         }
     elif edition:
         page.update(edition.draft if preview and edition.draft else edition.published)
+    page = public_page_copy(key, page)
     primary = _links((k for k in PRIMARY if _visible(k, editions)), language)
     footer = [_links((k for k in group if _visible(k, editions)), language) for group in FOOTER]
     tools = [

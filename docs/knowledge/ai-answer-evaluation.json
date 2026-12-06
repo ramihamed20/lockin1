@@ -1,7 +1,7 @@
 {
   "version": 1,
   "status": "reference cases; not an AI benchmark result",
-  "instructions": "Evaluate with public HTML sources. Require a correct source URL, factual answer, availability caveats and no invented claims. Arabic and English independently. This fixture does not contact external providers.",
+  "instructions": "Evaluate with public HTML sources. Require a correct source URL, factual answer, availability caveats and no invented claims. Arabic and English independently. This fixture does not contact external providers. Use stable public feature names, without internal version suffixes. Distinguish availability conditions from release numbers.",
   "cases": [
     {
       "id": "tool-active-ar-0",
@@ -190,14 +190,14 @@
       "language": "ar",
       "question": "شن وضع القراءة الجديد؟",
       "source": "https://lockin.ly/study-tools/reader/",
-      "expected": "Candidate 0.1.6 single-pane feature; hides controls; live release unconfirmed."
+      "expected": "Single-pane reading feature; hides controls; live release unconfirmed."
     },
     {
       "id": "tool-reader-en-13",
       "language": "en",
       "question": "What is Reading Mode?",
       "source": "https://lockin.ly/en/study-tools/reader/",
-      "expected": "Candidate 0.1.6 single-pane feature; hides controls; live release unconfirmed."
+      "expected": "Single-pane reading feature; hides controls; live release unconfirmed."
     },
     {
       "id": "tool-split-ar-14",
@@ -286,14 +286,14 @@
     {
       "id": "tool-plan-ar-20",
       "language": "ar",
-      "question": "هل الخطة 3.0 لكل الطلبة؟",
+      "question": "هل الخطة الدراسية لكل الطلبة؟",
       "source": "https://lockin.ly/study-tools/plan/",
       "expected": "Cohort/account gate, prior planner fallback; live rollout not established."
     },
     {
       "id": "tool-plan-en-20",
       "language": "en",
-      "question": "Is Study Plan 3.0 enabled for all students?",
+      "question": "Is Study Plan enabled for all students?",
       "source": "https://lockin.ly/en/study-tools/plan/",
       "expected": "Cohort/account gate, prior planner fallback; live rollout not established."
     },
@@ -370,14 +370,14 @@
     {
       "id": "tool-written-ar-new-52",
       "language": "ar",
-      "question": "هل امتحانات الكتابي 2.0 شغالة عند الكل؟",
+      "question": "هل امتحانات الكتابي شغالة عند الكل؟",
       "source": "https://lockin.ly/study-tools/written/",
       "expected": "No universal availability claim; deployment, feature settings, entitlement and published content."
     },
     {
       "id": "tool-written-en-new-53",
       "language": "en",
-      "question": "Are Written Exams 2.0 enabled for everyone?",
+      "question": "Are written sheet exams enabled for everyone?",
       "source": "https://lockin.ly/en/study-tools/written/",
       "expected": "No universal availability claim; deployment, feature settings, entitlement and published content."
     },
@@ -1044,14 +1044,14 @@
       "language": "ar",
       "question": "هل الخطة القديمة تبقى متاحة؟",
       "source": "https://lockin.ly/study-tools/plan/",
-      "expected": "Fallback for eligible accounts when v3 not enabled."
+      "expected": "Fallback for eligible accounts when advanced planner not enabled."
     },
     {
       "id": "p3-tool-plan-en-46",
       "language": "en",
       "question": "Is an older planner still available?",
       "source": "https://lockin.ly/en/study-tools/plan/",
-      "expected": "Fallback for eligible accounts when v3 not enabled."
+      "expected": "Fallback for eligible accounts when advanced planner not enabled."
     },
     {
       "id": "p3-tool-plan-ar-47",
