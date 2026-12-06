@@ -75,8 +75,9 @@ export function catalogPageBitmapScale(width, height, zoom, dpr, maximumPixels) 
 }
 
 
-/** Keep the single-reader buffer, but reduce speculative work in split view. */
-export function catalogRenderOverscan(zoom, visiblePanes = 1) {
+/** Keep the single-reader buffer, but reduce speculative work on phones and split view. */
+export function catalogRenderOverscan(zoom, visiblePanes = 1, compactPhone = false) {
+  if (compactPhone) return 1;
   const normal = zoom > 1 ? 2 : WORKSPACE_RENDER.catalogOverscanPages;
   if (visiblePanes <= 1) return normal;
   return visiblePanes >= 3 ? 1 : Math.min(2, normal);

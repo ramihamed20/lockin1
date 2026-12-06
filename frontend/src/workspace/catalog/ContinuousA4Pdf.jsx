@@ -441,6 +441,15 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
           });
           onPageRendered?.(window.performance.now() - renderStarted);
           onPageOutcome?.(pageNumber, false);
+          // Once the page bitmap is swapped onto the visible canvas, PDF.js's
+          // cached operator list and decoded XObjects are no longer needed
+          // unless a high-zoom detail canvas will re-render from this page.
+          const currentDpr = Math.max(1, Number(window.devicePixelRatio) || 1);
+          const currentTargetScale = currentDpr * Math.max(0.01, Number(detailStateRef.current?.renderZoom) || 1);
+          if (!pdfDetailNeeded(qualityScale, currentTargetScale)) {
+            releasePdfPageResources(pdfPage);
+            if (loadedPageRef.current === pdfPage) loadedPageRef.current = null;
+          }
         } catch (error) {
           if (!isCancelled() && error?.name !== "RenderingCancelledException") {
             renderedRef.current = { documentProxy: null, qualityScale: 0 };
@@ -1054,6 +1063,11 @@ export function ContinuousA4Pdf({
     return () => window.cancelAnimationFrame(frame);
   }, [documentProxy, onDocumentReady]);
 
+  const compactPhone = stageViewport.width <= 600 && Boolean(window.matchMedia?.("(pointer: coarse)").matches);
+  const observerMargin = compactPhone || isSplitPane
+    ? (isHorizontal ? "0px 90%" : "90% 0px")
+    : (isHorizontal ? "0px 160%" : "160% 0px");
+
   useEffect(() => {
     const stage = stageRef.current;
     const documentRoot = documentRootRef.current;
@@ -1092,7 +1106,7 @@ export function ContinuousA4Pdf({
       if (!nextPages.size) return;
       if (renderControllerRef.current.suspended) pendingNearbyPagesRef.current = nextPages;
       else commitNearbyPages(nextPages);
-    }, { root: stage, rootMargin: isHorizontal ? "0px 160%" : "160% 0px", threshold: 0 });
+    }, { root: stage, rootMargin: observerMargin, threshold: 0 });
     const pageObserver = new window.IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         const key = Number(/** @type {HTMLElement} */ (entry.target).dataset.workspacePage);
@@ -1125,7 +1139,7 @@ export function ContinuousA4Pdf({
       pageObserver.disconnect();
       documentRoot.removeEventListener("workspace:zoomgeometrysettled", updateCurrentFromGeometry);
     };
-  }, [commitNearbyPages, commitPrimaryPage, documentRootRef, isHorizontal, notifyViewportSettled, pageCount, pageGeometryReady, stageRef, visiblePageCount, visiblePageStart, virtualPages, wakeToken]);
+  }, [commitNearbyPages, commitPrimaryPage, documentRootRef, notifyViewportSettled, observerMargin, pageCount, pageGeometryReady, stageRef, visiblePageCount, visiblePageStart, virtualPages, wakeToken]);
 
   // Nothing is laid out at a guessed page shape. The sheet knows its page count
   // long before the file is open, so the reader used to raise a full document of
@@ -1141,8 +1155,8 @@ export function ContinuousA4Pdf({
   const firstVisiblePage = pdfPages[0] || 1;
   const lastVisiblePage = pdfPages.at(-1) || firstVisiblePage;
   // Enlarged page bitmaps consume much more GPU memory. Keep fewer off-screen
-  // pages rasterized while zoomed in; retain the wider buffer at fit/zoom-out.
-  const renderOverscanPages = catalogRenderOverscan(zoom, isSplitPane ? splitIds.length : 1);
+  // pages rasterized while zoomed in or on phones; retain the wider buffer on desktop.
+  const renderOverscanPages = catalogRenderOverscan(zoom, isSplitPane ? splitIds.length : 1, compactPhone);
   // The render observer's margin is a share of the stage height, so a sheet of
   // short 16:9 slides admits several times more pages than a tall A4 one, and
   // every extra page is a full-size canvas held in memory. This is how far the
@@ -1153,6 +1167,7 @@ export function ContinuousA4Pdf({
     const pagesOnScreen = isHorizontal ? 1 : Math.ceil(stageViewport.height / pageHeight);
     return Math.max(1, pagesOnScreen) + renderOverscanPages;
   }, [defaultPageAspectRatio, isHorizontal, renderOverscanPages, stageViewport.height, zoom]);
+  const canvasMountReach = compactPhone || isSplitPane ? Math.max(renderReach + 1, 3) : renderReach * 2;
   const pagesToRender = useMemo(() => {
     const next = new Set();
     for (let offset = -renderOverscanPages; offset <= renderOverscanPages; offset += 1) {
@@ -1316,13 +1331,13 @@ export function ContinuousA4Pdf({
             }}
             aria-label={entry.kind === "virtual" ? `${entry.background} workspace page after PDF page ${entry.pdfPage}` : `PDF page ${entry.pdfPage} of ${pageCount}`}
           >
-            {entry.kind === "pdf" && paneActive && (pagesToRender.has(entry.pdfPage) || Math.abs(entry.pdfPage - primaryPage) <= renderReach * 2) && <A4PdfCanvas
+            {entry.kind === "pdf" && paneActive && (pagesToRender.has(entry.pdfPage) || Math.abs(entry.pdfPage - primaryPage) <= canvasMountReach) && <A4PdfCanvas
               documentProxy={documentProxy}
               pageNumber={entry.pdfPage}
               pageAspectRatio={pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio}
               renderZoom={renderScale}
               shouldRender={pagesToRender.has(entry.pdfPage)}
-              evictionDelayMs={isSplitPane || Math.abs(entry.pdfPage - primaryPage) > renderReach * 2 ? DISTANT_CANVAS_EVICTION_MS : CANVAS_EVICTION_MS}
+              evictionDelayMs={isSplitPane || compactPhone || Math.abs(entry.pdfPage - primaryPage) > canvasMountReach ? DISTANT_CANVAS_EVICTION_MS : CANVAS_EVICTION_MS}
               renderRevision={pagesToRender.has(entry.pdfPage) ? renderRevision : 0}
               wakeToken={wakeToken}
               renderController={renderControllerRef.current}
