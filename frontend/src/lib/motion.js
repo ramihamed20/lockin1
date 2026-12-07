@@ -55,9 +55,13 @@ export function mergeRefs(...refs) {
 export function applyInert(node, isInert) {
   if (!node) return;
   try {
-    if ("inert" in node) node.inert = Boolean(isInert);
-    else if (isInert) node.setAttribute("inert", "");
-    else node.removeAttribute("inert");
+    if ("inert" in node) {
+      node.inert = Boolean(isInert);
+    } else {
+      const element = /** @type {Element} */ (node);
+      if (isInert) element.setAttribute("inert", "");
+      else element.removeAttribute("inert");
+    }
   } catch {
     // Ignore read-only environments or non-HTML nodes.
   }
