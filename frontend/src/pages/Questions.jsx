@@ -11,6 +11,7 @@ import { useAsyncData } from "../hooks/useAsyncData.js";
 import { Icon } from "../lib/icons.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
 import { CatalogTile } from "../components/learning/CatalogTile.jsx";
+import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { QuestionExplanation } from "../components/shared/QuestionExplanation.jsx";
 import { gradeRecordedRetry } from "../lib/practiceRetry.js";
@@ -64,8 +65,7 @@ function useQuestionMaterials(user, categoryId) {
 }
 
 export default function Questions({ user = null }) {
-  const { t } = useI18n();
-  const { direction } = useI18n();
+  const { t, direction } = useI18n();
   const [params] = useSearchParams();
   const pilot = useAsyncData(
     (signal) => user?.id ? learnFromOthersApi.options(signal) : Promise.resolve(null), [user?.id]
@@ -74,17 +74,13 @@ export default function Questions({ user = null }) {
   const isPilot = Boolean(selected?.id && params.get("curriculum") === selected.id);
   const categories = cohortCategories(user);
   const university = direction === "rtl" ? selected?.program_name_ar : selected?.program_name_en;
-  const universityPath = selected ? `/materials?curriculum=${selected.id}` : "";
 
   return (
     <Page width="reading" title={t("route.questions")} headingHandled>
       <section className="question-directory" aria-labelledby="question-sources-heading">
-        <QuestionDirectoryHeader id="question-sources-heading" title={t("route.questions")}
-          subtitle={isPilot ? university : ""} backTo={isPilot ? universityPath : ""}
-          backLabel={university || ""} />
-        {selected && !params.has("curriculum") && <Link className="btn btn-soft" to={universityPath}>
-          {t("materials.openNamed", { name: university })}
-        </Link>}
+        <QuestionDirectoryHeader id="question-sources-heading" title={t("route.questions")} />
+        {selected && (isPilot || !params.has("curriculum")) && <CurriculumSwitch university={university}
+          to={isPilot ? "/questions" : pilotQuestionPath(selected.id)} showingPilot={isPilot} />}
         {isPilot ? <PilotQuestions key={`${user.id}/${selected.id}/${params.get("source")}/${params.get("sheet")}`}
           destination={selected} source={params.get("source")} sheetId={params.get("sheet")} />
           : params.has("curriculum")
@@ -357,11 +353,11 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
   const [travel, setTravel] = useState("forward");
   // Restart is a practice round over the same sheet. The server keeps each
   // student's one graded answer (and its XP) for good, so a round never touches
-  // it: questions already answered are re-graded here from the verdict the
-  // server already revealed, and a question never answered still goes to the
-  // server like any first answer.
+  // it. A first correct retry can earn reduced XP, and a question never
+  // answered still goes to the server like any first answer.
   const [replay, setReplay] = useState(/** @type {Record<string, any> | null} */ (null));
   const [round, setRound] = useState(0);
+  const activeRound = useRef(0);
   const playerRef = useRef(null);
   const total = questions.length;
   const question = questions[index];
@@ -372,12 +368,14 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
 
   function record(questionId, answer, local = false) {
     if (!local) setAnswers((current) => (current[questionId] ? current : { ...current, [questionId]: answer }));
-    setReplay((current) => (current && !current[questionId] ? { ...current, [questionId]: answer } : current));
+    if (round !== activeRound.current) return;
+    setReplay((current) => (current && (local || !current[questionId]) ? { ...current, [questionId]: answer } : current));
   }
 
   function restart() {
     setReplay({});
-    setRound((current) => current + 1);
+    activeRound.current += 1;
+    setRound(activeRound.current);
     setFinished(false);
     setTravel("back");
     setIndex(0);
@@ -466,7 +464,7 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
           <strong aria-live="polite">{t("questions.progress", { index: position, total })}</strong>
           <span className="question-progress-side">
             <span className="muted">{t("questions.remaining", { count: total - position })}</span>
-            {Object.keys(shown).length > 0 && <button className="btn btn-ghost compact" type="button" onClick={restart}><Icon name="reset" size={14} />{t("questions.restart")}</button>}
+            <button className="btn btn-ghost compact" type="button" onClick={restart}><Icon name="reset" size={14} />{t("questions.restart")}</button>
           </span>
         </div>
         <div
@@ -481,7 +479,7 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
           <QuestionRail questions={questions} answers={shown} current={index} />
         </div>
       </header>
-      {replay && <p className="save-hint question-replay-note" role="status">{t("questions.restartNote")}</p>}
+      {replay && <p className="save-hint question-replay-note" role="status">{t(pilotDestination ? "questions.pilotRestartNote" : "questions.restartNote")}</p>}
       <PracticeItem
         key={`${round}:${question.id}`}
         sheetId={question.sheet_id || sheetId}
@@ -578,37 +576,35 @@ function PracticeItem({ sheetId, userId, source, pilotDestination, question, ans
       return;
     }
     if (recorded) {
-      // Practice round on a question the server already graded: worth no XP.
-      // The server counts a wrong try as another mistake in Review; if it cannot
-      // be reached the try is still judged here against the recorded verdict.
       inFlight.current = true;
-      setPending(true);
       setError("");
       const immediate = gradeRecordedRetry(question, recorded, choiceIds);
+      const correctIds = recorded.correct_choice_ids || [];
+      const fallback = immediate || {
+        ...recorded, correct_choice_ids: correctIds, selected_choice_ids: choiceIds,
+        is_correct: choiceIds.length === correctIds.length && choiceIds.every(id => correctIds.includes(id)),
+        xp_awarded: 0
+      };
+      answeredHere.current = true;
       if (immediate) {
-        answeredHere.current = true;
         onAnswered(question.id, immediate, true);
-        setPending(false);
-        // Only practice feedback is immediate. The server still records the
-        // retry, counts mistakes and enforces access; this never awards XP.
-        void catalogWorkspaceApi.retryQuestion(sheetId, question.id, choiceIds).catch(() => undefined);
-        return;
+      } else {
+        setPending(true);
       }
-      let correctIds = recorded.correct_choice_ids || [];
-      let isCorrect = choiceIds.length === correctIds.length && choiceIds.every((id) => correctIds.includes(id));
       try {
         const response = await catalogWorkspaceApi.retryQuestion(sheetId, question.id, choiceIds);
-        if (typeof response?.is_correct === "boolean") {
-          isCorrect = response.is_correct;
-          if (Array.isArray(response.correct_choice_ids)) correctIds = response.correct_choice_ids;
-        }
+        onAnswered(question.id, {
+          ...fallback,
+          correct_choice_ids: response.correct_choice_ids ?? fallback.correct_choice_ids,
+          is_correct: response.is_correct ?? fallback.is_correct,
+          xp_awarded: response.xp_awarded ?? 0
+        }, true);
       } catch {
-        // Offline or rejected: keep the local verdict.
+        if (!immediate) onAnswered(question.id, fallback, true);
+      } finally {
+        inFlight.current = false;
+        setPending(false);
       }
-      answeredHere.current = true;
-      onAnswered(question.id, { ...recorded, correct_choice_ids: correctIds, selected_choice_ids: choiceIds, is_correct: isCorrect, xp_awarded: 0 }, true);
-      inFlight.current = false;
-      setPending(false);
       return;
     }
     inFlight.current = true;

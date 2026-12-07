@@ -87,7 +87,7 @@
       "requirements": "Content depends on your study path and access; not every subject is available to every student."
     },
     "materials": {
-      "requirements": "A sheet appears when it is published for your study path and available to your account."
+      "requirements": "Your account shows published sheets available for your study path. If Learn from Others is available to you, enabling it may reveal sheets from another curriculum."
     },
     "notes": {
       "requirements": "Inside the sheets available to your account; saving and syncing between your devices depend on your connection."
@@ -96,7 +96,7 @@
       "requirements": "A prepared sheet with published questions for the chosen difficulty. Customization and the Pomodoro style are available in the Focus reader only for new sheets prepared with a page-based question bank."
     },
     "questions": {
-      "requirements": "Only sources and published questions for your study path appear; Mix and Lab are available to Tripoli Dentistry Year 2 where published questions exist."
+      "requirements": "Your account shows the published sources and questions available to you. Learn from Others adds sources for eligible study paths. Mix and Lab are available in the primary curriculum for Tripoli Dentistry Year 2 where published questions exist."
     },
     "review": {
       "requirements": "Your daily review selects up to 20 due questions from your mistake bank using the existing schedule, prioritising repeated mistakes. You can also choose a subject."

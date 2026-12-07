@@ -38,6 +38,7 @@ from .written_views import user_for
 class StartSerializer(StrictSerializer):
     key = serializers.UUIDField()
     previous = serializers.UUIDField(required=False)
+    discard_draft = serializers.BooleanField(default=False)
 
 
 class DraftSerializer(StrictSerializer):
@@ -184,6 +185,7 @@ class ExamStartView(WrittenExamView):
             exam_id,
             data.validated_data["key"],
             previous=data.validated_data.get("previous"),
+            discard_draft=data.validated_data["discard_draft"],
         )
         return Response(session_payload(session))
 

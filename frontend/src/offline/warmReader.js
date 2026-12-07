@@ -24,13 +24,14 @@ async function waitForServiceWorkerController() {
 }
 
 async function waitForCached(urls) {
-  if (typeof caches === "undefined" || !urls.length) return;
+  if (typeof caches === "undefined" || !urls.length) return true;
   const deadline = Date.now() + 1_500;
   while (Date.now() < deadline) {
     const matches = await Promise.all(urls.map((url) => caches.match(url).catch(() => undefined)));
-    if (matches.every(Boolean)) return;
+    if (matches.every(Boolean)) return true;
     await new Promise((resolve) => globalThis.setTimeout(resolve, 40));
   }
+  return false;
 }
 
 /**
@@ -71,8 +72,13 @@ export function warmOfflinePdfReader() {
       if (!alreadyCached) missing.push(url);
     }
     if (missing.length) {
-      await Promise.all(missing.map((url) => fetch(url).then((res) => res.arrayBuffer()).catch(() => undefined)));
-      await waitForCached(missing);
+      const fetched = await Promise.all(missing.map((url) =>
+        fetch(url)
+          .then((res) => (res.ok ? res.arrayBuffer().then(() => true) : false))
+          .catch(() => false)
+      ));
+      const allCached = fetched.every(Boolean) && await waitForCached(missing);
+      if (!allCached) readerWarmPromise = null;
     }
   })().catch(() => {
     readerWarmPromise = null;

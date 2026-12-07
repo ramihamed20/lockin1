@@ -231,6 +231,7 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
     context.setTransform(ratio, 0, 0, ratio, -x * ratio, -y * ratio);
     if (canvas) {
       canvas.style.mixBlendMode = blend;
+      canvas.toggleAttribute("data-under-ink", blend === "multiply");
       canvas.style.opacity = String(opacity);
     }
     return { width, height };
@@ -261,7 +262,9 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
       context.setTransform(ratio, 0, 0, ratio, -x * ratio, -y * ratio);
       if (canvas) {
         canvas.style.opacity = "1";
-        canvas.style.mixBlendMode = annotation?.type === "highlighter" ? "multiply" : "normal";
+        const highlighter = annotation?.type === "highlighter";
+        canvas.style.mixBlendMode = highlighter ? "multiply" : "normal";
+        canvas.toggleAttribute("data-under-ink", highlighter);
       }
       context.clearRect(0, 0, width, height);
       context.save();

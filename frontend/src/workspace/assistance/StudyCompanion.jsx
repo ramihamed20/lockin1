@@ -202,12 +202,31 @@ export default function StudyCompanion({ userId, documentId, versionId, edition 
   }, [documentId, enabled, key, page, versionId, view, retry]);
   useEffect(() => {
     if (!surface) return undefined;
+    let frame = 0;
+    if (surface !== "idea") {
+      frame = requestAnimationFrame(() => {
+        const panel = rootRef.current?.querySelector('.study-companion-options[role="dialog"]');
+        if (panel && !panel.contains(document.activeElement)) {
+          panel.querySelector("header button")?.focus({ preventScroll: true });
+        }
+      });
+    }
     function outside(event) { if (!rootRef.current?.contains(event.target)) setSurface(""); }
-    function escape(event) { if (event.key === "Escape") { event.stopPropagation(); setSurface(""); petRef.current?.focus(); } }
+    function escape(event) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setSurface("");
+      setReviewIdea(null);
+      petRef.current?.focus({ preventScroll: true });
+    }
     document.addEventListener("pointerdown", outside);
-    rootRef.current?.addEventListener("keydown", escape);
-    const root = rootRef.current;
-    return () => { document.removeEventListener("pointerdown", outside); root?.removeEventListener("keydown", escape); };
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape, true);
+    };
   }, [surface]);
   useEffect(() => {
     if (surface !== "saved" || !enabled) return undefined;

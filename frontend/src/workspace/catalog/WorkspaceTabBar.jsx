@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Columns2, FileText, Folder, NotebookPen, Plus, X, Youtube } from "lucide-react";
 import { personalSheetsApi } from "../../api/personalSheets.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
+import { usePresence } from "../../lib/motion.js";
 import { currentAppLocale } from "../../lib/i18n.js";
 import { requestFocusVideo } from "./focusVideo.js";
 import { personalTabId, sheetTabId } from "./workspaceTabs.js";
@@ -70,7 +71,7 @@ function usePersonalChoices(subject) {
  * Two plain steps instead of a search box, so a sheet is never lost to a
  * misspelt name: pick the subject, then pick the sheet in it.
  */
-function SheetPicker({ materials, openIds, onPick, onClose }) {
+function SheetPicker({ materials, openIds, onPick, onClose, closing }) {
   const { t } = useI18n();
   const [subject, setSubject] = useState(null);
   const panelRef = useRef(null);
@@ -79,6 +80,7 @@ function SheetPicker({ materials, openIds, onPick, onClose }) {
   const backRef = useRef(() => {});
   backRef.current = () => { if (subject) setSubject(null); else closeRef.current(); };
   useEffect(() => {
+    if (closing) return undefined;
     const escape = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -101,17 +103,18 @@ function SheetPicker({ materials, openIds, onPick, onClose }) {
     };
     document.addEventListener("keydown", escape, true);
     return () => document.removeEventListener("keydown", escape, true);
-  }, []);
+  }, [closing]);
   // The first step starts on its first subject; the second on "back", which is
   // there at once while the student's own sheets are still loading.
   useEffect(() => {
+    if (closing) return;
     const panel = panelRef.current;
     (panel?.querySelector(subject ? ".workspace-tabs-picker-back" : ".workspace-tabs-picker-list button") || panel?.querySelector("button"))?.focus({ preventScroll: true });
-  }, [subject]);
+  }, [closing, subject]);
   const published = useMemo(() => (subject ? subjectSheets(subject) : []), [subject]);
   const own = usePersonalChoices(subject);
   const title = subject ? subject.title : t("workspaceTabs.chooseSubject");
-  return <div className="workspace-tabs-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div className="workspace-tabs-backdrop" data-exiting={closing ? "" : undefined} aria-hidden={closing || undefined} inert={closing ? "" : undefined} onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={panelRef} className="workspace-tabs-picker" role="dialog" aria-modal="true" aria-label={t("workspaceTabs.openSheet")} data-step={subject ? "sheets" : "subjects"}>
       <header>
         {subject && <button type="button" className="workspace-tabs-picker-back" aria-label={t("workspaceTabs.backToSubjects")} title={t("workspaceTabs.backToSubjects")} onClick={() => setSubject(null)}><ChevronLeft size={18} /></button>}
@@ -121,7 +124,7 @@ function SheetPicker({ materials, openIds, onPick, onClose }) {
         </div>
         <button type="button" aria-label={t("common.close")} onClick={onClose}><X size={17} /></button>
       </header>
-      <div className="workspace-tabs-picker-list">
+      <div className="workspace-tabs-picker-list" key={subject?.slug || "subjects"}>
         {!subject && <>
           {(materials || []).length === 0 && <p className="workspace-tabs-empty">{t("workspaceTabs.noSubjects")}</p>}
           {(materials || []).map((material) => <button key={material.slug} type="button" onClick={() => setSubject(material)}>
@@ -165,16 +168,17 @@ function SheetChoice({ choice, open, onPick }) {
 export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, onSelect, onClose, onNewWhiteboard, onOpenSheet }) {
   const { t } = useI18n();
   const paneActive = useWorkspacePaneActive();
-  const { dropSplit, splitIds } = useWorkspaceSplit();
+  const { dropSplit, overlayHost, splitIds } = useWorkspaceSplit();
   const { startDrag, shouldSuppressClick, preview } = useWorkspaceTabDrag(dropSplit);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const picker = usePresence(pickerOpen);
   const [menuPosition, setMenuPosition] = useState(null);
   const addRef = useRef(null);
   const menuRef = useRef(null);
   const scrollerRef = useRef(null);
   const activeTabRef = useRef(null);
-  const portalTarget = portalRef?.current || null;
+  const portalTarget = overlayHost || portalRef?.current || null;
   const openIds = useMemo(() => new Set(tabs.map((tab) => tab.id)), [tabs]);
 
   // Each kept reader has its own strip. Reveal its selected document when
@@ -259,7 +263,7 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
       const bottom = Math.min(root.bottom, viewportTop + (viewport?.height || window.innerHeight)) - root.top - 8;
       const topEdge = Math.max(root.top, viewportTop) - root.top + 8;
       const width = Math.max(0, end - start);
-      const menuWidth = Math.min(menu.getBoundingClientRect().width, width);
+      const menuWidth = Math.min(menu.offsetWidth || menu.getBoundingClientRect().width, width);
       const desiredLeft = document.documentElement.dir === "rtl" ? button.right - root.left - menuWidth : button.left - root.left;
       const below = button.bottom - root.top + 6;
       const above = button.top - root.top - 6;
@@ -310,13 +314,40 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
     <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); requestFocusVideo(); }}><Youtube size={18} /><span><strong>{t("focusVideo.menu")}</strong><small>{t("focusVideo.menuHint")}</small></span></button>
   </div>;
 
-  return <div className="workspace-tabs" role="tablist" aria-label={t("workspaceTabs.label")} data-single={tabs.length === 1 ? "" : undefined}>
-    <div ref={scrollerRef} className="workspace-tabs-scroller">
-      {tabs.map((tab) => {
+  const handleTabKeyDown = (event, tab, index, active) => {
+    if (event.altKey && event.key === "Enter" && !active) {
+      event.preventDefault();
+      dropSplit(tab.id, "end");
+      return;
+    }
+    if (tabs.length < 2) return;
+    const rtl = typeof window !== "undefined" && scrollerRef.current
+      && window.getComputedStyle(scrollerRef.current).direction === "rtl";
+    const forward = rtl ? "ArrowLeft" : "ArrowRight";
+    const backward = rtl ? "ArrowRight" : "ArrowLeft";
+    let nextIndex = -1;
+    if (event.key === forward) nextIndex = (index + 1) % tabs.length;
+    else if (event.key === backward) nextIndex = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+    if (nextIndex < 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const target = tabs[nextIndex];
+    if (target) {
+      onSelect(target);
+      const buttons = scrollerRef.current?.querySelectorAll('button[role="tab"]');
+      buttons?.[nextIndex]?.focus();
+    }
+  };
+
+  return <div className="workspace-tabs" data-single={tabs.length === 1 ? "" : undefined}>
+    <div ref={scrollerRef} className="workspace-tabs-scroller" role="tablist" aria-label={t("workspaceTabs.label")}>
+      {tabs.map((tab, index) => {
         const active = tab.id === activeId;
         const label = tabLabel(tab, t);
         return <div key={tab.id} ref={active ? activeTabRef : undefined} className={`workspace-tab${active ? " is-active" : ""}${preview?.id === tab.id ? " is-dragging" : ""}`} data-tab-kind={tab.kind}>
-          <button type="button" role="tab" aria-selected={active} title={currentAppLocale() === "ar" ? (active ? label : `${label} — اسحب لتقسيم الشاشة`) : (active ? label : `${label} — drag into the reader to split`)} onPointerDown={(event) => { if (tabs.length > 1) startDrag(event, tab, label); }} onClick={(event) => { if (shouldSuppressClick()) { event.preventDefault(); event.stopPropagation(); return; } if (!active) onSelect(tab); }} onKeyDown={(event) => { if (event.altKey && event.key === "Enter" && !active) { event.preventDefault(); dropSplit(tab.id, "end"); } }}>
+          <button type="button" role="tab" aria-selected={active} title={currentAppLocale() === "ar" ? (active ? label : `${label} — اسحب لتقسيم الشاشة`) : (active ? label : `${label} — drag into the reader to split`)} onPointerDown={(event) => { if (tabs.length > 1) startDrag(event, tab, label); }} onClick={(event) => { if (shouldSuppressClick()) { event.preventDefault(); event.stopPropagation(); return; } if (!active) onSelect(tab); }} onKeyDown={(event) => handleTabKeyDown(event, tab, index, active)}>
             {tab.kind === "whiteboard" ? <NotebookPen size={14} aria-hidden="true" /> : tab.kind === "personal" ? <Folder size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
             <span dir="auto">{label}</span>
           </button>
@@ -335,6 +366,6 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
     <button ref={addRef} type="button" className={`workspace-tabs-add${menuOpen ? " is-active" : ""}`} aria-label={t("workspaceTabs.newTab")} title={t("workspaceTabs.newTab")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={toggleMenu}><Plus size={16} /></button>
     <WorkspaceTabDragPreview preview={preview} />
     {paneActive && menu && portalTarget && createPortal(menu, portalTarget)}
-    {paneActive && pickerOpen && portalTarget && createPortal(<SheetPicker materials={materials} openIds={openIds} onClose={() => { setPickerOpen(false); restoreFocus(); }} onPick={(choice) => { setPickerOpen(false); onOpenSheet(choice); }} />, portalTarget)}
+    {paneActive && picker.mounted && portalTarget && createPortal(<SheetPicker materials={materials} openIds={openIds} closing={picker.closing} onClose={() => { setPickerOpen(false); restoreFocus(); }} onPick={(choice) => { setPickerOpen(false); onOpenSheet(choice); }} />, portalTarget)}
   </div>;
 }

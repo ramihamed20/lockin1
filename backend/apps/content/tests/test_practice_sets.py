@@ -3,6 +3,7 @@ import struct
 import zipfile
 import zlib
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -189,7 +190,9 @@ def test_students_get_images_never_answers_and_are_graded_server_side(subjects, 
     detail = build_set(admin, anatomy)
     set_id = detail["set"]["id"]
     publish(admin, set_id)
-    student = client_for(create_user(email="practice-student@example.com", cohort=anatomy.cohort))
+    student = client_for(
+        create_user(email="practice-student@example.com", cohort=anatomy.cohort, with_trial=True)
+    )
 
     directory = student.get("/api/v1/catalog/practice").json()["results"]
     opened = student.get(f"/api/v1/catalog/practice/{set_id}")
@@ -352,7 +355,9 @@ def test_deleting_a_set_removes_its_images(
 def published_for(admin: APIClient, anatomy: CatalogSubject, **kwargs):
     detail = build_set(admin, anatomy, **kwargs)
     publish(admin, detail["set"]["id"])
-    student = client_for(create_user(email="practice-xp@example.com", cohort=anatomy.cohort))
+    student = client_for(
+        create_user(email="practice-xp@example.com", cohort=anatomy.cohort, with_trial=True)
+    )
     return detail, student
 
 
@@ -377,21 +382,28 @@ def test_a_typo_is_flagged_as_close_but_stays_wrong() -> None:
     assert not is_correct(typed="Femor", expected="Femur")
 
 
-def test_first_correct_name_earns_xp_once_and_a_wrong_one_earns_none(subjects, admin) -> None:
+def test_first_correct_name_and_retry_earn_xp_once_each(subjects, admin) -> None:
     anatomy, _ = subjects
     detail, student = published_for(admin, anatomy)
     set_id = detail["set"]["id"]
     url = check_url(set_id, slides_of(student, set_id)[0]["id"])
 
     wrong = student.post(url, {"answer": "Femor"}, format="json").json()
-    right = student.post(url, {"answer": "femur"}, format="json").json()
-    again = student.post(url, {"answer": "femur"}, format="json").json()
+    first_try = {"answer": "femur", "attempt_key": str(uuid4())}
+    retry = {"answer": "femur", "attempt_key": str(uuid4())}
+    right = student.post(url, first_try, format="json").json()
+    assert student.post(url, first_try, format="json").json()["xp_awarded"] == 5
+    again = student.post(url, retry, format="json").json()
 
     assert wrong["near_miss"] is True and wrong["xp_awarded"] == 0
     assert right["correct"] and right["xp_awarded"] == 5 and right["near_miss"] is False
-    assert again["correct"] and again["xp_awarded"] == 0
+    assert again["correct"] and again["xp_awarded"] == 2
+    assert student.post(url, retry, format="json").json()["xp_awarded"] == 2
+    later = student.post(url, {"answer": "femur", "attempt_key": str(uuid4())}, format="json")
+    assert later.json()["xp_awarded"] == 0
     ledger = XpTransaction.objects.filter(rule_code="practice_slide_v1")
     assert ledger.count() == 1 and ledger.get().points == 5
+    assert XpTransaction.objects.get(rule_code="practice_slide_retry_v1").points == 2
 
 
 def test_a_hint_lowers_the_award_and_only_applies_to_one_check(subjects, admin) -> None:
@@ -452,7 +464,9 @@ def test_missed_slides_come_back_for_review_and_show_in_stats(subjects, admin) -
 def test_progress_is_per_student(subjects, admin) -> None:
     anatomy, _ = subjects
     detail, student = published_for(admin, anatomy)
-    other = client_for(create_user(email="practice-other@example.com", cohort=anatomy.cohort))
+    other = client_for(
+        create_user(email="practice-other@example.com", cohort=anatomy.cohort, with_trial=True)
+    )
     set_id = detail["set"]["id"]
     first = slides_of(student, set_id)[0]["id"]
     student.post(check_url(set_id, first), {"answer": "x"}, format="json")

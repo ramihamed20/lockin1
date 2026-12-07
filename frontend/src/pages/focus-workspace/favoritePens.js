@@ -1,5 +1,6 @@
 import { PEN_PROFILE } from "../../workspace/ink/strokeModel.js";
 import { TRANSIENT_INK_KIND } from "../../workspace/ink/transientInk.js";
+import { MIN_INK_THICKNESS } from "./constants.js";
 import { normalizeToolColor } from "../../workspace/catalog/toolPalette.js";
 
 /**
@@ -27,7 +28,7 @@ export function normalizeFavoritePen(value) {
     tool: value.tool,
     profile: value.tool === "pen" && PROFILES.has(value.profile) ? value.profile : value.tool === "pen" ? PEN_PROFILE.BALL : PEN_PROFILE.HIGHLIGHTER,
     color,
-    width: Math.round(clamp(value.width, 1, 12, 4) * 100) / 100,
+    width: Math.round(clamp(value.width, MIN_INK_THICKNESS, 12, 4) * 100) / 100,
     opacity: Math.round(clamp(value.opacity, .05, 1, value.tool === "highlighter" ? .34 : 1) * 100) / 100
   };
 }

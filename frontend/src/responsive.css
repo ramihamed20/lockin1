@@ -1067,7 +1067,7 @@
 
   .workspace-v2-mobile-panel {
     top: auto;
-    right: 12px;
+    inset-inline-end: 12px;
     bottom: calc(18px + env(safe-area-inset-bottom));
     width: auto;
     min-width: 104px;

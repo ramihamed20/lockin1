@@ -2,6 +2,7 @@
 import csv
 
 from django.conf import settings
+from platform_core.wallet_environment import wallet_pilot_environment
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.http import HttpResponse
@@ -36,7 +37,7 @@ from .wallet_restrictions import wallet_restrictions_enabled
 
 def operator(request, *, write=False):
     if (
-        getattr(settings, "ENVIRONMENT", "") != "testing"
+        not wallet_pilot_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_ADMIN_API_ENABLED", False) is not True
     ):

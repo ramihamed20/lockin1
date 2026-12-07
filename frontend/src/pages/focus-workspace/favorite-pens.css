@@ -105,7 +105,8 @@
   border-color: var(--accent-border);
 }
 .workspace-favorite-pen-menu {
-  min-width: 210px;
+  min-width: min(210px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
   background: var(--surface);
   border-color: var(--border);
   color: var(--text);

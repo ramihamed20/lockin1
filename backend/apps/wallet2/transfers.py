@@ -3,6 +3,7 @@ import re
 from uuid import UUID
 
 from django.conf import settings
+from platform_core.wallet_environment import wallet_pilot_environment
 from django.db import transaction
 
 from apps.accounts.models import User
@@ -29,7 +30,7 @@ _LIMITS = {"libyana": (1000, 50000), "bank": (1000, 100000)}
 
 def _enabled() -> None:
     if (
-        getattr(settings, "ENVIRONMENT", "") != "testing"
+        not wallet_pilot_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_TRANSFERS_ENABLED", False) is not True
     ):

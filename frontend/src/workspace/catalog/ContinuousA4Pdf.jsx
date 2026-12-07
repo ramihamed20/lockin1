@@ -289,6 +289,10 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
   useEffect(() => releaseDetail, [releaseDetail]);
 
   useEffect(() => {
+    renderQueue.reprioritize?.(`page:${pageNumber}`, priority);
+  }, [pageNumber, priority, renderQueue]);
+
+  useEffect(() => {
     const queueKey = `page:${pageNumber}`;
     if (evictionTimerRef.current) {
       window.clearTimeout(evictionTimerRef.current);
@@ -312,9 +316,12 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
     if (!documentProxy || !shouldRender) {
       renderQueue.cancel(queueKey);
       if (!shouldRender && renderedRef.current.documentProxy) {
-        evictionTimerRef.current = window.setTimeout(() => {
+        const evict = () => {
           evictionTimerRef.current = null;
-          if (renderController.suspended) return;
+          if (renderController.suspended) {
+            evictionTimerRef.current = window.setTimeout(evict, evictionDelayMs);
+            return;
+          }
           for (const canvas of canvasRefs.current) {
             if (!canvas) continue;
             canvas.width = 0;
@@ -323,7 +330,8 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
           renderedRef.current = { documentProxy: null, qualityScale: 0 };
           releasePdfPageResources(loadedPageRef.current);
           loadedPageRef.current = null;
-        }, evictionDelayMs);
+        };
+        evictionTimerRef.current = window.setTimeout(evict, evictionDelayMs);
       }
       return undefined;
     }
@@ -348,7 +356,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
     const renderGeneration = renderController.generation;
     const cancelQueuedRender = renderQueue.enqueue({
       key: queueKey,
-      priority,
+      priority: detailStateRef.current.priority,
       run: async ({ isCancelled, registerCancel }) => {
         let renderTask;
         /** @type {null | (() => void)} */
@@ -393,7 +401,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
               }
               continueRendering();
             };
-            if (renderController.scrolling && deferDuringScroll(priority, canvasRefs.current[visibleCanvasRef.current])) {
+            if (renderController.scrolling && deferDuringScroll(detailStateRef.current.priority, canvasRefs.current[visibleCanvasRef.current])) {
               // pdf.js paints on the main thread. Off-screen pages, and pages
               // that already show a bitmap, wait until the scroll settles, so
               // the finger's pointer events are never queued behind page
@@ -480,7 +488,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
     });
 
     return cancelQueuedRender;
-  }, [documentProxy, evictionDelayMs, onPageGeometry, onPageOutcome, onPageRendered, pageNumber, paneActive, priority, qualityScale, maximumPixels, renderController, renderQueue, renderRevision, shouldRender, wakeToken]);
+  }, [documentProxy, evictionDelayMs, onPageGeometry, onPageOutcome, onPageRendered, pageNumber, paneActive, qualityScale, maximumPixels, renderController, renderQueue, renderRevision, shouldRender, wakeToken]);
 
   useLayoutEffect(() => {
     const primaryCanvases = [...canvasRefs.current];
@@ -1078,6 +1086,7 @@ export function ContinuousA4Pdf({
     const documentRoot = documentRootRef.current;
     if (!stage || !documentRoot || !pageElementsRef.current.size) return undefined;
     const renderVisibility = new Set();
+    const observedWorkspaceKeys = new Set();
     const pageRatios = new Map();
     const geometryIsLocked = () => documentRoot.classList.contains("is-live-pinching") || documentRoot.classList.contains("is-zoom-settling");
     const updateCurrentFromGeometry = () => {
@@ -1085,7 +1094,12 @@ export function ContinuousA4Pdf({
       const stageBounds = stage.getBoundingClientRect();
       let bestPage = primaryPageKeyRef.current;
       let bestVisibleArea = 0;
-      pageElementsRef.current.forEach((element, pageNumber) => {
+      const candidates = new Set();
+      pageRatios.forEach((_, key) => candidates.add(key));
+      observedWorkspaceKeys.forEach((key) => candidates.add(key));
+      if (Number.isSafeInteger(primaryPageKeyRef.current)) candidates.add(primaryPageKeyRef.current);
+      const checkPage = (element, pageNumber) => {
+        if (!element) return;
         const bounds = element.getBoundingClientRect();
         const visibleHeight = Math.max(0, Math.min(bounds.bottom, stageBounds.bottom) - Math.max(bounds.top, stageBounds.top));
         const visibleWidth = Math.max(0, Math.min(bounds.right, stageBounds.right) - Math.max(bounds.left, stageBounds.left));
@@ -1094,7 +1108,13 @@ export function ContinuousA4Pdf({
           bestVisibleArea = visibleArea;
           bestPage = pageNumber;
         }
-      });
+      };
+      if (candidates.size > 0) {
+        candidates.forEach((pageNumber) => checkPage(pageElementsRef.current.get(pageNumber), pageNumber));
+      }
+      if (bestVisibleArea === 0) {
+        pageElementsRef.current.forEach(checkPage);
+      }
       if (bestVisibleArea > 0) {
         const element = pageElementsRef.current.get(bestPage);
         commitPrimaryPage(bestPage, Number(element?.dataset.pdfAnchor));
@@ -1102,7 +1122,13 @@ export function ContinuousA4Pdf({
     };
     const renderObserver = new window.IntersectionObserver((entries) => {
       entries.forEach((entry) => {
-        const pdfPage = Number(/** @type {HTMLElement} */ (entry.target).dataset.pdfPage);
+        const target = /** @type {HTMLElement} */ (entry.target);
+        const workspaceKey = Number(target.dataset.workspacePage);
+        if (Number.isSafeInteger(workspaceKey)) {
+          if (entry.isIntersecting) observedWorkspaceKeys.add(workspaceKey);
+          else observedWorkspaceKeys.delete(workspaceKey);
+        }
+        const pdfPage = Number(target.dataset.pdfPage);
         if (pdfPage <= 0) return;
         if (entry.isIntersecting) renderVisibility.add(pdfPage);
         else renderVisibility.delete(pdfPage);
@@ -1131,14 +1157,17 @@ export function ContinuousA4Pdf({
         const element = pageElementsRef.current.get(currentPage);
         commitPrimaryPage(currentPage, Number(element?.dataset.pdfAnchor));
       }
-    }, { root: stage, threshold: [0, .15, .5, .85] });
+    }, { root: stage, threshold: [0, .02, .05, .1, .15, .3, .5, .75, .9] });
     pageElementsRef.current.forEach((element) => {
       renderObserver.observe(element);
       pageObserver.observe(element);
     });
+    const viewportListeners = renderControllerRef.current.viewportListeners;
+    viewportListeners.add(updateCurrentFromGeometry);
     documentRoot.addEventListener("workspace:zoomgeometrysettled", updateCurrentFromGeometry);
     documentRoot.addEventListener("workspace:zoomgeometrysettled", notifyViewportSettled);
     return () => {
+      viewportListeners.delete(updateCurrentFromGeometry);
       documentRoot.removeEventListener("workspace:zoomgeometrysettled", notifyViewportSettled);
       renderObserver.disconnect();
       pageObserver.disconnect();

@@ -4,6 +4,7 @@ import hmac
 import re
 
 from django.conf import settings
+from platform_core.wallet_environment import wallet_pilot_environment
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -51,7 +52,7 @@ def voucher_keyring() -> dict[str, bytes]:
 
 def _code_bytes(code: str) -> bytes:
     if isinstance(code, str) and (
-        getattr(settings, "ENVIRONMENT", "") == "testing"
+        wallet_pilot_environment()
         and getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False)
         and re.fullmatch(r"[0-9]{13}", code)
     ):
@@ -85,7 +86,7 @@ def redeem_prepaid_code(*, account_id, authenticated_user_id, code: str) -> Wall
 
     The test API imposes throttling and account authorization. The flag defaults to disabled.
     """
-    if (getattr(settings, "ENVIRONMENT", "") != "testing"
+    if (not wallet_pilot_environment()
             or getattr(settings, "WALLET2_ENABLED", False) is not True):
         raise WalletUnavailable("Wallet is disabled.")
     if authenticated_user_id is None:

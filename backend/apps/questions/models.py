@@ -421,6 +421,7 @@ class WrittenExam(models.Model):
 class WrittenExamSession(models.Model):
     class Status(models.TextChoices):
         IN_PROGRESS = "in_progress", "In progress"
+        DISCARDED = "discarded", "Discarded"
         SUBMITTED = "submitted", "Submitted"
         QUEUED = "queued", "Queued"
         ANALYZING = "analyzing", "Analyzing"

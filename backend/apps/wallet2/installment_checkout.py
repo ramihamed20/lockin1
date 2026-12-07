@@ -2,6 +2,7 @@
 from uuid import UUID
 
 from django.conf import settings
+from platform_core.wallet_environment import wallet_pilot_environment
 from django.db import transaction
 from django.utils import timezone
 
@@ -27,7 +28,7 @@ from .services import WalletUnavailable, next_balance
 @transaction.atomic
 def pay_next_installment(*, authenticated_user_id: UUID, agreement_id: UUID,
                          expected_number: int, quoted_millimes: int, idempotency_key: str):
-    if (getattr(settings, "ENVIRONMENT", "") != "testing"
+    if (not wallet_pilot_environment()
             or getattr(settings, "WALLET2_ENABLED", False) is not True
             or getattr(settings, "WALLET2_CHECKOUT_ENABLED", False) is not True
             or getattr(settings, "WALLET2_INSTALLMENTS_ENABLED", False) is not True):

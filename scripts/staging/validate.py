@@ -26,6 +26,7 @@ def validate(plan):
                 assert not source.endswith("docker.sock"), "Docker socket mount"
     for service in ("release", "preflight", "backend") + tuple(name for name in ("operations-scheduler", "file-scan-worker", "written-exam-worker") if name in services):
         env = services[service]["environment"]
+        assert env.get("DJANGO_SETTINGS_MODULE") == "config.settings.staging", "Staging settings required"
         assert env["POSTGRES_HOST"] == "db", "External database forbidden"
         assert env["POSTGRES_DB"] == "lockin_staging", "Wrong database"
         assert env["DJANGO_ALLOWED_HOSTS"] == host, "Wrong hostname"
@@ -54,6 +55,7 @@ def validate(plan):
     if "frontend-dev" in services:
         frontend = services["frontend-dev"]
         assert frontend["image"] == "node:24.16.0-bookworm-slim", "Unexpected development runtime"
+        assert frontend.get("environment", {}).get("VITE_WALLET_PILOT") == "true", "Staging frontend wallet flag missing"
         mounts = frontend.get("volumes", [])
         assert len(mounts) == 3, "Unexpected development mounts"
         assert any(v["type"] == "bind" and v["source"].endswith("/frontend") and v["target"] == "/app" and v.get("read_only") for v in mounts), "Frontend source must be read-only"

@@ -15,6 +15,7 @@ services:
     environment:
       LOCKIN_STAGING_HMR: "1"
       VITE_API_BASE_URL: /api/v1
+      VITE_WALLET_PILOT: "true"
       VITE_OFFLINE_LEASE_PUBLIC_KEY: ${LOCKIN_OFFLINE_LEASE_PUBLIC_KEY:?Set staging public key}
       VITE_SUPPORT_EMAIL: preview@staging.lockin.ly
       VITE_LEGAL_ENTITY: Lock-in Staging

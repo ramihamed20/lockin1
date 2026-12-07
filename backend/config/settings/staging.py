@@ -1,0 +1,64 @@
+"""Production-grade security settings for the isolated, synthetic staging deployment.
+
+Keep ENVIRONMENT=production for the existing deploy checks and release command.
+DEPLOYMENT_ENVIRONMENT identifies the actual deployment without bypassing them.
+"""
+import hmac
+from types import SimpleNamespace
+
+from django.core.exceptions import ImproperlyConfigured
+
+from platform_core.wallet_environment import staging_wallet_environment
+from .production import *  # noqa: F403
+
+DEPLOYMENT_ENVIRONMENT = "staging"
+STAGING_FEATURE_PARITY = True
+
+WALLET3_GATEWAY_ENABLED = WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED = False
+WALLET3_BANK_STATEMENTS_ENABLED = WALLET3_BANK_REFUNDS_ENABLED = False
+WALLET3_BANK_STATEMENT_KEYS = WALLET3_BANK_REFUND_KEYS = {}
+WALLET3_GATEWAY_PRIVACY_KEY = ""
+WALLET3_VOUCHER_HMAC_KEYS = {}
+WALLET3_VOUCHER_PRIMARY_KEY_ID = "legacy"
+WALLET3_GATEWAY_HEARTBEAT_TIMEOUT_SECONDS = 300
+
+# Validate the resolved database and security profile before loading wallet apps.
+if not staging_wallet_environment(SimpleNamespace(
+    **{**globals(), "SETTINGS_MODULE": __name__}
+)):
+    raise ImproperlyConfigured("Wallet staging requires the isolated staging deployment.")
+
+# Domain-separated stable HMAC key; existing staging hosts need no new secret.
+# Do not rotate the Django secret without planning voucher-key migration.
+WALLET2_CODE_HMAC_KEY = hmac.digest(
+    SECRET_KEY.encode("utf-8"), b"lockin/staging/wallet-voucher/v1", "sha256"  # noqa: F405
+).hex()
+
+INSTALLED_APPS = [*INSTALLED_APPS, "apps.wallet2.apps.Wallet2Config"]  # noqa: F405
+ROOT_URLCONF = "config.urls_wallet_staging"
+WALLET2_ENABLED = WALLET2_STUDENT_API_ENABLED = WALLET2_ADMIN_API_ENABLED = True
+WALLET2_ISSUANCE_ENABLED = WALLET2_TRANSFERS_ENABLED = WALLET2_CHECKOUT_ENABLED = True
+WALLET2_RENEWALS_ENABLED = WALLET2_UPGRADES_ENABLED = WALLET2_INSTALLMENTS_ENABLED = True
+WALLET2_TRIAL_CONVERSION_ENABLED = WALLET2_REFUNDS_ENABLED = WALLET3_LEDGER_ENABLED = True
+WALLET2_LIBYANA_DEMO_CARDS_ENABLED = WALLET2_PEER_TRANSFERS_ENABLED = True
+WALLET3_RESTRICTIONS_ENABLED = True
+# Batches rely on signed bank funding; defer pending a separate synthetic fixture.
+WALLET3_VOUCHER_BATCHES_ENABLED = False
+WALLET3_NOTIFICATIONS_ENABLED = False
+
+# Match local preview's non-external feature set. Written AI and its worker
+# retain their existing explicitly configured opt-in and separate credentials.
+COHORT_CONTENT_ENFORCEMENT = FREE_ACCESS_V1_ENABLED = True
+STUDY_PLAN_V2_ENABLED = STUDY_PLAN_V3_ENABLED = True
+STUDY_PLAN_V2_USER_IDS = STUDY_PLAN_V3_USER_IDS = []
+KNOWLEDGE_ENABLED = True
+LOCKIN_MODE_ENABLED = START_RESCUE_ENABLED = False
+INTELLIGENCE_FLAG_OVERRIDES = {
+    "intelligence_core": True,
+    "content_quality_quarantine": True,
+    "knowledge_map": True,
+    "history_backfill": False,
+    "smart_recovery_v1": False,
+    "personal_bundle_deterministic": False,
+    "starmo_proactive": False,
+}

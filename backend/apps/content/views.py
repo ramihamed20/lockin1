@@ -1071,8 +1071,8 @@ class CatalogSheetQuestionAnswerView(APIView):
 class CatalogSheetQuestionRetryView(APIView):
     """Grade another try at an answered question; a wrong one counts as a repeat mistake.
 
-    The recorded answer and its XP never change. ``retry_key`` makes a resent
-    request count once.
+    The first correct retry can award reduced XP. ``retry_key`` makes
+    a resent request count once.
     """
 
     def post(self, request: Request, sheet_id: UUID, question_id: UUID) -> Response:
@@ -1111,7 +1111,7 @@ class CatalogSheetQuestionRetryView(APIView):
         except ValueError as error:
             raise AnswerInvalid("A retry key is required.") from error
         try:
-            is_correct, _, correct, mistakes = retry_question(
+            is_correct, correct, mistakes, points = retry_question(
                 user=user, question=question, choice_ids=choice_ids, retry_key=retry_key
             )
         except AnswerRejected as error:
@@ -1122,6 +1122,7 @@ class CatalogSheetQuestionRetryView(APIView):
                 "is_correct": is_correct,
                 "correct_choice_ids": sorted(str(choice_id) for choice_id in correct),
                 "mistake_count": mistakes,
+                "xp_awarded": points,
             }
         )
 

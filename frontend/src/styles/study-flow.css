@@ -1042,3 +1042,16 @@ html.ix-hover .review-choice:not(.is-correct):not(.is-wrong):not(.is-selected):h
     background-color: var(--accent-soft);
   }
 }
+.curriculum-switch {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-block-end: 12px;
+}
+.curriculum-switch > span, .curriculum-switch > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.curriculum-switch > span { color: var(--accent-text); font-weight: 650; }
+.curriculum-switch svg { flex: none; }

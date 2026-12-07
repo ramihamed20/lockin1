@@ -11,22 +11,20 @@
 
 | Category / Check | Result | Exact Evidence |
 | --- | :---: | --- |
-| Frontend Unit Tests (`pnpm --dir frontend test`) | **PASS** | **1,009 / 1,009 passed** (`0` fail, `0` skipped) |
+| Frontend Unit Tests (`pnpm --dir frontend test`) | **PASS** | **1,016 / 1,016 passed** (`0` fail, `0` skipped) post-`0.1.6` merge |
 | Frontend ESLint (all modified/added JS & JSX) | **PASS** | **0 errors, 0 warnings** |
-| Frontend Production Build & Bundle Budgets (`pnpm build && check:bundle`) | **PASS** | Entry JS `317.3 KiB raw / 103.0 KiB gzip` (`<= 320 / 115`), Precache `0.98 MiB` (`<= 1.30 MiB`) |
-| Playwright Chrome E2E (`smart-sheet-loading`, `pdf-range-requests`, `focus-pdf-geometry`) | **PASS** | **5 / 5 passed** |
-| Playwright WebKit 26.0 (`webkit-2248`) E2E (`smart-sheet-loading.spec.js`) | **PASS** | **2 / 2 passed** (`18.8s`) |
-| Smart Sheet Benchmarks (Chrome 2/10/30 MiB + WebKit 2 MiB + 5-cycle leak + 50/100 MiB fallback) | **PASS** | `0` warm PDF requests, `0 KiB` warm wire, flat JS heap `[19.04..23.31] MiB`, zero OOM on 50/100 MiB |
+| Frontend Production Build & Bundle Budgets (`pnpm build && check:bundle`) | **PASS** | Entry JS `317.0 KiB raw / 103.0 KiB gzip` (`<= 320 / 115`), Entry CSS `244.0 KiB raw / 43.5 KiB gzip` (`<= 260 / 55`), Precache `0.98 MiB` (`47` entries, `<= 1.30 MiB`) |
+| Playwright Chrome E2E (`smart-sheet-loading`, `pdf-range-requests`, `focus-pdf-geometry`) | **PASS** | **5 / 5 passed** post-`0.1.6` merge |
+| Playwright WebKit 26.0 (`webkit-2248`) WITH Service Worker ENABLED (Real HTTP Server) | **PASS** | SW active & controlling page (`5` caches, `0` leaked PDFs); cold `3,907 ms` (`1` PDF GET, `849.5 KiB`) → warm `1,302 ms` (`0` PDF GETs, `0 B` wire, `-66.7%`) |
+| 10-Cycle Extended Open/Close Leak Test (Real 12-Page Scanned Raster PDF, `849.5 KiB`) | **PASS** | `1` total PDF GET across 10 cycles (`0` repeat downloads), warm open `436–537 ms` (`-86.6%` vs cold), `4` max painted canvases of 12 pages, `+1.75 MiB` JS heap delta across cycles 2–10 |
+| Smart Sheet Benchmarks (Chrome 2/10/30 MiB + WebKit 2 MiB + 50/100 MiB OOM Fallback) | **PASS** | `0` warm PDF requests, `0 KiB` warm wire, zero OOM on 50/100 MiB controlled fallback |
 | Backend Ruff Lint (`ruff check`) | **PASS** | **0 errors** on all modified files |
 | Backend Migration Drift Check (`manage.py makemigrations --check --dry-run`) | **PASS** | `No changes detected` |
-| Backend Mypy on Modified Lines (`apps/files/views.py`, `apps/content/views.py`, `apps/questions/written_exams.py`) | **PASS (0 new errors)** | 29 pre-existing `0.1.6` mypy errors in untouched `free_access_policy.py`, `entitlements/services.py`, and lines 159/185 of `files/views.py` |
-| Backend PostgreSQL 18.4 — 9 Resolved Legacy Free Access Tests + Convergence/Edges/Delivery | **PASS** | **47 / 47 passed** (`12.92s`) |
-| Backend PostgreSQL 18.4 — `files`, `biweekly`, `subscriptions`, `entitlements` Suites | **PASS** | **151 / 151 passed** (`28.77s`) |
-| Backend PostgreSQL 18.4 — `payments/test_term_plans`, `questions/test_written_exams`, `focus/test_active_study` | **PASS** | **40 / 40 passed** (`198.96s`) |
+| Backend PostgreSQL 18.4 — Post-Merge `files`, `subscriptions`, `entitlements`, `content`, `questions/test_written_exams` | **PASS** | **171 / 171 passed** (`156` core/entitlement/catalog/files + `15` `test_written_exams`) |
 | Backend PostgreSQL 18.4 SQL, Resource Cost & Biweekly `503 Retry-After` | **PASS** | `20.698 CPU-s / 1,000 reqs`, `42.0 queries / session`, Biweekly `503 Retry-After: 5` (`199.7 ms`) |
-| Staging Guard Unit Tests (`scripts/staging/test_*.py`) | **PASS** | **17 / 17 passed** (`0.066s`) |
-| GitHub Actions `Staging images (no production deployment)` GHCR Build | **VERIFIED ON PUSH** | Triggered by pushing `staging/optimization-3.0-smart-sheet-loading` (see final response for exact run ID & GHCR tags) |
-| Staging VPS Deploy & 120-Minute Endurance Soak (`staging.lockin.ly`) | **BLOCKED** | Cloud agent VM has no SSH credentials to Staging VPS; owner runs `./scripts/staging/deploy_staging.sh staging-<sha>` + `STAGING_ENDURANCE_120_MIN.md` runbook |
+| Staging Guard & Wallet Parity Unit Tests (`scripts/staging/test_*.py`) | **PASS** | **19 / 19 passed** (`0.074s`, including `test_wallet_parity.py` & `<= 1024 MiB` budget) |
+| GitHub Actions `Staging images (no production deployment)` GHCR Build | **VERIFIED ON PUSH** | Triggered by pushing `staging/optimization-3.0-smart-sheet-loading` (immutable `staging-<40-char-sha>` tags) |
+| Staging VPS Deploy & 120-Minute Endurance Soak (`staging.lockin.ly`) | **BLOCKED** | Cloud agent VM has no SSH credentials to Staging VPS; owner runs `bash scripts/staging/deploy_staging.sh deploy staging/optimization-3.0-smart-sheet-loading <40-char-sha>` + `STAGING_ENDURANCE_120_MIN.md` |
 | Physical Device QA (iPhone Safari/PWA, iPadOS, Low-End Android Chrome, Safari Private Mode) | **NOT RUN** | Requires physical hardware against Staging (`REAL_DEVICE_QA.md` checklist) |
 
 ---
@@ -39,10 +37,10 @@ Disable Smart Sheet Loading without reverting backend or 1.0/2.0/3.0 performance
 2. All sheet opens immediately revert to Lock-in's standard range-streaming reader (`ContinuousA4Pdf`).
 3. **Zero data loss:** Student annotations, notes, highlights, bookmarks, study progress, and explicit offline downloads remain 100% intact. Backend `ETag` + `If-Range` is strictly additive and safe to keep deployed.
 
-### Option B — Full Staging Container Rollback
+### Option B — Full Staging Container & Database Rollback (`scripts/staging/deploy_staging.sh`)
 ```bash
-# On the Staging VPS:
-./scripts/staging/deploy_staging.sh <PREVIOUS_KNOWN_GOOD_STAGING_TAG>
+# On the Staging VPS (using the backup directory printed during deploy, e.g. $HOME/staging-deploy-backups/<timestamp>-XXXXXX):
+bash scripts/staging/deploy_staging.sh rollback <BACKUP_DIR>
 ```
 No database schema rollback is required because Optimization 3.0 introduces **zero new Django migrations** (`makemigrations --check --dry-run` verified clean).
 

@@ -27,11 +27,15 @@ services:
       - max_parallel_workers_per_gather=0
   release:
     mem_limit: 512m
+    environment: &staging-settings
+      DJANGO_SETTINGS_MODULE: config.settings.staging
   preflight:
     mem_limit: 384m
+    environment: *staging-settings
   backend:
     mem_limit: 512m
     environment:
+      <<: *staging-settings
       GUNICORN_WORKERS: ${GUNICORN_WORKERS:-1}
       GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
       GUNICORN_MAX_REQUESTS: ${GUNICORN_MAX_REQUESTS:-500}
@@ -52,6 +56,9 @@ services:
   operations-scheduler:
     profiles: [staging-workers]
     mem_limit: 256m
+    environment: *staging-settings
+  file-scan-worker:
+    environment: *staging-settings
   written-exam-worker:
     profiles: [staging-written]
     extends:
@@ -59,6 +66,7 @@ services:
       service: operations-scheduler
     command: ["python", "manage.py", "run_operations_scheduler", "--only", "written_exams"]
     mem_limit: 192m
+    environment: *staging-settings
   mailpit:
     image: axllent/mailpit:v1.31.1
     restart: unless-stopped

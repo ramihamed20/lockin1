@@ -172,6 +172,7 @@ def session_payload(session: WrittenExamSession) -> dict[str, Any]:
         "sheet": str(session.exam.sheet_id),
         "graded": sum("uncertain" not in row["verdicts"] for row in session.grades),
         "retry_available": can_retry(session),
+        "practice_available": session.exam.is_published,
     }
     if session.status == Status.IN_PROGRESS:
         data.update(
@@ -187,7 +188,6 @@ def session_payload(session: WrittenExamSession) -> dict[str, Any]:
         )
     if session.status == Status.COMPLETED:
         data["result"] = result(session)
-        data["practice_available"] = session.exam.is_published
     return data
 
 
@@ -207,7 +207,7 @@ def owned_session(user: User, session_id: UUID, *, lock: bool = False) -> Writte
 
 @transaction.atomic
 def start_session(
-    user: User, exam_id: UUID, key: UUID, *, previous: UUID | None
+    user: User, exam_id: UUID, key: UUID, *, previous: UUID | None, discard_draft: bool = False
 ) -> WrittenExamSession:
     User.objects.select_for_update().get(pk=user.pk)
     exam = get_object_or_404(
@@ -222,12 +222,13 @@ def start_session(
     repeated = sessions.filter(start_key=key).first()
     if repeated is not None:
         return repeated
-    active = sessions.filter(status=Status.IN_PROGRESS).first()
-    if active is not None:
-        return active
-    latest = sessions.first()
-    if latest is not None and (latest.pk != previous or latest.status != Status.COMPLETED):
-        return latest
+    latest = sessions.select_for_update().first()
+    if latest is not None:
+        if latest.pk != previous:
+            return latest
+        is_open = latest.status == Status.IN_PROGRESS
+        if is_open != discard_draft:
+            return latest
     if (
         not exam.is_published
         or not exam.questions
@@ -237,6 +238,12 @@ def start_session(
         )
     ):
         raise NotFound("This exam is unavailable.")
+    if latest is not None and discard_draft:
+        latest.status = Status.DISCARDED
+        latest.responses = {}
+        latest.position = 0
+        latest.revision += 1
+        latest.save(update_fields=("status", "responses", "position", "revision", "updated_at"))
     return WrittenExamSession.objects.create(
         exam=exam,
         user=user,
@@ -285,7 +292,7 @@ def save_session(
     allow_ai: bool = False,
 ) -> None:
     if session.status != Status.IN_PROGRESS:
-        if submit:
+        if submit and session.status != Status.DISCARDED:
             return
         raise StaleExam()
     if revision != session.revision:

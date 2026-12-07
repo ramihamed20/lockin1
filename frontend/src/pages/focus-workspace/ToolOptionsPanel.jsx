@@ -1,7 +1,7 @@
 import { useState, useId } from "react";
 import { ChevronDown, Check, Circle, Hash, Minus, PaintBucket, Plus, Ruler, Shapes, Sparkles, Star, Trash2 } from "lucide-react";
 import { ERASER_MODE } from "../../workspace/ink/strokeModel.js";
-import { ERASER_MODE_OPTIONS, LASSO_MODE_OPTIONS, MAX_PALETTE_COLORS, SHAPE_FILL_COLORS, SHAPE_OPTIONS, THICKNESS_STEP, TOOL_PANEL_COPY, formatThickness, roundThickness } from "./constants.js";
+import { ERASER_MODE_OPTIONS, LASSO_MODE_OPTIONS, MAX_PALETTE_COLORS, MIN_INK_THICKNESS, SHAPE_FILL_COLORS, SHAPE_OPTIONS, THICKNESS_STEP, TOOL_PANEL_COPY, formatThickness, roundThickness } from "./constants.js";
 import { IconChoiceGroup, PenProfilePicker, SettingsToggle, ToolRange } from "./controls.jsx";
 import { TRANSIENT_INK_KIND } from "../../workspace/ink/transientInk.js";
 import { ToolPreview } from "../../workspace/catalog/ToolPreview.jsx";
@@ -57,14 +57,14 @@ export function ToolOptionsPanel({ favoritesStrip, activeColor, activePenOption,
         {activeTool === "select" && <section className="workspace-v5-inspector-section"><IconChoiceGroup label={t("focus.lassoMode")} value={lassoMode} options={LASSO_MODE_OPTIONS} onChange={setLassoMode} /></section>}
         {activeTool === "select" && !selectedAnnotations.length && <p className="workspace-v9-panel-hint">{t("focus.drawAroundMarksToSelect")}</p>}
         {inkToolActive && <section className="workspace-v5-inspector-section workspace-v7-adjust">
-          <ToolRange label={activeTool === "shapes" ? t("focus.borderWidth") : t("focus.thickness")} value={brushSize} displayValue={formatThickness(brushSize)} min={1} max={12} step={THICKNESS_STEP} keyStep={.5} onChange={(size) => setBrushSize(roundThickness(size))} color={activeColor} />
+          <ToolRange label={activeTool === "shapes" ? t("focus.borderWidth") : t("focus.thickness")} value={brushSize} displayValue={formatThickness(brushSize)} min={activeTool === "shapes" ? 1 : MIN_INK_THICKNESS} max={12} step={THICKNESS_STEP} keyStep={.5} onChange={(size) => setBrushSize(roundThickness(size))} color={activeColor} />
           <ToolRange label={t("focus.opacity")} value={activeToolOpacity} displayValue={`${Math.round(activeToolOpacity * 100)}%`} min={activeTool === "highlighter" ? .1 : .2} max={1} step={.01} preview="opacity" color={activeColor} onChange={updateActiveToolOpacity} />
         </section>}
     
         {showColorPalette && <section className="workspace-v5-inspector-section workspace-ink-colors"><h3>{activeTool === "select" ? t("focus.selectedMarkColor") : activeTool === "shapes" ? t("focus.strokeColor") : t("focus.colors")}</h3>
           <div className="workspace-v2-colors" aria-label={activeTool === "select" ? t("focus.selectionColors") : t("focus.annotationColors")}>
             {paletteColors.map((color) => <span key={color} className={`workspace-v2-color-item${customColorSet.has(color) ? " is-custom" : ""}`}>
-              <button type="button" className={`workspace-v2-color-swatch${activeColor === color ? " is-active" : ""}`} aria-label={t("focus.useColor", { color })} title={color} aria-pressed={activeColor === color} style={cssVars({ "--workspace-tool-color": color })} onClick={() => chooseAnnotationColor(color)}>{activeColor === color && <Check size={13} aria-hidden="true" />}</button>
+              <button type="button" className={`workspace-v2-color-swatch${activeColor === color ? " is-active" : ""}`} aria-label={t("focus.useColor", { color })} title={color} aria-pressed={activeColor === color} style={cssVars({ "--workspace-tool-color": color })} onClick={() => chooseAnnotationColor(color)} />
               {customColorSet.has(color) && <button type="button" className="workspace-v2-color-delete" aria-label={t("focus.deleteColor", { color })} title={t("focus.deleteColor", { color })} onClick={() => deleteCustomColor(color)}><Minus size={11} /></button>}
             </span>)}
             {paletteColors.length < MAX_PALETTE_COLORS && <button type="button" className={`workspace-v2-custom-color${customColorEditorOpen ? " is-active" : ""}`} aria-label={t("focus.addColor")} title={t("focus.addColor")} aria-expanded={customColorEditorOpen} onClick={() => { setCustomColorDraft(activeColor); setCustomColorEditorOpen((current) => !current); }}><Plus size={15} /></button>}
@@ -95,8 +95,8 @@ export function ToolOptionsPanel({ favoritesStrip, activeColor, activePenOption,
           {favoritesStrip}
         </section>}
         {["pen", "highlighter"].includes(activeTool) && <ToolExtras label={t("focus.settingsDrawing")}>
-        {["pen", "highlighter"].includes(activeTool) && recentColors.length > 0 && <section className="workspace-v5-inspector-section"><h3>{t("focus.recentColors")}</h3><div className="workspace-v6-color-strip">{recentColors.slice(0, 8).map((color) => <button key={color} type="button" aria-label={t("focus.useRecentColor", { color })} className={activeColor === color ? "is-active" : ""} style={cssVars({ "--workspace-tool-color": color })} onClick={() => chooseAnnotationColor(color)} />)}</div></section>}
-        {["pen", "highlighter"].includes(activeTool) && favoriteColors.length > 0 && <section className="workspace-v5-inspector-section"><h3>{t("focus.favorites")}</h3><div className="workspace-v6-color-strip">{favoriteColors.map((color) => <button key={color} type="button" aria-label={t("focus.useFavoriteColor", { color })} className={activeColor === color ? "is-active" : ""} style={cssVars({ "--workspace-tool-color": color })} onClick={() => chooseAnnotationColor(color)} />)}</div></section>}
+        {["pen", "highlighter"].includes(activeTool) && recentColors.length > 0 && <section className="workspace-v5-inspector-section"><h3>{t("focus.recentColors")}</h3><div className="workspace-v6-color-strip">{recentColors.slice(0, 8).map((color) => <button key={color} type="button" aria-label={t("focus.useRecentColor", { color })} className={activeColor === color ? "is-active" : ""} aria-pressed={activeColor === color} style={cssVars({ "--workspace-tool-color": color })} onClick={() => chooseAnnotationColor(color)} />)}</div></section>}
+        {["pen", "highlighter"].includes(activeTool) && favoriteColors.length > 0 && <section className="workspace-v5-inspector-section"><h3>{t("focus.favorites")}</h3><div className="workspace-v6-color-strip">{favoriteColors.map((color) => <button key={color} type="button" aria-label={t("focus.useFavoriteColor", { color })} className={activeColor === color ? "is-active" : ""} aria-pressed={activeColor === color} style={cssVars({ "--workspace-tool-color": color })} onClick={() => chooseAnnotationColor(color)} />)}</div></section>}
 
           {activeTool === "pen" && <section className="workspace-v5-inspector-section workspace-v7-rows workspace-v4-pen-gestures" aria-label={t("focus.penGestures")}><SettingsToggle icon={Shapes} label={t("focus.straightLinesShapes")} description={t("focus.refineLinesAndShapesWhen")} checked={drawAndHold} onChange={setDrawAndHold} /><SettingsToggle icon={Circle} label={t("focus.circleErase")} description={t("focus.circleMarksAndHoldTo")} checked={circleToErase} onChange={setCircleToErase} /></section>}
         </ToolExtras>}

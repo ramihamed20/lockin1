@@ -343,7 +343,7 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
   assert.match(workspace, /function preserveWorkspaceTouch/);
   assert.match(workspace, /activeTool === "hand" \|\| !canTouchDraw/);
   assert.match(workspace, /beginPan\(event, GESTURE_DIRECTION\.PENDING\)/);
-  assert.match(workspace, /classifyGestureDirection\(event\.clientX - pan\.x, event\.clientY - pan\.y/);
+  assert.match(workspace, /classifyGestureDirection\((?:horizontalPanLocked \? 0 : )?event\.clientX - pan\.x, event\.clientY - pan\.y/);
   assert.match(workspace, /allowFreePan: true/);
   assert.match(workspace, /movesHorizontally/);
   assert.match(workspace, /movesVertically/);
@@ -365,7 +365,7 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
   // bounds the touch pipeline uses, so a horizontal delta is inert at fit width.
   assert.match(workspace, /const horizontalDelta = \(shiftPansHorizontally \? event\.deltaY : event\.deltaX\) \* multiplier/);
   assert.match(workspace, /const verticalDelta = \(shiftPansHorizontally \? 0 : event\.deltaY\) \* multiplier/);
-  assert.match(workspace, /if \(horizontalDelta\) stage\.scrollLeft = Math\.min\(bounds\.maxScrollLeft, Math\.max\(bounds\.minScrollLeft/);
+  assert.match(workspace, /if \((?:!horizontalPanLocked && )?horizontalDelta\) stage\.scrollLeft = Math\.min\(bounds\.maxScrollLeft, Math\.max\(bounds\.minScrollLeft/);
   assert.match(workspace, /if \(verticalDelta\) stage\.scrollTop = Math\.min\(bounds\.maxScrollTop, Math\.max\(bounds\.minScrollTop/);
   assert.match(workspace, /if \(system\.pan\.active\) \{[\s\S]*root\.classList\.add\("is-live-panning"\)/);
   assert.match(workspace, /else \{[\s\S]*root\.classList\.remove\("is-live-panning"\);[\s\S]*root\.style\.transform = ""/);

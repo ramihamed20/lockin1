@@ -2,6 +2,7 @@ name: Staging images (no production deployment)
 on:
   push:
     branches:
+      - "0.1.6"
       - "staging/**"
       - "preview/admin3-rebuild-20261201"
 permissions:
@@ -60,6 +61,7 @@ jobs:
           build-args: |
             VITE_APP_VERSION=staging-${{ github.sha }}
             VITE_API_BASE_URL=/api/v1
+            VITE_WALLET_PILOT=true
             VITE_SUPPORT_EMAIL=preview@staging.lockin.ly
             VITE_LEGAL_ENTITY=Lock-in Staging
             VITE_LEGAL_JURISDICTION=Libya

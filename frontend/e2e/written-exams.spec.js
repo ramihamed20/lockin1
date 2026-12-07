@@ -7,6 +7,7 @@ const subject = "00000000-0000-4000-8000-000000000801";
 const sheet = "00000000-0000-4000-8000-000000000802";
 const exam = "00000000-0000-4000-8000-000000000803";
 const sessionId = "00000000-0000-4000-8000-000000000804";
+const nextSessionId = "00000000-0000-4000-8000-000000000805";
 const endpoint = `/api/v1/written-exams/sessions/${sessionId}`;
 const questions = [
   { prompt: "أكمل أسماء العظام: ___ و___ و___ و___ و___", kind: "complete", response_slots: 5, ordered: false },
@@ -23,7 +24,8 @@ async function studentApi(page) {
     revision: 1, created_at: "2026-12-05T12:00:00Z" };
   const examInfo = { id: exam, title: summary.title, question_count: 3, total: 20, available: true };
   const student = studentSession({ preferred_language: "ar", policy_version: POLICY_VERSION, policy_accepted_at: "2026-12-01T10:00:00Z" });
-  let draft = { ...summary, questions, responses: {}, position: 0, ai_available: true };
+  const initial = { ...summary, questions, responses: {}, position: 0, ai_available: true, practice_available: true };
+  let draft = initial;
   const status = { value: "in_progress", offline: false, payload: null };
   const details = questions.map((row, index) => ({ ...row, score: index ? 10 : 2,
     reference_answer: `الإجابة المرجعية ${index + 1}`, responses: [], corrections: [], assessment: [], criteria: [] }));
@@ -45,7 +47,15 @@ async function studentApi(page) {
     if (pathname.endsWith(`/subjects/${subject}`)) return json({ title: "التشريح", results: [
       { id: sheet, title: "شيت العظام", exams: [examInfo] }, { id: "empty-sheet", title: "شيت الأعصاب", exams: [] },
     ] });
-    if (pathname.endsWith(`/${exam}/start`)) return json(draft);
+    if (pathname.endsWith(`/${exam}/start`)) {
+      const body = request.postDataJSON();
+      if (body.previous) {
+        status.restart = body;
+        return json({ ...initial, id: nextSessionId });
+      }
+      return json(draft);
+    }
+    if (pathname.endsWith(`/sessions/${nextSessionId}`)) return json({ ...initial, id: nextSessionId });
     if (pathname.endsWith(`/${exam}/history`)) return json({ results: [summary], before: null });
     if (pathname === endpoint && request.method() === "PATCH") {
       if (status.offline) return route.abort("internetdisconnected");
@@ -57,7 +67,7 @@ async function studentApi(page) {
       const submission = request.postDataJSON();
       status.payload = { ...submission, responses: { ...draft.responses, ...submission.responses } };
       status.value = "submitted";
-      return json({ ...summary, status: status.value }, 202);
+      return json({ ...summary, status: status.value, practice_available: true }, 202);
     }
     if (pathname === endpoint) {
       if (status.value === "in_progress") return json(draft);
@@ -69,6 +79,25 @@ async function studentApi(page) {
   return status;
 }
 
+for (const discard of [true, false]) {
+  test(`start a blank written exam after ${discard ? "discarding a draft" : "submitting"}`, async ({ page }) => {
+    const status = await studentApi(page);
+    await page.goto(`/#/questions/categories/written?subject=${subject}&session=${sessionId}`);
+    await page.getByRole("textbox", { name: "الفراغ 1", exact: true }).fill("frontal");
+    if (discard) {
+      await page.getByRole("button", { name: "البدء من جديد", exact: true }).click();
+      await page.getByRole("button", { name: "البدء دون حفظ", exact: true }).click();
+    } else {
+      await page.getByRole("button", { name: "إنهاء الامتحان", exact: true }).click();
+      await page.getByRole("button", { name: "تسليم الامتحان", exact: true }).click();
+      await page.getByRole("button", { name: "بدء محاولة جديدة", exact: true }).click();
+    }
+    await expect(page).toHaveURL(new RegExp(`session=${nextSessionId}$`));
+    await expect(page.getByRole("textbox", { name: "الفراغ 1", exact: true })).toHaveValue("");
+    expect(status.restart).toMatchObject({ previous: sessionId, discard_draft: discard });
+  });
+}
+
 for (const [device, viewport] of Object.entries({ phone: { width: 390, height: 844 }, ipad: { width: 820, height: 1180 } })) {
   test.describe(device, () => {
     test.use({ viewport, hasTouch: true, reducedMotion: "reduce" });
@@ -76,7 +105,8 @@ for (const [device, viewport] of Object.entries({ phone: { width: 390, height: 8
       const status = await studentApi(page);
       await page.goto("/#/questions/categories/written");
       await page.getByRole("link", { name: /التشريح/ }).click();
-      await expect(page.getByText("لا يوجد امتحان كتابي منشور")).toBeVisible();
+      await expect(page.getByRole("link", { name: /شيت الأعصاب/ })).toHaveCount(0);
+      await page.getByRole("link", { name: /شيت العظام/ }).click();
       await page.getByRole("button", { name: /بدء الامتحان/ }).click();
       await expect(page.getByRole("textbox", { name: /الفراغ/ })).toHaveCount(5);
       await expect(page.getByText(/الإجابة المرجعية/)).toHaveCount(0);

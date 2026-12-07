@@ -50,6 +50,16 @@ export class PdfRenderQueue {
     return () => this.cancelJob(job);
   }
 
+  reprioritize(key, priority) {
+    if (this.destroyed) return;
+    const job = this.jobs.get(key);
+    if (!job || job.cancelled || job.active) return;
+    const nextPriority = Number(priority) || 0;
+    if (job.priority === nextPriority) return;
+    job.priority = nextPriority;
+    this.scheduleDrain();
+  }
+
   cancel(key) {
     const job = this.jobs.get(key);
     if (job) this.cancelJob(job);

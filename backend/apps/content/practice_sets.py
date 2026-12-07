@@ -28,6 +28,7 @@ from apps.accounts.models import User
 from apps.education.policies import is_content_administrator
 from apps.files.models import ManagedFile
 from apps.files.services import FileValidationError, create_managed_file
+from apps.xp.models import XpTransaction
 from apps.xp.services import award_xp
 
 from .added_subjects import student_subjects
@@ -41,6 +42,7 @@ ANSWER_MAX_LENGTH = 200
 # Stable rule codes: a slide or set can only ever earn its award once per student,
 # whatever the points are later changed to.
 SLIDE_XP_RULE = "practice_slide_v1"
+SLIDE_RETRY_XP_RULE = "practice_slide_retry_v1"
 SET_XP_RULE = "practice_set_complete_v1"
 SLIDE_XP_CLEAN = 5
 SLIDE_XP_HINTED = 3
@@ -267,11 +269,12 @@ def _award(
     reason: str,
     object_id: UUID,
     now: datetime,
-) -> int:
-    award, created = award_xp(
+    attempt_key: UUID | None,
+) -> tuple[XpTransaction, bool]:
+    return award_xp(
         user_id=user.id,
         source_key=source_key,
-        source_event_id=None,
+        source_event_id=attempt_key,
         source_event_name="content.practice.slide_named",
         source_object_id=object_id,
         rule_code=rule,
@@ -281,17 +284,20 @@ def _award(
         occurred_at=now,
         ranking_eligible=True,
     )
-    return award.points if created else 0
 
 
 def check_attempt(
-    *, user: User, practice_set: PracticeSet, slide: PracticeSlide, typed: object
+    *,
+    user: User,
+    practice_set: PracticeSet,
+    slide: PracticeSlide,
+    typed: object,
+    attempt_key: UUID | None = None,
 ) -> CheckResult:
-    """Grade one try, remember it for review, and pay the one-time XP for a first correct name.
+    """Grade a slide and award full XP once and reduced XP for one correct retry.
 
-    The XP ledger keys the award on the student and the slide, so repeating a
-    slide, a retried request or a second tab can never pay twice. A hint taken
-    for this try lowers the award and does not lengthen the review streak.
+    Each award is unique in the ledger, and the same request key replays its XP.
+    A hint lowers the award and does not lengthen the review streak.
     An administrator previewing a draft is graded but nothing is recorded.
     """
 
@@ -321,20 +327,38 @@ def check_attempt(
             progress.due_at = now
         progress.save()
         if correct:
-            xp = _award(
+            points = SLIDE_XP_HINTED if hinted else SLIDE_XP_CLEAN
+            source_key = f"practice-slide:{user.id}:{slide.id}"
+            original, awarded = _award(
                 user=user,
-                source_key=f"practice-slide:{user.id}:{slide.id}",
+                source_key=source_key,
                 rule=SLIDE_XP_RULE,
-                points=SLIDE_XP_HINTED if hinted else SLIDE_XP_CLEAN,
+                points=points,
                 reason="Practice slide named",
                 object_id=slide.id,
                 now=now,
+                attempt_key=attempt_key,
             )
+            if awarded or (attempt_key is not None and original.source_event_id == attempt_key):
+                xp = original.points
+            elif attempt_key is not None:
+                retry, _ = _award(
+                    user=user,
+                    source_key=source_key,
+                    rule=SLIDE_RETRY_XP_RULE,
+                    points=min(points, original.points) // 2,
+                    reason="Practice slide named on retry",
+                    object_id=slide.id,
+                    now=now,
+                    attempt_key=attempt_key,
+                )
+                if retry.source_event_id == attempt_key:
+                    xp = retry.points
             named = PracticeSlideProgress.objects.filter(
                 user=user, slide__practice_set=practice_set, last_correct=True
             ).count()
             if named >= practice_set.slides.count():
-                set_xp = _award(
+                bonus, awarded = _award(
                     user=user,
                     source_key=f"practice-set:{user.id}:{practice_set.id}",
                     rule=SET_XP_RULE,
@@ -342,7 +366,10 @@ def check_attempt(
                     reason="Practice set completed",
                     object_id=practice_set.id,
                     now=now,
+                    attempt_key=attempt_key,
                 )
+                if awarded or (attempt_key is not None and bonus.source_event_id == attempt_key):
+                    set_xp = bonus.points
     return CheckResult(correct, slide.answer, near, hinted, xp, set_xp)
 
 

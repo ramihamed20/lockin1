@@ -2,9 +2,14 @@
   --checkout-pad: clamp(16px, 3.5vw, 30px);
   display: grid;
   gap: 20px;
-  max-width: 1080px;
+  container-type: inline-size;
+  inline-size: 100%;
+  max-inline-size: 1280px;
   margin-inline: auto;
   min-width: 0;
+}
+html:has(.subscription-wallet-checkout), .page-shell:has(.subscription-wallet-checkout) {
+  scrollbar-gutter: stable;
 }
 .subscription-wallet-checkout :is(h1, h2, h3, p) { margin: 0; }
 .subscription-wallet-checkout :is(h2, h3) { line-height: 1.35; }
@@ -148,6 +153,24 @@
 .checkout-form > p, .checkout-invoice > p, .checkout-success > p { color: var(--muted); }
 .checkout-form label.field { margin: 0; }
 .checkout-form input:not([type="radio"]) { min-height: 46px; }
+.checkout-funding {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-inline-size: 0;
+}
+.checkout-funding[data-code-methods] { min-block-size: 17.5rem; }
+.checkout-wallet-funds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.checkout-wallet-funds strong { color: var(--text); font-variant-numeric: tabular-nums; }
 .checkout-code-fields { display: grid; gap: 10px; border-block-start: 1px solid var(--separator); padding-block-start: 12px; }
 .checkout-code-fields p { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .87rem; }
 .checkout-code-fields p svg { flex: none; }
@@ -185,9 +208,8 @@
 .checkout-success-actions { justify-content: center; }
 .checkout-refund-claims { display: grid; gap: 10px; border-block-start: 1px solid var(--separator); padding-block-start: 14px; }
 .checkout-refund-claims > div { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
-@media (max-width: 710px) {
+@container (max-width: 680px) {
   .checkout-grid { grid-template-columns: minmax(0, 1fr); }
-  .checkout-grid:has(.checkout-form) .checkout-invoice { grid-row: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .checkout-animate { animation: checkout-enter 240ms ease-out both; }

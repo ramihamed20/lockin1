@@ -263,7 +263,10 @@ html.ix-hover .workspace-v2-settings-action:not(:disabled):hover { background: c
 /* Cropped ink canvases set their own left/top/size. Never constrain both
    horizontal edges: in RTL an over-constrained absolute box ignores left and
    pins the live stroke to the right until the saved SVG replaces it. */
-.workspace-v2-live-annotation-canvas { position: absolute; z-index: 4; top: 0; left: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.workspace-v2-live-annotation-canvas,
+.workspace-v2-document > .workspace-v2-live-annotation-canvas { position: absolute; z-index: 4; top: 0; left: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.workspace-v2-live-annotation-canvas[data-under-ink] { z-index: 2; }
+.workspace-v2-document-stage[data-horizontal-pan-locked] { overflow-x: hidden; }
 /* Pointer ink: above the live stroke, never saved. */
 .workspace-v2-transient-ink-canvas { position: absolute; z-index: 5; top: 0; left: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
 .workspace-v2-stylus-hover { position: fixed; z-index: 5; top: 0; left: 0; border: 1px solid rgba(20, 28, 48, .72); border-radius: 50%; background: rgba(255, 255, 255, .34); opacity: 0; pointer-events: none; will-change: transform, width, height; }
@@ -1573,47 +1576,50 @@ html.ix-hover .workspace-v2-action-popover .workspace-v3-menu-list > button:not(
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
 }
 
 .workspace-reading-toolbar [data-reading-mode-toggle] {
   min-inline-size: 44px;
   min-block-size: 44px;
+  border-radius: 12px;
 }
 
-.workspace-reading-mode-compact-toggle {
-  display: none;
+.workspace-v2-page-dock-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
-/* On phones and compact tablets (<= 900px), move the Reading Mode toggle out of
-   the single-row writing toolbar to a compact reader control beside the bottom
-   page dock so writing tools and Undo/Redo never overflow or add an extra row. */
-@media (max-width: 900px) {
-  .workspace-v2:not(.is-reading-mode) .workspace-v2-toolbar .workspace-v2-toolbar-actions > [data-reading-mode-toggle] {
-    display: none;
-  }
-
-  .workspace-v2:not(.is-reading-mode) .workspace-reading-mode-compact-toggle {
-    display: inline-flex;
-    position: absolute;
-    z-index: 6;
-    inset-inline-start: max(86px, calc(env(safe-area-inset-left) + 78px));
-    bottom: max(10px, env(safe-area-inset-bottom));
-    min-inline-size: 38px;
-    inline-size: 38px;
-    min-block-size: 38px;
-    block-size: 38px;
-    border-radius: 10px;
-    color: #e8ecf8;
-    background: rgba(13, 19, 39, 0.9);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-  }
+.workspace-v2 .workspace-reading-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 36px;
+  inline-size: 36px;
+  min-block-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1), background-color 160ms ease, color 160ms ease;
 }
 
-@media (max-width: 900px) and (pointer: coarse) {
-  .workspace-v2:not(.is-reading-mode) .workspace-reading-mode-compact-toggle {
+.workspace-v2 .workspace-reading-mode-toggle:active:not(:disabled) {
+  transform: scale(.93);
+}
+
+@media (pointer: coarse) {
+  .workspace-v2 .workspace-reading-mode-toggle {
     min-inline-size: 44px;
     inline-size: 44px;
     min-block-size: 44px;
     block-size: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-v2 .workspace-reading-mode-toggle {
+    transition: none;
   }
 }

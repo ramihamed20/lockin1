@@ -1,12 +1,18 @@
 /** How each annotation is drawn on a page, the drag preview, and a page's whole layer. */
 import { inkSvgMaskBounds } from "../../workspace/ink/inkSvgMaskBounds.js";
-import { forwardRef, memo, useImperativeHandle, useState } from "react";
+import { forwardRef, memo, useId, useImperativeHandle, useState } from "react";
 import { layoutNoteCard } from "../../workspace/catalog/noteCardLayout.js";
 import { eraserSpaceScale, strokeRenderGeometry } from "../../workspace/ink/strokeModel.js";
 
+const NO_HIDDEN_IDS = new Set();
+
+function sanitizeSvgId(value) {
+  return String(value || "").replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
 export const WorkspaceAnnotation = memo(
-/** @param {{ annotation: any, draft?: boolean, interactionOnly?: boolean, groupedHighlighter?: boolean, pageAspect?: number, revealed?: boolean }} props */
-function WorkspaceAnnotation({ annotation, draft = false, interactionOnly = false, groupedHighlighter = false, pageAspect = 1, revealed = false }) {
+/** @param {{ annotation: any, draft?: boolean, interactionOnly?: boolean, groupedHighlighter?: boolean, pageAspect?: number, revealed?: boolean, idPrefix?: string }} props */
+function WorkspaceAnnotation({ annotation, draft = false, interactionOnly = false, groupedHighlighter = false, pageAspect = 1, revealed = false, idPrefix = "workspace" }) {
   const common = { "data-annotation-id": annotation.id, "data-annotation-type": annotation.type };
   if (["pen", "pencil", "highlighter"].includes(annotation.type)) {
     const geometry = strokeRenderGeometry(annotation, pageAspect);
@@ -20,7 +26,7 @@ function WorkspaceAnnotation({ annotation, draft = false, interactionOnly = fals
     if (geometry.kind === "centerline") mark = <path {...common} d={geometry.path} fill="none" stroke={annotation.color} strokeWidth={geometry.width} strokeLinecap="round" strokeLinejoin="round" opacity={opacity} />;
     if (geometry.kind === "outline") mark = <path {...common} d={geometry.path} fill={annotation.color} opacity={opacity} />;
     if (!annotation.erasures?.length) return mark;
-    const maskId = `workspace-erase-${String(annotation.id).replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+    const maskId = `${idPrefix}-erase-${sanitizeSvgId(annotation.id)}`;
     // Erasure radii are in eraser space (1/1000 of the page's longer side), so
     // the swept area is drawn as a true circle on this non-square page.
     const scale = eraserSpaceScale(pageAspect);
@@ -82,7 +88,7 @@ function WorkspaceAnnotation({ annotation, draft = false, interactionOnly = fals
     const card = layoutNoteCard(annotation, pageAspect);
     const { x, y, width } = annotation;
     const height = card.height;
-    const clipId = `workspace-card-${String(annotation.id).replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+    const clipId = `${idPrefix}-card-${sanitizeSvgId(annotation.id)}`;
     return <g {...commonWithOpacity} className="workspace-note-card"><g transform={`translate(${x} ${y}) scale(1 ${card.scaleY}) translate(${-x} ${-y})`}>
       <clipPath id={clipId}><rect x={x} y={y} width={width} height={height} rx={card.radius} /></clipPath>
       <rect x={x} y={y + 5} width={width} height={height} rx={card.radius} fill="#0f172a" opacity=".12" />
@@ -109,13 +115,16 @@ export const COVER_COLOR = "#5f6fd8";
  */
 export const DraftAnnotationLayer = memo(forwardRef(/** @param {{ latest: { current: any }, pageAspect?: number }} props */ function DraftAnnotationLayer({ latest, pageAspect = 1 }, ref) {
   const [annotation, setAnnotation] = useState(() => latest.current);
+  const instanceId = sanitizeSvgId(useId());
   useImperativeHandle(ref, () => ({ set: setAnnotation }), []);
-  return annotation && annotation.type !== "lasso" ? <WorkspaceAnnotation annotation={annotation} draft pageAspect={pageAspect} /> : null;
+  return annotation && annotation.type !== "lasso" ? <WorkspaceAnnotation annotation={annotation} draft pageAspect={pageAspect} idPrefix={`draft-${instanceId}`} /> : null;
 }));
 
 export const AnnotationVisuals = memo(
 /** @param {{ annotations: any[], hiddenIds?: Set<string>, prefix?: string, includeHitTargets?: boolean, pageAspect?: number, revealedIds?: Set<string> }} props */
-function AnnotationVisuals({ annotations, hiddenIds = new Set(), prefix = "annotation", includeHitTargets = false, pageAspect = 1, revealedIds = NO_REVEALED_COVERS }) {
+function AnnotationVisuals({ annotations, hiddenIds = NO_HIDDEN_IDS, prefix = "annotation", includeHitTargets = false, pageAspect = 1, revealedIds = NO_REVEALED_COVERS }) {
+  const instanceId = sanitizeSvgId(useId());
+  const idPrefix = `${sanitizeSvgId(prefix)}-${instanceId}`;
   const visible = (annotations || []).filter((annotation) => !hiddenIds.has(annotation.id)).sort((a, b) => (a.zOrder || 0) - (b.zOrder || 0));
   const highlightGroups = new Map();
   for (const annotation of visible) if (annotation.type === "highlighter") {
@@ -125,9 +134,9 @@ function AnnotationVisuals({ annotations, hiddenIds = new Set(), prefix = "annot
   }
   return <>
     {[...highlightGroups].map(([key, items]) => <g key={`${prefix}-highlight-${key}`} className="workspace-v2-highlighter-group" opacity={items[0].opacity ?? .34} style={{ mixBlendMode: "multiply" }}>
-      {items.map((annotation) => <WorkspaceAnnotation key={`${prefix}-${annotation.id}`} annotation={annotation} groupedHighlighter pageAspect={pageAspect} />)}
+      {items.map((annotation) => <WorkspaceAnnotation key={`${prefix}-${annotation.id}`} annotation={annotation} groupedHighlighter pageAspect={pageAspect} idPrefix={idPrefix} />)}
     </g>)}
-    {visible.filter((annotation) => annotation.type !== "highlighter").map((annotation) => <WorkspaceAnnotation key={`${prefix}-${annotation.id}`} annotation={annotation} pageAspect={pageAspect} revealed={annotation.type === "cover" && revealedIds.has(annotation.id)} />)}
-    {includeHitTargets && (annotations || []).filter((annotation) => annotation.type === "pen").map((annotation) => <WorkspaceAnnotation key={`${prefix}-hit-${annotation.id}`} annotation={annotation} interactionOnly pageAspect={pageAspect} />)}
+    {visible.filter((annotation) => annotation.type !== "highlighter").map((annotation) => <WorkspaceAnnotation key={`${prefix}-${annotation.id}`} annotation={annotation} pageAspect={pageAspect} revealed={annotation.type === "cover" && revealedIds.has(annotation.id)} idPrefix={idPrefix} />)}
+    {includeHitTargets && (annotations || []).filter((annotation) => annotation.type === "pen").map((annotation) => <WorkspaceAnnotation key={`${prefix}-hit-${annotation.id}`} annotation={annotation} interactionOnly pageAspect={pageAspect} idPrefix={idPrefix} />)}
   </>;
 });

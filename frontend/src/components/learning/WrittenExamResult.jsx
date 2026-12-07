@@ -5,7 +5,7 @@ import { stages, useWrittenLabels, writtenKinds } from "./WrittenExamFields.jsx"
 
 const activeStates = ["submitted", "queued", "analyzing", "grading"];
 
-export function WrittenExamAnalysis({ session, onUpdate }) {
+export function WrittenExamAnalysis({ session, onUpdate, children }) {
   const label = useWrittenLabels();
   const [error, setError] = useState("");
   const [retrying, setRetrying] = useState(false);
@@ -55,7 +55,10 @@ export function WrittenExamAnalysis({ session, onUpdate }) {
         : label("Your answers are saved. Return to check the result or retry grading when available.", "إجاباتك محفوظة. ارجع لاحقًا للتحقق من النتيجة أو إعادة التصحيح عند توفره.")}</p>
     {active && <progress aria-label={label("Questions graded", "الأسئلة المصححة")} value={session.graded} max={session.question_count} />}
     {error && <p role="alert">{error}</p>}
-    {session.retry_available && <button className="btn btn-soft" type="button" disabled={retrying} onClick={retry}>{label("Retry grading", "إعادة التصحيح")}</button>}
+    <div className="written-exam-toolbar">
+      {session.retry_available && <button className="btn btn-soft" type="button" disabled={retrying} onClick={retry}>{label("Retry grading", "إعادة التصحيح")}</button>}
+      {children}
+    </div>
   </section>;
 }
 
@@ -70,7 +73,7 @@ export function WrittenExamResult({ session, onPractice, busy, practiceAvailable
       <h2 ref={heading} tabIndex={-1}>{label("Exam results", "نتيجة الامتحان")}</h2>
       <strong className="written-exam-total" dir="ltr">{session.score} <small>/ {session.total}</small></strong>
       <p>{result.percentage}% {label("of available marks", "من الدرجة الكلية")}</p>
-      {practiceAvailable && <button className="btn btn-primary" type="button" onClick={onPractice} disabled={busy}><RotateCcw size={18} aria-hidden="true" /> {label("Practice again", "إعادة التدريب")}</button>}
+      {practiceAvailable && <button className="btn btn-primary" type="button" onClick={onPractice} disabled={busy}><RotateCcw size={18} aria-hidden="true" /> {label("Start a new attempt", "بدء محاولة جديدة")}</button>}
     </section>
     <div className="written-exam-stats">
       {[["correct", "Correct", "صحيحة"], ["partial", "Partial", "جزئية"], ["incorrect", "Incorrect or unanswered", "خاطئة أو بلا إجابة"]].map(([key, en, ar]) =>

@@ -3,6 +3,7 @@
 from uuid import UUID
 
 from django.conf import settings
+from platform_core.wallet_environment import wallet_pilot_environment
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, Throttled, ValidationError
@@ -33,7 +34,7 @@ from .transfers import cancel_topup, request_topup
 
 def _user(request):
     if (
-        getattr(settings, "ENVIRONMENT", "") != "testing"
+        not wallet_pilot_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_STUDENT_API_ENABLED", False) is not True
     ):

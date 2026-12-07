@@ -72,6 +72,7 @@ class PracticeCheckSerializer(StrictSerializer):
     answer = serializers.CharField(
         allow_blank=True, trim_whitespace=False, max_length=ANSWER_MAX_LENGTH * 2
     )
+    attempt_key = serializers.UUIDField(required=False)
 
 
 def _free_practice_set_ids(subjects: list) -> set[UUID]:
@@ -234,6 +235,7 @@ class PracticeCheckView(APIView):
             practice_set=practice_set,
             slide=slide,
             typed=serializer.validated_data["answer"],
+            attempt_key=serializer.validated_data.get("attempt_key"),
         )
         return Response(
             {

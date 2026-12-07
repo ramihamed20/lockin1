@@ -27,7 +27,7 @@ from apps.education.tests.helpers import create_admin, published_path
 from apps.entitlements.models import EntitlementDefinition, EntitlementGrant
 from apps.questions.admin_services import import_questions
 from apps.questions.answering import answer_question
-from apps.questions.models import Question, QuestionAnswer
+from apps.questions.models import Question, QuestionAnswer, QuestionVersion
 from apps.review.models import ReviewItem
 from apps.xp.models import XpBalance, XpTransaction
 
@@ -284,30 +284,41 @@ def test_each_wrong_retry_counts_as_another_mistake_without_touching_the_answer(
     assert _retry(client, sheet, easy, "Granular", key).json()["mistake_count"] == 2
     assert _retry(client, sheet, easy, "Cornified").json()["mistake_count"] == 3
 
-    right = _retry(client, sheet, easy, "Basal")
+    right_key = uuid4()
+    right = _retry(client, sheet, easy, "Basal", right_key)
     assert right.json()["is_correct"] is True
     assert right.json()["mistake_count"] == 3
+    assert right.json()["xp_awarded"] == 2
+    assert _retry(client, sheet, easy, "Basal", right_key).json()["xp_awarded"] == 2
+    assert _retry(client, sheet, easy, "Basal").json()["xp_awarded"] == 0
 
     item.refresh_from_db()
     assert item.mistake_count == 3
     assert QuestionAnswer.objects.get(user=student).is_correct is False
-    assert not XpTransaction.objects.filter(user=student).exists()
+    assert XpTransaction.objects.get(user=student).points == 2
 
 
 @override_settings(COHORT_CONTENT_ENFORCEMENT=True)
-def test_a_correct_retry_of_a_right_answer_records_nothing() -> None:
+@pytest.mark.parametrize("source", ["ai-sheet", "exam", "lab"])
+def test_a_correct_retry_of_a_right_answer_pays_reduced_xp_once(source: str) -> None:
     fixture = _fixture()
     sheet, student = fixture["zawiya_sheet"], fixture["zawiya_student"]
     assert isinstance(sheet, LearningObject) and isinstance(student, User)
     client = _client(student)
     easy = _questions(client, sheet)["easy"]
+    if source != "ai-sheet":
+        version = QuestionVersion.objects.get(pk=easy["version_id"])
+        version.metadata = {**version.metadata, "source": source}
+        version.save()
     assert _answer(client, sheet, easy, "Basal").status_code == 201
 
     response = _retry(client, sheet, easy, "Basal")
     assert response.json()["is_correct"] is True
     assert response.json()["mistake_count"] == 0
+    assert response.json()["xp_awarded"] == 2
     assert not ReviewItem.objects.filter(user=student).exists()
-    assert XpTransaction.objects.filter(user=student).count() == 1
+    assert XpBalance.objects.get(user=student).total_points == 7
+    assert QuestionAnswer.objects.get(user=student).xp_awarded == 5
 
 
 @override_settings(COHORT_CONTENT_ENFORCEMENT=True)

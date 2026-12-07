@@ -59,24 +59,35 @@ function fromFocusPoint(value = {}) {
   return { x: clamp(value.x, 0, 1) * 1000, y: clamp(value.y, 0, 1) * 1000 };
 }
 
+const wireCache = new WeakMap();
+
 function focusBounds(item) {
-  // A fresh array, so the anchor pushed below never mutates the annotation.
-  const points = item.points?.length ? item.points : [item.start, item.end].filter(Boolean);
-  // A text annotation is anchored at a single point.
-  if (!points.length && Number.isFinite(Number(item.x))) points.push({ x: item.x, y: item.y });
-  const normalized = points.map(toFocusPoint);
-  const xs = normalized.map((point) => point.x);
-  const ys = normalized.map((point) => point.y);
-  const x = xs.length ? Math.min(...xs) : 0;
-  const y = ys.length ? Math.min(...ys) : 0;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const include = (raw) => {
+    if (!raw) return;
+    const pt = toFocusPoint(raw);
+    if (pt.x < minX) minX = pt.x;
+    if (pt.y < minY) minY = pt.y;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.y > maxY) maxY = pt.y;
+  };
+  if (item.points?.length) {
+    for (let i = 0; i < item.points.length; i += 1) include(item.points[i]);
+  } else {
+    include(item.start);
+    include(item.end);
+    if (!Number.isFinite(minX) && Number.isFinite(Number(item.x))) include({ x: item.x, y: item.y });
+  }
+  const x = Number.isFinite(minX) ? minX : 0;
+  const y = Number.isFinite(minY) ? minY : 0;
   return {
     x, y,
-    width: round(Math.max(0.001, (xs.length ? Math.max(...xs) : x) - x), 6),
-    height: round(Math.max(0.001, (ys.length ? Math.max(...ys) : y) - y), 6)
+    width: round(Math.max(0.001, (Number.isFinite(maxX) ? maxX : x) - x), 6),
+    height: round(Math.max(0.001, (Number.isFinite(maxY) ? maxY : y) - y), 6)
   };
 }
 
-export function catalogAnnotationToFocus(item) {
+function buildFocusWire(item) {
   if (!item?.id || !["pen", "pencil", "highlighter", "shape", "text"].includes(item.type)) return null;
   const base = {
     id: item.id, page_number: item.page, layer_key: "personal", bounds: focusBounds(item),
@@ -105,6 +116,21 @@ export function catalogAnnotationToFocus(item) {
   }
   const value = String(item.text || "").trim();
   return value ? { ...base, tool: "text", payload: { kind: "text", value, align: ["left", "center", "right"].includes(item.align) ? item.align : "left", bold: item.bold === true } } : null;
+}
+
+function cachedWireEntry(item) {
+  if (!item || typeof item !== "object") return { wire: null, signature: "" };
+  let entry = wireCache.get(item);
+  if (!entry) {
+    const wire = buildFocusWire(item);
+    entry = { wire, signature: undefined };
+    wireCache.set(item, entry);
+  }
+  return entry;
+}
+
+export function catalogAnnotationToFocus(item) {
+  return cachedWireEntry(item).wire;
 }
 
 export function focusAnnotationToCatalog(item) {
@@ -147,6 +173,7 @@ export function isServerSyncableAnnotation(item) {
 
 /** The server-visible content of an annotation; equal signatures need no upload. */
 export function focusAnnotationSignature(item) {
-  const wire = catalogAnnotationToFocus(item);
-  return wire ? JSON.stringify(wire) : "";
+  const entry = cachedWireEntry(item);
+  if (entry.signature === undefined) entry.signature = entry.wire ? JSON.stringify(entry.wire) : "";
+  return entry.signature;
 }

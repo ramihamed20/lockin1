@@ -1,12 +1,13 @@
 import "../../styles/route-workspace.css";
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- An ARIA grid pane may be selected by pointer; dividers accept arrows and pointer drag. */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ownerStorageKey } from "../storage/workspaceSnapshot.js";
 import { FocusVideoPlayer } from "./FocusVideoPlayer.jsx";
 import { WorkspacePaneActiveContext, WorkspacePaneVisibleContext, WorkspaceSplitContext } from "./workspacePane.js";
 import { personalTabId, sheetTabId, useWorkspaceTabs, whiteboardTabId, workspaceTabRoute } from "./workspaceTabs.js";
 import { currentAppLocale } from "../../lib/i18n.js";
+import { prefersReducedMotion } from "../../lib/motion.js";
 import { snapSplitPercent, splitPercentFromPointer, splitResizeKeyDelta } from "./splitSizing.js";
 import { X } from "lucide-react";
 import "../../styles/study-flow.css";
@@ -71,8 +72,10 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
   const [splitRowsPercent, setSplitRowsPercent] = useState(50);
   const [focusedPath, setFocusedPath] = useState(location.pathname);
   const [toolbarHost, setToolbarHost] = useState(/** @type {Element|null} */ (null));
+  const [overlayHost, setOverlayHost] = useState(/** @type {HTMLElement|null} */ (null));
   const previousPrimary = useRef(location.pathname);
   const layoutRef = useRef(null);
+  const previousPaneCount = useRef(1);
   /** @type {import("react").MutableRefObject<Map<string, {location: any, seen: number}>>} */
   const panesRef = useRef(new Map());
   const clockRef = useRef(0);
@@ -87,9 +90,26 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
       .filter((id, index, all) => openIds.has(id) && all.indexOf(id) === index).slice(0, MAX_VISIBLE_WORKSPACE_SHEETS)
     : [];
   const liveSlots = resolvedSlots.length > 1 && resolvedSlots.includes(primaryId) ? resolvedSlots : [];
-  const isMulti = liveSlots.length > 1;
+  const paneCount = Math.max(1, liveSlots.length);
+  const isMulti = paneCount > 1;
   const selectedPaths = liveSlots.map((id) => workspaceTabRoute(tabs.tabs.find((tab) => tab.id === id))).filter(Boolean);
   const visiblePaths = new Set([location.pathname, ...selectedPaths]);
+
+  useLayoutEffect(() => {
+    const previous = previousPaneCount.current;
+    previousPaneCount.current = paneCount;
+    if (paneCount >= previous || prefersReducedMotion()) return undefined;
+
+    // Let the surviving reader settle visually after the grid has resized.
+    // Its hit testing and PDF geometry always use the new size immediately.
+    const reader = layoutRef.current?.querySelector(":scope > .workspace-pane.is-active .workspace-v2-document-stage");
+    const animation = reader?.animate?.([{ opacity: .74 }, { opacity: 1 }], {
+      duration: 200,
+      easing: "cubic-bezier(.22, 1, .36, 1)"
+    });
+    return () => animation?.cancel();
+  }, [paneCount]);
+
   // Each PDF reader restores its own scroll position after loading/fit.
   // A restored first page can land at a different vertical inset in a narrow
   // pane. Reconcile *after* both readers have settled, including late PDF.js
@@ -368,6 +388,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
       className={primary ? "workspace-pane is-active" : visible ? "workspace-pane is-secondary" : "workspace-pane is-kept"}
       data-split-slot={visible && isMulti ? slot : undefined}
       data-focused={focused ? "true" : undefined}
+      role={visible && isMulti ? "region" : undefined}
       aria-hidden={visible ? undefined : "true"}
       aria-label={visible && isMulti ? (tab?.title || (ar ? "شيت" : "Sheet")) : undefined}
       inert={visible ? undefined : ""}
@@ -404,15 +425,16 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     splitIds: stableSplitIds,
     isMulti,
     toolbarHost,
+    overlayHost,
     dropSplit: dropSplitStable,
     closeSplit: closeSplitStable,
     focusSheet: focusSheetStable
-  }), [closeSplitStable, dropSplitStable, focusSheetStable, isMulti, stableSplitIds, toolbarHost]);
+  }), [closeSplitStable, dropSplitStable, focusSheetStable, isMulti, overlayHost, stableSplitIds, toolbarHost]);
 
   const splitStyle = isMulti ? /** @type {import("react").CSSProperties} */ ({ "--workspace-split-primary": `${splitPercent}%`, "--workspace-split-secondary": `${splitRowsPercent}%` }) : undefined;
   const readers = <WorkspaceSplitContext.Provider value={splitContextValue}>
     <div ref={layoutRef} className={`workspace-split-layout${isMulti ? " is-split" : ""}`}
-      data-pane-count={isMulti ? liveSlots.length : 1} style={splitStyle}>
+      data-pane-count={paneCount} style={splitStyle}>
       {paneNodes}
       {isMulti && <>
         <div className="workspace-split-shared-chrome workspace-v2">
@@ -420,6 +442,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
         </div>
         {splitDivider("primary")}
         {liveSlots.length >= 3 && splitDivider("secondary")}
+        <div className="workspace-split-overlay-host workspace-v2" ref={setOverlayHost} />
       </>}
     </div>
   </WorkspaceSplitContext.Provider>;
