@@ -156,6 +156,10 @@
     to { opacity: 0; transform: translateY(8px) scale(0.975); }
   }
 
+  .free-upgrade-backdrop[style*="--sheet-drag-progress"] {
+    opacity: calc(1 - var(--sheet-drag-progress, 0) * 0.85);
+  }
+
   .free-upgrade-backdrop.is-closing {
     pointer-events: none;
     animation: free-upgrade-fade-out var(--motion-exit-duration, 175ms) var(--motion-exit-ease, cubic-bezier(0.4, 0, 1, 1)) both;
@@ -163,6 +167,11 @@
 
   .free-upgrade-backdrop.is-closing .free-upgrade-modal {
     animation: free-upgrade-drop var(--motion-exit-duration, 175ms) var(--motion-exit-ease, cubic-bezier(0.4, 0, 1, 1)) both;
+  }
+
+  .free-upgrade-backdrop.is-closing .free-upgrade-modal[data-sheet-dismissed="true"] {
+    animation: none;
+    opacity: 0;
   }
 
   @media (prefers-reduced-motion: reduce) {
