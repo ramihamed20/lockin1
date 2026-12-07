@@ -623,18 +623,22 @@ export function ContinuousA4Pdf({
   // commit and follow whichever element the stage currently is.
   const observedStageRef = useRef(/** @type {HTMLElement | null} */ (null));
   const stageObserverRef = useRef(/** @type {ResizeObserver | null} */ (null));
+  const publishStageSizeRef = useRef(/** @type {(() => void) | null} */ (null));
   const syncStageObserver = useCallback(() => {
     const stage = stageRef.current;
     if (stage === observedStageRef.current) return;
     stageObserverRef.current?.disconnect();
     stageObserverRef.current = null;
     observedStageRef.current = stage;
+    publishStageSizeRef.current = null;
     if (!stage) return;
     const publishSize = () => {
+      if (document.documentElement.dataset.splitResizing === "true") return;
       const width = Math.max(1, stage.clientWidth);
       const height = Math.max(1, stage.clientHeight);
       setStageViewport((current) => current.width === width && current.height === height ? current : { width, height });
     };
+    publishStageSizeRef.current = publishSize;
     publishSize();
     const observer = new window.ResizeObserver(publishSize);
     observer.observe(stage);
@@ -642,10 +646,16 @@ export function ContinuousA4Pdf({
   }, [stageRef]);
   useLayoutEffect(syncStageObserver);
   useEffect(syncStageObserver);
-  useEffect(() => () => {
-    stageObserverRef.current?.disconnect();
-    stageObserverRef.current = null;
-    observedStageRef.current = null;
+  useEffect(() => {
+    const onSplitResizeEnd = () => { publishStageSizeRef.current?.(); };
+    window.addEventListener("lockin:split-resize-end", onSplitResizeEnd);
+    return () => {
+      window.removeEventListener("lockin:split-resize-end", onSplitResizeEnd);
+      stageObserverRef.current?.disconnect();
+      stageObserverRef.current = null;
+      observedStageRef.current = null;
+      publishStageSizeRef.current = null;
+    };
   }, []);
 
   const notePageOutcome = useCallback((pageNumber, failed) => {

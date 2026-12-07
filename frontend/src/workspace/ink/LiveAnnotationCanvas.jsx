@@ -395,14 +395,21 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     let frame = null;
-    const stop = observeInkCanvas(canvas, () => {
+    const onResize = () => {
+      if (document.documentElement.dataset.splitResizing === "true") return;
       sizeDirtyRef.current = true;
       if (frameRef.current && frame === null) frame = requestAnimationFrame(() => {
         frame = null;
         if (frameRef.current) paintFrame(frameRef.current, { forceFull: true });
       });
-    });
-    return () => { stop(); if (frame !== null) cancelAnimationFrame(frame); };
+    };
+    const stop = observeInkCanvas(canvas, onResize);
+    window.addEventListener("lockin:split-resize-end", onResize);
+    return () => {
+      stop();
+      window.removeEventListener("lockin:split-resize-end", onResize);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
   }, [paintFrame]);
 
   return <canvas ref={canvasRef} className="workspace-v2-live-annotation-canvas" width={0} height={0} aria-hidden="true" />;

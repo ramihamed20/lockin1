@@ -153,7 +153,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     host.addEventListener("keydown", markInteraction, true);
     const alignTopEdges = () => {
       frame = 0;
-      if (studentInteracted) return;
+      if (studentInteracted || host.dataset.splitResizing === "true") return;
       for (const pane of host.querySelectorAll(".workspace-pane[data-split-slot]")) {
         const stage = pane.querySelector(".workspace-v2-document-stage");
         const firstPage = pane.querySelector(".workspace-v2-a4-page");
@@ -170,7 +170,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
       }
     };
     const queueAlign = () => {
-      if (studentInteracted) return;
+      if (studentInteracted || host.dataset.splitResizing === "true") return;
       if (!frame) frame = globalThis.requestAnimationFrame(alignTopEdges);
     };
     const resizeObserver = new globalThis.ResizeObserver(queueAlign);
@@ -299,23 +299,29 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     return Boolean(!rows && layoutRef.current
       && window.getComputedStyle(layoutRef.current).direction === "rtl");
   }
-  // A resize only changes CSS tracks while the pointer is down, avoiding a
-  // full React re-render of two to four PDF viewers per pointermove.
+  // A resize only changes CSS tracks on animation frames while the pointer is
+  // down, deferring expensive React/PDF re-renders until release.
   const splitDragRef = useRef(null);
   function beginSplitDrag(event, axis, value) {
     if (event.button !== 0 || splitDragRef.current) return;
-    const rects = [...(layoutRef.current?.querySelectorAll(".workspace-pane[data-split-slot]") || [])]
+    const host = layoutRef.current;
+    const rects = [...(host?.querySelectorAll(".workspace-pane[data-split-slot]") || [])]
       .map((node) => node.getBoundingClientRect());
     if (rects.length < 2) return;
     const rows = splitAxisIsRows(axis);
     event.preventDefault();
+    if (host) host.dataset.splitResizing = "true";
+    document.documentElement.dataset.splitResizing = "true";
+    event.currentTarget.dataset.dragging = "true";
     splitDragRef.current = {
       axis, pointerId: event.pointerId, rows, value,
       rtl: splitIsRtlColumns(rows),
       start: Math.min(...rects.map((rect) => rows ? rect.top : rect.left)),
-      end: Math.max(...rects.map((rect) => rows ? rect.bottom : rect.right))
+      end: Math.max(...rects.map((rect) => rows ? rect.bottom : rect.right)),
+      rafId: null,
+      target: event.currentTarget
     };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
   }
   function resizeFromPointer(event, axis) {
     const drag = splitDragRef.current;
@@ -324,20 +330,36 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     const next = splitPercentFromPointer(drag.start, drag.end, current, drag.rtl);
     if (next === null) return;
     drag.value = next;
+    if (drag.rafId !== null) return;
     const cssVariable = axis === "primary" ? "--workspace-split-primary" : "--workspace-split-secondary";
-    layoutRef.current?.style.setProperty(cssVariable, `${next}%`);
-    event.currentTarget.setAttribute("aria-valuenow", String(Math.round(next)));
+    drag.rafId = globalThis.requestAnimationFrame(() => {
+      drag.rafId = null;
+      if (splitDragRef.current !== drag) return;
+      layoutRef.current?.style.setProperty(cssVariable, `${drag.value}%`);
+      drag.target?.setAttribute("aria-valuenow", String(Math.round(drag.value)));
+    });
   }
   function finishSplitDrag(event, axis) {
     const drag = splitDragRef.current;
     if (!drag || drag.axis !== axis || drag.pointerId !== event.pointerId) return;
+    if (drag.rafId !== null) globalThis.cancelAnimationFrame(drag.rafId);
     splitDragRef.current = null;
+    if (layoutRef.current) delete layoutRef.current.dataset.splitResizing;
+    delete document.documentElement.dataset.splitResizing;
+    if (drag.target) delete drag.target.dataset.dragging;
     const snapped = snapSplitPercent(drag.value);
     const cssVariable = axis === "primary" ? "--workspace-split-primary" : "--workspace-split-secondary";
     layoutRef.current?.style.setProperty(cssVariable, `${snapped}%`);
     (axis === "primary" ? setSplitPercent : setSplitRowsPercent)(snapped);
     event.currentTarget.setAttribute("aria-valuenow", String(snapped));
+    window.dispatchEvent(new CustomEvent("lockin:split-resize-end"));
   }
+  useEffect(() => () => {
+    const drag = splitDragRef.current;
+    if (drag?.rafId != null) globalThis.cancelAnimationFrame(drag.rafId);
+    splitDragRef.current = null;
+    delete document.documentElement.dataset.splitResizing;
+  }, []);
   function splitDivider(axis) {
     const primary = axis === "primary";
     const percent = primary ? splitPercent : splitRowsPercent;
