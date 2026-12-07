@@ -47,7 +47,6 @@
 
   .ix-glider.is-moving {
     will-change: transform;
-    transition: transform var(--glide-duration) var(--ease-spring);
   }
 
   /* While the glider travels it *is* the selection: the destination item

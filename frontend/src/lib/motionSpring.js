@@ -1,0 +1,301 @@
+/**
+ * Deterministic, refresh-rate-independent continuous spring physics engine.
+ *
+ * Guarantees:
+ * - C0 (position) and C1 (velocity) continuity across mid-flight retargeting
+ *   and rapid reversals — never snaps to rest or resets velocity to zero.
+ * - Sub-stepped integration (<= 4ms step, dt clamped to 32ms) so 60Hz, 90Hz,
+ *   120Hz, 144Hz, and throttled frames stay numerically stable and identical.
+ * - Zero idle RAF loops: stops on the exact frame all channels meet rest
+ *   thresholds and snaps to exact destination values.
+ * - Respects OS `prefers-reduced-motion: reduce` and hidden-tab lifecycle.
+ */
+import { currentMotion, getReducedMotionMedia, MOTION_CHANGE, motionTokens } from "./motionPolicy.js";
+
+const MAX_DT_SEC = 0.032;
+const SUB_STEP_SEC = 0.004;
+
+export const SPRING_PRESETS = Object.freeze({
+  functional: Object.freeze({ ...motionTokens.functional, restDelta: 0.12, restVelocity: 0.2 }),
+  snappy: Object.freeze({ ...motionTokens.snappy, restDelta: 0.12, restVelocity: 0.2 }),
+  sheet: Object.freeze({ ...motionTokens.sheetSpring, restDelta: 0.25, restVelocity: 0.4 }),
+  expressive: Object.freeze({ ...motionTokens.expressive, restDelta: 0.12, restVelocity: 0.2 })
+});
+
+/**
+ * Pure single-axis spring integrator.
+ * @param {number} value
+ * @param {number} velocity units per second
+ * @param {number} target
+ * @param {{ stiffness?: number, damping?: number, mass?: number, restDelta?: number, restVelocity?: number }} [config]
+ * @param {number} [dtSeconds]
+ * @returns {{ value: number, velocity: number, done: boolean }}
+ */
+export function stepSpring(value, velocity, target, config = SPRING_PRESETS.functional, dtSeconds = 1 / 60) {
+  const stiffness = config.stiffness ?? 380;
+  const damping = config.damping ?? 36;
+  const mass = config.mass ?? 0.8;
+  const restDelta = config.restDelta ?? 0.12;
+  const restVelocity = config.restVelocity ?? 0.2;
+
+  let remaining = Math.max(0, Math.min(MAX_DT_SEC, Number.isFinite(dtSeconds) ? dtSeconds : 0));
+  let x = value;
+  let v = velocity;
+
+  if (remaining === 0) {
+    const done = Math.abs(target - x) <= restDelta && Math.abs(v) <= restVelocity;
+    return done ? { value: target, velocity: 0, done: true } : { value: x, velocity: v, done: false };
+  }
+
+  while (remaining > 0) {
+    const step = remaining > SUB_STEP_SEC ? SUB_STEP_SEC : remaining;
+    remaining -= step;
+    const accel = (-stiffness * (x - target) - damping * v) / mass;
+    // Semi-implicit Euler (symplectic) is energy-stable across sub-steps.
+    v += accel * step;
+    x += v * step;
+  }
+
+  if (Math.abs(target - x) <= restDelta && Math.abs(v) <= restVelocity) {
+    return { value: target, velocity: 0, done: true };
+  }
+  return { value: x, velocity: v, done: false };
+}
+
+/**
+ * Multi-channel synchronized continuous spring sharing a single RAF loop.
+ * Each channel preserves its own position and velocity independently.
+ *
+ * @template {Record<string, number>} T
+ * @param {T} initial
+ * @param {{
+ *   config?: { stiffness?: number, damping?: number, mass?: number, restDelta?: number, restVelocity?: number },
+ *   onUpdate?: (values: T, velocities: T) => void,
+ *   onRest?: (values: T) => void,
+ *   now?: () => number,
+ *   schedule?: (cb: FrameRequestCallback) => number,
+ *   cancelSchedule?: (id: number) => void,
+ *   isReduced?: () => boolean
+ * }} [options]
+ */
+export function createSpringGroup(initial, options = {}) {
+  const keys = Object.keys(initial);
+  const values = /** @type {Record<string, number>} */ ({});
+  const velocities = /** @type {Record<string, number>} */ ({});
+  const targets = /** @type {Record<string, number>} */ ({});
+  for (const key of keys) {
+    values[key] = initial[key];
+    velocities[key] = 0;
+    targets[key] = initial[key];
+  }
+
+  let config = options.config || SPRING_PRESETS.functional;
+  let frameId = 0;
+  let lastTime = null;
+  let moving = false;
+  let destroyed = false;
+
+  const getNow = options.now || (() => globalThis.performance.now());
+  const schedule = options.schedule || ((cb) => globalThis.requestAnimationFrame(cb));
+  const cancelSchedule = options.cancelSchedule || ((id) => globalThis.cancelAnimationFrame(id));
+  const isReduced = options.isReduced || (() => currentMotion() === "reduced" || (typeof document !== "undefined" && document.hidden));
+
+  const media = typeof window !== "undefined" ? getReducedMotionMedia() : null;
+  let listening = false;
+
+  const stopLoop = () => {
+    if (frameId) {
+      cancelSchedule(frameId);
+      frameId = 0;
+    }
+    lastTime = null;
+    moving = false;
+    if (listening) {
+      listening = false;
+      media?.removeEventListener?.("change", onEnvironmentChange);
+      if (typeof window !== "undefined") window.removeEventListener(MOTION_CHANGE, onEnvironmentChange);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onEnvironmentChange);
+    }
+  };
+
+  const emitUpdate = () => {
+    options.onUpdate?.(/** @type {T} */ ({ ...values }), /** @type {T} */ ({ ...velocities }));
+  };
+
+  const settle = () => {
+    stopLoop();
+    for (const key of keys) {
+      values[key] = targets[key];
+      velocities[key] = 0;
+    }
+    emitUpdate();
+    options.onRest?.(/** @type {T} */ ({ ...values }));
+  };
+
+  function onEnvironmentChange() {
+    if (!destroyed && moving && isReduced()) settle();
+  }
+
+  const ensureListeners = () => {
+    if (listening || typeof window === "undefined") return;
+    listening = true;
+    media?.addEventListener?.("change", onEnvironmentChange);
+    window.addEventListener(MOTION_CHANGE, onEnvironmentChange);
+    document.addEventListener("visibilitychange", onEnvironmentChange);
+  };
+
+  const tick = (now) => {
+    frameId = 0;
+    if (destroyed || !moving) return;
+    if (isReduced()) {
+      settle();
+      return;
+    }
+    const timestamp = typeof now === "number" ? now : getNow();
+    const dt = lastTime === null ? 1 / 60 : Math.max(0, (timestamp - lastTime) / 1000);
+    lastTime = timestamp;
+
+    let allDone = true;
+    for (const key of keys) {
+      const next = stepSpring(values[key], velocities[key], targets[key], config, dt);
+      values[key] = next.value;
+      velocities[key] = next.velocity;
+      if (!next.done) allDone = false;
+    }
+
+    emitUpdate();
+    if (allDone) {
+      stopLoop();
+      options.onRest?.(/** @type {T} */ ({ ...values }));
+      return;
+    }
+    frameId = schedule(tick);
+  };
+
+  /**
+   * Retarget one or more channels continuously without resetting position or velocity.
+   * @param {Partial<T>} nextTargets
+   * @param {{ config?: typeof config, velocity?: Partial<T> }} [overrides]
+   */
+  function setTarget(nextTargets, overrides = {}) {
+    if (destroyed) return;
+    if (overrides.config) config = overrides.config;
+    for (const key of keys) {
+      if (typeof nextTargets[key] === "number" && Number.isFinite(nextTargets[key])) {
+        targets[key] = nextTargets[key];
+      }
+      if (overrides.velocity && typeof overrides.velocity[key] === "number" && Number.isFinite(overrides.velocity[key])) {
+        velocities[key] = overrides.velocity[key];
+      }
+    }
+    if (isReduced()) {
+      settle();
+      return;
+    }
+    let alreadyAtRest = true;
+    for (const key of keys) {
+      if (Math.abs(targets[key] - values[key]) > (config.restDelta ?? 0.12) || Math.abs(velocities[key]) > (config.restVelocity ?? 0.2)) {
+        alreadyAtRest = false;
+        break;
+      }
+    }
+    if (alreadyAtRest) {
+      settle();
+      return;
+    }
+    if (!moving) {
+      moving = true;
+      lastTime = getNow();
+      ensureListeners();
+      frameId = schedule(tick);
+    }
+  }
+
+  /**
+   * Immediately set position (and optional velocity) for direct pointer tracking.
+   * @param {Partial<T>} nextValues
+   * @param {Partial<T>} [nextVelocities]
+   */
+  function jump(nextValues, nextVelocities = {}) {
+    if (destroyed) return;
+    stopLoop();
+    for (const key of keys) {
+      if (typeof nextValues[key] === "number" && Number.isFinite(nextValues[key])) {
+        values[key] = nextValues[key];
+        targets[key] = nextValues[key];
+      }
+      if (typeof nextVelocities[key] === "number" && Number.isFinite(nextVelocities[key])) {
+        velocities[key] = nextVelocities[key];
+      } else {
+        velocities[key] = 0;
+      }
+    }
+    emitUpdate();
+  }
+
+  function getState() {
+    return {
+      values: /** @type {T} */ ({ ...values }),
+      velocities: /** @type {T} */ ({ ...velocities }),
+      targets: /** @type {T} */ ({ ...targets }),
+      moving
+    };
+  }
+
+  function stop() {
+    stopLoop();
+  }
+
+  function destroy() {
+    destroyed = true;
+    stopLoop();
+  }
+
+  return { setTarget, jump, settle, stop, destroy, getState };
+}
+
+/**
+ * Convenience single-axis continuous spring channel.
+ * @param {number} initial
+ * @param {{
+ *   config?: { stiffness?: number, damping?: number, mass?: number, restDelta?: number, restVelocity?: number },
+ *   onUpdate?: (value: number, velocity: number) => void,
+ *   onRest?: (value: number) => void,
+ *   now?: () => number,
+ *   schedule?: (cb: FrameRequestCallback) => number,
+ *   cancelSchedule?: (id: number) => void,
+ *   isReduced?: () => boolean
+ * }} [options]
+ */
+export function createSpringChannel(initial, options = {}) {
+  const group = createSpringGroup(
+    { v: initial },
+    {
+      config: options.config,
+      now: options.now,
+      schedule: options.schedule,
+      cancelSchedule: options.cancelSchedule,
+      isReduced: options.isReduced,
+      onUpdate: (vals, vels) => options.onUpdate?.(vals.v, vels.v),
+      onRest: (vals) => options.onRest?.(vals.v)
+    }
+  );
+  return {
+    setTarget: (target, overrides = {}) =>
+      group.setTarget(
+        { v: target },
+        {
+          config: overrides.config,
+          velocity: typeof overrides.velocity === "number" ? { v: overrides.velocity } : undefined
+        }
+      ),
+    jump: (value, velocity = 0) => group.jump({ v: value }, { v: velocity }),
+    settle: group.settle,
+    stop: group.stop,
+    destroy: group.destroy,
+    getState: () => {
+      const s = group.getState();
+      return { value: s.values.v, velocity: s.velocities.v, target: s.targets.v, moving: s.moving };
+    }
+  };
+}

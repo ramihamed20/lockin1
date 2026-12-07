@@ -23,8 +23,8 @@
  * is preserved as an accessibility exception; hidden-tab pausing is resource
  * lifecycle management.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { currentMotion, MOTION_CHANGE, motionTokens, REDUCED_QUERY } from "./motionPolicy.js";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { currentMotion, getReducedMotionMedia, MOTION_CHANGE, motionTokens } from "./motionPolicy.js";
 
 export function prefersReducedMotion() {
   return currentMotion() === "reduced";
@@ -74,12 +74,33 @@ export function applyInert(node, isInert) {
 }
 
 /**
- * Interruptible WAAPI animation controller with explicit per-element ownership.
- * Starting a new animation on the same element (or key) cancels any previous
- * one immediately so rapid input never stacks competing transforms.
+ * Captures the currently rendered transform/opacity of an actively animated
+ * element so superseding animations retarget from the live visual frame (C0
+ * continuity) instead of snapping back to rest or restarting from frame 0.
+ *
+ * @param {HTMLElement} element
+ * @param {Keyframe[] | PropertyIndexedKeyframes} keyframes
+ */
+function retargetKeyframes(element, keyframes) {
+  if (!Array.isArray(keyframes) || keyframes.length < 2) return keyframes;
+  if (typeof window === "undefined" || typeof window.getComputedStyle !== "function") return keyframes;
+  const computed = window.getComputedStyle(element);
+  const first = { ...keyframes[0] };
+  if ("transform" in first && computed.transform) first.transform = computed.transform;
+  if ("opacity" in first && computed.opacity) first.opacity = computed.opacity;
+  return [first, ...keyframes.slice(1)];
+}
+
+/**
+ * Interruptible WAAPI animation controller with explicit per-element ownership
+ * and C0 live-state capture on retargeting.
+ *
+ * When a new animation supersedes an in-flight animation on the same element
+ * (or key), the controller reads the currently rendered visual state BEFORE
+ * cancelling the old player, preventing snaps or flashes of resting state.
  */
 export function createMotionController() {
-  /** @type {Map<object | string, { cancel: () => void }>} */
+  /** @type {Map<object | string, { cancel: () => void, element: HTMLElement, animation: Animation }>} */
   const active = new Map();
   let disposed = false;
 
@@ -96,11 +117,16 @@ export function createMotionController() {
     }
     if (typeof element.animate !== "function") return null;
     const key = ownerKey || element;
-    active.get(key)?.cancel();
+    const previous = active.get(key);
+    // Capture live frame BEFORE cancelling the superseded player (C0 continuity).
+    const resolvedKeyframes = previous && previous.element === element
+      ? retargetKeyframes(element, keyframes)
+      : keyframes;
+    previous?.cancel();
 
     let animation;
     try {
-      animation = element.animate(keyframes, options);
+      animation = element.animate(resolvedKeyframes, options);
     } catch {
       return null;
     }
@@ -122,9 +148,24 @@ export function createMotionController() {
       if (active.get(key)?.cancel === stop) active.delete(key);
     };
 
-    active.set(key, { cancel: stop });
+    active.set(key, { cancel: stop, element, animation });
     void animation.finished.then(cleanup, cleanup);
     return animation;
+  }
+
+  /**
+   * Smoothly reverses an in-flight identical-path animation in place.
+   * @param {object | string} ownerKey
+   */
+  function reverse(ownerKey) {
+    const entry = active.get(ownerKey);
+    if (!entry) return false;
+    try {
+      entry.animation.reverse();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function cancelAll() {
@@ -137,140 +178,7 @@ export function createMotionController() {
     cancelAll();
   }
 
-  return { play, cancelAll, dispose };
-}
-
-/** Box of `element` in `container`'s scrolled coordinate space. */
-function boxWithin(container, element) {
-  const outer = container.getBoundingClientRect();
-  const inner = element.getBoundingClientRect();
-  return {
-    x: inner.left - outer.left - container.clientLeft + container.scrollLeft,
-    y: inner.top - outer.top - container.clientTop + container.scrollTop,
-    width: inner.width,
-    height: inner.height
-  };
-}
-
-function glideTransform(box, target) {
-  return `translate3d(${box.x}px, ${box.y}px, 0) scale(${box.width / target.width}, ${box.height / target.height})`;
-}
-
-const GLIDE_MS = motionTokens.tab;
-
-/**
- * Animate the selection surface between items of `containerRef` whenever
- * `key` changes. `selector` finds the selected item (for example
- * `[aria-current="page"]` or `[aria-selected="true"]`).
- *
- * Invalidates cached coordinates on container resize, orientation change, or
- * scroll so responsive layout shifts never produce a stale glide jump.
- *
- * @param {import("react").RefObject<HTMLElement | null>} containerRef
- * @param {string} selector
- * @param {unknown} key
- */
-export function useGlide(containerRef, selector, key) {
-  const previous = useRef(/** @type {{ x: number, y: number, width: number, height: number } | null} */ (null));
-  const running = useRef(/** @type {{ element: HTMLElement, finish: () => void } | null} */ (null));
-
-  // Keep the cached anchor fresh across viewport resizes, RTL toggles, and scrolls.
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return undefined;
-    const syncAnchor = () => {
-      running.current?.finish();
-      const active = /** @type {HTMLElement | null} */ (container.querySelector(selector));
-      previous.current = active && active.offsetParent !== null ? boxWithin(container, active) : null;
-    };
-    let observer;
-    if (typeof window.ResizeObserver === "function") {
-      observer = new window.ResizeObserver(syncAnchor);
-      observer.observe(container);
-    }
-    const onScroll = () => {
-      if (running.current) running.current.finish();
-    };
-    container.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", syncAnchor, { passive: true });
-    window.addEventListener("orientationchange", syncAnchor, { passive: true });
-    return () => {
-      observer?.disconnect();
-      container.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", syncAnchor);
-      window.removeEventListener("orientationchange", syncAnchor);
-    };
-  }, [containerRef, selector]);
-
-  useLayoutEffect(() => {
-    const container = containerRef.current;
-    if (!container) {
-      running.current?.finish();
-      return;
-    }
-    const active = /** @type {HTMLElement | null} */ (container.querySelector(selector));
-    const current = running.current?.element;
-    const from = current?.parentElement === container ? boxWithin(container, current) : previous.current;
-    running.current?.finish();
-    const to = active && active.offsetParent !== null ? boxWithin(container, active) : null;
-    previous.current = to;
-    if (!from || !to?.width || !to.height || !active || prefersReducedMotion() || document.hidden) return;
-    if (["x", "y", "width", "height"].every((prop) => Math.abs(from[prop] - to[prop]) < 1)) return;
-
-    // The item has only just become selected, so its own background is at the
-    // start of a colour transition. Suspending the transition for one read
-    // yields the resting colour the glider has to carry.
-    const previousTransition = active.style.transition;
-    active.style.transition = "none";
-    const style = window.getComputedStyle(active);
-    const surface = style.backgroundColor;
-    const radius = style.borderRadius;
-    active.style.transition = previousTransition;
-    // Nothing to carry: the item draws no surface of its own.
-    if (!surface || surface === "transparent" || /rgba\(0, 0, 0, 0\)|\/ 0\)$/.test(surface)) return;
-
-    const glider = document.createElement("span");
-    glider.className = "ix-glider";
-    glider.setAttribute("aria-hidden", "true");
-    glider.style.background = surface;
-    glider.style.borderRadius = radius;
-    // Give the span the destination size once. Translation and scale animate
-    // the old rectangle without changing the span's layout on each frame.
-    glider.style.width = `${to.width}px`;
-    glider.style.height = `${to.height}px`;
-    glider.style.transform = glideTransform(from, to);
-    container.appendChild(glider);
-    container.setAttribute("data-gliding", "");
-    // Commit the starting box before the transition to the new one.
-    glider.getBoundingClientRect();
-    glider.classList.add("is-moving");
-    glider.style.transform = glideTransform(to, to);
-
-    const media = window.matchMedia?.(REDUCED_QUERY);
-    const finish = () => {
-      window.clearTimeout(timer);
-      glider.removeEventListener("transitionend", onTransitionEnd);
-      media?.removeEventListener?.("change", onMotionChange);
-      window.removeEventListener(MOTION_CHANGE, finish);
-      document.removeEventListener("visibilitychange", onVisibility);
-      glider.remove();
-      container.removeAttribute("data-gliding");
-      if (running.current?.finish === finish) running.current = null;
-    };
-    const onTransitionEnd = (event) => {
-      if (event.target === glider) finish();
-    };
-    const onMotionChange = () => { if (media?.matches) finish(); };
-    const onVisibility = () => { if (document.hidden) finish(); };
-    const timer = window.setTimeout(finish, GLIDE_MS + 48);
-    glider.addEventListener("transitionend", onTransitionEnd);
-    media?.addEventListener?.("change", onMotionChange);
-    window.addEventListener(MOTION_CHANGE, finish);
-    document.addEventListener("visibilitychange", onVisibility);
-    running.current = { element: glider, finish };
-  }, [containerRef, key, selector]);
-
-  useEffect(() => () => running.current?.finish(), []);
+  return { play, reverse, cancelAll, dispose };
 }
 
 /**
@@ -329,7 +237,7 @@ export function usePresence(open, exitMs = motionTokens.panelExit) {
     const onVisibility = () => {
       if (document.hidden) finish();
     };
-    const media = window.matchMedia?.(REDUCED_QUERY);
+    const media = getReducedMotionMedia();
     const onMotionChange = () => {
       if (prefersReducedMotion()) finish();
     };

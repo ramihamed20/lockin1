@@ -19,8 +19,22 @@ export function effectiveMotion(_value, systemReduced) {
   return systemReduced ? "reduced" : "full";
 }
 
+/** @type {MediaQueryList | null} */
+let reducedMotionMedia = null;
+
+/**
+ * Returns a module-rooted MediaQueryList singleton for `(prefers-reduced-motion: reduce)`.
+ * Keeping a strong module reference prevents Chromium from garbage-collecting
+ * the MediaQueryList and silently dropping live OS accessibility `change` events.
+ */
+export function getReducedMotionMedia() {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
+  if (!reducedMotionMedia) reducedMotionMedia = window.matchMedia(REDUCED_QUERY);
+  return reducedMotionMedia;
+}
+
 export function prefersSystemReduction() {
-  return typeof window !== "undefined" && Boolean(window.matchMedia?.(REDUCED_QUERY).matches);
+  return Boolean(getReducedMotionMedia()?.matches);
 }
 
 export function currentMotion() {
