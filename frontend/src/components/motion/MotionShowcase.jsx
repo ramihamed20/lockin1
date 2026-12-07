@@ -4,6 +4,7 @@ import * as m from "motion/react-m";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { Bookmark, ArrowRight, Check } from "lucide-react";
 import { effectiveMotion, motionTokens } from "../../lib/motionPolicy.js";
+import { createSpringChannel, SPRING_PRESETS } from "../../lib/motionSpring.js";
 import { useMotionPolicy } from "./MotionProvider.jsx";
 import "./motion-showcase.css";
 
@@ -101,6 +102,87 @@ function Pane({ modern, page, go, saved, onSave, receipt, pending, level, revers
   </section>;
 }
 
+function Motion51EngineLab({ level }) {
+  const [target, setTarget] = useState(0);
+  const [reversals, setReversals] = useState(0);
+  const [nativeMetrics, setNativeMetrics] = useState({ x: 0, v: 0, maxJump: 0 });
+  const nativeBoxRef = useRef(null);
+  const waapiBoxRef = useRef(null);
+  const springRef = useRef(null);
+  const lastXRef = useRef(0);
+
+  useEffect(() => {
+    const channel = createSpringChannel(0, {
+      config: SPRING_PRESETS.snappy,
+      onUpdate: (value, velocity) => {
+        if (nativeBoxRef.current) {
+          nativeBoxRef.current.style.transform = `translate3d(${value.toFixed(2)}px, 0, 0)`;
+        }
+        lastXRef.current = value;
+        setNativeMetrics((prev) => ({ ...prev, x: Number(value.toFixed(1)), v: Math.round(velocity) }));
+      }
+    });
+    springRef.current = channel;
+    return () => { channel.destroy(); springRef.current = null; };
+  }, []);
+
+  function toggleTarget(next) {
+    const before = springRef.current?.getState().value ?? lastXRef.current;
+    springRef.current?.setTarget(next);
+    const after = springRef.current?.getState().value ?? before;
+    const jump = Math.abs(after - before);
+    setNativeMetrics((prev) => ({ ...prev, maxJump: Number(Math.max(prev.maxJump, jump).toFixed(2)) }));
+
+    if (waapiBoxRef.current && level !== "reduced") {
+      waapiBoxRef.current.getAnimations?.().forEach((a) => a.cancel());
+      waapiBoxRef.current.animate(
+        [{ transform: `translate3d(${next ? 0 : 180}px, 0, 0)` }, { transform: `translate3d(${next}px, 0, 0)` }],
+        { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+      );
+    }
+    setTarget(next);
+    setReversals((c) => c + 1);
+  }
+
+  return (
+    <section className="motion-sample" aria-label="Motion 5.1 Engine Continuity Lab" style={{ marginTop: 24 }}>
+      <h2>Motion 5.1 Engine Continuity Lab (Dev/Staging Only)</h2>
+      <p style={{ margin: "4px 0 12px", color: "var(--muted)" }}>
+        Compare Native Continuous Spring (C0+C1, ~2.1 KiB) vs installed <code>motion@14.14.0</code> (~148.8 KiB chunk) vs Cancel-Restart WAAPI.
+      </p>
+      <div style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <button type="button" className="btn btn-primary compact" onClick={() => toggleTarget(target ? 0 : 180)}>
+            Toggle Retarget ({reversals})
+          </button>
+          <span role="status" style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
+            Native Spring: x={nativeMetrics.x}px · v={nativeMetrics.v}px/s · maxRetargetJump={nativeMetrics.maxJump}px
+          </span>
+        </div>
+        <div style={{ position: "relative", height: 36, background: "var(--surface-2)", borderRadius: 10, padding: 4 }}>
+          <div ref={nativeBoxRef} style={{ width: 96, height: 28, borderRadius: 8, background: "var(--accent)", color: "#fff", fontSize: 12, display: "grid", placeItems: "center" }}>
+            Native Spring
+          </div>
+        </div>
+        <div style={{ position: "relative", height: 36, background: "var(--surface-2)", borderRadius: 10, padding: 4 }}>
+          <m.div
+            animate={{ x: target }}
+            transition={level === "reduced" ? { duration: 0 } : motionTokens.snappy}
+            style={{ width: 96, height: 28, borderRadius: 8, background: "var(--success, #22c55e)", color: "#fff", fontSize: 12, display: "grid", placeItems: "center" }}
+          >
+            motion@14
+          </m.div>
+        </div>
+        <div style={{ position: "relative", height: 36, background: "var(--surface-2)", borderRadius: 10, padding: 4 }}>
+          <div ref={waapiBoxRef} style={{ width: 96, height: 28, borderRadius: 8, background: "var(--muted)", color: "#fff", fontSize: 12, display: "grid", placeItems: "center" }}>
+            Cancel WAAPI
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function MotionShowcase() {
   const [direction, setDirection] = useState("ltr");
   const [mode, setMode] = useState("fast");
@@ -161,6 +243,7 @@ export default function MotionShowcase() {
         <Pane {...props} modern={false} />
         <Pane {...props} modern />
       </div>
+      <Motion51EngineLab level={level} />
     </LazyMotion>
   </main>;
 }

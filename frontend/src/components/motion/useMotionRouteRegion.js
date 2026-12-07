@@ -29,21 +29,33 @@ export function useMotionRouteRegion(stage) {
 
     const controller = createMotionController();
     let disposed = false;
+    let frame = 0;
+    /** @type {MutationObserver | null} */
+    let observer = null;
+
+    const disconnectObserver = () => {
+      observer?.disconnect();
+      observer = null;
+    };
+
     const stop = () => {
       disposed = true;
       window.cancelAnimationFrame(frame);
+      disconnectObserver();
       controller.dispose();
     };
 
-    const frame = window.requestAnimationFrame(() => {
+    const isPendingSkeleton = () => Boolean(surface.querySelector("[data-route-loading], .loading-panel[aria-busy='true']"));
+
+    const runReveal = () => {
       if (disposed || !surface.isConnected || document.hidden || currentMotion() === "reduced") return;
-      // Avoid animating a transient loading skeleton as if it were final content;
-      // once real content replaces the skeleton, the route animates cleanly once.
-      if (surface.querySelector("[data-route-loading], .loading-panel[aria-busy='true']")) return;
+      if (isPendingSkeleton()) return;
+      disconnectObserver();
+      if (last.current === identity) return;
       last.current = identity;
 
       const viewTransitioning = document.documentElement.hasAttribute("data-material-view-transition");
-      const isDenseAdmin = Boolean(surface.querySelector(".creator-studio-frame"));
+      const isDenseAdmin = Boolean(surface.closest(".creator-studio-frame, .admin3") || surface.querySelector(".creator-studio-frame"));
       const distance = isDenseAdmin ? 6 : motionTokens.displacement;
       const duration = isDenseAdmin ? motionTokens.micro : motionTokens.route;
 
@@ -58,7 +70,7 @@ export function useMotionRouteRegion(stage) {
           if (!(unit instanceof HTMLElement) || unit.contains(document.activeElement)) continue;
           controller.play(
             unit,
-            [{ transform: offset, opacity: isDenseAdmin ? 0.92 : 0.86 }, { transform: "none", opacity: 1 }],
+            [{ transform: offset, opacity: isDenseAdmin ? 0.94 : 0.88 }, { transform: "none", opacity: 1 }],
             { duration, easing: motionTokens.easeOut }
           );
         }
@@ -70,7 +82,7 @@ export function useMotionRouteRegion(stage) {
         if (!(el instanceof HTMLElement) || !el.isConnected || el.contains(document.activeElement) || el.hasAttribute("data-p2-route-unit")) return;
         controller.play(
           el,
-          [{ transform: "translate3d(0, 8px, 0)", opacity: 0.8 }, { transform: "none", opacity: 1 }],
+          [{ transform: "translate3d(0, 8px, 0)", opacity: 0.84 }, { transform: "none", opacity: 1 }],
           {
             duration: motionTokens.enter,
             delay: index * motionTokens.stagger,
@@ -79,17 +91,36 @@ export function useMotionRouteRegion(stage) {
           }
         );
       });
+    };
+
+    frame = window.requestAnimationFrame(() => {
+      if (disposed || !surface.isConnected) return;
+      if (isPendingSkeleton() && typeof globalThis.MutationObserver === "function") {
+        // Reveal once real content replaces the initial skeleton without re-animating background refreshes.
+        observer = new globalThis.MutationObserver(() => {
+          if (!isPendingSkeleton()) {
+            disconnectObserver();
+            frame = window.requestAnimationFrame(runReveal);
+          }
+        });
+        observer.observe(surface, { childList: true, subtree: true });
+        return;
+      }
+      runReveal();
     });
 
     const visibility = () => { if (document.hidden) stop(); };
-    surface.addEventListener("focusin", stop, { once: true });
-    surface.addEventListener("pointerdown", stop, { once: true, passive: true });
+    const onFocusIn = (event) => {
+      if (event.target instanceof HTMLElement && surface.contains(event.target)) {
+        stop();
+      }
+    };
+    surface.addEventListener("focusin", onFocusIn, { once: true });
     window.addEventListener(MOTION_CHANGE, stop, { once: true });
     document.addEventListener("visibilitychange", visibility);
     return () => {
       stop();
-      surface.removeEventListener("focusin", stop);
-      surface.removeEventListener("pointerdown", stop);
+      surface.removeEventListener("focusin", onFocusIn);
       window.removeEventListener(MOTION_CHANGE, stop);
       document.removeEventListener("visibilitychange", visibility);
     };

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
+import { useSheetDrag } from "../../lib/motionGestures.js";
 import { StarmoIntelligencePanel } from "../../workspace/assistance/StarmoIntelligencePanel.jsx";
 import { sp3Text } from "./studyPlanV3Copy.js";
 
@@ -12,6 +13,9 @@ import { sp3Text } from "./studyPlanV3Copy.js";
 export default function AssistantDrawer({ assistantEnabled = true, onClose, onPlanMutated }) {
   const { locale } = useI18n();
   const tr = (key, params) => sp3Text(locale, key, params);
+  const backdropRef = useRef(null);
+  const drawerRef = useRef(null);
+  useSheetDrag(drawerRef, { open: true, backdropRef, onClose: () => onClose?.() });
 
   const [quota, setQuota] = useState({ used: 0, limit: 5, remaining: 5 });
   const [messages, setMessages] = useState([]);
@@ -20,6 +24,17 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
   const [confirmingToken, setConfirmingToken] = useState("");
   const [ackOver8h, setAckOver8h] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose?.();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -107,8 +122,13 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
   const quotaExhausted = quota.remaining <= 0;
 
   return (
-    <div className="sp3-drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="sp3-assistant-title">
-      <div className="sp3-drawer">
+    <div
+      ref={backdropRef}
+      className="sp3-drawer-backdrop"
+      role="presentation"
+      onClick={(event) => { if (event.target === event.currentTarget) onClose?.(); }}
+    >
+      <div ref={drawerRef} className="sp3-drawer" role="dialog" aria-modal="true" aria-labelledby="sp3-assistant-title">
         <header className="sp3-drawer-head">
           <div>
             <h2 id="sp3-assistant-title" style={{ margin: 0, fontSize: "1.05rem" }}>{tr("assistantTitle")}</h2>
@@ -121,7 +141,7 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
           </button>
         </header>
 
-        <div className="sp3-drawer-body">
+        <div className="sp3-drawer-body" data-sheet-scroll>
           <StarmoIntelligencePanel
             activeActivity="study_plan"
             compact

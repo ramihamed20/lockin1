@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { LoadingPanel, Page } from "../../components/ui/index.jsx";
@@ -6,6 +6,7 @@ import { useI18n } from "../../components/I18nProvider.jsx";
 import { useCatalogMaterials } from "../../hooks/useCatalogMaterials.js";
 import { lazyWithRecovery } from "../../lib/lazyWithRecovery.js";
 import { formatDate, formatDateTime } from "../../lib/i18n.js";
+import { useGlide } from "../../lib/motionGlide.js";
 import { sp3Text } from "./studyPlanV3Copy.js";
 import "./study-plan-v3.css";
 
@@ -55,6 +56,8 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
 
   const rawTab = searchParams.get("tab") || "today";
   const activeTab = TABS.includes(rawTab) ? rawTab : "today";
+  const tabsRef = useRef(null);
+  useGlide(tabsRef, "[aria-selected='true']", activeTab);
 
   function selectTab(tab) {
     const next = new URLSearchParams(searchParams);
@@ -472,7 +475,7 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
         )}
 
         {/* 5 Core Sections */}
-        <div className="sp3-tabs" role="tablist" aria-label={tr("title")}>
+        <div ref={tabsRef} className="sp3-tabs" role="tablist" aria-label={tr("title")}>
           {[
             ["today", tr("tabToday")],
             ["plan", tr("tabPlan")],
