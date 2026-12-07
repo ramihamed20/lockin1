@@ -321,4 +321,19 @@ def complete(session: WrittenExamSession) -> None:
         )
     )
     if first_completion and session.responses and not session.snapshot.get("preview"):
+        from apps.intelligence.backfill import build_written_exam_answer_event_kwargs
+        from apps.intelligence.events import emit_learning_event
+        from apps.intelligence.flags import is_flag_enabled
+
+        if is_flag_enabled("intelligence_core"):
+            questions = (
+                session.snapshot.get("questions")
+                if isinstance(session.snapshot, dict)
+                else []
+            )
+            if isinstance(questions, list):
+                for q_idx in range(len(questions)):
+                    kw = build_written_exam_answer_event_kwargs(session, question_index=q_idx)
+                    if kw is not None:
+                        emit_learning_event(**kw)
         publish_after_commit(WrittenExamCompleted(user_id=session.user_id, session_id=session.pk))

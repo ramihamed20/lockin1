@@ -1,6 +1,7 @@
 import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
 import { useEffect, useState } from "react";
+import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { progressApi } from "../api/progress.js";
 import { learnFromOthersApi } from "../api/learnFromOthers.js";
@@ -85,6 +86,7 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
   return (
     <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
       <CatalogDirectoryHeader id="cohort-materials-heading" title={t("route.materials")} />
+      <ContextualIntelligenceStrip surface="materials" limit={1} compact />
       {destination && <CurriculumSwitch university={university} to={pilotMaterialsPath(destination.id)} showingPilot={false} />}
       {materials.length === 0
         ? <EmptyState icon="study" title={t("materials.noCohortMaterialsTitle")} text={t("materials.noCohortMaterialsText")} />
@@ -291,6 +293,7 @@ export function CatalogSheetStudy({ user = null }) {
           breadcrumb={<nav className="catalog-sheet-breadcrumb" aria-label={t("materials.breadcrumbs")}><Link to="/materials">{t("route.materials")}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><Link to={`/materials/catalog/${material.slug}`} dir="auto">{material.title}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><span dir="auto" aria-current="page">{sheet.title}</span></nav>}
         />
         <SheetEditionChooser material={material} editions={editions} navigationState={navigationState} userId={user?.id || ""} />
+        <ContextualIntelligenceStrip surface="sheet_detail" sheetId={sheet.learningObjectId || ""} limit={1} compact />
         {sheet.writtenQuestions && <div className="catalog-action-list">
           <Link className="catalog-action-row" to={`/questions/categories/written?${new URLSearchParams({ subject: sheet.writtenQuestions.subjectId, sheet: sheet.learningObjectId })}`}>
             <span className="catalog-action-icon"><Icon name="file-question" size={20} aria-hidden="true" /></span>

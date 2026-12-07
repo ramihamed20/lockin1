@@ -1241,6 +1241,33 @@ class CatalogWorkspaceView(APIView):
                 request_digest=digest,
                 response_payload=payload,
             )
+            raw_page = state.get("page") if isinstance(state, dict) else None
+            if raw_page is None and isinstance(state, dict):
+                raw_page = state.get("currentPage")
+            if (
+                document.version_id is not None
+                and isinstance(raw_page, int)
+                and not isinstance(raw_page, bool)
+                and raw_page >= 1
+            ):
+                from apps.intelligence.backfill import build_reading_progress_event_kwargs
+                from apps.intelligence.events import emit_learning_event
+                from apps.intelligence.flags import is_flag_enabled
+
+                if is_flag_enabled("intelligence_core"):
+                    reading_mode = bool(
+                        state.get("readingMode")
+                        or state.get("reading_mode")
+                        or state.get("mode") == "reading"
+                    )
+                    emit_learning_event(
+                        **build_reading_progress_event_kwargs(
+                            user=user,
+                            document_version_id=document.version_id,
+                            page=raw_page,
+                            reading_mode=reading_mode,
+                        )
+                    )
         # The reader is demonstrably still on this document. Carrying that onto
         # its Focus session is what lets a sitting be measured if the reader
         # never closes the tab, and it is the only continuous evidence of

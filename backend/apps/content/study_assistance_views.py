@@ -120,6 +120,12 @@ class StudyAssistanceSavedView(APIView):
             raise NotFound("Idea not found.")
         if data["saved"]:
             SavedStudyAssistanceIdea.objects.get_or_create(user=user, idea=idea)
+            from apps.intelligence.backfill import build_companion_saved_event_kwargs
+            from apps.intelligence.events import emit_learning_event
+            from apps.intelligence.flags import is_flag_enabled
+
+            if is_flag_enabled("intelligence_core"):
+                emit_learning_event(**build_companion_saved_event_kwargs(user=user, idea=idea))
         else:
             SavedStudyAssistanceIdea.objects.filter(user=user, idea=idea).delete()
         return Response({"idea": idea_payload(idea, saved=data["saved"])})

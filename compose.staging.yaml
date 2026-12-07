@@ -26,6 +26,20 @@ services:
   operations-scheduler:
     profiles: [staging-workers]
     environment: *staging-settings
+  intelligence-scheduler:
+    extends:
+      file: compose.production.yaml
+      service: operations-scheduler
+    command:
+      [
+        "python",
+        "manage.py",
+        "run_operations_scheduler",
+        "--only",
+        "intelligence_outbox_fast,intelligence_suppression_sync,intelligence_decisions",
+      ]
+    mem_limit: 256m
+    environment: *staging-settings
   file-scan-worker:
     environment: *staging-settings
   written-exam-worker:

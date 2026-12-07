@@ -21,8 +21,10 @@ from apps.accounts.models import User
 from apps.administration.catalog import Capability
 from apps.administration.permissions import HasOperationalCapability, has_operational_capability
 from apps.audit.models import AuditRecord
+from apps.content.models import LearningObject
 from apps.entitlements.services import entitlement_decision
 from apps.knowledge.mapping_services import mapping_coverage_report
+from apps.knowledge.models import ContentAnchor
 from apps.study_plans.intelligence_adapter import (
     apply_plan_patch,
     propose_plan_patch,
@@ -32,6 +34,7 @@ from apps.study_plans.intelligence_adapter import (
 from apps.study_plans.v3_models import PlanPatchProposal
 from apps.system_configuration.models import ConfigurationEntry
 
+from .backfill import ALL_BACKFILL_SOURCES, run_historical_backfill
 from .bundles import (
     admin_bundle_analytics,
     assemble_personal_bundle,
@@ -53,7 +56,9 @@ from .flags import (
     is_flag_enabled,
 )
 from .models import (
+    BackfillJobCursor,
     DecisionPolicyVersion,
+    DirtyConceptQueue,
     Intervention,
     PersonalBundle,
     SharedBundleCache,
@@ -157,6 +162,12 @@ class StudentRecommendationsView(APIView):
             )
 
         status_filter = request.query_params.get("status", "").strip()
+        raw_limit = request.query_params.get("limit", "30").strip()
+        try:
+            limit = max(1, min(int(raw_limit), 30))
+        except ValueError:
+            limit = 30
+
         qs = (
             Intervention.objects.select_related("concept", "decision")
             .filter(user=user, memory_epoch=int(user.memory_epoch))
@@ -173,13 +184,63 @@ class StudentRecommendationsView(APIView):
                     Intervention.Status.VERIFIED,
                 )
             )
-        items = [_serialize_intervention(iv) for iv in qs[:30]]
+
+        scoped = False
+        scope_fallback = False
+        scoped_concept_ids: set[UUID] = set()
+        sheet_raw = request.query_params.get("sheet_id", "").strip()
+        subject_raw = request.query_params.get("subject_id", "").strip()
+        if sheet_raw:
+            try:
+                sheet_uuid = UUID(sheet_raw)
+                scoped = True
+                lo = (
+                    LearningObject.objects.filter(pk=sheet_uuid)
+                    .only("published_version_id")
+                    .first()
+                )
+                if lo is not None and lo.published_version_id is not None:
+                    scoped_concept_ids.update(
+                        ContentAnchor.objects.filter(
+                            content_version_id=lo.published_version_id,
+                            status=ContentAnchor.Status.ACTIVE,
+                            review_status=ContentAnchor.ReviewStatus.APPROVED,
+                        ).values_list("concept_id", flat=True)
+                    )
+            except ValueError:
+                pass
+        elif subject_raw:
+            try:
+                subject_uuid = UUID(subject_raw)
+                scoped = True
+                scoped_concept_ids.update(
+                    ContentAnchor.objects.filter(
+                        academic_node_id=subject_uuid,
+                        status=ContentAnchor.Status.ACTIVE,
+                        review_status=ContentAnchor.ReviewStatus.APPROVED,
+                    ).values_list("concept_id", flat=True)
+                )
+            except ValueError:
+                pass
+
+        if scoped:
+            scoped_rows = list(qs.filter(concept_id__in=scoped_concept_ids)[:limit])
+            if scoped_rows:
+                items = [_serialize_intervention(iv) for iv in scoped_rows]
+            else:
+                scope_fallback = True
+                items = [_serialize_intervention(iv) for iv in qs[:limit]]
+        else:
+            items = [_serialize_intervention(iv) for iv in qs[:limit]]
+
         return Response(
             {
                 "enabled": is_flag_enabled("smart_recovery_v1"),
                 "personalization_enabled": True,
                 "has_active_subscription": True,
                 "subscription_tier": "full",
+                "scoped": scoped,
+                "scope_fallback": scope_fallback,
                 "items": items,
             }
         )
@@ -567,16 +628,90 @@ class AdminP2AnalyticsView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request: Request) -> Response:
         """Zero-PII P2 operational analytics (zero P5 collective/instructor analytics)."""
+        now = timezone.now()
+        dirty_processing = DirtyConceptQueue.objects.filter(locked_until__gt=now).count()
+        dirty_pending = DirtyConceptQueue.objects.exclude(locked_until__gt=now).count()
+        oldest_dirty = (
+            DirtyConceptQueue.objects.exclude(locked_until__gt=now)
+            .order_by("dirty_since")
+            .values_list("dirty_since", flat=True)
+            .first()
+        )
+        oldest_dirty_lag = (
+            round(max(0.0, (now - oldest_dirty).total_seconds()), 2) if oldest_dirty else 0.0
+        )
+        backfill_cursors = [
+            {
+                "source_name": c.source_name,
+                "status": c.status,
+                "total_scanned": c.total_scanned,
+                "total_emitted": c.total_emitted,
+                "total_duplicates": c.total_duplicates,
+                "total_skipped_suppressed": c.total_skipped_suppressed,
+                "total_skipped_unversioned": c.total_skipped_unversioned,
+                "last_cursor_ts": c.last_cursor_ts.isoformat() if c.last_cursor_ts else None,
+                "updated_at": c.updated_at.isoformat(),
+            }
+            for c in BackfillJobCursor.objects.all().order_by("source_name")
+        ]
         return Response(
             {
                 "flags": all_intelligence_flags_status(),
                 "decision_engine": admin_p2_decision_analytics(),
+                "decision_queue": {
+                    "pending": dirty_pending,
+                    "processing": dirty_processing,
+                    "oldest_pending_lag_seconds": oldest_dirty_lag,
+                },
                 "personal_bundles": admin_bundle_analytics(),
                 "outbox": outbox_observability_snapshot(),
                 "mapping_coverage": mapping_coverage_report(unmapped_limit=10),
+                "backfill_cursors": backfill_cursors,
+                "supported_backfill_sources": list(ALL_BACKFILL_SOURCES),
                 "ai_spend_microdollars": 0,
             }
         )
+
+
+class AdminIntelligenceBackfillDryRunView(APIView):
+    """Read-only backfill dry-run estimator for Admin 3.0 (never mutates student data)."""
+
+    permission_classes = [IsAuthenticated, HasOperationalCapability]
+    required_capability = Capability.CONTENT_MANAGE
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def post(self, request: Request) -> Response:
+        actor = _user(request)
+        body = request.data if isinstance(request.data, dict) else {}
+        raw_sources = body.get("sources")
+        selected: list[str] | None = None
+        if isinstance(raw_sources, list) and raw_sources:
+            selected = [str(s).strip() for s in raw_sources if str(s).strip()]
+            unknown = [s for s in selected if s not in ALL_BACKFILL_SOURCES]
+            if unknown:
+                raise ValidationError(
+                    {"sources": f"Unsupported backfill source(s): {', '.join(unknown)}"}
+                )
+        raw_batch = body.get("batch_size", 100)
+        try:
+            batch_size = max(1, min(int(raw_batch), 200))
+        except (TypeError, ValueError):
+            batch_size = 100
+        result = run_historical_backfill(
+            sources=selected,
+            batch_size=batch_size,
+            max_batches=1,
+            dry_run=True,
+            bypass_flag_check=True,
+        )
+        AuditRecord.objects.create(
+            actor=actor,
+            action="intelligence.backfill.dry_run",
+            target_type="intelligence_backfill",
+            target_id=",".join(selected or list(ALL_BACKFILL_SOURCES))[:120],
+            metadata={"dry_run": True, "batch_size": batch_size, "totals": result.get("totals")},
+        )
+        return Response(result)
 
 
 class AdminDecisionPolicyListCreateView(APIView):

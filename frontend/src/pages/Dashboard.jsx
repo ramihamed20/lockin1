@@ -1,4 +1,5 @@
 import "../styles/route-dashboard.css";
+import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import "./dashboard.css";
 import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
 import { Link } from "react-router-dom";
@@ -49,6 +50,7 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
       <ContinueCard sheetEntry={recent[0] || null} user={user} character={themeSettings.character} theme={activeTheme} loading={recentStudy.loading && !recentStudy.data} />
       {RESCUE_ENABLED && user?.id && <RescueEntry key={user.id} userId={user.id} />}
       <StudyStates learning={learning.data} bank={bank.data} xp={xp.data} streak={streak.data} loading={summaryLoading} />
+      <ContextualIntelligenceStrip surface="home" limit={1} />
       {failedSummaries.length > 0 && <div className="dashboard-summary-error">
         <p role="status">{t("dashboard.summaryUnavailable")}</p>
         <button className="btn btn-soft compact" type="button" disabled={failedSummaries.some(section => section.refreshing)} onClick={() => failedSummaries.forEach(section => section.reload())}>{t("common.tryAgain")}</button>

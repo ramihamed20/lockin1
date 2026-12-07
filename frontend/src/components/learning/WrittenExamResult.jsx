@@ -1,6 +1,7 @@
 import { Check, Clock3, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { request } from "../../api/client.js";
+import { ContextualIntelligenceStrip } from "../intelligence/ContextualIntelligenceStrip.jsx";
 import { stages, useWrittenLabels, writtenKinds } from "./WrittenExamFields.jsx";
 
 const activeStates = ["submitted", "queued", "analyzing", "grading"];
@@ -79,6 +80,7 @@ export function WrittenExamResult({ session, onPractice, busy, practiceAvailable
       {[["correct", "Correct", "صحيحة"], ["partial", "Partial", "جزئية"], ["incorrect", "Incorrect or unanswered", "خاطئة أو بلا إجابة"]].map(([key, en, ar]) =>
         <div className="written-exam-surface" key={key}><strong>{result.counts[key]}</strong><span>{label(en, ar)}</span></div>)}
     </div>
+    <ContextualIntelligenceStrip surface="written_result" limit={1} compact />
     <section className="written-exam-surface written-form">
       <h2>{label("Performance by question type", "الأداء حسب نوع السؤال")}</h2>
       {Object.entries(result.by_type).map(([kind, value]) => <div className="written-exam-breakdown" key={kind}><span>{label(...writtenKinds[kind])} · {value.count}</span><progress aria-label={label(...writtenKinds[kind])} max={10} value={value.average} /><strong dir="ltr">{value.average} / 10</strong></div>)}

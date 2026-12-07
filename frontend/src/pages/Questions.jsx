@@ -1,6 +1,7 @@
 import "../styles/route-questions.css";
 import { WrittenCategory, WrittenTile } from "../components/learning/WrittenQuestions.jsx";
 import "../styles/study-flow.css";
+import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { SearchableDirectory } from "../components/learning/SearchableDirectory.jsx";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -79,6 +80,7 @@ export default function Questions({ user = null }) {
     <Page width="reading" title={t("route.questions")} headingHandled>
       <section className="question-directory" aria-labelledby="question-sources-heading">
         <QuestionDirectoryHeader id="question-sources-heading" title={t("route.questions")} />
+        <ContextualIntelligenceStrip surface="questions" limit={1} compact />
         {selected && (isPilot || !params.has("curriculum")) && <CurriculumSwitch university={university}
           to={isPilot ? "/questions" : pilotQuestionPath(selected.id)} showingPilot={isPilot} />}
         {isPilot ? <PilotQuestions key={`${user.id}/${selected.id}/${params.get("source")}/${params.get("sheet")}`}

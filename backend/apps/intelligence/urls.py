@@ -5,6 +5,7 @@ from django.urls import path
 from .p2_views import (
     AdminDecisionPolicyListCreateView,
     AdminDecisionPolicyPublishView,
+    AdminIntelligenceBackfillDryRunView,
     AdminIntelligenceEmergencyDisableView,
     AdminIntelligenceFlagToggleView,
     AdminP2AnalyticsView,
@@ -176,6 +177,11 @@ urlpatterns = [
         "operations/admin/intelligence/flags/emergency-disable",
         AdminIntelligenceEmergencyDisableView.as_view(),
         name="admin-intelligence-flag-emergency-disable",
+    ),
+    path(
+        "operations/admin/intelligence/backfill/dry-run",
+        AdminIntelligenceBackfillDryRunView.as_view(),
+        name="admin-intelligence-backfill-dry-run",
     ),
     path(
         "operations/admin/intelligence/outbox/<uuid:outbox_id>/retry",

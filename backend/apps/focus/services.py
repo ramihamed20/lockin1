@@ -1076,7 +1076,25 @@ def complete_focus_session(
             _finish_participant_break(participant, finished_at)
             participant.save(update_fields=("break_started_at", "break_seconds"))
         publish_participant_completions(session, finished_at)
+        from apps.intelligence.backfill import (
+            build_focus_participant_event_kwargs,
+            build_focus_session_event_kwargs,
+        )
+        from apps.intelligence.events import emit_learning_event
+        from apps.intelligence.flags import is_flag_enabled
+
+        if is_flag_enabled("intelligence_core"):
+            emit_learning_event(**build_focus_session_event_kwargs(session))
+            for participant in session.participants.select_related("user"):
+                if participant.user_id != session.user_id:
+                    emit_learning_event(**build_focus_participant_event_kwargs(participant))
         return session
+    from apps.intelligence.backfill import build_focus_session_event_kwargs
+    from apps.intelligence.events import emit_learning_event
+    from apps.intelligence.flags import is_flag_enabled
+
+    if is_flag_enabled("intelligence_core"):
+        emit_learning_event(**build_focus_session_event_kwargs(session))
     publish_after_commit(
         FocusSessionCompleted(
             session_id=session.id,

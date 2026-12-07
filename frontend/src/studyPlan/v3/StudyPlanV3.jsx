@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
+import { ContextualIntelligenceStrip } from "../../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { LoadingPanel, Page } from "../../components/ui/index.jsx";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { useCatalogMaterials } from "../../hooks/useCatalogMaterials.js";
@@ -439,6 +440,8 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
             </button>
           </div>
         </header>
+
+        <ContextualIntelligenceStrip surface="study_plan" limit={1} compact />
 
         {/* Banners */}
         {todayData?.offline && (

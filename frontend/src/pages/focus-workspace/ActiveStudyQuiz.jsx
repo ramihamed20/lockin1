@@ -1,6 +1,7 @@
 /** The Active Study checkpoint quiz shown over the Focus reader. */
 import { useState } from "react";
 import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw, Sparkles, X, Trophy } from "lucide-react";
+import { ContextualIntelligenceStrip } from "../../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { PomodoroResultDetails } from "../../components/shared/PomodoroStudy.jsx";
 import { CheckpointExitDialog, CheckpointRestartDialog } from "../../components/shared/CheckpointExitDialog.jsx";
@@ -57,6 +58,7 @@ export function ActiveStudyQuiz({ quiz, answers, setAnswers, locked = {}, result
       </ol>}
       {missed.length === 0 && explainLinks.length > 0 && <div className="workspace-v2-result-actions">{explainLinks.map((link) => <button type="button" key={link.position} disabled={busy} onClick={() => onExplain(link)}>{t("knowledge.explainConcept")} · {link.position}</button>)}</div>}
       {(missed.length > 0 || String(quiz.attempt_id).startsWith("result:")) && ["unprepared", "stale", "unavailable"].includes(explainAvailability) && <p>{t(`knowledge.mcq_${explainAvailability}`)}</p>}
+      <ContextualIntelligenceStrip surface="active_study_result" limit={1} compact />
       <div className="workspace-v2-result-actions">
         {passed && <button type="button" className="is-primary" onClick={onDismiss}>{t(isFinal ? "activeStudy.finish" : "activeStudy.continueStudying")}</button>}
         {advisory && <button type="button" className="is-primary" onClick={onContinue} disabled={busy}>{t("activeStudy.continueAnyway")}</button>}

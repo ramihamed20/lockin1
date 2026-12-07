@@ -195,12 +195,15 @@ export const intelligenceApi = {
     request("/operations/admin/intelligence/issue-reports", { signal: options.signal }),
 
   // --- P2 Student Recommendations, Strategy, PersonalBundle, Plan Patches & Unified Starmo ---
-  /** @param {{ status?: string, evaluate?: boolean, signal?: AbortSignal }} [options] */
+  /** @param {{ status?: string, evaluate?: boolean, subject_id?: string, sheet_id?: string, limit?: number, signal?: AbortSignal }} [options] */
   recommendations: (options = {}) =>
     request(
       `/intelligence/recommendations${buildQueryString({
         status: options.status,
         evaluate: options.evaluate ? "1" : undefined,
+        subject_id: options.subject_id,
+        sheet_id: options.sheet_id,
+        limit: options.limit,
       })}`,
       { signal: options.signal }
     ),
@@ -335,5 +338,11 @@ export const intelligenceApi = {
     request("/operations/admin/intelligence/flags/emergency-disable", {
       method: "POST",
       body: { scope, reason },
+    }),
+  /** @param {{ sources?: string[], batch_size?: number }} [payload] */
+  adminBackfillDryRun: (payload = {}) =>
+    request("/operations/admin/intelligence/backfill/dry-run", {
+      method: "POST",
+      body: payload,
     }),
 };
