@@ -3,14 +3,13 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Columns2, FileText, Folder, NotebookPen, Plus, X, Youtube } from "lucide-react";
 import { personalSheetsApi } from "../../api/personalSheets.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
-import { usePresence } from "../../lib/motion.js";
+import { mergeRefs, usePresence } from "../../lib/motion.js";
 import { currentAppLocale } from "../../lib/i18n.js";
 import { requestFocusVideo } from "./focusVideo.js";
 import { personalTabId, sheetTabId } from "./workspaceTabs.js";
 import { revealWorkspaceTab } from "./workspaceTabScroll.js";
 import { useWorkspacePaneActive, useWorkspaceSplit } from "./workspacePane.js";
 import { WorkspaceTabDragPreview, useWorkspaceTabDrag } from "./WorkspaceTabDrag.jsx";
-import { usePresence as useFocusPresence } from "../../pages/focus-workspace/usePresence.js";
 
 const SHEET_PICKER_EVENT = "lockin:workspace-sheet-picker";
 
@@ -72,7 +71,7 @@ function usePersonalChoices(subject) {
  * Two plain steps instead of a search box, so a sheet is never lost to a
  * misspelt name: pick the subject, then pick the sheet in it.
  */
-function SheetPicker({ materials, openIds, onPick, onClose, closing }) {
+function SheetPicker({ materials, openIds, onPick, onClose, closing, presenceRef }) {
   const { t } = useI18n();
   const [subject, setSubject] = useState(null);
   const panelRef = useRef(null);
@@ -115,7 +114,7 @@ function SheetPicker({ materials, openIds, onPick, onClose, closing }) {
   const published = useMemo(() => (subject ? subjectSheets(subject) : []), [subject]);
   const own = usePersonalChoices(subject);
   const title = subject ? subject.title : t("workspaceTabs.chooseSubject");
-  return <div className="workspace-tabs-backdrop" data-exiting={closing ? "" : undefined} aria-hidden={closing || undefined} inert={closing ? "" : undefined} onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <div ref={presenceRef} className="workspace-tabs-backdrop" data-exiting={closing ? "" : undefined} aria-hidden={closing || undefined} inert={closing ? "" : undefined} onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={panelRef} className="workspace-tabs-picker" role="dialog" aria-modal="true" aria-label={t("workspaceTabs.openSheet")} data-step={subject ? "sheets" : "subjects"}>
       <header>
         {subject && <button type="button" className="workspace-tabs-picker-back" aria-label={t("workspaceTabs.backToSubjects")} title={t("workspaceTabs.backToSubjects")} onClick={() => setSubject(null)}><ChevronLeft size={18} /></button>}
@@ -309,9 +308,9 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
     setMenuOpen(true);
   }
 
-  const menuPresence = useFocusPresence(menuOpen, 150);
+  const menuPresence = usePresence(menuOpen, 150);
 
-  const menu = menuPresence.mounted && <div {...menuPresence.attrs} ref={menuRef} className="workspace-tabs-menu" role="menu" aria-label={t("workspaceTabs.newTab")} style={menuPosition || { visibility: "hidden" }}>
+  const menu = menuPresence.mounted && <div {...menuPresence.attrs} ref={mergeRefs(menuRef, menuPresence.ref)} className="workspace-tabs-menu" role="menu" aria-label={t("workspaceTabs.newTab")} style={menuPosition || { visibility: "hidden" }}>
     <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onNewWhiteboard(); }}><NotebookPen size={18} /><span><strong>{t("workspaceTabs.whiteboard")}</strong><small>{t("workspaceTabs.whiteboardHint")}</small></span></button>
     <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setPickerOpen(true); }}><FileText size={18} /><span><strong>{t("workspaceTabs.openSheet")}</strong><small>{t("workspaceTabs.openSheetHint")}</small></span></button>
     <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); requestFocusVideo(); }}><Youtube size={18} /><span><strong>{t("focusVideo.menu")}</strong><small>{t("focusVideo.menuHint")}</small></span></button>
@@ -369,6 +368,6 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
     <button ref={addRef} type="button" className={`workspace-tabs-add${menuOpen ? " is-active" : ""}`} aria-label={t("workspaceTabs.newTab")} title={t("workspaceTabs.newTab")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={toggleMenu}><Plus size={16} /></button>
     <WorkspaceTabDragPreview preview={preview} />
     {paneActive && menu && portalTarget && createPortal(menu, portalTarget)}
-    {paneActive && picker.mounted && portalTarget && createPortal(<SheetPicker materials={materials} openIds={openIds} closing={picker.closing} onClose={() => { setPickerOpen(false); restoreFocus(); }} onPick={(choice) => { setPickerOpen(false); onOpenSheet(choice); }} />, portalTarget)}
+    {paneActive && picker.mounted && portalTarget && createPortal(<SheetPicker materials={materials} openIds={openIds} closing={picker.closing} presenceRef={picker.ref} onClose={() => { setPickerOpen(false); restoreFocus(); }} onPick={(choice) => { setPickerOpen(false); onOpenSheet(choice); }} />, portalTarget)}
   </div>;
 }

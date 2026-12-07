@@ -6,7 +6,8 @@ import { useI18n } from "../I18nProvider.jsx";
 import { SkeletonAvatar, SkeletonText } from "../ui/index.jsx";
 import { Icon } from "../../lib/icons.jsx";
 import { formatDateTime, formatNumber } from "../../lib/i18n.js";
-import { usePresence } from "../../lib/motion.js";
+import { mergeRefs, usePresence } from "../../lib/motion.js";
+import { cssVars } from "../../lib/utils.js";
 import { notificationPresentation } from "../../lib/notificationPresentation.js";
 import { useNotificationAction, useNotificationInbox } from "./NotificationInboxProvider.jsx";
 import "./notification-bell.css";
@@ -125,17 +126,17 @@ export function NotificationBell({ open, onOpenChange }) {
         onClick={() => onOpenChange(false)}
       />
       <section
-        ref={panelRef}
+        ref={mergeRefs(panelRef, presence.ref)}
         className={`notifications-dropdown${presence.closing ? " is-closing" : ""}`}
         id={id}
         role="dialog"
         aria-modal="true"
         aria-label={t("common.notifications")}
         tabIndex={-1}
-        style={{
+        style={cssVars({
           "--notifications-panel-left": `${position.left}px`,
           "--notifications-panel-top": `${position.top}px`
-        }}
+        })}
         inert={presence.closing ? "" : undefined}
         aria-hidden={presence.closing || undefined}
       >

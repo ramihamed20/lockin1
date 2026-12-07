@@ -83,7 +83,7 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    :root:not([data-lockin-motion="light"], [data-lockin-motion="reduced"]) {
+    :root:not([data-lockin-motion="reduced"]) {
       --motion-forward-offset: 3px;
 
       &[dir="rtl"] { --motion-forward-offset: -3px; }

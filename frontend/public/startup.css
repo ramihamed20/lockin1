@@ -261,7 +261,6 @@ body {
     :root[data-lockin-motion="full"] [data-motion-launch] .startup-halo {
       animation: lockin-brand-outline 500ms cubic-bezier(.22,1,.36,1) both;
     }
-    :root[data-lockin-motion="light"] #startup-handoff { transition-duration: 120ms; }
   }
   :root[data-lockin-motion="reduced"] #startup-handoff { transition: none; }
   :root[data-lockin-motion="reduced"] .startup-shell--continuation :is(.startup-emblem,.startup-halo,.startup-message,.startup-progress,.startup-progress > span) {

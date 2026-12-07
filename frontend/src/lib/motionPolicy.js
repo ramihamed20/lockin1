@@ -1,30 +1,22 @@
 /* global __LOCKIN_MOTION_PREVIEW__, __LOCKIN_MOTION_LAUNCH__, __LOCKIN_MOTION_ROUTES__, __LOCKIN_MOTION_SHOWCASE__ */
-export const MOTION_PREVIEW = typeof __LOCKIN_MOTION_PREVIEW__ !== "undefined" && __LOCKIN_MOTION_PREVIEW__;
-export const MOTION_LAUNCH = MOTION_PREVIEW && typeof __LOCKIN_MOTION_LAUNCH__ !== "undefined" && __LOCKIN_MOTION_LAUNCH__;
-export const MOTION_ROUTES = MOTION_PREVIEW && typeof __LOCKIN_MOTION_ROUTES__ !== "undefined" && __LOCKIN_MOTION_ROUTES__;
-export const MOTION_SHOWCASE = MOTION_PREVIEW && typeof __LOCKIN_MOTION_SHOWCASE__ !== "undefined" && __LOCKIN_MOTION_SHOWCASE__;
-export const MOTION_KEY = "lockin.motion.preference.v1";
+// Full Motion is the single fixed product motion mode across all supported builds.
+// Only OS-level `prefers-reduced-motion: reduce` acts as an accessibility exception.
+export const MOTION_ENABLED = typeof __LOCKIN_MOTION_PREVIEW__ === "undefined" ? true : Boolean(__LOCKIN_MOTION_PREVIEW__);
+export const MOTION_PREVIEW = MOTION_ENABLED;
+export const MOTION_LAUNCH = MOTION_ENABLED && (typeof __LOCKIN_MOTION_LAUNCH__ === "undefined" ? true : Boolean(__LOCKIN_MOTION_LAUNCH__));
+export const MOTION_ROUTES = MOTION_ENABLED && (typeof __LOCKIN_MOTION_ROUTES__ === "undefined" ? true : Boolean(__LOCKIN_MOTION_ROUTES__));
+export const MOTION_SHOWCASE = typeof __LOCKIN_MOTION_SHOWCASE__ !== "undefined" && Boolean(__LOCKIN_MOTION_SHOWCASE__);
 export const MOTION_PREFS = Object.freeze(["full"]);
 export const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
 export const MOTION_CHANGE = "lockin:motion-policy";
 
 export function motionPreference(_value) {
-  // Legacy preferences cannot downgrade the product motion system.
+  // Legacy persisted values cannot downgrade the product motion system.
   return "full";
 }
 
 export function effectiveMotion(_value, systemReduced) {
   return systemReduced ? "reduced" : "full";
-}
-
-// Compatibility exports for older consumers; stored preferences no longer
-// control animation and cannot disable the full-motion policy.
-export function readMotionPreference() {
-  return "full";
-}
-
-export function storeMotionPreference(_value) {
-  // Intentionally no-op: there is no user-selectable motion mode.
 }
 
 export function prefersSystemReduction() {
@@ -37,17 +29,34 @@ export function currentMotion() {
 }
 
 export const motionTokens = Object.freeze({
+  press: 85,
+  release: 185,
+  micro: 150,
+  control: 185,
   enter: 220,
   exit: 150,
+  popoverEnter: 210,
+  popoverExit: 150,
   shared: 280,
-  panelEnter: 240,
-  panelExit: 170,
+  tab: 260,
+  panelEnter: 260,
+  panelExit: 175,
+  sheet: 300,
+  route: 250,
+  feedback: 220,
+  celebration: 360,
   stagger: 28,
   groupLimit: 4,
-  displacement: 16,
-  ease: "cubic-bezier(.22,1,.36,1)",
-  functional: Object.freeze({ type: "spring", stiffness: 380, damping: 36, mass: .8 }),
-  expressive: Object.freeze({ type: "spring", stiffness: 310, damping: 23, mass: .75 })
+  displacement: 14,
+  ease: "cubic-bezier(0.22, 1, 0.36, 1)",
+  easeOut: "cubic-bezier(0.22, 1, 0.36, 1)",
+  easeIn: "cubic-bezier(0.4, 0, 1, 1)",
+  easeSheet: "cubic-bezier(0.32, 0.72, 0, 1)",
+  easeSpring: "cubic-bezier(0.28, 1.12, 0.48, 1)",
+  functional: Object.freeze({ type: "spring", stiffness: 380, damping: 36, mass: 0.8 }),
+  snappy: Object.freeze({ type: "spring", stiffness: 460, damping: 38, mass: 0.72 }),
+  sheetSpring: Object.freeze({ type: "spring", stiffness: 340, damping: 34, mass: 0.85 }),
+  expressive: Object.freeze({ type: "spring", stiffness: 310, damping: 23, mass: 0.75 })
 });
 
 /** The route list excludes sheets, the reader and every administrative surface. */

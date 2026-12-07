@@ -381,7 +381,7 @@
       transition: opacity 160ms ease-out, scale 200ms var(--ease-out-soft);
     }
 
-    :root:not([data-lockin-motion="light"], [data-lockin-motion="reduced"]) .notification-bell-arrived {
+    :root:not([data-lockin-motion="reduced"]) .notification-bell-arrived {
       transform-origin: 50% 14%;
       animation: bell-arrived 480ms var(--ease-out-soft);
     }

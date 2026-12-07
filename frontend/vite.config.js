@@ -153,8 +153,14 @@ export default defineConfig(async ({ mode, command }) => {
   const djangoProxyTarget = env.VITE_DJANGO_PROXY_TARGET || "http://127.0.0.1:8000";
   const djangoOrigin = new URL(djangoProxyTarget).origin;
 
-  const motionPreview = env.LOCKIN_MOTION_PREVIEW === "1" || command === "serve" || (env.LOCKIN_MOTION_PREVIEW !== "0" && /^staging-[0-9a-f]{40}$/i.test(appVersion));
+  // Full Motion is the single product motion mode across all supported builds.
+  // Only the debug Motion Showcase route remains restricted to dev/staging.
+  const motionEnabled = env.LOCKIN_MOTION_PREVIEW !== "0";
   const motionLaunch = env.LOCKIN_MOTION_LAUNCH !== "0";
+  const motionRoutes = env.LOCKIN_MOTION_ROUTES !== "0";
+  const motionShowcase = env.LOCKIN_MOTION_SHOWCASE === "1"
+    || command === "serve"
+    || (env.LOCKIN_MOTION_SHOWCASE !== "0" && /^staging-[0-9a-f]{40}$/i.test(appVersion));
 
   return {
   base: basePath,
@@ -184,10 +190,10 @@ export default defineConfig(async ({ mode, command }) => {
     }
   },
   define: {
-    __LOCKIN_MOTION_PREVIEW__: JSON.stringify(motionPreview),
+    __LOCKIN_MOTION_PREVIEW__: JSON.stringify(motionEnabled),
     __LOCKIN_MOTION_LAUNCH__: JSON.stringify(motionLaunch),
-    __LOCKIN_MOTION_ROUTES__: JSON.stringify(env.LOCKIN_MOTION_ROUTES !== "0"),
-    __LOCKIN_MOTION_SHOWCASE__: JSON.stringify(env.LOCKIN_MOTION_SHOWCASE !== "0"),
+    __LOCKIN_MOTION_ROUTES__: JSON.stringify(motionRoutes),
+    __LOCKIN_MOTION_SHOWCASE__: JSON.stringify(motionShowcase),
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_SEMVER__: JSON.stringify(appSemver),
     __APP_BUILD_TIME__: JSON.stringify(buildTime),

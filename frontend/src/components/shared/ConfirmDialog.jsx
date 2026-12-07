@@ -65,7 +65,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "", onConfi
   if (!presence.mounted) return null;
 
   return (
-    <div className={`confirm-backdrop ${presence.closing ? "is-closing" : ""}`.trim()} inert={presence.closing ? "" : undefined} aria-hidden={presence.closing || undefined}>
+    <div ref={presence.ref} className={`confirm-backdrop ${presence.closing ? "is-closing" : ""}`.trim()} inert={presence.closing ? "" : undefined} aria-hidden={presence.closing || undefined}>
       <button className="confirm-backdrop-dismiss" type="button" tabIndex={-1} aria-label={t("confirm.close")} disabled={busy} onClick={onCancel} />
       <div className="confirm-dialog" role="alertdialog" aria-modal="true" aria-busy={busy} aria-labelledby={titleId} aria-describedby={descId} ref={ref} tabIndex={-1}>
         <div className="confirm-icon">
