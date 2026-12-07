@@ -90,7 +90,9 @@ for (const device of [
     const bounds = await stage.boundingBox();
     const x = bounds.x + bounds.width * .3;
     const y = bounds.y + bounds.height * .35;
-    await stage.dispatchEvent("wheel", { bubbles: true, cancelable: true, clientX: x, clientY: y, ctrlKey: true, deltaY: -4000 });
+    for (let step = 0; step < 5; step += 1) {
+      await stage.dispatchEvent("wheel", { bubbles: true, cancelable: true, clientX: x, clientY: y, ctrlKey: true, deltaY: -320 });
+    }
     await expect.poll(() => page.locator(".workspace-v2-a4-document").evaluate((node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom")))).toBeGreaterThan(3);
     await dispatchPointer(stage, "pointerdown", 901, x, y);
     for (let i = 1; i < 35; i += 1) await dispatchPointer(stage, "pointermove", 901, x + i * 5, y + Math.sin(i * .4) * 24);
@@ -128,10 +130,12 @@ test("RTL zoom and pan keep the live pen on the same page coordinates as its sav
   await openWorkspace(page, IPAD_PORTRAIT);
   const stage = page.locator(".workspace-v2-document-stage");
   const stageBox = await stage.boundingBox();
-  await stage.dispatchEvent("wheel", {
-    bubbles: true, cancelable: true, ctrlKey: true, deltaY: -4000,
-    clientX: stageBox.x + stageBox.width / 2, clientY: stageBox.y + stageBox.height / 3
-  });
+  for (let step = 0; step < 4; step += 1) {
+    await stage.dispatchEvent("wheel", {
+      bubbles: true, cancelable: true, ctrlKey: true, deltaY: -320,
+      clientX: stageBox.x + stageBox.width / 2, clientY: stageBox.y + stageBox.height / 3
+    });
+  }
   await expect.poll(() => page.locator(".workspace-v2-a4-document").evaluate(
     (node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom"))
   )).toBeGreaterThan(3);

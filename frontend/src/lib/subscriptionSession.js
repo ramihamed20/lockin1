@@ -118,8 +118,14 @@ export function readSubscriptionSnapshot(userId, now = Date.now()) {
   return null;
 }
 
+/**
+ * @param {string | number} userId
+ * @param {any} subscription
+ * @param {any[]} [entitlements]
+ * @param {{ freeAccessV1Enabled?: boolean, accessTier?: string }} [options]
+ */
 export function writeSubscriptionSnapshot(
-  userId, subscription, entitlements = [], { freeAccessV1Enabled, accessTier } = {}
+  userId, subscription, entitlements = [], { freeAccessV1Enabled = undefined, accessTier = undefined } = {}
 ) {
   const snapshot = {
     version: CACHE_VERSION,

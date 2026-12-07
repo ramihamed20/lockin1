@@ -329,17 +329,21 @@ test("Focus Workspace Visual Refinement 3.0 enforces solid opaque chrome, zero-h
 });
 
 test("Focus Motion 4.0 wires open/close presence lifecycles, SVG icon micro-interactions, and reduced-motion compliance", async () => {
-  const [workspace, motionCss, presenceJs, toolIcon, pageControls, tabBar] = await Promise.all([
+  const [workspace, motionCss, presenceJs, sharedMotionJs, motionPolicyJs, toolIcon, pageControls, tabBar] = await Promise.all([
     readFile(new URL("../src/pages/CatalogFocusWorkspace.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/focus-workspace/focus-motion.css", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/focus-workspace/usePresence.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/lib/motion.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/lib/motionPolicy.js", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/focus-workspace/WorkspaceToolIcon.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/focus-workspace/pageControls.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/workspace/catalog/WorkspaceTabBar.jsx", import.meta.url), "utf8")
   ]);
 
   assert.match(workspace, /import "\.\/focus-workspace\/focus-visual-3\.css";\nimport "\.\/focus-workspace\/focus-motion\.css";/);
-  assert.match(presenceJs, /prefers-reduced-motion: reduce/);
+  assert.match(presenceJs, /from "\.\.\/\.\.\/lib\/motion\.js"/);
+  assert.match(sharedMotionJs, /prefersReducedMotion\(\)/);
+  assert.match(motionPolicyJs, /prefers-reduced-motion: reduce/);
   assert.match(presenceJs, /"data-exiting": "true"/);
   assert.match(presenceJs, /"aria-hidden": true/);
   assert.match(motionCss, /@keyframes fwm-pop-in/);

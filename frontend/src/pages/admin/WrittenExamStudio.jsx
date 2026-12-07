@@ -48,15 +48,15 @@ export function WrittenExamStudio({ subjectId, canManage, onBack, onLegacy }) {
   const opened = examId && allExams.find((row) => row.id === examId);
 
   async function publish(value) {
-    setState({ busy: true });
+    setState({ busy: true, message: "", error: "" });
     try {
       await request(`${subjectUrl}/exam-publication`, { method: "POST", body: {
         publish: value, exams: allExams.filter((exam) => selected.includes(exam.id)).map(({ id, revision }) => ({ id, revision })),
       } });
       setSelected([]);
-      setState({ message: value ? label("Exams published", "تم النشر") : label("Exams unpublished", "تم إلغاء النشر") });
+      setState({ busy: false, message: value ? label("Exams published", "تم النشر") : label("Exams unpublished", "تم إلغاء النشر"), error: "" });
       data.reload();
-    } catch (problem) { setState({ error: problem.message }); }
+    } catch (problem) { setState({ busy: false, message: "", error: problem.message }); }
   }
 
   return <section className="admin-content-section written-form">
@@ -88,7 +88,7 @@ function makeRubric(size, previous = []) {
 
 const newQuestion = () => ({ prompt: "", kind: "discuss", response_slots: 1, ordered: false, reference_answer: "", source_quote: "", rubric: makeRubric(1) });
 
-function ExamEditor({ initial, sheet, createUrl, canManage, onSaved }) {
+function ExamEditor({ initial = null, sheet = null, createUrl = "", canManage, onSaved }) {
   const label = useWrittenLabels();
   const [title, setTitle] = useState(initial?.title ?? sheet?.title ?? "");
   const [total, setTotal] = useState(initial?.total ?? 10);
@@ -257,7 +257,7 @@ function ExamAttempts({ examId, canManage }) {
   const [page, setPage] = useState(1);
   const [state, setState] = useState("");
   const [attempt, setAttempt] = useState("");
-  const data = useAsyncData((signal) => request(`${base}/exams/${examId}/attempts?${new URLSearchParams({ page, state })}`, { signal }), [examId, page, state]);
+  const data = useAsyncData((signal) => request(`${base}/exams/${examId}/attempts?${new URLSearchParams({ page: String(page), state })}`, { signal }), [examId, page, state]);
   return <details className="written-exam-surface written-exam-detail"><summary>{label("Attempts and results", "المحاولات والنتائج")}</summary>
     <div className="written-form"><label className="field"><span>{label("Status", "الحالة")}</span><select value={state} onChange={(event) => { setPage(1); setState(event.target.value); }}><option value="">{label("All submitted attempts", "جميع المحاولات المسلّمة")}</option>{Object.entries(stages).filter(([key]) => key !== "in_progress").map(([key, title]) => <option key={key} value={key}>{label(...title)}</option>)}</select></label>
       {data.loading || data.error ? <Loading data={data} /> : <><ul>{data.data.results.map((row) => <li key={row.id}><button type="button" className="btn btn-soft" onClick={() => setAttempt(row.id)}>{new Date(row.created_at).toLocaleString()} · {label(...stages[row.status])} {row.score === null ? "" : `· ${row.score}/${row.total}`}</button></li>)}</ul>

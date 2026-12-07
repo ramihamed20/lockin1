@@ -175,7 +175,7 @@ export function createSpringGroup(initial, options = {}) {
   /**
    * Retarget one or more channels continuously without resetting position or velocity.
    * @param {Partial<T>} nextTargets
-   * @param {{ config?: typeof config, velocity?: Partial<T> }} [overrides]
+   * @param {{ config?: { stiffness?: number, damping?: number, mass?: number, restDelta?: number, restVelocity?: number }, velocity?: Partial<T> }} [overrides]
    */
   function setTarget(nextTargets, overrides = {}) {
     if (destroyed) return;

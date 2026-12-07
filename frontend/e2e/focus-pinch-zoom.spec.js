@@ -637,7 +637,7 @@ test("opaque Ball Pen stays color-stable and Precision Eraser masks only touched
 
   await expect(penMarks).toHaveCount(11);
   await expect(page.locator(`[data-annotation-id="${nearbyId}"]`)).toHaveAttribute("d", nearbyPath);
-  const eraseMasks = page.locator('.workspace-v2-annotation-layer mask[id^="workspace-erase-"]');
+  const eraseMasks = page.locator('.workspace-v2-annotation-layer mask[id*="-erase-"]');
   await expect(eraseMasks).toHaveCount(10);
 
   await page.getByRole("button", { name: /Undo/ }).click();
@@ -672,7 +672,7 @@ test("precision eraser leaves nearby parallel ink unchanged", async ({ page }) =
   await dispatchPointer(stage, "pointerup", 203, x + length * .7, y, "pen", 2);
   await expect(page.locator(`[data-annotation-id="${adjacentId}"]`)).toHaveAttribute("d", adjacentPath);
   await expect(marks).toHaveCount(2);
-  await expect(page.locator('.workspace-v2-annotation-layer mask[id^="workspace-erase-"]')).toHaveCount(1);
+  await expect(page.locator('.workspace-v2-annotation-layer mask[id*="-erase-"]')).toHaveCount(1);
 });
 
 test("smart ink gestures erase scribbles, straighten on release, and undo a straightened line in one step", async ({ page }) => {

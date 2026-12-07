@@ -19,7 +19,7 @@ function writtenLink(values) {
   return `${route}?${new URLSearchParams(values)}`;
 }
 
-function State({ data, children }) {
+function State({ data, children = null }) {
   if (data.loading) return <LoadingPanel />;
   if (data.error) return <ErrorPanel message={data.error} onRetry={data.reload} />;
   return children;
@@ -42,7 +42,7 @@ export function WrittenExamDirectory({ subjects }) {
   </DirectoryState>;
 }
 
-export function WrittenExamSubject({ subject, sheetId, userId, planExam }) {
+export function WrittenExamSubject({ subject, sheetId = "", userId, planExam = "" }) {
   const label = useWrittenLabels();
   const { t } = useI18n();
   const [, setParams] = useSearchParams();
