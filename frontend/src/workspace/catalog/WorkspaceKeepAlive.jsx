@@ -352,7 +352,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     layoutRef.current?.style.setProperty(cssVariable, `${snapped}%`);
     (axis === "primary" ? setSplitPercent : setSplitRowsPercent)(snapped);
     event.currentTarget.setAttribute("aria-valuenow", String(snapped));
-    window.dispatchEvent(new CustomEvent("lockin:split-resize-end"));
+    window.dispatchEvent(new window.CustomEvent("lockin:split-resize-end"));
   }
   useEffect(() => () => {
     const drag = splitDragRef.current;

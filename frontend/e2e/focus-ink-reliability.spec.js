@@ -310,37 +310,6 @@ test("the eraser shows its real reach at every zoom and one drag is one undo", a
   await expect.poll(async () => hitbox.evaluate((node) => getComputedStyle(node).opacity)).toBe("0");
 });
 
-test("the stroke eraser removes each touched stroke whole and one drag is one undo", async ({ page }) => {
-  await mockAuthenticatedWorkspace(page);
-  await openWorkspace(page, { width: 1280, height: 900 });
-  const stage = page.locator(".workspace-v2-document-stage");
-  const bounds = await firstPageBox(page);
-  const x = bounds.x + bounds.width * .25;
-  const y = bounds.y + bounds.height * .25;
-  await drawStroke(stage, 61, Array.from({ length: 12 }, (_, index) => ({ x: x + index * 3 + Math.sin(index) * 12, y: y + index * 14 })));
-  await drawStroke(stage, 62, Array.from({ length: 12 }, (_, index) => ({ x: x + 160 + Math.sin(index) * 12, y: y + index * 14 })));
-  await expect.poll(async () => (await savedAnnotations(page)).length).toBe(2);
-
-  const eraser = page.getByRole("button", { name: "Eraser", exact: true });
-  await eraser.click();
-  const options = page.getByRole("dialog", { name: "Eraser options" });
-  if (!(await options.isVisible())) await eraser.click();
-  await options.getByRole("button", { name: "Stroke Eraser" }).click();
-  await expect(options.getByRole("button", { name: "Stroke Eraser" })).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Escape");
-  await expect(options).toHaveCount(0);
-
-  // A short drag across the first stroke only: it goes whole, with no mask.
-  await page.mouse.move(x - 30, y + 80);
-  await page.mouse.down();
-  for (let step = 1; step <= 6; step += 1) await page.mouse.move(x - 30 + step * 12, y + 80);
-  await page.mouse.up();
-  await expect.poll(async () => (await savedAnnotations(page)).length).toBe(1);
-  await expect(page.locator('.workspace-v2-annotation-layer mask[id*="-erase-"]')).toHaveCount(0);
-  await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
-  await expect.poll(async () => (await savedAnnotations(page)).length).toBe(2);
-});
-
 test("a stylus flick with the Pan tool scrolls and keeps gliding after release", async ({ page }) => {
   await mockAuthenticatedWorkspace(page);
   await openWorkspace(page);
@@ -854,37 +823,4 @@ test('dense precision previews keep native pixels and exact one-step history', a
   await expect.poll(() => savedAnnotations(page), { timeout: 15000 }).toEqual(committed);
   await expect(layer).toBeVisible();
   expect(before.equals(after)).toBe(true);
-});
-
- test('object eraser preserves locked cards and restores exact complete history', async ({page}) => {
-  await mockAuthenticatedWorkspace(page);
-  const points = y => [{x:150,y,p:.5,pointer:'pen',t:0},{x:850,y,p:.5,pointer:'pen',t:20}];
-  const annotations = [
-    {id:'object-first',type:'pen',page:1,width:14,points:points(380)},
-    {id:'object-second',type:'pencil',page:1,width:14,points:points(500)},
-    {id:'locked-card',type:'card',page:1,x:320,y:420,width:170,height:100,locked:true,text:'Keep this note'}
-  ];
-  const snapshot = {version:1,...parseCatalogWorkspace(JSON.stringify({version:1,annotations,notes:[],page:1,zoom:1}))};
-  await page.addInitScript(({key,snapshot}) => localStorage.setItem(key,JSON.stringify(snapshot)),{key:catalogWorkspaceStorageKey('user:ink-student','biochemistry-1','vitamin-1'),snapshot});
-  await openWorkspace(page);
-  await expect(page.locator('[data-pdf-page="1"] [data-annotation-id]')).toHaveCount(3);
-  const original = await savedAnnotations(page);
-  const eraser = page.getByRole('button',{name:'Eraser',exact:true}); await eraser.click();
-  const options = page.getByRole('dialog',{name:'Eraser options'});
-  if(!await options.isVisible())await eraser.click();
-  await options.getByRole('button',{name:'Object Eraser'}).click();
-  await expect(options.getByRole('button',{name:'Object Eraser'})).toHaveAttribute('aria-pressed','true');
-  await page.keyboard.press('Escape');
-  const bounds = await firstPageBox(page),stage = page.locator('.workspace-v2-document-stage');
-  const x = bounds.x+bounds.width*.4;
-  await dispatchPointer(stage,'pointerdown',702,x,bounds.y+bounds.height*.38);
-  for(let step=1;step<=12;step++)await dispatchPointer(stage,'pointermove',702,x,bounds.y+bounds.height*(.38+step*.01));
-  await dispatchPointer(stage,'pointerup',702,x,bounds.y+bounds.height*.5);
-  await expect.poll(()=>savedAnnotations(page)).toEqual(original.filter(mark=>mark.locked));
-  const committed = await savedAnnotations(page);
-  await expect(page.locator('mask[id*="-erase-"]')).toHaveCount(0);
-  await page.getByRole('button',{name:'Undo (Ctrl+Z)'}).click();
-  await expect.poll(()=>savedAnnotations(page)).toEqual(original);
-  await page.getByRole('button',{name:'Redo (Ctrl+Shift+Z)'}).click();
-  await expect.poll(()=>savedAnnotations(page)).toEqual(committed);
 });

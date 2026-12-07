@@ -30,9 +30,8 @@ export function createSvgEraserPreview() {
   return {
     get active() { return state !== null; },
     paint(canvas, annotations, hiddenIds, pageAspect) {
-      // Bound live SVG masks only at an extreme ceiling so long 120s drags stay
-      // on the O(1) SVG mask fast path without mid-drag rasterization cliffs.
-      if (annotations.some((annotation) => (annotation.erasures?.length || 0) >= 256)) return false;
+      // Bound the number of masks the browser composites on every pointer frame.
+      if (annotations.some((annotation) => (annotation.erasures?.length || 0) >= 32)) return false;
       const original = canvas?.parentElement?.querySelector(":scope > svg.workspace-v2-annotation-layer");
       if (!original) return false;
       if (state && state.original !== original) release();
