@@ -133,15 +133,18 @@ export function DockableToolRail({ children, railRef, readerRef, userId, arabic,
     if (step) { event.stopPropagation(); event.preventDefault(); onMove?.(); save(readDock({ edge: 'float', x: dock.x + step[0], y: dock.y + step[1] })); }
   }
   const grip = <button type="button" className={`workspace-dock-grip${dock.edge === 'top' ? ' is-attached' : ''}`} ref={gripRef} aria-label={labels.move} title={labels.help} aria-expanded={menu} onPointerDown={start} onPointerMove={move} onPointerUp={(event) => finish(event)} onPointerCancel={(event) => finish(event, true)} onLostPointerCapture={(event) => finish(event, true)} onKeyDown={keyboard} onClick={() => { if (!movedRef.current) setMenu((value) => !value); movedRef.current = false; }}><GripVertical size={16} aria-hidden="true" /></button>;
-  const menuPresence = usePresence(menu, 150);
-  const gripBox = menuPresence.mounted ? gripRef.current?.getBoundingClientRect() : null;
+  const lastGripBoxRef = useRef(null);
+  const menuPresence = usePresence(menu, 165);
+  const liveGripBox = menu ? gripRef.current?.getBoundingClientRect() : null;
+  if (liveGripBox && (liveGripBox.width > 0 || liveGripBox.height > 0)) lastGripBoxRef.current = liveGripBox;
+  const gripBox = liveGripBox || lastGripBoxRef.current;
   const dockMenuWidth = menuPresence.mounted && typeof window !== 'undefined' ? Math.min(176, Math.max(136, window.innerWidth - 16)) : 156;
   const dockMenuHeight = menuPresence.mounted && typeof window !== 'undefined' ? Math.min(248, Math.max(120, window.innerHeight - 16)) : 248;
   const portalHost = readerRef.current;
   return <div {...props} className={`workspace-v3-primary workspace-tool-dock${vertical ? ' is-vertical' : ''}`} ref={railRef} data-dock-edge={dock.edge}>
     {grip}
     {children}
-    {menuPresence.mounted && portalHost && createPortal(<div {...menuPresence.attrs} style={{ position: 'fixed', top: Math.max(8, Math.min(window.innerHeight - dockMenuHeight - 8, gripBox?.bottom || 40)), left: Math.max(8, Math.min(window.innerWidth - dockMenuWidth - 8, gripBox?.left || 8)), right: 'auto', bottom: 'auto' }} className="workspace-dock-menu" ref={menuRef} role="group" aria-label={labels.move}>{['top', 'bottom', 'left', 'right', 'float'].map((edge) => <button key={edge} type="button" onKeyDown={keyboard} aria-pressed={dock.edge === edge} onClick={() => { onMove?.(); save(readDock({ ...dock, edge })); setMenu(false); gripRef.current?.focus(); }}>{labels[edge]}</button>)}</div>, portalHost)}
+    {menuPresence.mounted && portalHost && createPortal(<div {...menuPresence.attrs} style={{ position: 'fixed', top: Math.max(8, Math.min(window.innerHeight - dockMenuHeight - 8, gripBox?.bottom || 40)), left: Math.max(8, Math.min(window.innerWidth - dockMenuWidth - 8, gripBox?.left || 8)), right: 'auto', bottom: 'auto', transformOrigin: 'top left' }} className="workspace-dock-menu" ref={menuRef} role="group" aria-label={labels.move}>{['top', 'bottom', 'left', 'right', 'float'].map((edge) => <button key={edge} type="button" onKeyDown={keyboard} aria-pressed={dock.edge === edge} onClick={() => { onMove?.(); save(readDock({ ...dock, edge })); setMenu(false); gripRef.current?.focus(); }}>{labels[edge]}</button>)}</div>, portalHost)}
     {preview && preview !== 'float' && portalHost && createPortal(<span className={`workspace-dock-preview is-${preview}`} aria-hidden="true" />, portalHost)}
   </div>;
 }

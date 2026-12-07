@@ -1256,8 +1256,12 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const verticalEdge = side === "left" || side === "right";
       const size = verticalEdge ? box.height : box.width;
       const target = verticalEdge ? button.top + button.height / 2 - box.top : button.left + button.width / 2 - box.left;
+      const clamped = Math.max(16, Math.min(size - 16, target));
       panel.dataset.notchSide = side;
-      panel.style.setProperty("--workspace-notch-offset", `${Math.max(16, Math.min(size - 16, target))}px`);
+      panel.style.setProperty("--workspace-notch-offset", `${clamped}px`);
+      panel.style.transformOrigin = verticalEdge
+        ? `${side} ${clamped}px`
+        : `${clamped}px ${side}`;
     };
     const position = () => {
       const dock = source.closest(".workspace-tool-dock");
@@ -1281,6 +1285,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         pointNotch(vertical ? (desiredLeft > sourceBounds.left ? "left" : "right") : (desiredTop > sourceBounds.top ? "top" : "bottom"));
         return;
       }
+      // Reset any docked-only overrides before applying top-toolbar placement.
+      panel.style.removeProperty("position");
+      panel.style.removeProperty("transform");
+      panel.style.removeProperty("max-height");
+      panel.style.removeProperty("top");
       if (window.innerWidth <= 560 || window.innerHeight < 600) {
         panel.style.removeProperty("left");
         // The full-width phone panel still points its caret at the tool.
@@ -1310,9 +1319,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       window.cancelAnimationFrame(resetScroll);
       notchObserver.disconnect();
       window.removeEventListener("resize", position);
-      delete panel.dataset.notchSide;
-      panel.style.removeProperty("--workspace-notch-offset");
-      for (const property of ["position", "transform", "max-height", "top", "left"]) panel.style.removeProperty(property);
+      // Do NOT remove inline left/top/transform/notchSide here: the panel stays
+      // mounted during its exit animation (displayedToolOptions) and must collapse
+      // smoothly in place toward its trigger rather than jumping to screen center.
     };
   }, [toolOptionsOpen, isMulti, overlayHost]);
   // The inspector stays mounted while switching writing tools. Interpolate its

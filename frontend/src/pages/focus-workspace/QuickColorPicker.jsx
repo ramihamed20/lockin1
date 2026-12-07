@@ -30,9 +30,12 @@ export function QuickColorPicker({ colors, activeColor, enabled, allowAdd, onSel
       const height = Math.min(164, maxHeight);
       const left = Math.max(8, Math.min(anchor.right - root.left - width, root.width - width - 8));
       const below = anchor.bottom - root.top + 8;
-      const top = below + height < root.height - 8 ? below : Math.max(8, anchor.top - root.top - height - 8);
-      setPosition((current) => current?.left === left && current?.top === top && current?.width === width && current?.maxHeight === maxHeight
-        ? current : { left, top, width, maxHeight, overflowY: "auto" });
+      const opensBelow = below + height < root.height - 8;
+      const top = opensBelow ? below : Math.max(8, anchor.top - root.top - height - 8);
+      const originX = Math.max(12, Math.min(width - 12, Math.round(anchor.left + anchor.width / 2 - root.left - left)));
+      const transformOrigin = `${originX}px ${opensBelow ? "top" : "bottom"}`;
+      setPosition((current) => current?.left === left && current?.top === top && current?.width === width && current?.maxHeight === maxHeight && current?.transformOrigin === transformOrigin
+        ? current : { left, top, width, maxHeight, overflowY: "auto", transformOrigin });
     };
     place();
     const observer = typeof window.ResizeObserver !== "undefined" ? new window.ResizeObserver(place) : null;

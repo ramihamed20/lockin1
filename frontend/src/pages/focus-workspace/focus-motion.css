@@ -25,11 +25,11 @@
 
   /* Calibrated UI durations (< 300ms ceiling for snappy responsiveness) */
   --fwm-dur-press: 90ms;
-  --fwm-dur-fast: 135ms;
-  --fwm-dur-exit: 145ms;
-  --fwm-dur-base: 185ms;
-  --fwm-dur-enter: 205ms;
-  --fwm-dur-sheet: 265ms;
+  --fwm-dur-fast: 145ms;
+  --fwm-dur-exit: 160ms;
+  --fwm-dur-base: 195ms;
+  --fwm-dur-enter: 215ms;
+  --fwm-dur-sheet: 275ms;
 }
 
 /* ==========================================================================
@@ -40,7 +40,7 @@
 @keyframes fwm-pop-in {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.975);
+    transform: translateY(-9px) scale(0.935);
   }
   to {
     opacity: 1;
@@ -55,15 +55,15 @@
   }
   to {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(-7px) scale(0.945);
   }
 }
 
 @keyframes fwm-inspector-in {
   from {
     opacity: 0;
-    translate: 0 -6px;
-    scale: 0.975;
+    translate: 0 -9px;
+    scale: 0.93;
   }
   to {
     opacity: 1;
@@ -80,8 +80,8 @@
   }
   to {
     opacity: 0;
-    translate: 0 -4px;
-    scale: 0.98;
+    translate: 0 -7px;
+    scale: 0.94;
   }
 }
 
@@ -89,7 +89,7 @@
 @keyframes fwm-dock-up-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.975);
+    transform: translateY(11px) scale(0.94);
   }
   to {
     opacity: 1;
@@ -104,7 +104,7 @@
   }
   to {
     opacity: 0;
-    transform: translateY(6px) scale(0.98);
+    transform: translateY(8px) scale(0.95);
   }
 }
 
@@ -323,7 +323,7 @@
      Uses individual CSS translate/scale properties so it composes cleanly with
      both centered (transform: translateX(-50%)) and JS-anchored/docked layouts. */
   .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector {
-    transform-origin: top center;
+    transform-origin: var(--workspace-popover-origin, 50%) top;
     animation: fwm-inspector-in var(--fwm-dur-enter) var(--fwm-ease-out) both;
   }
   .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector.is-exiting {
