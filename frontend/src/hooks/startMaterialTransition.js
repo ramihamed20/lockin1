@@ -28,6 +28,7 @@ export function startMaterialTransition(event, slug, navigate) {
   const horizontalSign = root.dir === "rtl" ? -1 : 1;
   let transition;
   let live = true;
+  let committing = false;
   let expectedHash = "";
   let nextTitle;
   let nextName = "";
@@ -39,7 +40,7 @@ export function startMaterialTransition(event, slug, navigate) {
     if (nextEvent.target instanceof globalThis.Element && nextEvent.target.closest("a[href]")) cancel();
   };
   const onPopState = () => {
-    if (expectedHash && window.location.hash === expectedHash) return;
+    if (committing || (expectedHash && window.location.hash === expectedHash)) return;
     cancel();
   };
   const onVisibility = () => { if (document.hidden) cancel(); };
@@ -72,13 +73,18 @@ export function startMaterialTransition(event, slug, navigate) {
         return;
       }
       resetNames();
-      flushSync(navigate);
-      expectedHash = window.location.hash;
+      committing = true;
+      try {
+        flushSync(navigate);
+        expectedHash = window.location.hash;
+      } finally {
+        committing = false;
+      }
       nextTitle = titleFor(slug, previous);
       if (!nextTitle) {
         // Give a cached lazy route module one brief settle window to commit
         // without blocking on network requests.
-        await new Promise((resolve) => window.setTimeout(resolve, 24));
+        await new Promise((resolve) => window.setTimeout(resolve, 48));
         if (!live) return;
         nextTitle = titleFor(slug, previous);
       }
