@@ -61,6 +61,12 @@ _STAGING_P2 = os.environ.get("STAGING_INTELLIGENCE_P2_ENABLED", "false").strip()
     "yes",
     "on",
 )
+_STAGING_GOOGLE_AI = os.environ.get("STAGING_GOOGLE_AI_ENABLED", "false").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
 INTELLIGENCE_FLAG_OVERRIDES = {
     "intelligence_core": True,
     "content_quality_quarantine": True,
@@ -69,4 +75,9 @@ INTELLIGENCE_FLAG_OVERRIDES = {
     "smart_recovery_v1": _STAGING_P2,
     "personal_bundle_deterministic": _STAGING_P2,
     "starmo_proactive": _STAGING_P2,
+    "google_ai_gateway": _STAGING_GOOGLE_AI,
+    "google_ai_starmo": False,
+    "google_ai_generation": False,
+    "google_ai_decisions": _STAGING_GOOGLE_AI,
+    "google_ai_embeddings": _STAGING_GOOGLE_AI,
 }

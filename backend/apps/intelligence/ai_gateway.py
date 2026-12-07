@@ -1,0 +1,660 @@
+"""Single Authoritative Unified AI Gateway (Google AI Free Tier + Cloudflare Workers AI).
+
+All external Google AI requests in `apps/intelligence/` MUST pass through this module.
+Guarantees:
+- Reads `GEMINI_API_KEY` exclusively from backend Django settings (sent via `x-goog-api-key`
+  header, never in URL query strings, logs, or API responses).
+- Strict Free Tier only (`$0.00` additional spend).
+- Hard privacy/clinical/prompt-injection guard (`ai_privacy.sanitize_for_free_tier`).
+- Atomic PostgreSQL RPM/TPM/Pacific-RPD/Tripoli-user quota enforcement (`ai_quota`).
+- Deterministic SHA-256 response cache (`AIResponseCache`) to conserve free-tier quota.
+- Bounded connect/response timeouts, bounded retries (max 1 on 5xx, 0 on 429), circuit breaker.
+- Guaranteed deterministic fallback when disabled, unconfigured, quota-exhausted, or degraded.
+- Existing Cloudflare Workers AI Written Questions transport remains preserved intact.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import socket
+import ssl
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+from uuid import uuid4
+
+from django.conf import settings
+from django.db.models import F
+from django.utils import timezone
+
+from .ai_models import AIGatewayAuditLog, AIModelRegistry, AIResponseCache
+from .ai_privacy import (
+    PRIVACY_PUBLIC_CURRICULUM,
+    PrivacyComplianceBlock,
+    google_free_tier_compliance_status,
+    sanitize_for_free_tier,
+)
+from .ai_quota import (
+    estimate_tokens,
+    get_model_quota_snapshot,
+    reconcile_quota_usage,
+    reserve_quota,
+)
+from .ai_router import ensure_default_models_seeded, select_candidate_models
+from .flags import google_ai_flags_status, is_flag_enabled
+
+CIRCUIT_FAILURE_THRESHOLD = 3
+MAX_WIRE_BYTES = 131072
+DEFAULT_CACHE_TTL_SECONDS = 3600
+
+
+@dataclass(frozen=True)
+class GatewayResult:
+    ok: bool
+    source: str  # "google_ai" | "cache" | "deterministic_fallback"
+    provider: str
+    model_id: str
+    data: dict[str, Any]
+    fallback_reason: str = ""
+    latency_ms: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+
+
+def _google_api_key() -> str:
+    return str(getattr(settings, "GEMINI_API_KEY", "") or "").strip()
+
+
+def google_credentials_configured() -> bool:
+    return bool(_google_api_key())
+
+
+def masked_google_key_status() -> dict[str, Any]:
+    """Never expose raw API key; return masked presence & suffix indicator only."""
+    key = _google_api_key()
+    return {
+        "configured": bool(key),
+        "project_id": getattr(settings, "GOOGLE_AI_PROJECT_ID", "lookin-yt"),
+        "billing_tier": getattr(settings, "GOOGLE_AI_BILLING_TIER", "free_only"),
+        "key_hint": f"***{key[-4:]}" if len(key) >= 8 else ("configured" if key else "missing"),
+        "env_var": "GEMINI_API_KEY",
+    }
+
+
+def _cache_key(
+    *,
+    provider: str,
+    model_id: str,
+    task_type: str,
+    prompt_version: str,
+    payload_text: str,
+) -> str:
+    h = hashlib.sha256()
+    h.update(f"{provider}|{model_id}|{task_type}|{prompt_version}|".encode())
+    h.update(payload_text.encode("utf-8"))
+    return h.hexdigest()
+
+
+def _record_circuit_success(model: AIModelRegistry, latency_ms: int) -> None:
+    prev = float(model.avg_latency_ms or 0.0)
+    new_avg = round(latency_ms if prev <= 0 else (prev * 0.7 + latency_ms * 0.3), 1)
+    model.circuit_state = AIModelRegistry.CircuitState.CLOSED
+    model.consecutive_failures = 0
+    model.last_error = ""
+    model.avg_latency_ms = new_avg
+    model.save(
+        update_fields=[
+            "circuit_state",
+            "consecutive_failures",
+            "last_error",
+            "avg_latency_ms",
+            "updated_at",
+        ]
+    )
+
+
+def _record_circuit_failure(
+    model: AIModelRegistry, error_code: str, *, force_open: bool = False
+) -> None:
+    fails = int(model.consecutive_failures or 0) + 1
+    model.consecutive_failures = fails
+    model.last_error = error_code[:250]
+    if force_open or fails >= CIRCUIT_FAILURE_THRESHOLD:
+        model.circuit_state = AIModelRegistry.CircuitState.OPEN
+        model.circuit_opened_at = timezone.now()
+    model.save(
+        update_fields=[
+            "consecutive_failures",
+            "last_error",
+            "circuit_state",
+            "circuit_opened_at",
+            "updated_at",
+        ]
+    )
+
+
+def _log_audit(
+    *,
+    provider: str,
+    model_id: str,
+    task_type: str,
+    feature_key: str,
+    status: str,
+    cache_hit: bool = False,
+    input_tokens_est: int = 0,
+    input_tokens_actual: int = 0,
+    output_tokens_actual: int = 0,
+    latency_ms: int = 0,
+    retry_count: int = 0,
+    fallback_reason: str = "",
+) -> None:
+    AIGatewayAuditLog.objects.create(
+        request_id=uuid4(),
+        provider=provider,
+        model_id=model_id,
+        task_type=task_type,
+        feature_key=feature_key,
+        cache_hit=cache_hit,
+        status=status,
+        input_tokens_est=max(0, input_tokens_est),
+        input_tokens_actual=max(0, input_tokens_actual),
+        output_tokens_actual=max(0, output_tokens_actual),
+        latency_ms=max(0, latency_ms),
+        retry_count=max(0, retry_count),
+        fallback_reason=fallback_reason[:120],
+        cost_usd=0,
+    )
+
+
+def _google_http_json(
+    *,
+    method: str,
+    path: str,
+    payload: dict[str, Any] | None = None,
+) -> tuple[int, dict[str, Any]]:
+    """Bounded HTTPS request to Google AI Studio REST API using x-goog-api-key header."""
+    from http.client import HTTPException, HTTPSConnection
+
+    api_key = _google_api_key()
+    if not api_key:
+        return 0, {"error": "gemini_api_key_missing"}
+    base = str(
+        getattr(settings, "GOOGLE_AI_BASE_URL", "https://generativelanguage.googleapis.com")
+    ).rstrip("/")
+    parsed = urllib.parse.urlparse(base)
+    if parsed.scheme != "https" or not parsed.netloc:
+        return 0, {"error": "https_required"}
+
+    body_bytes = (
+        json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    )
+    timeout = int(getattr(settings, "GOOGLE_AI_RESPONSE_TIMEOUT_SECONDS", 25))
+    conn = HTTPSConnection(parsed.netloc, timeout=timeout)
+    try:
+        conn.request(
+            method,
+            path,
+            body=body_bytes,
+            headers={
+                "x-goog-api-key": api_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
+        resp = conn.getresponse()
+        wire = resp.read(MAX_WIRE_BYTES + 1)
+        if len(wire) > MAX_WIRE_BYTES:
+            return 502, {"error": "response_too_large"}
+        if resp.status != 200:
+            return resp.status, {
+                "error": f"http_{resp.status}",
+                "detail": wire.decode("utf-8", errors="replace")[:300],
+            }
+        return resp.status, json.loads(wire.decode("utf-8"))
+    except (TimeoutError, socket.gaierror, ssl.SSLError, HTTPException, OSError) as exc:
+        return 503, {"error": f"network_error:{type(exc).__name__}"}
+    except ValueError:
+        return 502, {"error": "invalid_json"}
+    finally:
+        conn.close()
+
+
+def discover_google_models(*, auto_verify: bool = True) -> dict[str, Any]:
+    """Authenticated model discovery against `GET /v1beta/models` (zero invented model IDs)."""
+    ensure_default_models_seeded()
+    if not google_credentials_configured():
+        return {
+            "ok": False,
+            "reason": "gemini_api_key_missing",
+            "discovered_count": 0,
+            "verified_models": [],
+        }
+    status_code, data = _google_http_json(method="GET", path="/v1beta/models?pageSize=200")
+    if status_code != 200 or not isinstance(data.get("models"), list):
+        return {
+            "ok": False,
+            "reason": data.get("error", f"http_{status_code}"),
+            "discovered_count": 0,
+            "verified_models": [],
+        }
+
+    remote_by_id: dict[str, dict[str, Any]] = {}
+    for item in data["models"]:
+        raw_name = str(item.get("name", ""))
+        short_id = raw_name.removeprefix("models/")
+        if short_id:
+            remote_by_id[short_id] = item
+
+    now = timezone.now()
+    verified: list[str] = []
+    for reg in AIModelRegistry.objects.filter(provider=AIModelRegistry.Provider.GOOGLE_AI):
+        meta = remote_by_id.get(reg.model_id)
+        if meta is not None and auto_verify:
+            reg.free_tier_verified = True
+            reg.last_verified_at = now
+            reg.last_error = ""
+            if isinstance(meta.get("inputTokenLimit"), int) and meta["inputTokenLimit"] > 0:
+                reg.max_input_tokens = meta["inputTokenLimit"]
+            if isinstance(meta.get("outputTokenLimit"), int) and meta["outputTokenLimit"] >= 0:
+                reg.max_output_tokens = meta["outputTokenLimit"]
+            reg.save(
+                update_fields=[
+                    "free_tier_verified",
+                    "last_verified_at",
+                    "last_error",
+                    "max_input_tokens",
+                    "max_output_tokens",
+                    "updated_at",
+                ]
+            )
+            verified.append(reg.model_id)
+
+    return {
+        "ok": True,
+        "discovered_count": len(remote_by_id),
+        "verified_models": verified,
+        "remote_sample": sorted(remote_by_id.keys())[:30],
+    }
+
+
+def _call_google_operation(
+    *,
+    model: AIModelRegistry,
+    operation: str,
+    prompt: str,
+    system_instruction: str = "",
+    json_schema: dict[str, Any] | None = None,
+    decision_questions: list[dict[str, Any]] | None = None,
+) -> tuple[int, dict[str, Any], int, int]:
+    """Execute one Google REST operation (generateContent, decisions, embedContent)."""
+    if operation == "embeddings":
+        path = f"/v1beta/models/{model.model_id}:embedContent"
+        body: dict[str, Any] = {
+            "model": f"models/{model.model_id}",
+            "content": {"parts": [{"text": prompt}]},
+        }
+        code, resp = _google_http_json(method="POST", path=path, payload=body)
+        if code != 200:
+            return code, resp, 0, 0
+        values = ((resp.get("embedding") or {}).get("values")) or []
+        return 200, {"vector": values, "dimensions": len(values)}, estimate_tokens(prompt), 0
+
+    if operation == "decisions":
+        path = "/v1beta/decisions"
+        body = {
+            "model": model.model_id,
+            "input": prompt,
+            "questions": decision_questions or [],
+        }
+        code, resp = _google_http_json(method="POST", path=path, payload=body)
+        if code != 200:
+            return code, resp, 0, 0
+        usage = resp.get("usage") or {}
+        in_tok = int(usage.get("inputTokenCount") or estimate_tokens(prompt))
+        return 200, {"answers": resp.get("answers", resp)}, in_tok, 0
+
+    # Default: generateContent (text or structured JSON output)
+    path = f"/v1beta/models/{model.model_id}:generateContent"
+    gen_cfg: dict[str, Any] = {
+        "temperature": 0.2,
+        "maxOutputTokens": min(int(model.max_output_tokens or 1024), 2048),
+    }
+    if json_schema is not None:
+        gen_cfg["responseMimeType"] = "application/json"
+        gen_cfg["responseJsonSchema"] = json_schema
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": gen_cfg,
+    }
+    if system_instruction:
+        body["systemInstruction"] = {"parts": [{"text": system_instruction}]}
+
+    code, resp = _google_http_json(method="POST", path=path, payload=body)
+    if code != 200:
+        return code, resp, 0, 0
+
+    candidates = resp.get("candidates") or []
+    parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
+    text_out = "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict)).strip()
+    usage_meta = resp.get("usageMetadata") or {}
+    in_tok = int(usage_meta.get("promptTokenCount") or estimate_tokens(prompt))
+    out_tok = int(usage_meta.get("candidatesTokenCount") or estimate_tokens(text_out))
+
+    if json_schema is not None:
+        try:
+            parsed_json = json.loads(text_out)
+        except ValueError:
+            return 502, {"error": "invalid_structured_json"}, in_tok, out_tok
+        return 200, {"structured": parsed_json, "raw_text": text_out}, in_tok, out_tok
+
+    return 200, {"text": text_out}, in_tok, out_tok
+
+
+def invoke_ai(
+    *,
+    task_type: str,
+    feature_key: str,
+    prompt: str,
+    fallback_fn: Callable[[], dict[str, Any]],
+    operation: str = "generate",  # "generate" | "structured" | "decisions" | "embeddings"
+    system_instruction: str = "",
+    json_schema: dict[str, Any] | None = None,
+    decision_questions: list[dict[str, Any]] | None = None,
+    privacy_class: str = PRIVACY_PUBLIC_CURRICULUM,
+    privacy_metadata: dict[str, Any] | None = None,
+    user_id: str | None = None,
+    prompt_version: str = "v1",
+    preferred_model_id: str | None = None,
+    use_cache: bool = True,
+    cache_ttl_seconds: int = DEFAULT_CACHE_TTL_SECONDS,
+    required_flag: str = "google_ai_gateway",
+) -> GatewayResult:
+    """Authoritative entry point for all Google AI invocations with deterministic fallback."""
+    t0 = time.perf_counter()
+
+    def _fallback(reason: str, *, status: str, model_id: str = "") -> GatewayResult:
+        latency = round((time.perf_counter() - t0) * 1000)
+        _log_audit(
+            provider=AIModelRegistry.Provider.GOOGLE_AI,
+            model_id=model_id,
+            task_type=task_type,
+            feature_key=feature_key,
+            status=status,
+            latency_ms=latency,
+            fallback_reason=reason,
+        )
+        return GatewayResult(
+            ok=True,
+            source="deterministic_fallback",
+            provider="deterministic",
+            model_id=model_id or "deterministic",
+            data=fallback_fn(),
+            fallback_reason=reason,
+            latency_ms=latency,
+            cost_usd=0.0,
+        )
+
+    # 1) Feature flag + credentials gate
+    if not is_flag_enabled(required_flag):
+        return _fallback(
+            f"flag_disabled:{required_flag}",
+            status=AIGatewayAuditLog.Status.FALLBACK_DETERMINISTIC,
+        )
+    if not google_credentials_configured():
+        return _fallback(
+            "gemini_api_key_missing",
+            status=AIGatewayAuditLog.Status.FALLBACK_DETERMINISTIC,
+        )
+
+    # 2) Hard zero-PII / anti-clinical / anti-injection privacy guard
+    try:
+        sanitized = sanitize_for_free_tier(
+            text=prompt,
+            privacy_class=privacy_class,
+            metadata=privacy_metadata,
+        )
+    except PrivacyComplianceBlock as exc:
+        return _fallback(
+            f"privacy_blocked:{exc.reason}",
+            status=AIGatewayAuditLog.Status.PRIVACY_BLOCKED,
+        )
+
+    est_tokens = estimate_tokens(sanitized.text) + estimate_tokens(system_instruction)
+
+    # 3) Smart Model Router selection (verified + enabled + healthy + quota-available)
+    candidates = select_candidate_models(
+        task_type=task_type,
+        estimated_input_tokens=est_tokens,
+        provider=AIModelRegistry.Provider.GOOGLE_AI,
+        preferred_model_id=preferred_model_id,
+    )
+    if not candidates:
+        return _fallback(
+            "no_eligible_verified_model_or_quota_exhausted",
+            status=AIGatewayAuditLog.Status.QUOTA_DENIED,
+        )
+
+    model = candidates[0]
+
+    # 4) Deterministic SHA-256 cache check (saves RPD/TPM!)
+    cache_k = _cache_key(
+        provider=model.provider,
+        model_id=model.model_id,
+        task_type=task_type,
+        prompt_version=prompt_version,
+        payload_text=(
+            f"{system_instruction}\n{sanitized.text}\n"
+            f"{json.dumps(decision_questions or [], sort_keys=True)}"
+        ),
+    )
+    if use_cache:
+        cached = AIResponseCache.objects.filter(
+            cache_key=cache_k, expires_at__gt=timezone.now()
+        ).first()
+        if cached is not None:
+            AIResponseCache.objects.filter(pk=cached.pk).update(hit_count=F("hit_count") + 1)
+            latency = round((time.perf_counter() - t0) * 1000)
+            _log_audit(
+                provider=model.provider,
+                model_id=model.model_id,
+                task_type=task_type,
+                feature_key=feature_key,
+                status=AIGatewayAuditLog.Status.OK,
+                cache_hit=True,
+                input_tokens_est=est_tokens,
+                latency_ms=latency,
+            )
+            return GatewayResult(
+                ok=True,
+                source="cache",
+                provider=model.provider,
+                model_id=model.model_id,
+                data=dict(cached.response_json),
+                latency_ms=latency,
+                cost_usd=0.0,
+            )
+
+    # 5) Atomic PostgreSQL quota reservation (RPM + TPM + Pacific RPD + Tripoli per-user)
+    reservation = reserve_quota(
+        model=model,
+        estimated_input_tokens=est_tokens,
+        user_id=user_id,
+    )
+    if not reservation.allowed:
+        return _fallback(
+            f"quota_denied:{reservation.reason}",
+            status=AIGatewayAuditLog.Status.QUOTA_DENIED,
+            model_id=model.model_id,
+        )
+
+    # 6) Execute Google REST call with bounded retry (max 1 on 5xx, 0 on 429)
+    retries = 0
+    code = 503
+    resp_data: dict[str, Any] = {}
+    in_tok = est_tokens
+    out_tok = 0
+    for _attempt in range(2):
+        code, resp_data, in_tok, out_tok = _call_google_operation(
+            model=model,
+            operation=operation,
+            prompt=sanitized.text,
+            system_instruction=system_instruction,
+            json_schema=json_schema if operation == "structured" else None,
+            decision_questions=decision_questions if operation == "decisions" else None,
+        )
+        if code == 200 or code == 429 or (400 <= code < 500):
+            break
+        retries += 1
+
+    latency = round((time.perf_counter() - t0) * 1000)
+
+    if code == 429:
+        reconcile_quota_usage(
+            reservation=reservation,
+            actual_input_tokens=0,
+            actual_output_tokens=0,
+            retry_count=retries,
+            hit_429=True,
+        )
+        _record_circuit_failure(model, "http_429_rate_limited", force_open=True)
+        return _fallback(
+            "provider_429_rate_limited",
+            status=AIGatewayAuditLog.Status.RATE_LIMITED_429,
+            model_id=model.model_id,
+        )
+
+    if code != 200:
+        reconcile_quota_usage(
+            reservation=reservation,
+            actual_input_tokens=in_tok,
+            actual_output_tokens=out_tok,
+            retry_count=retries,
+            hit_429=False,
+        )
+        _record_circuit_failure(model, str(resp_data.get("error", f"http_{code}")))
+        return _fallback(
+            f"provider_error:{resp_data.get('error', code)}",
+            status=AIGatewayAuditLog.Status.PROVIDER_ERROR,
+            model_id=model.model_id,
+        )
+
+    # Success! Reconcile actual tokens, heal circuit breaker, populate cache, log audit.
+    reconcile_quota_usage(
+        reservation=reservation,
+        actual_input_tokens=in_tok,
+        actual_output_tokens=out_tok,
+        retry_count=retries,
+        hit_429=False,
+    )
+    _record_circuit_success(model, latency)
+
+    if use_cache:
+        AIResponseCache.objects.update_or_create(
+            cache_key=cache_k,
+            defaults={
+                "provider": model.provider,
+                "model_id": model.model_id,
+                "task_type": task_type,
+                "prompt_version": prompt_version,
+                "response_json": resp_data,
+                "expires_at": timezone.now() + timedelta(seconds=max(60, cache_ttl_seconds)),
+            },
+        )
+
+    _log_audit(
+        provider=model.provider,
+        model_id=model.model_id,
+        task_type=task_type,
+        feature_key=feature_key,
+        status=AIGatewayAuditLog.Status.OK,
+        cache_hit=False,
+        input_tokens_est=est_tokens,
+        input_tokens_actual=in_tok,
+        output_tokens_actual=out_tok,
+        latency_ms=latency,
+        retry_count=retries,
+    )
+    return GatewayResult(
+        ok=True,
+        source="google_ai",
+        provider=model.provider,
+        model_id=model.model_id,
+        data=resp_data,
+        latency_ms=latency,
+        input_tokens=in_tok,
+        output_tokens=out_tok,
+        cost_usd=0.0,
+    )
+
+
+def gateway_health_snapshot() -> dict[str, Any]:
+    """Complete Admin 3.0 AI Management status snapshot (zero secrets, zero PII)."""
+    from apps.questions.written_ai_transport import credentials_ready as cf_credentials_ready
+
+    models = ensure_default_models_seeded()
+    model_rows = []
+    for m in models:
+        model_rows.append(
+            {
+                "id": str(m.pk),
+                "provider": m.provider,
+                "model_id": m.model_id,
+                "display_name": m.display_name,
+                "capabilities": list(m.capabilities or []),
+                "task_roles": list(m.task_roles or []),
+                "free_tier_verified": m.free_tier_verified,
+                "is_enabled": m.is_enabled,
+                "is_deprecated": m.is_deprecated,
+                "circuit_state": m.circuit_state,
+                "consecutive_failures": m.consecutive_failures,
+                "avg_latency_ms": m.avg_latency_ms,
+                "quality_score": m.quality_score,
+                "last_verified_at": m.last_verified_at.isoformat() if m.last_verified_at else None,
+                "last_error": m.last_error,
+                "safety_reserve_pct": m.safety_reserve_pct,
+                "quota": get_model_quota_snapshot(m),
+            }
+        )
+
+    total_calls = AIGatewayAuditLog.objects.count()
+    cache_hits = AIGatewayAuditLog.objects.filter(cache_hit=True).count()
+    errors_429 = AIGatewayAuditLog.objects.filter(
+        status=AIGatewayAuditLog.Status.RATE_LIMITED_429
+    ).count()
+    provider_errors = AIGatewayAuditLog.objects.filter(
+        status=AIGatewayAuditLog.Status.PROVIDER_ERROR
+    ).count()
+    fallbacks = AIGatewayAuditLog.objects.filter(
+        status=AIGatewayAuditLog.Status.FALLBACK_DETERMINISTIC
+    ).count()
+
+    return {
+        "providers": {
+            "google_ai": masked_google_key_status(),
+            "cloudflare_workers_ai": {
+                "configured": cf_credentials_ready(),
+                "purpose": "Written Questions 2.0 (preserved intact)",
+                "model_id": getattr(settings, "WRITTEN_AI_MODEL", "@cf/google/gemma-4-26b-a4b-it"),
+            },
+        },
+        "compliance": google_free_tier_compliance_status(),
+        "flags": google_ai_flags_status(),
+        "models": model_rows,
+        "telemetry": {
+            "total_calls": total_calls,
+            "cache_hits": cache_hits,
+            "cache_hit_rate": round(cache_hits / total_calls, 4) if total_calls else 0.0,
+            "rate_limited_429": errors_429,
+            "provider_errors": provider_errors,
+            "deterministic_fallbacks": fallbacks,
+            "total_cost_usd": 0.0,
+            "cost_policy": "STRICT_ZERO_COST_FREE_TIER_ONLY",
+        },
+    }

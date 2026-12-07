@@ -49,6 +49,19 @@ FLAG_DEPENDENCIES: Final[dict[str, tuple[str, ...]]] = {
     "starmo_proactive": ("smart_recovery_v1",),
 }
 
+GOOGLE_AI_FLAG_DEPENDENCIES: Final[dict[str, tuple[str, ...]]] = {
+    "google_ai_gateway": ("intelligence_core",),
+    "google_ai_starmo": ("google_ai_gateway", "starmo_proactive"),
+    "google_ai_generation": ("google_ai_gateway", "personal_bundle_deterministic"),
+    "google_ai_decisions": ("google_ai_gateway", "knowledge_map"),
+    "google_ai_embeddings": ("google_ai_gateway", "knowledge_map"),
+}
+
+_ALL_FLAG_DEPENDENCIES: Final[dict[str, tuple[str, ...]]] = {
+    **FLAG_DEPENDENCIES,
+    **GOOGLE_AI_FLAG_DEPENDENCIES,
+}
+
 FLAG_PHASES: Final[dict[str, str]] = {
     "intelligence_core": "P1",
     "content_quality_quarantine": "P1",
@@ -57,6 +70,11 @@ FLAG_PHASES: Final[dict[str, str]] = {
     "smart_recovery_v1": "P2",
     "personal_bundle_deterministic": "P2",
     "starmo_proactive": "P2",
+    "google_ai_gateway": "AI",
+    "google_ai_starmo": "AI",
+    "google_ai_generation": "AI",
+    "google_ai_decisions": "AI",
+    "google_ai_embeddings": "AI",
 }
 
 P1_FLAG_KEYS: Final[tuple[str, ...]] = (
@@ -70,9 +88,23 @@ P2_FLAG_KEYS: Final[tuple[str, ...]] = (
     "personal_bundle_deterministic",
     "starmo_proactive",
 )
+GOOGLE_AI_FLAG_KEYS: Final[tuple[str, ...]] = (
+    "google_ai_gateway",
+    "google_ai_starmo",
+    "google_ai_generation",
+    "google_ai_decisions",
+    "google_ai_embeddings",
+)
 ALL_FLAG_KEYS: Final[tuple[str, ...]] = (*P1_FLAG_KEYS, *P2_FLAG_KEYS)
+ALL_INTELLIGENCE_AND_AI_FLAG_KEYS: Final[tuple[str, ...]] = (
+    *ALL_FLAG_KEYS,
+    *GOOGLE_AI_FLAG_KEYS,
+)
 BETA_V1_CONFIG_KEY: Final[str] = "intelligence_beta_v1_config"
-_ALL_CACHED_KEYS: Final[tuple[str, ...]] = (*ALL_FLAG_KEYS, BETA_V1_CONFIG_KEY)
+_ALL_CACHED_KEYS: Final[tuple[str, ...]] = (
+    *ALL_INTELLIGENCE_AND_AI_FLAG_KEYS,
+    BETA_V1_CONFIG_KEY,
+)
 _CACHE_TTL_SECONDS: Final[float] = 1.0
 
 _LOCK = threading.Lock()
@@ -183,7 +215,7 @@ def _load_cached_entries() -> dict[str, Any]:
 
 def _raw_flag_value(key: str, *, stored: dict[str, Any] | None = None) -> bool:
     """Read raw boolean flag value from ConfigurationEntry (fallback: settings, default False)."""
-    if key not in FLAG_DEPENDENCIES:
+    if key not in _ALL_FLAG_DEPENDENCIES:
         return False
     overrides = getattr(settings, "INTELLIGENCE_FLAG_OVERRIDES", None)
     if isinstance(overrides, dict) and key in overrides:
@@ -196,25 +228,27 @@ def _raw_flag_value(key: str, *, stored: dict[str, Any] | None = None) -> bool:
 
 def is_flag_enabled(flag_key: str) -> bool:
     """Evaluate flag with strict fail-closed parent dependency resolution (cached)."""
-    if flag_key not in FLAG_DEPENDENCIES:
+    if flag_key not in _ALL_FLAG_DEPENDENCIES:
         return False
     stored = _load_cached_entries()
 
     def _eval(k: str) -> bool:
         if not _raw_flag_value(k, stored=stored):
             return False
-        return all(_eval(parent) for parent in FLAG_DEPENDENCIES[k])
+        return all(_eval(parent) for parent in _ALL_FLAG_DEPENDENCIES[k])
 
     return _eval(flag_key)
 
 
 def _flags_status_for_keys(keys: tuple[str, ...]) -> dict[str, dict[str, object]]:
     stored = _load_cached_entries()
-    raw_map: dict[str, bool] = {key: _raw_flag_value(key, stored=stored) for key in ALL_FLAG_KEYS}
+    raw_map: dict[str, bool] = {
+        key: _raw_flag_value(key, stored=stored) for key in ALL_INTELLIGENCE_AND_AI_FLAG_KEYS
+    }
 
     effective: dict[str, bool] = {}
-    for key in ALL_FLAG_KEYS:
-        parents = FLAG_DEPENDENCIES[key]
+    for key in ALL_INTELLIGENCE_AND_AI_FLAG_KEYS:
+        parents = _ALL_FLAG_DEPENDENCIES[key]
         effective[key] = raw_map[key] and all(effective.get(p, False) for p in parents)
 
     return {
@@ -222,8 +256,8 @@ def _flags_status_for_keys(keys: tuple[str, ...]) -> dict[str, dict[str, object]
             "phase": FLAG_PHASES[key],
             "raw": raw_map[key],
             "effective": effective[key],
-            "parents": list(FLAG_DEPENDENCIES[key]),
-            "blocked_by": [p for p in FLAG_DEPENDENCIES[key] if not effective[p]],
+            "parents": list(_ALL_FLAG_DEPENDENCIES[key]),
+            "blocked_by": [p for p in _ALL_FLAG_DEPENDENCIES[key] if not effective[p]],
         }
         for key in keys
     }
@@ -237,6 +271,11 @@ def all_p1_flags_status() -> dict[str, dict[str, object]]:
 def all_intelligence_flags_status() -> dict[str, dict[str, object]]:
     """Return raw, effective (DAG-enforced), phase, and parent metadata for all P1+P2 flags."""
     return _flags_status_for_keys(ALL_FLAG_KEYS)
+
+
+def google_ai_flags_status() -> dict[str, dict[str, object]]:
+    """Return raw, effective (DAG-enforced), phase, and parent metadata for Google AI flags."""
+    return _flags_status_for_keys(GOOGLE_AI_FLAG_KEYS)
 
 
 def get_active_beta_v1_config() -> BetaV1Config:

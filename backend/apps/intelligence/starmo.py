@@ -641,9 +641,43 @@ def route_starmo_deterministic_message(
 
     # Unify Study Plan deterministic intent routing (pull/defer/explain/patch).
     sp_action, sp_args, sp_reply = sp3_parse_intent(clean)
-    if sp_action in ("explain_plan", "pull_next_task", "defer_today_task"):
+    mentions_plan = any(
+        tok in lower for tok in ("plan", "today", "task", "خطة", "خطتي", "جدول", "اليوم", "مهمة")
+    )
+    if sp_action in ("pull_next_task", "defer_today_task") or (
+        sp_action == "explain_plan" and (mentions_plan or not is_flag_enabled("google_ai_starmo"))
+    ):
         mapped = "explain_today_plan" if sp_action == "explain_plan" else sp_action
         return execute_starmo_typed_action(user=user, action=mapped, args=sp_args, now=now)
+
+    if is_flag_enabled("google_ai_starmo") and sp_action not in (
+        "reschedule",
+        "replan",
+        "lock_task",
+    ):
+        from .ai_features import enhance_starmo_educational_reply
+
+        is_ar = any("\u0600" <= ch <= "\u06ff" for ch in clean)
+        enriched = enhance_starmo_educational_reply(
+            user=user,
+            question_text=clean,
+            language="ar" if is_ar else "en",
+            deterministic_fallback_text=sp_reply,
+        )
+        return {
+            "action": "educational_chat",
+            "reply_en": enriched["reply"] if not is_ar else sp_reply,
+            "reply_ar": (
+                enriched["reply"]
+                if is_ar
+                else "يمكنني مساعدتك بشرح دراسي مبسط لهذا المفهوم."
+            ),
+            "source": enriched["source"],
+            "model_id": enriched["model_id"],
+            "is_ai_generated": enriched["is_ai_generated"],
+            "flags": all_intelligence_flags_status(),
+            "ai_cost_usd": 0.0,
+        }
 
     return {
         "action": sp_action,

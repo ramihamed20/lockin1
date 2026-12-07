@@ -418,6 +418,17 @@ WRITTEN_AI_USER_DAILY_LIMIT = env_int("WRITTEN_AI_USER_DAILY_LIMIT", 10)
 WRITTEN_AI_SITE_DAILY_LIMIT = env_int("WRITTEN_AI_SITE_DAILY_LIMIT", 300)
 WRITTEN_AI_DAILY_NEURON_LIMIT = env_int("WRITTEN_AI_DAILY_NEURON_LIMIT", 9000)
 
+# Google AI Studio (Free Tier only, $0 additional budget; key read strictly from backend env).
+GOOGLE_AI_ENABLED = env_bool("GOOGLE_AI_ENABLED", False)
+GEMINI_API_KEY = secret_env("GEMINI_API_KEY", "")
+GOOGLE_AI_PROJECT_ID = env("GOOGLE_AI_PROJECT_ID", "lookin-yt")
+GOOGLE_AI_BASE_URL = env("GOOGLE_AI_BASE_URL", "https://generativelanguage.googleapis.com")
+GOOGLE_AI_BILLING_TIER = "free_only"
+GOOGLE_AI_SAFETY_RESERVE_PCT = env_int("GOOGLE_AI_SAFETY_RESERVE_PCT", 15)
+GOOGLE_AI_USER_DAILY_LIMIT = env_int("GOOGLE_AI_USER_DAILY_LIMIT", 20)
+GOOGLE_AI_CONNECT_TIMEOUT_SECONDS = env_int("GOOGLE_AI_CONNECT_TIMEOUT_SECONDS", 10)
+GOOGLE_AI_RESPONSE_TIMEOUT_SECONDS = env_int("GOOGLE_AI_RESPONSE_TIMEOUT_SECONDS", 25)
+
 # Optional behavioral starts remain off until device validation and owner activation.
 START_RESCUE_ENABLED = env_bool("START_RESCUE_ENABLED", False)
 
