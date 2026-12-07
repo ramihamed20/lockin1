@@ -3,7 +3,6 @@ import { Hand, Lightbulb, Sparkles } from "lucide-react";
 import { useI18n } from "../I18nProvider.jsx";
 import { useCompanionPreferences } from "../../hooks/useCompanionPreferences.js";
 import { CompanionCharacter, companionCharacters } from "../../workspace/assistance/CompanionCharacter.jsx";
-import { getReducedMotionMedia } from "../../lib/motionPolicy.js";
 import "../../workspace/assistance/study-companion.css";
 import "./companion-card.css";
 
@@ -19,9 +18,9 @@ export function CompanionCard({ userId, xp, xpAvailable = true }) {
   const id = useId();
   const [preferences, setPreferences] = useCompanionPreferences(userId);
   const [cue, setCue] = useState({ state: "idle", sequence: 0 });
-  const [reduced, setReduced] = useState(() => Boolean(getReducedMotionMedia()?.matches));
+  const [reduced, setReduced] = useState(() => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
   useEffect(() => {
-    const query = getReducedMotionMedia();
+    const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     const change = (event) => setReduced(Boolean(event ? event.matches : query?.matches));
     change();
     query?.addEventListener?.("change", change);

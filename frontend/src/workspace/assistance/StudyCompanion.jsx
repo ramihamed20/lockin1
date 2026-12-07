@@ -11,13 +11,12 @@ import { TypedExplanation } from "./TypedExplanation.jsx";
 import { CompanionCharacter, companionCharacters } from "./CompanionCharacter.jsx";
 import { StarmoIntelligencePanel } from "./StarmoIntelligencePanel.jsx";
 import { useCompanionMotion } from "./useCompanionMotion.js";
-import { getReducedMotionMedia } from "../../lib/motionPolicy.js";
 const boy = companionCharacters.boy.still, girl = companionCharacters.girl.still;
 
 function useReducedMotion() {
-  const [reduced, setReduced] = useState(() => Boolean(getReducedMotionMedia()?.matches));
+  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
   useEffect(() => {
-    const query = getReducedMotionMedia();
+    const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     const update = (event) => setReduced(Boolean(event ? event.matches : query?.matches));
     update();
     query?.addEventListener?.("change", update);
