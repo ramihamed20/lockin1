@@ -297,11 +297,11 @@
   :root[data-lockin-motion="full"] .question-explanation,
   :root[data-lockin-motion="full"] .sp3-msg,
   :root[data-lockin-motion="full"] .subscription-stage {
-    animation: motion-51-surface-in var(--motion-enter-duration, 220ms) var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+    animation: motion-51-surface-in var(--motion-enter-duration, 220ms) var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
   }
 
   :root[data-lockin-motion="full"] .sp3-drawer-backdrop {
-    animation: motion-fade-in var(--motion-micro-duration, 150ms) ease-out both;
+    animation: motion-fade-in var(--motion-micro-duration, 150ms) ease-out backwards;
   }
 
   :root[data-lockin-motion="full"] .sp3-drawer-backdrop[style*="--sheet-drag-progress"] {
@@ -309,7 +309,7 @@
   }
 
   :root[data-lockin-motion="full"] .sp3-drawer {
-    animation: motion-sheet-in var(--motion-sheet-duration, 300ms) var(--motion-sheet-ease, cubic-bezier(0.32, 0.72, 0, 1)) both;
+    animation: motion-sheet-in var(--motion-sheet-duration, 300ms) var(--motion-sheet-ease, cubic-bezier(0.32, 0.72, 0, 1)) backwards;
   }
 
   /* --- Reduced motion: one net under every component ---------------------- *
