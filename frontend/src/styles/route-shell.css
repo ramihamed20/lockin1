@@ -1357,7 +1357,7 @@ a.streak-card:hover:where(html.ix-hover *) {
 
   .account-menu--sidepanel.is-closing {
     pointer-events: none;
-    animation: account-sidepanel-out 180ms cubic-bezier(0.55, 0, 1, 0.45) both;
+    animation: account-sidepanel-out var(--motion-exit-duration, 175ms) var(--motion-exit-ease, cubic-bezier(0.4, 0, 1, 1)) both;
   }
 
   .account-menu--sidepanel.is-dragging,
