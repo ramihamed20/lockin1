@@ -10,6 +10,7 @@ import { Icon } from "../lib/icons.jsx";
 import { rememberLastOpenedCatalogSheet, resolveSheetEdition } from "../lib/materialCatalog.js";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { preloadCatalogDocument } from "../hooks/useCatalogDocument.js";
+import { useMaterialTransition } from "../hooks/useMaterialTransition.js";
 import { LoadingPanel, EmptyState, ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
 import { CatalogSheetCard } from "../components/learning/CatalogSheetCard.jsx";
 import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
@@ -79,7 +80,7 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
   // A directory that has not arrived is not a directory that is empty. Telling a
   // student "you have no subjects" while the request is still in flight -- or
   // because it failed -- is how a transient error reads as lost content.
-  if (loading) return <LoadingPanel variant="sheet-library" />;
+  if (loading) return <LoadingPanel variant="sheet-library" routePending />;
   if (error) return <ErrorPanel message={error} onRetry={reload} />;
 
   return (
@@ -101,10 +102,11 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
 function CatalogMaterialCard({ material }) {
   const { t } = useI18n();
   const to = `/materials/catalog/${material.slug}`;
+  const onTransitionClick = useMaterialTransition(material.slug, to);
   const count = t("materials.sheetCount", { count: material.sheets.length });
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
   return (
-    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to}>
+    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to} onClick={onTransitionClick}>
       <span className="sheet-library-cover subject-banner" data-tone={sheetCoverTone(material)} aria-hidden="true">
         <SubjectBanner material={material} />
       </span>
@@ -225,14 +227,16 @@ export function CatalogMaterialSheets({ user = null }) {
   const readingFor = sheet => history.find(entry => entry.material_slug === materialSlug && (entry.sheet_slug === sheet.slug || sheet.editions?.some(edition => edition.slug === entry.sheet_slug)));
 
 
-  if (loading) return <LoadingPanel variant="sheet-library" />;
+  const onBackClick = useMaterialTransition(material?.slug || "", "/materials");
+
+  if (loading) return <LoadingPanel variant="sheet-library" routePending />;
   if (error) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={error} onRetry={reload} /></Page>;
   if (!material) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={t("materials.notFoundText")} /></Page>;
 
   return (
     <Page width="sheets" title={material.title} headingHandled motionStage="content">
       <section className="catalog-directory catalog-sheet-directory" aria-labelledby="catalog-subject-heading">
-        <CatalogDirectoryHeader id="catalog-subject-heading" title={material.title} backTo="/materials" backLabel={t("route.materials")} materialSlug={material.slug} />
+        <CatalogDirectoryHeader id="catalog-subject-heading" title={material.title} backTo="/materials" backLabel={t("route.materials")} materialSlug={material.slug} onBackClick={onBackClick} />
         {/* The student's own sheets are a branch of every subject, so the
             subject is never a dead end even before anything is published. */}
         <PersonalSheetsBranch material={material} user={user} />

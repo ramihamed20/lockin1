@@ -28,6 +28,7 @@ export function startMaterialTransition(event, slug, navigate) {
   const horizontalSign = root.dir === "rtl" ? -1 : 1;
   let transition;
   let live = true;
+  let expectedHash = "";
   let nextTitle;
   let nextName = "";
   const cancel = () => {
@@ -36,6 +37,10 @@ export function startMaterialTransition(event, slug, navigate) {
   };
   const onClick = (nextEvent) => {
     if (nextEvent.target instanceof globalThis.Element && nextEvent.target.closest("a[href]")) cancel();
+  };
+  const onPopState = () => {
+    if (expectedHash && window.location.hash === expectedHash) return;
+    cancel();
   };
   const onVisibility = () => { if (document.hidden) cancel(); };
   const resetNames = () => {
@@ -52,7 +57,7 @@ export function startMaterialTransition(event, slug, navigate) {
     root.style.removeProperty("--p2-exit-x");
     document.removeEventListener("click", onClick, true);
     document.removeEventListener("visibilitychange", onVisibility);
-    window.removeEventListener("popstate", cancel);
+    window.removeEventListener("popstate", onPopState);
     window.removeEventListener(MOTION_CHANGE, cancel);
   };
 
@@ -68,6 +73,7 @@ export function startMaterialTransition(event, slug, navigate) {
       }
       resetNames();
       flushSync(navigate);
+      expectedHash = window.location.hash;
       nextTitle = titleFor(slug, previous);
       if (!nextTitle) {
         // Give a cached lazy route module one brief settle window to commit
@@ -92,7 +98,7 @@ export function startMaterialTransition(event, slug, navigate) {
   active = { cancel };
   document.addEventListener("click", onClick, true);
   document.addEventListener("visibilitychange", onVisibility);
-  window.addEventListener("popstate", cancel);
+  window.addEventListener("popstate", onPopState);
   window.addEventListener(MOTION_CHANGE, cancel);
   void transition.ready.catch(() => {});
   void transition.finished.then(cleanup, cleanup);

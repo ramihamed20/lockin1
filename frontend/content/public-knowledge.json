@@ -1841,7 +1841,7 @@
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
     "frontend/tests/materials-catalog.test.js": "1a299908edb3d356bfad3fa12e816ae9d85ff9fa433088ea3612c1c49fc3da44",
     "frontend/src/lib/i18n.js": "be5dbd42bcf7732507ac64b2fc8f8aa13414092c50cf2e87fca382c4d9cc602b",
-    "frontend/src/pages/Materials.jsx": "885e43473c6f74591ca7ba0e2a655975872e5a96987ea68a466a4aaec34dca24",
+    "frontend/src/pages/Materials.jsx": "e1cca1033d3e2c7dd9c3de938aaf03f6ac39469772e0a8bf947614a3537b67ed",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "92902038d9121dd8f89a281577fcf66d5b058e6be15562ba38aedb843cf870a3",
     "backend/apps/content/tests/test_catalog_workspace.py": "690f59f8d3285dd07edb8b4420fc9d93a7ab3c196350dcbae7a4c3dcb812e6c8",
     "frontend/src/pages/CatalogFocusWorkspace.jsx": "a806a4649398ae7fbc9a95ccf80f63407c2ce80085fcc7d02540583c9f6672c0",
