@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { buildSheetKey, isSmartSheetLoadingEnabled } from "../offline/smartSheetConfig.js";
+import {
+  cancelActiveOriginTransition,
+  captureOriginRect,
+  preloadWorkspaceModules,
+  startOriginTransition
+} from "../lib/originTransition.js";
 
 let loaderModulePromise = null;
 function loadSmartSheetLoader() {
@@ -17,20 +23,23 @@ const BUSY_STATES = new Set(["checking_access", "downloading", "verifying", "sav
  *
  * When enabled and a student clicks an eligible sheet:
  *   - Prevents navigating to an empty reader screen while uncached.
+ *   - Concurrently preloads Focus Workspace chunks to eliminate Suspense flashes.
  *   - Runs `prepareSheetForOpen` showing a slim progress bar right below the clicked sheet.
- *   - Auto-opens the reader route immediately when `opened === true`.
- *   - Supports cancel, retry, and opt-in stream-without-saving fallback.
+ *   - Expands smoothly from the triggering button/card into the workspace when ready.
+ *   - Deduplicates rapid repeated taps and supports cancel, retry, and stream fallback.
  */
 export function useSmartSheetOpen(userId) {
   const navigate = useNavigate();
   const [snapshots, setSnapshots] = useState(() => ({}));
   const [cachedKeys, setCachedKeys] = useState(() => new Set());
   const activeHandlesRef = useRef(new Map());
+  const inFlightRef = useRef(new Map());
   const mountedRef = useRef(true);
 
   useEffect(() => {
     mountedRef.current = true;
     const handles = activeHandlesRef.current;
+    const inFlight = inFlightRef.current;
     if (userId && isSmartSheetLoadingEnabled()) {
       void import("../offline/smartSheetCache.js")
         .then(({ listCachedSheetKeys }) => listCachedSheetKeys(userId))
@@ -45,6 +54,7 @@ export function useSmartSheetOpen(userId) {
         handle.unsubscribe?.();
       }
       handles.clear();
+      inFlight.clear();
     };
   }, [userId]);
 
@@ -68,16 +78,31 @@ export function useSmartSheetOpen(userId) {
       title = "",
       pdfUrl = "",
       checksum = "",
-      onlineOnly = false
+      onlineOnly = false,
+      triggerEl = null
     } = target;
 
+    // Capture trigger geometry synchronously on user gesture before async prep.
+    const capturedOrigin = captureOriginRect(triggerEl);
+    const isWorkspaceRoute = typeof to === "string" && (to.endsWith("/workspace") || to.endsWith("/summary"));
+    const preload = isWorkspaceRoute ? preloadWorkspaceModules : null;
+    if (preload) void preload();
+
     if (!isSmartSheetLoadingEnabled() || !userId || !to) {
-      navigate(to, { state });
-      return Promise.resolve({ opened: true, fallback: true });
+      return startOriginTransition({
+        origin: capturedOrigin,
+        triggerEl,
+        routeKey: String(to || ""),
+        preload,
+        navigate: () => navigate(to, { state })
+      }).then(() => ({ opened: true, fallback: true }));
     }
 
     const sheetKey = buildSheetKey({ materialSlug, sheetSlug, edition, pdfUrl });
-    return loadSmartSheetLoader().then(({ prepareSheetForOpen }) => {
+    const existing = inFlightRef.current.get(sheetKey);
+    if (existing) return existing;
+
+    const promise = loadSmartSheetLoader().then(({ prepareSheetForOpen }) => {
       const handle = prepareSheetForOpen({
         userId,
         materialSlug,
@@ -111,34 +136,56 @@ export function useSmartSheetOpen(userId) {
         }
         if (result?.opened && mountedRef.current) {
           clearSnapshot(sheetKey);
-          navigate(to, {
-            state: {
-              ...(state || {}),
-              smartSheetPrepared: true,
-              smartSheetCached: Boolean(result.cached)
-            }
-          });
+          const freshOrigin = captureOriginRect(triggerEl) || capturedOrigin;
+          return startOriginTransition({
+            origin: freshOrigin,
+            triggerEl,
+            routeKey: to,
+            preload,
+            navigate: () => navigate(to, {
+              state: {
+                ...(state || {}),
+                smartSheetPrepared: true,
+                smartSheetCached: Boolean(result.cached)
+              }
+            })
+          }).then(() => result);
         }
         return result;
       });
+    }).finally(() => {
+      if (inFlightRef.current.get(sheetKey) === promise) {
+        inFlightRef.current.delete(sheetKey);
+      }
     });
+
+    inFlightRef.current.set(sheetKey, promise);
+    return promise;
   }, [clearSnapshot, navigate, userId]);
 
   const cancelSheet = useCallback((sheetKey) => {
+    inFlightRef.current.delete(sheetKey);
+    cancelActiveOriginTransition();
     void loadSmartSheetLoader()
       .then(({ cancelSmartSheetLoad }) => cancelSmartSheetLoad(sheetKey))
       .catch(() => undefined);
     clearSnapshot(sheetKey);
   }, [clearSnapshot]);
 
-  const openWithoutSaving = useCallback((to, state, sheetKey) => {
+  const openWithoutSaving = useCallback((to, state, sheetKey, triggerEl = null) => {
     clearSnapshot(sheetKey);
-    navigate(to, {
-      state: {
-        ...(state || {}),
-        smartSheetPrepared: true,
-        smartSheetStreamFallback: true
-      }
+    const isWorkspaceRoute = typeof to === "string" && (to.endsWith("/workspace") || to.endsWith("/summary"));
+    void startOriginTransition({
+      triggerEl,
+      routeKey: String(to || ""),
+      preload: isWorkspaceRoute ? preloadWorkspaceModules : null,
+      navigate: () => navigate(to, {
+        state: {
+          ...(state || {}),
+          smartSheetPrepared: true,
+          smartSheetStreamFallback: true
+        }
+      })
     });
   }, [clearSnapshot, navigate]);
 

@@ -4,11 +4,13 @@ import { Icon } from "../../lib/icons.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 import { FreeAccessUpgradeModal } from "../subscription/FreeAccessUpgradeModal.jsx";
 import { sheetCoverTone, sheetReadingPosition } from "../../lib/sheetPresentation.js";
+import { preloadWorkspaceModules, useOriginNavigate } from "../../lib/originTransition.js";
 import { SmartSheetProgressBar } from "./SmartSheetProgressBar.jsx";
 
 /** Shared sheet affordance for Materials and Questions catalogue routes. */
 export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail = "", readingEntry = null, smartSheet = null }) {
   const { t, locale } = useI18n();
+  const originClick = useOriginNavigate();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const isAr = locale === "ar";
   const title = sheet.title || `${material.title} Sheet ${sheet.number}`;
@@ -80,13 +82,14 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
       />
     </>;
   }
+  const isWorkspaceRoute = typeof to === "string" && (to.endsWith("/workspace") || to.endsWith("/summary"));
   const handleLinkClick = smartSheet?.onOpen
     ? (event) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
       event.preventDefault();
-      smartSheet.onOpen();
+      smartSheet.onOpen(event.currentTarget);
     }
-    : undefined;
+    : originClick(to, { preload: isWorkspaceRoute ? preloadWorkspaceModules : null });
   const link = <Link className={className} to={to} onClick={handleLinkClick} aria-label={`${action}: ${title}`}>{contents}</Link>;
   if (!smartSheet) return link;
   return (

@@ -6,6 +6,7 @@ import { useI18n } from "../../components/I18nProvider.jsx";
 import { useCatalogMaterials } from "../../hooks/useCatalogMaterials.js";
 import { lazyWithRecovery } from "../../lib/lazyWithRecovery.js";
 import { formatDate, formatDateTime } from "../../lib/i18n.js";
+import { preloadWorkspaceModules, useOriginNavigate } from "../../lib/originTransition.js";
 import { sp3Text } from "./studyPlanV3Copy.js";
 import "./study-plan-v3.css";
 
@@ -49,6 +50,7 @@ function formatIsoDay(iso) {
  */
 export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
   const { locale } = useI18n();
+  const originClick = useOriginNavigate();
   const tr = useCallback((key, params) => sp3Text(locale, key, params), [locale]);
   const [searchParams, setSearchParams] = useSearchParams();
   const { materials } = useCatalogMaterials(user);
@@ -322,7 +324,15 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
             </div>
           </div>
           {hasStart && !done && (
-            <Link className="btn btn-primary compact" to={task.start_url}>
+            <Link
+              className="btn btn-primary compact"
+              to={task.start_url}
+              onClick={originClick(task.start_url, {
+                preload: String(task.start_url || "").includes("/workspace") || String(task.start_url || "").includes("/summary")
+                  ? preloadWorkspaceModules
+                  : null
+              })}
+            >
               {task.status === "in_progress" ? tr("continueActivity") : tr("startActivity")}
             </Link>
           )}

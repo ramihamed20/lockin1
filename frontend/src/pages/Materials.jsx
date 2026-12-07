@@ -21,6 +21,7 @@ import { PersonalSheetsBranch } from "../components/learning/PersonalSheets.jsx"
 import { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx";
 import { SmartSheetProgressBar } from "../components/learning/SmartSheetProgressBar.jsx";
 import { useSmartSheetOpen } from "../hooks/useSmartSheetOpen.js";
+import { useOriginNavigate } from "../lib/originTransition.js";
 import { getAdaptivePolicy } from "../lib/adaptivePerformance.js";
 import { buildSheetKey } from "../offline/smartSheetLoader.js";
 
@@ -104,11 +105,12 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
 
 function CatalogMaterialCard({ material }) {
   const { t } = useI18n();
+  const originClick = useOriginNavigate();
   const to = `/materials/catalog/${material.slug}`;
   const count = t("materials.sheetCount", { count: material.sheets.length });
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
   return (
-    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to}>
+    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to} onClick={originClick(to)}>
       <span className="sheet-library-cover subject-banner" data-tone={sheetCoverTone(material)} aria-hidden="true">
         <SubjectBanner material={material} />
       </span>
@@ -335,13 +337,14 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
           const sheetKey = buildSheetKey(descriptor);
           const snapshot = snapshotFor(descriptor);
           const cached = isCached(descriptor);
-          const triggerOpen = () => void openSheet({
+          const triggerOpen = (triggerEl = null) => void openSheet({
             to,
             state: routeState,
             materialSlug: material.slug,
             sheetSlug: item.slug,
             edition: item.edition,
-            title: item.title || t(`materials.edition.${item.edition}`)
+            title: item.title || t(`materials.edition.${item.edition}`),
+            triggerEl
           });
           return (
             <div key={item.edition} className="smart-sheet-card-wrap">
@@ -353,7 +356,7 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
                   onClick={(event) => {
                     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
                     event.preventDefault();
-                    triggerOpen();
+                    triggerOpen(event.currentTarget);
                   }}
                 >
                   <Icon name={item.edition === "lockin" ? "lock" : "file"} size={17} />

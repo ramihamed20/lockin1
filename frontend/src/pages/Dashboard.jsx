@@ -19,7 +19,7 @@ import { useI18n } from "../components/I18nProvider.jsx";
 import { formatNumber } from "../lib/i18n.js";
 import { MyGroupCard } from "../components/myGroup/MyGroupCard.jsx";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useRef } from "react";
 import { useSmartSheetOpen } from "../hooks/useSmartSheetOpen.js";
 import { buildSheetKey } from "../offline/smartSheetConfig.js";
 import { currentOfflineUserId } from "../offline/sessionScope.js";
@@ -149,6 +149,7 @@ function ContinueCard({ sheetEntry, user, character = "none", theme, loading = f
   const { t, direction } = useI18n();
   const { materials } = useCatalogMaterials(user);
   const { openSheet, cancelSheet, openWithoutSaving, snapshotFor } = useSmartSheetOpen(user?.id || "");
+  const triggerRef = useRef(null);
   const material = materials.find(item => item.slug === sheetEntry?.material?.slug) || sheetEntry?.material;
   const sheet = material?.sheets?.find(item => item.slug === sheetEntry?.sheet?.slug || item.editions?.some(edition => edition.slug === sheetEntry?.sheet?.slug)) || sheetEntry?.sheet;
   const position = sheetReadingPosition(sheetEntry);
@@ -157,11 +158,12 @@ function ContinueCard({ sheetEntry, user, character = "none", theme, loading = f
   const smartKey = smartDescriptor ? buildSheetKey(smartDescriptor) : "";
   const smartSnapshot = smartDescriptor ? snapshotFor(smartDescriptor) : null;
   const triggerContinueOpen = smartDescriptor
-    ? () => void openSheet({
+    ? (triggerEl = triggerRef.current) => void openSheet({
       to: sheetEntry.path,
       materialSlug: smartDescriptor.materialSlug,
       sheetSlug: smartDescriptor.sheetSlug,
-      title: sheet?.title || ""
+      title: sheet?.title || "",
+      triggerEl
     })
     : null;
   if (loading) return <section className="continue-section has-sheet" aria-busy="true">
@@ -190,20 +192,21 @@ function ContinueCard({ sheetEntry, user, character = "none", theme, loading = f
           <div className="continue-sheet-meter" role="progressbar" aria-label={t("dashboard.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={position.percent} aria-valuetext={t("dashboard.readingPage", { page: position.page, total: position.total })}><span style={{ width: `${position.percent}%` }} /></div>
         </div>}
         <Link
+          ref={triggerRef}
           className="btn btn-primary"
           to={sheetEntry.path}
           onClick={triggerContinueOpen ? (event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
             event.preventDefault();
-            triggerContinueOpen();
+            triggerContinueOpen(event.currentTarget);
           } : undefined}
         >{t("dashboard.resumeSheet")}<Icon className="dashboard-forward" name="chevron-right" size={18} aria-hidden="true" /></Link>
         {smartDescriptor && smartSnapshot && <Suspense fallback={null}><SmartSheetProgressBar
           compact
           snapshot={smartSnapshot}
           onCancel={() => cancelSheet(smartKey)}
-          onRetry={triggerContinueOpen}
-          onStreamFallback={() => openWithoutSaving(sheetEntry.path, undefined, smartKey)}
+          onRetry={() => triggerContinueOpen?.(triggerRef.current)}
+          onStreamFallback={() => openWithoutSaving(sheetEntry.path, undefined, smartKey, triggerRef.current)}
         /></Suspense>}
       </> : <>
         <Link className="btn btn-primary" to="/materials">{t("dashboard.browseMaterials")}</Link>
@@ -233,6 +236,7 @@ function RecentContent({ sheetEntries }) {
 
 function RecentSheetLink({ entry, smart }) {
   const { t, direction } = useI18n();
+  const linkRef = useRef(null);
   const { material, sheet, path } = entry;
   const displayName = sheet.number ? t("dashboard.sheetName", { name: material.title, number: sheet.number }) : material.title;
   const accessibleName = sheet.title ? `${sheet.title} · ${displayName}` : displayName;
@@ -241,22 +245,24 @@ function RecentSheetLink({ entry, smart }) {
   const sheetKey = descriptor ? buildSheetKey(descriptor) : "";
   const snapshot = descriptor ? smart.snapshotFor(descriptor) : null;
   const triggerOpen = descriptor
-    ? () => void smart.openSheet({
+    ? (triggerEl = linkRef.current) => void smart.openSheet({
       to: path,
       materialSlug: descriptor.materialSlug,
       sheetSlug: descriptor.sheetSlug,
-      title: sheet.title || ""
+      title: sheet.title || "",
+      triggerEl
     })
     : null;
   return (
     <div className="smart-sheet-card-wrap">
       <Link
+        ref={linkRef}
         className="dashboard-review-item dashboard-recent-material"
         to={path}
         onClick={triggerOpen ? (event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
           event.preventDefault();
-          triggerOpen();
+          triggerOpen(event.currentTarget);
         } : undefined}
         aria-label={t("materials.openNamed", { name: accessibleName })}
       >
@@ -267,8 +273,8 @@ function RecentSheetLink({ entry, smart }) {
         compact
         snapshot={snapshot}
         onCancel={() => smart.cancelSheet(sheetKey)}
-        onRetry={triggerOpen}
-        onStreamFallback={() => smart.openWithoutSaving(path, undefined, sheetKey)}
+        onRetry={() => triggerOpen?.(linkRef.current)}
+        onStreamFallback={() => smart.openWithoutSaving(path, undefined, sheetKey, linkRef.current)}
       /></Suspense>}
     </div>
   );

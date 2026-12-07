@@ -14,6 +14,7 @@ import { useAsyncData } from "../hooks/useAsyncData.js";
 import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { formatRelativeTime } from "../lib/i18n.js";
+import { useOriginNavigate } from "../lib/originTransition.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { QuestionExplanation } from "../components/shared/QuestionExplanation.jsx";
 import { BiweeklyCurrent, BiweeklyHistory, useBiweekly } from "../components/biweekly/BiweeklyArchive.jsx";
@@ -127,18 +128,22 @@ function ReviewCenterSkeleton({ inline = false }) {
 
 function SubjectRow({ subject }) {
   const { t } = useI18n();
-  return <Link className="review-subject-row" to={`/review/bank/${encodeURIComponent(subject.subject_key)}`}><span><strong dir="auto">{subject.subject_label_snapshot}</strong><small dir="auto">{subject.due_count > 0 ? t("review.subjectDue", { count: subject.due_count }) : subject.repeated_count ? t("review.repeatedMistakes", { count: subject.repeated_count }) : t("review.readyForReview")}</small></span><span className="review-subject-count" dir="auto">{t("review.questionCount", { count: subject.question_count })}<Icon name="chevron-right" size={18} /></span></Link>;
+  const originClick = useOriginNavigate();
+  const to = `/review/bank/${encodeURIComponent(subject.subject_key)}`;
+  return <Link className="review-subject-row" to={to} onClick={originClick(to)}><span><strong dir="auto">{subject.subject_label_snapshot}</strong><small dir="auto">{subject.due_count > 0 ? t("review.subjectDue", { count: subject.due_count }) : subject.repeated_count ? t("review.repeatedMistakes", { count: subject.repeated_count }) : t("review.readyForReview")}</small></span><span className="review-subject-count" dir="auto">{t("review.questionCount", { count: subject.question_count })}<Icon name="chevron-right" size={18} /></span></Link>;
 }
 
 function RecentMistake({ item }) {
   const { t } = useI18n();
+  const originClick = useOriginNavigate();
   const selected = Array.isArray(item.selected_answers) ? item.selected_answers.join(", ") : t("review.noAnswer");
   const correct = Array.isArray(item.correct_answers) ? item.correct_answers.join(", ") : t("review.answerUnavailable");
   // One row per mistake: the question, what you chose struck through beside
   // what was right, and where it came from. The answer labels stay for
   // assistive technology; sighted readers get the strike and the check.
   const content = <><div className="recent-mistake-marker" aria-hidden="true"><Icon name="x" size={16} /></div><div className="recent-mistake-copy"><h3 dir="auto">{item.prompt}</h3><dl className="recent-mistake-answers"><div className="is-wrong"><dt>{t("review.yourAnswer")}</dt><dd dir="auto">{selected}</dd></div><Icon className="recent-mistake-arrow" name="chevron-right" size={14} aria-hidden="true" /><div className="is-correct"><dt>{t("review.correctAnswer")}</dt><dd dir="auto">{correct}</dd></div></dl><p className="recent-mistake-source" dir="auto">{item.subject_label || t("review.otherSubject")} · {item.source_label || item.original_source?.label || t("review.sourceUnavailable")}{item.source_question_index ? ` · ${t("review.questionIndex", { index: item.source_question_index })}` : ""}{item.mistake_count > 1 ? ` · ${t("review.missedTimes", { count: item.mistake_count })}` : ""} · <time dateTime={item.answered_at}>{relativeTime(item.answered_at, t)}</time></p></div>{item.subject_key && <Icon className="recent-mistake-chevron" name="chevron-right" size={17} aria-hidden="true" />}</>;
-  return item.subject_key ? <Link className="recent-mistake" to={`/review/bank/${encodeURIComponent(item.subject_key)}`}>{content}</Link> : <article className="recent-mistake">{content}</article>;
+  const to = item.subject_key ? `/review/bank/${encodeURIComponent(item.subject_key)}` : "";
+  return item.subject_key ? <Link className="recent-mistake" to={to} onClick={originClick(to)}>{content}</Link> : <article className="recent-mistake">{content}</article>;
 }
 
 export function ReviewBank({ user = null }) {

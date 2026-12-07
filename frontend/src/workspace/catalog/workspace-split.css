@@ -9,7 +9,7 @@
   display: grid; gap: 5px;
   padding: calc(var(--split-toolbar-space) + env(safe-area-inset-top)) 5px 5px;
   overflow: hidden;
-  background: var(--workspace-stage-bg, #0d111a);
+  background: var(--workspace-stage-bg, var(--bg, #f6f7fb));
 }
 .workspace-split-layout.is-split[data-pane-count="2"] {
   grid-template-columns: minmax(0, calc(var(--workspace-split-primary, 50%) - 3px)) minmax(0,1fr);
@@ -23,7 +23,7 @@
 .workspace-split-layout.is-split > .workspace-pane {
   display: block; position: relative; min-width: 0; min-height: 0; overflow: hidden;
   border: 1px solid var(--separator, #303945);
-  border-radius: 12px; background: var(--workspace-bg, #080d19);
+  border-radius: 12px; background: var(--workspace-bg, var(--bg, #f6f7fb));
   transform: translateZ(0); /* Keep the original reader fixed to its own cell. */
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
