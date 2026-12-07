@@ -145,10 +145,10 @@ function Motion51EngineLab({ level }) {
   }
 
   return (
-    <section className="motion-sample" aria-label="Motion 5.1 Engine Continuity Lab" style={{ marginTop: 24 }}>
-      <h2>Motion 5.1 Engine Continuity Lab (Dev/Staging Only)</h2>
+    <section className="motion-sample" aria-label="Motion 5 Engine Continuity Lab" style={{ marginTop: 24 }}>
+      <h2>Motion 5 Analytical Spring Continuity Lab (Dev/Staging Only)</h2>
       <p style={{ margin: "4px 0 12px", color: "var(--muted)" }}>
-        Compare Native Continuous Spring (C0+C1, ~2.1 KiB) vs installed <code>motion@14.14.0</code> (~148.8 KiB chunk) vs Cancel-Restart WAAPI.
+        Compare Native Closed-Form Analytical Spring (C0+C1, O(1), wall-clock invariant) vs installed <code>motion@14.14.0</code> (~148.8 KiB chunk) vs Cancel-Restart WAAPI.
       </p>
       <div style={{ display: "grid", gap: 12 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>

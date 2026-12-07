@@ -134,3 +134,77 @@ test("createSpringGroup settles immediately on reduced motion and leaks zero fra
   }
   assert.equal(queue.size, 0, "zero leaked RAF handles after 200 spring lifecycles");
 });
+
+test("analytical stepSpring preserves wall-clock duration across 60/90/120/144Hz and irregular 33/50/100/200ms frame delays", () => {
+  const presets = [
+    ["functional (overdamped)", SPRING_PRESETS.functional],
+    ["snappy (overdamped)", SPRING_PRESETS.snappy],
+    ["sheet (critically damped)", SPRING_PRESETS.sheet],
+    ["expressive (underdamped)", SPRING_PRESETS.expressive]
+  ];
+
+  const evaluateSequence = (preset, frameStepsMs) => {
+    let state = { value: 0, velocity: 0, done: false };
+    for (const ms of frameStepsMs) {
+      state = stepSpring(state.value, state.velocity, 200, preset, ms / 1000);
+    }
+    return state;
+  };
+
+  for (const [label, preset] of presets) {
+    // Exact same 200ms elapsed wall-clock interval evaluated across different cadences:
+    const at60Hz = evaluateSequence(preset, Array(12).fill(200 / 12));
+    const at90Hz = evaluateSequence(preset, Array(18).fill(200 / 18));
+    const at120Hz = evaluateSequence(preset, Array(24).fill(200 / 24));
+    const at144Hz = evaluateSequence(preset, Array(29).fill(200 / 29));
+    // Irregular heavy frame stalls totaling the exact same 200ms wall-clock time:
+    const irregular = evaluateSequence(preset, [33, 50, 17, 100]);
+    const single200ms = evaluateSequence(preset, [200]);
+
+    for (const [name, sample] of [["90Hz", at90Hz], ["120Hz", at120Hz], ["144Hz", at144Hz], ["irregular 33/50/17/100ms", irregular], ["single 200ms gap", single200ms]]) {
+      assert.ok(
+        Math.abs(sample.value - at60Hz.value) < 0.001,
+        `${label}: ${name} value (${sample.value}) drifted from 60Hz (${at60Hz.value})`
+      );
+      assert.ok(
+        Math.abs(sample.velocity - at60Hz.velocity) < 0.01,
+        `${label}: ${name} velocity (${sample.velocity}) drifted from 60Hz (${at60Hz.velocity})`
+      );
+    }
+
+    // Wake from long background/sleep gap (1.5s) settles cleanly without explosion or NaN.
+    const afterSleep = stepSpring(0, 450, 200, preset, 1.5);
+    assert.equal(afterSleep.done, true, `${label}: long gap must settle cleanly`);
+    assert.equal(afterSleep.value, 200);
+    assert.equal(afterSleep.velocity, 0);
+  }
+});
+
+test("createSpringChannel handles first-frame vsync timestamp earlier than start time without stalling", () => {
+  let clock = 100;
+  let nextId = 1;
+  const queue = new Map();
+  const updates = [];
+
+  const spring = createSpringChannel(0, {
+    config: SPRING_PRESETS.snappy,
+    now: () => clock,
+    schedule: (cb) => { const id = nextId++; queue.set(id, cb); return id; },
+    cancelSchedule: (id) => { queue.delete(id); },
+    isReduced: () => false,
+    onUpdate: (value, velocity) => updates.push({ value, velocity })
+  });
+
+  spring.setTarget(150);
+  // Simulate a browser passing a vsync timestamp 2ms earlier than performance.now() on frame 1.
+  clock = 104;
+  for (const [id, cb] of Array.from(queue.entries())) {
+    queue.delete(id);
+    cb(98);
+  }
+  assert.equal(updates.length, 1);
+  assert.ok(updates[0].value > 0 && updates[0].velocity > 0, "frame 1 must advance cleanly even if vsync timestamp precedes start time");
+  spring.destroy();
+  assert.equal(queue.size, 0);
+});
+

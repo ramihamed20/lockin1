@@ -4,16 +4,20 @@
  * Guarantees:
  * - C0 (position) and C1 (velocity) continuity across mid-flight retargeting
  *   and rapid reversals — never snaps to rest or resets velocity to zero.
- * - Sub-stepped integration (<= 4ms step, dt clamped to 32ms) so 60Hz, 90Hz,
- *   120Hz, 144Hz, and throttled frames stay numerically stable and identical.
+ * - Exact O(1) closed-form analytical damped harmonic oscillator solution
+ *   across underdamped, critically damped, and overdamped regimes:
+ *   unconditionally stable for any frame interval (60/90/120/144Hz and
+ *   delayed 33/50/100/200ms+ frames) without stretching wall-clock duration.
  * - Zero idle RAF loops: stops on the exact frame all channels meet rest
  *   thresholds and snaps to exact destination values.
  * - Respects OS `prefers-reduced-motion: reduce` and hidden-tab lifecycle.
  */
 import { currentMotion, MOTION_CHANGE, motionTokens } from "./motionPolicy.js";
 
-const MAX_DT_SEC = 0.032;
-const SUB_STEP_SEC = 0.004;
+// Upper bound purely to prevent Math.exp(-Infinity) / NaN on bogus timestamps;
+// real frame delays (33ms–1000ms+) evaluate analytically with zero time loss.
+const MAX_ANALYTICAL_DT_SEC = 10;
+const CRITICAL_EPSILON = 1e-6;
 
 export const SPRING_PRESETS = Object.freeze({
   functional: Object.freeze({ ...motionTokens.functional, restDelta: 0.12, restVelocity: 0.2 }),
@@ -23,7 +27,7 @@ export const SPRING_PRESETS = Object.freeze({
 });
 
 /**
- * Pure single-axis spring integrator.
+ * Pure single-axis analytical spring evaluator (closed-form damped harmonic oscillator).
  * @param {number} value
  * @param {number} velocity units per second
  * @param {number} target
@@ -32,34 +36,59 @@ export const SPRING_PRESETS = Object.freeze({
  * @returns {{ value: number, velocity: number, done: boolean }}
  */
 export function stepSpring(value, velocity, target, config = SPRING_PRESETS.functional, dtSeconds = 1 / 60) {
-  const stiffness = config.stiffness ?? 380;
-  const damping = config.damping ?? 36;
-  const mass = config.mass ?? 0.8;
+  const stiffness = Math.max(1e-4, config.stiffness ?? 380);
+  const damping = Math.max(0, config.damping ?? 36);
+  const mass = Math.max(1e-4, config.mass ?? 0.8);
   const restDelta = config.restDelta ?? 0.12;
   const restVelocity = config.restVelocity ?? 0.2;
 
-  let remaining = Math.max(0, Math.min(MAX_DT_SEC, Number.isFinite(dtSeconds) ? dtSeconds : 0));
-  let x = value;
-  let v = velocity;
+  const t = Number.isFinite(dtSeconds) && dtSeconds > 0 ? Math.min(MAX_ANALYTICAL_DT_SEC, dtSeconds) : 0;
+  const x0 = value - target;
+  const v0 = velocity;
 
-  if (remaining === 0) {
-    const done = Math.abs(target - x) <= restDelta && Math.abs(v) <= restVelocity;
-    return done ? { value: target, velocity: 0, done: true } : { value: x, velocity: v, done: false };
+  if (t === 0) {
+    const done = Math.abs(x0) <= restDelta && Math.abs(v0) <= restVelocity;
+    return done ? { value: target, velocity: 0, done: true } : { value, velocity: v0, done: false };
   }
 
-  while (remaining > 0) {
-    const step = remaining > SUB_STEP_SEC ? SUB_STEP_SEC : remaining;
-    remaining -= step;
-    const accel = (-stiffness * (x - target) - damping * v) / mass;
-    // Semi-implicit Euler (symplectic) is energy-stable across sub-steps.
-    v += accel * step;
-    x += v * step;
+  const omega0 = Math.sqrt(stiffness / mass);
+  const zeta = damping / (2 * Math.sqrt(stiffness * mass));
+
+  let x;
+  let v;
+
+  if (zeta < 1 - CRITICAL_EPSILON) {
+    // Underdamped regime: smooth exponential decay with gentle oscillation.
+    const omegaD = omega0 * Math.sqrt(1 - zeta * zeta);
+    const decay = Math.exp(-zeta * omega0 * t);
+    const cos = Math.cos(omegaD * t);
+    const sin = Math.sin(omegaD * t);
+    const b = (v0 + zeta * omega0 * x0) / omegaD;
+    x = decay * (x0 * cos + b * sin);
+    v = decay * ((b * omegaD - x0 * zeta * omega0) * cos - (x0 * omegaD + b * zeta * omega0) * sin);
+  } else if (zeta > 1 + CRITICAL_EPSILON) {
+    // Overdamped regime: two strictly negative real roots (e1, e2 in (0, 1]).
+    const gamma = omega0 * Math.sqrt(zeta * zeta - 1);
+    const r1 = -zeta * omega0 + gamma;
+    const r2 = -zeta * omega0 - gamma;
+    const c1 = (v0 - r2 * x0) / (2 * gamma);
+    const c2 = x0 - c1;
+    const e1 = Math.exp(r1 * t);
+    const e2 = Math.exp(r2 * t);
+    x = c1 * e1 + c2 * e2;
+    v = c1 * r1 * e1 + c2 * r2 * e2;
+  } else {
+    // Critically damped regime: fastest possible settle without overshoot.
+    const decay = Math.exp(-omega0 * t);
+    const b = v0 + omega0 * x0;
+    x = decay * (x0 + b * t);
+    v = decay * (v0 - omega0 * b * t);
   }
 
-  if (Math.abs(target - x) <= restDelta && Math.abs(v) <= restVelocity) {
+  if (Math.abs(x) <= restDelta && Math.abs(v) <= restVelocity) {
     return { value: target, velocity: 0, done: true };
   }
-  return { value: x, velocity: v, done: false };
+  return { value: target + x, velocity: v, done: false };
 }
 
 /**
@@ -92,6 +121,7 @@ export function createSpringGroup(initial, options = {}) {
   let config = options.config || SPRING_PRESETS.functional;
   let frameId = 0;
   let lastTime = null;
+  let firstTick = false;
   let moving = false;
   let destroyed = false;
 
@@ -108,6 +138,7 @@ export function createSpringGroup(initial, options = {}) {
       frameId = 0;
     }
     lastTime = null;
+    firstTick = false;
     moving = false;
     if (listening) {
       listening = false;
@@ -148,9 +179,24 @@ export function createSpringGroup(initial, options = {}) {
       settle();
       return;
     }
-    const timestamp = typeof now === "number" ? now : getNow();
-    const dt = lastTime === null ? 1 / 60 : Math.max(0, (timestamp - lastTime) / 1000);
-    lastTime = timestamp;
+    const timestamp = typeof now === "number" && Number.isFinite(now) ? now : getNow();
+    let dt;
+    if (lastTime === null) {
+      dt = 1 / 60;
+      lastTime = timestamp;
+    } else if (timestamp > lastTime) {
+      dt = (timestamp - lastTime) / 1000;
+      lastTime = timestamp;
+    } else if (firstTick) {
+      // Some engines pass a vsync timestamp slightly earlier than performance.now()
+      // captured inside useLayoutEffect; advance cleanly instead of wasting frame 1.
+      const fallbackNow = getNow();
+      dt = fallbackNow > lastTime ? Math.min(1 / 60, (fallbackNow - lastTime) / 1000) : 1 / 120;
+      lastTime = Math.max(timestamp, fallbackNow);
+    } else {
+      dt = 0;
+    }
+    firstTick = false;
 
     let allDone = true;
     for (const key of keys) {
@@ -203,6 +249,7 @@ export function createSpringGroup(initial, options = {}) {
     if (!moving) {
       moving = true;
       lastTime = getNow();
+      firstTick = true;
       ensureListeners();
       frameId = schedule(tick);
     }

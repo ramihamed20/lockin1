@@ -71,10 +71,11 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
   const location = useLocation();
   const { t } = useI18n();
   const scrollRef = useScrollOverflow();
-  useGlide(scrollRef, "[aria-current='page']", location.pathname);
   // The rail carries the primary destinations and a few standalone pages; hub
   // sections are tabs on their page and everything else is one tap away in More.
   const visibleItems = [...navItems.filter((item) => item.primary), ...(rail ? railExtraItems : []), ...roleNavigationItems(user, operationsSession)];
+  const activeKey = visibleItems.find((item) => isNavigationItemActive(location.pathname, item.path))?.path || "";
+  useGlide(scrollRef, "[aria-current='page']", activeKey);
   let currentGroup = "";
   return (
     <nav className="nav-list" aria-label="Primary" ref={scrollRef}>
@@ -367,7 +368,6 @@ export function BottomNav({ onMore, menuOpen, inert = false, studio = false, ope
   const location = useLocation();
   const { t } = useI18n();
   const navRef = useRef(null);
-  useGlide(navRef, "[aria-current='page']", location.pathname);
   const studioItems = studio
     ? STUDIO_PRIMARY_AREAS
       .map((key) => studioAreasFor(operationsSession).find(([areaKey]) => areaKey === key))
@@ -375,6 +375,8 @@ export function BottomNav({ onMore, menuOpen, inert = false, studio = false, ope
       .map(([key, label, , icon]) => ({ path: `/operations/admin/${key}`, label, labelKey: label, icon }))
     : null;
   const items = studioItems || navItems.filter((item) => bottomNavPaths.includes(item.path));
+  const activeKey = items.find((item) => isNavigationItemActive(location.pathname, item.path))?.path || "";
+  useGlide(navRef, "[aria-current='page']", activeKey);
   return (
     <nav className="bottom-nav" ref={navRef} aria-label={t("shell.mobileNavigation")} inert={inert ? "" : undefined} aria-hidden={inert || undefined}>
       {items.map((item) => {
