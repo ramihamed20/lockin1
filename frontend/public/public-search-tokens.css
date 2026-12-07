@@ -137,20 +137,26 @@
     --control-h-lg: 44px;
     --touch-target: 44px;
 
-    /* Motion */
-    --motion-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
-    --motion-base: 180ms cubic-bezier(0.2, 0, 0, 1);
-    --motion-theme: 180ms cubic-bezier(0.2, 0, 0, 1);
-    --motion-spring: 240ms cubic-bezier(0.16, 1, 0.3, 1);
-    /* Shared spatial motion contract. Prefer these for new UI state changes. */
+    /* Motion 5.0 — single source of truth mirrored by src/lib/motionPolicy.js */
+    --motion-fast: 120ms cubic-bezier(0.22, 1, 0.36, 1);
+    --motion-base: 185ms cubic-bezier(0.22, 1, 0.36, 1);
+    --motion-theme: 185ms cubic-bezier(0.22, 1, 0.36, 1);
+    --motion-spring: 260ms cubic-bezier(0.28, 1.12, 0.48, 1);
+    --motion-press-duration: 85ms;
+    --motion-release-duration: 185ms;
     --motion-micro-duration: 150ms;
-    --motion-control-duration: 190ms;
-    --motion-popover-duration: 230ms;
-    --motion-panel-duration: 320ms;
-    --motion-page-duration: 380ms;
-    --motion-exit-duration: 170ms;
+    --motion-control-duration: 185ms;
+    --motion-popover-duration: 210ms;
+    --motion-popover-exit-duration: 150ms;
+    --motion-tab-duration: 260ms;
+    --motion-panel-duration: 260ms;
+    --motion-sheet-duration: 300ms;
+    --motion-page-duration: 250ms;
+    --motion-exit-duration: 175ms;
     --motion-enter-ease: cubic-bezier(0.22, 1, 0.36, 1);
     --motion-exit-ease: cubic-bezier(0.4, 0, 1, 1);
+    --motion-sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
+    --motion-spring-ease: cubic-bezier(0.28, 1.12, 0.48, 1);
 
     /* Stacking */
     --z-content: 0;

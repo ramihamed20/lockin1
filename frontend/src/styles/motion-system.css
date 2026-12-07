@@ -13,17 +13,18 @@
 
 @layer interaction {
   :root {
-    --ease-spring: cubic-bezier(0.32, 1.16, 0.52, 1);
-    --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-    --ease-in-soft: cubic-bezier(0.4, 0, 1, 1);
-    --glide-duration: 360ms;
+    --ease-spring: var(--motion-spring-ease, cubic-bezier(0.28, 1.12, 0.48, 1));
+    --ease-out-soft: var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1));
+    --ease-in-soft: var(--motion-exit-ease, cubic-bezier(0.4, 0, 1, 1));
+    --ease-sheet: var(--motion-sheet-ease, cubic-bezier(0.32, 0.72, 0, 1));
+    --glide-duration: var(--motion-tab-duration, 260ms);
   }
 
   /* --- Glide: the selected surface travels between items ----------------- */
 
   /* Containers that host a glide become the glider's positioning box and its
      own stacking context, so the glider sits under the items' labels. */
-  :where(.nav-list, .ix-tablist, .settings-local-nav)[data-gliding] {
+  :where(.nav-list, .ix-tablist, .settings-local-nav, .hub-tabs, .studio-nav)[data-gliding] {
     position: relative;
     isolation: isolate;
   }
@@ -42,10 +43,10 @@
     z-index: -1;
     pointer-events: none;
     transform-origin: top left;
-    will-change: transform;
   }
 
   .ix-glider.is-moving {
+    will-change: transform;
     transition: transform var(--glide-duration) var(--ease-spring);
   }
 
@@ -61,28 +62,42 @@
   }
 
   @keyframes action-confirmed {
-    from { opacity: .65; transform: scale(.76); }
+    from { opacity: .68; transform: scale(.82); }
     to { opacity: 1; transform: none; }
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    .action-confirmed-icon {
-      animation: action-confirmed var(--motion-control-duration) var(--ease-out-soft);
-    }
-  }
-
   @keyframes navigation-icon-settle {
-    from { transform: translateY(2px) scale(.88); }
-    55% { transform: translateY(-1px) scale(1.08); }
+    from { transform: translateY(2px) scale(.9); }
+    55% { transform: translateY(-1px) scale(1.06); }
     to { transform: none; }
   }
 
   @keyframes study-surface-enter {
-    from { opacity: .8; transform: translateY(6px); }
+    from { opacity: .82; transform: translateY(6px); }
     to { opacity: 1; transform: none; }
   }
 
+  @keyframes motion-pop-in {
+    from { opacity: 0; transform: translateY(-4px) scale(0.975); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes motion-dialog-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.975); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes motion-backdrop-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
+    .action-confirmed-icon,
+    [data-motion-icon="confirm"] {
+      animation: action-confirmed var(--motion-control-duration) var(--ease-out-soft);
+    }
+
     :root:not([data-lockin-motion="reduced"]) {
       --motion-forward-offset: 3px;
 
@@ -101,6 +116,30 @@
         transform: rotate(90deg);
       }
 
+      /* Smooth spring settle for switches and disclosure chevrons. */
+      .ui-switch-thumb {
+        transition: transform var(--motion-control-duration) var(--ease-spring), background-color var(--motion-micro-duration) var(--ease-out-soft);
+      }
+
+      [aria-expanded] > [data-motion-chevron],
+      details > summary [data-motion-chevron] {
+        transition: transform var(--motion-control-duration) var(--ease-out-soft);
+      }
+
+      [aria-expanded="true"] > [data-motion-chevron],
+      details[open] > summary [data-motion-chevron] {
+        transform: rotate(180deg);
+      }
+
+      /* Coherent dialog & popover entrance matching the shared exit curves. */
+      .confirm-backdrop:not(.is-closing) {
+        animation: motion-backdrop-in var(--motion-micro-duration) var(--ease-out-soft) both;
+      }
+
+      .confirm-backdrop:not(.is-closing) .confirm-dialog {
+        animation: motion-dialog-in var(--motion-popover-duration) var(--ease-out-soft) both;
+      }
+
       /* Only the first few tiles enter in sequence. Keep the focused tile still. */
       .questions-category-grid > .catalog-tile:nth-child(-n+4):not(:focus-within),
       .review-center-layout > :is(.review-daily-entry, .weekly-recall-entry):not(:focus-within),
@@ -112,11 +151,11 @@
       .questions-category-grid > .catalog-tile:nth-child(3) { animation-delay: 48ms; }
       .questions-category-grid > .catalog-tile:nth-child(4) { animation-delay: 72ms; }
 
-      :where(.catalog-tile--question .catalog-tile__end:not(.is-status), .dashboard-forward, .review-queue-chevron, .review-subject-count > svg) {
+      :where(.catalog-tile--question .catalog-tile__end:not(.is-status), .dashboard-forward, .review-queue-chevron, .review-subject-count > svg, .list-row > svg:last-child) {
         transition: translate var(--motion-control-duration) var(--ease-out-soft);
       }
 
-      :where(a:is(:focus-visible, [data-ix-pressed]), .ix-hover a:hover) :where(.catalog-tile--question .catalog-tile__end:not(.is-status), .dashboard-forward, .review-queue-chevron, .review-subject-count > svg) {
+      :where(a:is(:focus-visible, [data-ix-pressed]), .ix-hover a:hover) :where(.catalog-tile--question .catalog-tile__end:not(.is-status), .dashboard-forward, .review-queue-chevron, .review-subject-count > svg, .list-row > svg:last-child) {
         translate: var(--motion-forward-offset) 0;
       }
 
@@ -126,8 +165,13 @@
     }
   }
 
+  /* Pause infinite decorative animations when the tab is hidden (resource lifecycle, not a quality mode). */
+  :root[data-page-hidden] :where(.skeleton, .biweekly-skeleton, .mg-skeleton-icon, .mg-skeleton-line, .rank-mode-skeleton i, .rank-mode-skeleton-row i, .review-center-skeleton > span, .ops-skeleton-rows .skeleton) {
+    animation-play-state: paused;
+  }
+
   /* Labels change colour with the move rather than snapping. */
-  :where(.nav-list, .bottom-nav, .ix-tablist, .settings-local-nav) :is(a, button) {
+  :where(.nav-list, .bottom-nav, .ix-tablist, .settings-local-nav, .hub-tabs, .studio-nav) :is(a, button) {
     transition-property: background-color, border-color, color, box-shadow, transform, filter, opacity;
   }
 
