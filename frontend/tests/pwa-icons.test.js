@@ -148,7 +148,7 @@ test("the single static startup signature is available before React and offline"
   assert.match(config, /theme_color: "#070b16"/);
   assert.match(config, /"startup\.css",\s*"startup-motion\.js"/);
   assert.match(html, /rel="stylesheet" href="%BASE_URL%startup\.css"/);
-  assert.match(opening, /<div id="root"><\/div>\s*<div id="startup-intro"/);
+  assert.match(opening, /<div id="root"><\/div>\s*(?:<noscript>[\s\S]*?<\/noscript>\s*)?<div id="startup-intro"/);
   assert.equal((opening.match(/class="signature-mark"/g) || []).length, 1);
   assert.match(opening, /<script defer src="%BASE_URL%startup-motion\.js"/);
   assert.doesNotMatch(opening, /lock-in:signature|startup-progress|startup-message/);
