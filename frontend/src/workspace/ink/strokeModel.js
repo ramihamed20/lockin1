@@ -66,11 +66,13 @@ export const PEN_PROFILE_CONFIG = Object.freeze({
 export const PRESSURE_SOURCE = Object.freeze({ SPEED: "speed" });
 
 export const ERASER_MODE = Object.freeze({
-  PRECISION: "precision",
-  SEGMENT: "segment",
-  STROKE: "stroke",
-  OBJECT: "object"
+  PRECISION: "precision"
 });
+
+/** Normalize any persisted or external eraser mode value to the single precision eraser. */
+export function normalizeEraserMode(_mode = ERASER_MODE.PRECISION) {
+  return ERASER_MODE.PRECISION;
+}
 
 function finite(value, fallback = 0) {
   const number = Number(value);
@@ -778,45 +780,20 @@ function fragmentsOutsidePrecisionPath(annotation, eraserIndex, radius) {
   return fragments;
 }
 
-function fragmentsOutsideTouchedSegments(annotation, eraserIndex, radius) {
-  const points = annotation.points || [];
-  if (points.length < 2) return strokeIntersectsEraserIndex(annotation, eraserIndex, radius) ? [] : [points];
-  const fragments = [];
-  let current = [points[0]];
-  for (let index = 1; index < points.length; index += 1) {
-    const start = points[index - 1];
-    const end = points[index];
-    const strokeRadius = Math.max(strokeWidthAtPoint(annotation, start), strokeWidthAtPoint(annotation, end)) / 2;
-    const threshold = radius + strokeRadius;
-    const touched = someEraserSegmentNear(eraserIndex, {
-      x: Math.min(start.x, end.x),
-      y: Math.min(start.y, end.y),
-      width: Math.abs(end.x - start.x),
-      height: Math.abs(end.y - start.y)
-    }, threshold, (segment) => distanceBetweenSegments(start, end, segment.start, segment.end) <= threshold);
-    if (touched) {
-      if (current.length >= 2) fragments.push(current);
-      current = [end];
-    } else current.push(end);
-  }
-  if (current.length >= 2) fragments.push(current);
-  return fragments;
-}
-
 /**
- * Clips one editable vector stroke against the swept circular eraser path.
+ * Clips one editable vector stroke against the swept circular precision eraser path.
  * It returns replacement strokes so undo can restore the exact original.
  */
-export function eraseStrokeWithPath(annotation, eraserStart, eraserEnd, radius, mode = String(ERASER_MODE.PRECISION), idFactory = () => `${annotation.id}-split`) {
-  return eraseStrokeWithPolyline(annotation, [eraserStart, eraserEnd], radius, mode, idFactory);
+export function eraseStrokeWithPath(annotation, eraserStart, eraserEnd, radius, _mode = String(ERASER_MODE.PRECISION), idFactory = () => `${annotation.id}-split`) {
+  return eraseStrokeWithPolyline(annotation, [eraserStart, eraserEnd], radius, ERASER_MODE.PRECISION, idFactory);
 }
 
 /**
- * Clips a stroke against a complete eraser drag in one pass. Recomputing from
- * the immutable source prevents fragment point counts from growing on every
- * pointer sample and keeps precision, segment, and stroke modes deterministic.
+ * Clips a stroke against a complete precision eraser drag in one pass. Recomputing
+ * from the immutable source prevents fragment point counts from growing on every
+ * pointer sample and keeps precision erasing deterministic.
  */
-export function eraseStrokeWithPolyline(annotation, eraserPoints, radius, mode = String(ERASER_MODE.PRECISION), idFactory = () => `${annotation.id}-split`, scale = IDENTITY_SCALE) {
+export function eraseStrokeWithPolyline(annotation, eraserPoints, radius, _mode = String(ERASER_MODE.PRECISION), idFactory = () => `${annotation.id}-split`, scale = IDENTITY_SCALE) {
   if (!annotation || !["pen", "pencil", "highlighter"].includes(annotation.type)) return { changed: false, fragments: [annotation] };
   const pagePath = Array.isArray(eraserPoints) ? eraserPoints.filter((point) => Number.isFinite(point?.x) && Number.isFinite(point?.y)) : [];
   if (!pagePath.length) return { changed: false, fragments: [annotation] };
@@ -827,10 +804,9 @@ export function eraseStrokeWithPolyline(annotation, eraserPoints, radius, mode =
   const stroke = identity ? annotation : strokeInEraserSpace(annotation, scale);
   const eraserIndex = createEraserPathIndex(path, radius);
   if (!strokeIntersectsEraserIndex(stroke, eraserIndex, radius)) return { changed: false, fragments: [annotation] };
-  if (mode === ERASER_MODE.STROKE) return { changed: true, fragments: [] };
   const previousErasures = annotation.erasures || [];
   const maskCount = Math.max(1, Math.ceil((pagePath.length - 1) / 95));
-  if (mode === ERASER_MODE.PRECISION && previousErasures.length + maskCount <= 32) {
+  if (previousErasures.length + maskCount <= 32) {
     // Neighbouring masks share an endpoint. Keeping the samples in order
     // prevents a long drag from moving or restoring an earlier erased area.
     const erasures = [...previousErasures];
@@ -841,9 +817,7 @@ export function eraseStrokeWithPolyline(annotation, eraserPoints, radius, mode =
     }
     return { changed: true, fragments: [{ ...annotation, erasures }] };
   }
-  const scaledFragments = mode === ERASER_MODE.SEGMENT
-    ? fragmentsOutsideTouchedSegments(stroke, eraserIndex, radius)
-    : fragmentsOutsidePrecisionPath(stroke, eraserIndex, radius);
+  const scaledFragments = fragmentsOutsidePrecisionPath(stroke, eraserIndex, radius);
   const pointFragments = identity ? scaledFragments : scaledFragments.map((points) => points.map((point) => unscalePoint(point, scale)));
   const minimumFragmentLength = Math.max(1.5, radius * .35);
   const retainedFragments = pointFragments.filter((points) => {

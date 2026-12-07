@@ -25,18 +25,20 @@ test("polyline queries retain independent hits and masks across strokes and scal
   }
 });
 
-test("polyline clipping preserves the mask cap, fragment IDs, whole strokes and empty input", () => {
-  for (const mode of ["precision", "segment", "stroke"]) {
+test("polyline clipping preserves the mask cap, fragment IDs, precision-only normalization and empty input", () => {
+  for (const mode of ["precision", "segment", "stroke", "object"]) {
     const clip = (annotation, mode, idFactory) => eraseStrokeWithPolyline(annotation, path, 4, mode, idFactory);
     for (const masks of [0, 31, 32]) {
       const original = { ...mark("capped"), erasures: Array.from({ length: masks }, () => ({ radius: 1, points: [{ x: 5, y: 5 }] })) };
       let batchId = 0, singleId = 0;
       const batch = clip(original, mode, () => "split-" + batchId++);
-      const single = eraseStrokeWithPolyline(original, path, 4, mode, () => "split-" + singleId++);
+      const single = eraseStrokeWithPolyline(original, path, 4, "precision", () => "split-" + singleId++);
       assert.deepEqual(batch, single);
       assert.equal(batch.changed, true);
-      if (mode === "stroke") assert.equal(batch.fragments.length, 0);
-      if (mode === "precision" && masks < 32) assert.equal(batch.fragments[0].erasures.length, masks + 1);
+      if (masks < 32) {
+        assert.equal(batch.fragments.length, 1);
+        assert.equal(batch.fragments[0].erasures.length, masks + 1);
+      }
       assert.equal(original.erasures.length, masks);
     }
   }

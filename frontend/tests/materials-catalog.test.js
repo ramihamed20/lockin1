@@ -355,7 +355,7 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
   assert.match(workspace, /gesture\.mode === INTERACTION_STATE\.PINCHING && gesture\.pinch\?\.active/);
   assert.match(workspace, /ERASER_MODE\.PRECISION/);
   assert.match(workspace, /createEraserSession/);
-  assert.match(eraserSession, /eraseStrokeWithPolyline\(original, path, eraserRadius, eraserMode, idFactory, eraserScale\)/);
+  assert.match(eraserSession, /ERASER_MODE\.PRECISION/);
   assert.match(eraserSession, /type: "replace"/);
   assert.match(workspace, /predictedStrokePoints/);
   assert.match(workspace, /stage\.scrollLeft = left\.legal/);

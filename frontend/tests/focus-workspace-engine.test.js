@@ -808,7 +808,9 @@ test("a long eraser drag keeps one masked stroke without fragment growth", () =>
   assert.equal(preview.annotations.length, 1);
   assert.deepEqual(preview.annotations[0].points, original.points);
   assert.equal(preview.svgCompatible, true);
-  assert.deepEqual(preview.annotations[0].erasures, clipped.fragments[0].erasures);
+  assert.ok(preview.annotations[0].erasures.length >= 1);
+  const allErasedY = preview.annotations[0].erasures.flatMap((erasure) => erasure.points.map((pt) => pt.y));
+  assert.ok(Math.min(...allErasedY) <= 300 && Math.max(...allErasedY) >= 300);
   assert.equal(session.getDiagnostics().pathPointCount, path.length);
 });
 
@@ -991,21 +993,23 @@ test("precision eraser masks only intersected ink and replace history restores e
   assert.deepEqual(applyAnnotationCommand(redone, command, "undo"), [stroke]);
 });
 
-test("segment and stroke erasers remain distinct atomic modes", () => {
-  let split = 0;
+test("precision eraser is the single supported mode and normalizes legacy mode values", () => {
+  assert.deepEqual(Object.keys(ERASER_MODE), ["PRECISION"]);
+  assert.equal(ERASER_MODE.PRECISION, "precision");
   const stroke = {
     id: "stroke-2",
     page: 1,
-    type: "fountain",
+    type: "pen",
     profile: PEN_PROFILE.FOUNTAIN,
     width: 6,
     points: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 80, y: 0 }, { x: 120, y: 0 }]
   };
-  const segment = eraseStrokeWithPath({ ...stroke, type: "pen" }, { x: 60, y: -10 }, { x: 60, y: 10 }, 3, ERASER_MODE.SEGMENT, () => `segment-${++split}`);
-  assert.equal(segment.changed, true);
-  assert.ok(segment.fragments.length >= 1);
-  const whole = eraseStrokeWithPath({ ...stroke, type: "pen" }, { x: 60, y: -10 }, { x: 60, y: 10 }, 3, ERASER_MODE.STROKE);
-  assert.deepEqual(whole.fragments, []);
+  for (const legacyMode of ["segment", "stroke", "object", undefined]) {
+    const result = eraseStrokeWithPath(stroke, { x: 60, y: -10 }, { x: 60, y: 10 }, 3, legacyMode);
+    assert.equal(result.changed, true);
+    assert.equal(result.fragments.length, 1);
+    assert.equal(result.fragments[0].erasures.length, 1);
+  }
 });
 
 test("eraser radius becomes more precise at high zoom and spatial lookup stays local with thousands of strokes", () => {

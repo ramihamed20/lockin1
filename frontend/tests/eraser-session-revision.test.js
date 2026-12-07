@@ -21,19 +21,20 @@ test("stationary eraser updates retain the rendered replacement and one atomic c
   assert.deepEqual(command.after, [preview]);
 });
 
-test("eraser revisions still include path, radius, mode, scale and newly touched ink", () => {
+test("eraser revisions still include path, radius, scale and newly touched ink while ignoring obsolete modes", () => {
   const session = createEraserSession();
   session.begin(point, 1); session.append(point, options);
   const preview = session.getPreview().annotations[0];
   assert.equal(session.append(point, { ...options, radius: 3 }).previewChanged, true);
   assert.equal(session.getPreview().annotations[0].erasures.at(-1).radius, 3);
-  assert.equal(session.append(point, { ...options, mode: "stroke" }).previewChanged, true);
-  assert.deepEqual(session.getPreview().annotations, []);
-  assert.equal(session.append(point, { ...options, scale: { x: .707, y: 1 } }).previewChanged, true);
+  // Passing a legacy mode string must never switch away from precision erasing.
+  session.append(point, { ...options, radius: 3, mode: "stroke" });
+  assert.equal(session.getPreview().annotations.length, 1);
+  assert.equal(session.append(point, { ...options, radius: 3, scale: { x: .707, y: 1 } }).previewChanged, true);
   assert.notEqual(session.getPreview().annotations[0], preview);
-  assert.equal(session.append({ x: 80, y: 50 }, { ...options, scale: { x: .707, y: 1 } }).previewChanged, true);
+  assert.equal(session.append({ x: 80, y: 50 }, { ...options, radius: 3, scale: { x: .707, y: 1 } }).previewChanged, true);
   const newMark = { ...mark, id: "second" };
-  assert.equal(session.append({ x: 80, y: 50 }, { ...options, scale: { x: .707, y: 1 }, candidates: [newMark] }).previewChanged, true);
+  assert.equal(session.append({ x: 80, y: 50 }, { ...options, radius: 3, scale: { x: .707, y: 1 }, candidates: [newMark] }).previewChanged, true);
   assert.equal(session.getPreview().annotations.length, 2);
   assert.deepEqual(session.finish().command.before, [mark, newMark]);
 });

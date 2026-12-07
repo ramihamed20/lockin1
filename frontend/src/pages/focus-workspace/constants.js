@@ -1,6 +1,6 @@
 /** Constants shared by the Focus workspace page and its parts. */
 import { ArrowRight, Brush, Circle, Eraser, Feather, Hand, Highlighter, Image as ImageIcon, MessageSquare, Minus, MousePointer2, Pencil, PenLine, PenTool, Shapes, Square, RectangleHorizontal, Triangle, Sparkles, Type } from "lucide-react";
-import { ERASER_MODE, PEN_PROFILE } from "../../workspace/ink/strokeModel.js";
+import { PEN_PROFILE } from "../../workspace/ink/strokeModel.js";
 import { TRANSIENT_INK_KIND } from "../../workspace/ink/transientInk.js";
 import { WORKSPACE_ZOOM } from "../../workspace/config.js";
 
@@ -92,13 +92,6 @@ export const SHAPE_OPTIONS = [
   ["circle", "focus.shape.circle", Circle],
   ["triangle", "focus.shape.triangle", Triangle]
 ];
-/** Pixel is the default and matches the eraser's behaviour before modes existed. */
-export const ERASER_MODE_OPTIONS = [
-  [ERASER_MODE.PRECISION, "focus.eraser.pixel", Eraser, "focus.eraser.pixelShort"],
-  [ERASER_MODE.STROKE, "focus.eraser.stroke", PenLine, "focus.eraser.strokeShort"],
-  [ERASER_MODE.OBJECT, "focus.eraser.object", Square, "focus.eraser.objectShort"]
-];
-export const ERASER_MODES = new Set(ERASER_MODE_OPTIONS.map(([mode]) => mode));
 export const LASSO_MODE_OPTIONS = [
   ["freeform", "focus.lasso.freeform", MousePointer2, "focus.lasso.freeformShort"],
   ["rectangle", "focus.lasso.rectangle", Square, "focus.lasso.rectangleShort"]
