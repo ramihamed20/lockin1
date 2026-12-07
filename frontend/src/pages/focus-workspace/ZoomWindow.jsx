@@ -18,9 +18,9 @@ import "./zoom-window.css";
  * magnification, and saved ink is the page's own vector layer seen through a
  * smaller viewBox. A finished stroke goes through the page's command path, so
  * Undo, saving and sync treat it like any other.
- * @param {{ region: { page: any, x: number, y: number, w: number }, onRegionChange: (region: any) => void, pageAspect: number, annotations: any[], pdfDocument: any, pen: any, onCommit: (annotation: any) => void, onClose: () => void, onHeightChange?: (height: number) => void }} props
+ * @param {{ region: { page: any, x: number, y: number, w: number }, onRegionChange: (region: any) => void, pageAspect: number, annotations: any[], pdfDocument: any, pen: any, onCommit: (annotation: any) => void, onClose: () => void, onHeightChange?: (height: number) => void, containerAttrs?: Record<string, any> }} props
  */
-export function ZoomWindow({ region, onRegionChange, pageAspect, annotations, pdfDocument, pen, onCommit, onClose, onHeightChange }) {
+export function ZoomWindow({ region, onRegionChange, pageAspect, annotations, pdfDocument, pen, onCommit, onClose, onHeightChange, containerAttrs = {} }) {
   const { t } = useI18n();
   const surfaceRef = useRef(null);
   const canvasRef = useRef(null);
@@ -187,7 +187,7 @@ export function ZoomWindow({ region, onRegionChange, pageAspect, annotations, pd
     onRegionChange(clampZoomRegion({ ...region, w: next }, box.width ? zoomRegionHeight(next, box, pageAspect) : height));
   };
 
-  return <section className="workspace-zoom-window" aria-label={t("focus.zoomWindow")} onPointerDown={(event) => event.stopPropagation()}>
+  return <section {...containerAttrs} className="workspace-zoom-window" aria-label={t("focus.zoomWindow")} onPointerDown={(event) => event.stopPropagation()}>
     <div className="workspace-zoom-window-bar" role="toolbar" aria-label={t("focus.zoomWindowControls")}>
       <button type="button" aria-label={t("focus.zoomWindowLeft")} title={t("focus.zoomWindowLeft")} onClick={() => nudge(-1, 0)}><ArrowLeft size={17} /></button>
       <button type="button" aria-label={t("focus.zoomWindowRight")} title={t("focus.zoomWindowRight")} onClick={() => nudge(1, 0)}><ArrowRight size={17} /></button>

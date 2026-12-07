@@ -10,6 +10,7 @@ import { personalTabId, sheetTabId } from "./workspaceTabs.js";
 import { revealWorkspaceTab } from "./workspaceTabScroll.js";
 import { useWorkspacePaneActive, useWorkspaceSplit } from "./workspacePane.js";
 import { WorkspaceTabDragPreview, useWorkspaceTabDrag } from "./WorkspaceTabDrag.jsx";
+import { usePresence as useFocusPresence } from "../../pages/focus-workspace/usePresence.js";
 
 const SHEET_PICKER_EVENT = "lockin:workspace-sheet-picker";
 
@@ -308,7 +309,9 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
     setMenuOpen(true);
   }
 
-  const menu = menuOpen && <div ref={menuRef} className="workspace-tabs-menu" role="menu" aria-label={t("workspaceTabs.newTab")} style={menuPosition || { visibility: "hidden" }}>
+  const menuPresence = useFocusPresence(menuOpen, 150);
+
+  const menu = menuPresence.mounted && <div {...menuPresence.attrs} ref={menuRef} className="workspace-tabs-menu" role="menu" aria-label={t("workspaceTabs.newTab")} style={menuPosition || { visibility: "hidden" }}>
     <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onNewWhiteboard(); }}><NotebookPen size={18} /><span><strong>{t("workspaceTabs.whiteboard")}</strong><small>{t("workspaceTabs.whiteboardHint")}</small></span></button>
     <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setPickerOpen(true); }}><FileText size={18} /><span><strong>{t("workspaceTabs.openSheet")}</strong><small>{t("workspaceTabs.openSheetHint")}</small></span></button>
     <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); requestFocusVideo(); }}><Youtube size={18} /><span><strong>{t("focusVideo.menu")}</strong><small>{t("focusVideo.menuHint")}</small></span></button>

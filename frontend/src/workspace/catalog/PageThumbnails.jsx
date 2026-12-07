@@ -34,7 +34,7 @@ export function thumbnailWindow({ scrollTop, viewportHeight, columns, total, row
  * single-lane queue that waits for scrolling to settle, so the reader's own
  * render is never starved. Pages past `accessibleCount` are shown locked.
  */
-export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJump, onClose, labels }) {
+export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJump, onClose, labels, containerAttrs = {} }) {
   const scrollerRef = useRef(null);
   const queueRef = useRef(null);
   // Isolate cached bitmaps and in-flight tokens by document immediately,
@@ -230,7 +230,7 @@ export function PageThumbnails({ pdf, total, accessibleCount, currentPage, onJum
   }
 
   return (
-    <section id="workspace-page-thumbnails" className="workspace-page-thumbs" aria-label={labels.title} onPointerDown={(event) => event.stopPropagation()}>
+    <section {...containerAttrs} id="workspace-page-thumbnails" className="workspace-page-thumbs" aria-label={labels.title} onPointerDown={(event) => event.stopPropagation()}>
       <header>
         <strong>{labels.title}</strong>
         <button type="button" className="workspace-page-thumbs-close" aria-label={labels.close} title={labels.close} onClick={onClose}><X size={16} aria-hidden="true" /></button>

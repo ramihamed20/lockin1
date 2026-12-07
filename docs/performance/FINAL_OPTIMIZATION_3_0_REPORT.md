@@ -1,7 +1,7 @@
 # Lock-in — Final Optimization 3.0 Hardening & Integration Report
 
 - **Repository:** `ramihamed20/lockin1`
-- **Base Release (`origin/0.1.6`):** `39c688223612eefa18356f4f0cef07dee6e05e04` (fully integrated at implementation level, preserving Visual Refinement 3.0, Wallet 3.0 staging parity, Split View overlays, and Focus ink/reader motion)
+- **Base Release (`origin/0.1.6`):** `1380cc9989a49314cb4c84bbf81781c1615c58e7` (fully integrated at implementation level, preserving Visual Refinement 3.0, Focus Motion 4.0, Wallet 3.0 staging parity, Split View overlays, and Focus ink/reader motion)
 - **Prior Optimization Continuity:**
   - Backend Memory Optimization 1.0 (`perf/backend-memory-optimization` @ `ceae251409fa6153eaf27b0d240c67d3aa9090c0`) — **fully integrated**
   - Full-Stack Optimization 2.0 (`perf/full-stack-optimization-2.0` @ `98970b1dd89d5989be83d9588d057562195437bb`) — **fully integrated**

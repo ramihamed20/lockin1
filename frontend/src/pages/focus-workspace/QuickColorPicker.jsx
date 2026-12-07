@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Plus, X } from "lucide-react";
 import { cssVars } from "../../lib/utils.js";
+import { usePresence } from "./usePresence.js";
 
 /**
  * Scrollable device palette with a fixed + action. The picker portals into the
@@ -15,6 +16,7 @@ export function QuickColorPicker({ colors, activeColor, enabled, allowAdd, onSel
   const plusRef = useRef(null);
   const popoverRef = useRef(null);
   const portalRoot = portalRef?.current || null;
+  const pickerPresence = usePresence(open, 150);
 
   useLayoutEffect(() => {
     if (!open || !portalRoot) return undefined;
@@ -60,7 +62,7 @@ export function QuickColorPicker({ colors, activeColor, enabled, allowAdd, onSel
 
   const closeAndFocus = () => { setOpen(false); plusRef.current?.focus(); };
   const save = () => { onSave(draft); closeAndFocus(); };
-  const picker = open && portalRoot && position && <div ref={popoverRef} className="workspace-quick-color-popover"
+  const picker = pickerPresence.mounted && portalRoot && position && <div {...pickerPresence.attrs} ref={popoverRef} className="workspace-quick-color-popover"
     role="dialog" aria-label={t("focus.addColor")} style={position}>
     <header><strong>{t("focus.addColor")}</strong><button type="button" aria-label={t("common.close")} onClick={closeAndFocus}><X size={16} /></button></header>
     <div className="workspace-quick-color-picker-row">
