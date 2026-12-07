@@ -11,15 +11,17 @@ import { TypedExplanation } from "./TypedExplanation.jsx";
 import { CompanionCharacter, companionCharacters } from "./CompanionCharacter.jsx";
 import { StarmoIntelligencePanel } from "./StarmoIntelligencePanel.jsx";
 import { useCompanionMotion } from "./useCompanionMotion.js";
+import { getReducedMotionMedia } from "../../lib/motionPolicy.js";
 const boy = companionCharacters.boy.still, girl = companionCharacters.girl.still;
 
 function useReducedMotion() {
-  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  const [reduced, setReduced] = useState(() => Boolean(getReducedMotionMedia()?.matches));
   useEffect(() => {
-    const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(Boolean(query?.matches));
-    query?.addEventListener("change", update);
-    return () => query?.removeEventListener("change", update);
+    const query = getReducedMotionMedia();
+    const update = (event) => setReduced(Boolean(event ? event.matches : query?.matches));
+    update();
+    query?.addEventListener?.("change", update);
+    return () => query?.removeEventListener?.("change", update);
   }, []);
   return reduced;
 }
@@ -87,7 +89,7 @@ function IdeaExplanation({ idea, motion, busy, error, onSave, onClose, onMotionP
         <button type="button" aria-expanded={solution} aria-controls={id + "-solution"} onClick={() => { setSolutionComplete(false); setSolution((value) => !value); }}><span dir="auto">{idea.followup_question}</span><ChevronLeft size={16} aria-hidden="true" /></button>
         {solution && <div id={id + "-solution"}><TypedExplanation text={idea.followup_answer} animate={motion} onComplete={() => setSolutionComplete(true)} /></div>}
       </div>}
-      {!idea.general && <div className="study-companion-save"><button type="button" className="btn btn-soft" disabled={busy} aria-busy={busy} aria-pressed={idea.saved} onClick={onSave}><Bookmark size={15} fill={idea.saved ? "currentColor" : "none"} aria-hidden="true" />{t(busy ? "studyCompanion.saving" : idea.saved ? "studyCompanion.saved" : "studyCompanion.save")}</button></div>}
+      {!idea.general && <div className="study-companion-save"><button type="button" className="btn btn-soft" disabled={busy} aria-busy={busy} aria-pressed={idea.saved} onClick={onSave}><Bookmark size={15} fill={idea.saved ? "currentColor" : "none"} className={idea.saved ? "action-confirmed-icon" : undefined} aria-hidden="true" />{t(busy ? "studyCompanion.saving" : idea.saved ? "studyCompanion.saved" : "studyCompanion.save")}</button></div>}
       {error && <p className="study-companion-error" role="alert">{error}</p>}
       <span className="study-companion-status" role="status">{explaining ? t(complete ? "studyCompanion.complete" : "studyCompanion.typing") : ""}</span>
     </div>

@@ -147,3 +147,15 @@ test("createMotionController cancels superseding animations and disposes cleanly
     globalThis.window = previousWindow;
   }
 });
+
+test("every keyframe referenced in motion-system.css has a matching @keyframes definition", () => {
+  const css = readFileSync(join(frontendRoot, "src/styles/motion-system.css"), "utf8");
+  const defined = new Set([...css.matchAll(/@keyframes\s+([a-zA-Z0-9_-]+)/g)].map((m) => m[1]));
+  const referenced = [
+    ...[...css.matchAll(/animation:\s*([a-zA-Z0-9_-]+)/g)].map((m) => m[1]),
+    ...[...css.matchAll(/animation-name:\s*([a-zA-Z0-9_-]+)/g)].map((m) => m[1])
+  ].filter((name) => name !== "none");
+  const missing = referenced.filter((name) => !defined.has(name));
+  assert.deepEqual(missing, [], `Undefined keyframes referenced in motion-system.css: ${missing.join(", ")}`);
+});
+

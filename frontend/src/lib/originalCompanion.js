@@ -36,9 +36,14 @@ export function createOriginalCompanionPlayer(canvas, image, character = "boy") 
   let pose = expressionPose(state, 0, 0, character), from = pose;
   function draw(now) {
     if (destroyed) return;
-    if (last !== null && now - last < 1000 / 60) { frame = requestAnimationFrame(draw); return; }
-    const dt = last === null ? 0 : Math.min(.05, (now - last) / 1000);
-    last = now; clock += dt; elapsed += dt;
+    if (last !== null && now - last < 15) { frame = requestAnimationFrame(draw); return; }
+    const dt = last === null ? 0 : Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (typeof document !== "undefined" && document.hidden) {
+      frame = requestAnimationFrame(draw);
+      return;
+    }
+    clock += dt; elapsed += dt;
     const next = expressionPose(state, elapsed, clock, character);
     const blendT = Math.min(1, elapsed / .28);
     const easedBlend = 1 - (1 - blendT) ** 3;

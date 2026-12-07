@@ -294,6 +294,16 @@
     to { opacity: 1; transform: none; }
   }
 
+  @keyframes motion-drawer-in-ltr {
+    from { opacity: 0.72; transform: translate3d(24px, 0, 0); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes motion-drawer-in-rtl {
+    from { opacity: 0.72; transform: translate3d(-24px, 0, 0); }
+    to { opacity: 1; transform: none; }
+  }
+
   :root[data-lockin-motion="full"] .question-explanation,
   :root[data-lockin-motion="full"] .sp3-msg,
   :root[data-lockin-motion="full"] .subscription-stage {
@@ -301,7 +311,7 @@
   }
 
   :root[data-lockin-motion="full"] .sp3-drawer-backdrop {
-    animation: motion-fade-in var(--motion-micro-duration, 150ms) ease-out backwards;
+    animation: motion-backdrop-in var(--motion-micro-duration, 150ms) var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
   }
 
   :root[data-lockin-motion="full"] .sp3-drawer-backdrop[style*="--sheet-drag-progress"] {
@@ -309,7 +319,18 @@
   }
 
   :root[data-lockin-motion="full"] .sp3-drawer {
-    animation: motion-sheet-in var(--motion-sheet-duration, 300ms) var(--motion-sheet-ease, cubic-bezier(0.32, 0.72, 0, 1)) backwards;
+    animation: motion-drawer-in-ltr var(--motion-panel-duration, 260ms) var(--motion-sheet-ease, cubic-bezier(0.32, 0.72, 0, 1)) backwards;
+  }
+
+  :root[data-lockin-motion="full"][dir="rtl"] .sp3-drawer {
+    animation-name: motion-drawer-in-rtl;
+  }
+
+  @media (max-width: 560px) {
+    :root[data-lockin-motion="full"] .sp3-drawer,
+    :root[data-lockin-motion="full"][dir="rtl"] .sp3-drawer {
+      animation: motion-sheet-in var(--motion-sheet-duration, 300ms) var(--motion-sheet-ease, cubic-bezier(0.32, 0.72, 0, 1)) backwards;
+    }
   }
 
   /* --- Reduced motion: one net under every component ---------------------- *
