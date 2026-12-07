@@ -61,11 +61,21 @@ export function startMaterialTransition(event, slug, navigate) {
   root.style.setProperty("--p2-exit-x", (back ? horizontalSign * 8 : horizontalSign * -8) + "px");
   root.dataset.materialViewTransition = "";
   try {
-    transition = document.startViewTransition(() => {
-      if (!live || originalHash !== window.location.hash) return;
+    transition = document.startViewTransition(async () => {
+      if (!live || originalHash !== window.location.hash) {
+        cancel();
+        return;
+      }
       resetNames();
       flushSync(navigate);
       nextTitle = titleFor(slug, previous);
+      if (!nextTitle) {
+        // Give a cached lazy route module one brief settle window to commit
+        // without blocking on network requests.
+        await new Promise((resolve) => window.setTimeout(resolve, 24));
+        if (!live) return;
+        nextTitle = titleFor(slug, previous);
+      }
       if (!nextTitle) {
         cancel();
         return;

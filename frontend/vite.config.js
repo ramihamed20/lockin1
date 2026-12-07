@@ -305,6 +305,7 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/OperationsAdmin-*",
           "assets/Admin*",
           "assets/Moderation-*",
+          "assets/MotionShowcase-*",
           "assets/KnowledgeGraphAdmin-*",
           "assets/StudyPlanAdmin-*",
           "assets/PaymentsConsole-*",

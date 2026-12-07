@@ -117,6 +117,7 @@ export function StudioNavList({ operationsSession, tabIndex = undefined, onNavig
   const location = useLocation();
   const scrollRef = useScrollOverflow();
   const active = studioAreaFromPath(location.pathname);
+  useGlide(scrollRef, "[aria-current='page']", active);
   const areas = studioAreasFor(operationsSession);
   return (
     <nav className={`${className} studio-nav`} aria-label="Creator Studio" ref={scrollRef}>
@@ -402,10 +403,12 @@ export function BottomNav({ onMore, menuOpen, inert = false, studio = false, ope
  */
 export function HubTabs({ pathname }) {
   const { t } = useI18n();
+  const navRef = useRef(null);
   const hub = hubForPath(pathname);
+  useGlide(navRef, "[aria-current='page']", hub ? pathname : "");
   if (!hub) return null;
   return (
-    <nav className="hub-tabs" aria-label={t("hub.sections")}>
+    <nav className="hub-tabs" ref={navRef} aria-label={t("hub.sections")}>
       {hub.sections.map((section) => {
         const current = section.path === pathname;
         return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined}>{t(section.labelKey)}</Link>;

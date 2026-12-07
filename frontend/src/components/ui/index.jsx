@@ -23,7 +23,7 @@ const ROUTE_SKELETON_DELAY = 160;
  * screens share (catalogue, questions, review, inbox, account). Pages that lay
  * content side by side (dashboard, progress, settings, workspaces) leave it off.
  */
-export function Page({ title, subtitle = "", children, showHeading = false, headingHandled = false, width = "", motionStage = "" }) {
+export function Page({ title, subtitle = "", children, showHeading = false, headingHandled = false, width = "", motionStage = "ready" }) {
   const motionRegion = useMotionRouteRegion(motionStage);
   usePageTitle(title);
   const location = useLocation();

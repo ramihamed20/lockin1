@@ -10,7 +10,45 @@ export function installStartupHandoff(root) {
   if (Number.isFinite(started)) root.inert = true;
 
   let waitForSignature = 0;
+  let exitTimer = 0;
+  let done = false;
   const observer = new window.MutationObserver(handoff);
+
+  function releaseIntro(immediate) {
+    if (done) return;
+    done = true;
+    observer.disconnect();
+    reducedMotion.removeEventListener("change", handoff);
+    document.removeEventListener("visibilitychange", onVisibility);
+    window.removeEventListener("pagehide", onPageHide);
+    window.clearTimeout(waitForSignature);
+    root.inert = hadInert;
+    if (immediate || reducedMotion.matches || document.hidden) {
+      window.clearTimeout(exitTimer);
+      intro.remove();
+      return;
+    }
+    intro.addEventListener("transitionend", (event) => {
+      if (event.target === intro && event.propertyName === "opacity") {
+        window.clearTimeout(exitTimer);
+        intro.remove();
+      }
+    });
+    intro.dataset.exit = "";
+    // Background tabs can suppress transitionend. This only removes the
+    // fading overlay and never delays interaction with the ready route.
+    exitTimer = window.setTimeout(() => intro.remove(), 480);
+  }
+
+  function onVisibility() {
+    if (document.hidden && root.querySelector(".pwa-app-root")?.firstElementChild) {
+      releaseIntro(true);
+    }
+  }
+
+  function onPageHide() {
+    releaseIntro(true);
+  }
 
   function handoff() {
     // A session or route-chunk placeholder is part of the original opening.
@@ -20,7 +58,7 @@ export function installStartupHandoff(root) {
     if (!installScreen && (!view || view.hasAttribute("data-startup-pending"))) return;
 
     const remaining = started + SIGNATURE_HOLD_MS - window.performance.now();
-    if (!reducedMotion.matches && remaining > 0) {
+    if (!reducedMotion.matches && !document.hidden && remaining > 0) {
       if (!waitForSignature) {
         waitForSignature = window.setTimeout(() => {
           waitForSignature = 0;
@@ -30,23 +68,12 @@ export function installStartupHandoff(root) {
       return;
     }
 
-    observer.disconnect();
-    reducedMotion.removeEventListener("change", handoff);
-    window.clearTimeout(waitForSignature);
-    root.inert = hadInert;
-    if (reducedMotion.matches) {
-      intro.remove();
-      return;
-    }
-    intro.addEventListener("transitionend", (event) => {
-      if (event.target === intro && event.propertyName === "opacity") intro.remove();
-    });
-    intro.dataset.exit = "";
-    // Background tabs can suppress transitionend. This only removes the
-    // fading overlay and never delays interaction with the ready route.
-    window.setTimeout(() => intro.remove(), 480);
+    releaseIntro(false);
   }
 
   reducedMotion.addEventListener("change", handoff);
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("pagehide", onPageHide, { once: true });
   observer.observe(root, { childList: true, subtree: true });
+  handoff();
 }

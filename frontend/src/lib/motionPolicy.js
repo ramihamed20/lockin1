@@ -59,9 +59,26 @@ export const motionTokens = Object.freeze({
   expressive: Object.freeze({ type: "spring", stiffness: 310, damping: 23, mass: 0.75 })
 });
 
-/** The route list excludes sheets, the reader and every administrative surface. */
+/**
+ * Protected reader and canvas workspaces where route-level transforms must
+ * never move the document container, PDF canvas, annotation layer, or pointer
+ * coordinate mapping.
+ */
+export function isProtectedWorkspaceRoute(path) {
+  const normalized = String(path || "").replace(/\/+$/, "") || "/";
+  return (
+    /\/workspace$/.test(normalized)
+    || /^\/paper-workspace$/.test(normalized)
+    || /^\/materials\/catalog\/[^/]+\/sheets\/[^/]+\/summary$/.test(normalized)
+    || /^\/focus(?:\/|$)/.test(normalized)
+    || /^\/motion-showcase$/.test(normalized)
+  );
+}
+
+/** All non-workspace student and administrative routes participate in directional Motion 5 transitions. */
 export function motionRoute(path) {
-  return /^(?:\/|\/dashboard\/?)$/.test(path);
+  if (!path || typeof path !== "string") return false;
+  return !isProtectedWorkspaceRoute(path);
 }
 
 export function routeDirection({ action, index, previous, rtl }) {
