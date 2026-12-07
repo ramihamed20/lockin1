@@ -130,18 +130,28 @@ export function useGlide(containerRef, selector, key) {
 export function usePresence(open, exitMs = 170) {
   const [mounted, setMounted] = useState(open);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) {
       setMounted(true);
       return undefined;
     }
+    if (!mounted) return undefined;
     if (prefersReducedMotion()) {
       setMounted(false);
       return undefined;
     }
-    const timer = window.setTimeout(() => setMounted(false), exitMs);
-    return () => window.clearTimeout(timer);
-  }, [exitMs, open]);
+    const finish = () => setMounted(false);
+    const timer = window.setTimeout(finish, exitMs);
+    const media = window.matchMedia?.(REDUCED_QUERY);
+    const onMotionChange = () => { if (prefersReducedMotion()) finish(); };
+    media?.addEventListener?.("change", onMotionChange);
+    window.addEventListener(MOTION_CHANGE, onMotionChange);
+    return () => {
+      window.clearTimeout(timer);
+      media?.removeEventListener?.("change", onMotionChange);
+      window.removeEventListener(MOTION_CHANGE, onMotionChange);
+    };
+  }, [exitMs, open, mounted]);
 
   return { mounted: open || mounted, closing: !open && mounted };
 }

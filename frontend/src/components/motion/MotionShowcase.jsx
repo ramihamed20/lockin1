@@ -3,7 +3,7 @@ import { AnimatePresence, domMax, LayoutGroup, LazyMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { Bookmark, ArrowRight, Check } from "lucide-react";
-import { effectiveMotion, MOTION_PREFS, motionTokens } from "../../lib/motionPolicy.js";
+import { effectiveMotion, motionTokens } from "../../lib/motionPolicy.js";
 import { useMotionPolicy } from "./MotionProvider.jsx";
 import "./motion-showcase.css";
 
@@ -23,8 +23,8 @@ function SampleDialog({ modern, level }) {
     }}>Open details</button>
     <dialog ref={ref} aria-labelledby={title} onClose={() => setOpen(false)}>
       <m.div initial={false}
-        animate={modern && open && level !== "reduced" ? { y: [level === "light" ? 5 : 12, 0], opacity: [.8, 1] } : { y: 0, opacity: 1 }}
-        transition={{ duration: level === "light" ? .12 : .24 }}>
+        animate={modern && open && level !== "reduced" ? { y: [12, 0], opacity: [.8, 1] } : { y: 0, opacity: 1 }}
+        transition={{ duration: .24 }}>
         <h3 id={title}>Sample sheet details</h3>
         <p>Three sections and practice questions.</p>
         <form method="dialog"><button className="btn btn-primary">Close</button></form>
@@ -63,9 +63,9 @@ function Pane({ modern, page, go, saved, onSave, receipt, pending, level, revers
     <div className="motion-sample-frame" data-pending={pending}>
       {canAnimate && <AnimatePresence initial={false} mode="sync" custom={sign}>
         <m.div key={page} aria-hidden="true" className="motion-sample-signal"
-          initial={{ x: sign * (full ? 16 : 6), opacity: .35 }}
+          initial={{ x: sign * 16, opacity: .35 }}
           animate={{ x: 0, opacity: 1 }} exit={{ opacity: 0 }}
-          transition={{ duration: full ? .22 : .12, ease: [.22, 1, .36, 1] }} />
+          transition={{ duration: .22, ease: [.22, 1, .36, 1] }} />
       </AnimatePresence>}
       <div className="motion-sample-copy" key={page + ":" + pending}>
         <h3>{pages[page]}</h3>
@@ -103,13 +103,12 @@ function Pane({ modern, page, go, saved, onSave, receipt, pending, level, revers
 
 export default function MotionShowcase() {
   const [direction, setDirection] = useState("ltr");
-  const [preference, setPreference] = useState("auto");
   const [mode, setMode] = useState("fast");
   const [state, setState] = useState({ page: 0, reverse: false, pending: "ready" });
   const [save, setSave] = useState({ saved: false, receipt: 0 });
   const timer = useRef(0);
   const { systemReduced } = useMotionPolicy();
-  const level = effectiveMotion(preference, systemReduced);
+  const level = effectiveMotion("full", systemReduced);
 
   useEffect(() => {
     const previous = document.title;
@@ -148,9 +147,6 @@ export default function MotionShowcase() {
       <p>Compare the two previews with the same sample data and timing.</p>
     </header>
     <div className="motion-showcase-controls">
-      <label className="field">Motion <select value={preference} onChange={(event) => setPreference(event.target.value)}>
-        {MOTION_PREFS.map((option) => <option key={option} value={option}>{option[0].toUpperCase() + option.slice(1)}</option>)}
-      </select></label>
       <label className="field">Direction <select value={direction} onChange={(event) => setDirection(event.target.value)}>
         <option value="ltr">LTR</option><option value="rtl">RTL</option>
       </select></label>

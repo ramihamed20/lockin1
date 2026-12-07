@@ -13,7 +13,7 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     0 8px 20px color-mix(in srgb, var(--color-primary) 20%, transparent);
-  transition: transform var(--motion-fast) ease-out;
+  transition: transform var(--motion-fast);
 }
 
 .brand-mark img,

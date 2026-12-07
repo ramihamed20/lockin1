@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { effectiveMotion, motionPreference, motionRoute, routeDirection } from "../src/lib/motionPolicy.js";
 
-test("system reduction wins and stale settings resolve to Auto", () => {
-  assert.equal(effectiveMotion("full", true), "reduced");
-  assert.equal(effectiveMotion("light", false), "light");
-  assert.equal(effectiveMotion("reduced", false), "reduced");
-  assert.equal(motionPreference("invalid"), "auto");
+test("full motion is fixed; only the operating system can request reduction", () => {
+  for (const legacy of ["auto", "light", "reduced", "full", "invalid", null]) {
+    assert.equal(motionPreference(legacy), "full");
+    assert.equal(effectiveMotion(legacy, false), "full");
+    assert.equal(effectiveMotion(legacy, true), "reduced");
+  }
 });
 
 test("the prototype stops before sheet, PDF and operations routes", () => {

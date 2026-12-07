@@ -4,33 +4,27 @@ export const MOTION_LAUNCH = MOTION_PREVIEW && typeof __LOCKIN_MOTION_LAUNCH__ !
 export const MOTION_ROUTES = MOTION_PREVIEW && typeof __LOCKIN_MOTION_ROUTES__ !== "undefined" && __LOCKIN_MOTION_ROUTES__;
 export const MOTION_SHOWCASE = MOTION_PREVIEW && typeof __LOCKIN_MOTION_SHOWCASE__ !== "undefined" && __LOCKIN_MOTION_SHOWCASE__;
 export const MOTION_KEY = "lockin.motion.preference.v1";
-export const MOTION_PREFS = Object.freeze(["auto", "full", "light", "reduced"]);
+export const MOTION_PREFS = Object.freeze(["full"]);
 export const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
 export const MOTION_CHANGE = "lockin:motion-policy";
 
-export function motionPreference(value) {
-  return MOTION_PREFS.includes(value) ? value : "auto";
+export function motionPreference(_value) {
+  // Legacy preferences cannot downgrade the product motion system.
+  return "full";
 }
 
-export function effectiveMotion(value, systemReduced) {
-  if (systemReduced || value === "reduced") return "reduced";
-  return value === "light" ? "light" : "full";
+export function effectiveMotion(_value, systemReduced) {
+  return systemReduced ? "reduced" : "full";
 }
 
+// Compatibility exports for older consumers; stored preferences no longer
+// control animation and cannot disable the full-motion policy.
 export function readMotionPreference() {
-  try {
-    return motionPreference(window.localStorage.getItem(MOTION_KEY));
-  } catch {
-    return "auto";
-  }
+  return "full";
 }
 
-export function storeMotionPreference(value) {
-  try {
-    window.localStorage.setItem(MOTION_KEY, value);
-  } catch {
-    // The choice still applies during this session.
-  }
+export function storeMotionPreference(_value) {
+  // Intentionally no-op: there is no user-selectable motion mode.
 }
 
 export function prefersSystemReduction() {
@@ -39,7 +33,7 @@ export function prefersSystemReduction() {
 
 export function currentMotion() {
   if (prefersSystemReduction()) return "reduced";
-  return typeof document === "undefined" ? "full" : document.documentElement.dataset.lockinMotion || "full";
+  return "full";
 }
 
 export const motionTokens = Object.freeze({
@@ -48,7 +42,6 @@ export const motionTokens = Object.freeze({
   shared: 280,
   panelEnter: 240,
   panelExit: 170,
-  light: 120,
   stagger: 28,
   groupLimit: 4,
   displacement: 16,

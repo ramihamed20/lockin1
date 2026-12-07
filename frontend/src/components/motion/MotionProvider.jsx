@@ -1,15 +1,15 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
 import { useI18n } from "../I18nProvider.jsx";
-import { routeDirection, effectiveMotion, motionPreference, readMotionPreference, storeMotionPreference, MOTION_KEY, MOTION_CHANGE, MOTION_PREVIEW, REDUCED_QUERY } from "../../lib/motionPolicy.js";
+import { routeDirection, effectiveMotion, MOTION_CHANGE, MOTION_PREVIEW, REDUCED_QUERY } from "../../lib/motionPolicy.js";
 
 const MotionContext = createContext({
-  enabled: false, direction: 0, preference: "auto", effective: "full", systemReduced: false,
+  enabled: false, direction: 0, preference: "full", effective: "full", systemReduced: false,
   setPreference: (/** @type {string} */ _value) => {}
 });
 
 export function MotionProvider({ children }) {
-  const [preference, setChoice] = useState(() => MOTION_PREVIEW ? readMotionPreference() : "auto");
+  const preference = "full";
   const [systemReduced, setSystemReduced] = useState(() => window.matchMedia?.(REDUCED_QUERY).matches ?? false);
   const effective = effectiveMotion(preference, systemReduced);
   const { pathname } = useLocation();
@@ -25,15 +25,10 @@ export function MotionProvider({ children }) {
   useLayoutEffect(() => {
     const media = window.matchMedia?.(REDUCED_QUERY);
     const sync = () => setSystemReduced(Boolean(media?.matches));
-    const onStorage = (event) => {
-      if (event.key === MOTION_KEY || event.key === null) setChoice(motionPreference(event.newValue));
-    };
     sync();
     media?.addEventListener?.("change", sync);
-    window.addEventListener("storage", onStorage);
     return () => {
       media?.removeEventListener?.("change", sync);
-      window.removeEventListener("storage", onStorage);
     };
   }, []);
 
@@ -44,13 +39,7 @@ export function MotionProvider({ children }) {
     return () => { delete document.documentElement.dataset.lockinMotion; };
   }, [effective]);
 
-  const setPreference = useCallback((value) => {
-    const next = motionPreference(value);
-    setChoice(next);
-    storeMotionPreference(next);
-  }, []);
-
-  return <MotionContext.Provider value={{ enabled: MOTION_PREVIEW, preference, effective, systemReduced, setPreference, direction }}>
+  return <MotionContext.Provider value={{ enabled: MOTION_PREVIEW, preference, effective, systemReduced, setPreference: () => {}, direction }}>
     {children}
   </MotionContext.Provider>;
 }

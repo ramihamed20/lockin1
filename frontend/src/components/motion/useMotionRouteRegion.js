@@ -18,9 +18,8 @@ export function useMotionRouteRegion(stage) {
 
     const stops = /** @type {Array<() => void>} */ ([]);
     let disposed = false;
-    const light = currentMotion() === "light";
-    const distance = light ? 6 : motionTokens.displacement;
-    const duration = light ? motionTokens.light : motionTokens.enter;
+    const distance = motionTokens.displacement;
+    const duration = motionTokens.enter;
     const stop = () => {
       disposed = true;
       cancelAnimationFrame(frame);
@@ -39,7 +38,7 @@ export function useMotionRouteRegion(stage) {
           stops.push(() => player.cancel());
         }
       }
-      if (stage === "pending" || light) return;
+      if (stage === "pending") return;
       const group = Array.from(surface.querySelectorAll("[data-p2-stagger]")).slice(0, motionTokens.groupLimit);
       if (!group.length) return;
       const requested = globalThis.performance.now();

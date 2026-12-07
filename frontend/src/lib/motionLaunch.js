@@ -1,4 +1,4 @@
-import { currentMotion, effectiveMotion, MOTION_CHANGE, MOTION_LAUNCH, prefersSystemReduction, readMotionPreference } from "./motionPolicy.js";
+import { currentMotion, effectiveMotion, MOTION_CHANGE, MOTION_LAUNCH, prefersSystemReduction } from "./motionPolicy.js";
 
 export function prepareMotionLaunch() {
   if (!MOTION_LAUNCH) return () => {};
@@ -7,7 +7,7 @@ export function prepareMotionLaunch() {
   if (!root || !(launch instanceof HTMLElement)) return () => {};
 
   const html = document.documentElement;
-  html.dataset.lockinMotion = effectiveMotion(readMotionPreference(), prefersSystemReduction());
+  html.dataset.lockinMotion = effectiveMotion("full", prefersSystemReduction());
   launch.dataset.motionLaunch = "";
 
   // Keep the original poster while React takes ownership of the root.
