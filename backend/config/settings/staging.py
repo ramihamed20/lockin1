@@ -55,11 +55,11 @@ STUDY_PLAN_V2_ENABLED = STUDY_PLAN_V3_ENABLED = True
 STUDY_PLAN_V2_USER_IDS = STUDY_PLAN_V3_USER_IDS = []
 KNOWLEDGE_ENABLED = True
 LOCKIN_MODE_ENABLED = START_RESCUE_ENABLED = False
-_STAGING_P2 = os.environ.get("STAGING_INTELLIGENCE_P2_ENABLED", "true").strip().lower() not in (
-    "0",
-    "false",
-    "no",
-    "off",
+_STAGING_P2 = os.environ.get("STAGING_INTELLIGENCE_P2_ENABLED", "false").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
 )
 INTELLIGENCE_FLAG_OVERRIDES = {
     "intelligence_core": True,

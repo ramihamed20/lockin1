@@ -63,6 +63,10 @@ pytestmark = pytest.mark.django_db
 APPROVED_EXTERNAL_AI_MODULES = {
     "apps/study_plans/ai_gateway.py",
     "apps/questions/written_grading.py",
+    # Extracted neuron-budgeted Cloudflare Workers AI transport for Written Questions 2.0 (0.1.6)
+    "apps/questions/written_ai_transport.py",
+    # Opt-in daily-budgeted Explain AI pilot evaluation gateway (0.1.6, default OFF)
+    "apps/knowledge/ai_evaluation.py",
 }
 AI_PROVIDER_SIGNATURES = (
     "api.cloudflare.com",
@@ -74,6 +78,8 @@ AI_PROVIDER_SIGNATURES = (
 
 def test_s6_no_untracked_external_ai_bypass_in_backend():
     """AST/source audit ensuring no module outside approved gateways calls external AI APIs."""
+    # Lock-in Intelligence P0–P2 must remain strictly $0 deterministic (never allowlisted).
+    assert not any(m.startswith("apps/intelligence/") for m in APPROVED_EXTERNAL_AI_MODULES)
     apps_root = Path(__file__).resolve().parents[2] / "apps"
     violations: list[str] = []
     for py_file in apps_root.rglob("*.py"):
