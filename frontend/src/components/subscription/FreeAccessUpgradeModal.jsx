@@ -4,6 +4,9 @@ import { useNavigate } from "react-router-dom";
 import { Lock, CreditCard, Wallet, ArrowRight, X } from "lucide-react";
 import { useI18n } from "../I18nProvider.jsx";
 import { billingApi } from "../../api/billing.js";
+import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
+import { usePresence } from "../../lib/motion.js";
+import { useSheetDrag } from "../../lib/motionGestures.js";
 import "./free-access-upgrade-modal.css";
 
 export function FreeAccessUpgradeModal({ open, onClose, surface = "content", resourceId = "", subjectId = "", learningObjectId = "" }) {
@@ -11,6 +14,8 @@ export function FreeAccessUpgradeModal({ open, onClose, surface = "content", res
   const navigate = useNavigate();
   const dialogRef = useRef(null);
   const recordedRef = useRef("");
+  const presence = usePresence(open, 175);
+  useSheetDrag(dialogRef, { open: Boolean(open), onClose: () => onClose?.() });
   const isAr = locale === "ar";
   const walletPath = import.meta.env.VITE_WALLET_PILOT === "true" ? "/wallet" : "/subscription";
 
@@ -27,15 +32,34 @@ export function FreeAccessUpgradeModal({ open, onClose, surface = "content", res
       }).catch(() => undefined);
     }
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const releaseScrollLock = acquireBodyScrollLock();
     const timer = window.setTimeout(() => dialogRef.current?.focus({ preventScroll: true }), 0);
     const onKeyDown = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
         onClose?.();
+        return;
+      }
+      if (event.key === "Tab" && dialogRef.current) {
+        const focusable = Array.from(dialogRef.current.querySelectorAll("button:not(:disabled), [href], [tabindex]:not([tabindex='-1'])"));
+        if (!focusable.length) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      releaseScrollLock();
       window.clearTimeout(timer);
       document.removeEventListener("keydown", onKeyDown);
       if (previousFocus && previousFocus.isConnected) {
@@ -44,10 +68,18 @@ export function FreeAccessUpgradeModal({ open, onClose, surface = "content", res
     };
   }, [learningObjectId, onClose, open, resourceId, subjectId, surface]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!presence.mounted || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="free-upgrade-backdrop" role="presentation" dir={direction} onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
+    <div
+      ref={presence.ref}
+      className={`free-upgrade-backdrop${presence.closing ? " is-closing" : ""}`}
+      role="presentation"
+      dir={direction}
+      aria-hidden={presence.closing || undefined}
+      inert={presence.closing ? "" : undefined}
+      onClick={(e) => { if (e.target === e.currentTarget && !presence.closing) onClose?.(); }}
+    >
       <section
         ref={dialogRef}
         className="free-upgrade-modal"

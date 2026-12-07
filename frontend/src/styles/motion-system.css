@@ -162,6 +162,26 @@
       :where(.question-player-card .choices button:is(.correct, .wrong) > svg, .review-answer-outcome > svg, .practice-verdict svg) {
         animation: action-confirmed 210ms var(--ease-out-soft);
       }
+
+      /* Calm, non-blocking entrances for toasts, empty/error states, inline
+         notices, and restrained Admin 3.0 detail panes. Large data tables are
+         intentionally excluded to keep dense operations views rock-steady. */
+      :where(.reminder-toast, .weekly-ready-toast) {
+        animation: motion-dialog-in var(--motion-popover-duration) var(--ease-out-soft) backwards;
+      }
+
+      :where(.empty-state, .error-panel, .policy-notice) {
+        animation: study-surface-enter var(--motion-panel-duration) var(--ease-out-soft) backwards;
+      }
+
+      .operations-detail {
+        animation: motion-backdrop-in var(--motion-micro-duration) var(--ease-out-soft) backwards;
+      }
+
+      /* Smooth horizontal fill transitions for progress bars without layout shift. */
+      .progress-line > span {
+        transition: width var(--motion-panel-duration) var(--ease-out-soft);
+      }
     }
   }
 
