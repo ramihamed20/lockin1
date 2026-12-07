@@ -32,7 +32,7 @@ function ToolExtras({ label, children }) {
   const id = useId();
   return <div className={`workspace-tool-extras${expanded ? " is-expanded" : ""}`}>
     <button type="button" className="workspace-tool-extras-toggle" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded((value) => !value)}>{label}<ChevronDown size={15} /></button>
-    <div id={id} className="workspace-tool-extras-body">{children}</div>
+    <div id={id} className="workspace-tool-extras-body"><div className="workspace-tool-extras-inner">{children}</div></div>
   </div>;
 }
 

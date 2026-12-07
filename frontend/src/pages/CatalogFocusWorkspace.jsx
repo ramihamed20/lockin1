@@ -254,6 +254,7 @@ import { FavoritePens } from "./focus-workspace/FavoritePens.jsx";
 import { FAVORITE_PENS_CHANGE_EVENT, FAVORITE_PENS_KEY, FAVORITE_PEN_TOOLS, MAX_FAVORITE_PENS, loadFavoritePens, matchingFavoritePen, normalizeFavoritePen, saveFavoritePens } from "./focus-workspace/favoritePens.js";
 import { ZoomWindow } from "./focus-workspace/ZoomWindow.jsx";
 import { initialZoomRegion } from "./focus-workspace/zoomWindowModel.js";
+import { usePresence } from "./focus-workspace/usePresence.js";
 import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
 import "./catalog-focus-workspace.css";
@@ -264,6 +265,7 @@ import "./focus-workspace/compact-ink-options.css";
 import "./focus-workspace-menu-refresh.css";
 import "./focus-toolbar-rhythm.css";
 import "./focus-workspace/focus-visual-3.css";
+import "./focus-workspace/focus-motion.css";
 
 /**
  * The workspace mounts a large annotation and PDF stack, so the sheet is
@@ -994,6 +996,16 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const [focusPayload, setFocusPayload] = useState(null);
   const [focusStatusChecked, setFocusStatusChecked] = useState(false);
   const [focusMessage, setFocusMessage] = useState("");
+  const thumbsPresence = usePresence(Boolean(showPageNumber && openSurface === "pages" && pageThumbsOpen && searchDocumentProxy), 150);
+  const lastZoomWindowRef = useRef(null);
+  if (zoomWindow) lastZoomWindowRef.current = zoomWindow;
+  const zoomWindowPresence = usePresence(Boolean(!readingMode && workspaceReady && zoomWindow), 150);
+  const displayedZoomWindow = zoomWindow || (zoomWindowPresence.mounted ? lastZoomWindowRef.current : null);
+  const sideBackdropPresence = usePresence(sideOpen, 150);
+  const lastToastRef = useRef("");
+  if (focusMessage) lastToastRef.current = focusMessage;
+  const toastPresence = usePresence(Boolean(!readingMode && focusMessage && !sideOpen), 150);
+  const displayedToast = focusMessage || (toastPresence.mounted ? lastToastRef.current : "");
   const [noteDraft, setNoteDraft] = useState("");
   const [textDraft, setTextDraft] = useState("");
   const [editingTextId, setEditingTextId] = useState(null);
@@ -6775,7 +6787,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           </div>
           {!workspaceReady && <p className="workspace-v2-hydration-status" role="status">{t("focus.restoringSavedWork")}</p>}
           {!readingMode && (showPageNumber || readingModeAvailable) && <div className={`workspace-v2-page-dock${pageNavigatorOpen ? " is-open" : ""}`} inert={workspaceReady ? undefined : ""}>
-            {showPageNumber && pageNavigatorOpen && pageThumbsOpen && searchDocumentProxy && <PageThumbnails
+            {thumbsPresence.mounted && searchDocumentProxy && <PageThumbnails
+              containerAttrs={thumbsPresence.attrs}
               pdf={searchDocumentProxy}
               total={Math.max(pageCount, searchDocumentProxy.numPages || 0)}
               accessibleCount={accessiblePageCount}
@@ -6805,18 +6818,18 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
               shows it only for a fine pointer without a touchscreen, so phones and
               iPads keep pinch zoom and the page dock exactly as they were. */}
           {!readingMode && <ZoomBar fitPdfWidth={fitPdfWidth} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} sheet={sheet} t={t} workspaceReady={workspaceReady} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
-          {!readingMode && workspaceReady && zoomWindow && <ZoomWindow region={zoomWindow} onRegionChange={setZoomWindow} pageAspect={pageAspectFor(zoomWindow.page)} annotations={annotationsHidden ? NO_ANNOTATIONS : (annotationsByPage.get(zoomWindow.page) || NO_ANNOTATIONS)} pdfDocument={searchDocumentProxy} pen={zoomWindowPen} onCommit={commitZoomWindowStroke} onClose={() => setZoomWindow(null)} onHeightChange={setZoomWindowHeight} />}
+          {zoomWindowPresence.mounted && displayedZoomWindow && <ZoomWindow containerAttrs={zoomWindowPresence.attrs} region={displayedZoomWindow} onRegionChange={setZoomWindow} pageAspect={pageAspectFor(displayedZoomWindow.page)} annotations={annotationsHidden ? NO_ANNOTATIONS : (annotationsByPage.get(displayedZoomWindow.page) || NO_ANNOTATIONS)} pdfDocument={searchDocumentProxy} pen={zoomWindowPen} onCommit={commitZoomWindowStroke} onClose={() => setZoomWindow(null)} onHeightChange={setZoomWindowHeight} />}
           {sheet.pdfUrl && <output className={`workspace-v4-zoom-hud${zoomHud.visible ? " is-visible" : ""}`} aria-live="polite" aria-label={t("focus.currentZoom", { percent: Math.round(zoom * 100) })}><strong>{Math.round(zoom * 100)}%</strong><span>{zoomHud.label && !zoomHud.label.endsWith("%") ? zoomHud.label : pdfZoomModeRef.current === "fit" ? t("focus.fitWidth") : t("focus.zoom")}</span></output>}
           {saveState === "error" && <p className="workspace-v2-save-warning" role="alert"><Zap size={14} aria-hidden="true" />{saveErrorReason || t("errors.localSaveFailed")}</p>}
-          {!readingMode && focusMessage && !sideOpen && <p className="workspace-v2-toast" aria-hidden="true">
-            {focusMessage === t("focus.sheetSavedToBookmarks") && <BookmarkCheck size={14} strokeWidth={1.9} className="action-confirmed-icon" />}
-            {focusMessage}
+          {toastPresence.mounted && displayedToast && <p {...toastPresence.attrs} className="workspace-v2-toast" aria-hidden="true">
+            {displayedToast === t("focus.sheetSavedToBookmarks") && <BookmarkCheck size={14} strokeWidth={1.9} className="action-confirmed-icon" />}
+            {displayedToast}
           </p>}
           {!readingMode && workspaceReady && renderSelectionToolbar()}
           {!readingMode && workspaceReady && renderExportSheet()}
         </section>
 
-        {sideOpen && <button className="workspace-v2-side-backdrop" type="button" onClick={() => setOpenSurface(null)} aria-label={t("focus.closeWorkspacePanel")} />}
+        {sideBackdropPresence.mounted && <button {...sideBackdropPresence.attrs} className="workspace-v2-side-backdrop" type="button" onClick={() => setOpenSurface(null)} aria-label={t("focus.closeWorkspacePanel")} />}
         <aside id="workspace-notes-panel" className={`workspace-v2-side${sideOpen ? " is-open" : ""}`} aria-label={t("focus.workspaceNotesAndActions")} aria-hidden={!sideOpen || !workspaceReady} inert={sideOpen && workspaceReady ? undefined : ""}>
           <button ref={sideCloseRef} className="workspace-v2-side-close" type="button" onClick={() => {
             setOpenSurface(null);

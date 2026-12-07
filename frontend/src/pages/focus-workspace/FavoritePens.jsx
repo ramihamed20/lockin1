@@ -5,6 +5,7 @@ import { useI18n } from "../../components/I18nProvider.jsx";
 import { cssVars } from "../../lib/utils.js";
 import { PEN_PROFILE_OPTIONS } from "./constants.js";
 import { MAX_FAVORITE_PENS } from "./favoritePens.js";
+import { usePresence } from "./usePresence.js";
 import "./favorite-pens.css";
 
 function favoriteName(t, favorite) {
@@ -22,6 +23,10 @@ function favoriteName(t, favorite) {
 export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave, onReplace, onRemove, className = "", portalRef = null }) {
   const { t } = useI18n();
   const [menuIndex, setMenuIndex] = useState(null);
+  const lastMenuIndexRef = useRef(null);
+  if (menuIndex !== null) lastMenuIndexRef.current = menuIndex;
+  const menuPresence = usePresence(menuIndex !== null, 150);
+  const visibleMenuIndex = menuIndex !== null ? menuIndex : (menuPresence.mounted ? lastMenuIndexRef.current : null);
   const rootRef = useRef(null);
   const menuRef = useRef(null);
   const triggerRef = useRef(null);
@@ -77,7 +82,7 @@ export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave,
     }
     setMenuIndex(index);
   };
-  const editor = (favorite, index) => <span ref={menuRef} className="workspace-favorite-pen-menu" role="menu" aria-label={favoriteName(t, favorite)}
+  const editor = (favorite, index) => <span {...menuPresence.attrs} ref={menuRef} className="workspace-favorite-pen-menu" role="menu" aria-label={favoriteName(t, favorite)}
       style={className.includes("is-toolbar") ? menuPosition || undefined : undefined}>
       <button type="button" role="menuitem" onClick={() => { setMenuIndex(null); onReplace(index); triggerRef.current?.focus(); }}><RefreshCw size={15} aria-hidden="true" />{t("focus.updateFavoritePen")}</button>
       <button type="button" role="menuitem" className="is-danger" onClick={() => { setMenuIndex(null); onRemove(index); }}><Trash2 size={15} aria-hidden="true" />{t("focus.removeFavoritePen")}</button>
@@ -102,7 +107,7 @@ export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave,
             else { setMenuIndex(null); onApply(index); }
           }}
         ><i aria-hidden="true" /></button>
-        {menuIndex === index && (className.includes("is-toolbar")
+        {visibleMenuIndex === index && (className.includes("is-toolbar")
           ? createPortal(editor(favorite, index), portalHost)
           : editor(favorite, index))}
       </span>;

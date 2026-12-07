@@ -1,0 +1,690 @@
+/* ==========================================================================
+   Focus Workspace Motion & Micro-Interactions 4.0
+   Loaded last by CatalogFocusWorkspace.jsx (after focus-visual-3.css).
+
+   Motion craft references:
+   - Emil Kowalski / emil-design-eng & Vaul (Apple iOS sheet & popover curves,
+     under-300ms UI ceiling, tactile active press, never scale(0) entrances)
+   - pqoqubbw/icons (lucide-animated) SVG part-level micro-interactions
+   - tldraw canvas-first discipline (user drag/draw always wins, zero idle loops)
+   - GoodNotes / Apple PencilKit calm, solid, distraction-free writing chrome
+
+   Preserves Focus Visual Refinement 3.0 invariants:
+   - Zero glassmorphism / zero backdrop blur
+   - Zero halo / zero capsule / zero box around active writing tools
+   - Zero checkmarks / zero outer rings on color swatches
+   ========================================================================== */
+
+:root,
+:root[data-theme] {
+  /* Custom easing curves (never generic built-in ease-in for UI) */
+  --fwm-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --fwm-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --fwm-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --fwm-ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  /* Calibrated UI durations (< 300ms ceiling for snappy responsiveness) */
+  --fwm-dur-press: 90ms;
+  --fwm-dur-fast: 135ms;
+  --fwm-dur-exit: 145ms;
+  --fwm-dur-base: 185ms;
+  --fwm-dur-enter: 205ms;
+  --fwm-dur-sheet: 265ms;
+}
+
+/* ==========================================================================
+   1. Keyframes (Compositor-only: transform, opacity, clip-path, stroke-dashoffset)
+   ========================================================================== */
+
+/* Top-anchored popovers & dropdown menus */
+@keyframes fwm-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fwm-pop-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes fwm-inspector-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+    scale: 0.975;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes fwm-inspector-out {
+  from {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -4px;
+    scale: 0.98;
+  }
+}
+
+/* Bottom-anchored popovers (PageNavigator, PageThumbnails) */
+@keyframes fwm-dock-up-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fwm-dock-up-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+/* Centered modal dialog & backdrop (SheetPicker) */
+@keyframes fwm-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fwm-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes fwm-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fwm-modal-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+}
+
+/* Directional step drill-in (SheetPicker Subjects <-> Sheets, Settings tabs) */
+@keyframes fwm-step-forward {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fwm-step-back {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fwm-panel-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Bottom docked ZoomWindow slide */
+@keyframes fwm-zoom-window-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fwm-zoom-window-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* Toast notification pill */
+@keyframes fwm-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes fwm-toast-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.97);
+  }
+}
+
+/* Reading mode toolbar enter */
+@keyframes fwm-reading-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Tab pill entrance */
+@keyframes fwm-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* SVG Part-Level Micro-Interaction Keyframes (pqoqubbw/icons inspired) */
+@keyframes fwm-pen-select {
+  0% { transform: translateY(1px) rotate(4deg) scale(0.94); }
+  65% { transform: translateY(-2.5px) rotate(-3deg) scale(1.08); }
+  100% { transform: translateY(-1.5px) rotate(0deg) scale(1.06); }
+}
+
+@keyframes fwm-ink-tip-pop {
+  0% { transform: scale(0.5); opacity: 0.55; }
+  60% { transform: scale(1.35); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes fwm-pencil-tilt {
+  0% { transform: translateY(1px) rotate(5deg) scale(0.95); }
+  60% { transform: translateY(-2px) rotate(-4deg) scale(1.07); }
+  100% { transform: translateY(-1.5px) rotate(0deg) scale(1.06); }
+}
+
+@keyframes fwm-hl-sweep {
+  from { stroke-dashoffset: 18; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes fwm-eraser-wipe {
+  0% { transform: translateX(0) rotate(0deg) scale(0.96); }
+  40% { transform: translateX(-1.5px) rotate(-7deg) scale(1.05); }
+  75% { transform: translateX(1px) rotate(3deg) scale(1.05); }
+  100% { transform: translateY(-1px) rotate(0deg) scale(1.04); }
+}
+
+@keyframes fwm-lasso-dash {
+  from { stroke-dashoffset: 10; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes fwm-star-pop {
+  0% { transform: scale(1, 1); }
+  25% { transform: scale(0.88, 1.2); }
+  55% { transform: scale(1.12, 0.92); }
+  80% { transform: scale(0.96, 1.04); }
+  100% { transform: scale(1, 1); }
+}
+
+/* ==========================================================================
+   2. Open & Close Lifecycle Animations (All Surfaces)
+   ========================================================================== */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 2a. Top-anchored popovers & context menus: Open + Close */
+  .workspace-v2 :is(
+    .workspace-v2-action-popover,
+    .workspace-v8-settings,
+    .workspace-tabs-menu,
+    .workspace-quick-color-popover,
+    .workspace-dock-menu,
+    .workspace-favorite-pen-menu
+  ) {
+    transform-origin: top center;
+    animation: fwm-pop-in var(--fwm-dur-enter) var(--fwm-ease-out) both;
+  }
+
+  .workspace-v2 :is(
+    .workspace-v2-action-popover,
+    .workspace-v8-settings,
+    .workspace-tabs-menu,
+    .workspace-quick-color-popover,
+    .workspace-dock-menu,
+    .workspace-favorite-pen-menu
+  )[data-exiting] {
+    pointer-events: none !important;
+    animation: fwm-pop-out var(--fwm-dur-exit) var(--fwm-ease-exit) both !important;
+  }
+
+  /* 2b. Tool Options / Pen Inspector: Open + Close
+     Uses individual CSS translate/scale properties so it composes cleanly with
+     both centered (transform: translateX(-50%)) and JS-anchored/docked layouts. */
+  .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector {
+    transform-origin: top center;
+    animation: fwm-inspector-in var(--fwm-dur-enter) var(--fwm-ease-out) both;
+  }
+  .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector.is-exiting {
+    pointer-events: none !important;
+    animation: fwm-inspector-out var(--fwm-dur-exit) var(--fwm-ease-exit) both !important;
+  }
+
+  /* Custom color editor inside ToolOptionsPanel */
+  .workspace-v2 .workspace-v2-custom-color-editor {
+    animation: fwm-panel-fade var(--fwm-dur-fast) var(--fwm-ease-out) both;
+  }
+
+  /* 2c. Bottom Page Dock overlays (PageNavigator & PageThumbnails): Open + Close */
+  .workspace-v2 :is(.workspace-v2-page-navigator, .workspace-page-thumbs) {
+    transform-origin: bottom center;
+    animation: fwm-dock-up-in var(--fwm-dur-enter) var(--fwm-ease-out) both;
+  }
+  .workspace-v2 :is(.workspace-v2-page-navigator, .workspace-page-thumbs)[data-exiting] {
+    pointer-events: none !important;
+    animation: fwm-dock-up-out var(--fwm-dur-exit) var(--fwm-ease-exit) both !important;
+  }
+
+  /* 2d. SheetPicker Modal & Backdrop: Open + Close + Step Slide */
+  .workspace-v2 .workspace-tabs-backdrop,
+  .workspace-split-overlay-host .workspace-tabs-backdrop {
+    animation: fwm-backdrop-in var(--fwm-dur-base) var(--fwm-ease-out) both;
+  }
+  .workspace-v2 .workspace-tabs-backdrop[data-exiting],
+  .workspace-split-overlay-host .workspace-tabs-backdrop[data-exiting] {
+    pointer-events: none !important;
+    animation: fwm-backdrop-out var(--fwm-dur-exit) var(--fwm-ease-exit) both !important;
+  }
+
+  .workspace-v2 .workspace-tabs-picker,
+  .workspace-split-overlay-host .workspace-tabs-picker {
+    transform-origin: center center;
+    animation: fwm-modal-in var(--fwm-dur-sheet) var(--fwm-ease-sheet) both;
+  }
+  .workspace-v2 .workspace-tabs-backdrop[data-exiting] > .workspace-tabs-picker,
+  .workspace-split-overlay-host .workspace-tabs-backdrop[data-exiting] > .workspace-tabs-picker {
+    animation: fwm-modal-out var(--fwm-dur-exit) var(--fwm-ease-exit) both !important;
+  }
+
+  /* SheetPicker step drill-in transition (RTL-aware) */
+  .workspace-tabs-picker[data-step="sheets"] .workspace-tabs-picker-list {
+    animation: fwm-step-forward var(--fwm-dur-base) var(--fwm-ease-out) both;
+  }
+  .workspace-tabs-picker[data-step="subjects"] .workspace-tabs-picker-list {
+    animation: fwm-step-back var(--fwm-dur-base) var(--fwm-ease-out) both;
+  }
+  [dir="rtl"] .workspace-tabs-picker[data-step="sheets"] .workspace-tabs-picker-list {
+    animation-name: fwm-step-back;
+  }
+  [dir="rtl"] .workspace-tabs-picker[data-step="subjects"] .workspace-tabs-picker-list {
+    animation-name: fwm-step-forward;
+  }
+
+  /* 2e. Notes & Highlights Side Drawer + Backdrop (iOS Vaul sheet curve) */
+  .workspace-v2 .workspace-v2-side {
+    transition:
+      transform var(--fwm-dur-sheet) var(--fwm-ease-sheet),
+      clip-path var(--fwm-dur-sheet) var(--fwm-ease-sheet),
+      visibility 0s linear var(--fwm-dur-sheet);
+  }
+  .workspace-v2 .workspace-v2-side.is-open {
+    animation: none !important;
+    transition:
+      transform var(--fwm-dur-sheet) var(--fwm-ease-sheet),
+      clip-path var(--fwm-dur-sheet) var(--fwm-ease-sheet),
+      visibility 0s;
+  }
+  .workspace-v2 .workspace-v2-side-backdrop {
+    animation: fwm-backdrop-in var(--fwm-dur-base) var(--fwm-ease-out) both;
+  }
+  .workspace-v2 .workspace-v2-side-backdrop[data-exiting] {
+    pointer-events: none !important;
+    animation: fwm-backdrop-out var(--fwm-dur-exit) var(--fwm-ease-exit) both !important;
+  }
+  .workspace-v2 .workspace-v2-side-content > section {
+    animation: fwm-panel-fade var(--fwm-dur-fast) var(--fwm-ease-out) both;
+  }
+
+  /* 2f. Settings Popover tab panel crossfade */
+  .workspace-v2 .workspace-v8-settings-panel > .workspace-v8-settings-group {
+    animation: fwm-panel-fade var(--fwm-dur-fast) var(--fwm-ease-out) both;
+  }
+
+  /* 2g. ZoomWindow Bottom Dock: Open + Close */
+  .workspace-v2 .workspace-zoom-window {
+    animation: fwm-zoom-window-in var(--fwm-dur-sheet) var(--fwm-ease-sheet) both;
+  }
+  .workspace-v2 .workspace-zoom-window[data-exiting] {
+    pointer-events: none !important;
+    animation: fwm-zoom-window-out var(--fwm-dur-exit) var(--fwm-ease-exit) both !important;
+  }
+
+  /* 2h. Toast Notification Pill: Open + Close */
+  .workspace-v2 .workspace-v2-toast {
+    animation: fwm-toast-in var(--fwm-dur-enter) var(--fwm-ease-out) both;
+  }
+  .workspace-v2 .workspace-v2-toast[data-exiting="true"] {
+    pointer-events: none !important;
+    animation: fwm-toast-out var(--fwm-dur-exit) var(--fwm-ease-exit) both !important;
+  }
+
+  /* 2i. Zoom HUD pill smooth visibility */
+  .workspace-v2 .workspace-v4-zoom-hud {
+    transition:
+      opacity var(--fwm-dur-base) var(--fwm-ease-out),
+      transform var(--fwm-dur-base) var(--fwm-ease-out);
+    transform: translateY(4px) scale(0.96);
+  }
+  .workspace-v2 .workspace-v4-zoom-hud.is-visible {
+    transform: translateY(0) scale(1);
+  }
+
+  /* 2j. Reading Mode toolbar reveal */
+  .workspace-v2.is-reading-mode .workspace-v2-toolbar.workspace-reading-toolbar {
+    animation: fwm-reading-bar-in var(--fwm-dur-enter) var(--fwm-ease-out) both;
+  }
+
+  /* 2k. Workspace Tab Pill entrance */
+  .workspace-v2 .workspace-tabs .workspace-tab {
+    animation: fwm-tab-in var(--fwm-dur-base) var(--fwm-ease-out) both;
+  }
+
+  /* 2l. ToolExtras smooth accordion inside Pen Inspector */
+  .workspace-v2 .workspace-tool-extras-toggle > svg {
+    transition: transform var(--fwm-dur-base) var(--fwm-ease-out);
+  }
+  .workspace-v2 .workspace-tool-extras.is-expanded .workspace-tool-extras-toggle > svg {
+    transform: rotate(180deg);
+  }
+  .workspace-v2 .workspace-tool-extras-body {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows var(--fwm-dur-base) var(--fwm-ease-out),
+      opacity var(--fwm-dur-fast) var(--fwm-ease-out);
+  }
+  .workspace-v2 .workspace-tool-extras-body > .workspace-tool-extras-inner {
+    overflow: hidden;
+    min-height: 0;
+  }
+  .workspace-v2 .workspace-tool-extras.is-expanded .workspace-tool-extras-body {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  /* 2m. Dockable Tool Rail magnetic snap (disabled during active drag!) */
+  .workspace-v2 .workspace-tool-dock {
+    transition:
+      left var(--fwm-dur-sheet) var(--fwm-ease-sheet),
+      top var(--fwm-dur-sheet) var(--fwm-ease-sheet),
+      background-color var(--fwm-dur-base) var(--fwm-ease-out);
+  }
+  .workspace-v2 .workspace-tool-dock[data-dragging="true"] {
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   3. Tactile Micro-Interactions (Emil Kowalski & pqoqubbw/icons inspired)
+   ========================================================================== */
+
+/* 3a. SVG Part-Level Writing Tool Micro-Interactions (ZERO halo/capsule) */
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active[data-workspace-tool="pen"] > svg {
+    animation: fwm-pen-select 240ms var(--fwm-ease-out) both;
+  }
+  .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active[data-workspace-tool="pen"] .fwm-icon-tip {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: fwm-ink-tip-pop 260ms var(--fwm-ease-spring) both;
+  }
+
+  .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active[data-workspace-tool="pencil"] > svg {
+    animation: fwm-pencil-tilt 240ms var(--fwm-ease-out) both;
+  }
+
+  .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active[data-workspace-tool="highlighter"] > svg {
+    animation: fwm-pen-select 220ms var(--fwm-ease-out) both;
+  }
+  .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active[data-workspace-tool="highlighter"] .fwm-icon-hl-bar {
+    stroke-dasharray: 18;
+    animation: fwm-hl-sweep 260ms var(--fwm-ease-out) both;
+  }
+
+  .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active[data-workspace-tool="eraser"] > svg {
+    animation: fwm-eraser-wipe 260ms var(--fwm-ease-out) both;
+  }
+
+  .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active[data-workspace-tool="select"] .fwm-icon-lasso {
+    animation: fwm-lasso-dash 280ms var(--fwm-ease-out) both;
+  }
+}
+
+/* Smooth ink color interpolation inside active tool SVG paths */
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button > svg,
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button > svg .fwm-icon-tip,
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button > svg .fwm-icon-hl-bar {
+  transition:
+    color var(--fwm-dur-base) var(--fwm-ease-out),
+    fill var(--fwm-dur-base) var(--fwm-ease-out),
+    stroke var(--fwm-dur-base) var(--fwm-ease-out),
+    transform var(--fwm-dur-base) var(--fwm-ease-out);
+}
+
+/* 3b. Tab bar "+" button rotates cleanly to "×" when menu is open */
+.workspace-v2 .workspace-tabs-add > svg,
+.workspace-v2 .workspace-v3-color-add > svg {
+  transition: transform var(--fwm-dur-base) var(--fwm-ease-out);
+}
+.workspace-v2 .workspace-tabs-add[aria-expanded="true"] > svg,
+.workspace-v2 .workspace-v3-color-add[aria-expanded="true"] > svg {
+  transform: rotate(45deg);
+}
+
+/* 3c. Tactile press feedback across all Focus Workspace buttons & rows */
+.workspace-v2 :is(
+  .workspace-v2-page-number,
+  .workspace-reading-mode-toggle,
+  .workspace-v2-zoom-bar button,
+  .workspace-v2-page-navigator button,
+  .workspace-v3-menu-list > button,
+  .workspace-tabs-menu > button,
+  .workspace-tabs-picker-list button,
+  .workspace-v2-settings-action,
+  .workspace-v8-settings-tabs button,
+  .workspace-v8-segmented button,
+  .workspace-v2-icon-choices button,
+  .workspace-v4-pen-profiles button,
+  .workspace-favorite-pen,
+  .workspace-tabs-add,
+  .workspace-tab-split,
+  .workspace-tab-close,
+  .workspace-marks-chip,
+  .workspace-v2-note-card,
+  .workspace-v2-highlight-card
+) {
+  transition:
+    transform var(--fwm-dur-fast) var(--fwm-ease-out),
+    background-color var(--fwm-dur-fast) var(--fwm-ease-out),
+    border-color var(--fwm-dur-fast) var(--fwm-ease-out),
+    color var(--fwm-dur-fast) var(--fwm-ease-out),
+    opacity var(--fwm-dur-fast) var(--fwm-ease-out);
+}
+
+.workspace-v2 :is(
+  .workspace-v2-page-number,
+  .workspace-reading-mode-toggle,
+  .workspace-v2-zoom-bar button,
+  .workspace-v2-page-navigator button,
+  .workspace-v3-menu-list > button,
+  .workspace-tabs-menu > button,
+  .workspace-tabs-picker-list button,
+  .workspace-v2-settings-action,
+  .workspace-v8-settings-tabs button,
+  .workspace-v8-segmented button,
+  .workspace-v2-icon-choices button,
+  .workspace-v4-pen-profiles button,
+  .workspace-favorite-pen,
+  .workspace-tabs-add,
+  .workspace-tab-split,
+  .workspace-tab-close,
+  .workspace-marks-chip
+):active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: var(--fwm-dur-press);
+}
+
+/* Color swatch tactile press (still ZERO checkmark & ZERO outer ring) */
+.workspace-v2 :is(.workspace-v2-color-swatch, .workspace-v3-quick-color):active:not(:disabled)::before,
+.workspace-v2 .workspace-v3-quick-color:active:not(:disabled) > span {
+  transform: scale(0.9);
+  transition-duration: var(--fwm-dur-press);
+}
+
+/* 3d. Reading Mode pill subtle lift on fine-pointer hover */
+html.ix-hover .workspace-v2 :is(.workspace-v2-page-number, .workspace-reading-mode-toggle):hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+/* 3e. iOS-style Settings Toggle switch glide + tactile thumb stretch */
+.workspace-v2 .workspace-v2-switch-track {
+  transition:
+    background-color var(--fwm-dur-base) var(--fwm-ease-out),
+    border-color var(--fwm-dur-base) var(--fwm-ease-out);
+}
+.workspace-v2 .workspace-v2-switch-track > span {
+  transition:
+    transform var(--fwm-dur-base) var(--fwm-ease-sheet),
+    width var(--fwm-dur-fast) var(--fwm-ease-out);
+}
+.workspace-v2 .workspace-v2-settings-toggle:active .workspace-v2-switch-track > span {
+  width: 21px;
+}
+
+/* 3f. Favorite Star squash-and-stretch micro-pop (pqoqubbw/icons inspired) */
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-v2 .workspace-v4-favorite-color.is-active > svg,
+  .workspace-v2 .workspace-favorite-pen.is-active {
+    animation: fwm-star-pop 340ms var(--fwm-ease-out);
+  }
+}
+
+/* 3g. Range slider preview dot & thumb responsiveness */
+.workspace-v2 .workspace-v2-range-preview {
+  transition:
+    width var(--fwm-dur-fast) var(--fwm-ease-out),
+    height var(--fwm-dur-fast) var(--fwm-ease-out),
+    background-color var(--fwm-dur-fast) var(--fwm-ease-out),
+    opacity var(--fwm-dur-fast) var(--fwm-ease-out);
+}
+
+/* 3h. Drill-down menu chevron subtle nudge on hover (RTL-aware) */
+html.ix-hover .workspace-v2 .workspace-v3-menu-list > button[data-drill]:hover::after {
+  transform: translateX(2px);
+}
+html.ix-hover [dir="rtl"] .workspace-v2 .workspace-v3-menu-list > button[data-drill]:hover::after {
+  transform: translateX(-2px);
+}
+
+/* 3i. Tab split & close icon buttons smooth reveal on hover */
+.workspace-v2 .workspace-tabs .workspace-tab :is(.workspace-tab-split, .workspace-tab-close) {
+  transition:
+    opacity var(--fwm-dur-fast) var(--fwm-ease-out),
+    transform var(--fwm-dur-fast) var(--fwm-ease-out),
+    background-color var(--fwm-dur-fast) var(--fwm-ease-out),
+    color var(--fwm-dur-fast) var(--fwm-ease-out);
+}
+
+/* 3j. Thumbnail card subtle hover lift */
+.workspace-v2 .workspace-page-thumb {
+  transition:
+    transform var(--fwm-dur-fast) var(--fwm-ease-out),
+    border-color var(--fwm-dur-fast) var(--fwm-ease-out),
+    box-shadow var(--fwm-dur-fast) var(--fwm-ease-out);
+}
+html.ix-hover .workspace-v2 .workspace-page-thumb:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+.workspace-v2 .workspace-page-thumb:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--fwm-dur-press);
+}
+
+/* ==========================================================================
+   4. Strict Reduced Motion Compliance
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-v2,
+  .workspace-v2 *,
+  .workspace-v2 *::before,
+  .workspace-v2 *::after,
+  .workspace-split-overlay-host,
+  .workspace-split-overlay-host * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

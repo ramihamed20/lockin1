@@ -248,8 +248,8 @@ test("Focus Workspace menus scale cleanly across desktop, tablet/iPad, phones, s
   // Portaled JS popovers clamp both width and height to viewport/container bounds
   assert.match(quickColorJsx, /const maxHeight = Math\.max\(120, Math\.floor\(root\.height - 16\)\)/);
   assert.match(favJsx, /maxWidth: "calc\(100vw - 16px\)"/);
-  assert.match(dockJsx, /const dockMenuWidth = menu && typeof window !== 'undefined'/);
-  assert.match(dockJsx, /const dockMenuHeight = menu && typeof window !== 'undefined'/);
+  assert.match(dockJsx, /const dockMenuWidth = (?:menu|menuPresence\.mounted) && typeof window !== 'undefined'/);
+  assert.match(dockJsx, /const dockMenuHeight = (?:menu|menuPresence\.mounted) && typeof window !== 'undefined'/);
 });
 
 test("Focus toolbar removes glow halos, polishes icons/exit/reading-mode, and portals Split View overlays above panes", async () => {
@@ -326,6 +326,38 @@ test("Focus Workspace Visual Refinement 3.0 enforces solid opaque chrome, zero-h
   assert.match(visual3Css, /@container workspace-pane \(max-width: 440px\)/);
   assert.match(visual3Css, /@media \(max-width: 359px\)/);
   assert.match(visual3Css, /@media \(prefers-reduced-motion: reduce\)/);
+});
+
+test("Focus Motion 4.0 wires open/close presence lifecycles, SVG icon micro-interactions, and reduced-motion compliance", async () => {
+  const [workspace, motionCss, presenceJs, toolIcon, pageControls, tabBar] = await Promise.all([
+    readFile(new URL("../src/pages/CatalogFocusWorkspace.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/focus-motion.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/usePresence.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/WorkspaceToolIcon.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/focus-workspace/pageControls.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/workspace/catalog/WorkspaceTabBar.jsx", import.meta.url), "utf8")
+  ]);
+
+  assert.match(workspace, /import "\.\/focus-workspace\/focus-visual-3\.css";\nimport "\.\/focus-workspace\/focus-motion\.css";/);
+  assert.match(presenceJs, /prefers-reduced-motion: reduce/);
+  assert.match(presenceJs, /"data-exiting": "true"/);
+  assert.match(presenceJs, /"aria-hidden": true/);
+  assert.match(motionCss, /@keyframes fwm-pop-in/);
+  assert.match(motionCss, /@keyframes fwm-pop-out/);
+  assert.match(motionCss, /@keyframes fwm-dock-up-in/);
+  assert.match(motionCss, /@keyframes fwm-dock-up-out/);
+  assert.match(motionCss, /@keyframes fwm-modal-in/);
+  assert.match(motionCss, /@keyframes fwm-modal-out/);
+  assert.match(motionCss, /@keyframes fwm-hl-sweep/);
+  assert.match(motionCss, /@keyframes fwm-star-pop/);
+  assert.match(motionCss, /\[data-dragging="true"\]\s*\{\s*transition: none !important;/);
+  assert.match(motionCss, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(toolIcon, /fwm-icon-tip/);
+  assert.match(toolIcon, /fwm-icon-hl-bar/);
+  assert.match(toolIcon, /fwm-icon-lasso/);
+  assert.match(pageControls, /usePresence\(pageNavigatorOpen/);
+  assert.match(tabBar, /use(?:Focus)?Presence\(menuOpen/);
+  assert.match(tabBar, /picker\.closing|usePresence\(pickerOpen/);
 });
 
 
