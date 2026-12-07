@@ -24,7 +24,7 @@
  * lifecycle management.
  */
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { currentMotion, getReducedMotionMedia, MOTION_CHANGE, motionTokens } from "./motionPolicy.js";
+import { currentMotion, MOTION_CHANGE, motionTokens } from "./motionPolicy.js";
 
 export function prefersReducedMotion() {
   return currentMotion() === "reduced";
@@ -237,7 +237,6 @@ export function usePresence(open, exitMs = motionTokens.panelExit) {
     const onVisibility = () => {
       if (document.hidden) finish();
     };
-    const media = getReducedMotionMedia();
     const onMotionChange = () => {
       if (prefersReducedMotion()) finish();
     };
@@ -248,7 +247,6 @@ export function usePresence(open, exitMs = motionTokens.panelExit) {
     const timer = window.setTimeout(finish, fallbackMs);
     node?.addEventListener("animationend", onEnd);
     node?.addEventListener("transitionend", onEnd);
-    media?.addEventListener?.("change", onMotionChange);
     window.addEventListener(MOTION_CHANGE, onMotionChange);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -256,7 +254,6 @@ export function usePresence(open, exitMs = motionTokens.panelExit) {
       window.clearTimeout(timer);
       node?.removeEventListener("animationend", onEnd);
       node?.removeEventListener("transitionend", onEnd);
-      media?.removeEventListener?.("change", onMotionChange);
       window.removeEventListener(MOTION_CHANGE, onMotionChange);
       document.removeEventListener("visibilitychange", onVisibility);
     };

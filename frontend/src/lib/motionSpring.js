@@ -10,7 +10,7 @@
  *   thresholds and snaps to exact destination values.
  * - Respects OS `prefers-reduced-motion: reduce` and hidden-tab lifecycle.
  */
-import { currentMotion, getReducedMotionMedia, MOTION_CHANGE, motionTokens } from "./motionPolicy.js";
+import { currentMotion, MOTION_CHANGE, motionTokens } from "./motionPolicy.js";
 
 const MAX_DT_SEC = 0.032;
 const SUB_STEP_SEC = 0.004;
@@ -100,7 +100,6 @@ export function createSpringGroup(initial, options = {}) {
   const cancelSchedule = options.cancelSchedule || ((id) => globalThis.cancelAnimationFrame(id));
   const isReduced = options.isReduced || (() => currentMotion() === "reduced" || (typeof document !== "undefined" && document.hidden));
 
-  const media = typeof window !== "undefined" ? getReducedMotionMedia() : null;
   let listening = false;
 
   const stopLoop = () => {
@@ -112,7 +111,6 @@ export function createSpringGroup(initial, options = {}) {
     moving = false;
     if (listening) {
       listening = false;
-      media?.removeEventListener?.("change", onEnvironmentChange);
       if (typeof window !== "undefined") window.removeEventListener(MOTION_CHANGE, onEnvironmentChange);
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onEnvironmentChange);
     }
@@ -139,7 +137,6 @@ export function createSpringGroup(initial, options = {}) {
   const ensureListeners = () => {
     if (listening || typeof window === "undefined") return;
     listening = true;
-    media?.addEventListener?.("change", onEnvironmentChange);
     window.addEventListener(MOTION_CHANGE, onEnvironmentChange);
     document.addEventListener("visibilitychange", onEnvironmentChange);
   };

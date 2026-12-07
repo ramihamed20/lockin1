@@ -1,7 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
 import { useI18n } from "../I18nProvider.jsx";
-import { routeDirection, effectiveMotion, getReducedMotionMedia, MOTION_CHANGE, MOTION_ENABLED } from "../../lib/motionPolicy.js";
+import { routeDirection, effectiveMotion, MOTION_CHANGE, MOTION_ENABLED, REDUCED_QUERY } from "../../lib/motionPolicy.js";
 
 const MotionContext = createContext({
   enabled: true,
@@ -13,7 +13,8 @@ const MotionContext = createContext({
 
 export function MotionProvider({ children }) {
   const preference = "full";
-  const [systemReduced, setSystemReduced] = useState(() => Boolean(getReducedMotionMedia()?.matches));
+  const mediaRef = useRef(/** @type {MediaQueryList | null} */ (null));
+  const [systemReduced, setSystemReduced] = useState(() => Boolean(window.matchMedia?.(REDUCED_QUERY).matches));
   const effective = effectiveMotion(preference, systemReduced);
   const { pathname } = useLocation();
   const action = useNavigationType();
@@ -35,12 +36,14 @@ export function MotionProvider({ children }) {
   }, [pathname, index, direction]);
 
   useLayoutEffect(() => {
-    const media = getReducedMotionMedia();
+    const media = window.matchMedia?.(REDUCED_QUERY) || null;
+    mediaRef.current = media;
     const sync = (event) => setSystemReduced(Boolean(event ? event.matches : media?.matches));
     sync();
     media?.addEventListener?.("change", sync);
     return () => {
       media?.removeEventListener?.("change", sync);
+      if (mediaRef.current === media) mediaRef.current = null;
     };
   }, []);
 

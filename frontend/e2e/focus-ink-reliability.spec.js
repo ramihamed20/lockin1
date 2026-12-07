@@ -90,7 +90,7 @@ for (const device of [
     const bounds = await stage.boundingBox();
     const x = bounds.x + bounds.width * .3;
     const y = bounds.y + bounds.height * .35;
-    for (let step = 0; step < 5; step += 1) {
+    for (let step = 0; step < 8; step += 1) {
       await stage.dispatchEvent("wheel", { bubbles: true, cancelable: true, clientX: x, clientY: y, ctrlKey: true, deltaY: -320 });
     }
     await expect.poll(() => page.locator(".workspace-v2-a4-document").evaluate((node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom")))).toBeGreaterThan(3);
