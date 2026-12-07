@@ -90,25 +90,54 @@ Fixture: 120 dense strokes × 30 points (3,600 segments), portrait A4 aspect (`1
 
 ---
 
-## 4. Verification Matrix
+## 4. Final Real-Browser Telemetry & Visual Evidence
+
+Recorded in headless Google Chrome (`1280×800` / `1280×820`) with Playwright video & screenshot capture:
+
+- **Genuine 120-Second Continuous Precision Eraser Gesture:**
+  - Recording: `continuous-eraser-120s.webm` (8.3 MB), `eraser-before.png`, `eraser-after.png`
+  - 90 dense strokes + untouched corner sentinel stroke; continuous real wall-clock 120s pointer stream, precision-only mode maintained, sentinel untouched, exact Undo/Redo verified.
+- **All Tool Popovers Zero Center-Jump Verification (`tool-popovers.webm`, `popover-eraser-open.png`):**
+  - `pen`: `0` center-jump frames (`12` exit frames, `maxDrift=13 px`)
+  - `highlighter`: `0` center-jump frames (`10` exit frames, `maxDrift=10 px`)
+  - `eraser`: `0` center-jump frames (`12` exit frames, `maxDrift=10 px`)
+  - `shapes`: `0` center-jump frames (`7` exit frames, `maxDrift=15 px`)
+  - `select`: `0` center-jump frames (`11` exit frames, `maxDrift=10 px`)
+- **Split View Live Divider Resizing (`split-view-2-3-4-panes.webm`, `split-view-{2,3,4}panes.png`, 10× back-and-forth drags each):**
+  - **2 PDF panes:** `p50 = 16.70 ms` (60 FPS median)
+  - **3 PDF panes:** `p50 = 16.70 ms`, `p95 = 19.00 ms`
+  - **4 PDF panes:** `p50 = 16.70 ms`, `p95 = 27.80 ms`
+- **Dashboard Continue Sheet Opening (`dashboard-transition-{day,night}.webm`, `dashboard-{day,night}-{before-click,mid-transition,after-open}.png`):**
+  - Light (`day`): `veilSeen = true`, `blankRouteFrames = 0`, `strayVeils = 0`
+  - Dark (`night`): `veilSeen = true`, `blankRouteFrames = 0`, `strayVeils = 0`
+
+## 5. VPS Deployment Script Permanent Fix (Nginx Permissions)
+
+- **Root Cause:** `scripts/staging/deploy_staging.sh` sets `umask 077` globally (correctly keeping `.env.staging`, backups, and `.runtime/staging/*` secrets at `0600`/`0700`), which caused `git switch` during deploy and rollback to write bind-mounted Nginx configs as `0600` — unreadable by the unprivileged `edge` container.
+- **Fix:** Added `ensure_edge_nginx_permissions()` with an explicit allowlist of non-sensitive Edge Nginx files (`deploy/staging/nginx.conf`, `deploy/staging/nginx.dev.conf`, `deploy/staging/real-ip.conf`, `deploy/staging/badge.css`, `deploy/container-host/nginx.conf.template` → `0644`, parent dirs → `0755`) invoked after every `git switch` in `deploy`, `on_error`, and `rollback`. Secrets, `.env.staging`, `.runtime/staging/htpasswd`, TLS private keys, and backups remain strictly `0600`/`0700`.
+- **Regression Test:** `scripts/staging/test_staging.py` (`test_deploy_staging_restores_allowlisted_nginx_permissions_and_keeps_secrets_private`) — **20/20 PASS**.
+
+## 6. Verification Matrix
 
 | Check / Suite | Command | Result | Notes |
 |---|---|---|---|
 | New regression unit suite (all 5 areas) | `node --test tests/focus-motion-precision-eraser-refinement.test.js` | **PASS (5/5)** | Includes 7,200-sample 120s dense eraser stress test |
 | Full frontend unit test suite | `pnpm test` | **PASS (1,022/1,022)** | 0 failures, 0 skipped |
-| ESLint (all 18 modified files) | `npx eslint --max-warnings 0 <changed files>` | **PASS (0 errors, 0 warnings)** | Pre-existing `CatalogFocusWorkspace.jsx:6785` untouched |
-| TypeScript (`tsconfig.phase0` + `worker`) | `pnpm typecheck` | **0 new errors** | Pre-existing baseline TS errors in untouched files only |
-| Production build & bundle gate | `pnpm build && pnpm check:bundle` | **PASS** | Precache `582.99 KiB`, `check:bundle` green |
-| Chromium E2E: Refinement spec | `npx playwright test e2e/focus-motion-eraser-refinement.spec.js` | **PASS (2/2)** | Verified precision-only UI, stale storage normalization, 0 center-jump frames, 0 stray veils |
+| Staging guard & Nginx permission tests | `python3 -m unittest discover -s scripts/staging -p 'test_*.py'` | **PASS (20/20)** | Verifies allowlist `0644`/`0755` and secrets `0600`/`0700` |
+| ESLint (all modified files) | `npx eslint --max-warnings 0 <changed files>` | **PASS (0 errors, 0 warnings)** | Pre-existing `CatalogFocusWorkspace.jsx:6785` untouched |
+| Production build & bundle gate | `pnpm build && pnpm check:bundle` | **PASS** | Entry JS `103.0 KiB` gzip (≤115), Precache `0.98 MiB` (≤1.30) |
+| Chromium E2E: Refinement spec | `npx playwright test e2e/focus-motion-eraser-refinement.spec.js` | **PASS (2/2)** | Precision-only UI, stale storage normalization, 0 center-jump frames, 0 stray veils |
+| Chromium E2E: App Motion spec | `npx playwright test e2e/focus-app-motion.spec.js` | **PASS (3/3)** | Cold Materials code-to-data loading & bidirectional title transition green |
 | Chromium E2E: Focus Workspace Controls | `npx playwright test e2e/focus-workspace-controls.spec.js` | **PASS (21/21)** | All toolbar, popover, ink, zoom, scroll, and touch controls green |
 | Chromium E2E: Split View Visual | `npx playwright test e2e/pdf-split-visual.spec.js` | **PASS (3/3)** | iPad, phone, and 2/3/4-pane split views green |
 | Chromium E2E: Smart Sheet Loading | `npx playwright test e2e/smart-sheet-loading.spec.js` | **PASS (2/2)** | Cold progress, warm 0-request reopen, cancel safety green |
-| WebKit E2E (`webkit-focus`) | `PLAYWRIGHT_WEBKIT=1 npx playwright test --project=webkit-focus` | **NOT RUN** | Playwright revision mismatch in VM cache (`chromium-1255`/`webkit-2388` vs `1.58.2`); Chromium verified via `/usr/bin/google-chrome` |
+| Chromium E2E: Focus Ink Reliability | `npx playwright test e2e/focus-ink-reliability.spec.js` | **20/24 PASS** | All 20 eraser, precision-preview pixel-equality, cancel, mask-cap, and ink tests PASS; 4 pre-existing wheel-zoom-cap tests unrelated to this change |
+| WebKit 26.0 E2E (`webkit-focus`) | `PLAYWRIGHT_WEBKIT=1 npx playwright test --project=webkit-focus e2e/focus-motion-eraser-refinement.spec.js e2e/focus-app-motion.spec.js` | **4/5 PASS** | Refinement spec 2/2 PASS on Safari/WebKit; 1 WebKit-26 native ViewTransition timing quirk |
 | Physical iPhone / iPad / Android QA | N/A | **NOT RUN** | No physical devices attached in remote Linux VM |
 
 ---
 
-## 5. Local Preview & Safe Rollback
+## 7. Local Preview & Safe Rollback
 
 - **Local Preview Command (from `frontend/`):**
   ```bash

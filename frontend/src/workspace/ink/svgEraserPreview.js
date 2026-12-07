@@ -3,7 +3,7 @@ import { inkSvgMaskBounds } from "./inkSvgMaskBounds.js";
 let svgPreviewSerial = 0;
 
 function formatPoint(x, y) {
-  return `${Math.round(x * 100) / 100} ${Math.round(y * 100) / 100}`;
+  return `${x} ${y}`;
 }
 
 // Own temporary defs/attributes only; never move React-owned annotation nodes.
@@ -107,8 +107,8 @@ export function createSvgEraserPreview() {
             continue;
           }
           if (dot) {
-            slot.node.setAttribute("cx", String(Math.round(pts[0].x * scale.x * 100) / 100));
-            slot.node.setAttribute("cy", String(Math.round(pts[0].y * scale.y * 100) / 100));
+            slot.node.setAttribute("cx", String(pts[0].x * scale.x));
+            slot.node.setAttribute("cy", String(pts[0].y * scale.y));
             slot.node.setAttribute("r", String(erasure.radius));
           } else {
             // Append only newly arrived points when the same run array grew.

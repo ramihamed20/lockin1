@@ -21,6 +21,7 @@ import { PersonalSheetsBranch } from "../components/learning/PersonalSheets.jsx"
 import { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx";
 import { SmartSheetProgressBar } from "../components/learning/SmartSheetProgressBar.jsx";
 import { useSmartSheetOpen } from "../hooks/useSmartSheetOpen.js";
+import { useMaterialTransition } from "../hooks/useMaterialTransition.js";
 import { useOriginNavigate } from "../lib/originTransition.js";
 import { getAdaptivePolicy } from "../lib/adaptivePerformance.js";
 import { buildSheetKey } from "../offline/smartSheetLoader.js";
@@ -84,7 +85,7 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
   // A directory that has not arrived is not a directory that is empty. Telling a
   // student "you have no subjects" while the request is still in flight -- or
   // because it failed -- is how a transient error reads as lost content.
-  if (loading) return <LoadingPanel variant="sheet-library" />;
+  if (loading) return <LoadingPanel variant="sheet-library" routePending />;
   if (error) return <ErrorPanel message={error} onRetry={reload} />;
 
   return (
@@ -105,12 +106,17 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
 
 function CatalogMaterialCard({ material }) {
   const { t } = useI18n();
-  const originClick = useOriginNavigate();
   const to = `/materials/catalog/${material.slug}`;
+  const materialTransition = useMaterialTransition(material.slug, to);
+  const originClick = useOriginNavigate();
+  const handleClick = (event) => {
+    materialTransition(event);
+    if (!event.defaultPrevented) originClick(to)(event);
+  };
   const count = t("materials.sheetCount", { count: material.sheets.length });
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
   return (
-    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to} onClick={originClick(to)}>
+    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to} onClick={handleClick}>
       <span className="sheet-library-cover subject-banner" data-tone={sheetCoverTone(material)} aria-hidden="true">
         <SubjectBanner material={material} />
       </span>
@@ -224,6 +230,7 @@ function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLab
 export function CatalogMaterialSheets({ user = null }) {
   const { materialSlug } = useParams();
   const { t } = useI18n();
+  const backTransition = useMaterialTransition(materialSlug || "", "/materials");
   const { materials, loading, error, reload } = useCatalogMaterials(user);
   const material = materials.find((item) => item.slug === materialSlug) || null;
   const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: `dashboard-recent:${user?.id || ""}` });
@@ -231,14 +238,14 @@ export function CatalogMaterialSheets({ user = null }) {
   const readingFor = sheet => history.find(entry => entry.material_slug === materialSlug && (entry.sheet_slug === sheet.slug || sheet.editions?.some(edition => edition.slug === entry.sheet_slug)));
 
 
-  if (loading) return <LoadingPanel variant="sheet-library" />;
+  if (loading) return <LoadingPanel variant="sheet-library" routePending />;
   if (error) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={error} onRetry={reload} /></Page>;
   if (!material) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={t("materials.notFoundText")} /></Page>;
 
   return (
     <Page width="sheets" title={material.title} headingHandled motionStage="content">
       <section className="catalog-directory catalog-sheet-directory" aria-labelledby="catalog-subject-heading">
-        <CatalogDirectoryHeader id="catalog-subject-heading" title={material.title} backTo="/materials" backLabel={t("route.materials")} materialSlug={material.slug} />
+        <CatalogDirectoryHeader id="catalog-subject-heading" title={material.title} backTo="/materials" backLabel={t("route.materials")} onBackClick={backTransition} materialSlug={material.slug} />
         {/* The student's own sheets are a branch of every subject, so the
             subject is never a dead end even before anything is published. */}
         <PersonalSheetsBranch material={material} user={user} />

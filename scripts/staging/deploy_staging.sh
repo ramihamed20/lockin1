@@ -81,8 +81,45 @@ check_resources() {
   fi
 }
 
+# umask 077 keeps backups, .env.staging, and secrets private (0600/0700), but
+# git checkout under umask 077 also writes bind-mounted Nginx configs as 0600,
+# which the unprivileged Edge container cannot read. Restore read permissions
+# ONLY on this explicit allowlist of non-sensitive Edge Nginx assets.
+EDGE_NGINX_PUBLIC_DIRS=(
+  "deploy"
+  "deploy/staging"
+  "deploy/container-host"
+)
+EDGE_NGINX_PUBLIC_FILES=(
+  "deploy/staging/nginx.conf"
+  "deploy/staging/nginx.dev.conf"
+  "deploy/staging/real-ip.conf"
+  "deploy/staging/badge.css"
+  "deploy/container-host/nginx.conf.template"
+)
+ensure_edge_nginx_permissions() {
+  local target_root="${1:-$ROOT_REPO}"
+  local rel path
+  for rel in "${EDGE_NGINX_PUBLIC_DIRS[@]}"; do
+    path="$target_root/$rel"
+    if [[ -d "$path" && ! -L "$path" ]]; then
+      chmod 0755 "$path"
+    fi
+  done
+  for rel in "${EDGE_NGINX_PUBLIC_FILES[@]}"; do
+    path="$target_root/$rel"
+    if [[ -f "$path" && ! -L "$path" ]]; then
+      chmod 0644 "$path"
+    fi
+  done
+}
+
 mode=${1:-}
 case "$mode" in
+fix-nginx-permissions)
+  ensure_edge_nginx_permissions "$ROOT_REPO"
+  exit 0
+  ;;
 deploy)
   test "$#" = 3 || { echo "Usage: $0 deploy <branch> <40-char-sha>" >&2; exit 2; }
   BRANCH="$2"
@@ -128,6 +165,7 @@ deploy)
       echo "Database was NOT modified; restoring previous code/env and restarting previous containers without pg_restore." >&2
       if (( git_changed == 1 )); then
         git switch --detach "$(cat "$BACKUP/old-sha")" >/dev/null 2>&1 || true
+        ensure_edge_nginx_permissions "$ROOT_REPO" || true
         sudo cp -a "$BACKUP/env.staging" .env.staging || true
       fi
       while read -r id; do
@@ -161,6 +199,7 @@ deploy)
     git rev-parse refs/stash > "$BACKUP/stash-sha"
   fi
   git switch --detach "$TARGET"
+  ensure_edge_nginx_permissions "$ROOT_REPO"
   git_changed=1
   sudo python3 - "$TAG" <<'PY'
 from pathlib import Path
@@ -205,6 +244,7 @@ rollback)
   sudo cp -a "$BACKUP/env.staging" .env.staging
   if [[ -f "$BACKUP/dev-enabled" ]]; then sudo touch .runtime/staging/dev-enabled; else sudo rm -f .runtime/staging/dev-enabled; fi
   if [[ -f "$BACKUP/stash-sha" ]]; then git stash apply "$(cat "$BACKUP/stash-sha")"; fi
+  ensure_edge_nginx_permissions "$ROOT_REPO"
   validate
   dc up -d --no-build --pull never db mailpit
   wait_healthy db

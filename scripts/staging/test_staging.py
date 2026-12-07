@@ -137,6 +137,77 @@ class IsolationTests(unittest.TestCase):
         )
         self.assertLessEqual(total, STAGING_RUNTIME_BUDGET_BYTES)
 
+    def test_deploy_staging_restores_allowlisted_nginx_permissions_and_keeps_secrets_private(self):
+        import os
+        import subprocess
+
+        root = Path(__file__).resolve().parents[2]
+        script = root / "scripts/staging/deploy_staging.sh"
+        script_text = script.read_text(encoding="utf-8")
+
+        # Syntax check the shell script itself.
+        subprocess.run(["bash", "-n", str(script)], check=True)
+
+        # Verify umask 077 stays active globally and ensure_edge_nginx_permissions
+        # is invoked after every git switch (deploy, on_error, and rollback).
+        self.assertIn("umask 077", script_text)
+        self.assertGreaterEqual(script_text.count('ensure_edge_nginx_permissions "$ROOT_REPO"'), 3)
+
+        # Extract the allowlist + helper function and execute it on a simulated
+        # umask 077 checkout containing both Nginx configs and sensitive files.
+        start = script_text.index("EDGE_NGINX_PUBLIC_DIRS=(")
+        end = script_text.index("\nmode=${1:-}", start)
+        helper_block = script_text[start:end]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sim = Path(tmp)
+            allowlisted_files = [
+                "deploy/staging/nginx.conf",
+                "deploy/staging/nginx.dev.conf",
+                "deploy/staging/real-ip.conf",
+                "deploy/staging/badge.css",
+                "deploy/container-host/nginx.conf.template",
+            ]
+            sensitive_files = [
+                ".env.staging",
+                ".runtime/staging/htpasswd",
+                ".runtime/staging/tunnel_token",
+                ".runtime/staging/tls.key",
+                "deploy/staging/secret.key",
+                "backups/db.dump",
+            ]
+            for rel in allowlisted_files:
+                target = sim / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("# nginx config\n", encoding="utf-8")
+                os.chmod(target, 0o600)
+            for d in ("deploy", "deploy/staging", "deploy/container-host"):
+                os.chmod(sim / d, 0o700)
+            for rel in sensitive_files:
+                target = sim / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("SECRET\n", encoding="utf-8")
+                os.chmod(target, 0o600)
+            os.chmod(sim / ".runtime/staging", 0o700)
+            os.chmod(sim / "backups", 0o700)
+
+            subprocess.run(
+                ["bash", "-Eeuo", "pipefail", "-c", f"umask 077\n{helper_block}\nensure_edge_nginx_permissions \"$1\"", "--", str(sim)],
+                check=True,
+            )
+
+            # Allowlisted non-sensitive Nginx assets must be readable by unprivileged Edge.
+            for d in ("deploy", "deploy/staging", "deploy/container-host"):
+                self.assertEqual((sim / d).stat().st_mode & 0o777, 0o755, f"Expected 0755 on {d}")
+            for rel in allowlisted_files:
+                self.assertEqual((sim / rel).stat().st_mode & 0o777, 0o644, f"Expected 0644 on {rel}")
+
+            # Secrets, credentials, TLS keys, htpasswd, and backups must stay 0600/0700.
+            for rel in sensitive_files:
+                self.assertEqual((sim / rel).stat().st_mode & 0o777, 0o600, f"Sensitive file {rel} must stay 0600")
+            self.assertEqual((sim / ".runtime/staging").stat().st_mode & 0o777, 0o700)
+            self.assertEqual((sim / "backups").stat().st_mode & 0o777, 0o700)
+
 
 if __name__ == "__main__":
     unittest.main()
