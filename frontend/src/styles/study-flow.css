@@ -1055,3 +1055,68 @@ html.ix-hover .review-choice:not(.is-correct):not(.is-wrong):not(.is-selected):h
 }
 .curriculum-switch > span { color: var(--accent-text); font-weight: 650; }
 .curriculum-switch svg { flex: none; }
+
+/* iPad/tablet landscape: the live question owns a bounded workspace, not a
+   growing page. Keep progress and navigation outside the card's scrollport
+   so revealing a verdict or explanation never pushes Next out of sight.
+   Match the tablet shell, including large iPads and a connected trackpad. */
+@media (min-width: 768px) and (max-width: 1439px) and (min-height: 560px) and (orientation: landscape) and (any-pointer: coarse) {
+  .content-frame:has(.question-session-shell > .question-player[data-travel]) {
+    /* Safari's visible viewport can be shorter than the stable app viewport. */
+    min-block-size: 0;
+    max-block-size: calc(100dvh - var(--safe-bottom, 0px));
+  }
+
+  .page-shell:has(.question-session-shell > .question-player[data-travel]) {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    overflow: hidden;
+  }
+
+  .page-shell:has(.question-session-shell > .question-player[data-travel]) > .page,
+  .question-session-shell:has(> .question-player[data-travel]),
+  .question-session-shell > .question-player[data-travel] {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-block-size: 0;
+  }
+
+  .question-session-shell:has(> .question-player[data-travel]) {
+    gap: 12px;
+  }
+
+  .question-session-shell:has(> .question-player[data-travel]) > .catalog-directory-header,
+  .question-session-shell > .question-player[data-travel] > :is(.question-progress, .question-replay-note, .question-player-actions) {
+    flex: 0 0 auto;
+  }
+
+  .question-session-shell > .question-player[data-travel] {
+    gap: 12px;
+  }
+
+  .question-session-shell > .question-player[data-travel] > .question-player-card {
+    flex: 1 1 0;
+    min-block-size: 0;
+    align-content: start;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+  }
+
+  .question-session-shell > .question-player[data-travel] > .question-player-actions {
+    position: static;
+    margin-block-start: auto;
+    padding-block: 4px;
+  }
+
+  .question-session-shell > .question-player[data-travel] > .question-player-actions .btn {
+    min-block-size: 44px;
+  }
+
+  .question-session-shell > .question-player[data-travel] > .question-keys {
+    display: none;
+  }
+}
