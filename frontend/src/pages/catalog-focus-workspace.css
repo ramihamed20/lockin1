@@ -195,7 +195,7 @@ html.ix-hover .workspace-v2-settings-action:not(:disabled):hover { background: c
 .workspace-v2-settings-content .workspace-v2-tool-range { width: 100%; margin-top: 4px; }
 /* Bottom-start keeps the reader dock clear of the Active Study checkpoint,
    which docks bottom-centre on desktop and bottom-end on small screens. */
-.workspace-v2-page-dock { position: absolute; z-index: 6; inset-inline-start: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); display: grid; justify-items: start; gap: 6px; }
+.workspace-v2-page-dock { position: absolute; z-index: 7; inset-inline-start: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); display: grid; justify-items: start; gap: 6px; }
 .workspace-v2-settings-note { margin: 0 4px 6px; padding: 7px 9px; border-radius: var(--workspace-toolbar-radius); color: var(--workspace-on-accent); background: var(--workspace-gold); font-size: .66rem; font-weight: 700; }
 .workspace-v2-settings-confirm { display: grid; gap: 7px; margin: 2px 4px 6px; padding: 9px; border: 1px solid var(--workspace-control-border); border-radius: var(--workspace-toolbar-radius); background: color-mix(in srgb, var(--purple) 13%, transparent); }
 .workspace-v2-settings-confirm p { margin: 0; color: var(--workspace-chrome-text); font-size: .68rem; line-height: 1.45; }

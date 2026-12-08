@@ -112,11 +112,11 @@ function directionChangeCount(points) {
   return changes;
 }
 
-/** Conservative multi-signal recognizer. It never mutates ink by itself. */
+/** Multi-signal recognizer tuned for quick natural scribbles while rejecting handwriting. */
 export function analyzeScribbleGesture(points) {
   const source = Array.isArray(points) ? points : [];
   const bounds = gestureBounds(source);
-  if (!bounds || source.length < 14) return { recognized: false, confidence: 0, bounds, signals: {} };
+  if (!bounds || source.length < 10) return { recognized: false, confidence: 0, bounds, signals: {} };
   const length = pathLength(source);
   const diagonal = Math.max(1, Math.hypot(bounds.width, bounds.height));
   const direct = distance(source[0], source[source.length - 1]);
@@ -125,24 +125,24 @@ export function analyzeScribbleGesture(points) {
   const density = length / diagonal;
   const compactness = direct / Math.max(1, length);
   const scores = {
-    length: clamp((length - 150) / 260),
-    density: clamp((density - 4.2) / 5.2),
-    directionChanges: clamp((changes - 4) / 8),
-    intersections: clamp((intersections - 2) / 7),
-    compactness: clamp((.24 - compactness) / .19),
-    area: clamp((bounds.width * bounds.height - 500) / 5_000)
+    length: clamp((length - 90) / 200),
+    density: clamp((density - 2.6) / 3.6),
+    directionChanges: clamp((changes - 2) / 6),
+    intersections: clamp((intersections - 1) / 5),
+    compactness: clamp((.34 - compactness) / .26),
+    area: clamp((bounds.width * bounds.height - 250) / 3_500)
   };
-  const confidence = scores.length * .12
-    + scores.density * .22
-    + scores.directionChanges * .24
-    + scores.intersections * .27
-    + scores.compactness * .1
-    + scores.area * .05;
-  const recognized = confidence >= .68
-    && changes >= 7
-    && intersections >= 3
-    && density >= 5.2
-    && Math.min(bounds.width, bounds.height) >= 10;
+  const confidence = scores.length * .10
+    + scores.density * .24
+    + scores.directionChanges * .28
+    + scores.intersections * .24
+    + scores.compactness * .10
+    + scores.area * .04;
+  const recognized = confidence >= .50
+    && changes >= 4
+    && (intersections >= 1 || density >= 3.4)
+    && density >= 2.8
+    && Math.min(bounds.width, bounds.height) >= 6;
   return { recognized, confidence, bounds, signals: { length, diagonal, direct, density, changes, intersections, compactness } };
 }
 

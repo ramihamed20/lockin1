@@ -781,7 +781,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // readers whose previous preference still says "horizontal".
   const [pageDirection] = useState("vertical");
   const [keepScreenAwake, setKeepScreenAwake] = useState(storedWorkspaceSettings.keepScreenAwake === true);
-  const [zoomHud, setZoomHud] = useState({ visible: false, label: "" });
+  const [_zoomHud, setZoomHud] = useState({ visible: false, label: "" });
   // Whether the student has chosen what draws. Until they do, the device
   // decides (see defaultDrawingInput), and a stylus seen on a phone takes over.
   const drawingInputChosenRef = useRef(false);
@@ -1734,6 +1734,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const root = documentRef.current;
     const stage = stageRef.current;
     if (!pending || !root || !stage || Math.abs(pending.finalZoom - zoom) > .001) return;
+    if (gestureRef.current.mode === INTERACTION_STATE.PINCHING && gestureRef.current.pinch?.active) return;
     root.style.transform = "";
     const documentElement = root.querySelector(".workspace-v2-a4-document") || root;
     const documentBounds = documentElement.getBoundingClientRect();
@@ -1743,11 +1744,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         pending, stage, root, documentBounds, zoom, pending.currentFocalX, pending.currentFocalY
       );
       const bounds = readerScrollBounds({ preserveCurrent: false });
-      stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, next.scrollLeft));
-      if (pending.constrainToBounds) {
+      if (Number.isFinite(next.scrollLeft)) {
+        stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, next.scrollLeft));
+      }
+      if (Number.isFinite(next.scrollTop)) {
         stage.scrollTop = Math.min(bounds.maxScrollTop, Math.max(bounds.minScrollTop, next.scrollTop));
-      } else {
-        stage.scrollTop = next.scrollTop;
       }
     }
     pendingPinchCommitRef.current = null;
@@ -3767,9 +3768,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (gesture.pinchRafId !== null) cancelAnimationFrame(gesture.pinchRafId);
     gesture.pinchRafId = null;
     const center = midpoint(points[0], points[1]);
-    const startZoom = zoomRef.current;
+    // Clear any stale compositor transform or unapplied commit before measuring
+    // page rects so rapid zoom-in/out never anchors against a mismatched DOM scale.
+    pendingPinchCommitRef.current = null;
+    root.style.transform = "";
     const rootBounds = root.getBoundingClientRect();
     const documentElement = root.querySelector(".workspace-v2-a4-document") || root;
+    const domZoom = Number.parseFloat(documentElement.style.getPropertyValue("--workspace-a4-zoom"));
+    const startZoom = Number.isFinite(domZoom) && domZoom > 0 ? domZoom : zoomRef.current;
+    zoomRef.current = startZoom;
     const documentBounds = documentElement.getBoundingClientRect();
     const documentAnchor = documentAnchorFromClient(center.x, center.y, documentBounds, startZoom);
     const initialDistance = pointerDistance(points[0], points[1]) || 1;
@@ -6976,7 +6983,6 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
               iPads keep pinch zoom and the page dock exactly as they were. */}
           {!readingMode && <ZoomBar fitPdfWidth={fitPdfWidth} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} sheet={sheet} t={t} workspaceReady={workspaceReady} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
           {zoomWindowPresence.mounted && displayedZoomWindow && <ZoomWindow containerAttrs={zoomWindowPresence.attrs} region={displayedZoomWindow} onRegionChange={setZoomWindow} pageAspect={pageAspectFor(displayedZoomWindow.page)} annotations={annotationsHidden ? NO_ANNOTATIONS : (annotationsByPage.get(displayedZoomWindow.page) || NO_ANNOTATIONS)} pdfDocument={searchDocumentProxy} pen={zoomWindowPen} onCommit={commitZoomWindowStroke} onClose={() => setZoomWindow(null)} onHeightChange={setZoomWindowHeight} />}
-          {sheet.pdfUrl && <output className={`workspace-v4-zoom-hud${zoomHud.visible ? " is-visible" : ""}`} aria-live="polite" aria-label={t("focus.currentZoom", { percent: Number((zoom * 100).toFixed(1)) })}><strong>{Number((zoom * 100).toFixed(1))}%</strong><span>{zoomHud.label && !zoomHud.label.endsWith("%") ? zoomHud.label : pdfZoomModeRef.current === "fit" ? t("focus.fitWidth") : t("focus.zoom")}</span></output>}
           {saveState === "error" && <p className="workspace-v2-save-warning" role="alert"><Zap size={14} aria-hidden="true" />{saveErrorReason || t("errors.localSaveFailed")}</p>}
           {toastPresence.mounted && displayedToast && <p {...toastPresence.attrs} className="workspace-v2-toast" aria-hidden="true">
             {displayedToast === t("focus.sheetSavedToBookmarks") && <BookmarkCheck size={14} strokeWidth={1.9} className="action-confirmed-icon" />}

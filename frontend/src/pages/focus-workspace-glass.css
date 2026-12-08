@@ -1974,9 +1974,6 @@ html.ix-hover .workspace-tab:not(.is-active):is(:hover, :focus-within) .workspac
 @media (max-width: 560px) {
   .workspace-v2 .workspace-v2-toolbar .workspace-v2-icon-button.is-phone-overflow { display: none; }
 }
-@media (max-width: 399px) {
-  .workspace-v2 .workspace-v2-toolbar .workspace-v2-study-mode-button.is-narrow-overflow { display: none; }
-}
 /* With a mouse the phone-width row is compact; Undo/Redo match the tools. */
 @media (max-width: 560px) and (pointer: fine), (max-height: 500px) and (max-width: 900px) and (pointer: fine) {
   .workspace-v2 .workspace-v2-toolbar > .workspace-v2-history.is-docked > button { block-size: 38px; min-block-size: 38px; inline-size: 38px; min-inline-size: 38px; }
