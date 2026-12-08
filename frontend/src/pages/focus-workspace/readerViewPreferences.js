@@ -9,9 +9,9 @@ let preferences;
 function readPreferences() {
   try {
     const stored = JSON.parse(window.localStorage.getItem(key) || "{}");
-    return { horizontalPanLocked: stored?.horizontalPanLocked === true, desktopMode: stored?.desktopMode === true };
+    return { horizontalPanLocked: true, desktopMode: stored?.desktopMode === true };
   } catch {
-    return { horizontalPanLocked: false, desktopMode: false };
+    return { horizontalPanLocked: true, desktopMode: false };
   }
 }
 
@@ -39,16 +39,16 @@ function subscribe(listener) {
 }
 
 function update(name, enabled) {
-  preferences = { ...getSnapshot(), [name]: enabled };
+  preferences = { ...getSnapshot(), [name]: enabled, horizontalPanLocked: true };
   try { window.localStorage.setItem(key, JSON.stringify(preferences)); }
   catch { /* Keep the choice for this session. */ }
   publish();
 }
 
-const setHorizontalPanLocked = (enabled) => update("horizontalPanLocked", enabled);
+const setHorizontalPanLocked = () => update("horizontalPanLocked", true);
 const setDesktopMode = (enabled) => update("desktopMode", enabled);
 
 export function useReaderViewPreferences() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot);
-  return { ...snapshot, setHorizontalPanLocked, setDesktopMode };
+  return { ...snapshot, horizontalPanLocked: true, setHorizontalPanLocked, setDesktopMode };
 }

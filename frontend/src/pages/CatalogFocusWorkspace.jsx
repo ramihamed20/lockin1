@@ -651,7 +651,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     && openDocumentRef.current?.materialSlug === materialSlug
     && openDocumentRef.current?.sheetSlug === storageSlug);
   const storedWorkspaceSettings = useMemo(loadWorkspaceSettings, []);
-  const { horizontalPanLocked, desktopMode, setHorizontalPanLocked, setDesktopMode } = useReaderViewPreferences();
+  const { horizontalPanLocked, desktopMode, setDesktopMode } = useReaderViewPreferences();
   const [zoomLocked, setZoomLocked] = useState(false);
   const zoomLockedRef = useRef(false);
   zoomLockedRef.current = zoomLocked;
@@ -3825,40 +3825,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const pinch = gesture.pinch;
     const root = documentRef.current;
     if (!pinch?.active || pinch.id !== pinchId || gesture.mode !== INTERACTION_STATE.PINCHING || !root) return;
-    const now = window.performance.now();
-    const dt = Math.min(48, Math.max(1, now - (pinch.lastFrameTime || now)));
-    pinch.lastFrameTime = now;
-    const targetScale = Number.isFinite(pinch.targetDisplayScale) ? pinch.targetDisplayScale : pinch.displayScale;
-    const targetFocalX = Number.isFinite(pinch.targetFocalX) ? pinch.targetFocalX : pinch.currentFocalX;
-    const targetFocalY = Number.isFinite(pinch.targetFocalY) ? pinch.targetFocalY : pinch.currentFocalY;
-    if (prefersReducedMotion()) {
-      pinch.displayScale = targetScale;
-      pinch.currentFocalX = targetFocalX;
-      pinch.currentFocalY = targetFocalY;
-      renderLivePinchTransform(pinch);
-      return;
-    }
-    // Exponential chase in log-scale space keeps rapid pinches and fast
-    // trackpad/wheel zooms silky smooth without snapping or overshooting.
-    const alpha = 1 - Math.exp(-dt / 45);
-    const currentLog = Math.log(Math.max(.001, pinch.displayScale));
-    const targetLog = Math.log(Math.max(.001, targetScale));
-    const nextScale = Math.abs(targetLog - currentLog) < 0.0004
-      ? targetScale
-      : Math.exp(currentLog + (targetLog - currentLog) * alpha);
-    const nextFocalX = Math.abs(targetFocalX - pinch.currentFocalX) < 0.25
-      ? targetFocalX
-      : pinch.currentFocalX + (targetFocalX - pinch.currentFocalX) * alpha;
-    const nextFocalY = Math.abs(targetFocalY - pinch.currentFocalY) < 0.25
-      ? targetFocalY
-      : pinch.currentFocalY + (targetFocalY - pinch.currentFocalY) * alpha;
-    pinch.displayScale = nextScale;
-    pinch.currentFocalX = nextFocalX;
-    pinch.currentFocalY = nextFocalY;
     renderLivePinchTransform(pinch);
-    if (nextScale !== targetScale || nextFocalX !== targetFocalX || nextFocalY !== targetFocalY) {
-      scheduleLivePinchFrame();
-    }
   }
 
   function renderLivePinchTransform(pinch) {
@@ -4034,7 +4001,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   function settleZoomOvershoot(pinch, finalZoom, commit) {
     const gesture = gestureRef.current;
     const from = Number.isFinite(pinch.displayScale) ? pinch.displayScale : finalZoom;
-    const needsScaleSettle = Math.abs(from - finalZoom) >= .003;
+    const needsScaleSettle = Math.abs(from - finalZoom) >= .005;
     const needsElasticSettle = Math.abs(pinch.elasticX || 0) >= .5 || Math.abs(pinch.elasticY || 0) >= .5;
     if ((!needsScaleSettle && !needsElasticSettle) || prefersReducedMotion() || !documentRef.current) {
       pinch.displayScale = finalZoom;
@@ -4054,8 +4021,6 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     let elasticVelocity = 0;
     const finish = () => {
       pinch.displayScale = finalZoom;
-      if (Number.isFinite(pinch.targetFocalX)) pinch.currentFocalX = pinch.targetFocalX;
-      if (Number.isFinite(pinch.targetFocalY)) pinch.currentFocalY = pinch.targetFocalY;
       pinch.elasticFactor = 0;
       renderLivePinchTransform(pinch);
       pinch.elasticX = 0;
@@ -4100,11 +4065,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       cancelAnimationFrame(gesture.pinchRafId);
       gesture.pinchRafId = null;
     }
-    // Track every raw finger movement continuously and preserve 0.1% zoom
-    // precision (100.0%, 100.1%, 100.2%...) for silky-smooth magnification.
+    // Commit the exact continuous zoom currently on screen so lifting fingers
+    // never jumps or snaps to a different percentage.
     renderLivePinchTransform(pinch);
     const finalZoom = pinch.currentScale;
-    const committedZoom = clampReaderZoom(Math.round(finalZoom * 1000) / 1000);
+    const committedZoom = clampReaderZoom(finalZoom);
     gesture.pinch = null;
     const stage = stageRef.current;
     for (const touch of gesture.touches.values()) {
@@ -4140,6 +4105,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       }
       gesture.touches.set(event.pointerId, pointerSnapshot(event));
       if (gesture.touches.size === 2) {
+        if (zoomLockedRef.current) return;
         if (gesture.mode === INTERACTION_STATE.PINCHING && gesture.pinch?.active) return;
         if (gesture.drawingPointerType === "pen") commitInterruptedLiveStroke({ pointerId: null });
         if (gesture.mode === INTERACTION_STATE.OBJECT_TRANSFORMING && transformRef.current) {
@@ -4381,12 +4347,12 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const points = [...gesture.touches.values()];
       const focal = midpoint(points[0], points[1]);
       const distance = pointerDistance(points[0], points[1]);
-      gesture.pinch.targetFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : focal.x;
-      gesture.pinch.targetFocalY = focal.y;
+      gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : focal.x;
+      gesture.pinch.currentFocalY = focal.y;
       gesture.pinch.currentFingerDistance = distance;
       const dampedDistance = gesture.pinch.initialFingerDistance * Math.pow(
         Math.max(1, distance) / Math.max(1, gesture.pinch.initialFingerDistance),
-        0.56
+        0.62
       );
       const rawScale = continuousPinchScale({
         initialScale: gesture.pinch.initialScale,
@@ -4399,7 +4365,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       gesture.pinch.currentScale = elasticZoom.legal;
       // In horizontal reading 120% is a strict visual floor too, not merely
       // the scale committed after a rubber-band pinch settles.
-      gesture.pinch.targetDisplayScale = pageDirection === "horizontal"
+      gesture.pinch.displayScale = pageDirection === "horizontal"
         ? Math.max(HORIZONTAL_READING_ZOOM_FLOOR, elasticZoom.display)
         : elasticZoom.display;
       scheduleLivePinchFrame();
@@ -5117,15 +5083,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       gesture.pinch.source = "wheel";
       gesture.pinch.rawScale = gesture.pinch.initialScale;
     }
-    gesture.pinch.targetFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : event.clientX;
-    gesture.pinch.targetFocalY = event.clientY;
-    const zoomDelta = Math.max(-48, Math.min(48, event.deltaY * (event.deltaMode === 1 ? 14 : event.deltaMode === 2 ? 48 : 1)));
+    gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : event.clientX;
+    gesture.pinch.currentFocalY = event.clientY;
+    const zoomDelta = Math.max(-60, Math.min(60, event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 60 : 1)));
     const baseRaw = Number.isFinite(gesture.pinch.rawScale) ? gesture.pinch.rawScale : gesture.pinch.currentScale;
     const rawScale = Math.max(MIN_FOCUS_ZOOM * .2, Math.min(MAX_FOCUS_ZOOM * 4, baseRaw * Math.exp(-zoomDelta * WORKSPACE_ZOOM.wheelSensitivity)));
     gesture.pinch.rawScale = rawScale;
     const elasticZoom = elasticZoomScale(rawScale, minimumAllowedZoom(), MAX_FOCUS_ZOOM, ZOOM_OVERSHOOT_RATIO);
     gesture.pinch.currentScale = elasticZoom.legal;
-    gesture.pinch.targetDisplayScale = pageDirection === "horizontal"
+    gesture.pinch.displayScale = pageDirection === "horizontal"
       ? Math.max(HORIZONTAL_READING_ZOOM_FLOOR, elasticZoom.display)
       : elasticZoom.display;
     scheduleLivePinchFrame();
@@ -6913,7 +6879,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
 
           <ToolOptionsPanel favoritesStrip={favoritePensStrip("is-panel")} activeColor={activeColor} activePenOption={activePenOption} activeTool={activeTool} activeToolLabel={activeToolLabel} activeToolOpacity={activeToolOpacity} brushSize={brushSize} changePenProfile={changePenProfile} chooseAnnotationColor={chooseAnnotationColor} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} commitCustomColor={commitCustomColor} customColorDraft={customColorDraft} customColorEditorOpen={customColorEditorOpen} customColorSet={customColorSet} deleteCustomColor={deleteCustomColor} displayedToolOptions={displayedToolOptions} drawAndHold={drawAndHold} eraserMode={eraserMode} eraserSize={eraserSize} favoriteColors={favoriteColors} inkToolActive={inkToolActive} lassoMode={lassoMode} pageAnnotations={pageAnnotations} paletteColors={paletteColors} penProfile={penProfile} recentColors={recentColors} selectedAnnotations={selectedAnnotations} setBrushSize={setBrushSize} setCircleToErase={setCircleToErase} setCustomColorDraft={setCustomColorDraft} setCustomColorEditorOpen={setCustomColorEditorOpen} setDrawAndHold={setDrawAndHold} setEraserMode={setEraserMode} setEraserSize={setEraserSize} setLassoMode={setLassoMode} setShapeAngle={setShapeAngle} setShapeDashed={setShapeDashed} setShapeFill={setShapeFill} setShapeFillColor={setShapeFillColor} setShapeSnapGrid={setShapeSnapGrid} setShapeStyle={setShapeStyle} shapeAngle={shapeAngle} shapeDashed={shapeDashed} shapeFill={shapeFill} shapeFillColor={shapeFillColor} shapeSnapGrid={shapeSnapGrid} shapeStyle={shapeStyle} showColorPalette={showColorPalette} t={t} toggleFavoriteColor={toggleFavoriteColor} toolOptionsOpen={toolOptionsOpen} toolOptionsRef={mergeRefs(toolOptionsRef, toolOptionsPresence.ref)} updateActiveToolOpacity={updateActiveToolOpacity} workspaceReady={workspaceReady} />
 
-          <SettingsPopover desktopMode={desktopMode} horizontalPanLocked={horizontalPanLocked} setDesktopMode={setDesktopMode} setHorizontalPanLocked={setHorizontalPanLocked} canExport={canExport} openNotes={() => selectTool("note")} activeVirtualPage={activeVirtualPage} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} annotationsHidden={annotationsHidden} applyRestoredBackup={applyRestoredBackup} autoImproveHandwriting={autoImproveHandwriting} backupBusy={backupBusy} backupInputRef={backupInputRef} changeDrawingInput={changeDrawingInput} changeVirtualPageBackground={changeVirtualPageBackground} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteBlankPage={deleteBlankPage} drawAndHold={drawAndHold} drawingInput={drawingInput} exportBusy={exportBusy} exportStudyDocument={exportStudyDocument} exportWorkspaceBackup={exportWorkspaceBackup} includeWorkspacePages={includeWorkspacePages} keepScreenAwake={keepScreenAwake} page={page} pageAnnotations={pageAnnotations} pdfDocumentReady={pdfDocumentReady} pendingImport={pendingImport} popover={popover} readWorkspaceBackup={readWorkspaceBackup} rememberLastPosition={rememberLastPosition} rememberZoomLevel={rememberZoomLevel} saveErrorReason={saveErrorReason} saveState={saveState} scribbleToErase={scribbleToErase} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setAutoImproveHandwriting={setAutoImproveHandwriting} setCircleToErase={setCircleToErase} setDrawAndHold={setDrawAndHold} setIncludeWorkspacePages={setIncludeWorkspacePages} setKeepScreenAwake={setKeepScreenAwake} setPendingImport={setPendingImport} setRememberLastPosition={setRememberLastPosition} setRememberZoomLevel={setRememberZoomLevel} setScribbleToErase={setScribbleToErase} setSelectedIds={setSelectedIds} setSettingsTab={setSettingsTab} setShowPageNumber={setShowPageNumber} settingsTab={settingsTab} sheet={sheet} showPageNumber={showPageNumber} t={t} wakeLockSupported={wakeLockSupported} workspaceReady={workspaceReady} />
+          <SettingsPopover desktopMode={desktopMode} setDesktopMode={setDesktopMode} canExport={canExport} openNotes={() => selectTool("note")} activeVirtualPage={activeVirtualPage} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} annotationsHidden={annotationsHidden} applyRestoredBackup={applyRestoredBackup} autoImproveHandwriting={autoImproveHandwriting} backupBusy={backupBusy} backupInputRef={backupInputRef} changeDrawingInput={changeDrawingInput} changeVirtualPageBackground={changeVirtualPageBackground} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteBlankPage={deleteBlankPage} drawAndHold={drawAndHold} drawingInput={drawingInput} exportBusy={exportBusy} exportStudyDocument={exportStudyDocument} exportWorkspaceBackup={exportWorkspaceBackup} includeWorkspacePages={includeWorkspacePages} keepScreenAwake={keepScreenAwake} page={page} pageAnnotations={pageAnnotations} pdfDocumentReady={pdfDocumentReady} pendingImport={pendingImport} popover={popover} readWorkspaceBackup={readWorkspaceBackup} rememberLastPosition={rememberLastPosition} rememberZoomLevel={rememberZoomLevel} saveErrorReason={saveErrorReason} saveState={saveState} scribbleToErase={scribbleToErase} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setAutoImproveHandwriting={setAutoImproveHandwriting} setCircleToErase={setCircleToErase} setDrawAndHold={setDrawAndHold} setIncludeWorkspacePages={setIncludeWorkspacePages} setKeepScreenAwake={setKeepScreenAwake} setPendingImport={setPendingImport} setRememberLastPosition={setRememberLastPosition} setRememberZoomLevel={setRememberZoomLevel} setScribbleToErase={setScribbleToErase} setSelectedIds={setSelectedIds} setSettingsTab={setSettingsTab} setShowPageNumber={setShowPageNumber} settingsTab={settingsTab} sheet={sheet} showPageNumber={showPageNumber} t={t} wakeLockSupported={wakeLockSupported} workspaceReady={workspaceReady} />
   </> : null;
 
   return (
