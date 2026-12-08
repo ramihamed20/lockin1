@@ -213,6 +213,7 @@ def test_model_registry_seeding_atomic_quota_and_circuit_breaker(settings) -> No
             feature_key="test_429",
             prompt="Explain dentinogenesis.",
             fallback_fn=lambda: {"text": "Deterministic dentinogenesis guide."},
+            execution_mode="async_background",
             use_cache=False,
         )
     assert res.source == "deterministic_fallback"
@@ -523,7 +524,8 @@ def test_hardened_failover_empty_output_404_deprecation_decisions_schema_and_emb
         m.model_id
         for m in select_candidate_models(task_type="starmo_chat", estimated_input_tokens=100)
     ]
-    assert text_ids[:3] == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-31b-it"]
+    assert text_ids[:2] == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    assert "gemma-4-31b-it" not in text_ids
 
     # 2) Multi-candidate failover: 3.5-flash-lite returns 503 -> fails over to 3.1-flash-lite (200)
     def _failover_503(*, method: str, path: str, payload=None):
@@ -672,3 +674,166 @@ def test_hardened_failover_empty_output_404_deprecation_decisions_schema_and_emb
     assert mock_emb.call_count == 1
     assert e1.pk == e2.pk
     assert e1.dimensions == 3072
+
+
+@pytest.mark.django_db
+def test_final_acceptance_async_gemma_quarantine_probe_quota_pools_decisions_and_outage_resilience(
+    settings,
+) -> None:
+    from apps.intelligence.ai_features import _validate_decisions_semantics
+
+    settings.GEMINI_API_KEY = "AIzaSyTestFakeKeyForUnitTestsOnly0004"
+    _enable_all_intelligence_and_ai_flags()
+    ensure_default_models_seeded()
+
+    # 1) Verify unreliable models are seeded quarantined (OPEN) and Gemma 4 31B is async_only
+    for qid in ("gemma-4-26b-a4b-it", "gemini-4-hydrogen", "gemini-3.8-flash"):
+        qm = AIModelRegistry.objects.get(model_id=qid)
+        assert qm.circuit_state == AIModelRegistry.CircuitState.OPEN
+        assert qm.last_error == "quarantined_repeated_http_503"
+
+    AIModelRegistry.objects.filter(
+        model_id__in=(
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemma-4-31b-it",
+            "gemini-4-hydrogen",
+            "gemini-embedding-2",
+        )
+    ).update(free_tier_verified=True, is_enabled=True)
+
+    # Interactive mode excludes async_only Gemma 4 31B and quarantined Gemini 4 Hydrogen
+    interactive_ids = [
+        m.model_id
+        for m in select_candidate_models(
+            task_type="starmo_chat", estimated_input_tokens=100, execution_mode="interactive"
+        )
+    ]
+    assert interactive_ids[:2] == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    assert "gemma-4-31b-it" not in interactive_ids
+    assert "gemini-4-hydrogen" not in interactive_ids
+
+    # Async background mode allows Gemma 4 31B for text generation
+    async_ids = [
+        m.model_id
+        for m in select_candidate_models(
+            task_type="starmo_chat", estimated_input_tokens=100, execution_mode="async_background"
+        )
+    ]
+    assert "gemma-4-31b-it" in async_ids
+    assert "gemini-4-hydrogen" not in async_ids  # Still quarantined!
+
+    # 2) Controlled recovery probe via Admin 3.0 endpoint heals quarantined model on HTTP 200
+    admin = _make_user(f"probe_adm_{uuid4().hex[:6]}@example.test", staff=True)
+    c_admin = APIClient()
+    c_admin.force_authenticate(user=admin)
+    hydrogen = AIModelRegistry.objects.get(model_id="gemini-4-hydrogen")
+
+    with patch(
+        "apps.intelligence.ai_gateway._google_http_json",
+        return_value=(503, {"error": "http_503"}),
+    ):
+        fail_probe = c_admin.post(
+            f"/api/v1/operations/admin/ai/models/{hydrogen.pk}/probe", {}, format="json"
+        )
+    assert fail_probe.status_code == 200
+    assert fail_probe.json()["ok"] is False
+    hydrogen.refresh_from_db()
+    assert hydrogen.circuit_state == AIModelRegistry.CircuitState.OPEN
+
+    with patch(
+        "apps.intelligence.ai_gateway._google_http_json",
+        return_value=(200, {"candidates": [{"content": {"parts": [{"text": "OK"}]}}]}),
+    ):
+        ok_probe = c_admin.post(
+            f"/api/v1/operations/admin/ai/models/{hydrogen.pk}/probe", {}, format="json"
+        )
+    assert ok_probe.status_code == 200
+    assert ok_probe.json()["ok"] is True
+    hydrogen.refresh_from_db()
+    assert hydrogen.circuit_state == AIModelRegistry.CircuitState.CLOSED
+    assert AuditRecord.objects.filter(action="intelligence.ai.model_recovery_probe").exists()
+
+    # 3) Independent vs Shared Quota Pools
+    m35 = AIModelRegistry.objects.get(model_id="gemini-3.5-flash-lite")
+    m31 = AIModelRegistry.objects.get(model_id="gemini-3.1-flash-lite")
+    m35.rpm_limit = 1
+    m35.safety_reserve_pct = 0
+    m35.shared_quota_group = ""
+    m35.save()
+    m31.rpm_limit = 1
+    m31.safety_reserve_pct = 0
+    m31.shared_quota_group = ""
+    m31.save()
+
+    assert reserve_quota(model=m35, estimated_input_tokens=50).allowed is True
+    assert reserve_quota(model=m35, estimated_input_tokens=50).allowed is False
+    # Independent pool: m31 still has its own quota!
+    assert reserve_quota(model=m31, estimated_input_tokens=50).allowed is True
+
+    # Shared pool: models sharing `shared_quota_group` share one atomic bucket
+    from apps.intelligence.ai_models import AIQuotaLedger
+
+    AIQuotaLedger.objects.all().delete()
+    m35.rpm_limit = 10
+    m35.rpd_limit = 1
+    m35.shared_quota_group = "shared_pool_test"
+    m35.save()
+    m31.rpm_limit = 10
+    m31.rpd_limit = 1
+    m31.shared_quota_group = "shared_pool_test"
+    m31.save()
+    assert reserve_quota(model=m35, estimated_input_tokens=50).allowed is True
+    shared_deny = reserve_quota(model=m31, estimated_input_tokens=50)
+    assert shared_deny.allowed is False
+    assert shared_deny.reason == "shared_quota_group_limit_reached"
+
+    # 4) Decisions API semantic validation (calibrated probability & low-confidence gate)
+    high_sem = _validate_decisions_semantics(
+        {"best_concept": {"choice": "Amelogenesis", "probability": 0.94}},
+        {"Amelogenesis", "Periodontal_Ligament"},
+    )
+    assert high_sem["schema_valid"] is True
+    assert high_sem["top_choice_in_criteria"] is True
+    assert high_sem["requires_manual_review"] is False
+
+    low_sem = _validate_decisions_semantics(
+        {"best_concept": {"choice": "Amelogenesis", "probability": 0.42}},
+        {"Amelogenesis", "Periodontal_Ligament"},
+    )
+    assert low_sem["requires_manual_review"] is True
+
+    # 5) Embeddings reduced dimension (`outputDimensionality: 768`) passed cleanly
+    settings.GOOGLE_AI_EMBEDDING_DIMENSIONS = 768
+    emb_payloads: list[dict] = []
+
+    def _capture_emb(*, method: str, path: str, payload=None):
+        emb_payloads.append(payload or {})
+        return 200, {"embedding": {"values": [0.02] * 768}}
+
+    with patch("apps.intelligence.ai_gateway._google_http_json", side_effect=_capture_emb):
+        e768 = index_content_embedding(
+            target_type="concept",
+            target_id=str(uuid4()),
+            text="Reduced 768-dim embedding test",
+            title_preview="Reduced Dim",
+        )
+    assert emb_payloads[0].get("outputDimensionality") == 768
+    assert e768.dimensions == 768
+
+    # 6) Total provider outage (HTTP 503) NEVER blocks essential study workflows
+    cohort, node, lo, _ = _make_cohort_sheet(admin, "outage", "Outage Resilience Sheet")
+    student = _make_user(f"outage_stu_{uuid4().hex[:6]}@example.test", cohort=cohort)
+    _grant_entitlement(student, "content.premium")
+    c_stu = APIClient()
+    c_stu.force_authenticate(user=student)
+    with patch(
+        "apps.intelligence.ai_gateway._google_http_json",
+        return_value=(503, {"error": "http_503"}),
+    ):
+        starmo_out = route_starmo_deterministic_message(user=student, message="Help me review")
+        search_out = c_stu.get("/api/v1/intelligence/search?q=Outage")
+    assert starmo_out["reply_en"]
+    assert starmo_out["source"] == "deterministic_fallback"
+    assert search_out.status_code == 200
+    assert search_out.json()["mode"] == "deterministic_lexical"

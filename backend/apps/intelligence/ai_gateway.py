@@ -363,6 +363,9 @@ def _call_google_operation(
             "model": f"models/{model.model_id}",
             "content": {"parts": [{"text": prompt}]},
         }
+        target_dim = int(getattr(settings, "GOOGLE_AI_EMBEDDING_DIMENSIONS", 0) or 0)
+        if target_dim > 0:
+            body["outputDimensionality"] = target_dim
         code, resp = _google_http_json(method="POST", path=path, payload=body)
         if code != 200:
             return code, resp, 0, 0
@@ -448,6 +451,68 @@ def _call_google_operation(
     return 200, {"text": text_out, "thoughts_tokens": thought_tok}, in_tok, out_tok
 
 
+def probe_quarantined_model(model: AIModelRegistry) -> dict[str, Any]:
+    """Controlled zero-PII recovery probe for quarantined/circuit-open Google AI models."""
+    if not google_credentials_configured():
+        return {"ok": False, "model_id": model.model_id, "reason": "gemini_api_key_missing"}
+    if model.provider != AIModelRegistry.Provider.GOOGLE_AI:
+        return {"ok": False, "model_id": model.model_id, "reason": "not_google_ai_model"}
+
+    t0 = time.perf_counter()
+    caps = set(model.capabilities or [])
+    if "embeddings" in caps:
+        code, resp, _, _ = _call_google_operation(
+            model=model, operation="embeddings", prompt="enamel histology probe"
+        )
+    elif "decisions" in caps:
+        code, resp, _, _ = _call_google_operation(
+            model=model,
+            operation="decisions",
+            prompt="Ameloblasts secrete enamel matrix.",
+            decision_questions={
+                "is_academic": {
+                    "type": "noul",
+                    "instructions": "Is this text academic dentistry?",
+                }
+            },
+        )
+    else:
+        code, resp, _, _ = _call_google_operation(
+            model=model,
+            operation="generate",
+            prompt="Reply with OK.",
+        )
+    latency = round((time.perf_counter() - t0) * 1000)
+
+    if code == 200:
+        _record_circuit_success(model, latency)
+        return {
+            "ok": True,
+            "model_id": model.model_id,
+            "circuit_state": model.circuit_state,
+            "latency_ms": latency,
+        }
+    if code == 404:
+        _mark_model_deprecated(model, "http_404_unsupported_model")
+        return {
+            "ok": False,
+            "model_id": model.model_id,
+            "circuit_state": model.circuit_state,
+            "is_deprecated": True,
+            "reason": "http_404_unsupported_model",
+            "latency_ms": latency,
+        }
+    err_tag = f"quarantined_probe_failed:{resp.get('error', f'http_{code}')}"
+    _record_circuit_failure(model, err_tag, force_open=True)
+    return {
+        "ok": False,
+        "model_id": model.model_id,
+        "circuit_state": model.circuit_state,
+        "reason": err_tag,
+        "latency_ms": latency,
+    }
+
+
 def invoke_ai(
     *,
     task_type: str,
@@ -463,6 +528,7 @@ def invoke_ai(
     user_id: str | None = None,
     prompt_version: str = "v1",
     preferred_model_id: str | None = None,
+    execution_mode: str = "interactive",  # "interactive" | "async_background"
     use_cache: bool = True,
     cache_ttl_seconds: int = DEFAULT_CACHE_TTL_SECONDS,
     required_flag: str = "google_ai_gateway",
@@ -525,6 +591,7 @@ def invoke_ai(
         estimated_input_tokens=est_tokens,
         provider=AIModelRegistry.Provider.GOOGLE_AI,
         preferred_model_id=preferred_model_id,
+        execution_mode=execution_mode,
     )
     if not candidates:
         return _fallback(

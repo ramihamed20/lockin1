@@ -231,6 +231,29 @@ class AdminAIModelUpdateView(APIView):
         return Response({"ok": True, "model_id": model.model_id, "changes": changed})
 
 
+class AdminAIModelProbeView(APIView):
+    """Controlled zero-PII recovery probe for quarantined or circuit-open Google AI models."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    def post(self, request: Request, model_pk: UUID) -> Response:
+        from .ai_gateway import probe_quarantined_model
+
+        actor = _user(request)
+        _require_admin(actor)
+        model = get_object_or_404(AIModelRegistry, pk=model_pk)
+        result = probe_quarantined_model(model)
+        AuditRecord.objects.create(
+            actor=actor,
+            action="intelligence.ai.model_recovery_probe",
+            target_type="ai_model",
+            target_id=str(model.pk),
+            metadata=result,
+        )
+        return Response(result)
+
+
 class AdminAIFlagToggleView(APIView):
     permission_classes = [IsAuthenticated]
 

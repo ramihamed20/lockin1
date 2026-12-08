@@ -24,7 +24,7 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
         "model_id": "gemma-4-31b-it",
         "display_name": "Gemma 4 31B",
-        "capabilities": ["text_generation"],
+        "capabilities": ["text_generation", "async_only"],
         "task_roles": ["starmo_chat", "educational_explanation"],
         "rpm_limit": 30,
         "tpm_limit": 16000,
@@ -32,17 +32,17 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 32768,
         "max_output_tokens": 4096,
         "quality_score": 0.86,
+        "avg_latency_ms": 24000.0,
         "notes": (
-            "High-RPD (14,400/day) Free Tier open model for eligible text generation "
-            "(live VPS verified: 3137 ms, 0 thinking tokens with MINIMAL; "
-            "structured_output gated pending live compatibility probe)."
+            "Restricted to asynchronous text workloads ONLY (live VPS benchmark: 21-28s latency, "
+            "intermittent HTTP 503, structured JSON probe 503)."
         ),
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
         "model_id": "gemma-4-26b-a4b-it",
         "display_name": "Gemma 4 26B",
-        "capabilities": ["text_generation"],
+        "capabilities": ["text_generation", "async_only"],
         "task_roles": ["starmo_chat", "educational_explanation"],
         "rpm_limit": 30,
         "tpm_limit": 16000,
@@ -50,9 +50,10 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 32768,
         "max_output_tokens": 4096,
         "quality_score": 0.80,
+        "circuit_state": AIModelRegistry.CircuitState.OPEN,
+        "last_error": "quarantined_repeated_http_503",
         "notes": (
-            "MoE Gemma 4 secondary high-RPD text model "
-            "(live VPS probe returned HTTP 503; structured_output disabled)."
+            "Quarantined due to repeated live VPS HTTP 503; requires controlled recovery probe."
         ),
     },
     {
@@ -75,9 +76,10 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
         "quality_score": 0.92,
+        "avg_latency_ms": 1100.0,
         "notes": (
-            "Provisional primary model (live VPS verified: 1028 ms, 0 thinking tokens, "
-            "bilingual EN/AR PASS, structured JSON PASS)."
+            "Primary interactive & structured model (live VPS verified: ~1.1s, 0 thinking tokens, "
+            "bilingual scientific PASS, structured JSON PASS)."
         ),
     },
     {
@@ -100,9 +102,10 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
         "quality_score": 0.88,
+        "avg_latency_ms": 3500.0,
         "notes": (
-            "Primary fallback Flash Lite model with independent 500 RPD pool "
-            "(live VPS verified: 1389 ms, 0 thinking tokens)."
+            "Fallback #1 Flash Lite model with independent 500 RPD pool "
+            "(live VPS verified: scientific & structured JSON PASS; variable latency)."
         ),
     },
     {
@@ -117,9 +120,11 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
         "quality_score": 0.95,
+        "circuit_state": AIModelRegistry.CircuitState.OPEN,
+        "last_error": "quarantined_repeated_http_503",
         "notes": (
-            "High-reasoning low-RPD (20/day) reserve model; requires >=2048 maxOutputTokens "
-            "because LOW thinking consumed 512 tokens with 0 visible output at 512 cap."
+            "Quarantined (live VPS HTTP 503 & prior 512-thought empty output); "
+            "requires controlled recovery probe."
         ),
     },
     {
@@ -134,7 +139,9 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
         "quality_score": 0.91,
-        "notes": "Reserve Flash reasoning model (20 RPD; live VPS probe returned HTTP 503).",
+        "circuit_state": AIModelRegistry.CircuitState.OPEN,
+        "last_error": "quarantined_repeated_http_503",
+        "notes": "Quarantined due to repeated live VPS HTTP 503; requires recovery probe.",
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -148,7 +155,8 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
         "quality_score": 0.89,
-        "notes": "Reserve Flash model (20 RPD; live VPS verified: 4586 ms, 0 thinking tokens).",
+        "avg_latency_ms": 4600.0,
+        "notes": "Reserve Flash model (20 RPD; live VPS basic bilingual PASS).",
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -162,7 +170,8 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
         "quality_score": 0.87,
-        "notes": "Preview Flash model (20 RPD; live VPS verified: 1466 ms, 0 thinking tokens).",
+        "avg_latency_ms": 1500.0,
+        "notes": "Preview Flash model (20 RPD; live VPS basic bilingual PASS).",
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -193,8 +202,9 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 262144,
         "max_output_tokens": 0,
         "quality_score": 0.92,
+        "avg_latency_ms": 451.0,
         "notes": (
-            "Calibrated Decisions API (live VPS discovery confirmed; 0 output tokens; "
+            "Calibrated Decisions API (live VPS verified: HTTP 200, 451ms, 0 output tokens; "
             "uses official questions map with noul/choice/score)."
         ),
     },
@@ -212,7 +222,7 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "quality_score": 0.90,
         "notes": (
             "Multimodal semantic embedding model (live VPS verified: 3072 dims, "
-            "related=0.9512 vs unrelated=0.6085)."
+            "42,144 serialized bytes/vector, top-2 retrieval PASS; supports outputDimensionality)."
         ),
     },
     {
@@ -265,6 +275,9 @@ def ensure_default_models_seeded() -> list[AIModelRegistry]:
                 "max_input_tokens": spec["max_input_tokens"],
                 "max_output_tokens": spec["max_output_tokens"],
                 "quality_score": spec["quality_score"],
+                "avg_latency_ms": float(spec.get("avg_latency_ms", 0.0)),
+                "circuit_state": spec.get("circuit_state", AIModelRegistry.CircuitState.CLOSED),
+                "last_error": str(spec.get("last_error", "")),
                 "is_deprecated": bool(spec.get("is_deprecated", False)),
                 "notes": spec["notes"],
                 "free_tier_verified": (
@@ -282,13 +295,25 @@ def is_circuit_healthy(model: AIModelRegistry) -> bool:
         return True
     if model.circuit_state == AIModelRegistry.CircuitState.HALF_OPEN:
         return True
+    # Models explicitly quarantined for repeated 503s require a controlled recovery probe
+    if str(model.last_error or "").startswith("quarantined_"):
+        return False
     if model.circuit_opened_at is None:
-        return True
+        return False
     if timezone.now() >= model.circuit_opened_at + timedelta(seconds=CIRCUIT_COOLDOWN_SECONDS):
         model.circuit_state = AIModelRegistry.CircuitState.HALF_OPEN
         model.save(update_fields=["circuit_state", "updated_at"])
         return True
     return False
+
+
+def _latency_tier(avg_latency_ms: float) -> int:
+    """Latency tier: 2=fast (<=3s), 1=moderate (<=10s), 0=slow (>10s)."""
+    if avg_latency_ms <= 0.0 or avg_latency_ms <= 3000.0:
+        return 2
+    if avg_latency_ms <= 10000.0:
+        return 1
+    return 0
 
 
 def select_candidate_models(
@@ -297,13 +322,13 @@ def select_candidate_models(
     estimated_input_tokens: int,
     provider: str = AIModelRegistry.Provider.GOOGLE_AI,
     preferred_model_id: str | None = None,
+    execution_mode: str = "interactive",  # "interactive" | "async_background"
 ) -> list[AIModelRegistry]:
-    """Smart Model Router: return ordered verified, enabled, healthy, quota-eligible models.
+    """Capability-, quota-, latency-, and health-aware Smart Model Router.
 
-    Quota-aware routing maximizes verified independent free-tier allocations:
-    - Models with >=20% remaining RPD headroom are prioritized ahead of nearly-exhausted pools.
-    - Within healthy pools, routes by preference -> role match -> quality_score -> remaining RPD
-      -> lower observed latency.
+    - Interactive requests exclude `async_only` models (e.g., Gemma 4 31B at 21-28s).
+    - Quarantined unreliable models remain excluded until a controlled recovery probe passes.
+    - Healthy models with >=20% RPD headroom and fast latency tier are prioritized.
     """
     ensure_default_models_seeded()
     req_cap = TASK_REQUIRED_CAPABILITY.get(task_type, "text_generation")
@@ -315,10 +340,12 @@ def select_candidate_models(
         max_input_tokens__gte=max(1, estimated_input_tokens),
     )
 
-    scored: list[tuple[tuple[int, int, int, float, int, float], AIModelRegistry]] = []
+    scored: list[tuple[tuple[int, int, int, int, int, float, int, float], AIModelRegistry]] = []
     for model in qs:
         caps = set(model.capabilities or [])
         if req_cap not in caps:
+            continue
+        if execution_mode == "interactive" and "async_only" in caps:
             continue
         if not is_circuit_healthy(model):
             continue
@@ -329,16 +356,27 @@ def select_candidate_models(
             continue
         rpd_cap = max(1, int(snap.get("rpd_effective_cap") or model.rpd_limit or 1))
         rpd_headroom_ok = 1 if (snap["rpd_remaining_local"] / rpd_cap) >= 0.20 else 0
+        health_ok = (
+            1
+            if (
+                model.circuit_state == AIModelRegistry.CircuitState.CLOSED
+                and int(model.consecutive_failures or 0) == 0
+            )
+            else 0
+        )
+        lat_ms = float(model.avg_latency_ms or 0.0)
         is_preferred = 1 if (preferred_model_id and model.model_id == preferred_model_id) else 0
         role_match = 1 if task_type in (model.task_roles or []) else 0
-        # Sort: preference -> role -> RPD headroom (>=20%) -> quality -> remaining RPD -> speed
+        # Sort: preference -> role -> health -> RPD headroom -> latency tier -> quality -> RPD
         sort_key = (
             is_preferred,
             role_match,
+            health_ok,
             rpd_headroom_ok,
+            _latency_tier(lat_ms),
             float(model.quality_score or 0.0),
             int(snap["rpd_remaining_local"]),
-            -float(model.avg_latency_ms or 0.0),
+            -lat_ms,
         )
         scored.append((sort_key, model))
 

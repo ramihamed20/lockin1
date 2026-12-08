@@ -467,6 +467,9 @@ def suggest_concept_mappings_with_decisions_api(
         required_flag="google_ai_decisions",
     )
 
+    answers = res.data.get("answers", {})
+    semantic_check = _validate_decisions_semantics(answers, set(criteria_map.keys()))
+
     artifact = AIGeneratedArtifact.objects.create(
         artifact_type=AIGeneratedArtifact.ArtifactType.CONCEPT_MAPPING,
         concept=candidate_concepts[0],
@@ -475,9 +478,13 @@ def suggest_concept_mappings_with_decisions_api(
         language="bilingual",
         model_id=res.model_id,
         prompt_version=PROMPT_VERSION_DECISIONS,
-        payload_json={"answers": res.data.get("answers", {}), "candidate_options": options},
+        payload_json={"answers": answers, "candidate_options": options},
         validation_status=AIGeneratedArtifact.ValidationStatus.DRAFT,
-        quality_checks_json={"auto_published": False, "gateway_source": res.source},
+        quality_checks_json={
+            "auto_published": False,
+            "gateway_source": res.source,
+            **semantic_check,
+        },
         is_ai_generated=True,
     )
     return {
@@ -486,7 +493,48 @@ def suggest_concept_mappings_with_decisions_api(
         "auto_published": False,
         "source": res.source,
         "model_id": res.model_id,
-        "answers": res.data.get("answers", {}),
+        "answers": answers,
+        "semantic_validation": semantic_check,
+    }
+
+
+def _validate_decisions_semantics(
+    answers: Any, valid_choice_keys: set[str]
+) -> dict[str, Any]:
+    """Validate Decisions API response semantics & calibrated probabilities before review."""
+    if not isinstance(answers, dict):
+        return {
+            "schema_valid": False,
+            "top_choice": "",
+            "top_confidence": 0.0,
+            "requires_manual_review": True,
+        }
+    best = answers.get("best_concept")
+    top_choice = ""
+    top_conf = 0.0
+    if isinstance(best, dict):
+        if isinstance(best.get("choice"), str):
+            top_choice = best["choice"]
+            top_conf = float(best.get("probability") or best.get("confidence") or 0.0)
+        elif isinstance(best.get("top_option"), str):
+            top_choice = best["top_option"]
+            top_conf = float(best.get("confidence") or 0.0)
+        elif isinstance(best.get("probabilities"), dict) and best["probabilities"]:
+            ranked = sorted(
+                ((str(k), float(v)) for k, v in best["probabilities"].items()),
+                key=lambda item: item[1],
+                reverse=True,
+            )
+            top_choice, top_conf = ranked[0]
+    in_criteria = (top_choice in valid_choice_keys) or any(
+        top_choice.startswith(k) for k in valid_choice_keys
+    )
+    return {
+        "schema_valid": bool(top_choice),
+        "top_choice": top_choice,
+        "top_choice_in_criteria": in_criteria,
+        "top_confidence": round(max(0.0, min(1.0, top_conf)), 4),
+        "requires_manual_review": (not in_criteria) or (top_conf < 0.65),
     }
 
 

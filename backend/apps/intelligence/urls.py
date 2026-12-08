@@ -9,6 +9,7 @@ from .ai_views import (
     AdminAIEmergencyKillSwitchView,
     AdminAIFlagToggleView,
     AdminAIManagementOverviewView,
+    AdminAIModelProbeView,
     AdminAIModelUpdateView,
     AdminAISuggestMappingsView,
     StudentAIExplainMistakeView,
@@ -257,6 +258,11 @@ urlpatterns = [
         "operations/admin/ai/models/<uuid:model_pk>",
         AdminAIModelUpdateView.as_view(),
         name="admin-ai-model-update",
+    ),
+    path(
+        "operations/admin/ai/models/<uuid:model_pk>/probe",
+        AdminAIModelProbeView.as_view(),
+        name="admin-ai-model-probe",
     ),
     path(
         "operations/admin/ai/flags/<str:flag_name>",
