@@ -5,6 +5,7 @@ import boyUrl from "../../frontend/src/assets/study-companion/boy.png";
 import girlUrl from "../../frontend/src/assets/study-companion/girl.png";
 import { Application, Container, Graphics, MeshSimple, Texture } from "pixi.js";
 import { Rive, RuntimeLoader } from "@rive-app/canvas";
+import riveWasmUrl from "@rive-app/canvas/rive.wasm?url";
 
 const byId = id => document.getElementById(id);
 const urls = { boy: boyUrl, girl: girlUrl };
@@ -183,6 +184,7 @@ async function changeCharacter(selected) {
     const image = await imageFor(urls[selected]);
     if (disposed || token !== generation) return;
     loadedImage = image; startOriginal();
+    void tryLocalRive(selected, token);
     const candidate = await buildPixi(image, selected);
     if (disposed || token !== generation) { candidate.destroy(); return; }
     pixi = candidate; byId("pixi-stage").replaceChildren(candidate.canvas);
@@ -198,8 +200,19 @@ async function changeCharacter(selected) {
   }
 }
 
-// Import only local user-selected Rive files, never substitute a generic mascot.
-RuntimeLoader.setWasmUrl(new URL("./node_modules/@rive-app/canvas/rive.wasm", import.meta.url).href);
+// Local generated/exported assets or explicitly selected local files only.
+async function tryLocalRive(selected, token) {
+  const expected = riveGeneration;
+  try {
+    const response = await fetch(new URL("rigs/" + selected + ".riv", new URL(import.meta.env.BASE_URL, location.origin)), {cache:"no-store"});
+    if (!response.ok || response.headers.get("content-type")?.includes("text/html")) return;
+    const bytes = await response.blob();
+    if (token !== generation || expected !== riveGeneration || disposed) return;
+    await loadRive(new File([bytes], selected + ".riv"));
+  } catch { /* Missing local export is an explicit unavailable state. */ }
+}
+// Never substitute a generic mascot.
+RuntimeLoader.setWasmUrl(riveWasmUrl);
 function unloadRive() {
   ++riveGeneration;
   rive?.instance.cleanup(); rive = null;
@@ -225,9 +238,10 @@ async function loadRive(file) {
   try {
     const buffer = await file.arrayBuffer();
     if (disposed || token !== riveGeneration) return;
-    const instance = new Rive({ buffer, canvas: byId("rive"), autoplay: false,
+    const instance = new Rive({ buffer, canvas: byId("rive"), autoplay: false, enableRiveAssetCDN: false,
       onLoad: () => {
         if (disposed || token !== riveGeneration) return;
+        if (!rive || rive.instance !== instance) return;
         rive.ready = true; instance.resizeDrawingSurfaceToCanvas(); playRive();
       },
       onLoadError: () => { if (token === riveGeneration) message("rive", "تعذر تحميل ملف Rive أو محرك WASM المحلي."); }
@@ -250,6 +264,7 @@ const timer = setInterval(() => {
   const n = metrics.pixi.length, mean = n ? metrics.pixi.reduce((sum,v) => sum + v.submit,0)/n : 0;
   byId("pixi-metrics").textContent = !pixi ? "Unavailable" : paused || document.hidden ? "Paused" : n + " draws/s · " + mean.toFixed(2) + " ms CPU submit";
 }, 1000);
+window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
 window.addEventListener("pagehide", () => { disposed = true; ++generation; clearInterval(timer); destroyOriginal(); pixi?.destroy(); unloadRive(); }, { once:true });
 updatePlayback();
 void changeCharacter(character);
