@@ -32,12 +32,16 @@ function snapshotOf(element, viewport) {
     if (count >= snapshotBudget || (node instanceof window.Element && node.matches(protectedContent))) return null;
   }
   const clone = element.cloneNode(true);
-  for (const child of [clone, ...clone.querySelectorAll("[id], [autofocus], [name], [data-motion6-driven]")]) {
+  for (const child of [clone, ...clone.querySelectorAll("[id], [autofocus], [name], [data-motion6-driven], [data-motion6-route-enter]")]) {
     child.removeAttribute("id");
     child.removeAttribute("autofocus");
     child.removeAttribute("name");
     child.removeAttribute("data-motion6-driven");
+    child.removeAttribute("data-motion6-route-enter");
   }
+  clone.style.removeProperty("--motion6-gutter-left");
+  clone.style.removeProperty("--motion6-gutter-right");
+  clone.style.removeProperty("--motion6-gutter-top");
   clone.classList.add("motion6-route-copy");
   clone.style.margin = "0";
   clone.style.width = `${rect.width}px`;
@@ -63,6 +67,23 @@ function trackElement(element, from, velocity) {
 
 function motionAvailable() {
   return currentMotion() === "full" && !document.hidden;
+}
+
+function normalizePath(path) {
+  return String(path || "/").replace(/\/+$/, "") || "/";
+}
+
+/**
+ * Hierarchical drill-in/back (parent <-> child path or explicit POP back)
+ * slides laterally; sibling/top-level internal menu switches emerge in place
+ * (pop-in) so menus feel grounded rather than sliding from the side.
+ */
+function isHierarchicalRoute(fromPath, toPath, direction, flow) {
+  const from = normalizePath(fromPath);
+  const to = normalizePath(toPath);
+  if (from === to) return false;
+  if (to.startsWith(`${from}/`) || from.startsWith(`${to}/`)) return true;
+  return direction * flow < 0;
 }
 
 function shareKey(from, to) {
@@ -167,16 +188,20 @@ export default class ExpressiveRoutes extends Component {
     const key = shareKey(previous.path, this.props.path);
     const cover = key ? coverFor(oldSurface, key) : null;
     const coverRect = visibleBox(cover, viewport);
-    const live = this.incoming?.track.state();
-    const returning = this.outgoing?.path === this.props.path ? this.outgoing.track.state() : null;
+    const rapid = Boolean(this.incoming || this.outgoing);
+    const oldLoading = Boolean(oldSurface && (oldSurface.matches(pending) || oldSurface.querySelector(pending)));
+    const live = !rapid ? this.incoming?.track.state() : null;
+    const returning = !rapid && this.outgoing?.path === this.props.path ? this.outgoing.track.state() : null;
     const sharedFlight = this.flight?.key === key ? this.flight : null;
-    const content = oldSurface && snapshotOf(oldSurface, viewport);
+    // During rapid multi-page clicks, never clone a mid-flight or loading screen;
+    // let the latest destination emerge cleanly without stacked ghosts.
+    const content = !rapid && !oldLoading && oldSurface ? snapshotOf(oldSurface, viewport) : null;
     if (content && coverRect) {
       coverFor(content.clone, key)?.setAttribute("data-motion6-cover-in-flight", "");
     }
     return {
-      previous: previous.path, viewport, content, live, returning, key,
-      cover: coverRect ? { element: cover.cloneNode(true), rect: coverRect } : null,
+      previous: previous.path, viewport, content, live, returning, key, rapid,
+      cover: !rapid && coverRect ? { element: cover.cloneNode(true), rect: coverRect } : null,
       sharedFlight
     };
   }
@@ -192,17 +217,28 @@ export default class ExpressiveRoutes extends Component {
     if (!capture) { this.cancel(); return; }
     if (capture.sharedFlight !== this.flight) this.clearFlight();
 
-    const { viewport, content, live, returning, key, cover } = capture;
+    const { viewport, content, live, returning, key, cover, rapid } = capture;
     const flow = document.documentElement.dir === "rtl" ? -1 : 1;
-    const forward = !capture.previous.startsWith(`${this.props.path}/`) && this.props.direction * flow >= 0;
+    const hierarchical = isHierarchicalRoute(capture.previous, this.props.path, this.props.direction, flow);
+    const forward = !normalizePath(capture.previous).startsWith(`${normalizePath(this.props.path)}/`) && this.props.direction * flow >= 0;
+    const mode = hierarchical && !rapid ? (forward ? "forward" : "back") : "pop";
     const offsets = routeOffsets(viewport.right - viewport.left, forward, flow);
+    const enterPose = mode === "pop"
+      ? { ...REST_POSE, y: 10, sx: 0.982, sy: 0.982, opacity: 0 }
+      : returning?.values || { ...REST_POSE, x: offsets.enter, opacity: offsets.enterOpacity };
     this.pendingRoute = {
-      pose: returning?.values || { ...REST_POSE, x: offsets.enter, opacity: offsets.enterOpacity },
-      velocity: returning?.velocities,
-      key, cover, viewport, forward, entered: false, waitForCover: Boolean(key)
+      pose: enterPose,
+      velocity: mode === "pop" ? undefined : returning?.velocities,
+      key: mode === "pop" ? "" : key,
+      cover: mode === "pop" ? null : cover,
+      viewport,
+      mode,
+      forward,
+      entered: false,
+      waitForCover: mode !== "pop" && Boolean(key)
     };
 
-    if (content) {
+    if (content && mode !== "pop") {
       const clip = document.createElement("div");
       clip.className = "motion6-route-clip";
       clip.style.inset = `${viewport.top}px ${window.innerWidth - viewport.right}px ${window.innerHeight - viewport.bottom}px ${viewport.left}px`;
@@ -264,14 +300,15 @@ export default class ExpressiveRoutes extends Component {
       route.entered = true;
       // Measure the untranslated surface against the route viewport so the
       // forward opaque sheet covers the exact page-shell width with zero bleed-through.
+      surface.style.transform = "";
       const restRect = surface.getBoundingClientRect();
       const gutterLeft = Math.max(0, Math.ceil(restRect.left - route.viewport.left));
       const gutterRight = Math.max(0, Math.ceil(route.viewport.right - restRect.right));
       const gutterTop = Math.max(0, Math.ceil(restRect.top - route.viewport.top));
       const player = trackElement(surface, nextPose, live?.velocities || route.velocity);
       const clear = player.clear;
-      surface.setAttribute("data-motion6-route-enter", route.forward ? "forward" : "back");
-      if (route.forward) {
+      surface.setAttribute("data-motion6-route-enter", route.mode);
+      if (route.mode === "forward") {
         surface.style.setProperty("--motion6-gutter-left", `${gutterLeft}px`);
         surface.style.setProperty("--motion6-gutter-right", `${gutterRight}px`);
         surface.style.setProperty("--motion6-gutter-top", `${gutterTop}px`);
@@ -285,7 +322,8 @@ export default class ExpressiveRoutes extends Component {
       };
       this.incoming = player;
       this.syncShellActive();
-      player.track.move(REST_POSE, { finish: () => { if (this.incoming === player) this.clearIncoming(); } });
+      const duration = route.mode === "pop" ? 300 : undefined;
+      player.track.move(REST_POSE, { duration, finish: () => { if (this.incoming === player) this.clearIncoming(); } });
     }
     if (route.waitForCover && !loading) {
       route.waitForCover = false;

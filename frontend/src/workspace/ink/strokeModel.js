@@ -275,7 +275,7 @@ export function smoothStrokePoints(points, smoothing = .5) {
     const duration = Math.max(1, finite(next.t, index + 1) - finite(previous.t, index - 1));
     const velocity = (pointDistance(previous, point) + pointDistance(point, next)) / duration;
     const strength = clamp(finite(smoothing, .5), 0, 1);
-    const smoothingAmount = (.12 + strength * .22) + clamp(velocity / 2, 0, 1) * (.14 + strength * .26);
+    const smoothingAmount = (.18 + strength * .26) + clamp(velocity / 1.8, 0, 1) * (.18 + strength * .28);
     const centerX = (previous.x + point.x * 2 + next.x) / 4;
     const centerY = (previous.y + point.y * 2 + next.y) / 4;
     smoothed.push({ ...point, x: point.x + (centerX - point.x) * smoothingAmount, y: point.y + (centerY - point.y) * smoothingAmount });
@@ -396,8 +396,8 @@ export function strokeOutlinePathRange(points, radii, fromIndex = 0, toPage = ID
   // An appended range starts on the last sample already painted, so it joins it.
   const first = Math.max(0, start - 1);
   const write = (x, y) => `${format(x)} ${format(y)}`;
-  // Drop near-collinear edge vertices (< 0.035 page units, < 0.03px on screen)
-  // so smooth quadratic curves stay both visually exact and compact.
+  // Drop only truly collinear edge vertices (< 0.015 page units) so curved
+  // handwriting keeps full silhouette fidelity without faceted micro-flats.
   const simplifyEdge = (edge) => {
     if (edge.length <= 2) return edge;
     const kept = [edge[0]];
@@ -411,7 +411,7 @@ export function strokeOutlinePathRange(points, radii, fromIndex = 0, toPage = ID
       const dist = lenSq < 1e-12
         ? Math.hypot(point.x - start.x, point.y - start.y)
         : Math.abs((point.x - start.x) * dy - (point.y - start.y) * dx) / Math.sqrt(lenSq);
-      if (dist >= .035) kept.push(point);
+      if (dist >= .028) kept.push(point);
     }
     kept.push(edge[edge.length - 1]);
     return kept;

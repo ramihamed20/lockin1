@@ -548,6 +548,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const pendingPinchCommitRef = useRef(null);
   const initialPageViewRef = useRef("");
   const wheelZoomEndTimerRef = useRef(null);
+  const wheelScrollEndTimerRef = useRef(null);
   const zoomHudTimerRef = useRef(null);
   const wheelHandlerRef = useRef(null);
   const cancelInteractionRef = useRef(null);
@@ -1468,6 +1469,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (gesture.zoomSettleRafId !== null) cancelAnimationFrame(gesture.zoomSettleRafId);
     if (gesture.holdTimerId !== null) window.clearTimeout(gesture.holdTimerId);
     if (wheelZoomEndTimerRef.current) window.clearTimeout(wheelZoomEndTimerRef.current);
+    if (wheelScrollEndTimerRef.current) window.clearTimeout(wheelScrollEndTimerRef.current);
     if (zoomHudTimerRef.current) window.clearTimeout(zoomHudTimerRef.current);
     if (viewSaveTimerRef.current) window.clearTimeout(viewSaveTimerRef.current);
     if (saveIdleRef.current !== null && window.cancelIdleCallback) window.cancelIdleCallback(saveIdleRef.current);
@@ -3419,7 +3421,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const current = gestureRef.current;
       const active = current.spring;
       if (!active || active.paused) return;
-      const elapsed = now - active.lastTime;
+      const elapsed = Math.max(1, now - active.lastTime);
       active.lastTime = now;
       let panSettled = true;
       if (active.pan.active) {
@@ -3659,28 +3661,37 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const currentGesture = gestureRef.current;
       if (currentGesture.momentum !== momentum || currentGesture.mode !== INTERACTION_STATE.MOMENTUM) return;
       currentGesture.momentumRafId = null;
-      const next = advanceMomentumFrame(momentum, now - momentum.lastTime, momentum.config, momentum.bounds);
+      const elapsed = Math.max(1, now - momentum.lastTime);
       momentum.lastTime = now;
+      // Keep bounds synced with live PDF page geometry as pages load during fast scroll.
+      const liveMaxLeft = Math.max(0, stage.scrollWidth - stage.clientWidth);
+      const liveMaxTop = Math.max(0, stage.scrollHeight - stage.clientHeight);
+      if (liveMaxLeft > momentum.bounds.maxScrollLeft) momentum.bounds.maxScrollLeft = liveMaxLeft;
+      if (liveMaxTop > momentum.bounds.maxScrollTop) momentum.bounds.maxScrollTop = liveMaxTop;
+      const next = advanceMomentumFrame(momentum, elapsed, momentum.config, momentum.bounds);
       momentum.velocityX = next.velocityX;
       momentum.velocityY = next.velocityY;
       momentum.scrollLeft = next.scrollLeft;
       momentum.scrollTop = next.scrollTop;
       stage.scrollLeft = next.scrollLeft;
       stage.scrollTop = next.scrollTop;
-      if (next.unclampedLeft !== next.scrollLeft || next.unclampedTop !== next.scrollTop) {
-        const speedFactor = Math.min(1.25, 1 + Math.hypot(momentum.velocityX, momentum.velocityY) / 14);
-        const horizontalLimit = Math.min(60, Math.max(24, stage.clientWidth * .08)) * speedFactor;
-        const verticalLimit = Math.min(60, Math.max(24, stage.clientHeight * .07)) * speedFactor;
-        const edgeX = -elasticScrollPosition(next.unclampedLeft, momentum.bounds.minScrollLeft, momentum.bounds.maxScrollLeft, horizontalLimit).overshoot;
-        const edgeY = pageDirection === "vertical" && sheet?.pdfUrl
-          && next.unclampedTop < momentum.bounds.minScrollTop
-          ? 0
-          : -elasticScrollPosition(next.unclampedTop, momentum.bounds.minScrollTop, momentum.bounds.maxScrollTop, verticalLimit).overshoot;
-        stopScrollMomentum({ endActivity: false });
-        startPanSpringBack(edgeX, edgeY);
-        return;
-      }
+      const hitEdge = next.unclampedLeft !== next.scrollLeft || next.unclampedTop !== next.scrollTop;
+      // Only end momentum when all moving axes have stopped; brushing one edge
+      // during a fast diagonal scroll must never freeze the other axis.
       if (!next.active) {
+        if (hitEdge) {
+          const speedFactor = Math.min(1.25, 1 + Math.hypot(momentum.velocityX, momentum.velocityY) / 14);
+          const horizontalLimit = Math.min(60, Math.max(24, stage.clientWidth * .08)) * speedFactor;
+          const verticalLimit = Math.min(60, Math.max(24, stage.clientHeight * .07)) * speedFactor;
+          const edgeX = -elasticScrollPosition(next.unclampedLeft, momentum.bounds.minScrollLeft, momentum.bounds.maxScrollLeft, horizontalLimit).overshoot;
+          const edgeY = pageDirection === "vertical" && sheet?.pdfUrl
+            && next.unclampedTop < momentum.bounds.minScrollTop
+            ? 0
+            : -elasticScrollPosition(next.unclampedTop, momentum.bounds.minScrollTop, momentum.bounds.maxScrollTop, verticalLimit).overshoot;
+          stopScrollMomentum({ endActivity: false });
+          startPanSpringBack(edgeX, edgeY);
+          return;
+        }
         stopScrollMomentum();
         return;
       }
@@ -4964,6 +4975,12 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       event.preventDefault();
       flushPendingZoom();
       stopScrollMomentum({ endActivity: false });
+      startScrollActivity();
+      if (wheelScrollEndTimerRef.current) window.clearTimeout(wheelScrollEndTimerRef.current);
+      wheelScrollEndTimerRef.current = window.setTimeout(() => {
+        wheelScrollEndTimerRef.current = null;
+        if (gestureRef.current.mode === INTERACTION_STATE.IDLE) endScrollActivity();
+      }, 140);
       const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? Math.max(1, stage.clientHeight) : 1;
       // A trackpad reports its horizontal component in deltaX and a mouse wheel
       // reports Shift-scroll in deltaY. Both have to reach a zoomed page or the

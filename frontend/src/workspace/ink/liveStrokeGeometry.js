@@ -28,7 +28,7 @@ function smoothingAmountFor(previous, point, next, smoothing) {
   const duration = Math.max(1, finite(next.t, 1) - finite(previous.t, -1));
   const velocity = (pointDistance(previous, point) + pointDistance(point, next)) / duration;
   const strength = clamp(finite(smoothing, .5), 0, 1);
-  return (.12 + strength * .22) + clamp(velocity / 2, 0, 1) * (.14 + strength * .26);
+  return (.18 + strength * .26) + clamp(velocity / 1.8, 0, 1) * (.18 + strength * .28);
 }
 
 /** Reproduces one interior sample of `smoothStrokePoints` without rebuilding the array. */

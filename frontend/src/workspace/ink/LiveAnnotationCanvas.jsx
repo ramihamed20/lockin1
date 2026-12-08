@@ -220,7 +220,12 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
       // A desynchronized canvas may present outside the compositor's frame,
       // which shortens pen-to-ink latency where the browser supports it
       // (Chromium); elsewhere the hint is ignored.
-      contextRef.current = canvas.getContext("2d", { desynchronized: true });
+      const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+      }
+      contextRef.current = ctx;
     }
     return contextRef.current;
   }, []);
