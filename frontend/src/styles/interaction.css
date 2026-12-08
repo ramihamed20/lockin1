@@ -629,6 +629,32 @@
   box-shadow: none;
 }
 
+/* iPad / tablet side rail: keep icon buttons clean without a background halo or pill. */
+@media (min-width: 640px) and (min-height: 560px) and (pointer: coarse),
+  (min-width: 640px) and (max-width: 1199px) and (min-height: 560px) {
+  :root .app-shell--rail .sidebar .nav-btn,
+  :root .app-shell--rail .sidebar .nav-btn:hover,
+  :root .app-shell--rail .sidebar .nav-btn.active,
+  :root .app-shell--rail .sidebar .nav-btn[aria-current="page"],
+  :root .app-shell--rail .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"],
+  :root .app-shell--rail .sidebar .rail-expand,
+  :root .app-shell--rail .sidebar .rail-expand:hover {
+    background: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  :root .app-shell--rail .sidebar .nav-btn.active,
+  :root .app-shell--rail .sidebar .nav-btn[aria-current="page"] {
+    color: var(--accent-text, var(--color-primary));
+    font-weight: 650;
+  }
+  :root .app-shell--rail .sidebar .ix-glider {
+    display: none !important;
+  }
+}
+
 /* Desktop account menu still works if the native Popover top-layer API is unavailable. */
 .account-menu.account-menu--popover[popover]:not(:popover-open) {
   display: block;
