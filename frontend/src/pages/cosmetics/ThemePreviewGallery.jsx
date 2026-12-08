@@ -1,0 +1,91 @@
+import { useState } from "react";
+import { useI18n } from "../../components/I18nProvider.jsx";
+import { cssVars } from "../../lib/utils.js";
+import { DRAFT_THEME_PREVIEWS, previewPaletteVariables } from "../../lib/cosmetics/themePreview.js";
+import "./theme-preview-gallery.css";
+
+const SCREENS = [
+  ["dashboard", "nav.dashboard"],
+  ["materials", "nav.materials"],
+  ["profile", "common.profile"]
+];
+
+function ThemeSample({ theme, screen }) {
+  const { t } = useI18n();
+  const variables = previewPaletteVariables(theme.palette);
+  if (!variables) return null;
+  return (
+    <div className="cosmetic-sample" data-testid="cosmetic-sample" data-preview-theme={theme.id} style={cssVars(variables)}>
+      <div className="cosmetic-sample-bar">
+        <strong>Lock-in</strong>
+        <span className="cosmetic-sample-accent">{t(SCREENS.find(([id]) => id === screen)?.[1] || "nav.dashboard")}</span>
+      </div>
+      {screen === "dashboard" && <>
+        <div className="cosmetic-sample-panel">
+          <strong>{t("dashboard.continueStudying")}</strong>
+          <span className="cosmetic-sample-muted" dir="auto">Oral Histology</span>
+          <span className="cosmetic-sample-action">{t("dashboard.resumeSheet")}</span>
+        </div>
+        <div className="cosmetic-sample-stats">
+          <div className="cosmetic-sample-panel"><span className="cosmetic-sample-muted">{t("dashboard.level")}</span><strong>12</strong></div>
+          <div className="cosmetic-sample-panel"><span className="cosmetic-sample-muted">XP</span><strong>4,250</strong></div>
+        </div>
+      </>}
+      {screen === "materials" && ["Oral Histology", "Anatomy", "Physiology"].map((subject) => (
+        <div className="cosmetic-sample-panel cosmetic-sample-subject" key={subject}>
+          <strong dir="auto">{subject}</strong>
+          <span className="cosmetic-sample-accent" aria-hidden="true">•</span>
+        </div>
+      ))}
+      {screen === "profile" && <div className="cosmetic-sample-panel cosmetic-sample-profile">
+        <span className="cosmetic-sample-avatar" aria-hidden="true">L</span>
+        <strong>{t("common.profile")}</strong>
+        <span className="cosmetic-sample-accent">{t("dashboard.level")} 12</span>
+        <span className="cosmetic-sample-muted">4,250 XP</span>
+      </div>}
+    </div>
+  );
+}
+
+export default function ThemePreviewGallery() {
+  const { t } = useI18n();
+  const [themeId, setThemeId] = useState(DRAFT_THEME_PREVIEWS[0].id);
+  const [screen, setScreen] = useState("dashboard");
+  const selectedTheme = DRAFT_THEME_PREVIEWS.find((theme) => theme.id === themeId) || DRAFT_THEME_PREVIEWS[0];
+
+  return (
+    <section className="cosmetic-gallery" aria-labelledby="cosmetic-gallery-title" data-testid="cosmetic-gallery">
+      <header className="cosmetic-gallery-heading">
+        <h2 id="cosmetic-gallery-title">{t("settings.themes")}</h2>
+        <p>{t("store.previewNotice")}</p>
+      </header>
+      <div className="cosmetic-gallery-layout">
+        <fieldset className="cosmetic-gallery-choices">
+          <legend>{t("settings.chooseTheme")}</legend>
+          <div className="cosmetic-gallery-grid">
+            {DRAFT_THEME_PREVIEWS.map((theme) => {
+              const variables = previewPaletteVariables(theme.palette);
+              if (!variables) return null;
+              return (
+                <label key={theme.id} className="cosmetic-gallery-choice">
+                  <input type="radio" name="cosmetic-preview-theme" value={theme.id} checked={themeId === theme.id} onChange={() => setThemeId(theme.id)} />
+                  <span className="cosmetic-gallery-swatch" style={cssVars(variables)} aria-hidden="true">
+                    <span /><span /><span />
+                  </span>
+                  <span className="cosmetic-gallery-name" dir="auto">{theme.name}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+        <section className="cosmetic-gallery-preview" aria-labelledby="cosmetic-preview-title">
+          <h3 id="cosmetic-preview-title" dir="auto">{t("settings.themePreviewNamed", { name: selectedTheme.name })}</h3>
+          <div className="cosmetic-gallery-screens" role="group" aria-label={t("settings.themePreviewNamed", { name: selectedTheme.name })}>
+            {SCREENS.map(([id, key]) => <button type="button" key={id} aria-pressed={screen === id} onClick={() => setScreen(id)}>{t(key)}</button>)}
+          </div>
+          <ThemeSample theme={selectedTheme} screen={screen} />
+        </section>
+      </div>
+    </section>
+  );
+}
