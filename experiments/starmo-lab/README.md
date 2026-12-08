@@ -1,13 +1,14 @@
 # Starmo Animation Lab · 0.1.6
 
-Local experimental branch. No production route, API, credentials, service worker, main-app dependency or student-data changes.
+Local experimental lab intended for branch 0.1.6. No production route, API, credentials, service worker, main-app dependency or student-data changes.
 
 ## Fast preview — no package install
 
 From the repository root:
 ```sh
 git fetch origin
-git switch preview/starmo-animation-lab-20261208
+git switch 0.1.6
+git pull --ff-only origin 0.1.6
 node experiments/starmo-lab/serve-offline.mjs
 ```
 Open http://127.0.0.1:5051/. Only explicit source assets are served over loopback. Original Canvas and Living Canvas V2 use the actual boy/girl PNGs. Test ten states, mouse/touch head response, breathing, secondary movement, 30/60 cap, reduced motion, isolated 10-second A/D benchmarks, JSON report. No network or npm dependency.
@@ -51,8 +52,8 @@ From the repository root. Covers both characters, original rig keyframes, all te
 - Run the full npm build in the lab; test Chrome, WebKit and physical iPhone/iPad/Android. Compare pixels to original, seams, clipping, state transitions, visibility, pause, reduced motion, asset-load failures. Test exported Rive files and missing animation names.
 - Benchmark each engine in isolation, record actual draw rate, long tasks, CPU, memory, GPU, battery and dropped frames. UI reports draw calls, not presented frames, and CPU submission is not GPU timing. Compare in the real PDF reader before any integration.
 - No facial rig added: head follows pointer in D; pupils, eyelids and mouth still require approved separately masked source features. D uses cached raster crops and affine secondary motion, not a deformable skeletal mesh. C is a mesh prototype.
-- Owner visual approval and staging-only validation required before choosing an engine. Do not merge into main or deploy.
+- Owner visual approval and staging-only validation required before choosing an engine. Do not merge into main or deploy. Merging the isolated lab into 0.1.6 does not activate a renderer in the product.
 
 ## Current validation
 
-Source-level finite-number check: 24,000 part-transform samples passed using existing motion data for both characters. JavaScript source syntax checks were performed on selected new modules. Dependency installation, browser rendering, npm build, Pillow asset generation, Rive compile/export and physical-device benchmarks remain unverified due to unavailable network/tooling in the authoring environment. No completed .riv binaries or production readiness claim.
+Source-level finite-number check: 24,000 part-transform samples passed using existing motion data for both characters. JavaScript source syntax checks were performed on selected new modules. Dependency installation, browser rendering, npm build, Pillow asset generation, Rive compile/export and physical-device benchmarks remain unverified due to unavailable network/tooling in the authoring environment. No completed .riv binaries or production readiness claim. Rive CLI official setup confirms account-free local preview and account-required signed export: https://rive.app/docs/cli/getting-started .
