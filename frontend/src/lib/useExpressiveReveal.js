@@ -14,10 +14,13 @@ export function useExpressiveReveal(visible, { distance = 14, scale = 0.96, opac
     const restore = () => {
       element.style.transform = prior.transform;
       element.style.opacity = prior.opacity;
-      element.removeAttribute("data-motion6-driven");
     };
     track.move(REST_POSE, { duration: 330, finish: restore });
-    return () => { track.destroy(); restore(); };
+    return () => {
+      track.destroy();
+      restore();
+      element.removeAttribute("data-motion6-driven");
+    };
   }, [visible, distance, opacity, scale]);
   return ref;
 }

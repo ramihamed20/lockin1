@@ -952,12 +952,13 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     if (!drawerOpen || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
     const drawer = drawerRef.current;
     if (!drawer) return;
+    const motionStart = Math.abs(drawerMotion.current?.spring.getState().value || 0);
     drawerGestureRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      lastDistance: 0,
-      motionStart: Math.abs(drawerMotion.current?.spring.getState().value || 0),
+      lastDistance: motionStart,
+      motionStart,
       lastTime: event.timeStamp,
       velocity: 0,
       intent: "pending",
