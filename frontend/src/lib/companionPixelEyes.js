@@ -47,11 +47,12 @@ export function analyzeEye(pixels,width,height){
 function surface(width,height){const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;return canvas;}
 function put(canvas,bytes){const ctx=canvas.getContext("2d");const img=ctx.createImageData(canvas.width,canvas.height);img.data.set(bytes);ctx.putImageData(img,0,0);}
 export function createPixelEyes(image,character){
-  // Approved assets are 1280×1280; source-calibrated masks must never be guessed for other files.
-  if(image.width!==1280||image.height!==1280)return null;
+  // Approved assets are 1254×1254; boxes are calibrated in a 1280 reference view; source-calibrated masks must never be guessed for other files.
+  if(image.width!==1254||image.height!==1254)return null;
   const eyes=[];
   try{
-    for(const [x,y,w,h] of boxes[character==="girl"?"girl":"boy"]){
+    for(const box of boxes[character==="girl"?"girl":"boy"]){
+      const [x,y,w,h]=box.map(value=>Math.round(value*1254/1280));
       const source=surface(w,h),ctx=source.getContext("2d",{willReadFrequently:true});
       ctx.drawImage(image,x,y,w,h,0,0,w,h);
       const layers=analyzeEye(ctx.getImageData(0,0,w,h).data,w,h);
