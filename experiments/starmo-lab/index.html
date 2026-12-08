@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Lock-in · Starmo Motion Lab</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#0a1020;color:#f0f4ff}*{box-sizing:border-box}
+body{max-width:1160px;margin:auto;padding:24px}header{margin-bottom:24px}h1{font-size:clamp(24px,4vw,42px);margin:8px 0}p{line-height:1.6;color:#a6b4ce}small{color:#a6b4ce}
+.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center;padding:16px;background:#111c31;border:1px solid #26354f;border-radius:18px;margin-bottom:16px}
+button,select,input{font:inherit;color:inherit}button,select{min-height:44px;border:1px solid #405271;background:#1b2a45;border-radius:10px;padding:8px 14px;cursor:pointer}button[aria-pressed=true]{background:#3558bc;border-color:#789dff}button:disabled{opacity:.45;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.panel{border:1px solid #26354f;border-radius:20px;background:#111a2c;padding:18px;min-width:0}.stage{aspect-ratio:1;display:grid;place-items:center;overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at center,#263754,#0d1527);position:relative}.stage canvas,.stage img{width:100%;height:100%;object-fit:contain;display:block}.stage canvas{max-width:100%;max-height:100%}.stage [hidden]{display:none!important}h2{font-size:18px;margin:0 0 12px}.status{min-height:48px;font-size:13px;line-height:1.6;overflow-wrap:anywhere}.metrics{font:14px ui-monospace,monospace;direction:ltr;color:#c7d8ff;min-height:24px}label{display:flex;align-items:center;gap:8px}input[type=file]{max-width:100%;font-size:12px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.tag{letter-spacing:1px;color:#99b3fc;font-size:12px}.footer{font-size:13px}
+@media(max-width:760px){body{padding:14px}.grid{grid-template-columns:1fr}.stage{max-width:360px;margin:auto}.controls{padding:12px}}
+</style>
+</head>
+<body>
+<header><span class="tag">LOCK-IN / INTERNAL EXPERIMENT</span><h1>مختبر حركة ستارمو</h1><p>مقارنة الرسمة الأصلية على محرك الموقع وPixiJS وRive. لا توجد طلبات API أو بيانات طلاب أو تغيير في إعدادات المنصة.</p></header>
+<div class="controls">
+<label>الشخصية <select id="character"><option value="boy">Starmo</option><option value="girl">Starsea</option></select></label>
+<button data-state="idle" aria-pressed="true">هدوء</button><button data-state="invite" aria-pressed="false">تحية</button><button data-state="speaking" aria-pressed="false">شرح</button><button data-state="thinking" aria-pressed="false">تفكير</button><button data-state="saved" aria-pressed="false">احتفال</button><button data-state="settle" aria-pressed="false">استقرار</button>
+<label>معدل Pixi <select id="fps"><option>60</option><option>30</option></select></label><button id="pause" aria-pressed="false">إيقاف الحركة</button>
+</div>
+<main class="grid">
+<section class="panel"><h2>A · Original Canvas</h2><div class="stage" id="original-stage"><canvas id="original" width="512" height="512"></canvas></div><p class="status" id="original-status" role="status">تحميل الرسمة الأصلية…</p><div class="metrics" id="original-metrics">—</div></section>
+<section class="panel"><h2>B · Rive Canvas</h2><div class="stage"><canvas id="rive" width="512" height="512"></canvas></div><p class="status" id="rive-status" role="status">بانتظار ملف Rive حقيقي للشخصية المختارة.</p><label>ملف .riv <input id="rive-file" type="file" accept=".riv"></label><div class="actions"><button id="rive-unload">إزالة الملف</button></div><div class="metrics">Named animations / no fake baseline</div></section>
+<section class="panel"><h2>C · PixiJS Mesh</h2><div class="stage" id="pixi-stage"></div><p class="status" id="pixi-status" role="status">تحميل نموذج الشبكة المرنة…</p><div class="metrics" id="pixi-metrics">—</div></section>
+</main>
+<p class="footer">الأرقام تخص اختبارًا محليًا فقط. يعرض Pixi زمن إرسال الرسم إلى المحرك لا زمن GPU الكامل، ولا تقيس اللوحة ذاكرة GPU. اختبر المحركات منفردة قبل المقارنة النهائية. لا يتم تصدير الملف المرفوع أو إرساله إلى الخادم.</p>
+<script type="module" src="./main.mjs"></script>
+</body></html>

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+rive-source/
+public/rigs/*.riv
+playwright-report/
+test-results/
