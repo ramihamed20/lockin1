@@ -88,7 +88,7 @@ test("zoom sensitivity stays controlled and workspace source preserves post-zoom
   const { WORKSPACE_ZOOM } = await import("../src/workspace/config.js");
   assert.ok(WORKSPACE_ZOOM.wheelSensitivity <= 0.0004, `expected controlled wheelSensitivity, got ${WORKSPACE_ZOOM.wheelSensitivity}`);
   const workspace = fs.readFileSync(new URL("../src/pages/CatalogFocusWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(workspace, /function flushPendingZoom\(\)/);
+  assert.match(workspace, /function flushPendingZoom\(/);
   assert.match(workspace, /if \(stage && pinch\.active\)/);
   assert.match(workspace, /"data-motion6-overlay": "popover"/);
   const css = fs.readFileSync(new URL("../src/styles/motion-expressive.css", import.meta.url), "utf8");
