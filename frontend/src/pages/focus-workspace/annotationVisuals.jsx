@@ -22,9 +22,9 @@ function WorkspaceAnnotation({ annotation, draft = false, interactionOnly = fals
     }
     const opacity = groupedHighlighter ? 1 : draft ? Math.min(geometry.opacity, annotation.type === "pen" ? 1 : .68) : geometry.opacity;
     let mark = null;
-    if (geometry.kind === "dot") mark = <ellipse {...common} cx={geometry.x} cy={geometry.y} rx={geometry.radiusX ?? geometry.radius} ry={geometry.radiusY ?? geometry.radius} fill={annotation.color} opacity={opacity} />;
-    if (geometry.kind === "centerline") mark = <path {...common} d={geometry.path} fill="none" stroke={annotation.color} strokeWidth={geometry.width} strokeLinecap="round" strokeLinejoin="round" opacity={opacity} />;
-    if (geometry.kind === "outline") mark = <path {...common} d={geometry.path} fill={annotation.color} opacity={opacity} />;
+    if (geometry.kind === "dot") mark = <ellipse {...common} cx={geometry.x} cy={geometry.y} rx={geometry.radiusX ?? geometry.radius} ry={geometry.radiusY ?? geometry.radius} fill={annotation.color} opacity={opacity} shapeRendering="geometricPrecision" />;
+    if (geometry.kind === "centerline") mark = <path {...common} d={geometry.path} fill="none" stroke={annotation.color} strokeWidth={geometry.width} strokeLinecap="round" strokeLinejoin="round" opacity={opacity} shapeRendering="geometricPrecision" />;
+    if (geometry.kind === "outline") mark = <path {...common} d={geometry.path} fill={annotation.color} opacity={opacity} shapeRendering="geometricPrecision" />;
     if (!annotation.erasures?.length) return mark;
     const maskId = `${idPrefix}-erase-${sanitizeSvgId(annotation.id)}`;
     // Erasure radii are in eraser space (1/1000 of the page's longer side), so

@@ -275,7 +275,7 @@ export function smoothStrokePoints(points, smoothing = .5) {
     const duration = Math.max(1, finite(next.t, index + 1) - finite(previous.t, index - 1));
     const velocity = (pointDistance(previous, point) + pointDistance(point, next)) / duration;
     const strength = clamp(finite(smoothing, .5), 0, 1);
-    const smoothingAmount = (.04 + strength * .1) + clamp(velocity / 2.4, 0, 1) * (.1 + strength * .2);
+    const smoothingAmount = (.12 + strength * .22) + clamp(velocity / 2, 0, 1) * (.14 + strength * .26);
     const centerX = (previous.x + point.x * 2 + next.x) / 4;
     const centerY = (previous.y + point.y * 2 + next.y) / 4;
     smoothed.push({ ...point, x: point.x + (centerX - point.x) * smoothingAmount, y: point.y + (centerY - point.y) * smoothingAmount });
@@ -395,7 +395,40 @@ export function strokeOutlinePathRange(points, radii, fromIndex = 0, toPage = ID
   if (!Array.isArray(points) || points.length < 2 || start >= points.length) return "";
   // An appended range starts on the last sample already painted, so it joins it.
   const first = Math.max(0, start - 1);
-  const write = (x, y) => `${format(x * toPage.x)} ${format(y * toPage.y)}`;
+  const write = (x, y) => `${format(x)} ${format(y)}`;
+  // Drop near-collinear edge vertices (< 0.035 page units, < 0.03px on screen)
+  // so smooth quadratic curves stay both visually exact and compact.
+  const simplifyEdge = (edge) => {
+    if (edge.length <= 2) return edge;
+    const kept = [edge[0]];
+    for (let index = 1; index < edge.length - 1; index += 1) {
+      const start = kept[kept.length - 1];
+      const point = edge[index];
+      const end = edge[index + 1];
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const lenSq = dx * dx + dy * dy;
+      const dist = lenSq < 1e-12
+        ? Math.hypot(point.x - start.x, point.y - start.y)
+        : Math.abs((point.x - start.x) * dy - (point.y - start.y) * dx) / Math.sqrt(lenSq);
+      if (dist >= .035) kept.push(point);
+    }
+    kept.push(edge[edge.length - 1]);
+    return kept;
+  };
+  const traceCurvedEdge = (edge, leadCommand) => {
+    const pts = simplifyEdge(edge);
+    if (pts.length === 2) return `${leadCommand}${write(pts[0].x, pts[0].y)} L${write(pts[1].x, pts[1].y)}`;
+    let out = `${leadCommand}${write(pts[0].x, pts[0].y)}`;
+    out += ` L${write((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2)}`;
+    for (let index = 1; index < pts.length - 1; index += 1) {
+      const curr = pts[index];
+      const next = pts[index + 1];
+      out += ` Q${write(curr.x, curr.y)} ${write((curr.x + next.x) / 2, (curr.y + next.y) / 2)}`;
+    }
+    const last = pts[pts.length - 1];
+    return `${out} L${write(last.x, last.y)}`;
+  };
   // Unit direction and length of the segment that ends at each index.
   const directions = [];
   let lastDirection = null;
@@ -412,11 +445,11 @@ export function strokeOutlinePathRange(points, radii, fromIndex = 0, toPage = ID
   let right = [];
   const offset = (index, normalX, normalY, distance) => {
     const point = points[index];
-    left.push(write(point.x + normalX * distance, point.y + normalY * distance));
-    right.push(write(point.x - normalX * distance, point.y - normalY * distance));
+    left.push({ x: (point.x + normalX * distance) * toPage.x, y: (point.y + normalY * distance) * toPage.y });
+    right.push({ x: (point.x - normalX * distance) * toPage.x, y: (point.y - normalY * distance) * toPage.y });
   };
   const closeStrip = () => {
-    if (left.length >= 2) path += `M${left.join(" L")} L${right.reverse().join(" L")} Z`;
+    if (left.length >= 2) path += `${traceCurvedEdge(left, "M")} ${traceCurvedEdge(right.reverse(), "L")} Z`;
     left = [];
     right = [];
   };

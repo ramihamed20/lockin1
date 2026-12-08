@@ -234,7 +234,7 @@ import { ActiveStudyExitDialog } from "../components/shared/CheckpointExitDialog
 import { acknowledgeFocusDocument, markFocusDocumentDirty, registerOpenFocusDocument } from "../offline/focusSync.js";
 import { readActiveStudyRun } from "../offline/activeStudy.js";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
-import { AUTOSAVE_IDLE_MS, COLORS, CONFIGURABLE_TOOLS, DRAWING_TOOLS, ERASER_MODES, FAVORITE_COLORS_KEY, FINGER_SCROLL_HINT_KEY, HOLD_ENDPOINT_TOLERANCE_PX, HOLD_RECOGNITION_MS, HORIZONTAL_READING_ZOOM_FLOOR, MAX_FOCUS_ZOOM, MAX_PALETTE_COLORS, MIN_FOCUS_ZOOM, NO_ANNOTATIONS, PAGE_BACKGROUND_CHOICES, PAGE_COUNT, PAGE_SPACE, PAGE_WIDTH, PEN_PROFILE_OPTIONS, POPOVER_SURFACES, PRIMARY_WRITE_TOOLS, RECENT_COLORS_KEY, SERVER_SYNC_DELAY_MS, SPRING_DEADLINE_MS, STATUS_MESSAGE_MS, SWATCH_TOOLS, TOOL_ITEMS, TOOL_MEMORY_KEY, WORKSPACE_SETTINGS_KEY, ZOOM_OVERSHOOT_RATIO, ZOOM_SETTLE_MS, isStageControl, isUnfinished } from "./focus-workspace/constants.js";
+import { AUTOSAVE_IDLE_MS, COLORS, CONFIGURABLE_TOOLS, DRAWING_TOOLS, ERASER_MODES, FAVORITE_COLORS_KEY, FINGER_SCROLL_HINT_KEY, HOLD_ENDPOINT_TOLERANCE_PX, HOLD_RECOGNITION_MS, HORIZONTAL_READING_ZOOM_FLOOR, MAX_FOCUS_ZOOM, MAX_PALETTE_COLORS, MIN_FOCUS_ZOOM, NO_ANNOTATIONS, PAGE_BACKGROUND_CHOICES, PAGE_COUNT, PAGE_SPACE, PAGE_WIDTH, PEN_PROFILE_OPTIONS, POPOVER_SURFACES, PRIMARY_WRITE_TOOLS, RECENT_COLORS_KEY, SERVER_SYNC_DELAY_MS, SPRING_DEADLINE_MS, STATUS_MESSAGE_MS, SWATCH_TOOLS, TOOL_ITEMS, TOOL_MEMORY_KEY, WORKSPACE_SETTINGS_KEY, ZOOM_OVERSHOOT_RATIO, isStageControl, isUnfinished } from "./focus-workspace/constants.js";
 import { StudyModeDialog } from "./focus-workspace/studyDialogs.jsx";
 import { ACTIVE_RESULT_STAGES, clearActiveStudyDraft, clearActiveStudyEntry, clearActiveStudyResume, readActiveStudyDraft, readActiveStudyEntry, readActiveStudyResume, writeActiveStudyEntry, writeActiveStudyResume } from "./focus-workspace/activeStudyStorage.js";
 import { ActiveStudyQuiz } from "./focus-workspace/ActiveStudyQuiz.jsx";
@@ -3830,9 +3830,12 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     });
     // X always obeys the physical PDF edges. Y remains focal-exact while
     // zooming in and is constrained only while zooming out or two-finger panning.
-    pinch.elasticX = resistedDistance(constrained.overflowX, WORKSPACE_GESTURE.pinchElasticLimit);
+    // `elasticFactor` decays smoothly from 1 to 0 during settle so the page
+    // glides back to center before the committed layout swaps in.
+    const elasticFactor = Number.isFinite(pinch.elasticFactor) ? pinch.elasticFactor : 1;
+    pinch.elasticX = resistedDistance(constrained.overflowX, WORKSPACE_GESTURE.pinchElasticLimit) * elasticFactor;
     if (displayScale <= pinch.initialScale + Number.EPSILON) {
-      pinch.elasticY = resistedDistance(constrained.overflowY, WORKSPACE_GESTURE.pinchElasticLimit);
+      pinch.elasticY = resistedDistance(constrained.overflowY, WORKSPACE_GESTURE.pinchElasticLimit) * elasticFactor;
       root.style.transform = `translate3d(${constrained.translateX + pinch.elasticX}px, ${constrained.translateY + pinch.elasticY}px, 0) scale(${ratio})`;
       return;
     }
@@ -3936,20 +3939,36 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     complete?.();
   }
 
-  /** Animates a pinch that overshot a zoom limit back to the legal scale. */
+  /**
+   * Smoothly springs a pinch back to its legal zoom and centered/bounded
+   * alignment before committing the DOM layout, preventing post-commit jumps.
+   */
   function settleZoomOvershoot(pinch, finalZoom, commit) {
     const gesture = gestureRef.current;
     const from = Number.isFinite(pinch.displayScale) ? pinch.displayScale : finalZoom;
-    if (Math.abs(from - finalZoom) < .002 || prefersReducedMotion() || !documentRef.current) {
+    const needsScaleSettle = Math.abs(from - finalZoom) >= .0015;
+    const needsElasticSettle = Math.abs(pinch.elasticX || 0) >= .5 || Math.abs(pinch.elasticY || 0) >= .5;
+    if ((!needsScaleSettle && !needsElasticSettle) || prefersReducedMotion() || !documentRef.current) {
       pinch.displayScale = finalZoom;
+      pinch.elasticFactor = 0;
+      pinch.elasticX = 0;
+      pinch.elasticY = 0;
       commit();
       return;
     }
     gesture.mode = INTERACTION_STATE.SETTLING;
     const started = window.performance.now();
+    let lastTime = started;
+    let scaleLog = Math.log(Math.max(.001, from) / Math.max(.001, finalZoom)) * 1000;
+    let scaleVelocity = 0;
+    let elasticPercent = needsElasticSettle ? 100 : 0;
+    let elasticVelocity = 0;
     const finish = () => {
       pinch.displayScale = finalZoom;
+      pinch.elasticFactor = 0;
       renderLivePinchTransform(pinch);
+      pinch.elasticX = 0;
+      pinch.elasticY = 0;
       commit();
     };
     gesture.zoomSettleComplete = finish;
@@ -3957,10 +3976,19 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const current = gestureRef.current;
       current.zoomSettleRafId = null;
       if (current.zoomSettleComplete !== finish) return;
-      const progress = Math.min(1, (now - started) / ZOOM_SETTLE_MS);
-      pinch.displayScale = from + (finalZoom - from) * (1 - (1 - progress) ** 3);
+      const elapsed = Math.max(1, now - lastTime);
+      lastTime = now;
+      const nextScale = advanceSpring({ value: scaleLog, velocity: scaleVelocity, target: 0, stiffness: 220, damping: 29.5 }, elapsed);
+      const nextElastic = advanceSpring({ value: elasticPercent, velocity: elasticVelocity, target: 0, stiffness: 220, damping: 29.5 }, elapsed);
+      scaleLog = nextScale.value;
+      scaleVelocity = nextScale.velocity;
+      elasticPercent = nextElastic.value;
+      elasticVelocity = nextElastic.velocity;
+      pinch.displayScale = finalZoom * Math.exp(scaleLog / 1000);
+      pinch.elasticFactor = Math.max(0, elasticPercent / 100);
       renderLivePinchTransform(pinch);
-      if (progress < 1) {
+      const settled = (nextScale.settled && nextElastic.settled) || now - started >= SPRING_DEADLINE_MS;
+      if (!settled) {
         current.zoomSettleRafId = requestAnimationFrame(step);
         return;
       }
@@ -4924,14 +4952,19 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       ]);
       if (!started) return;
       gesture.pinch.source = "wheel";
+      gesture.pinch.rawScale = gesture.pinch.initialScale;
     }
     gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : event.clientX;
     gesture.pinch.currentFocalY = event.clientY;
     const zoomDelta = Math.max(-320, Math.min(320, event.deltaY * (event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 120 : 1)));
-    gesture.pinch.currentScale = clampReaderZoom(
-      gesture.pinch.currentScale * Math.exp(-zoomDelta * WORKSPACE_ZOOM.wheelSensitivity)
-    );
-    gesture.pinch.displayScale = gesture.pinch.currentScale;
+    const baseRaw = Number.isFinite(gesture.pinch.rawScale) ? gesture.pinch.rawScale : gesture.pinch.currentScale;
+    const rawScale = Math.max(MIN_FOCUS_ZOOM * .2, Math.min(MAX_FOCUS_ZOOM * 4, baseRaw * Math.exp(-zoomDelta * WORKSPACE_ZOOM.wheelSensitivity)));
+    gesture.pinch.rawScale = rawScale;
+    const elasticZoom = elasticZoomScale(rawScale, minimumAllowedZoom(), MAX_FOCUS_ZOOM, ZOOM_OVERSHOOT_RATIO);
+    gesture.pinch.currentScale = elasticZoom.legal;
+    gesture.pinch.displayScale = pageDirection === "horizontal"
+      ? Math.max(HORIZONTAL_READING_ZOOM_FLOOR, elasticZoom.display)
+      : elasticZoom.display;
     scheduleLivePinchFrame();
     if (wheelZoomEndTimerRef.current) window.clearTimeout(wheelZoomEndTimerRef.current);
     wheelZoomEndTimerRef.current = window.setTimeout(() => {

@@ -74,5 +74,6 @@ test("a smooth stroke is one strip, not a quad and a disc per sample", () => {
   };
   const geometry = strokeRenderGeometry(smooth, A4);
   assert.equal((geometry.path.match(/M/g) || []).length, 3, "one strip and its two end discs");
+  assert.ok(geometry.path.includes(" Q"), "curved stroke outlines should emit Quadratic Bezier segments");
   assert.ok(geometry.path.length / smooth.points.length < 30, `${geometry.path.length / smooth.points.length} characters per sample`);
 });
