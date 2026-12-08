@@ -3528,7 +3528,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const rawLeft = pan.left - delta.x + (delta.x ? pan.baseVirtualX : 0);
       const left = elasticScrollPosition(rawLeft, pan.bounds.minScrollLeft, pan.bounds.maxScrollLeft, pan.limits.x);
       stage.scrollLeft = left.legal;
-      elasticX = delta.x ? -left.overshoot : 0;
+      // Clamp cleanly at horizontal sheet edges instead of rubber-banding sideways
+      // so diagonal/vertical drags glide smoothly along the edges without stopping momentum.
+      elasticX = 0;
     }
     if (movesVertically) {
       const rawTop = pan.top - delta.y + (delta.y ? pan.baseVirtualY : 0);
@@ -3685,21 +3687,19 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       momentum.scrollTop = next.scrollTop;
       stage.scrollLeft = next.scrollLeft;
       stage.scrollTop = next.scrollTop;
-      const hitEdge = next.unclampedLeft !== next.scrollLeft || next.unclampedTop !== next.scrollTop;
-      // Only end momentum when all moving axes have stopped; brushing one edge
-      // during a fast diagonal scroll must never freeze the other axis.
+      const hitVerticalEdge = next.unclampedTop !== next.scrollTop;
+      // Only end momentum when all moving axes have stopped; brushing a side
+      // edge glides cleanly along the edge without bouncing or freezing scroll.
       if (!next.active) {
-        if (hitEdge) {
+        if (hitVerticalEdge) {
           const speedFactor = Math.min(1.25, 1 + Math.hypot(momentum.velocityX, momentum.velocityY) / 14);
-          const horizontalLimit = Math.min(60, Math.max(24, stage.clientWidth * .08)) * speedFactor;
           const verticalLimit = Math.min(60, Math.max(24, stage.clientHeight * .07)) * speedFactor;
-          const edgeX = -elasticScrollPosition(next.unclampedLeft, momentum.bounds.minScrollLeft, momentum.bounds.maxScrollLeft, horizontalLimit).overshoot;
           const topEdgeLimit = pageDirection === "vertical" && sheet?.pdfUrl && next.unclampedTop < momentum.bounds.minScrollTop
             ? Math.min(verticalLimit, 24)
             : verticalLimit;
           const edgeY = -elasticScrollPosition(next.unclampedTop, momentum.bounds.minScrollTop, momentum.bounds.maxScrollTop, topEdgeLimit).overshoot;
           stopScrollMomentum({ endActivity: false });
-          startPanSpringBack(edgeX, edgeY);
+          startPanSpringBack(0, edgeY);
           return;
         }
         stopScrollMomentum();
