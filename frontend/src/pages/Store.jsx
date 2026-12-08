@@ -7,6 +7,8 @@ import { useI18n } from "../components/I18nProvider.jsx";
 
 // Ordinary deployable builds retain the existing coming-soon storefront.
 const FIXTURE_PREVIEW = typeof __E2E_CATALOG_MATERIALS__ !== "undefined" && __E2E_CATALOG_MATERIALS__ !== null;
+const PublishedThemeGallery = FIXTURE_PREVIEW || import.meta.env.DEV
+  ? lazyWithRecovery(() => import("./cosmetics/PublishedThemeGallery.jsx")) : null;
 const ThemePreviewGallery = FIXTURE_PREVIEW || import.meta.env.DEV
   ? lazyWithRecovery(() => import("./cosmetics/ThemePreviewGallery.jsx")) : null;
 
@@ -15,7 +17,9 @@ const ThemePreviewGallery = FIXTURE_PREVIEW || import.meta.env.DEV
 export default function Store({ onLockBalanceChange, onCartCountChange }) {
   const { t } = useI18n();
   const { search } = useLocation();
-  const showPreview = ThemePreviewGallery && new URLSearchParams(search).get("preview") === "themes";
+  const preview = new URLSearchParams(search).get("preview");
+  const showPreview = ThemePreviewGallery && preview === "themes";
+  const showPublished = PublishedThemeGallery && preview === "published-themes";
 
   useEffect(() => {
     onCartCountChange?.(0);
@@ -24,7 +28,7 @@ export default function Store({ onLockBalanceChange, onCartCountChange }) {
 
   return (
     <Page title={t("nav.store")} subtitle={t("store.subtitle")}>
-      {showPreview ? <ThemePreviewGallery /> : <EmptyState title={t("store.comingSoon")} text={t("store.comingSoonBody")} />}
+      {showPublished ? <PublishedThemeGallery /> : showPreview ? <ThemePreviewGallery /> : <EmptyState title={t("store.comingSoon")} text={t("store.comingSoonBody")} />}
     </Page>
   );
 }

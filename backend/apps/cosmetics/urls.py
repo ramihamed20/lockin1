@@ -7,9 +7,13 @@ from .views import (
     CosmeticProductView,
 )
 
+from .theme_views import PublishedThemeView, ThemePublishView
+
 app_name = "cosmetics"
 
 urlpatterns = [
+    path("cosmetics/themes", PublishedThemeView.as_view(), name="themes"),
+    path("cosmetics/admin/themes/<uuid:product_id>/publish", ThemePublishView.as_view(), name="theme-publish"),
     path("cosmetics/catalog", CosmeticCatalogView.as_view(), name="catalog"),
     path("cosmetics/products/<uuid:pk>", CosmeticProductView.as_view(), name="product"),
     path("cosmetics/inventory", CosmeticInventoryView.as_view(), name="inventory"),

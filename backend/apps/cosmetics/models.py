@@ -166,3 +166,29 @@ class CosmeticEquipment(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user_id}:{self.slot}"
+
+
+class ThemeRelease(models.Model):
+    """Published theme preview palette. Publication service owns all writes."""
+
+    product = models.ForeignKey(
+        CosmeticProduct, on_delete=models.PROTECT, related_name="theme_releases"
+    )
+    version = models.PositiveIntegerField()
+    palette = models.JSONField()
+    published_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="theme_releases_published"
+    )
+    published_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-version",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("product", "version"), name="cosmetic_theme_version_once"
+            ),
+            models.CheckConstraint(condition=Q(version__gt=0), name="cosmetic_theme_version_gt0"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.product_id}:v{self.version}"

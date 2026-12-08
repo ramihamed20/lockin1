@@ -47,11 +47,12 @@ function ThemeSample({ theme, screen }) {
   );
 }
 
-export default function ThemePreviewGallery() {
+export default function ThemePreviewGallery({ themes = DRAFT_THEME_PREVIEWS }) {
   const { t } = useI18n();
-  const [themeId, setThemeId] = useState(DRAFT_THEME_PREVIEWS[0].id);
+  const [themeId, setThemeId] = useState(themes[0]?.id ?? "");
   const [screen, setScreen] = useState("dashboard");
-  const selectedTheme = DRAFT_THEME_PREVIEWS.find((theme) => theme.id === themeId) || DRAFT_THEME_PREVIEWS[0];
+  const selectedTheme = themes.find((theme) => theme.id === themeId) || themes[0];
+  if (!selectedTheme) return null;
 
   return (
     <section className="cosmetic-gallery" aria-labelledby="cosmetic-gallery-title" data-testid="cosmetic-gallery">
@@ -63,12 +64,12 @@ export default function ThemePreviewGallery() {
         <fieldset className="cosmetic-gallery-choices">
           <legend>{t("settings.chooseTheme")}</legend>
           <div className="cosmetic-gallery-grid">
-            {DRAFT_THEME_PREVIEWS.map((theme) => {
+            {themes.map((theme) => {
               const variables = previewPaletteVariables(theme.palette);
               if (!variables) return null;
               return (
                 <label key={theme.id} className="cosmetic-gallery-choice">
-                  <input type="radio" name="cosmetic-preview-theme" value={theme.id} checked={themeId === theme.id} onChange={() => setThemeId(theme.id)} />
+                  <input type="radio" name="cosmetic-preview-theme" value={theme.id} checked={selectedTheme.id === theme.id} onChange={() => setThemeId(theme.id)} />
                   <span className="cosmetic-gallery-swatch" style={cssVars(variables)} aria-hidden="true">
                     <span /><span /><span />
                   </span>
