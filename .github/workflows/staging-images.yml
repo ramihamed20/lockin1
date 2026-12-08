@@ -62,6 +62,7 @@ jobs:
             VITE_APP_VERSION=staging-${{ github.sha }}
             VITE_API_BASE_URL=/api/v1
             VITE_WALLET_PILOT=true
+            VITE_COSMETICS_PREVIEW=true
             VITE_SUPPORT_EMAIL=preview@staging.lockin.ly
             VITE_LEGAL_ENTITY=Lock-in Staging
             VITE_LEGAL_JURISDICTION=Libya

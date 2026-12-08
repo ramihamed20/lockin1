@@ -17,6 +17,7 @@ ARG VITE_LEGAL_JURISDICTION
 ARG VITE_POLICY_VERSION
 ARG VITE_OFFLINE_LEASE_PUBLIC_KEY
 ARG VITE_WALLET_PILOT=false
+ARG VITE_COSMETICS_PREVIEW=false
 
 # Legal identity and a support destination are launch requirements. They are
 # intentionally public build values, never secrets.
@@ -48,7 +49,8 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
     VITE_LEGAL_JURISDICTION=$VITE_LEGAL_JURISDICTION \
     VITE_POLICY_VERSION=$VITE_POLICY_VERSION \
     VITE_OFFLINE_LEASE_PUBLIC_KEY=$VITE_OFFLINE_LEASE_PUBLIC_KEY \
-    VITE_WALLET_PILOT=$VITE_WALLET_PILOT
+    VITE_WALLET_PILOT=$VITE_WALLET_PILOT \
+    VITE_COSMETICS_PREVIEW=$VITE_COSMETICS_PREVIEW
 
 # Vite copies public/ into dist/ verbatim. Those files -- about 18 MB of theme
 # art, icons and video -- rarely change, while the built bundle changes every
