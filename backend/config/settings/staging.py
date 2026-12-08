@@ -36,7 +36,9 @@ WALLET2_CODE_HMAC_KEY = hmac.digest(
     SECRET_KEY.encode("utf-8"), b"lockin/staging/wallet-voucher/v1", "sha256"  # noqa: F405
 ).hex()
 
-INSTALLED_APPS = [*INSTALLED_APPS, "apps.wallet2.apps.Wallet2Config"]  # noqa: F405
+INSTALLED_APPS = [*INSTALLED_APPS, "apps.wallet2.apps.Wallet2Config", "apps.cosmetics.apps.CosmeticsConfig"]  # noqa: F405
+# Isolated synthetic catalogue and ownership only; no checkout.
+COSMETICS_API_ENABLED = True
 ROOT_URLCONF = "config.urls_wallet_staging"
 WALLET2_ENABLED = WALLET2_STUDENT_API_ENABLED = WALLET2_ADMIN_API_ENABLED = True
 WALLET2_ISSUANCE_ENABLED = WALLET2_TRANSFERS_ENABLED = WALLET2_CHECKOUT_ENABLED = True

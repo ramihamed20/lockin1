@@ -9,7 +9,7 @@ import { useI18n } from "../components/I18nProvider.jsx";
 const FIXTURE_PREVIEW = typeof __E2E_CATALOG_MATERIALS__ !== "undefined" && __E2E_CATALOG_MATERIALS__ !== null;
 const STAGING_PREVIEW = import.meta.env.VITE_COSMETICS_PREVIEW === "true" &&
   /^staging-[0-9a-f]{40}$/.test(import.meta.env.VITE_APP_VERSION || "");
-const PublishedThemeGallery = FIXTURE_PREVIEW || import.meta.env.DEV
+const PublishedThemeGallery = STAGING_PREVIEW || FIXTURE_PREVIEW || import.meta.env.DEV
   ? lazyWithRecovery(() => import("./cosmetics/PublishedThemeGallery.jsx")) : null;
 const StorePreview = STAGING_PREVIEW || FIXTURE_PREVIEW || import.meta.env.DEV
   ? lazyWithRecovery(() => import("./cosmetics/StorePreview.jsx")) : null;
@@ -33,7 +33,7 @@ export default function Store({ onLockBalanceChange, onCartCountChange }) {
 
   return (
     <Page title={t("nav.store")} subtitle={t("store.subtitle")}>
-      {showPublished ? <PublishedThemeGallery /> : showStore ? <StorePreview initialCategory={preview === "decorations" ? "decorations" : "themes"} /> : showPreview ? <ThemePreviewGallery allowStudio={STAGING_PREVIEW || preview === "studio"} /> : <EmptyState title={t("store.comingSoon")} text={t("store.comingSoonBody")} />}
+      {showPublished ? <PublishedThemeGallery /> : showStore ? <StorePreview allowInventory={STAGING_PREVIEW} initialCategory={preview === "decorations" ? "decorations" : "themes"} /> : showPreview ? <ThemePreviewGallery allowStudio={STAGING_PREVIEW || preview === "studio"} /> : <EmptyState title={t("store.comingSoon")} text={t("store.comingSoonBody")} />}
     </Page>
   );
 }

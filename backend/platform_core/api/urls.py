@@ -49,6 +49,6 @@ urlpatterns = [
     path("", include("apps.intelligence.urls")),
 ]
 
-# Unlaunched cosmetics domain: no URLs in deployable environments.
+# Cosmetics are registered only in test and isolated staging settings.
 if apps.is_installed("apps.cosmetics"):
     urlpatterns += [path("", include("apps.cosmetics.urls"))]
