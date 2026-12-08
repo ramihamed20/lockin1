@@ -4,7 +4,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5051 --strictPort",
-    "build": "vite build"
+    "build": "vite build",
+    "offline": "node serve-offline.mjs",
+    "test": "node --test motion-core.test.mjs",
+    "rive:prepare": "node prepare-rive.mjs",
+    "rive:verify": "node verify-rive.mjs",
+    "rive:export": "node verify-rive.mjs --publish"
   },
   "dependencies": {
     "@rive-app/canvas": "2.57.1",
