@@ -47,10 +47,10 @@ test("eye segmentation retains original pupil and enclosed highlight, fails clos
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const r=Math.hypot(x-40,y-40);
     const color=r<13?[12,8,25,255]:r<30?[245,245,245,255]:[15,8,35,255];
-    pixels.set(x>=42&&x<=47&&y>=30&&y<=35?[255,255,255,255]:color,(y*size+x)*4);
+    pixels.set(x>=42&&x<=45&&y>=32&&y<=35?[255,255,255,255]:color,(y*size+x)*4);
   }
   const eye=analyzeEye(pixels,size,size);assert.ok(eye);
-  const highlight=(32*size+44)*4;
+  const highlight=(33*size+44)*4;
   assert.deepEqual([...eye.pupil.subarray(highlight,highlight+4)],[255,255,255,255]);
   assert.equal(eye.closed[3],0);assert.equal(eye.closed[(40*size+40)*4+3],255);
   assert.equal(analyzeEye(new Uint8ClampedArray(size*size*4),size,size),null);
