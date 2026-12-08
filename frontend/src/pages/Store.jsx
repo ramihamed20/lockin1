@@ -20,7 +20,7 @@ export default function Store({ onLockBalanceChange, onCartCountChange }) {
   const { t } = useI18n();
   const { search } = useLocation();
   const preview = new URLSearchParams(search).get("preview");
-  const showPreview = ThemePreviewGallery && (STAGING_PREVIEW || preview === "themes");
+  const showPreview = ThemePreviewGallery && (STAGING_PREVIEW || preview === "themes" || preview === "studio");
   const showPublished = PublishedThemeGallery && preview === "published-themes";
 
   useEffect(() => {
@@ -30,7 +30,7 @@ export default function Store({ onLockBalanceChange, onCartCountChange }) {
 
   return (
     <Page title={t("nav.store")} subtitle={t("store.subtitle")}>
-      {showPublished ? <PublishedThemeGallery /> : showPreview ? <ThemePreviewGallery /> : <EmptyState title={t("store.comingSoon")} text={t("store.comingSoonBody")} />}
+      {showPublished ? <PublishedThemeGallery /> : showPreview ? <ThemePreviewGallery allowStudio={STAGING_PREVIEW || preview === "studio"} /> : <EmptyState title={t("store.comingSoon")} text={t("store.comingSoonBody")} />}
     </Page>
   );
 }

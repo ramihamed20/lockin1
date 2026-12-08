@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { cssVars } from "../../lib/utils.js";
+import { ProgressLine } from "../../components/ui/index.jsx";
+import { resolveScopedTheme } from "../../lib/cosmetics/scopedTheme.js";
+import ThemeStudio from "./ThemeStudio.jsx";
 import { DRAFT_THEME_PREVIEWS, previewPaletteVariables } from "../../lib/cosmetics/themePreview.js";
 import "./theme-preview-gallery.css";
 
@@ -13,9 +16,10 @@ const SCREENS = [
 function ThemeSample({ theme, screen }) {
   const { t } = useI18n();
   const variables = previewPaletteVariables(theme.palette);
-  if (!variables) return null;
+  const semantic = resolveScopedTheme(theme.palette);
+  if (!variables || !semantic) return null;
   return (
-    <div className="cosmetic-sample" data-testid="cosmetic-sample" data-preview-theme={theme.id} style={cssVars(variables)}>
+    <div className="cosmetic-sample" data-testid="cosmetic-sample" data-preview-theme={theme.id} style={cssVars({ ...variables, ...semantic })}>
       <div className="cosmetic-sample-bar">
         <strong>Lock-in</strong>
         <span className="cosmetic-sample-accent">{t(SCREENS.find(([id]) => id === screen)?.[1] || "nav.dashboard")}</span>
@@ -24,6 +28,7 @@ function ThemeSample({ theme, screen }) {
         <div className="cosmetic-sample-panel">
           <strong>{t("dashboard.continueStudying")}</strong>
           <span className="cosmetic-sample-muted" dir="auto">Oral Histology</span>
+          <ProgressLine value={64} />
           <span className="cosmetic-sample-action">{t("dashboard.resumeSheet")}</span>
         </div>
         <div className="cosmetic-sample-stats">
@@ -47,8 +52,9 @@ function ThemeSample({ theme, screen }) {
   );
 }
 
-export default function ThemePreviewGallery({ themes = DRAFT_THEME_PREVIEWS }) {
-  const { t } = useI18n();
+export default function ThemePreviewGallery({ themes = DRAFT_THEME_PREVIEWS, allowStudio = false }) {
+  const { t, locale } = useI18n();
+  const [studioOpen, setStudioOpen] = useState(false);
   const [themeId, setThemeId] = useState(themes[0]?.id ?? "");
   const [screen, setScreen] = useState("dashboard");
   const selectedTheme = themes.find((theme) => theme.id === themeId) || themes[0];
@@ -58,7 +64,7 @@ export default function ThemePreviewGallery({ themes = DRAFT_THEME_PREVIEWS }) {
     <section className="cosmetic-gallery" aria-labelledby="cosmetic-gallery-title" data-testid="cosmetic-gallery">
       <header className="cosmetic-gallery-heading">
         <h2 id="cosmetic-gallery-title">{t("settings.themes")}</h2>
-        <p>{t("store.previewNotice")}</p>
+        <p>{locale === "ar" ? "معاينة تصميمية فقط؛ لا توجد عمليات شراء أو تفعيل للحساب." : "Design preview only; account activation and purchases are unavailable."}</p>
       </header>
       <div className="cosmetic-gallery-layout">
         <fieldset className="cosmetic-gallery-choices">
@@ -84,7 +90,8 @@ export default function ThemePreviewGallery({ themes = DRAFT_THEME_PREVIEWS }) {
           <div className="cosmetic-gallery-screens" role="group" aria-label={t("settings.themePreviewNamed", { name: selectedTheme.name })}>
             {SCREENS.map(([id, key]) => <button type="button" key={id} aria-pressed={screen === id} onClick={() => setScreen(id)}>{t(key)}</button>)}
           </div>
-          <ThemeSample theme={selectedTheme} screen={screen} />
+          {allowStudio && <button type="button" className="btn btn-soft" aria-expanded={studioOpen} onClick={() => setStudioOpen((open) => !open)}>{studioOpen ? (locale === "ar" ? "إغلاق الاستوديو" : "Close Theme Studio") : (locale === "ar" ? "تجربة استوديو المظاهر" : "Try Theme Studio")}</button>}
+          {allowStudio && studioOpen ? <ThemeStudio key={selectedTheme.id} theme={selectedTheme} renderPreview={(theme) => <ThemeSample theme={theme} screen={screen} />} /> : <ThemeSample theme={selectedTheme} screen={screen} />}
         </section>
       </div>
     </section>
