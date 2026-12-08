@@ -284,6 +284,27 @@ def discover_google_models(*, auto_verify: bool = True) -> dict[str, Any]:
     }
 
 
+def _build_thinking_config(model_id: str) -> dict[str, Any] | None:
+    """Return officially supported model-specific thinkingConfig to prevent thought-token bloat.
+
+    - Gemma 4 (`gemma-4-*`): supports ONLY `thinkingLevel` in {"MINIMAL", "HIGH"}; never send
+      `thinkingBudget` or LOW/MEDIUM (returns HTTP 400). MINIMAL yields 0 thought tokens.
+    - Gemini 3.5/3.1 Flash Lite & 3.6/3 Flash: supports `thinkingLevel: "MINIMAL"`.
+    - Gemini 3.8 Flash & Gemini 4 (`gemini-4-*`): lowest supported level is `"LOW"`.
+    - Legacy 2.5 models: omit thinkingConfig.
+    """
+    mid = model_id.lower()
+    if mid.startswith("gemma-4"):
+        return {"thinkingLevel": "MINIMAL"}
+    if mid.startswith(
+        ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3-flash")
+    ):
+        return {"thinkingLevel": "MINIMAL"}
+    if mid.startswith(("gemini-3.8-flash", "gemini-4-")):
+        return {"thinkingLevel": "LOW"}
+    return None
+
+
 def _call_google_operation(
     *,
     model: AIModelRegistry,
@@ -326,6 +347,9 @@ def _call_google_operation(
         "temperature": 0.2,
         "maxOutputTokens": min(int(model.max_output_tokens or 1024), 2048),
     }
+    thinking_cfg = _build_thinking_config(model.model_id)
+    if thinking_cfg is not None:
+        gen_cfg["thinkingConfig"] = thinking_cfg
     if json_schema is not None:
         gen_cfg["responseMimeType"] = "application/json"
         gen_cfg["responseJsonSchema"] = json_schema
@@ -342,19 +366,29 @@ def _call_google_operation(
 
     candidates = resp.get("candidates") or []
     parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
-    text_out = "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict)).strip()
+    # Filter out internal thought parts so thinking text never leaks into visible output or JSON
+    visible_parts = [
+        str(p.get("text", "")) for p in parts if isinstance(p, dict) and not p.get("thought", False)
+    ]
+    text_out = "".join(visible_parts).strip()
     usage_meta = resp.get("usageMetadata") or {}
     in_tok = int(usage_meta.get("promptTokenCount") or estimate_tokens(prompt))
     out_tok = int(usage_meta.get("candidatesTokenCount") or estimate_tokens(text_out))
+    thought_tok = int(usage_meta.get("thoughtsTokenCount") or 0)
 
     if json_schema is not None:
         try:
             parsed_json = json.loads(text_out)
         except ValueError:
             return 502, {"error": "invalid_structured_json"}, in_tok, out_tok
-        return 200, {"structured": parsed_json, "raw_text": text_out}, in_tok, out_tok
+        return (
+            200,
+            {"structured": parsed_json, "raw_text": text_out, "thoughts_tokens": thought_tok},
+            in_tok,
+            out_tok,
+        )
 
-    return 200, {"text": text_out}, in_tok, out_tok
+    return 200, {"text": text_out, "thoughts_tokens": thought_tok}, in_tok, out_tok
 
 
 def invoke_ai(

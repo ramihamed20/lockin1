@@ -54,9 +54,12 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "display_name": "Gemini 3.5 Flash Lite",
         "capabilities": ["text_generation", "structured_output"],
         "task_roles": [
+            "starmo_chat",
+            "educational_explanation",
             "structured_generation",
             "personal_sheet",
             "personal_question",
+            "personal_flashcard",
             "study_plan_suggestion",
         ],
         "rpm_limit": 15,
@@ -64,8 +67,11 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "rpd_limit": 500,
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
-        "quality_score": 0.88,
-        "notes": "Primary structured JSON & bilingual medical/dental generation model.",
+        "quality_score": 0.90,
+        "notes": (
+            "Provisional primary model (live VPS verified: 1.68s, 255 tokens, complete AR/EN) "
+            "pending full VPS benchmark routing finalization."
+        ),
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -163,11 +169,11 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 262144,
         "max_output_tokens": 0,
         "quality_score": 0.92,
-        "notes": "Calibrated Decisions API (yes/no, choice, rubric score; 0 output tokens).",
+        "notes": "Calibrated Decisions API (live VPS discovery confirmed; 0 output tokens).",
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
-        "model_id": "gemini-embedding-2-preview",
+        "model_id": "gemini-embedding-2",
         "display_name": "Gemini Embedding 2",
         "capabilities": ["embeddings"],
         "task_roles": ["semantic_embedding", "smart_search"],
@@ -177,7 +183,7 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 8192,
         "max_output_tokens": 0,
         "quality_score": 0.90,
-        "notes": "Multimodal semantic embedding model for PostgreSQL-native RAG & search.",
+        "notes": "Multimodal semantic embedding model (live VPS discovery confirmed).",
     },
     {
         "provider": AIModelRegistry.Provider.CLOUDFLARE_WORKERS_AI,

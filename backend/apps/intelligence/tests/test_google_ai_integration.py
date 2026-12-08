@@ -230,6 +230,14 @@ def test_unified_gateway_operations_cache_discovery_and_educational_features(set
     ensure_default_models_seeded()
 
     # 1) Authenticated Model Discovery verifies official model IDs from /v1beta/models
+    from apps.intelligence.ai_gateway import _build_thinking_config
+
+    assert _build_thinking_config("gemma-4-31b-it") == {"thinkingLevel": "MINIMAL"}
+    assert _build_thinking_config("gemma-4-26b-a4b-it") == {"thinkingLevel": "MINIMAL"}
+    assert _build_thinking_config("gemini-3.5-flash-lite") == {"thinkingLevel": "MINIMAL"}
+    assert _build_thinking_config("gemini-4-hydrogen") == {"thinkingLevel": "LOW"}
+    assert _build_thinking_config("gemini-2.5-flash-lite") is None
+
     fake_models_resp = {
         "models": [
             {"name": "models/gemma-4-31b-it", "inputTokenLimit": 32768, "outputTokenLimit": 4096},
@@ -244,7 +252,7 @@ def test_unified_gateway_operations_cache_discovery_and_educational_features(set
                 "outputTokenLimit": 0,
             },
             {
-                "name": "models/gemini-embedding-2-preview",
+                "name": "models/gemini-embedding-2",
                 "inputTokenLimit": 8192,
                 "outputTokenLimit": 0,
             },
@@ -259,13 +267,14 @@ def test_unified_gateway_operations_cache_discovery_and_educational_features(set
         "gemma-4-31b-it",
         "gemini-3.5-flash-lite",
         "gemini-decision-1",
-        "gemini-embedding-2-preview",
+        "gemini-embedding-2",
     }
 
     AIModelRegistry.objects.filter(model_id__in=disc["verified_models"]).update(is_enabled=True)
+    # Provisional primary model is gemini-3.5-flash-lite pending full VPS benchmarks
     assert (
         select_candidate_models(task_type="starmo_chat", estimated_input_tokens=100)[0].model_id
-        == "gemma-4-31b-it"
+        == "gemini-3.5-flash-lite"
     )
     assert (
         select_candidate_models(task_type="mapping_suggestion", estimated_input_tokens=100)[
@@ -277,7 +286,7 @@ def test_unified_gateway_operations_cache_discovery_and_educational_features(set
         select_candidate_models(task_type="semantic_embedding", estimated_input_tokens=100)[
             0
         ].model_id
-        == "gemini-embedding-2-preview"
+        == "gemini-embedding-2"
     )
 
     admin = _make_user(f"gai_adm_{uuid4().hex[:6]}@example.test", staff=True)
