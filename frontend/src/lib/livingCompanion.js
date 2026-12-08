@@ -14,11 +14,10 @@ function cropPiece(image,piece) {
   points.forEach(([x,y],i)=>i?c.lineTo(x-minX,y-minY):c.moveTo(x-minX,y-minY));c.closePath();c.clip();c.drawImage(image,-minX,-minY);
   return {piece,sprite,dx:minX-piece.pivot[0],dy:minY-piece.pivot[1]};
 }
-/** @param {HTMLCanvasElement} canvas @param {HTMLImageElement} image @param {string} character @param {{fps?:number,onError?:(error:unknown)=>void}} [options] */
-export function createLivingPlayer(canvas,image,character,{fps=30,onError=()=>{}}={}) {
+/** @param {HTMLCanvasElement} canvas @param {HTMLImageElement} image @param {string} character @param {{fps?:number,onError?:(error:unknown)=>void,motion?:Pick<ReturnType<typeof createMotion>,"time"|"setState"|"point"|"step">}} [options] */
+export function createLivingPlayer(canvas,image,character,{fps=30,onError=()=>{},motion=createMotion(character)}={}) {
   const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas 2D unavailable");
   const parts=[...data[character==="girl"?"girl":"boy"]].sort((a,b)=>order.indexOf(a.name)-order.indexOf(b.name)).map(p=>cropPiece(image,p));
-  const motion=createMotion(character);
   const eyes=createPixelEyes(image,character);
   let active=false,dead=false,frame=0,last=null,cap=fps===30?30:60;
   function render(pose){

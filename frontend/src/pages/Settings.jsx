@@ -30,6 +30,7 @@ import AppUpdateSettings from "../pwa/AppUpdateSettings.jsx";
 import FeedbackSettings from "./Feedback.jsx";
 import AddedSubjectsSettings, { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx";
 import PublicKnowledgeSettings from "./PublicKnowledgeSettings.jsx";
+import { MOTION_LAB } from "../components/motion-lab/labAvailability.js";
 import { BUILD_INFO } from "../pwa/buildInfo.js";
 import { UPDATE_STATUS } from "../pwa/updateManager.js";
 import { usePwaUpdates } from "../pwa/usePwaUpdates.js";
@@ -47,7 +48,7 @@ const SECTIONS = SETTINGS_SECTIONS;
 const DEFAULT_WIDE_SECTION = "account";
 
 export default function Settings({ user, onUserUpdate, settings, activeTheme, onSettingsChange, onSignedOut }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const savingRef = useRef(false);
@@ -146,6 +147,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
       : BUILD_INFO.version
   };
   const visibleSections = searchSettingsSections(SECTIONS.filter(section => section.id !== "subjects" || canAddSubjects(user)), query, t);
+  const showMotionLab = MOTION_LAB && (!query || "motion lab مختبر الحركة".includes(query.trim().toLowerCase()));
   const sectionTitle = t(SECTIONS.find((entry) => entry.id === activeSection)?.labelKey || "settings.pageTitle");
 
   return (
@@ -160,7 +162,18 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
             <input type="search" aria-label={t("settings.search")} placeholder={t("settings.searchPlaceholder")} value={query} onChange={event => setQuery(event.target.value)} />
             {query && <button type="button" aria-label={t("settings.searchClear")} onClick={() => setQuery("")}><Icon name="x" size={16} /></button>}
           </div>
-          {query && !visibleSections.length && <p className="ui-group-footer" role="status">{t("settings.searchEmpty")}</p>}
+          {showMotionLab && (
+            <div className="ui-group-block settings-nav-group">
+              <div className="ui-group">
+                <Link className="ui-row" to="/motion-lab">
+                  <span className="ui-row-icon settings-v2-icon"><Icon name="activity" size={17} /></span>
+                  <span className="ui-row-body"><span>{locale === "ar" ? "مختبر الحركة" : "Motion Lab"}</span></span>
+                  <Icon className="ui-row-chevron" name="chevron-right" size={17} />
+                </Link>
+              </div>
+            </div>
+          )}
+          {query && !showMotionLab && !visibleSections.length && <p className="ui-group-footer" role="status">{t("settings.searchEmpty")}</p>}
           {["account", "preferences", "help"].map(group => visibleSections.some(section => section.group === group) && <div className="ui-group-block settings-nav-group" key={group}>
           <ul className="ui-group" aria-label={t(`settings.group.${group}`)}>
             {visibleSections.filter(section => section.group === group).map((section) => {

@@ -8,6 +8,7 @@ import {
   readLocalThemeSettings,
 } from "./lib/utils.js";
 import { hasOperationalCapability } from "./lib/authz.js";
+import { MOTION_LAB } from "./components/motion-lab/labAvailability.js";
 import { MOTION_SHOWCASE } from "./lib/motionPolicy.js";
 import { appIconOptions } from "./lib/constants.js";
 import { FullScreenState, StartupPending } from "./components/shared/index.jsx";
@@ -21,6 +22,7 @@ import { useI18n } from "./components/I18nProvider.jsx";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
 // --- Lazy-loaded conditional surfaces (kept out of the initial entry bundle) ---
+const MotionLab = MOTION_LAB ? lazyWithRecovery(() => import("./components/motion-lab/MotionLab.jsx")) : null;
 const MotionShowcase = MOTION_SHOWCASE ? lazyWithRecovery(() => import("./components/motion/MotionShowcase.jsx")) : null;
 const SubscriptionSessionProvider = lazyWithRecovery(() => import("./lib/SubscriptionSessionContext.jsx").then((m) => ({ default: m.SubscriptionSessionProvider })));
 const Shell = lazyWithRecovery(() => import("./components/layout/index.jsx").then((m) => ({ default: m.Shell })));
@@ -838,6 +840,12 @@ function App() {
         </SubscriptionSessionProvider>
       </Suspense>
     );
+  }
+
+  if (MotionLab && location.pathname === "/motion-lab") {
+    return <Suspense fallback={<FullScreenState message="Opening Motion Lab…" />}>
+      <MotionLab />
+    </Suspense>;
   }
 
   if (MotionShowcase && location.pathname === "/motion-showcase") {
