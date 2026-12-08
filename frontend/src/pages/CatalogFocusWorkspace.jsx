@@ -4051,12 +4051,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       cancelAnimationFrame(gesture.pinchRafId);
       gesture.pinchRafId = null;
     }
-    // Track every raw finger movement continuously; only settle to the nearest
-    // 5% once the fingers lift. This keeps split-pane and single-PDF gestures
-    // fluid, with a gentle visual transition rather than 5% jumps mid-pinch.
+    // Track every raw finger movement continuously and preserve 0.1% zoom
+    // precision (100.0%, 100.1%, 100.2%...) for silky-smooth magnification.
     renderLivePinchTransform(pinch);
     const finalZoom = pinch.currentScale;
-    const committedZoom = clampReaderZoom(Math.round(finalZoom * 20) / 20);
+    const committedZoom = clampReaderZoom(Math.round(finalZoom * 1000) / 1000);
     gesture.pinch = null;
     const stage = stageRef.current;
     for (const touch of gesture.touches.values()) {
@@ -4336,10 +4335,14 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : focal.x;
       gesture.pinch.currentFocalY = focal.y;
       gesture.pinch.currentFingerDistance = distance;
+      const dampedDistance = gesture.pinch.initialFingerDistance * Math.pow(
+        Math.max(1, distance) / Math.max(1, gesture.pinch.initialFingerDistance),
+        0.72
+      );
       const rawScale = continuousPinchScale({
         initialScale: gesture.pinch.initialScale,
         initialDistance: gesture.pinch.initialFingerDistance,
-        currentDistance: distance,
+        currentDistance: dampedDistance,
         minimum: MIN_FOCUS_ZOOM * .2,
         maximum: MAX_FOCUS_ZOOM * 4
       });
@@ -4775,7 +4778,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
 
   function revealZoomHud(nextZoom, label = "") {
     if (zoomHudTimerRef.current) window.clearTimeout(zoomHudTimerRef.current);
-    setZoomHud({ visible: true, label: label || `${Math.round(nextZoom * 100)}%` });
+    setZoomHud({ visible: true, label: label || `${Number((nextZoom * 100).toFixed(1))}%` });
     zoomHudTimerRef.current = window.setTimeout(() => {
       zoomHudTimerRef.current = null;
       setZoomHud((current) => ({ ...current, visible: false }));
@@ -5017,7 +5020,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     }
     gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : event.clientX;
     gesture.pinch.currentFocalY = event.clientY;
-    const zoomDelta = Math.max(-120, Math.min(120, event.deltaY * (event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? 96 : 1)));
+    const zoomDelta = Math.max(-90, Math.min(90, event.deltaY * (event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? 72 : 1)));
     const baseRaw = Number.isFinite(gesture.pinch.rawScale) ? gesture.pinch.rawScale : gesture.pinch.currentScale;
     const rawScale = Math.max(MIN_FOCUS_ZOOM * .2, Math.min(MAX_FOCUS_ZOOM * 4, baseRaw * Math.exp(-zoomDelta * WORKSPACE_ZOOM.wheelSensitivity)));
     gesture.pinch.rawScale = rawScale;
@@ -6889,7 +6892,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
               iPads keep pinch zoom and the page dock exactly as they were. */}
           {!readingMode && <ZoomBar fitPdfWidth={fitPdfWidth} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} sheet={sheet} t={t} workspaceReady={workspaceReady} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
           {zoomWindowPresence.mounted && displayedZoomWindow && <ZoomWindow containerAttrs={zoomWindowPresence.attrs} region={displayedZoomWindow} onRegionChange={setZoomWindow} pageAspect={pageAspectFor(displayedZoomWindow.page)} annotations={annotationsHidden ? NO_ANNOTATIONS : (annotationsByPage.get(displayedZoomWindow.page) || NO_ANNOTATIONS)} pdfDocument={searchDocumentProxy} pen={zoomWindowPen} onCommit={commitZoomWindowStroke} onClose={() => setZoomWindow(null)} onHeightChange={setZoomWindowHeight} />}
-          {sheet.pdfUrl && <output className={`workspace-v4-zoom-hud${zoomHud.visible ? " is-visible" : ""}`} aria-live="polite" aria-label={t("focus.currentZoom", { percent: Math.round(zoom * 100) })}><strong>{Math.round(zoom * 100)}%</strong><span>{zoomHud.label && !zoomHud.label.endsWith("%") ? zoomHud.label : pdfZoomModeRef.current === "fit" ? t("focus.fitWidth") : t("focus.zoom")}</span></output>}
+          {sheet.pdfUrl && <output className={`workspace-v4-zoom-hud${zoomHud.visible ? " is-visible" : ""}`} aria-live="polite" aria-label={t("focus.currentZoom", { percent: Number((zoom * 100).toFixed(1)) })}><strong>{Number((zoom * 100).toFixed(1))}%</strong><span>{zoomHud.label && !zoomHud.label.endsWith("%") ? zoomHud.label : pdfZoomModeRef.current === "fit" ? t("focus.fitWidth") : t("focus.zoom")}</span></output>}
           {saveState === "error" && <p className="workspace-v2-save-warning" role="alert"><Zap size={14} aria-hidden="true" />{saveErrorReason || t("errors.localSaveFailed")}</p>}
           {toastPresence.mounted && displayedToast && <p {...toastPresence.attrs} className="workspace-v2-toast" aria-hidden="true">
             {displayedToast === t("focus.sheetSavedToBookmarks") && <BookmarkCheck size={14} strokeWidth={1.9} className="action-confirmed-icon" />}

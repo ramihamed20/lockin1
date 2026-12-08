@@ -217,10 +217,10 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
       liveGeometryRef.current.invalidate();
     }
     if (!contextRef.current) {
-      // A desynchronized canvas may present outside the compositor's frame,
-      // which shortens pen-to-ink latency where the browser supports it
-      // (Chromium); elsewhere the hint is ignored.
-      const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
+      // Chromium benefits from desynchronized low-latency presentation; Safari /
+      // iPad WebKit stays crisper with standard synchronized Retina compositing.
+      const isWebKit = typeof navigator !== "undefined" && /AppleWebKit/i.test(navigator.userAgent) && !/Chrome|Chromium|Edg/i.test(navigator.userAgent);
+      const ctx = canvas.getContext("2d", isWebKit ? { alpha: true } : { alpha: true, desynchronized: true });
       if (ctx) {
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";

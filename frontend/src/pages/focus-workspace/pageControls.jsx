@@ -6,10 +6,11 @@ import { usePresence } from "./usePresence.js";
  * The mouse zoom bar: zoom out, the current zoom, zoom in, fit and quick magnifications.
  */
 export function ZoomBar({ fitPdfWidth, minimumAllowedZoom, minimumPdfZoom, sheet, t, workspaceReady, zoom, zoomByStep, zoomToFitMultiple }) {
+  const zoomPercent = Number((zoom * 100).toFixed(1));
   return <>
     {sheet.pdfUrl && <div className="workspace-v2-zoom-bar" inert={workspaceReady ? undefined : ""} role="group" aria-label={t("focus.zoom")} onPointerDown={(event) => event.stopPropagation()}>
       <button type="button" aria-label={t("focus.zoomOut")} title={t("focus.zoomOut")} disabled={zoom <= minimumAllowedZoom() + .001} onClick={() => zoomByStep(1 / 1.25)}><Minus size={16} /></button>
-      <output aria-label={t("focus.currentZoom", { percent: Math.round(zoom * 100) })}>{Math.round(zoom * 100)}%</output>
+      <output aria-label={t("focus.currentZoom", { percent: zoomPercent })}>{zoomPercent}%</output>
       <button type="button" aria-label={t("focus.zoomIn")} title={t("focus.zoomIn")} disabled={zoom >= MAX_FOCUS_ZOOM - .001} onClick={() => zoomByStep(1.25)}><Plus size={16} /></button>
       <span className="workspace-v2-zoom-bar-divider" aria-hidden="true" />
       <button type="button" className="workspace-v4-zoom-fit" aria-label={t("focus.fitWidth")} title={t("focus.resetZoomToFitThe")} onClick={fitPdfWidth}><MoveHorizontal size={14} aria-hidden="true" /><span>{t("focus.fit")}</span></button>
@@ -25,6 +26,7 @@ export function ZoomBar({ fitPdfWidth, minimumAllowedZoom, minimumPdfZoom, sheet
  */
 export function PageNavigator({ accessiblePageCount, accessiblePageStart, activeVirtualPageId, addBlankPage, commitPageJump, deleteBlankPage, fitPdfWidth, jumpToPagePosition, minimumAllowedZoom, minimumPdfZoom, page, pageJumpDraft, pageNavigatorOpen, pageThumbsOpen, searchDocumentProxy, setPageJumpDraft, setPageThumbsOpen, sheet, t, whiteboard, zoom, zoomByStep, zoomToFitMultiple }) {
   const navPresence = usePresence(pageNavigatorOpen, 150);
+  const zoomPercent = Number((zoom * 100).toFixed(1));
   return <>
     {navPresence.mounted && <div ref={navPresence.ref} data-motion6-overlay="popover-up" {...navPresence.attrs} id="workspace-page-navigator" className="workspace-v2-page-navigator" role="group" aria-label={t("focus.pageAndZoom")} onPointerDown={(event) => event.stopPropagation()}>
       <div className="workspace-v2-page-jump">
@@ -40,7 +42,7 @@ export function PageNavigator({ accessiblePageCount, accessiblePageStart, active
       </div>
       <div className="workspace-v2-zoom-control" role="group" aria-label={t("focus.zoom")}>
         <button type="button" aria-label={t("focus.zoomOut")} title={t("focus.zoomOut")} disabled={zoom <= minimumAllowedZoom() + .001} onClick={() => zoomByStep(1 / 1.25)}><Minus size={16} /></button>
-        <output aria-label={t("focus.currentZoom", { percent: Math.round(zoom * 100) })}>{Math.round(zoom * 100)}%</output>
+        <output aria-label={t("focus.currentZoom", { percent: zoomPercent })}>{zoomPercent}%</output>
         <button type="button" aria-label={t("focus.zoomIn")} title={t("focus.zoomIn")} disabled={zoom >= MAX_FOCUS_ZOOM - .001} onClick={() => zoomByStep(1.25)}><Plus size={16} /></button>
         {sheet.pdfUrl && <button type="button" className="workspace-v2-fit-width" aria-label={t("focus.fitWidth")} title={t("focus.fitWidth")} onClick={fitPdfWidth}><MoveHorizontal size={16} /></button>}
       </div>
