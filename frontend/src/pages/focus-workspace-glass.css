@@ -1150,6 +1150,11 @@ html.ix-hover button.workspace-v2-mode-card:hover:not(:disabled) { border: 0; ba
 html.ix-hover .workspace-v2 .workspace-v2-page-number:hover,
 html.ix-hover .workspace-v2 .workspace-reading-mode-toggle:hover:not(:disabled),
 .workspace-v2 .workspace-v2-page-dock.is-open .workspace-v2-page-number { background: var(--fx-panel); }
+.workspace-v2 .workspace-zoom-lock-toggle.is-active {
+  color: var(--fx-accent, var(--color-primary, #7650ed));
+  border-color: color-mix(in srgb, var(--fx-accent, var(--color-primary, #7650ed)) 48%, var(--fx-edge));
+  background: color-mix(in srgb, var(--fx-accent, var(--color-primary, #7650ed)) 16%, var(--fx-glass));
+}
 .workspace-v2 .workspace-v2-page-navigator { gap: 8px; padding: 8px; border-radius: 18px; }
 .workspace-v2 .workspace-v2-page-navigator button { border-radius: 10px; color: var(--fx-text); background: var(--fx-fill); }
 html.ix-hover .workspace-v2 .workspace-v2-page-navigator button:hover:not(:disabled) { color: var(--fx-text); background: var(--fx-fill-strong); }

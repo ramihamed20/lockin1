@@ -482,7 +482,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // The Study launcher lists only the tools the server enables for this source;
   // the flags come from the same cached bootstrap the knowledge panel reads.
   const [studyToolFlags, setStudyToolFlags] = useState(/** @type {{documentId: string, tools: Record<string, boolean>} | null} */ (null));
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   // False while this reader is a tab kept open behind the one on screen.
   const paneActive = useWorkspacePaneActive();
   const { isMulti, toolbarHost, overlayHost } = useWorkspaceSplit();
@@ -652,6 +652,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     && openDocumentRef.current?.sheetSlug === storageSlug);
   const storedWorkspaceSettings = useMemo(loadWorkspaceSettings, []);
   const { horizontalPanLocked, desktopMode, setHorizontalPanLocked, setDesktopMode } = useReaderViewPreferences();
+  const [zoomLocked, setZoomLocked] = useState(false);
+  const zoomLockedRef = useRef(false);
+  zoomLockedRef.current = zoomLocked;
   const storedCircleErase = storedWorkspaceSettings.circleToErase ?? storedWorkspaceSettings.circleToLasso;
   const initialRememberLastPosition = storedWorkspaceSettings.rememberLastPosition !== false;
   const initialRememberZoomLevel = storedWorkspaceSettings.rememberZoomLevel !== false;
@@ -3745,6 +3748,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function startLivePinch(points) {
+    if (zoomLockedRef.current) return false;
     const gesture = gestureRef.current;
     const root = documentRef.current;
     const stage = stageRef.current;
@@ -4831,6 +4835,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function zoomTo(nextZoom, clientX, clientY, { mode = "manual", label = "" } = {}) {
+    if (zoomLockedRef.current) return;
     stopScrollMomentum();
     cancelZoomSettle();
     const gesture = gestureRef.current;
@@ -5098,6 +5103,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       return;
     }
     event.preventDefault();
+    if (zoomLockedRef.current) return;
     stopWheelScrollGlide();
     const gesture = gestureRef.current;
     if (gesture.touches.size >= 2) return;
@@ -6619,6 +6625,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function fitPdfWidth() {
+    if (zoomLockedRef.current) return;
     const stage = stageRef.current;
     if (!stage) return;
     // Closing Settings can expand the reader in the same frame as this click.
@@ -6631,6 +6638,16 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       zoomTo(minimumPdfZoom(), bounds.left + bounds.width / 2, bounds.top + Math.min(bounds.height / 2, 180), { mode: "fit" });
     });
     setFocusMessage(t("focus.pdfFittedToWidth"));
+  }
+
+  function toggleZoomLock() {
+    flushPendingZoom();
+    const next = !zoomLockedRef.current;
+    zoomLockedRef.current = next;
+    setZoomLocked(next);
+    setFocusMessage(next
+      ? (locale === "ar" ? "تم قفل التكبير" : "Zoom locked")
+      : (locale === "ar" ? "تم إلغاء قفل التكبير" : "Zoom unlocked"));
   }
 
   if (!material || !sheet) return <main className="workspace-v2 workspace-v2-missing"><h1>{t("focus.workspaceUnavailable")}</h1><button type="button" onClick={() => navigate("/materials")}>{t("focus.backToMaterials")}</button></main>;
@@ -6977,6 +6994,14 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
                 // A whiteboard counts its own pages: the lined base page, then each added one.
                 ? <><strong>{activeVirtualPageId === null ? 1 : Math.max(1, virtualPages.findIndex((item) => item.id === activeVirtualPageId) + 2)}</strong><span>/ {virtualPages.length + 1}</span></>
                 : <><strong>{page}</strong><span>/ {accessiblePageCount}</span></>}</button>}
+              {sheet.pdfUrl && <WorkspaceIconButton
+                label={zoomLocked ? (locale === "ar" ? "إلغاء قفل التكبير" : "Unlock zoom") : (locale === "ar" ? "قفل التكبير" : "Lock zoom")}
+                className={`workspace-reading-mode-toggle workspace-zoom-lock-toggle${zoomLocked ? " is-active" : ""}`}
+                aria-pressed={zoomLocked}
+                data-zoom-lock-toggle=""
+                disabled={!workspaceReady}
+                onClick={toggleZoomLock}
+              >{zoomLocked ? <Lock size={15} strokeWidth={1.9} /> : <Unlock size={15} strokeWidth={1.9} />}</WorkspaceIconButton>}
               {readingModeAvailable && <WorkspaceIconButton label={readingModeLabel} className="workspace-reading-mode-toggle" data-reading-mode-toggle="" disabled={!workspaceReady || Boolean(activeQuiz) || modeDialogOpen} onClick={enterReadingMode}><BookOpen size={16} strokeWidth={1.85} /></WorkspaceIconButton>}
             </div>
           </div>}
