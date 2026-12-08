@@ -549,6 +549,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const initialPageViewRef = useRef("");
   const wheelZoomEndTimerRef = useRef(null);
   const wheelScrollEndTimerRef = useRef(null);
+  const wheelScrollGlideRef = useRef(null);
   const zoomHudTimerRef = useRef(null);
   const wheelHandlerRef = useRef(null);
   const cancelInteractionRef = useRef(null);
@@ -3527,14 +3528,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     }
     if (movesVertically) {
       const rawTop = pan.top - delta.y + (delta.y ? pan.baseVirtualY : 0);
-      const top = elasticScrollPosition(rawTop, pan.bounds.minScrollTop, pan.bounds.maxScrollTop, pan.limits.y);
+      const atVerticalStart = pageDirection === "vertical" && sheet?.pdfUrl && rawTop < pan.bounds.minScrollTop;
+      const verticalLimit = atVerticalStart ? Math.min(pan.limits.y, 26) : pan.limits.y;
+      const top = elasticScrollPosition(rawTop, pan.bounds.minScrollTop, pan.bounds.maxScrollTop, verticalLimit);
       stage.scrollTop = top.legal;
-      // Never stretch the first vertical page into the toolbar or expose
-      // empty space above it on a downward pull. Normal page scrolling and
-      // the end-of-document edge keep their existing behaviour.
-      const atVerticalStart = pageDirection === "vertical" && sheet?.pdfUrl
-        && rawTop < pan.bounds.minScrollTop;
-      elasticY = atVerticalStart ? 0 : (delta.y ? -top.overshoot : 0);
+      elasticY = delta.y ? -top.overshoot : 0;
     }
     // Free pan applies both components of the physical finger vector. Bounds
     // constrain each axis independently, so reaching one edge never kills the
@@ -3617,7 +3615,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     });
   }
 
+  function stopWheelScrollGlide() {
+    const glide = wheelScrollGlideRef.current;
+    if (!glide) return;
+    if (glide.rafId !== null) cancelAnimationFrame(glide.rafId);
+    wheelScrollGlideRef.current = null;
+  }
+
   function stopScrollMomentum({ endActivity = true } = {}) {
+    stopWheelScrollGlide();
     const gesture = gestureRef.current;
     const wasActive = Boolean(gesture.momentum);
     if (gesture.momentumRafId !== null) cancelAnimationFrame(gesture.momentumRafId);
@@ -3684,10 +3690,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           const horizontalLimit = Math.min(60, Math.max(24, stage.clientWidth * .08)) * speedFactor;
           const verticalLimit = Math.min(60, Math.max(24, stage.clientHeight * .07)) * speedFactor;
           const edgeX = -elasticScrollPosition(next.unclampedLeft, momentum.bounds.minScrollLeft, momentum.bounds.maxScrollLeft, horizontalLimit).overshoot;
-          const edgeY = pageDirection === "vertical" && sheet?.pdfUrl
-            && next.unclampedTop < momentum.bounds.minScrollTop
-            ? 0
-            : -elasticScrollPosition(next.unclampedTop, momentum.bounds.minScrollTop, momentum.bounds.maxScrollTop, verticalLimit).overshoot;
+          const topEdgeLimit = pageDirection === "vertical" && sheet?.pdfUrl && next.unclampedTop < momentum.bounds.minScrollTop
+            ? Math.min(verticalLimit, 24)
+            : verticalLimit;
+          const edgeY = -elasticScrollPosition(next.unclampedTop, momentum.bounds.minScrollTop, momentum.bounds.maxScrollTop, topEdgeLimit).overshoot;
           stopScrollMomentum({ endActivity: false });
           startPanSpringBack(edgeX, edgeY);
           return;
@@ -3772,12 +3778,16 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       initialScale: startZoom,
       currentScale: startZoom,
       displayScale: startZoom,
+      targetDisplayScale: startZoom,
       initialFingerDistance: initialDistance,
       currentFingerDistance: initialDistance,
       initialFocalX: center.x,
       initialFocalY: center.y,
       currentFocalX: center.x,
       currentFocalY: center.y,
+      targetFocalX: center.x,
+      targetFocalY: center.y,
+      lastFrameTime: window.performance.now(),
       documentAnchorX: documentAnchor.x,
       documentAnchorY: documentAnchor.y,
       horizontalAnchor: captureHorizontalZoomAnchor(center.x, center.y),
@@ -3811,7 +3821,40 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const pinch = gesture.pinch;
     const root = documentRef.current;
     if (!pinch?.active || pinch.id !== pinchId || gesture.mode !== INTERACTION_STATE.PINCHING || !root) return;
+    const now = window.performance.now();
+    const dt = Math.min(48, Math.max(1, now - (pinch.lastFrameTime || now)));
+    pinch.lastFrameTime = now;
+    const targetScale = Number.isFinite(pinch.targetDisplayScale) ? pinch.targetDisplayScale : pinch.displayScale;
+    const targetFocalX = Number.isFinite(pinch.targetFocalX) ? pinch.targetFocalX : pinch.currentFocalX;
+    const targetFocalY = Number.isFinite(pinch.targetFocalY) ? pinch.targetFocalY : pinch.currentFocalY;
+    if (prefersReducedMotion()) {
+      pinch.displayScale = targetScale;
+      pinch.currentFocalX = targetFocalX;
+      pinch.currentFocalY = targetFocalY;
+      renderLivePinchTransform(pinch);
+      return;
+    }
+    // Exponential chase in log-scale space keeps rapid pinches and fast
+    // trackpad/wheel zooms silky smooth without snapping or overshooting.
+    const alpha = 1 - Math.exp(-dt / 45);
+    const currentLog = Math.log(Math.max(.001, pinch.displayScale));
+    const targetLog = Math.log(Math.max(.001, targetScale));
+    const nextScale = Math.abs(targetLog - currentLog) < 0.0004
+      ? targetScale
+      : Math.exp(currentLog + (targetLog - currentLog) * alpha);
+    const nextFocalX = Math.abs(targetFocalX - pinch.currentFocalX) < 0.25
+      ? targetFocalX
+      : pinch.currentFocalX + (targetFocalX - pinch.currentFocalX) * alpha;
+    const nextFocalY = Math.abs(targetFocalY - pinch.currentFocalY) < 0.25
+      ? targetFocalY
+      : pinch.currentFocalY + (targetFocalY - pinch.currentFocalY) * alpha;
+    pinch.displayScale = nextScale;
+    pinch.currentFocalX = nextFocalX;
+    pinch.currentFocalY = nextFocalY;
     renderLivePinchTransform(pinch);
+    if (nextScale !== targetScale || nextFocalX !== targetFocalX || nextFocalY !== targetFocalY) {
+      scheduleLivePinchFrame();
+    }
   }
 
   function renderLivePinchTransform(pinch) {
@@ -3852,13 +3895,13 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       horizontalEdgeReveal: WORKSPACE_GESTURE.horizontalEdgeReveal,
       verticalEdgeReveal: WORKSPACE_GESTURE.verticalEdgeReveal
     });
-    // X always obeys the physical PDF edges. Y remains focal-exact while
-    // zooming in and is constrained only while zooming out or two-finger panning.
-    // `elasticFactor` decays smoothly from 1 to 0 during settle so the page
-    // glides back to center before the committed layout swaps in.
+    // X always obeys the physical PDF edges. Y stays focal-exact inside the
+    // document, and smoothly rubber-bands whenever zooming out or whenever
+    // zooming in would pull past the top edge (preventing a post-commit jump).
     const elasticFactor = Number.isFinite(pinch.elasticFactor) ? pinch.elasticFactor : 1;
     pinch.elasticX = resistedDistance(constrained.overflowX, WORKSPACE_GESTURE.pinchElasticLimit) * elasticFactor;
-    if (displayScale <= pinch.initialScale + Number.EPSILON) {
+    const constrainY = displayScale <= pinch.initialScale + Number.EPSILON || constrained.overflowY > 0;
+    if (constrainY) {
       pinch.elasticY = resistedDistance(constrained.overflowY, WORKSPACE_GESTURE.pinchElasticLimit) * elasticFactor;
       root.style.transform = `translate3d(${constrained.translateX + pinch.elasticX}px, ${constrained.translateY + pinch.elasticY}px, 0) scale(${ratio})`;
       return;
@@ -3917,7 +3960,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       root?.dispatchEvent(new window.CustomEvent("workspace:livezoomcommit", { detail: { zoom: finalZoom, pinchId: pinch.id } }));
       root?.dispatchEvent(new window.CustomEvent("workspace:zoomgeometrysettled", { detail: { zoom: finalZoom, pinchId: pinch.id } }));
       gesture.pinch = null;
-      const springStarted = startPanSpringBack(pinch.elasticX, finalZoom <= pinch.initialScale + Number.EPSILON ? pinch.elasticY : 0);
+      const springStarted = startPanSpringBack(pinch.elasticX, pinch.elasticY);
       if (!springStarted && gesture.touches.size === 0) gesture.mode = INTERACTION_STATE.IDLE;
       revealZoomHud(finalZoom);
       return;
@@ -3987,7 +4030,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   function settleZoomOvershoot(pinch, finalZoom, commit) {
     const gesture = gestureRef.current;
     const from = Number.isFinite(pinch.displayScale) ? pinch.displayScale : finalZoom;
-    const needsScaleSettle = Math.abs(from - finalZoom) >= .015;
+    const needsScaleSettle = Math.abs(from - finalZoom) >= .003;
     const needsElasticSettle = Math.abs(pinch.elasticX || 0) >= .5 || Math.abs(pinch.elasticY || 0) >= .5;
     if ((!needsScaleSettle && !needsElasticSettle) || prefersReducedMotion() || !documentRef.current) {
       pinch.displayScale = finalZoom;
@@ -3999,7 +4042,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     }
     gesture.mode = INTERACTION_STATE.SETTLING;
     const started = window.performance.now();
-    const settleDeadlineMs = Math.min(SPRING_DEADLINE_MS, 280);
+    const settleDeadlineMs = Math.min(SPRING_DEADLINE_MS, 360);
     let lastTime = started;
     let scaleLog = Math.log(Math.max(.001, from) / Math.max(.001, finalZoom)) * 1000;
     let scaleVelocity = 0;
@@ -4007,6 +4050,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     let elasticVelocity = 0;
     const finish = () => {
       pinch.displayScale = finalZoom;
+      if (Number.isFinite(pinch.targetFocalX)) pinch.currentFocalX = pinch.targetFocalX;
+      if (Number.isFinite(pinch.targetFocalY)) pinch.currentFocalY = pinch.targetFocalY;
       pinch.elasticFactor = 0;
       renderLivePinchTransform(pinch);
       pinch.elasticX = 0;
@@ -4020,8 +4065,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       if (current.zoomSettleComplete !== finish) return;
       const elapsed = Math.max(1, now - lastTime);
       lastTime = now;
-      const nextScale = advanceSpring({ value: scaleLog, velocity: scaleVelocity, target: 0, stiffness: 360, damping: 38 }, elapsed);
-      const nextElastic = advanceSpring({ value: elasticPercent, velocity: elasticVelocity, target: 0, stiffness: 360, damping: 38 }, elapsed);
+      const nextScale = advanceSpring({ value: scaleLog, velocity: scaleVelocity, target: 0, stiffness: 280, damping: 34 }, elapsed);
+      const nextElastic = advanceSpring({ value: elasticPercent, velocity: elasticVelocity, target: 0, stiffness: 280, damping: 34 }, elapsed);
       scaleLog = nextScale.value;
       scaleVelocity = nextScale.velocity;
       elasticPercent = nextElastic.value;
@@ -4029,8 +4074,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       pinch.displayScale = finalZoom * Math.exp(scaleLog / 1000);
       pinch.elasticFactor = Math.max(0, elasticPercent / 100);
       renderLivePinchTransform(pinch);
-      const scaleDone = nextScale.settled || Math.abs(scaleLog) < 1.5;
-      const elasticDone = nextElastic.settled || Math.abs(elasticPercent) < .8;
+      const scaleDone = nextScale.settled || Math.abs(scaleLog) < 1.2;
+      const elasticDone = nextElastic.settled || Math.abs(elasticPercent) < .6;
       const settled = (scaleDone && elasticDone) || now - started >= settleDeadlineMs;
       if (!settled) {
         current.zoomSettleRafId = requestAnimationFrame(step);
@@ -4332,12 +4377,12 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const points = [...gesture.touches.values()];
       const focal = midpoint(points[0], points[1]);
       const distance = pointerDistance(points[0], points[1]);
-      gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : focal.x;
-      gesture.pinch.currentFocalY = focal.y;
+      gesture.pinch.targetFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : focal.x;
+      gesture.pinch.targetFocalY = focal.y;
       gesture.pinch.currentFingerDistance = distance;
       const dampedDistance = gesture.pinch.initialFingerDistance * Math.pow(
         Math.max(1, distance) / Math.max(1, gesture.pinch.initialFingerDistance),
-        0.72
+        0.56
       );
       const rawScale = continuousPinchScale({
         initialScale: gesture.pinch.initialScale,
@@ -4350,7 +4395,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       gesture.pinch.currentScale = elasticZoom.legal;
       // In horizontal reading 120% is a strict visual floor too, not merely
       // the scale committed after a rubber-band pinch settles.
-      gesture.pinch.displayScale = pageDirection === "horizontal"
+      gesture.pinch.targetDisplayScale = pageDirection === "horizontal"
         ? Math.max(HORIZONTAL_READING_ZOOM_FLOOR, elasticZoom.display)
         : elasticZoom.display;
       scheduleLivePinchFrame();
@@ -4977,13 +5022,13 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       if (!stage || !sheet?.pdfUrl) return;
       event.preventDefault();
       flushPendingZoom();
-      stopScrollMomentum({ endActivity: false });
+      if (gestureRef.current.momentum) stopScrollMomentum({ endActivity: false });
       startScrollActivity();
       if (wheelScrollEndTimerRef.current) window.clearTimeout(wheelScrollEndTimerRef.current);
       wheelScrollEndTimerRef.current = window.setTimeout(() => {
         wheelScrollEndTimerRef.current = null;
-        if (gestureRef.current.mode === INTERACTION_STATE.IDLE) endScrollActivity();
-      }, 140);
+        if (!wheelScrollGlideRef.current && gestureRef.current.mode === INTERACTION_STATE.IDLE) endScrollActivity();
+      }, 180);
       const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? Math.max(1, stage.clientHeight) : 1;
       // A trackpad reports its horizontal component in deltaX and a mouse wheel
       // reports Shift-scroll in deltaY. Both have to reach a zoomed page or the
@@ -5001,11 +5046,59 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         return;
       }
       const bounds = readerScrollBounds();
-      if (!horizontalPanLocked && horizontalDelta) stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, stage.scrollLeft + horizontalDelta));
-      if (verticalDelta) stage.scrollTop = Math.min(bounds.maxScrollTop, Math.max(bounds.minScrollTop, stage.scrollTop + verticalDelta));
+      if (prefersReducedMotion()) {
+        if (!horizontalPanLocked && horizontalDelta) stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, stage.scrollLeft + horizontalDelta));
+        if (verticalDelta) stage.scrollTop = Math.min(bounds.maxScrollTop, Math.max(bounds.minScrollTop, stage.scrollTop + verticalDelta));
+        return;
+      }
+      const existing = wheelScrollGlideRef.current;
+      const baseLeft = existing ? existing.targetLeft : stage.scrollLeft;
+      const baseTop = existing ? existing.targetTop : stage.scrollTop;
+      const nextLeft = !horizontalPanLocked && horizontalDelta
+        ? Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, baseLeft + horizontalDelta))
+        : baseLeft;
+      const nextTop = verticalDelta
+        ? Math.min(bounds.maxScrollTop, Math.max(bounds.minScrollTop, baseTop + verticalDelta))
+        : baseTop;
+      if (existing) {
+        existing.targetLeft = nextLeft;
+        existing.targetTop = nextTop;
+        return;
+      }
+      const glide = {
+        targetLeft: nextLeft,
+        targetTop: nextTop,
+        lastTime: window.performance.now(),
+        rafId: null
+      };
+      wheelScrollGlideRef.current = glide;
+      const stepGlide = (now) => {
+        if (wheelScrollGlideRef.current !== glide) return;
+        glide.rafId = null;
+        const dt = Math.min(48, Math.max(1, now - glide.lastTime));
+        glide.lastTime = now;
+        const alpha = 1 - Math.exp(-dt / 48);
+        const liveBounds = readerScrollBounds();
+        glide.targetLeft = Math.min(liveBounds.maxScrollLeft, Math.max(liveBounds.minScrollLeft, glide.targetLeft));
+        glide.targetTop = Math.min(liveBounds.maxScrollTop, Math.max(liveBounds.minScrollTop, glide.targetTop));
+        const dx = glide.targetLeft - stage.scrollLeft;
+        const dy = glide.targetTop - stage.scrollTop;
+        const doneX = Math.abs(dx) < 0.45;
+        const doneY = Math.abs(dy) < 0.45;
+        stage.scrollLeft = doneX ? glide.targetLeft : stage.scrollLeft + dx * alpha;
+        stage.scrollTop = doneY ? glide.targetTop : stage.scrollTop + dy * alpha;
+        if (doneX && doneY) {
+          wheelScrollGlideRef.current = null;
+          if (!wheelScrollEndTimerRef.current && gestureRef.current.mode === INTERACTION_STATE.IDLE) endScrollActivity();
+          return;
+        }
+        glide.rafId = requestAnimationFrame(stepGlide);
+      };
+      glide.rafId = requestAnimationFrame(stepGlide);
       return;
     }
     event.preventDefault();
+    stopWheelScrollGlide();
     const gesture = gestureRef.current;
     if (gesture.touches.size >= 2) return;
     if (!gesture.pinch || gesture.pinch.source !== "wheel") {
@@ -5018,15 +5111,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       gesture.pinch.source = "wheel";
       gesture.pinch.rawScale = gesture.pinch.initialScale;
     }
-    gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : event.clientX;
-    gesture.pinch.currentFocalY = event.clientY;
-    const zoomDelta = Math.max(-90, Math.min(90, event.deltaY * (event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? 72 : 1)));
+    gesture.pinch.targetFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : event.clientX;
+    gesture.pinch.targetFocalY = event.clientY;
+    const zoomDelta = Math.max(-48, Math.min(48, event.deltaY * (event.deltaMode === 1 ? 14 : event.deltaMode === 2 ? 48 : 1)));
     const baseRaw = Number.isFinite(gesture.pinch.rawScale) ? gesture.pinch.rawScale : gesture.pinch.currentScale;
     const rawScale = Math.max(MIN_FOCUS_ZOOM * .2, Math.min(MAX_FOCUS_ZOOM * 4, baseRaw * Math.exp(-zoomDelta * WORKSPACE_ZOOM.wheelSensitivity)));
     gesture.pinch.rawScale = rawScale;
     const elasticZoom = elasticZoomScale(rawScale, minimumAllowedZoom(), MAX_FOCUS_ZOOM, ZOOM_OVERSHOOT_RATIO);
     gesture.pinch.currentScale = elasticZoom.legal;
-    gesture.pinch.displayScale = pageDirection === "horizontal"
+    gesture.pinch.targetDisplayScale = pageDirection === "horizontal"
       ? Math.max(HORIZONTAL_READING_ZOOM_FLOOR, elasticZoom.display)
       : elasticZoom.display;
     scheduleLivePinchFrame();

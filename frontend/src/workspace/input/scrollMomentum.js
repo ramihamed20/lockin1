@@ -73,9 +73,9 @@ export function estimateReleaseScrollVelocity(samples, releaseTime, windowMs = P
 export function momentumConfig({ viewportWidth, reducedMotion = false } = {}) {
   const tablet = finiteNumber(viewportWidth) >= 700;
   return {
-    baseFriction: tablet ? 0.00095 : 0.0009,
+    baseFriction: tablet ? 0.00092 : 0.00088,
     maxVelocity: tablet ? 7.2 : 6.8,
-    stopVelocity: 0.03,
+    stopVelocity: 0.025,
     reducedMotion
   };
 }
