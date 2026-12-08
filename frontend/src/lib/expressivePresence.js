@@ -1,26 +1,49 @@
 import { APPROVED_MOTION, createExpressiveTrack, REST_POSE } from "./expressiveMotion.js";
 
 const panelSelector = ".confirm-dialog, .free-upgrade-modal, .sp3-drawer, [role='alertdialog'], [role='dialog']";
-const anchoredSurface = ".notifications-dropdown, .lockin-tool-inspector, [data-motion6-overlay='popover'], [data-motion6-overlay='content']";
+const anchoredSurface = ".notifications-dropdown, .lockin-tool-inspector, [data-motion6-overlay='popover'], [data-motion6-overlay='popover-up'], [data-motion6-overlay='content']";
 const sheetSurface = "[data-motion6-overlay='sheet']";
 const timedDialog = ".confirm-backdrop, .free-upgrade-backdrop, .sp3-drawer-backdrop, [data-motion6-overlay='dialog']";
 
-function poseFor(panel, sheet) {
+function poseFor(panel, sheet, overlay) {
   if (sheet) return { ...REST_POSE, y: panel.offsetHeight + 8 };
+  if (overlay === "popover" || panel.classList.contains("lockin-tool-inspector")) {
+    return { ...REST_POSE, y: -8, sx: 0.96, sy: 0.96, opacity: 0 };
+  }
+  if (overlay === "popover-up") {
+    return { ...REST_POSE, y: 8, sx: 0.96, sy: 0.96, opacity: 0 };
+  }
   return { ...REST_POSE, y: 12, sx: 0.96, sy: 0.96, opacity: 0 };
 }
 
-function own(element, from, shade = false) {
-  const { transform, opacity } = element.style;
+/**
+ * Paint pose with individual `translate`/`scale` properties so anchored
+ * popovers keep their CSS centering (`transform: translateX(-50%)`) intact
+ * across both enter and exit animations.
+ */
+function renderComposablePose(element, { x, y, sx, sy, opacity }) {
+  element.style.translate = `${x}px ${y}px`;
+  element.style.scale = `${sx} ${sy}`;
+  element.style.opacity = String(Math.max(0, Math.min(1, opacity)));
+}
+
+function own(element, from, { shade = false, composable = false } = {}) {
+  const { transform, translate, scale, opacity } = element.style;
   element.setAttribute("data-motion6-driven", "");
-  const track = createExpressiveTrack(element, from, shade
+  const paint = shade
     ? (node, pose) => { node.style.opacity = String(Math.max(0, Math.min(1, pose.opacity))); }
-    : undefined);
+    : composable ? renderComposablePose : undefined;
+  const track = createExpressiveTrack(element, from, paint);
   return {
     track,
     dispose() {
       track.destroy();
-      element.style.transform = transform;
+      if (composable) {
+        element.style.translate = translate;
+        element.style.scale = scale;
+      } else if (!shade) {
+        element.style.transform = transform;
+      }
       element.style.opacity = opacity;
       element.removeAttribute("data-motion6-driven");
     }
@@ -33,15 +56,17 @@ export function createExpressivePresence(node) {
   const panel = isBackdrop ? node.querySelector(panelSelector) : node;
   if (!panel) return null;
   const sheet = node.matches(sheetSurface) || (isBackdrop && window.matchMedia("(max-width: 560px)").matches);
-  const loading = node.dataset.motion6Overlay === "content";
+  const overlay = node.dataset.motion6Overlay || "";
+  const loading = overlay === "content";
   const side = node.matches(".sp3-drawer-backdrop") && !sheet;
+  const composable = !isBackdrop && !sheet && !side && node.matches(anchoredSurface);
   const offscreen = loading ? { ...REST_POSE, y: 8, opacity: 0.65 }
     : side ? { ...REST_POSE, x: panel.offsetWidth * (document.documentElement.dir === "rtl" ? -1 : 1) }
-    : poseFor(panel, sheet);
-  const player = own(panel, offscreen);
+    : poseFor(panel, sheet, overlay);
+  const player = own(panel, offscreen, { composable });
   const backdrop = (isBackdrop || node.matches(".notifications-dropdown")) &&
     (isBackdrop ? node : node.parentElement?.querySelector(".notifications-backdrop"));
-  const shade = backdrop ? own(backdrop, { ...REST_POSE, opacity: 0 }, true) : null;
+  const shade = backdrop ? own(backdrop, { ...REST_POSE, opacity: 0 }, { shade: true }) : null;
   const duration = loading ? 330 : sheet || side ? APPROVED_MOTION.duration : APPROVED_MOTION.duration * 0.72;
   return {
     node,

@@ -107,6 +107,13 @@ export default class ExpressiveRoutes extends Component {
     if (!motionAvailable()) this.cancel();
   };
 
+  syncShellActive() {
+    const shell = this.anchor.current?.closest(".page-shell");
+    if (!shell) return;
+    if (this.incoming || this.outgoing) shell.setAttribute("data-motion6-route-active", "");
+    else shell.removeAttribute("data-motion6-route-active");
+  }
+
   cancel() {
     this.observer?.disconnect();
     this.observer = null;
@@ -116,17 +123,20 @@ export default class ExpressiveRoutes extends Component {
     this.clearFlight();
     this.reveal?.clear();
     this.reveal = null;
+    this.syncShellActive();
   }
 
   clearIncoming() {
     this.incoming?.clear();
     this.incoming = null;
+    this.syncShellActive();
   }
 
   clearOutgoing() {
     this.outgoing?.track.destroy();
     this.outgoing?.box.remove();
     this.outgoing = null;
+    this.syncShellActive();
   }
 
   clearFlight() {
@@ -189,7 +199,7 @@ export default class ExpressiveRoutes extends Component {
     this.pendingRoute = {
       pose: returning?.values || { ...REST_POSE, x: offsets.enter, opacity: offsets.enterOpacity },
       velocity: returning?.velocities,
-      key, cover, viewport, entered: false, waitForCover: Boolean(key)
+      key, cover, viewport, forward, entered: false, waitForCover: Boolean(key)
     };
 
     if (content) {
@@ -199,11 +209,24 @@ export default class ExpressiveRoutes extends Component {
       clip.style.zIndex = forward ? "0" : "2";
       const body = document.createElement("div");
       const x = live?.values.x || 0;
-      body.style.position = "absolute";
-      body.style.left = `${content.rect.left - viewport.left - x}px`;
-      body.style.top = `${content.rect.top - viewport.top}px`;
-      body.style.width = `${content.rect.width}px`;
-      body.append(content.clone);
+      if (forward) {
+        body.style.position = "absolute";
+        body.style.left = `${content.rect.left - viewport.left - x}px`;
+        body.style.top = `${content.rect.top - viewport.top}px`;
+        body.style.width = `${content.rect.width}px`;
+        body.append(content.clone);
+      } else {
+        // When popping back, the exiting screen slides above the incoming one.
+        // Wrap it in a full-viewport opaque sheet so the two screens never bleed through.
+        body.className = "motion6-route-sheet";
+        const inner = document.createElement("div");
+        inner.style.position = "absolute";
+        inner.style.left = `${content.rect.left - viewport.left - x}px`;
+        inner.style.top = `${content.rect.top - viewport.top}px`;
+        inner.style.width = `${content.rect.width}px`;
+        inner.append(content.clone);
+        body.append(inner);
+      }
       clip.append(body);
       this.anchor.current.append(clip);
       content.clone.style.transform = "none";
@@ -211,6 +234,7 @@ export default class ExpressiveRoutes extends Component {
       const track = createExpressiveTrack(body, live?.values || REST_POSE);
       if (live) track.jump(live.values, live.velocities);
       this.outgoing = { path: capture.previous, box: clip, track };
+      this.syncShellActive();
       track.move({ ...REST_POSE, x: offsets.exit, opacity: offsets.exitOpacity }, {
         finish: () => { if (this.outgoing?.track === track) this.clearOutgoing(); }
       });
@@ -238,14 +262,29 @@ export default class ExpressiveRoutes extends Component {
     if (!route.entered || (this.incoming && this.incoming.element !== surface)) {
       this.clearIncoming();
       route.entered = true;
+      // Measure the untranslated surface against the route viewport so the
+      // forward opaque sheet covers the exact page-shell width with zero bleed-through.
+      const restRect = surface.getBoundingClientRect();
+      const gutterLeft = Math.max(0, Math.ceil(restRect.left - route.viewport.left));
+      const gutterRight = Math.max(0, Math.ceil(route.viewport.right - restRect.right));
+      const gutterTop = Math.max(0, Math.ceil(restRect.top - route.viewport.top));
       const player = trackElement(surface, nextPose, live?.velocities || route.velocity);
       const clear = player.clear;
-      surface.setAttribute("data-motion6-route-enter", "");
+      surface.setAttribute("data-motion6-route-enter", route.forward ? "forward" : "back");
+      if (route.forward) {
+        surface.style.setProperty("--motion6-gutter-left", `${gutterLeft}px`);
+        surface.style.setProperty("--motion6-gutter-right", `${gutterRight}px`);
+        surface.style.setProperty("--motion6-gutter-top", `${gutterTop}px`);
+      }
       player.clear = () => {
         surface.removeAttribute("data-motion6-route-enter");
+        surface.style.removeProperty("--motion6-gutter-left");
+        surface.style.removeProperty("--motion6-gutter-right");
+        surface.style.removeProperty("--motion6-gutter-top");
         clear();
       };
       this.incoming = player;
+      this.syncShellActive();
       player.track.move(REST_POSE, { finish: () => { if (this.incoming === player) this.clearIncoming(); } });
     }
     if (route.waitForCover && !loading) {

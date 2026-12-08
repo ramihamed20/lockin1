@@ -46,3 +46,53 @@ test("active tracks share a frame, and a cancelled track never paints", () => {
     assert.equal(raf.size, 0);
   } finally { globalThis.window = previous; }
 });
+
+test("anchored workspace popovers use composable translate/scale so CSS centering transform is preserved", async () => {
+  const { createExpressivePresence } = await import("../src/lib/expressivePresence.js");
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  globalThis.window = {
+    requestAnimationFrame() { return 1; },
+    cancelAnimationFrame() {},
+    matchMedia() { return { matches: false }; }
+  };
+  globalThis.document = { documentElement: { dir: "rtl" }, hidden: false };
+  try {
+    const attrs = new Map();
+    const style = { transform: "translateX(-50%)", translate: "", scale: "", opacity: "" };
+    const node = {
+      dataset: { motion6Overlay: "popover" },
+      style,
+      classList: { contains: (cls) => cls === "lockin-tool-inspector" },
+      matches: (selector) => selector.includes("lockin-tool-inspector") || selector.includes("popover"),
+      setAttribute: (k, v) => attrs.set(k, v),
+      removeAttribute: (k) => attrs.delete(k)
+    };
+    const controller = createExpressivePresence(node);
+    assert.ok(controller, "expected expressive presence controller for anchored popover");
+    assert.equal(style.transform, "translateX(-50%)", "transform must remain untouched");
+    assert.match(style.translate, /0px -8px/);
+    assert.match(style.scale, /0\.96 0\.96/);
+    controller.dispose();
+    assert.equal(style.transform, "translateX(-50%)");
+    assert.equal(style.translate, "");
+    assert.equal(style.scale, "");
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+  }
+});
+
+test("zoom sensitivity stays controlled and workspace source preserves post-zoom scroll and popover position", async () => {
+  const fs = await import("node:fs");
+  const { WORKSPACE_ZOOM } = await import("../src/workspace/config.js");
+  assert.ok(WORKSPACE_ZOOM.wheelSensitivity <= 0.0004, `expected controlled wheelSensitivity, got ${WORKSPACE_ZOOM.wheelSensitivity}`);
+  const workspace = fs.readFileSync(new URL("../src/pages/CatalogFocusWorkspace.jsx", import.meta.url), "utf8");
+  assert.match(workspace, /function flushPendingZoom\(\)/);
+  assert.match(workspace, /if \(stage && pinch\.active\)/);
+  assert.match(workspace, /"data-motion6-overlay": "popover"/);
+  const css = fs.readFileSync(new URL("../src/styles/motion-expressive.css", import.meta.url), "utf8");
+  assert.match(css, /\[data-motion6-route-enter="forward"\]::before/);
+  assert.match(css, /\.motion6-route-sheet/);
+});
+

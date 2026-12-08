@@ -26,7 +26,7 @@ export function ZoomBar({ fitPdfWidth, minimumAllowedZoom, minimumPdfZoom, sheet
 export function PageNavigator({ accessiblePageCount, accessiblePageStart, activeVirtualPageId, addBlankPage, commitPageJump, deleteBlankPage, fitPdfWidth, jumpToPagePosition, minimumAllowedZoom, minimumPdfZoom, page, pageJumpDraft, pageNavigatorOpen, pageThumbsOpen, searchDocumentProxy, setPageJumpDraft, setPageThumbsOpen, sheet, t, whiteboard, zoom, zoomByStep, zoomToFitMultiple }) {
   const navPresence = usePresence(pageNavigatorOpen, 150);
   return <>
-    {navPresence.mounted && <div {...navPresence.attrs} id="workspace-page-navigator" className="workspace-v2-page-navigator" role="group" aria-label={t("focus.pageAndZoom")} onPointerDown={(event) => event.stopPropagation()}>
+    {navPresence.mounted && <div ref={navPresence.ref} data-motion6-overlay="popover-up" {...navPresence.attrs} id="workspace-page-navigator" className="workspace-v2-page-navigator" role="group" aria-label={t("focus.pageAndZoom")} onPointerDown={(event) => event.stopPropagation()}>
       <div className="workspace-v2-page-jump">
         <button type="button" aria-label={t("focus.previousPage")} title={t("focus.previousPage")} disabled={page <= accessiblePageStart} onClick={() => jumpToPagePosition(page - 1)}><ChevronLeft size={16} /></button>
         <label className="workspace-v2-page-input"><span className="workspace-v2-visually-hidden">{t("focus.goToPage")}</span><input type="number" inputMode="numeric" min={accessiblePageStart} max={accessiblePageCount} value={pageJumpDraft} onChange={(event) => setPageJumpDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitPageJump(); } }} onBlur={commitPageJump} /></label>

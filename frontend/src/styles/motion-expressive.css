@@ -19,13 +19,54 @@
   .motion6-cover-flight > .sheet-library-cover { width: 100%; height: 100%; margin: 0; }
   [data-motion6-cover-in-flight] { visibility: hidden; }
   .motion6-material-cover { min-block-size: clamp(88px, 13vw, 128px); margin-block: 0 14px; }
+  .page-shell[data-motion6-route-active] { overflow-x: clip; }
+  .motion6-route-sheet {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: var(--bg);
+    box-shadow: -12px 0 32px rgb(0 0 0 / 0.14);
+  }
+  [dir="rtl"] .motion6-route-sheet {
+    box-shadow: 12px 0 32px rgb(0 0 0 / 0.14);
+  }
   [data-motion6-route-enter] { position: relative; z-index: 1; }
+  [data-motion6-route-enter="forward"] {
+    isolation: isolate;
+  }
+  [data-motion6-route-enter="forward"]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--bg);
+    top: calc(-1 * var(--motion6-gutter-top, 48px));
+    bottom: -100vh;
+    left: calc(-1 * var(--motion6-gutter-left, 48px));
+    right: calc(-1 * var(--motion6-gutter-right, 48px));
+    box-shadow: -12px 0 32px rgb(0 0 0 / 0.14);
+  }
+  [dir="rtl"] [data-motion6-route-enter="forward"]::before {
+    box-shadow: 12px 0 32px rgb(0 0 0 / 0.14);
+  }
   [data-motion6-driven] {
     animation: none !important;
     transition-property: none !important;
   }
 }
 @layer interaction {
+  @keyframes motion6-workspace-reveal {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes motion6-workspace-toolbar-in {
+    from { opacity: 0; translate: 0 -10px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes motion6-workspace-dock-in {
+    from { opacity: 0; translate: 0 10px; }
+    to { opacity: 1; translate: 0 0; }
+  }
   @media (prefers-reduced-motion: no-preference) {
     :root[data-lockin-motion-version="6.0"] :is(.app-shell, .admin3, .workspace-v2) :where(button, a[href], [role="button"], [role="tab"]):not([data-ix-press="none"]) {
       transition-duration: 210ms;
@@ -38,6 +79,17 @@
     :root[data-lockin-motion-version="6.0"] .ui-switch-thumb {
       transition-duration: 210ms;
       transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+    }
+    /* Motion 6 workspace entrance: never transform the PDF stage or canvas;
+       animate opacity on the shell and spring-settle chrome bars only. */
+    :root[data-lockin-motion-version="6.0"] .workspace-v2 {
+      animation: motion6-workspace-reveal 240ms cubic-bezier(.22, 1, .36, 1) both;
+    }
+    :root[data-lockin-motion-version="6.0"] .workspace-v2 .workspace-v2-toolbar {
+      animation: motion6-workspace-toolbar-in 320ms cubic-bezier(.22, 1, .36, 1) both;
+    }
+    :root[data-lockin-motion-version="6.0"] .workspace-v2 :is(.workspace-v2-page-number, .workspace-v2-zoom-bar) {
+      animation: motion6-workspace-dock-in 340ms cubic-bezier(.22, 1, .36, 1) 40ms both;
     }
   }
 }

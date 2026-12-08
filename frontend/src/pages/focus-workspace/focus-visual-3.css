@@ -372,8 +372,8 @@ html.ix-hover .workspace-v2 :is(.workspace-v2-color-swatch:hover::before, .works
 
 /* Smooth, calm popover enter animation (no bounce, no flicker). */
 @keyframes fw3-popover-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; translate: 0 -4px; }
+  to { opacity: 1; translate: 0 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .workspace-v2 :is(.workspace-v2-action-popover, .workspace-v8-settings, .workspace-tabs-menu, .workspace-quick-color-popover, .workspace-dock-menu, .workspace-favorite-pen-menu) {

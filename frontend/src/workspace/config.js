@@ -4,8 +4,8 @@ export const WORKSPACE_ZOOM = Object.freeze({
   overviewMinimum: 0.25,
   maximum: 5,
   catalogMaximum: 5,
-  wheelSensitivity: 0.00075,
-  wheelSettleMs: 150
+  wheelSensitivity: 0.00032,
+  wheelSettleMs: 120
 });
 
 export const WORKSPACE_GESTURE = Object.freeze({
