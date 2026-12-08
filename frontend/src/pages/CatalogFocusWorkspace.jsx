@@ -553,6 +553,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const zoomHudTimerRef = useRef(null);
   const wheelHandlerRef = useRef(null);
   const cancelInteractionRef = useRef(null);
+  const stopActiveScrollRef = useRef(null);
+  const touchEndCleanupTimerRef = useRef(null);
   const jumpToPageRef = useRef(null);
   const selectToolRef = useRef(null);
   const zoomShortcutsRef = useRef(null);
@@ -1608,21 +1610,41 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       // and buttons rendered inside the document opt out. touchmove stays
       // cancelled for every target: a drag that begins on a control must not
       // hand the gesture back to native scrolling half way through.
-      if (event.type === "touchstart" && isStageControl(event.target)) return;
+      if (event.type === "touchstart") {
+        if (touchEndCleanupTimerRef.current) {
+          window.clearTimeout(touchEndCleanupTimerRef.current);
+          touchEndCleanupTimerRef.current = null;
+        }
+        if (isStageControl(event.target)) return;
+        // Stop any in-flight momentum or spring immediately when a finger touches down.
+        stopActiveScrollRef.current?.();
+      }
       event.preventDefault();
     }
     function resetEndedTouchSession(event) {
       if (event.touches?.length) return;
-      const gesture = gestureRef.current;
-      const activeTouchSession = gesture.pan
-        || gesture.pinch?.active
-        || (gesture.drawingPointerId !== null && isTouchLikePointer(gesture.drawingPointerType));
-      if (activeTouchSession) {
-        cancelInteractionRef.current?.({ pointerId: null, pointerType: "touch", type: event.type });
+      const runCleanup = () => {
+        touchEndCleanupTimerRef.current = null;
+        const gesture = gestureRef.current;
+        const activeTouchSession = gesture.pan
+          || gesture.pinch?.active
+          || (gesture.drawingPointerId !== null && isTouchLikePointer(gesture.drawingPointerType));
+        if (activeTouchSession) {
+          cancelInteractionRef.current?.({ pointerId: null, pointerType: "touch", type: event.type });
+          return;
+        }
+        gesture.touches.clear();
+        gesture.rejectedTouches.clear();
+      };
+      if (event.type === "touchcancel") {
+        if (touchEndCleanupTimerRef.current) window.clearTimeout(touchEndCleanupTimerRef.current);
+        runCleanup();
         return;
       }
-      gesture.touches.clear();
-      gesture.rejectedTouches.clear();
+      // On iPadOS Safari, touchend can fire before React's onPointerUp. Defer
+      // orphan cleanup briefly so pointerup can start scroll momentum normally.
+      if (touchEndCleanupTimerRef.current) window.clearTimeout(touchEndCleanupTimerRef.current);
+      touchEndCleanupTimerRef.current = window.setTimeout(runCleanup, 60);
     }
     function preserveDrawingPosition() {
       const lock = drawingScrollLockRef.current;
@@ -1637,6 +1659,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     stage.addEventListener("touchcancel", resetEndedTouchSession, { passive: true });
     stage.addEventListener("scroll", preserveDrawingPosition, { passive: true });
     return () => {
+      if (touchEndCleanupTimerRef.current) {
+        window.clearTimeout(touchEndCleanupTimerRef.current);
+        touchEndCleanupTimerRef.current = null;
+      }
       stage.removeEventListener("wheel", handleNativeWheel);
       stage.removeEventListener("touchstart", preserveWorkspaceTouch);
       stage.removeEventListener("touchmove", preserveWorkspaceTouch);
@@ -3639,6 +3665,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (wasActive) documentRef.current?.dispatchEvent(new window.CustomEvent("workspace:scrollmomentumend"));
     if (endActivity) endScrollActivity();
   }
+  stopActiveScrollRef.current = () => {
+    stopScrollMomentum({ endActivity: false });
+    stopSpringBack({ discard: true });
+  };
 
   function startScrollMomentum(measuredVelocity) {
     const stage = stageRef.current;
@@ -4477,6 +4507,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function finishWorkspacePointer(event) {
+    if (touchEndCleanupTimerRef.current) {
+      window.clearTimeout(touchEndCleanupTimerRef.current);
+      touchEndCleanupTimerRef.current = null;
+    }
     const gesture = gestureRef.current;
     let suppressMomentum = false;
     if (isTouchLikePointer(event.pointerType)) {

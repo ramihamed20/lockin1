@@ -692,11 +692,13 @@ export function ContinuousA4Pdf({
     const anchor = geometryAnchorRef.current;
     geometryAnchorRef.current = null;
     const stage = stageRef.current;
-    if (!anchor || !stage || pageElementsRef.current.get(anchor.key) !== anchor.element) return;
+    if (!anchor || !stage || scrollingRef.current || pageElementsRef.current.get(anchor.key) !== anchor.element) return;
+    if (Number.isFinite(anchor.scrollTop) && Math.abs(stage.scrollTop - anchor.scrollTop) > 2) return;
     const pageOffset = anchor.element.getBoundingClientRect().top - stage.getBoundingClientRect().top;
     const delta = pageOffset - anchor.offset;
-    // Some engines already adjust the offset with native scroll anchoring.
-    if (Math.abs(delta) > 0.5) stage.scrollTop += delta;
+    // Some engines already adjust the offset with native scroll anchoring;
+    // never teleport across pages if layout shifted while the user was moving.
+    if (Math.abs(delta) > 0.5 && Math.abs(delta) < Math.max(400, stage.clientHeight * 1.5)) stage.scrollTop += delta;
   }, [pageAspectRatios, stageRef]);
 
   const commitPageGeometry = useCallback((pageNumber, width, height) => {
@@ -996,7 +998,10 @@ export function ContinuousA4Pdf({
               const element = pageElementsRef.current.get(key);
               if (stage && element) {
                 geometryAnchorRef.current = {
-                  key, element, offset: element.getBoundingClientRect().top - stage.getBoundingClientRect().top
+                  key,
+                  element,
+                  scrollTop: stage.scrollTop,
+                  offset: element.getBoundingClientRect().top - stage.getBoundingClientRect().top
                 };
               }
               applyMeasuredGeometry(merged);
