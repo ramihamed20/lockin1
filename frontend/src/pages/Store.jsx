@@ -11,6 +11,8 @@ const STAGING_PREVIEW = import.meta.env.VITE_COSMETICS_PREVIEW === "true" &&
   /^staging-[0-9a-f]{40}$/.test(import.meta.env.VITE_APP_VERSION || "");
 const PublishedThemeGallery = FIXTURE_PREVIEW || import.meta.env.DEV
   ? lazyWithRecovery(() => import("./cosmetics/PublishedThemeGallery.jsx")) : null;
+const StorePreview = STAGING_PREVIEW || FIXTURE_PREVIEW || import.meta.env.DEV
+  ? lazyWithRecovery(() => import("./cosmetics/StorePreview.jsx")) : null;
 const ThemePreviewGallery = STAGING_PREVIEW || FIXTURE_PREVIEW || import.meta.env.DEV
   ? lazyWithRecovery(() => import("./cosmetics/ThemePreviewGallery.jsx")) : null;
 
@@ -22,6 +24,7 @@ export default function Store({ onLockBalanceChange, onCartCountChange }) {
   const preview = new URLSearchParams(search).get("preview");
   const showPreview = ThemePreviewGallery && (STAGING_PREVIEW || preview === "themes" || preview === "studio");
   const showPublished = PublishedThemeGallery && preview === "published-themes";
+  const showStore = StorePreview && (STAGING_PREVIEW || preview === "decorations");
 
   useEffect(() => {
     onCartCountChange?.(0);
@@ -30,7 +33,7 @@ export default function Store({ onLockBalanceChange, onCartCountChange }) {
 
   return (
     <Page title={t("nav.store")} subtitle={t("store.subtitle")}>
-      {showPublished ? <PublishedThemeGallery /> : showPreview ? <ThemePreviewGallery allowStudio={STAGING_PREVIEW || preview === "studio"} /> : <EmptyState title={t("store.comingSoon")} text={t("store.comingSoonBody")} />}
+      {showPublished ? <PublishedThemeGallery /> : showStore ? <StorePreview initialCategory={preview === "decorations" ? "decorations" : "themes"} /> : showPreview ? <ThemePreviewGallery allowStudio={STAGING_PREVIEW || preview === "studio"} /> : <EmptyState title={t("store.comingSoon")} text={t("store.comingSoonBody")} />}
     </Page>
   );
 }
