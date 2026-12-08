@@ -200,8 +200,12 @@
 .ml-panel-body p { display: flex; gap: 8px; align-items: center; color: var(--ml-muted); margin-block: 2px 5px; font-size: 14px; }
 .ml-sidebar button { min-block-size: 45px; border: 1px solid var(--ml-edge); border-radius: 9px; background: var(--ml-raised); text-align: start; padding: 7px; }
 .ml-grab { display: grid; place-items: center; min-block-size: 30px; touch-action: none; cursor: grab; }
-.ml-grab span { inline-size: 37px; block-size: 4px; border-radius: 8px; background: #a19ab4; }
+.ml-grab span { inline-size: 37px; block-size: 4px; border-radius: 8px; background: #a19ab4; pointer-events: none; }
 .ml-grab:active { cursor: grabbing; }
+/* The 5.2 listener is attached to the panel. Let it own the initial touch
+   capture in the handle area instead of transferring it from a child. */
+.ml-preview[data-variant="A"] .ml-grab { pointer-events: none; }
+.ml-preview[data-variant="A"] .ml-overlay:is([data-type="sheet"], [data-type="notifications"]) .ml-panel { touch-action: none; }
 .ml-toast {
   position: absolute; z-index: 11; inset: auto 12px 74px; display: inline-flex; gap: 7px; align-items: center;
   justify-self: center; max-inline-size: calc(100% - 24px); padding: 9px 12px; pointer-events: none;
