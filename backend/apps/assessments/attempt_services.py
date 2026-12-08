@@ -531,6 +531,19 @@ def _finalize_attempt(*, attempt: Attempt, submitted_at: datetime, expired: bool
                 subject=subject,
             )
         )
+        if selected_ids:
+            from apps.intelligence.backfill import build_attempt_question_event_kwargs
+            from apps.intelligence.events import emit_learning_event
+            from apps.intelligence.flags import is_flag_enabled
+
+            if is_flag_enabled("intelligence_core"):
+                emit_learning_event(
+                    **build_attempt_question_event_kwargs(
+                        question,
+                        selected_option_ids=selected_ids,
+                        submitted_at=submitted_at,
+                    )
+                )
     publish_after_commit(
         QuizAttemptSubmitted(
             attempt_id=attempt.id,

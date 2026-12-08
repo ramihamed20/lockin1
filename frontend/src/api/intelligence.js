@@ -195,12 +195,15 @@ export const intelligenceApi = {
     request("/operations/admin/intelligence/issue-reports", { signal: options.signal }),
 
   // --- P2 Student Recommendations, Strategy, PersonalBundle, Plan Patches & Unified Starmo ---
-  /** @param {{ status?: string, evaluate?: boolean, signal?: AbortSignal }} [options] */
+  /** @param {{ status?: string, evaluate?: boolean, subject_id?: string, sheet_id?: string, limit?: number, signal?: AbortSignal }} [options] */
   recommendations: (options = {}) =>
     request(
       `/intelligence/recommendations${buildQueryString({
         status: options.status,
         evaluate: options.evaluate ? "1" : undefined,
+        subject_id: options.subject_id,
+        sheet_id: options.sheet_id,
+        limit: options.limit,
       })}`,
       { signal: options.signal }
     ),
@@ -336,4 +339,48 @@ export const intelligenceApi = {
       method: "POST",
       body: { scope, reason },
     }),
+  /** @param {{ sources?: string[], batch_size?: number }} [payload] */
+  adminBackfillDryRun: (payload = {}) =>
+    request("/operations/admin/intelligence/backfill/dry-run", {
+      method: "POST",
+      body: payload,
+    }),
+  // --- Unified AI Gateway & Admin 3.0 AI Management ---
+  /** @param {Record<string, unknown>} payload */
+  generateAIArtifact: (payload) =>
+    request("/intelligence/ai/generate", { method: "POST", body: payload }),
+  /** @param {{ question_version_id: string, language?: string }} payload */
+  explainAIMistake: (payload) =>
+    request("/intelligence/ai/explain-mistake", { method: "POST", body: payload }),
+  /** @param {string} q @param {number} [limit] */
+  smartSearch: (q, limit = 10) =>
+    request(`/intelligence/search${buildQueryString({ q, limit })}`),
 };
+
+export const getAdminAIOverview = () => request("/operations/admin/ai/overview");
+export const discoverAdminAIModels = () =>
+  request("/operations/admin/ai/discover", { method: "POST", body: {} });
+/** @param {string} modelPk @param {Record<string, unknown>} payload */
+export const updateAdminAIModel = (modelPk, payload) =>
+  request(`/operations/admin/ai/models/${encodeURIComponent(modelPk)}`, {
+    method: "PATCH",
+    body: payload,
+  });
+/** @param {string} flagName @param {boolean} enabled */
+export const toggleAdminAIFlag = (flagName, enabled) =>
+  request(`/operations/admin/ai/flags/${encodeURIComponent(flagName)}`, {
+    method: "POST",
+    body: { enabled },
+  });
+export const triggerAdminAIEmergencyKillSwitch = () =>
+  request("/operations/admin/ai/emergency-kill-switch", { method: "POST", body: {} });
+/** @param {string} [status] */
+export const listAdminAIArtifacts = (status = "") =>
+  request(`/operations/admin/ai/artifacts${buildQueryString({ status: status || undefined })}`);
+/** @param {string} artifactId @param {Record<string, unknown>} payload */
+export const reviewAdminAIArtifact = (artifactId, payload) =>
+  request(`/operations/admin/ai/artifacts/${encodeURIComponent(artifactId)}/review`, {
+    method: "POST",
+    body: payload,
+  });
+

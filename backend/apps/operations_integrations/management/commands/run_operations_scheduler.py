@@ -172,10 +172,26 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--once", action="store_true")
-        parser.add_argument("--only", choices=[job.code for job in JOBS])
+        parser.add_argument(
+            "--only",
+            help="Single job code or comma-separated list of job codes to run.",
+        )
 
     def handle(self, *args: object, **options: object) -> None:
         del args
+        valid_codes = {job.code for job in JOBS}
+        only_raw = str(options.get("only") or "").strip()
+        only_codes: set[str] = set()
+        if only_raw:
+            only_codes = {code.strip() for code in only_raw.split(",") if code.strip()}
+            invalid = only_codes - valid_codes
+            if invalid:
+                from django.core.management.base import CommandError
+
+                raise CommandError(
+                    f"Invalid --only job code(s): {', '.join(sorted(invalid))}. "
+                    f"Valid: {', '.join(sorted(valid_codes))}."
+                )
         stopped = Event()
 
         def stop(*args: object) -> None:
@@ -195,7 +211,7 @@ class Command(BaseCommand):
             if not run_once:
                 close_old_connections()
             for job in JOBS:
-                if options.get("only") and job.code != options["only"]:
+                if only_codes and job.code not in only_codes:
                     continue
                 if job.code == "written_exams" and not settings.WRITTEN_EXAMS_ENABLED:
                     continue

@@ -25,7 +25,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import User
 from apps.audit.models import AuditRecord
-from apps.content.models import LearningObject
+from apps.content.models import LearningObject, StudyAssistanceIdea
 from apps.questions.models import Question, QuestionVersion
 
 from .graph_services import (
@@ -494,6 +494,71 @@ def suggest_content_anchors(
                     confidence=conf,
                 )
 
+    # 3) Published Study Companion cards (StudyAssistanceIdea) -> page overlap or terminology match
+    if len(suggestions) < cap:
+        idea_qs = (
+            StudyAssistanceIdea.objects.select_related(
+                "source_version", "source_version__academic_node"
+            )
+            .filter(is_published=True)
+            .order_by("page", "position", "id")
+        )
+        if sheet_id is not None:
+            idea_qs = idea_qs.filter(source_version__learning_object_id=sheet_id)
+        if subject_id is not None:
+            idea_qs = idea_qs.filter(source_version__academic_node_id=subject_id)
+
+        for idea in idea_qs[:300]:
+            if len(suggestions) >= cap:
+                break
+            lo_id = idea.source_version.learning_object_id
+            node_id = idea.source_version.academic_node_id
+            if idea.page is not None:
+                for p_start, p_end, canonical in page_map_by_sheet.get(lo_id, ()):
+                    if p_start <= idea.page <= p_end:
+                        _emit_suggestion(
+                            concept=canonical,
+                            target_type=ContentAnchor.TargetType.COMPANION_IDEA,
+                            target_id=str(idea.pk),
+                            content_version_id=idea.source_version_id,
+                            academic_node_id=node_id,
+                            page_start=idea.page,
+                            page_end=idea.page,
+                            managed_file_id=None,
+                            match_method="companion_page_overlap",
+                            matched_term=f"page {idea.page}",
+                            confidence=0.88,
+                        )
+
+            norm_title = normalize_alias(f"{idea.teaser or ''} {idea.question or ''}")
+            norm_body = normalize_alias(idea.explanation or "")
+            for concept, terms in term_index:
+                if len(suggestions) >= cap:
+                    break
+                matched_card: tuple[str, str, float] | None = None
+                for term in terms:
+                    if norm_title and term in norm_title:
+                        matched_card = ("companion_title_terminology_match", term, 0.85)
+                        break
+                    if norm_body and term in norm_body:
+                        matched_card = ("companion_body_terminology_match", term, 0.72)
+                        break
+                if matched_card is not None:
+                    method, term, conf = matched_card
+                    _emit_suggestion(
+                        concept=concept,
+                        target_type=ContentAnchor.TargetType.COMPANION_IDEA,
+                        target_id=str(idea.pk),
+                        content_version_id=idea.source_version_id,
+                        academic_node_id=node_id,
+                        page_start=idea.page,
+                        page_end=idea.page,
+                        managed_file_id=None,
+                        match_method=method,
+                        matched_term=term,
+                        confidence=conf,
+                    )
+
     return {
         "suggestions_count": len(suggestions),
         "drafts_created": drafts_created,
@@ -661,6 +726,51 @@ def mapping_coverage_report(
                 }
             )
 
+    # Also compute Study Companion cards (StudyAssistanceIdea) coverage & unmapped list.
+    approved_card_ids = set(
+        ContentAnchor.objects.filter(
+            target_type=ContentAnchor.TargetType.COMPANION_IDEA,
+            status=ContentAnchor.Status.ACTIVE,
+            review_status=ContentAnchor.ReviewStatus.APPROVED,
+        ).values_list("target_id", flat=True)
+    )
+    draft_card_ids = set(
+        ContentAnchor.objects.filter(
+            target_type=ContentAnchor.TargetType.COMPANION_IDEA,
+            status=ContentAnchor.Status.ACTIVE,
+            review_status=ContentAnchor.ReviewStatus.DRAFT,
+        ).values_list("target_id", flat=True)
+    )
+    cards_qs = StudyAssistanceIdea.objects.select_related(
+        "source_version", "source_version__academic_node"
+    ).filter(is_published=True)
+    if subject_id is not None:
+        cards_qs = cards_qs.filter(source_version__academic_node_id=subject_id)
+
+    total_cards = 0
+    approved_cards = 0
+    draft_cards = 0
+    unmapped_companion_cards: list[dict[str, Any]] = []
+    for card in cards_qs.order_by("page", "position", "id"):
+        total_cards += 1
+        cid_str = str(card.pk)
+        if cid_str in approved_card_ids:
+            approved_cards += 1
+        elif cid_str in draft_card_ids:
+            draft_cards += 1
+        elif len(unmapped_companion_cards) < cap:
+            unmapped_companion_cards.append(
+                {
+                    "idea_id": cid_str,
+                    "title": (card.teaser or card.question or "")[:120],
+                    "kind": card.kind,
+                    "page": card.page,
+                    "sheet_id": str(card.source_version.learning_object_id),
+                    "academic_node_id": str(card.source_version.academic_node_id),
+                    "academic_node_title": card.source_version.academic_node.title,
+                }
+            )
+
     def _with_pct(row: dict[str, Any]) -> dict[str, Any]:
         tot = int(row["total_questions"])
         pct = round((int(row["approved_mapped"]) / tot) * 100.0, 1) if tot > 0 else 0.0
@@ -682,6 +792,15 @@ def mapping_coverage_report(
             if total_sheets > 0
             else 0.0,
         },
+        "companion_cards": {
+            "total_cards": total_cards,
+            "approved_mapped": approved_cards,
+            "draft_mapped": draft_cards,
+            "unmapped": max(0, total_cards - approved_cards - draft_cards),
+            "coverage_pct": round((approved_cards / total_cards) * 100.0, 1)
+            if total_cards > 0
+            else 0.0,
+        },
         "by_subject": sorted(
             (_with_pct(r) for r in by_subject.values()),
             key=lambda x: (x["coverage_pct"], x["title"]),
@@ -692,4 +811,5 @@ def mapping_coverage_report(
         ),
         "unmapped_questions": unmapped_questions,
         "unmapped_sheets": unmapped_sheets,
+        "unmapped_companion_cards": unmapped_companion_cards,
     }

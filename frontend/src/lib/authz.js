@@ -44,6 +44,7 @@ export const ROUTE_ACCESS_CONFIG = Object.freeze([
   { path: "/operations/admin/knowledge-graph", capability: "content.view" },
   { path: "/operations/admin/content-quality", capability: "content.view" },
   { path: "/operations/admin/decision-engine", capability: "content.view" },
+  { path: "/operations/admin/ai-management", capability: "content.view" },
   { path: "/operations/admin/public-site", capability: "content.manage" },
   { path: "/operations/admin/overview", capability: "overview.view" },
   { path: "/operations/admin/analytics", capability: "analytics.view" },

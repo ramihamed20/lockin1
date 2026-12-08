@@ -517,6 +517,17 @@ export default function KnowledgeGraphAdmin({ canManage = false }) {
               {coverage.sheets_summary?.total_sheets ?? 0} (
               {coverage.sheets_summary?.coverage_pct ?? 0}%)
             </strong>
+            {coverage.companion_cards ? (
+              <>
+                {" "}
+                · {tr("Companion Cards:", "بطاقات الرفيق:")}{" "}
+                <strong>
+                  {coverage.companion_cards.approved_mapped ?? 0}/
+                  {coverage.companion_cards.total_cards ?? 0} (
+                  {coverage.companion_cards.coverage_pct ?? 0}%)
+                </strong>
+              </>
+            ) : null}
           </p>
 
           {(coverage.by_subject || []).length > 0 && (

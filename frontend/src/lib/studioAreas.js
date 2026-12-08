@@ -25,6 +25,7 @@ export const STUDIO_AREAS = [
   ["knowledge-graph", "Knowledge Graph", "content.view", "layers", "Library"],
   ["content-quality", "Content Quality", "content.view", "check", "Library"],
   ["decision-engine", "Decision Engine", "content.view", "sparkles", "Library"],
+  ["ai-management", "AI Management", "content.view", "sparkles", "Library"],
   ["notifications", "Notifications", "notifications.view", "bell", "Engagement"],
   ["feedback", "Suggestions", "moderation.view", "messages", "Engagement"],
   ["reports", "Moderation", "moderation.view", "messages", "Engagement"],
@@ -73,6 +74,7 @@ const AREA_ALIASES = {
   "knowledge-graph": "canonical concept prerequisite alias anchor merge cycle الرسم المعرفي مفاهيم",
   "content-quality": "quarantine defective question flag outbox dead letter backfill جودة المحتوى عزل",
   "decision-engine": "decision engine smart recovery personal bundle flags dag starmo محرك القرارات تعويض",
+  "ai-management": "google ai gemini gemma quota rpm tpm rpd kill switch gateway الذكاء الاصطناعي الحصص",
   audit: "activity log history",
   reports: "moderation reports",
   system: "health status"

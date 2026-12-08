@@ -2,9 +2,24 @@
 
 from django.urls import path
 
+from .ai_views import (
+    AdminAIArtifactReviewView,
+    AdminAIArtifactsListView,
+    AdminAIDiscoverModelsView,
+    AdminAIEmergencyKillSwitchView,
+    AdminAIFlagToggleView,
+    AdminAIManagementOverviewView,
+    AdminAIModelProbeView,
+    AdminAIModelUpdateView,
+    AdminAISuggestMappingsView,
+    StudentAIExplainMistakeView,
+    StudentAIGenerateArtifactView,
+    StudentSmartSearchView,
+)
 from .p2_views import (
     AdminDecisionPolicyListCreateView,
     AdminDecisionPolicyPublishView,
+    AdminIntelligenceBackfillDryRunView,
     AdminIntelligenceEmergencyDisableView,
     AdminIntelligenceFlagToggleView,
     AdminP2AnalyticsView,
@@ -178,6 +193,11 @@ urlpatterns = [
         name="admin-intelligence-flag-emergency-disable",
     ),
     path(
+        "operations/admin/intelligence/backfill/dry-run",
+        AdminIntelligenceBackfillDryRunView.as_view(),
+        name="admin-intelligence-backfill-dry-run",
+    ),
+    path(
         "operations/admin/intelligence/outbox/<uuid:outbox_id>/retry",
         AdminOutboxRetryView.as_view(),
         name="admin-intelligence-outbox-retry",
@@ -206,5 +226,67 @@ urlpatterns = [
         "operations/admin/intelligence/issue-reports",
         AdminQuestionIssueReportsView.as_view(),
         name="admin-intelligence-issue-reports",
+    ),
+    # Student Google AI Free Tier Features (deterministic fallback when OFF/unavailable)
+    path(
+        "intelligence/ai/generate",
+        StudentAIGenerateArtifactView.as_view(),
+        name="intelligence-ai-generate",
+    ),
+    path(
+        "intelligence/ai/explain-mistake",
+        StudentAIExplainMistakeView.as_view(),
+        name="intelligence-ai-explain-mistake",
+    ),
+    path(
+        "intelligence/search",
+        StudentSmartSearchView.as_view(),
+        name="intelligence-smart-search",
+    ),
+    # Admin 3.0 — Unified AI Management Console
+    path(
+        "operations/admin/ai/overview",
+        AdminAIManagementOverviewView.as_view(),
+        name="admin-ai-overview",
+    ),
+    path(
+        "operations/admin/ai/discover",
+        AdminAIDiscoverModelsView.as_view(),
+        name="admin-ai-discover",
+    ),
+    path(
+        "operations/admin/ai/models/<uuid:model_pk>",
+        AdminAIModelUpdateView.as_view(),
+        name="admin-ai-model-update",
+    ),
+    path(
+        "operations/admin/ai/models/<uuid:model_pk>/probe",
+        AdminAIModelProbeView.as_view(),
+        name="admin-ai-model-probe",
+    ),
+    path(
+        "operations/admin/ai/flags/<str:flag_name>",
+        AdminAIFlagToggleView.as_view(),
+        name="admin-ai-flag-toggle",
+    ),
+    path(
+        "operations/admin/ai/emergency-kill-switch",
+        AdminAIEmergencyKillSwitchView.as_view(),
+        name="admin-ai-emergency-kill-switch",
+    ),
+    path(
+        "operations/admin/ai/artifacts",
+        AdminAIArtifactsListView.as_view(),
+        name="admin-ai-artifacts",
+    ),
+    path(
+        "operations/admin/ai/artifacts/<uuid:artifact_id>/review",
+        AdminAIArtifactReviewView.as_view(),
+        name="admin-ai-artifact-review",
+    ),
+    path(
+        "operations/admin/ai/suggest-mappings",
+        AdminAISuggestMappingsView.as_view(),
+        name="admin-ai-suggest-mappings",
     ),
 ]

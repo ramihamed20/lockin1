@@ -4,11 +4,13 @@ Keep ENVIRONMENT=production for the existing deploy checks and release command.
 DEPLOYMENT_ENVIRONMENT identifies the actual deployment without bypassing them.
 """
 import hmac
+import os
 from types import SimpleNamespace
 
 from django.core.exceptions import ImproperlyConfigured
 
 from platform_core.wallet_environment import staging_wallet_environment
+
 from .production import *  # noqa: F403
 
 DEPLOYMENT_ENVIRONMENT = "staging"
@@ -53,12 +55,29 @@ STUDY_PLAN_V2_ENABLED = STUDY_PLAN_V3_ENABLED = True
 STUDY_PLAN_V2_USER_IDS = STUDY_PLAN_V3_USER_IDS = []
 KNOWLEDGE_ENABLED = True
 LOCKIN_MODE_ENABLED = START_RESCUE_ENABLED = False
+_STAGING_P2 = os.environ.get("STAGING_INTELLIGENCE_P2_ENABLED", "false").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
+_STAGING_GOOGLE_AI = os.environ.get("STAGING_GOOGLE_AI_ENABLED", "false").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
+)
 INTELLIGENCE_FLAG_OVERRIDES = {
     "intelligence_core": True,
     "content_quality_quarantine": True,
     "knowledge_map": True,
     "history_backfill": False,
-    "smart_recovery_v1": False,
-    "personal_bundle_deterministic": False,
-    "starmo_proactive": False,
+    "smart_recovery_v1": _STAGING_P2,
+    "personal_bundle_deterministic": _STAGING_P2,
+    "starmo_proactive": _STAGING_P2,
+    "google_ai_gateway": _STAGING_GOOGLE_AI,
+    "google_ai_starmo": False,
+    "google_ai_generation": False,
+    "google_ai_decisions": _STAGING_GOOGLE_AI,
+    "google_ai_embeddings": _STAGING_GOOGLE_AI,
 }

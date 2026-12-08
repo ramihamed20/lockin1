@@ -1180,3 +1180,13 @@ class BundleItem(models.Model):
 
     def __str__(self) -> str:
         return f"BundleItem({self.bundle_id}, {self.item_kind}, pos={self.position})"
+
+
+from .ai_models import (  # noqa: E402, F401
+    AIGatewayAuditLog,
+    AIGeneratedArtifact,
+    AIModelRegistry,
+    AIQuotaLedger,
+    AIResponseCache,
+    ContentSemanticEmbedding,
+)

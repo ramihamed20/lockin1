@@ -24,22 +24,32 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.assessments.models import Attempt, AttemptQuestion
-from apps.content.models import LearnFromOthersAnswer
+from apps.content.models import LearnFromOthersAnswer, SheetSummary, StudyAssistanceIdea
 from apps.focus.models import ActiveStudyAnswer, FocusSession, FocusSessionParticipant
 from apps.knowledge.models import ExplainAttempt
-from apps.questions.models import QuestionAnswer, QuestionRetryLog, WrittenAttempt
+from apps.questions.models import (
+    QuestionAnswer,
+    QuestionRetryLog,
+    WrittenAttempt,
+    WrittenExamSession,
+)
+from apps.questions.written_grading import score as score_written_rubric
 from apps.review.models import ReviewAnswerLog
 
 from .events import _is_suppressed_for_user, emit_learning_event
 from .flags import is_flag_enabled
 from .models import BackfillJobCursor, LearningEvent, LearningOutboxEvent
 from .suppression_ledger import reconcile_external_suppression_ledger
+
+TRIPOLI_TZ = ZoneInfo("Africa/Tripoli")
 
 ALL_BACKFILL_SOURCES = (
     "questions",
@@ -49,6 +59,7 @@ ALL_BACKFILL_SOURCES = (
     "learn_from_others",
     "review",
     "written",
+    "written_exams",
     "explain_attempts",
     "focus_sessions",
 )
@@ -360,6 +371,143 @@ def build_focus_participant_event_kwargs(
     }
 
 
+def build_written_exam_answer_event_kwargs(
+    session: WrittenExamSession,
+    *,
+    question_index: int,
+) -> dict[str, Any] | None:
+    """Canonical rubric-graded event for Written Questions 2.0 (`WrittenExamSession`).
+
+    NEVER includes raw student answer text. Maps via the sheet's `published_version_id`
+    (if available) and `target_type='written_question'` for concept resolution.
+    """
+    snapshot = session.snapshot if isinstance(session.snapshot, dict) else {}
+    questions = snapshot.get("questions") if isinstance(snapshot.get("questions"), list) else []
+    grades = session.grades if isinstance(session.grades, list) else []
+    if question_index < 0 or question_index >= len(questions) or question_index >= len(grades):
+        return None
+    q_spec = questions[question_index]
+    grade = grades[question_index]
+    if not isinstance(q_spec, dict) or not isinstance(grade, dict):
+        return None
+    rubric = q_spec.get("rubric")
+    verdicts = grade.get("verdicts")
+    if not isinstance(rubric, list) or not isinstance(verdicts, list) or not rubric:
+        return None
+    tenths = score_written_rubric(rubric, verdicts)
+    normalized_score = round(max(0.0, min(1.0, float(tenths) / 100.0)), 4)
+    sheet_version_id = getattr(session.exam.sheet, "published_version_id", None)
+    occurred_at = session.completed_at or session.submitted_at or session.updated_at
+    q_kind = str(q_spec.get("kind") or "short")[:24]
+    return {
+        "user": session.user,
+        "event_type": LearningEvent.EventType.GRADE_FINALIZED,
+        "source_system": "written_exams",
+        "source_record_id": f"{session.pk}:{question_index}",
+        "idempotency_key": f"written_exams:{session.pk}:q{question_index}",
+        "occurred_at": occurred_at,
+        "content_version_id": sheet_version_id,
+        "session_id": session.pk,
+        "payload": {
+            "target_type": "written_question",
+            "target_id": f"written_exam:{session.exam_id}:q{question_index}",
+            "exam_id": str(session.exam_id),
+            "sheet_id": str(session.exam.sheet_id),
+            "question_index": int(question_index),
+            "question_kind": q_kind,
+            "item_key": f"written_exam:{session.exam_id}:q{question_index}",
+            "score": normalized_score,
+            "grading_status": str(session.status or "completed")[:24],
+            "difficulty": "medium",
+            "item_type": "written_rubric",
+            "learning_scope": "primary_curriculum",
+            "counts_for_primary_curriculum": True,
+        },
+    }
+
+
+def build_reading_progress_event_kwargs(
+    *,
+    user: User,
+    document_version_id: UUID,
+    page: int,
+    reading_mode: bool = False,
+    occurred_at: datetime | None = None,
+) -> dict[str, Any]:
+    """Canonical passive exposure event for Focus Workspace / Reading Mode (weight=0.0).
+
+    Daily-deduped per `(user, document_version_id, page, Africa/Tripoli date)` so autosaves
+    never spam the outbox or inflate mastery.
+    """
+    ts = occurred_at or timezone.now()
+    day_key = timezone.localtime(ts, TRIPOLI_TZ).date().isoformat()
+    safe_page = max(1, int(page))
+    return {
+        "user": user,
+        "event_type": LearningEvent.EventType.READING_PROGRESS,
+        "source_system": "content_reading",
+        "source_record_id": f"{document_version_id}:p{safe_page}:{day_key}",
+        "idempotency_key": f"content_reading:{document_version_id}:p{safe_page}:{day_key}",
+        "occurred_at": ts,
+        "content_version_id": document_version_id,
+        "payload": {
+            "target_type": "sheet_page",
+            "target_id": f"{document_version_id}:p{safe_page}",
+            "page": safe_page,
+            "reading_mode": bool(reading_mode),
+            "counts_for_mastery": False,
+        },
+    }
+
+
+def build_sheet_summary_event_kwargs(summary: SheetSummary) -> dict[str, Any]:
+    """Canonical self-reported event for finished `SheetSummary` (weight=0.0, zero text)."""
+    ts = summary.finished_at or summary.updated_at or timezone.now()
+    version_id = getattr(summary.document, "version_id", None)
+    return {
+        "user": summary.user,
+        "event_type": LearningEvent.EventType.SUMMARY_SUBMITTED,
+        "source_system": "sheet_summary",
+        "source_record_id": str(summary.pk),
+        "idempotency_key": f"sheet_summary:{summary.pk}",
+        "occurred_at": ts,
+        "content_version_id": version_id,
+        "payload": {
+            "target_type": "sheet_page",
+            "target_id": str(version_id or summary.document_id),
+            "summary_mode": str(summary.mode or "keyboard")[:24],
+            "page_count": len(summary.pages or {}) if isinstance(summary.pages, dict) else 0,
+            "counts_for_mastery": False,
+        },
+    }
+
+
+def build_companion_saved_event_kwargs(
+    *,
+    user: User,
+    idea: StudyAssistanceIdea,
+    occurred_at: datetime | None = None,
+) -> dict[str, Any]:
+    """Canonical passive exposure event for saving a Study Companion card (weight=0.0)."""
+    ts = occurred_at or timezone.now()
+    return {
+        "user": user,
+        "event_type": LearningEvent.EventType.READING_PROGRESS,
+        "source_system": "study_companion",
+        "source_record_id": f"saved:{idea.pk}",
+        "idempotency_key": f"study_companion:saved:{idea.pk}",
+        "occurred_at": ts,
+        "content_version_id": idea.source_version_id,
+        "payload": {
+            "target_type": "companion_idea",
+            "target_id": str(idea.pk),
+            "page": int(idea.page or 1),
+            "card_kind": str(idea.kind or "understand")[:24],
+            "counts_for_mastery": False,
+        },
+    }
+
+
 @dataclass
 class SourceBackfillStats:
     source_name: str
@@ -625,6 +773,30 @@ def _run_single_source(
                             )
                         )
 
+            elif source_name == "written_exams":
+                we_qs = (
+                    WrittenExamSession.objects.select_related("user", "exam__sheet")
+                    .filter(status=WrittenExamSession.Status.COMPLETED)
+                    .exclude(snapshot__has_key="preview")
+                    .filter(_keyset_filter("created_at", last_ts, last_id))
+                    .order_by("created_at", "id")
+                )
+                if user_id is not None:
+                    we_qs = we_qs.filter(user_id=user_id)
+                written_exam_batch = list(we_qs[:batch_size])
+                for we_session in written_exam_batch:
+                    snap = we_session.snapshot if isinstance(we_session.snapshot, dict) else {}
+                    raw_qs = snap.get("questions")
+                    q_list = raw_qs if isinstance(raw_qs, list) else []
+                    if not q_list or not isinstance(we_session.grades, list):
+                        rows.append((we_session.created_at, str(we_session.pk), None))
+                        continue
+                    for q_idx in range(len(q_list)):
+                        kw = build_written_exam_answer_event_kwargs(
+                            we_session, question_index=q_idx
+                        )
+                        rows.append((we_session.created_at, str(we_session.pk), kw))
+
             elif source_name == "explain_attempts":
                 ex_qs = (
                     ExplainAttempt.objects.select_related("owner", "question")
@@ -724,7 +896,12 @@ def _run_single_source(
                     cursor.save()
 
             batches_done += 1
-            source_batch_len = len(session_batch) if source_name == "focus_sessions" else len(rows)
+            if source_name == "focus_sessions":
+                source_batch_len = len(session_batch)
+            elif source_name == "written_exams":
+                source_batch_len = len(written_exam_batch)
+            else:
+                source_batch_len = len(rows)
             if source_batch_len < batch_size:
                 stats.completed = True
                 break

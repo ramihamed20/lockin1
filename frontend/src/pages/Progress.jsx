@@ -1,6 +1,7 @@
 import "../styles/route-community.css";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { motivationApi } from "../api/motivation.js";
 import { Icon } from "../lib/icons.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
@@ -138,6 +139,7 @@ export default function Progress({ user = null }) {
           {document.documentElement.dir === "rtl" ? "ذاكرة التعلّم طويلة المدى" : "Long-Term Learning Memory"}
         </Link>
       </div>
+      <ContextualIntelligenceStrip surface="progress" limit={1} compact />
 
       <section className="progress-detail-grid">
         <article className={`progress-ledger-panel progress-mobile-section ${progressSection === "history" ? "is-active" : ""}`}>

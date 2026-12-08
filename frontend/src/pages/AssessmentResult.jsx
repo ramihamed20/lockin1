@@ -1,6 +1,7 @@
 import "../styles/route-questions.css";
 import "../styles/study-flow.css";
 import { useState } from "react";
+import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { assessmentsApi } from "../api/assessments.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
@@ -57,6 +58,7 @@ export default function AssessmentResult() {
           <div ref={scoreRef}><p className="eyebrow">{t("assessment.score")}</p><h2 dir="auto">{data.percentage}%</h2><p>{t(data.passed ? "assessment.passed" : "assessment.notPassed")}</p></div>
           <div className="result-stats"><div className="xp-card"><span>{t("assessment.correct")}</span><strong dir="auto">{correctCount}</strong></div><div className="xp-card"><span>{t("assessment.incorrect")}</span><strong dir="auto">{incorrectCount}</strong></div><div className="xp-card"><span>{t("assessment.total")}</span><strong dir="auto">{questions.length}</strong></div><div className="xp-card timer"><span>{t("assessment.points")}</span><strong dir="auto">{data.score_points}/{data.maximum_points}</strong></div></div>
         </article>
+        <ContextualIntelligenceStrip surface="assessment_result" limit={1} compact />
         <article className="panel mistake-review"><div className="panel-title"><div><p className="eyebrow">{t("assessment.questionReview")}</p><h2>{t("assessment.reviewEach")}</h2></div><span>{questions.length}</span></div>{questions.map((question) => <ResultQuestion key={question.id} resultId={data.id} question={question} />)}</article>
         <div className="result-actions"><Link className="btn btn-primary" to={`/community/context/quiz/${data.quiz_id}`}>{t("assessment.discussQuiz")}</Link><Link className="btn btn-soft" to={returnTo}>{t("assessment.exit")}</Link></div>
       </section>

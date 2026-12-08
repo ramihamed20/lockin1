@@ -1,6 +1,7 @@
 import "../styles/route-review.css";
 import "../styles/study-flow.css";
 import { SearchableDirectory } from "../components/learning/SearchableDirectory.jsx";
+import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { COMING_SOON_STUDY_TOOLS, STUDY_TOOLS_ENABLED } from "../workspace/knowledge/model.js";
 const ReviewRecovery = lazy(() => import("../workspace/knowledge/ReviewRecovery.jsx"));
@@ -87,6 +88,7 @@ export default function ReviewCenter({ user = null }) {
             <Link className="review-daily-customize" to="/review/bank">{t("review.dailyChooseSubject")}</Link>
           </div>
         </section>}
+        <ContextualIntelligenceStrip surface="review" limit={1} compact />
         {bank?.mastered_this_week > 0 && <p className="review-week-progress" dir="auto"><Icon name="check" size={16} />{t("review.weekRecovered", { count: bank.mastered_this_week })}</p>}
         {bank?.subjects.length > 0 && <section className="review-center-section" aria-labelledby="subjects-title">
           <header className="review-section-heading"><h2 id="subjects-title">{t("review.subjectsTitle")}</h2><Link to="/review/bank">{t("review.viewAll")}</Link></header>

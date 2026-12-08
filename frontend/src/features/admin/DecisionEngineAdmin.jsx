@@ -142,6 +142,28 @@ export default function DecisionEngineAdmin({ canManage = false }) {
     }
   }
 
+  const [dryRunResult, setDryRunResult] = useState(null);
+
+  async function handleBackfillDryRun() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await intelligenceApi.adminBackfillDryRun({ batch_size: 100 });
+      setDryRunResult(res);
+      setNotice(
+        tr(
+          `Backfill dry-run completed (read-only): scanned ${res?.totals?.scanned ?? 0} rows.`,
+          `اكتمل الفحص التجريبي للاستيراد التاريخي (للقراءة فقط): تم فحص ${res?.totals?.scanned ?? 0} سجل.`
+        )
+      );
+    } catch (err) {
+      setError(err?.message || tr("Backfill dry-run failed.", "تعذر الفحص التجريبي للاستيراد."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading && !analytics) {
     return <LoadingPanel />;
   }
@@ -228,9 +250,13 @@ export default function DecisionEngineAdmin({ canManage = false }) {
         <div className="a3-card">
           <small>{tr("Knowledge Coverage", "تغطية الرسم المعرفي")}</small>
           <strong style={{ display: "block", fontSize: "1.35rem" }}>
-            {cov.summary?.mapped_questions_pct ?? cov.questions_mapped_pct ?? 0}%
+            {cov.question_bank?.coverage_pct ?? cov.summary?.mapped_questions_pct ?? cov.questions_mapped_pct ?? 0}%
           </strong>
-          <small>{tr("Dirty Queue", "قائمة التقييم")}: {dec.dirty_concepts_pending ?? 0}</small>
+          <small>
+            {tr("Dirty Queue", "قائمة التقييم")}: {analytics?.decision_queue?.pending ?? dec.dirty_concepts_pending ?? 0}
+            {" · "}
+            {tr("Lag", "التأخر")}: {analytics?.decision_queue?.oldest_pending_lag_seconds ?? 0}s
+          </small>
         </div>
       </div>
 
@@ -420,6 +446,69 @@ export default function DecisionEngineAdmin({ canManage = false }) {
                 )}
               </div>
             ))}
+          </div>
+        )}
+      </section>
+
+      {/* Historical Backfill Management (Read-Only Dry-Run & Cursors) */}
+      <section className="a3-card" data-testid="admin-backfill-management">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <div>
+            <h3 style={{ margin: 0 }}>
+              {tr("Historical Backfill Management (Read-Only Dry-Run)", "إدارة الاستيراد التاريخي (فحص تجريبي فقط)")}
+            </h3>
+            <p style={{ margin: "4px 0 0", opacity: 0.8, fontSize: "0.85rem" }}>
+              {tr(
+                "Supported sources: ",
+                "المصادر المدعومة: "
+              )}
+              {(analytics?.supported_backfill_sources || []).join(", ") || "—"}
+            </p>
+          </div>
+          {canManage && (
+            <button
+              type="button"
+              className="btn btn-soft compact"
+              disabled={busy}
+              data-testid="backfill-dry-run-btn"
+              onClick={() => void handleBackfillDryRun()}
+            >
+              {tr("Run Safe Dry-Run Estimate", "تشغيل تقدير تجريبي آمن")}
+            </button>
+          )}
+        </div>
+        {dryRunResult?.totals && (
+          <p style={{ marginTop: 10, fontSize: "0.85rem" }} data-testid="backfill-dry-run-summary">
+            {tr("Scanned", "تم الفحص")}: <strong>{dryRunResult.totals.scanned ?? 0}</strong> ·{" "}
+            {tr("Would emit", "سيتم إصدار")}: <strong>{dryRunResult.totals.emitted ?? 0}</strong> ·{" "}
+            {tr("Duplicates", "مكرر")}: <strong>{dryRunResult.totals.duplicates ?? 0}</strong> ·{" "}
+            {tr("Suppressed", "محجوب خصوصية")}: <strong>{dryRunResult.totals.skipped_suppressed ?? 0}</strong>
+          </p>
+        )}
+        {(analytics?.backfill_cursors || []).length > 0 && (
+          <div style={{ overflowX: "auto", marginTop: 10 }}>
+            <table className="a3-table">
+              <thead>
+                <tr>
+                  <th>{tr("Source", "المصدر")}</th>
+                  <th>{tr("Status", "الحالة")}</th>
+                  <th>{tr("Scanned", "المفحوص")}</th>
+                  <th>{tr("Emitted", "المُصدر")}</th>
+                  <th>{tr("Duplicates", "المكرر")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {analytics.backfill_cursors.map((c) => (
+                  <tr key={c.source_name}>
+                    <td><code>{c.source_name}</code></td>
+                    <td><span className="a3-pill">{c.status}</span></td>
+                    <td>{c.total_scanned}</td>
+                    <td>{c.total_emitted}</td>
+                    <td>{c.total_duplicates}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
