@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
+import { mergeRefs, usePresence } from "../../lib/motion.js";
+import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
 import { useSheetDrag } from "../../lib/motionGestures.js";
 import { StarmoIntelligencePanel } from "../../workspace/assistance/StarmoIntelligencePanel.jsx";
 import { sp3Text } from "./studyPlanV3Copy.js";
@@ -15,7 +17,16 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
   const tr = (key, params) => sp3Text(locale, key, params);
   const backdropRef = useRef(null);
   const drawerRef = useRef(null);
-  useSheetDrag(drawerRef, { open: true, backdropRef, onClose: () => onClose?.() });
+  const [closing, setClosing] = useState(false);
+  const presence = usePresence(EXPRESSIVE_MOTION && !closing);
+  const requestClose = useCallback(() => {
+    if (EXPRESSIVE_MOTION) setClosing(true);
+    else onClose?.();
+  }, [onClose]);
+  useSheetDrag(drawerRef, { open: !closing, backdropRef, onClose: requestClose });
+  useEffect(() => {
+    if (closing && !presence.mounted) onClose?.();
+  }, [closing, onClose, presence.mounted]);
 
   const [quota, setQuota] = useState({ used: 0, limit: 5, remaining: 5 });
   const [messages, setMessages] = useState([]);
@@ -29,12 +40,12 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
     const onKeyDown = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose?.();
+        requestClose();
       }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [requestClose]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -121,12 +132,15 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
 
   const quotaExhausted = quota.remaining <= 0;
 
+  if (EXPRESSIVE_MOTION && !presence.mounted) return null;
+
   return (
     <div
-      ref={backdropRef}
+      ref={mergeRefs(backdropRef, presence.ref)}
+      {...presence.attrs}
       className="sp3-drawer-backdrop"
       role="presentation"
-      onClick={(event) => { if (event.target === event.currentTarget) onClose?.(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
     >
       <div ref={drawerRef} className="sp3-drawer" role="dialog" aria-modal="true" aria-labelledby="sp3-assistant-title">
         <header className="sp3-drawer-head">
@@ -136,7 +150,7 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
               {tr("assistantQuota", { remaining: quota.remaining, limit: quota.limit })}
             </small>
           </div>
-          <button type="button" className="btn btn-soft compact" onClick={onClose} aria-label={tr("closeLabel")}>
+          <button type="button" className="btn btn-soft compact" onClick={requestClose} aria-label={tr("closeLabel")}>
             ✕
           </button>
         </header>

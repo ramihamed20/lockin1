@@ -1,8 +1,9 @@
 import { createSpringGroup } from "../../lib/motionSpring.js";
+import { expressiveClock, expressiveSpring, LAB_DEFAULT_DURATION, REST_POSE } from "../../lib/expressiveMotion.js";
 import { motionTokens } from "../../lib/motionPolicy.js";
 
-export const defaults = { duration: 340, stiffness: 290, damping: 28, slow: false };
-export const rest = { x: 0, y: 0, sx: 1, sy: 1, opacity: 1 };
+export const defaults = { duration: LAB_DEFAULT_DURATION, stiffness: 290, damping: 28, slow: false };
+export const rest = REST_POSE;
 
 function style({ x, y, sx, sy, opacity }) {
   return {
@@ -44,8 +45,8 @@ export function createTrack(element, from = rest) {
 
   function jump(next) {
     cancelAtCurrent();
-    spring?.jump(next);
-    write(next);
+    if (spring) spring.jump(next);
+    else write(next);
   }
 
   function move(next, spec, { duration = spec.duration, easing = motionTokens.easeOut, velocity, done } = {}) {
@@ -55,11 +56,11 @@ export function createTrack(element, from = rest) {
       return;
     }
 
-    const factor = (spec.slow ? 2.8 : 1) * duration / defaults.duration;
     if (spec.variant === "C") {
       if (animation) jump(sample(element));
       if (!spring) {
         spring = createSpringGroup(value, {
+          ...expressiveClock,
           onUpdate: write,
           onRest: () => {
             const finish = onRest;
@@ -71,10 +72,7 @@ export function createTrack(element, from = rest) {
       onRest = done;
       spring.setTarget(next, {
         velocity,
-        config: {
-          mass: 1, stiffness: spec.stiffness / factor ** 2, damping: spec.damping / factor,
-          restDelta: 0.018, restVelocity: 0.15
-        }
+        config: expressiveSpring(spec, duration)
       });
       return;
     }

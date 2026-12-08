@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import { usePresence } from "../../lib/motion.js";
+import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
 import { useI18n } from "../I18nProvider.jsx";
 import "./question-flow.css";
 
@@ -11,6 +13,7 @@ export function QuestionExplanation({ explanation, className = "", labelKey = "q
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const id = useId();
+  const presence = usePresence(EXPRESSIVE_MOTION && open);
   const text = typeof explanation === "string" ? explanation.trim() : "";
   if (!text) return null;
   return (
@@ -18,7 +21,8 @@ export function QuestionExplanation({ explanation, className = "", labelKey = "q
       <button className="btn btn-soft compact question-explanation-toggle" type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}>
         {t(open ? hideLabelKey : labelKey)}
       </button>
-      {open && <p id={id} className="question-explanation-text" dir="auto">{text}</p>}
+      {(EXPRESSIVE_MOTION ? presence.mounted : open) && <p ref={presence.ref} {...presence.attrs} id={id}
+        className="question-explanation-text" data-motion6-overlay={EXPRESSIVE_MOTION ? "content" : undefined} dir="auto">{text}</p>}
     </div>
   );
 }

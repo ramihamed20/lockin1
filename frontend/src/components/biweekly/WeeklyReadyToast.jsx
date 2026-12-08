@@ -1,3 +1,4 @@
+import { useExpressiveReveal } from "../../lib/useExpressiveReveal.js";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { biweeklyApi } from "../../api/biweekly.js";
@@ -32,9 +33,10 @@ export function WeeklyReadyToast() {
     return () => { cancelled = true; };
   }, []);
 
+  const motionRef = useExpressiveReveal(Boolean(latestId));
   if (!latestId) return null;
   const dismiss = () => { writeSeen(latestId); setLatestId(""); };
-  return <div className="reminder-toast weekly-ready-toast" role="status" aria-live="polite">
+  return <div ref={motionRef} className="reminder-toast weekly-ready-toast" role="status" aria-live="polite">
     <span className="stat-icon"><Icon name="calendar" size={16} /></span>
     <div>
       <p className="eyebrow">{t("weekly.eyebrow")}</p>

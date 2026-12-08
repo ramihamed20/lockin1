@@ -193,6 +193,7 @@ export default defineConfig(async ({ mode, command }) => {
     __LOCKIN_MOTION_PREVIEW__: JSON.stringify(motionEnabled),
     __LOCKIN_MOTION_LAUNCH__: JSON.stringify(motionLaunch),
     __LOCKIN_MOTION_ROUTES__: JSON.stringify(motionRoutes),
+    __LOCKIN_MOTION6_STAGING__: JSON.stringify(/^staging-[0-9a-f]{40}$/i.test(appVersion)),
     __LOCKIN_MOTION_SHOWCASE__: JSON.stringify(motionShowcase),
     __LOCKIN_MOTION_LAB__: JSON.stringify(command === "serve" || /^staging-[0-9a-f]{40}$/i.test(appVersion)),
     __APP_VERSION__: JSON.stringify(appVersion),

@@ -1,5 +1,6 @@
 /* global __APP_VERSION__, __E2E_CATALOG_MATERIALS__ */
 import { useEffect, useRef, useState } from "react";
+import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
 import { createOriginalCompanionPlayer } from "../../lib/originalCompanion.js";
 import { shouldUseLivingCompanion } from "../../lib/livingCompanionPolicy.js";
 
@@ -16,8 +17,13 @@ const previewLiving = shouldUseLivingCompanion({
   fixture: typeof __E2E_CATALOG_MATERIALS__ !== "undefined" && Boolean(__E2E_CATALOG_MATERIALS__)
 });
 
+function refinedFps() {
+  return navigator.hardwareConcurrency >= 4 && (Reflect.get(navigator, "deviceMemory") ?? 4) >= 4 ? 60 : 30;
+}
+
 /** Original artwork with a fail-closed, lazily loaded staging motion engine. */
-export function CompanionCharacter({ character = "boy", state = "idle", sequenceKey = "", motion = true }) {
+export function CompanionCharacter({ character = "boy", state = "idle", sequenceKey = "", motion = true, baseline = false }) {
+  const refined = EXPRESSIVE_MOTION && !baseline;
   const asset = companionCharacters[character] || companionCharacters.boy;
   const [loaded, setLoaded] = useState({ url: "", image: /** @type {HTMLImageElement | null} */ (null) });
   const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
@@ -26,10 +32,15 @@ export function CompanionCharacter({ character = "boy", state = "idle", sequence
   const [engine, setEngine] = useState("still");
   const hostRef = useRef(/** @type {HTMLSpanElement | null} */ (null));
   const canvasRef = useRef(/** @type {HTMLCanvasElement | null} */ (null));
-  const playerRef = useRef(/** @type {({setState:(state:string)=>unknown,destroy:()=>void,point?:(x:number,y:number)=>void,setFps?:(fps:number)=>void}) | null} */ (null));
+  const playerRef = useRef(/** @type {({setState:(state:string)=>unknown,destroy:()=>void,point?:(x:number,y:number)=>void,setFps?:(fps:number)=>void,setRunning?:(running:boolean)=>void}) | null} */ (null));
   const latest = useRef(state);
-  const eligible = motion && visible && inView && loaded.url === asset.still && Boolean(loaded.image);
+  const eligible = motion && (refined || visible && inView) && loaded.url === asset.still && Boolean(loaded.image);
   const animated = eligible && ready === asset.still;
+  const playback = useRef(visible && inView);
+  useEffect(() => {
+    playback.current = visible && inView;
+    if (refined) playerRef.current?.setRunning?.(playback.current);
+  }, [visible, inView, refined]);
 
   useEffect(() => {
     const update = () => setVisible(document.visibilityState !== "hidden");
@@ -60,8 +71,8 @@ export function CompanionCharacter({ character = "boy", state = "idle", sequence
     playerRef.current?.setState(state);
     // Keep the reader economical: only the profile preview can use 60fps.
     const onProfile = Boolean(hostRef.current?.closest(".profile-companion-stage"));
-    playerRef.current?.setFps?.(onProfile && state !== "idle" && navigator.hardwareConcurrency >= 4 ? 60 : 30);
-  }, [state, sequenceKey]);
+    playerRef.current?.setFps?.(refined ? refinedFps() : onProfile && state !== "idle" && navigator.hardwareConcurrency >= 4 ? 60 : 30);
+  }, [state, sequenceKey, refined]);
 
   useEffect(() => {
     setReady(""); setEngine("still");
@@ -94,17 +105,19 @@ export function CompanionCharacter({ character = "boy", state = "idle", sequence
       } catch { /* Original still remains visible. */ }
     }
     async function start() {
-      if (!previewLiving) { fallback(); return; }
+      if (!previewLiving && !refined) { fallback(); return; }
       try {
         const { createLivingPlayer } = await import("../../lib/livingCompanion.js");
+        const mechanics = refined ? await import("../../lib/refinedCompanionMotion.js") : null;
         if (cancelled) return;
         const player = createLivingPlayer(canvas, image, character, {
-          fps:onProfile && latest.current !== "idle" && navigator.hardwareConcurrency >= 4 ? 60 : 30,
+          fps: refined ? refinedFps() : onProfile && latest.current !== "idle" && navigator.hardwareConcurrency >= 4 ? 60 : 30,
+          motion: mechanics?.createRefinedMotion(character, true),
           onError:fallback
         });
         if (cancelled) { player.destroy(); return; }
         playerRef.current = player;
-        player.setState(latest.current); player.setRunning(true);
+        player.setState(latest.current); player.setRunning(!refined || playback.current);
         setEngine("living"); setReady(asset.still);
       } catch { fallback(); }
     }
@@ -117,10 +130,10 @@ export function CompanionCharacter({ character = "boy", state = "idle", sequence
       parent?.removeEventListener("pointercancel", reset);
       playerRef.current?.destroy(); playerRef.current = null;
     };
-  }, [eligible, character, loaded, asset.still]);
+  }, [eligible, character, loaded, asset.still, refined]);
 
   return <span ref={hostRef} className={"study-companion-character" + (animated ? " is-animated is-rigged" : "")} data-state={animated ? state : "idle"} data-engine={animated ? engine : "still"} aria-hidden="true">
     <img className="study-companion-still" src={asset.still} alt="" draggable={false} />
-    {eligible && <canvas ref={canvasRef} className="study-companion-rig" width="512" height="512" style={{ visibility: animated ? "visible" : "hidden" }} />}
+    {eligible && <canvas ref={canvasRef} className="study-companion-rig" width={refined ? 400 : 512} height={refined ? 400 : 512} style={{ visibility: animated ? "visible" : "hidden" }} />}
   </span>;
 }

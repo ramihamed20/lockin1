@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { EXPRESSIVE_MOTION } from "../lib/motionVariant.js";
 import { MOTION_ROUTES } from "../lib/motionPolicy.js";
 import { startMaterialTransition } from "./startMaterialTransition.js";
 
@@ -14,7 +15,7 @@ export function useMaterialTransition(materialSlug, to) {
   const navigate = useNavigate();
   /** @param {import("react").MouseEvent<HTMLAnchorElement>} event */
   return (event) => {
-    if (!MOTION_ROUTES) return;
+    if (EXPRESSIVE_MOTION || !MOTION_ROUTES) return;
     startMaterialTransition(event, materialSlug, () => navigate(to));
   };
 }

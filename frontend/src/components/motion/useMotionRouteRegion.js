@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { useMotionPolicy } from "./MotionProvider.jsx";
+import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
 import { createMotionController } from "../../lib/motion.js";
 import { currentMotion, MOTION_CHANGE, MOTION_ROUTES, motionRoute, motionTokens } from "../../lib/motionPolicy.js";
 
@@ -18,7 +19,7 @@ export function useMotionRouteRegion(stage) {
 
   useLayoutEffect(() => {
     const surface = ref.current;
-    if (!active || !surface) return undefined;
+    if (EXPRESSIVE_MOTION || !active || !surface) return undefined;
     if (stage === "pending") return undefined;
     const identity = `${pathname}:${stage}`;
     if (last.current === identity) return undefined;

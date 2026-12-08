@@ -1,0 +1,55 @@
+@layer interaction {
+  .motion6-route-layers { display: contents; }
+  .motion6-route-clip, .motion6-cover-flight {
+    position: fixed;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .motion6-route-copy, .motion6-route-copy * {
+    pointer-events: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+  .motion6-cover-flight {
+    inset: 0 auto auto 0;
+    z-index: 3;
+    transform-origin: 0 0;
+    border-radius: var(--radius-md, 12px);
+  }
+  .motion6-cover-flight > .sheet-library-cover { width: 100%; height: 100%; margin: 0; }
+  [data-motion6-cover-in-flight] { visibility: hidden; }
+  .motion6-material-cover { min-block-size: clamp(88px, 13vw, 128px); margin-block: 0 14px; }
+  [data-motion6-route-enter] { position: relative; z-index: 1; }
+  [data-motion6-driven] {
+    animation: none !important;
+    transition-property: none !important;
+  }
+}
+@layer interaction {
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-lockin-motion-version="6.0"] :is(.app-shell, .admin3, .workspace-v2) :where(button, a[href], [role="button"], [role="tab"]):not([data-ix-press="none"]) {
+      transition-duration: 210ms;
+      transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+    }
+    :root[data-lockin-motion-version="6.0"] :is(.app-shell, .admin3, .workspace-v2) [data-ix-pressed]:not([data-ix-press="none"]) {
+      --ix-press-scale: .925;
+      transition-duration: 85ms;
+    }
+    :root[data-lockin-motion-version="6.0"] .ui-switch-thumb {
+      transition-duration: 210ms;
+      transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+    }
+  }
+}
+@layer interaction {
+  .mobile-drawer[data-motion6-drawer] {
+    transform: translate3d(var(--motion6-drawer-offset, 0px), 0, 0) !important;
+    visibility: var(--motion6-drawer-visible, hidden) !important;
+    transition-property: none !important;
+  }
+  .drawer-backdrop[data-motion6-drawer] {
+    opacity: var(--motion6-drawer-shade, 0) !important;
+    visibility: var(--motion6-drawer-visible, hidden) !important;
+    transition-property: none !important;
+  }
+}

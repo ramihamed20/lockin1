@@ -1,3 +1,5 @@
+import { EXPRESSIVE_MOTION } from "./motionVariant.js";
+import { createExpressivePresence } from "./expressivePresence.js";
 /**
  * Motion Engine 5.0 primitives shared by the whole interface.
  *
@@ -200,6 +202,8 @@ export function usePresence(open, exitMs = motionTokens.panelExit) {
   const isOpen = Boolean(open);
   const [present, setPresent] = useState(isOpen);
   const nodeRef = useRef(/** @type {HTMLElement | null} */ (null));
+  const expressive = useRef(/** @type {ReturnType<typeof createExpressivePresence>} */ (null));
+  useLayoutEffect(() => () => { expressive.current?.dispose(); expressive.current = null; }, []);
   const closing = !isOpen && present;
   const mounted = isOpen || present;
 
@@ -213,7 +217,13 @@ export function usePresence(open, exitMs = motionTokens.panelExit) {
   }, [closing]);
 
   useLayoutEffect(() => {
+    const node = nodeRef.current;
+    if (EXPRESSIVE_MOTION && expressive.current?.node !== node) {
+      expressive.current?.dispose();
+      expressive.current = node && !prefersReducedMotion() && !document.hidden ? createExpressivePresence(node) : null;
+    }
     if (isOpen) {
+      expressive.current?.move(true);
       if (!present) setPresent(true);
       return undefined;
     }
@@ -230,7 +240,12 @@ export function usePresence(open, exitMs = motionTokens.panelExit) {
       setPresent(false);
     };
 
-    const node = nodeRef.current;
+    const controller = expressive.current;
+    if (controller) {
+      controller.move(false, finish);
+      return () => { settled = true; };
+    }
+
     const onEnd = (event) => {
       if (event.target === node) finish();
     };

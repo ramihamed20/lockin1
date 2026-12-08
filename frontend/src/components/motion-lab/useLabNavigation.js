@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { createMotionController } from "../../lib/motion.js";
 import { motionTokens } from "../../lib/motionPolicy.js";
+import { routeOffsets } from "../../lib/expressiveMotion.js";
 import { createTrack, rest } from "./labMotion.js";
 
 function heroBox(page, frame) {
@@ -116,8 +117,8 @@ export function useLabNavigation(active, direction, spec) {
       endFlight();
     }
 
-    const entry = forward ? width * 0.82 : -width * 0.22;
-    if (!incoming.visible) incoming.track.jump({ ...rest, x: entry * flow, opacity: forward ? 1 : 0.92 });
+    const offsets = routeOffsets(width, forward, flow);
+    if (!incoming.visible) incoming.track.jump({ ...rest, x: offsets.enter, opacity: offsets.enterOpacity });
     incoming.visible = true;
     incoming.element.style.zIndex = forward ? "2" : "1";
     outgoing.element.style.zIndex = forward ? "1" : "2";
@@ -125,8 +126,7 @@ export function useLabNavigation(active, direction, spec) {
     for (const surface of surfaces.values()) {
       if (surface === incoming || !surface.visible) continue;
       if (surface !== outgoing) surface.element.style.zIndex = "0";
-      const exit = forward ? -width * 0.22 : width * 0.82;
-      surface.track.move({ ...rest, x: exit * flow, opacity: forward ? 0.92 : 1 }, spec, {
+      surface.track.move({ ...rest, x: offsets.exit, opacity: offsets.exitOpacity }, spec, {
         done: () => {
           if (surface.element.dataset.labPage !== state.previous) {
             hide(surface);

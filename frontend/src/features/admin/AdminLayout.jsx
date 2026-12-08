@@ -127,7 +127,7 @@ export default function AdminLayout({ active, allowed, theme, onThemeChange, onL
           <button className="studio-icon" type="button" aria-label={t("Sign out", "تسجيل الخروج")} onClick={onLogout}><Icon name="logout" size={18} aria-hidden="true" /></button>
         </div>
       </header>
-      <main id="studio-content" className="a3-body creator-studio-frame" data-admin-area={active} tabIndex={-1}>
+      <main id="studio-content" className="a3-body creator-studio-frame" data-motion6-route data-admin-area={active} tabIndex={-1}>
         <header className="studio-page-head">
           <div>
             <p>{group?.label ?? t("Administration", "الإدارة")}</p>

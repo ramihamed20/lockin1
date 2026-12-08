@@ -30,6 +30,7 @@ import AppUpdateSettings from "../pwa/AppUpdateSettings.jsx";
 import FeedbackSettings from "./Feedback.jsx";
 import AddedSubjectsSettings, { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx";
 import PublicKnowledgeSettings from "./PublicKnowledgeSettings.jsx";
+import { EXPRESSIVE_MOTION, setStagingMotionVersion, STAGING_MOTION6 } from "../lib/motionVariant.js";
 import { MOTION_LAB } from "../components/motion-lab/labAvailability.js";
 import { BUILD_INFO } from "../pwa/buildInfo.js";
 import { UPDATE_STATUS } from "../pwa/updateManager.js";
@@ -147,6 +148,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
       : BUILD_INFO.version
   };
   const visibleSections = searchSettingsSections(SECTIONS.filter(section => section.id !== "subjects" || canAddSubjects(user)), query, t);
+  const [motionError, setMotionError] = useState(false);
   const showMotionLab = MOTION_LAB && (!query || "motion lab مختبر الحركة".includes(query.trim().toLowerCase()));
   const sectionTitle = t(SECTIONS.find((entry) => entry.id === activeSection)?.labelKey || "settings.pageTitle");
 
@@ -170,6 +172,17 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
                   <span className="ui-row-body"><span>{locale === "ar" ? "مختبر الحركة" : "Motion Lab"}</span></span>
                   <Icon className="ui-row-chevron" name="chevron-right" size={17} />
                 </Link>
+                {STAGING_MOTION6 && <button type="button" className="ui-row" onClick={() => {
+                  if (setStagingMotionVersion(EXPRESSIVE_MOTION ? "5.2" : "6.0")) window.location.reload();
+                  else setMotionError(true);
+                }}>
+                  <span className="ui-row-icon settings-v2-icon"><Icon name="activity" size={17} /></span>
+                  <span className="ui-row-body"><span>{EXPRESSIVE_MOTION
+                    ? (locale === "ar" ? "الرجوع إلى Motion 5.2" : "Switch to Motion 5.2")
+                    : (locale === "ar" ? "تفعيل Motion 6.0" : "Switch to Motion 6.0")}</span></span>
+                  <span className="ui-row-value" dir="ltr">{EXPRESSIVE_MOTION ? "6.0" : "5.2"}</span>
+                </button>}
+                {motionError && <p className="ui-group-footer" role="status">{locale === "ar" ? "تعذر حفظ إعداد الحركة على هذا الجهاز." : "This device could not save the motion setting."}</p>}
               </div>
             </div>
           )}

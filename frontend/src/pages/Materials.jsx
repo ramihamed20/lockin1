@@ -1,3 +1,4 @@
+import { EXPRESSIVE_MOTION } from "../lib/motionVariant.js";
 import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
 import { useEffect, useState } from "react";
@@ -109,7 +110,7 @@ function CatalogMaterialCard({ material }) {
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
   return (
     <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to} onClick={onTransitionClick}>
-      <span className="sheet-library-cover subject-banner" data-tone={sheetCoverTone(material)} aria-hidden="true">
+      <span className="sheet-library-cover subject-banner" data-motion6-cover={EXPRESSIVE_MOTION ? to : undefined} data-tone={sheetCoverTone(material)} aria-hidden="true">
         <SubjectBanner material={material} />
       </span>
       <span className="sheet-library-body">
@@ -239,6 +240,9 @@ export function CatalogMaterialSheets({ user = null }) {
     <Page width="sheets" title={material.title} headingHandled motionStage="content">
       <section className="catalog-directory catalog-sheet-directory" aria-labelledby="catalog-subject-heading">
         <CatalogDirectoryHeader id="catalog-subject-heading" title={material.title} backTo="/materials" backLabel={t("route.materials")} materialSlug={material.slug} onBackClick={onBackClick} />
+        {EXPRESSIVE_MOTION && <div className="sheet-library-cover subject-banner motion6-material-cover" data-tone={sheetCoverTone(material)} data-motion6-cover={`/materials/catalog/${material.slug}`} aria-hidden="true">
+          <SubjectBanner material={material} />
+        </div>}
         {/* The student's own sheets are a branch of every subject, so the
             subject is never a dead end even before anything is published. */}
         <PersonalSheetsBranch material={material} user={user} />
@@ -296,6 +300,9 @@ export function CatalogSheetStudy({ user = null }) {
           backLabel={material.title}
           breadcrumb={<nav className="catalog-sheet-breadcrumb" aria-label={t("materials.breadcrumbs")}><Link to="/materials">{t("route.materials")}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><Link to={`/materials/catalog/${material.slug}`} dir="auto">{material.title}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><span dir="auto" aria-current="page">{sheet.title}</span></nav>}
         />
+        {EXPRESSIVE_MOTION && <div className="sheet-library-cover motion6-material-cover" data-tone={sheetCoverTone(material)} data-motion6-cover={location.pathname} aria-hidden="true">
+          <span className="sheet-library-file"><Icon name="file" size={25} /></span>
+        </div>}
         <SheetEditionChooser material={material} editions={editions} navigationState={navigationState} userId={user?.id || ""} />
         <ContextualIntelligenceStrip surface="sheet_detail" sheetId={sheet.learningObjectId || ""} limit={1} compact />
         {sheet.writtenQuestions && <div className="catalog-action-list">

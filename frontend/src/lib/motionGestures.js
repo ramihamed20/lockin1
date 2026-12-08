@@ -1,3 +1,5 @@
+import { APPROVED_MOTION, expressiveClock, expressiveSpring } from "./expressiveMotion.js";
+import { EXPRESSIVE_MOTION } from "./motionVariant.js";
 /**
  * Velocity-preserving continuous gesture controllers for bottom sheets and
  * dismissible panels.
@@ -82,12 +84,13 @@ export function shouldDismissSheet({
  *   backdropRef?: import("react").RefObject<HTMLElement | null>,
  *   thresholdPx?: number,
  *   velocityPxPerMs?: number,
- *   disabled?: boolean
+ *   disabled?: boolean,
+ *   baseline?: boolean
  * }} options
  */
 export function useSheetDrag(
   panelRef,
-  { open, onClose, backdropRef = undefined, thresholdPx = 88, velocityPxPerMs = 0.55, disabled = false }
+  { open, onClose, backdropRef = undefined, thresholdPx = 88, velocityPxPerMs = 0.55, disabled = false, baseline = false }
 ) {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -97,6 +100,7 @@ export function useSheetDrag(
     if (!open || disabled || !panel) return undefined;
 
     const backdrop = backdropRef?.current || panel.parentElement;
+    const expressive = EXPRESSIVE_MOTION && !baseline;
     const activePointers = new Set();
 
     /** @type {{ pointerId: number, startX: number, startY: number, baseOffset: number, dragging: boolean, samples: Array<{ y: number, t: number }> } | null} */
@@ -104,11 +108,13 @@ export function useSheetDrag(
     let dismissing = false;
     let currentOffset = 0;
 
-    const getDismissDistance = () => Math.max(240, Math.min(560, (panel.offsetHeight || 360) + 28));
+    let dismissDistance = 0;
+    const getDismissDistance = () => dismissDistance || (expressive ? panel.offsetHeight + 8 : Math.max(240, Math.min(560, (panel.offsetHeight || 360) + 28)));
 
     const renderOffset = (offset) => {
       currentOffset = offset;
-      panel.style.transform = offset === 0 ? "" : `translate3d(0, ${offset.toFixed(2)}px, 0)`;
+      if (expressive) panel.style.translate = offset === 0 ? "" : `0 ${offset.toFixed(2)}px`;
+      else panel.style.transform = offset === 0 ? "" : `translate3d(0, ${offset.toFixed(2)}px, 0)`;
       if (backdrop) {
         const progress = Math.max(0, Math.min(1, offset / getDismissDistance()));
         if (progress === 0) backdrop.style.removeProperty("--sheet-drag-progress");
@@ -119,7 +125,7 @@ export function useSheetDrag(
     const cleanupStyles = () => {
       dismissing = false;
       currentOffset = 0;
-      panel.style.removeProperty("transform");
+      panel.style.removeProperty(expressive ? "translate" : "transform");
       panel.style.removeProperty("transition");
       panel.style.removeProperty("will-change");
       delete panel.dataset.sheetDragging;
@@ -128,7 +134,8 @@ export function useSheetDrag(
     };
 
     const spring = createSpringChannel(0, {
-      config: SPRING_PRESETS.sheet,
+      ...(expressive ? expressiveClock : {}),
+      config: expressive ? expressiveSpring(APPROVED_MOTION, APPROVED_MOTION.duration * 0.82) : SPRING_PRESETS.sheet,
       onUpdate: (value) => {
         renderOffset(value);
       },
@@ -180,12 +187,18 @@ export function useSheetDrag(
         return;
       }
       panel.style.willChange = "transform";
-      spring.setTarget(0, { velocity: velocityPxPerSec });
+      spring.setTarget(0, expressive
+        ? { velocity: velocityPxPerSec, config: expressiveSpring(APPROVED_MOTION, APPROVED_MOTION.duration * 0.82) }
+        : { velocity: velocityPxPerSec });
     };
 
     /** @param {PointerEvent} event */
     const onPointerDown = (event) => {
       if (dismissing) return;
+      if (expressive) {
+        dismissDistance = 0;
+        dismissDistance = getDismissDistance();
+      }
       activePointers.add(event.pointerId);
       // Multi-touch cancels sheet drag cleanly instead of fighting pinch or dismissing.
       if (activePointers.size > 1) {
@@ -246,7 +259,7 @@ export function useSheetDrag(
       }
 
       const rawOffset = gesture.baseOffset + dy;
-      const nextOffset = rawOffset < 0 ? applyRubberBand(rawOffset) : rawOffset;
+      const nextOffset = rawOffset < 0 ? applyRubberBand(rawOffset) : expressive ? Math.min(rawOffset, getDismissDistance() + 14) : rawOffset;
       spring.jump(nextOffset, 0);
     };
 
@@ -282,25 +295,26 @@ export function useSheetDrag(
         }
         // Continue directly from currentOffset with release velocity (zero snap back to 0).
         const dismissDistance = getDismissDistance();
-        const launchVelocity = Math.max(velocitySec, 650);
+        const launchVelocity = expressive ? Math.max(0, Math.min(2500, velocitySec)) : Math.max(velocitySec, 650);
         spring.setTarget(dismissDistance, {
-          config: { stiffness: 300, damping: 32, mass: 0.75, restDelta: 4, restVelocity: 20 },
+          config: expressive ? expressiveSpring() : { stiffness: 300, damping: 32, mass: 0.75, restDelta: 4, restVelocity: 20 },
           velocity: launchVelocity
         });
       } else {
-        springBack(velocitySec);
+        springBack(expressive && cancelled ? 0 : velocitySec);
       }
     };
 
     const onPointerUp = (event) => finishGesture(event, false);
     const onPointerCancel = (event) => finishGesture(event, true);
     const onLostCapture = (event) => {
-      if (gesture && event.pointerId === gesture.pointerId) finishGesture(event, true);
+      if ((!expressive || event.target === panel) && gesture && event.pointerId === gesture.pointerId) finishGesture(event, true);
     };
     const onRouteChange = () => {
+      if (expressive) spring.jump(0, 0);
       gesture = null;
       activePointers.clear();
-      spring.destroy();
+      if (!expressive) spring.destroy();
       cleanupStyles();
     };
 
@@ -322,5 +336,5 @@ export function useSheetDrag(
       panel.removeEventListener("lostpointercapture", onLostCapture);
       window.removeEventListener("hashchange", onRouteChange);
     };
-  }, [backdropRef, disabled, open, panelRef, thresholdPx, velocityPxPerMs]);
+  }, [backdropRef, baseline, disabled, open, panelRef, thresholdPx, velocityPxPerMs]);
 }

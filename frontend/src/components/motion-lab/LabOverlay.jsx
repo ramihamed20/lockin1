@@ -28,6 +28,7 @@ export default function LabOverlay({ overlay, spec, actions, primary, stage }) {
     open: primary && open && isSheet,
     onClose: actions.close,
     backdropRef: backdrop,
+    baseline: true,
     disabled: !baseline || spec.reduced
   });
 

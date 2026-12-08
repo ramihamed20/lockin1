@@ -26,6 +26,7 @@ import { GlobalSearch } from "../search/GlobalSearch.jsx";
 import { LockinIcon } from "../../lib/lockinIcons.jsx";
 import { getFeatureForNavigationPath, isFeatureComingSoon } from "../../lib/featureAvailability.js";
 import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
+import { useExpressiveDrawer } from "../../lib/expressiveDrawer.js";
 import { useGlide } from "../../lib/motionGlide.js";
 import { adminEntryPath, canOpenStudioArea, STUDIO_AREAS, STUDIO_GROUPS, STUDIO_PRIMARY_AREAS, isStudioRoute, studioAreaFromPath } from "../../lib/studioAreas.js";
 
@@ -923,6 +924,8 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   // which made destinations such as Materials and Ranked appear to need a
   // second tap. A real swipe still activates comfortably beyond this slop.
   const drawerSwipeActivationDistance = 18;
+  const drawerMotion = useExpressiveDrawer(drawerRef, drawerBackdropRef, drawerOpen,
+    location.pathname.endsWith("/workspace") || location.pathname.startsWith("/lock-in") && !isFeatureComingSoon("lock-in"));
 
   function resetDrawerGestureStyles() {
     const drawer = drawerRef.current;
@@ -954,6 +957,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
       startX: event.clientX,
       startY: event.clientY,
       lastDistance: 0,
+      motionStart: Math.abs(drawerMotion.current?.spring.getState().value || 0),
       lastTime: event.timeStamp,
       velocity: 0,
       intent: "pending",
@@ -994,7 +998,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     if (gesture.intent !== "horizontal") return;
     event.preventDefault();
 
-    const distance = Math.min(gesture.width, Math.max(0, closingDistance));
+    const distance = Math.min(gesture.width, Math.max(0, closingDistance + gesture.motionStart));
     const progress = gesture.width > 0 ? distance / gesture.width : 0;
     const elapsed = Math.max(1, event.timeStamp - gesture.lastTime);
     const instantaneousVelocity = (distance - gesture.lastDistance) / elapsed;
@@ -1004,6 +1008,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     gesture.lastDistance = distance;
     gesture.lastTime = event.timeStamp;
 
+    if (drawerMotion.current) { drawerMotion.current.drag(distance); return; }
     const translate = gesture.rtl ? distance : -distance;
     drawerRef.current?.style.setProperty("--drawer-drag-translate", `${translate}px`);
     drawerBackdropRef.current?.style.setProperty("--drawer-backdrop-progress", String(1 - progress));
@@ -1029,6 +1034,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
       progress >= 0.3 ||
       (gesture.lastDistance >= intentionalFlickDistance && gesture.velocity >= 0.5)
     );
+    if (drawerMotion.current) drawerMotion.current.release(shouldClose, cancelled ? 0 : gesture.velocity * 1000);
     if (shouldClose) {
       closeDrawer();
       return;
@@ -1036,8 +1042,10 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
 
     // Read once on release so the browser commits the dragged position before
     // transitioning the two composited properties back to their open state.
-    drawer?.getBoundingClientRect();
-    resetDrawerGestureStyles();
+    if (!drawerMotion.current) {
+      drawer?.getBoundingClientRect();
+      resetDrawerGestureStyles();
+    }
   }
 
   function handleDrawerClickCapture(event) {

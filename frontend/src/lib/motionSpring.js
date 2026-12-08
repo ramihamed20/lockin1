@@ -200,6 +200,7 @@ export function createSpringGroup(initial, options = {}) {
 
     let allDone = true;
     for (const key of keys) {
+      if (values[key] === targets[key] && velocities[key] === 0) continue;
       const next = stepSpring(values[key], velocities[key], targets[key], config, dt);
       values[key] = next.value;
       velocities[key] = next.velocity;

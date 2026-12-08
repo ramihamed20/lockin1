@@ -7,6 +7,9 @@ import { usePageTitle } from "../../hooks/usePageTitle.js";
 import { routeMetadata } from "../../lib/routeMetadata.js";
 import { translate } from "../../lib/i18n.js";
 import { useI18n } from "../I18nProvider.jsx";
+import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
+import { useMotionPolicy } from "../motion/MotionProvider.jsx";
+import ExpressiveRoutes from "../motion/ExpressiveRoutes.jsx";
 import { useMotionRouteRegion } from "../motion/useMotionRouteRegion.js";
 import { cssVars } from "../../lib/utils.js";
 
@@ -314,13 +317,17 @@ export function LoadingPanel({ variant = "auto", routePending = false }) {
 /** Use one reveal timer as the route hands off from code to data. */
 export function RouteLoadingBoundary({ children }) {
   const location = useLocation();
+  const { direction, enabled } = useMotionPolicy();
+  const expressive = EXPRESSIVE_MOTION && enabled;
   const [revealedLocation, setRevealedLocation] = useState(/** @type {typeof location | null} */ (null));
   useEffect(() => {
+    if (expressive) return undefined;
     const timer = window.setTimeout(() => setRevealedLocation(location), ROUTE_SKELETON_DELAY);
     return () => window.clearTimeout(timer);
-  }, [location]);
-  return <RouteSkeletonVisible.Provider value={revealedLocation === location}>
-    <Suspense fallback={<RouteLoadingPage />}>{children}</Suspense>
+  }, [location, expressive]);
+  const content = <Suspense fallback={<RouteLoadingPage />}>{children}</Suspense>;
+  return <RouteSkeletonVisible.Provider value={expressive || revealedLocation === location}>
+    {expressive ? <ExpressiveRoutes path={location.pathname} direction={direction}>{content}</ExpressiveRoutes> : content}
   </RouteSkeletonVisible.Provider>;
 }
 

@@ -1,0 +1,19 @@
+/* global __LOCKIN_MOTION6_STAGING__ */
+export const STAGING_MOTION6 = typeof __LOCKIN_MOTION6_STAGING__ !== "undefined" && __LOCKIN_MOTION6_STAGING__;
+const ROLLBACK_KEY = "lockin.staging.motion-version";
+
+function rollbackRequested() {
+  try { return window.localStorage.getItem(ROLLBACK_KEY) === "5.2"; }
+  catch { return false; }
+}
+
+export const EXPRESSIVE_MOTION = STAGING_MOTION6 && !rollbackRequested();
+
+export function setStagingMotionVersion(version) {
+  if (!STAGING_MOTION6 || !["5.2", "6.0"].includes(version)) return false;
+  try {
+    if (version === "5.2") window.localStorage.setItem(ROLLBACK_KEY, version);
+    else window.localStorage.removeItem(ROLLBACK_KEY);
+    return true;
+  } catch { return false; }
+}

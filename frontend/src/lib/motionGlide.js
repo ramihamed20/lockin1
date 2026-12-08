@@ -4,6 +4,8 @@
  * lean while lazy shell/tab containers get C0+C1 velocity-preserving physics.
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { APPROVED_MOTION, expressiveClock, expressiveSpring } from "./expressiveMotion.js";
+import { EXPRESSIVE_MOTION } from "./motionVariant.js";
 import { prefersReducedMotion } from "./motion.js";
 import { createSpringGroup, SPRING_PRESETS } from "./motionSpring.js";
 
@@ -149,7 +151,8 @@ export function useGlide(containerRef, selector, key) {
     const spring = createSpringGroup(
       { x: from.x, y: from.y, width: from.width, height: from.height },
       {
-        config: SPRING_PRESETS.snappy,
+        ...(EXPRESSIVE_MOTION ? expressiveClock : {}),
+        config: EXPRESSIVE_MOTION ? expressiveSpring(APPROVED_MOTION, APPROVED_MOTION.duration * 0.78) : SPRING_PRESETS.snappy,
         onUpdate: (v) => {
           glider.style.transform = formatTransform(v.x, v.y, v.width, v.height);
         },

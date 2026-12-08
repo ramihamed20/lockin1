@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 import { FreeAccessUpgradeModal } from "../subscription/FreeAccessUpgradeModal.jsx";
+import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
 import { sheetCoverTone, sheetReadingPosition } from "../../lib/sheetPresentation.js";
 
 /** Shared sheet affordance for Materials and Questions catalogue routes. */
@@ -30,7 +31,7 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
   const locked = !unavailable && sheet.is_locked === true;
   const showFreeBadge = !unavailable && !locked && sheet.access_status === "free";
   const contents = <>
-    <span className="sheet-library-cover" data-tone={sheetCoverTone(material)}>
+    <span className="sheet-library-cover" data-motion6-cover={EXPRESSIVE_MOTION && !unavailable && !locked ? to : undefined} data-tone={sheetCoverTone(material)}>
       <span className="sheet-library-file" aria-hidden="true"><Icon name={locked ? "lock" : "file"} size={25} /></span>
       {Number.isInteger(sheet.pageCount) && sheet.pageCount > 0 && <span className="sheet-library-pages">{t("materials.coverPages", { count: sheet.pageCount })}</span>}
     </span>
