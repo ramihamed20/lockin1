@@ -263,10 +263,19 @@ html.ix-hover .catalog-sheet-grid > .catalog-sheet-card:not(.is-unavailable):hov
   to { opacity: 1; transform: none; }
 }
 
-.notifications-dropdown,
-.global-search-panel--desktop {
+@keyframes refine-search-pop-in {
+  from { opacity: 0; scale: 0.96; }
+  to { opacity: 1; scale: 1; }
+}
+
+.notifications-dropdown {
   transform-origin: top right;
   animation: refine-popover-in var(--motion-popover-duration) var(--motion-enter-ease) backwards;
+}
+
+.global-search-panel--desktop {
+  transform-origin: center top;
+  animation: refine-search-pop-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* The search panel hangs under a field, so it grows from that field's top. */

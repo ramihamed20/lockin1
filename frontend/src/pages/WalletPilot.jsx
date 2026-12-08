@@ -138,7 +138,7 @@ export default function WalletPilot() {
     }
   }
 
-  return <section className="wallet-pilot wallet-student" dir={direction} aria-labelledby="wallet-heading">
+  return <section className="page wallet-pilot wallet-student" dir={direction} aria-labelledby="wallet-heading">
     <header className="wallet-pilot-header">
       <h1 id="wallet-heading">{t.title}</h1>
       <Link className="btn btn-soft" to="/subscription">{t.subscriptions}<ChevronRight className="wallet-chevron" size={16} aria-hidden="true" /></Link>

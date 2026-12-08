@@ -490,7 +490,7 @@ function useLargeTitle(topbarRef, pathname) {
   }, [pathname, topbarRef]);
 }
 
-export function Topbar({ user, operationsSession = null, theme, onThemeChange, onLogout, onMenu, menuOpen, menuButtonRef, onDropdownOpenChange, storeCartCount = 0, lockBalance = 0, storeCommerceEnabled = false }) {
+export function Topbar({ user, operationsSession = null, theme, onThemeChange, onLogout, onMenu, menuOpen, menuButtonRef, onDropdownOpenChange: _onDropdownOpenChange, storeCartCount = 0, lockBalance = 0, storeCommerceEnabled = false }) {
   const { t, locale } = useI18n();
   const [profileMenuState, setProfileMenuState] = useState("closed");
   const [isPhone, setIsPhone] = useState(() => window.matchMedia(COMPACT_SHELL_QUERY).matches);
@@ -562,10 +562,6 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
     // account surface without sending focus back to an avatar on a new page.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opening the menu must not trigger route cleanup
   }, [location.pathname, menuOpen]);
-
-  useEffect(() => {
-    onDropdownOpenChange?.(globalSearchOpen);
-  }, [globalSearchOpen, onDropdownOpenChange]);
 
   useEffect(() => {
     if (!globalSearchOpen) return;

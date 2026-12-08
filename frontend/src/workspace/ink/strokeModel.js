@@ -845,33 +845,56 @@ export function eraseStrokeWithPath(annotation, eraserStart, eraserEnd, radius, 
 }
 
 /**
+ * Precomputes the scaled eraser polyline and its spatial segment index once
+ * per frame so an eraser drag touching dozens of strokes never rebuilds the
+ * same index repeatedly.
+ */
+export function prepareEraserPolyline(eraserPoints, radius, scale = IDENTITY_SCALE) {
+  const pagePath = Array.isArray(eraserPoints) ? eraserPoints.filter((point) => Number.isFinite(point?.x) && Number.isFinite(point?.y)) : [];
+  if (!pagePath.length) return null;
+  const identity = isIdentityScale(scale);
+  const path = identity ? pagePath : pagePath.map((point) => scalePoint(point, scale));
+  const eraserIndex = createEraserPathIndex(path, radius);
+  const maskCount = Math.max(1, Math.ceil((pagePath.length - 1) / 95));
+  const precisionErasures = [];
+  for (let index = 0; index < maskCount; index += 1) {
+    const start = index * 95;
+    precisionErasures.push({ radius, points: pagePath.slice(start, start + 96).map(({ x, y }) => ({ x, y })) });
+  }
+  return { pagePath, identity, path, eraserIndex, maskCount, precisionErasures };
+}
+
+/**
  * Clips a stroke against a complete eraser drag in one pass. Recomputing from
  * the immutable source prevents fragment point counts from growing on every
  * pointer sample and keeps precision, segment, and stroke modes deterministic.
  */
-export function eraseStrokeWithPolyline(annotation, eraserPoints, radius, mode = String(ERASER_MODE.PRECISION), idFactory = () => `${annotation.id}-split`, scale = IDENTITY_SCALE) {
+export function eraseStrokeWithPolyline(annotation, eraserPoints, radius, mode = String(ERASER_MODE.PRECISION), idFactory = () => `${annotation.id}-split`, scale = IDENTITY_SCALE, prepared = null) {
   if (!annotation || !["pen", "pencil", "highlighter"].includes(annotation.type)) return { changed: false, fragments: [annotation] };
-  const pagePath = Array.isArray(eraserPoints) ? eraserPoints.filter((point) => Number.isFinite(point?.x) && Number.isFinite(point?.y)) : [];
-  if (!pagePath.length) return { changed: false, fragments: [annotation] };
+  const built = prepared || prepareEraserPolyline(eraserPoints, radius, scale);
+  if (!built) return { changed: false, fragments: [annotation] };
   // Hit-testing and clipping run in eraser space, where the tip is a circle.
   // Stored masks and fragments stay in page units.
-  const identity = isIdentityScale(scale);
-  const path = identity ? pagePath : pagePath.map((point) => scalePoint(point, scale));
+  const { pagePath, identity, eraserIndex, maskCount } = built;
   const stroke = identity ? annotation : strokeInEraserSpace(annotation, scale);
-  const eraserIndex = createEraserPathIndex(path, radius);
-  if (!strokeIntersectsEraserIndex(stroke, eraserIndex, radius)) return { changed: false, fragments: [annotation] };
+  if (!prepared && !strokeIntersectsEraserIndex(stroke, eraserIndex, radius)) return { changed: false, fragments: [annotation] };
+  if (prepared && !prepared.knownIntersecting && !strokeIntersectsEraserIndex(stroke, eraserIndex, radius)) return { changed: false, fragments: [annotation] };
   if (mode === ERASER_MODE.STROKE) return { changed: true, fragments: [] };
   const previousErasures = annotation.erasures || [];
-  const maskCount = Math.max(1, Math.ceil((pagePath.length - 1) / 95));
   if (mode === ERASER_MODE.PRECISION && previousErasures.length + maskCount <= 32) {
     // Neighbouring masks share an endpoint. Keeping the samples in order
     // prevents a long drag from moving or restoring an earlier erased area.
-    const erasures = [...previousErasures];
-    for (let index = 0; index < maskCount; index += 1) {
-      const start = index * 95;
-      const points = pagePath.slice(start, start + 96).map(({ x, y }) => ({ x, y }));
-      erasures.push({ radius, points });
-    }
+    const erasures = prepared?.precisionErasures
+      ? [...previousErasures, ...prepared.precisionErasures]
+      : (() => {
+          const next = [...previousErasures];
+          for (let index = 0; index < maskCount; index += 1) {
+            const start = index * 95;
+            const points = pagePath.slice(start, start + 96).map(({ x, y }) => ({ x, y }));
+            next.push({ radius, points });
+          }
+          return next;
+        })();
     return { changed: true, fragments: [{ ...annotation, erasures }] };
   }
   const scaledFragments = mode === ERASER_MODE.SEGMENT

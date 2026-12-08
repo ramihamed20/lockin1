@@ -318,6 +318,10 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
         if (ids.has(String(mark.getAttribute("data-annotation-id")))) mark.style.visibility = "hidden";
       }
     }
+    if (frame?.kind === "annotations" && !(frame.annotations?.length)) {
+      const canvas = canvasRef.current;
+      if (!canvas || !canvas.width || !canvas.height) return { geometryTime: 0, incremental: false };
+    }
     const context = ensureSize();
     if (!context) return { geometryTime: 0, incremental: false };
     if (frame?.kind === "annotation") {
@@ -330,6 +334,7 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
       && annotations.every((annotation) => annotation?.type === "highlighter");
     const { width, height } = resetSurface(context, { blend: highlighterOnly ? "multiply" : "normal" });
     context.clearRect(0, 0, width, height);
+    if (frame?.kind === "annotations" && !annotations.length) return { geometryTime: 0, incremental: false };
     context.save();
     context.scale(width / 1000, height / 1000);
     const cssScale = 1000 / Math.max(1, width);

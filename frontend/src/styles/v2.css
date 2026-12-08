@@ -214,11 +214,13 @@
 /* The page's own title is only printed on the list; an open section is
    titled by its own name with the way back above it. */
 @media (max-width: 1099px) {
-
-
   .settings-v2[data-view="detail"] > .settings-v2-detail {
     animation: settings-v2-push var(--motion-panel-duration) var(--motion-enter-ease) backwards;
   }
+}
+
+.settings-v2-section {
+  animation: settings-v2-push 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Entrance animations here fill backwards, never both: a finished `both`
@@ -226,18 +228,14 @@
    block for position:fixed. The Offline "remove downloads" confirmation in
    this panel was then placed against the scrolled panel, not the screen. */
 @keyframes settings-v2-push {
-  from { opacity: 0; transform: translateX(18px); }
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
 
-@keyframes settings-v2-push-rtl {
-  from { opacity: 0; transform: translateX(-18px); }
-  to { opacity: 1; transform: none; }
-}
-
-@media (max-width: 1099px) {
-  [dir="rtl"] .settings-v2[data-view="detail"] > .settings-v2-detail {
-    animation-name: settings-v2-push-rtl;
+@media (prefers-reduced-motion: reduce) {
+  .settings-v2-section,
+  .settings-v2[data-view="detail"] > .settings-v2-detail {
+    animation: none;
   }
 }
 

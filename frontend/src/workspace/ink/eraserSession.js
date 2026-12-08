@@ -1,4 +1,4 @@
-import { eraseStrokeWithPolyline, strokeIntersectsEraserPath } from "./strokeModel.js";
+import { eraseStrokeWithPolyline, prepareEraserPolyline, strokeIntersectsEraserPath } from "./strokeModel.js";
 import { shapeIntersectsEraserPath } from "./shapeHitTesting.js";
 import { annotationBounds } from "../catalog/catalogWorkspaceState.js";
 
@@ -20,6 +20,15 @@ function cloneAnnotation(annotation) {
   };
 }
 
+function segmentIntersectsBounds(previous, point, bounds, padding) {
+  if (!bounds) return true;
+  const minX = Math.min(previous.x, point.x) - padding;
+  const maxX = Math.max(previous.x, point.x) + padding;
+  const minY = Math.min(previous.y, point.y) - padding;
+  const maxY = Math.max(previous.y, point.y) + padding;
+  return maxX >= bounds.x && minX <= bounds.x + bounds.width && maxY >= bounds.y && minY <= bounds.y + bounds.height;
+}
+
 /**
  * Owns one eraser drag outside React. All edits stay provisional until
  * `finish`, which returns one atomic replace command for undo/redo.
@@ -39,6 +48,8 @@ export function createEraserSession({ idFactory = () => String(globalThis.crypto
   let hitWidthCache = new WeakMap();
   const before = new Map();
   const working = new Map();
+  const strokeBounds = new Map();
+  const dirtyIds = new Set();
 
   function reset() {
     active = false;
@@ -54,6 +65,8 @@ export function createEraserSession({ idFactory = () => String(globalThis.crypto
     hitWidthCache = new WeakMap();
     before.clear();
     working.clear();
+    strokeBounds.clear();
+    dirtyIds.clear();
   }
 
   function begin(point, annotationPage) {
@@ -66,14 +79,28 @@ export function createEraserSession({ idFactory = () => String(globalThis.crypto
 
   function materialize() {
     if (materializedRevision === revision) return;
-    working.clear();
-    for (const original of before.values()) {
-      // Vector shapes have no partial form, so a touched shape is removed whole.
-      const result = eraserMode === "object" || original.type === "shape"
-        ? { fragments: [] }
-        : eraseStrokeWithPolyline(original, path, eraserRadius, eraserMode, idFactory, eraserScale);
-      working.set(original.id, result.fragments);
+    if (!dirtyIds.size) {
+      materializedRevision = revision;
+      return;
     }
+    const wholeRemoval = eraserMode === "object" || eraserMode === "stroke";
+    let prepared = null;
+    for (const id of dirtyIds) {
+      const original = before.get(id);
+      if (!original) continue;
+      // Vector shapes and whole-stroke/object modes have no partial form.
+      if (wholeRemoval || original.type === "shape") {
+        working.set(id, []);
+        continue;
+      }
+      if (prepared === null) {
+        prepared = prepareEraserPolyline(path, eraserRadius, eraserScale);
+        if (prepared) prepared.knownIntersecting = true;
+      }
+      const result = eraseStrokeWithPolyline(original, path, eraserRadius, eraserMode, idFactory, eraserScale, prepared);
+      working.set(id, result.fragments);
+    }
+    dirtyIds.clear();
     materializedRevision = revision;
   }
 
@@ -104,15 +131,27 @@ export function createEraserSession({ idFactory = () => String(globalThis.crypto
         const hitsShape = shape && shapeIntersectsEraserPath(original, previous, point, eraserRadius, eraserScale);
         if (hitsObject || hitsInk || hitsShape) {
           before.set(original.id, cloneAnnotation(original));
+          strokeBounds.set(original.id, bounds || annotationBounds(original));
+          dirtyIds.add(original.id);
           newlyChangedIds.push(original.id);
         }
       }
       const pathChanged = !lastPoint || Math.hypot(point.x - lastPoint.x, point.y - lastPoint.y) > .05;
       if (pathChanged) path.push(point);
       lastPoint = point;
-      const previewChanged = pathChanged || newlyChangedIds.length > 0
-        || previousRadius !== eraserRadius || previousMode !== eraserMode
+      const configChanged = previousRadius !== eraserRadius || previousMode !== eraserMode
         || previousScale.x !== eraserScale.x || previousScale.y !== eraserScale.y;
+      if (configChanged) {
+        for (const id of before.keys()) dirtyIds.add(id);
+      } else if (pathChanged && eraserMode !== "object" && eraserMode !== "stroke") {
+        // Only strokes near the new segment need their partial clip refreshed.
+        const padding = eraserRadius / Math.min(eraserScale.x, eraserScale.y) + 24;
+        for (const [id, bounds] of strokeBounds.entries()) {
+          if (segmentIntersectsBounds(previous, point, bounds, padding)) dirtyIds.add(id);
+        }
+      }
+      const wholeRemoval = eraserMode === "object" || eraserMode === "stroke";
+      const previewChanged = configChanged || newlyChangedIds.length > 0 || (!wholeRemoval && pathChanged && dirtyIds.size > 0);
       if (previewChanged) revision += 1;
       return {
         changed: before.size > 0,

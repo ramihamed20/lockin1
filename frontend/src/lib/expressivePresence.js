@@ -61,13 +61,12 @@ export function createExpressivePresence(node) {
   const side = node.matches(".sp3-drawer-backdrop") && !sheet;
   const composable = !isBackdrop && !sheet && !side && node.matches(anchoredSurface);
   const offscreen = loading ? { ...REST_POSE, y: 8, opacity: 0.65 }
-    : side ? { ...REST_POSE, x: panel.offsetWidth * (document.documentElement.dir === "rtl" ? -1 : 1) }
     : poseFor(panel, sheet, overlay);
   const player = own(panel, offscreen, { composable });
   const backdrop = (isBackdrop || node.matches(".notifications-dropdown")) &&
     (isBackdrop ? node : node.parentElement?.querySelector(".notifications-backdrop"));
   const shade = backdrop ? own(backdrop, { ...REST_POSE, opacity: 0 }, { shade: true }) : null;
-  const duration = loading ? 330 : sheet || side ? APPROVED_MOTION.duration : APPROVED_MOTION.duration * 0.72;
+  const duration = loading ? 330 : sheet ? APPROVED_MOTION.duration : APPROVED_MOTION.duration * 0.72;
   return {
     node,
     move(open, finish) {

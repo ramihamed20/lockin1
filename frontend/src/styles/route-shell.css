@@ -582,16 +582,62 @@ a.streak-card:hover:where(html.ix-hover *) {
   display: none;
 }
 
+.global-search-desktop-input.is-open,
+.global-search-mobile-trigger.is-open {
+  border-color: color-mix(in srgb, var(--color-primary) 42%, var(--border));
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--surface-2));
+  color: var(--color-primary);
+}
+
+.global-search-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal) - 1);
+  background: var(--overlay, rgba(4, 6, 12, 0.48));
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: global-search-fade-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .global-search-panel--desktop {
   position: fixed;
-  inset-inline-start: var(--global-search-left);
-  top: var(--global-search-top);
+  left: 50%;
+  top: clamp(72px, 14vh, 140px);
+  translate: -50% 0;
   z-index: var(--z-modal);
-  inline-size: var(--global-search-width);
+  inline-size: min(560px, calc(100vw - 32px));
   /* Search is typed into, so the panel is capped by what the keyboard leaves. */
-  max-block-size: min(440px, calc(var(--app-viewport-height) - var(--global-search-top) - var(--keyboard-inset) - 16px));
+  max-block-size: min(520px, calc(var(--app-viewport-height) - clamp(72px, 14vh, 140px) - var(--keyboard-inset) - 24px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 8px;
+}
+
+.global-search-dialog-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  margin-bottom: 6px;
+}
+
+.global-search-dialog-input {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.global-search-dialog-body {
+  min-block-size: 0;
   overflow: auto;
-  padding: 6px;
+  overscroll-behavior: contain;
+}
+
+@keyframes global-search-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .global-search-results {

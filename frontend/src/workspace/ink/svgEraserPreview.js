@@ -41,14 +41,14 @@ export function createSvgEraserPreview() {
                 for (const node of original.querySelectorAll("[data-annotation-id]"))
                     if (!node.classList.contains("workspace-v2-annotation-hit"))
                         marks.set(String(node.getAttribute("data-annotation-id")), node);
-                state = { original, defs, marks, prefix: "eraser-preview-" + (++svgPreviewSerial) + "-", entries: new Map(), hidden: new Set(), common: null };
+                state = { original, defs, marks, prefix: "eraser-preview-" + (++svgPreviewSerial) + "-", entries: new Map(), hidden: new Set(), common: null, sharedMask: null, sharedMaskId: null };
                 original.append(defs);
             }
             const scale = eraserSpaceScale(pageAspect), present = new Set(annotations.map(a => String(a.id)));
             for (const id of hiddenIds)
                 if (!present.has(String(id))) {
                     const mark = state.marks.get(String(id));
-                    if (mark) {
+                    if (mark && mark.style.visibility !== "hidden") {
                         mark.style.visibility = "hidden";
                         state.hidden.add(mark);
                     }
@@ -70,32 +70,66 @@ export function createSvgEraserPreview() {
                     if (state.common.getAttribute(key) !== String(value))
                         state.common.setAttribute(key, String(value));
             }
+            const matchesCurrent = (erasure) => Boolean(current) && (erasure === current || (erasure.radius === current.radius && erasure.points.length === current.points.length && erasure.points.every((point, i) => point.x === current.points[i].x && point.y === current.points[i].y)));
             for (const annotation of annotations) {
                 const id = String(annotation.id), mark = state.marks.get(id);
                 if (!mark) {
                     release();
                     return false;
                 }
+                const erasures = annotation.erasures || [];
+                const canUseSharedMask = erasures.length === 1 && matchesCurrent(erasures[0]);
                 let entry = state.entries.get(id);
-                if (!entry) {
-                    const parent = mark.parentElement, parentMask = parent?.getAttribute("mask") ?? null;
+                if (canUseSharedMask) {
+                    if (!state.sharedMask) {
+                        const sharedMaskId = state.prefix + "shared-mask";
+                        const mask = element("mask", { id: sharedMaskId, x: -50, y: -50, width: 1100, height: 1100, maskUnits: "userSpaceOnUse", maskContentUnits: "userSpaceOnUse" });
+                        mask.append(element("rect", { x: 0, y: 0, width: 1000, height: 1000, fill: "white" }));
+                        const sweeps = element("g", { transform: `scale(${1 / scale.x} ${1 / scale.y})` });
+                        sweeps.append(element("use", { href: "#" + commonId }));
+                        mask.append(sweeps);
+                        state.defs.append(mask);
+                        state.sharedMask = mask;
+                        state.sharedMaskId = sharedMaskId;
+                    }
+                    if (!entry) {
+                        const parent = mark.parentElement, parentMask = parent?.getAttribute("mask") ?? null;
+                        entry = { mark, parent, parentMask, mask: mark.getAttribute("mask"), sweeps: null, slots: [], shared: true, lastErasures: erasures };
+                        state.entries.set(id, entry);
+                        if (parentMask !== null)
+                            parent.removeAttribute("mask");
+                        mark.setAttribute("mask", "url(#" + state.sharedMaskId + ")");
+                        mark.style.visibility = "";
+                    } else if (!entry.shared) {
+                        mark.setAttribute("mask", "url(#" + state.sharedMaskId + ")");
+                        entry.shared = true;
+                        entry.lastErasures = erasures;
+                    }
+                    continue;
+                }
+                if (!entry || entry.shared) {
+                    const parent = entry ? entry.parent : mark.parentElement;
+                    const parentMask = entry ? entry.parentMask : (parent?.getAttribute("mask") ?? null);
+                    const originalMask = entry ? entry.mask : mark.getAttribute("mask");
                     const maskId = state.prefix + "mask-" + state.entries.size;
                     const mask = element("mask", { id: maskId, ...inkSvgMaskBounds(annotation), maskUnits: "userSpaceOnUse", maskContentUnits: "userSpaceOnUse" });
                     mask.append(element("rect", { x: 0, y: 0, width: 1000, height: 1000, fill: "white" }));
                     const sweeps = element("g", { transform: `scale(${1 / scale.x} ${1 / scale.y})` });
                     mask.append(sweeps);
                     state.defs.append(mask);
-                    entry = { mark, parent, parentMask, mask: mark.getAttribute("mask"), sweeps, slots: [] };
+                    entry = { mark, parent, parentMask, mask: originalMask, sweeps, slots: [], shared: false, lastErasures: null };
                     state.entries.set(id, entry);
                     if (parentMask !== null)
                         parent.removeAttribute("mask");
                     mark.setAttribute("mask", "url(#" + maskId + ")");
                     mark.style.visibility = "";
                 }
-                const erasures = annotation.erasures || [];
+                if (entry.lastErasures === erasures)
+                    continue;
+                entry.lastErasures = erasures;
                 for (let index = 0; index < erasures.length; index++) {
                     const erasure = erasures[index];
-                    const shared = current && index === erasures.length - 1 && erasure.radius === current.radius && erasure.points.length === current.points.length && erasure.points.every((point, i) => point.x === current.points[i].x && point.y === current.points[i].y);
+                    const shared = index === erasures.length - 1 && matchesCurrent(erasure);
                     const dot = erasure.points.length === 1, tag = shared ? "use" : dot ? "circle" : "path";
                     let slot = entry.slots[index];
                     if (!slot || slot.tagName.toLowerCase() !== tag) {
