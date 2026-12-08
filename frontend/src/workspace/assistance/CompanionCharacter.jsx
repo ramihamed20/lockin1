@@ -1,6 +1,7 @@
 /* global __APP_VERSION__, __E2E_CATALOG_MATERIALS__ */
 import { useEffect, useRef, useState } from "react";
 import { createOriginalCompanionPlayer } from "../../lib/originalCompanion.js";
+import { shouldUseLivingCompanion } from "../../lib/livingCompanionPolicy.js";
 
 export const companionCharacters = {
   boy: { still: new URL("../../assets/study-companion/boy.png", import.meta.url).href },
@@ -9,9 +10,11 @@ export const companionCharacters = {
 
 // V2 is limited to local development, explicit staging builds and E2E fixtures.
 // An ordinary release keeps the existing renderer until device QA is approved.
-const previewLiving = import.meta.env.DEV
-  || /^staging-[0-9a-f]{40}$/i.test(typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "")
-  || (typeof __E2E_CATALOG_MATERIALS__ !== "undefined" && Boolean(__E2E_CATALOG_MATERIALS__));
+const previewLiving = shouldUseLivingCompanion({
+  dev: import.meta.env.DEV,
+  release: typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "",
+  fixture: typeof __E2E_CATALOG_MATERIALS__ !== "undefined" && Boolean(__E2E_CATALOG_MATERIALS__)
+});
 
 /** Original artwork with a fail-closed, lazily loaded staging motion engine. */
 export function CompanionCharacter({ character = "boy", state = "idle", sequenceKey = "", motion = true }) {
