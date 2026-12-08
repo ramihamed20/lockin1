@@ -111,3 +111,58 @@ class CosmeticOwnership(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user_id}:{self.product_id}"
+
+
+class CosmeticGrant(models.Model):
+    """Audit provenance for an explicit, non-financial administrative grant."""
+
+    ownership = models.OneToOneField(
+        CosmeticOwnership, on_delete=models.PROTECT, related_name="manual_grant"
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="cosmetic_grants_issued"
+    )
+    reason = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=~Q(reason=""), name="cosmetic_grant_reason_set")
+        ]
+
+    def __str__(self) -> str:
+        return str(self.ownership_id)
+
+
+class CosmeticEquipment(models.Model):
+    """A selected cosmetic per user and slot.
+
+    Cross-table ownership and slot checks are enforced by services and read
+    selectors. Never expose this model through an unrestricted CRUD endpoint.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="cosmetic_equipment"
+    )
+    slot = models.CharField(max_length=16, choices=CosmeticProduct.Kind.choices)
+    ownership = models.OneToOneField(
+        CosmeticOwnership, on_delete=models.CASCADE, related_name="equipment"
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("user", "slot"), name="cosmetic_slot_once"),
+            models.CheckConstraint(
+                condition=Q(
+                    slot__in=(
+                        "theme", "frame", "banner", "avatar", "icon",
+                        "effect", "scene", "timer", "companion",
+                    )
+                ),
+                name="cosmetic_slot_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id}:{self.slot}"
