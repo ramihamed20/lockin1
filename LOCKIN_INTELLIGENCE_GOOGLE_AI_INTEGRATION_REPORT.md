@@ -93,86 +93,107 @@ Verified against **Google Gemini API Additional Terms of Service (effective Marc
 
 ---
 
-## 6. Executed Validation Results
+## 6. Live VPS Benchmark Results (16 Requests, `$0.00` Cost)
 
-* **Ruff Lint & Format**: `All checks passed!` across all new and modified backend modules.
-* **PostgreSQL 18 Migration & Drift (`lockin_upgrade_test`)**:
-  * `Applying intelligence.0006_google_ai_gateway_and_artifacts... OK`
-  * `makemigrations --check --dry-run` → `No changes detected`
-* **PG18 Backend Regression Suite**:
-  * `test_google_ai_integration.py` (privacy guard, 12-model registry, atomic RPM/TPM/Pacific-RPD/Tripoli-user quota, HTTP 429 circuit breaker, mocked GenerateContent/Structured JSON/Decisions/Embeddings/Discovery, SHA-256 cache hit, Starmo AR/EN, MCQ draft quarantine + memory-epoch discard, cohort-isolated Smart Search, masked API key, emergency kill switch, deterministic fallback): **3/3 PASSED**.
-  * `test_p2_final_hardening_audit.py` + `test_s6_no_untracked_external_ai_bypass_in_backend` + Cloudflare `test_written_exam_ai_transport.py` + full `apps/intelligence` suite: **100% PASSED** (zero regressions to P0, P1, P2, Full Platform, or Cloudflare Written Questions).
-* **Frontend Lint, Build & Playwright E2E**:
+Executed directly on the Lock-in VPS against Google AI Studio project **`lookin-yt`** using Free Tier only (`$0.00` additional spend, synthetic dentistry fixtures only):
+
+| Model ID | HTTP | Latency | Thinking Tokens | Visible Output / Result | Hardened Routing & Status |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| **`gemini-3.5-flash-lite`** | `200` | **1028 ms** | **0** | Bilingual EN/AR **PASS**, Structured JSON **PASS** | **Provisional Primary** (text + structured, 500 RPD) |
+| **`gemini-3.1-flash-lite`** | `200` | **1389 ms** | **0** | Bilingual EN/AR **PASS** | **Fallback #1** (text + structured, independent 500 RPD) |
+| **`gemma-4-31b-it`** | `200` | **3137 ms** | **0** *(was 507 / 14.98s)* | Bilingual EN/AR **PASS** (`thinkingLevel: MINIMAL`) | **High-RPD Text Tier** (14,400 RPD; `structured_output` gated until live probe passes) |
+| **`gemini-3-flash-preview`** | `200` | 1466 ms | 0 | Bilingual EN/AR **PASS** | Low-RPD reserve (20 RPD) |
+| **`gemini-3.6-flash`** | `200` | 4586 ms | 0 | Bilingual EN/AR **PASS** | Low-RPD reserve (20 RPD) |
+| **`gemma-4-26b-a4b-it`** | `503` | — | — | Transient upstream capacity | Circuit-protected fallback only; `structured_output` disabled |
+| **`gemini-3.8-flash`** | `503` | — | — | Transient upstream capacity | Reserve only (20 RPD) |
+| **`gemini-4-hydrogen`** | `200` | — | 512 | **0 visible output** (starved at 512 cap) | Hardened: empty output rejected (`502/empty_visible_output`) + `maxOutputTokens=4096` |
+| **`gemini-2.5-flash-lite`** | `404` | — | — | Unsupported on new `lookin-yt` project | Seeded `is_deprecated=True`; HTTP 404 now auto-deprecates & disables |
+| **`gemini-decision-1`** | `400` *(fixed)* | — | — | Schema mismatch (root-caused & fixed below) | Fixed to official `questions` map (`noul` / `choice` + `instructions` + `criteria`) |
+| **`gemini-embedding-2`** | `200` | — | — | **3072 dims**, related **`0.9512`**, unrelated **`0.6085`** | Active semantic search model (~24 KB JSON/vector, `content_hash` DB cache) |
+
+---
+
+## 7. Live Benchmark Hardening Implemented
+
+1. **Capability-Aware & Quota-Aware Dynamic Routing (`backend/apps/intelligence/ai_router.py`)**:
+   * Provisional primary **`gemini-3.5-flash-lite`** (`quality_score=0.92`) → Fallback #1 **`gemini-3.1-flash-lite`** (`quality_score=0.88`, independent 500 RPD) → **`gemma-4-31b-it`** (`quality_score=0.86`, 14,400 RPD, **text_generation only**; `structured_output` explicitly excluded until live VPS structured-JSON probe passes).
+   * Added RPD headroom tiering (`rpd_remaining_local / rpd_effective_cap >= 0.20`) so when a primary model's independent free-tier pool drops below 20% headroom, traffic shifts automatically to healthy independent pools before hitting HTTP 429.
+2. **Multi-Candidate Failover & Failure-Mode Hardening (`backend/apps/intelligence/ai_gateway.py`)**:
+   * `invoke_ai` now fails over cleanly across up to the top **3** eligible verified models before falling back deterministically.
+   * **Empty visible output** (e.g., `gemini-4-hydrogen` emitting thoughts only with 0 visible text) is detected and rejected as `502 / empty_visible_output`, failing over immediately to the next healthy candidate; reasoning models (`gemini-4-*`, `gemini-3.8-*`) now receive `maxOutputTokens=4096`.
+   * **HTTP 404** (e.g., `gemini-2.5-flash-lite`) automatically marks `is_deprecated=True, is_enabled=False` in PostgreSQL and fails over to the next candidate.
+   * **HTTP 429** trips the circuit breaker immediately (`force_open=True`) and fails over to the next candidate; **HTTP 503 / timeout / malformed JSON** record circuit failures and fail over; if all candidates fail, deterministic Lock-in Intelligence responds with zero error to the user.
+3. **Decisions API HTTP 400 Root Cause & Fix (`ai_gateway.py`, `ai_features.py`, `bench/google_ai_vps_live_validation.py`)**:
+   * **Root Cause**: Previous request sent `"questions"` as a JSON array with `"type": "yes_no"`, `"prompt"`, and `"options"`. Official `POST /v1beta/decisions` requires `"questions"` as a **JSON object map** keyed by `[A-Za-z0-9_-]{1,64}` using `"type": "noul"` (binary) or `"type": "choice"` with `"instructions"` and `"criteria": {option_key: description}`, and reports usage under `usage.total_input_tokens` (`total_output_tokens == 0`).
+   * **Fix**: Implemented `_normalize_decision_questions()` in `ai_gateway.py`, updated `suggest_concept_mappings_with_decisions_api()` in `ai_features.py`, and updated section `[5/7]` of `bench/google_ai_vps_live_validation.py`.
+4. **Embeddings Storage, Retrieval & DB-Level Caching (`ai_features.py`)**:
+   * `index_content_embedding()` now checks PostgreSQL `ContentSemanticEmbedding` by `(target_type, target_id, content_hash, dimensions__gt=0)` before calling Google Embeddings API, preventing redundant re-embedding of unchanged curriculum sheets/concepts.
+   * 3072-dim vector footprint is ~24 KB JSON per row (sustainable in PostgreSQL for Lock-in's curriculum catalog without introducing a vector DB).
+5. **Expanded Standalone VPS Benchmark Script (`bench/google_ai_vps_live_validation.py`)**:
+   * Now tests: `[1/7]` live discovery, `[2/7]` all candidate models with `MINIMAL`/`LOW` thinkingConfig, `[3/7]` **3-fixture bilingual (EN + AR) medical/dental scientific accuracy suite** (Amelogenesis/Enamel, Dental Pulp A-delta vs C-fibers, Periodontal Ligament/Sharpey's fibers), `[4/7]` **Structured JSON compatibility probe including Gemma 4 31B gate**, `[5/7]` **fixed official Decisions API `questions` map**, `[6/7]` **Embeddings Top-1/Top-2 retrieval accuracy + 3072-dim byte footprint + duplicate cache check**, and `[7/7]` 404 fallback probe (`--max-requests 45`, `$0.00`).
+
+---
+
+## 8. Executed Regression Validation Results
+
+* **Ruff Lint**: `All checks passed!` across `backend/apps/intelligence/` and `bench/google_ai_vps_live_validation.py`.
+* **Staging Compose & Control Script Validation**:
+  * `bash -n scripts/staging/control.sh` → **PASS**
+  * `compose.staging-google-ai.yaml` YAML validation → **PASS** (compatible with `scripts/staging/validate.py` `.runtime/staging/` secret-path rule)
+* **PostgreSQL 18 Backend Regression Suite**:
+  * `test_google_ai_integration.py` (**4/4 PASSED** — includes new test verifying multi-candidate 503 failover, empty-output failover, HTTP 404 auto-deprecation, Gemma 4 `structured_output` gate, RPD headroom routing, official Decisions API `questions` map payload, and 3072-dim `content_hash` embedding cache reuse).
+  * `test_p0_integrity_and_safeguards.py` + Cloudflare `test_written_exam_ai_transport.py` (**18/18 PASSED** — confirms zero untracked external AI bypasses and 100% preservation of Cloudflare Written Questions 2.0).
+* **Frontend Lint, Production Build & Playwright E2E**:
   * `pnpm run lint`: **0 errors, 0 warnings**.
-  * `pnpm run build`: **PASSED** (`vite build` + PWA service worker).
-  * Playwright E2E (`intelligence-google-ai.spec.js`, `intelligence-p1.spec.js`, `intelligence-p2.spec.js`, `intelligence-full-platform.spec.js`): **11/11 PASSED (100%)**.
-* **Admin 3.0 Screenshot Captured**:
-  * `docs/intelligence-integration-screenshots/06_admin_google_ai_management.png` — Admin 3.0 AI Management Console showing `lookin-yt` Free Tier status, Cloudflare Written Questions status, `$0.00` spend, fail-closed Google AI flags, Model Registry with Local Estimated RPM/TPM/RPD, Scientific Validation Queue, and Emergency Kill Switch.
+  * `pnpm run build`: **PASSED** (Vite + PWA `dist/service-worker.js`, 216 precache entries).
+  * Playwright Intelligence E2E (`intelligence-google-ai.spec.js`, `intelligence-p1.spec.js`, `intelligence-p2.spec.js`, `intelligence-full-platform.spec.js`): **11/11 PASSED (100%)**.
+* **Branch Reconciliation (`origin/0.1.6`)**: Confirmed `origin/0.1.6` remains at `1380cc9989a49314cb4c84bbf81781c1615c58e7` (0 new diverged commits; not merged).
 
 ---
 
-## 7. Live VPS Connectivity Results, Gemma Thinking Optimization & Provisional Routing
+## 9. Secure Staging-Only Deployment & Rollback Plan
 
-Direct live authentication from the Lock-in VPS against Google AI Studio project **`lookin-yt`** succeeded with **HTTP 200** (confirming the Antigravity Network Secrets 400 error was environment-specific):
-
-* **`gemini-3.5-flash-lite`**: HTTP `200`, **`1.68 s`**, `255` total tokens, complete bilingual English + Arabic response → **designated provisional primary model** across educational text & structured generation until full VPS benchmarks finalize routing.
-* **`gemma-4-31b-it`**: HTTP `200`, `14.98 s`, `507` thinking tokens, only `2` visible output tokens (default thinking consumed output budget).
-  * **Optimization Implemented (`ai_gateway.py:_build_thinking_config`)**:
-    * `gemma-4-*` → `thinkingConfig: {"thinkingLevel": "MINIMAL"}` (official Gemma 4 API toggle producing `0` thought tokens; never sends unsupported `thinkingBudget` or `LOW`/`MEDIUM` which cause HTTP 400).
-    * `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.6-flash`, `gemini-3-flash*` → `thinkingConfig: {"thinkingLevel": "MINIMAL"}`.
-    * `gemini-3.8-flash`, `gemini-4-*` → `thinkingConfig: {"thinkingLevel": "LOW"}`.
-    * Response parser explicitly filters out internal `part.get("thought") is True` parts so reasoning text never leaks into student replies or breaks structured JSON parsing.
-* **`gemma-4-26b-a4b-it`**: HTTP `503` (transient upstream capacity; handled cleanly by gateway circuit breaker & deterministic fallback).
-* **`gemini-decision-1` & `gemini-embedding-2`**: Both confirmed present in live model discovery (`ai_router.py` updated to canonical `gemini-embedding-2`).
-* **Actual Additional Expenditure:** **`$0.00`** (Free Tier only; billing disabled).
-
----
-
-## 8. Secure Staging Docker Compose Secret Mounting & VPS Live Validation
-
-### 8.1 Docker Compose Secret Mounting (`compose.staging.yaml`)
-The Staging compose override mounts the VPS secret file `$HOME/.config/lockin-secrets/gemini_api_key` read-only at `/run/secrets/gemini_api_key` into `backend`, `operations-scheduler`, and `intelligence-scheduler` with `GEMINI_API_KEY_FILE=/run/secrets/gemini_api_key` (consumed natively by `secret_env("GEMINI_API_KEY", "")` in `backend/config/settings/base.py`):
-
-```yaml
-services:
-  release:
-    environment: &staging-settings
-      DJANGO_SETTINGS_MODULE: config.settings.staging
-      GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
-      GOOGLE_AI_PROJECT_ID: lookin-yt
-  backend:
-    environment: *staging-settings
-    secrets: [gemini_api_key]
-  operations-scheduler:
-    environment: *staging-settings
-    secrets: [gemini_api_key]
-  intelligence-scheduler:
-    environment: *staging-settings
-    secrets: [gemini_api_key]
-secrets:
-  gemini_api_key:
-    file: ${GEMINI_API_KEY_HOST_FILE:-${HOME}/.config/lockin-secrets/gemini_api_key}
-```
-
-Ensure strict host permissions on the VPS before starting Staging:
-```bash
-chmod 700 "$HOME/.config/lockin-secrets"
-chmod 600 "$HOME/.config/lockin-secrets/gemini_api_key"
-```
-All Google AI feature flags (`google_ai_gateway`, `google_ai_starmo`, `google_ai_generation`, `google_ai_decisions`, `google_ai_embeddings`) remain **default `False`** in Staging until operator approval.
-
-### 8.2 Standalone VPS Live Validation Script (`bench/google_ai_vps_live_validation.py`)
-Pure Python 3.12 stdlib (zero extra dependencies, strictly synthetic dentistry/medical fixtures, `$0` Free Tier, hard `--max-requests` cap):
+### 9.1 Host Secret Mounting (Container UID `10001:10001` & `validate.py` Compatible)
+Because `backend/Dockerfile` runs as `USER 10001:10001` and `scripts/staging/validate.py` requires all Staging secrets under `./.runtime/staging/`, install the secret from `$HOME/.config/lockin-secrets/gemini_api_key` into `./.runtime/staging/gemini_api_key` with `0400` permissions owned by `10001:10001`:
 
 ```bash
-# Run directly on the Lock-in VPS (reads key from $HOME/.config/lockin-secrets/gemini_api_key):
-python3 bench/google_ai_vps_live_validation.py \
-  --key-file "$HOME/.config/lockin-secrets/gemini_api_key" \
-  --max-requests 35
+# On the Lock-in VPS inside the repo directory:
+mkdir -p .runtime/staging
+sudo install -o 10001 -g 10001 -m 0400 \
+  "$HOME/.config/lockin-secrets/gemini_api_key" \
+  .runtime/staging/gemini_api_key
 ```
-Produces a complete sanitized JSON report at `bench/results/google_ai_vps_live_validation.json` covering live discovery, Gemma 4 `MINIMAL` thinking-token verification, bilingual EN/AR accuracy & latency across all models, Structured JSON MCQ validation, Decisions API (`gemini-decision-1`), Embeddings API (`gemini-embedding-2`) cosine similarity, and deterministic fallback verification.
+
+`scripts/staging/control.sh` automatically appends `-f compose.staging-google-ai.yaml` whenever `.runtime/staging/gemini_api_key` is non-empty (matching `written_ai_api_token`) and mounts `/run/secrets/gemini_api_key` with `GEMINI_API_KEY_FILE=/run/secrets/gemini_api_key` and `GOOGLE_AI_PROJECT_ID=lookin-yt` into `backend`, `intelligence-scheduler`, and `operations-scheduler`.
+
+### 9.2 Exact Staging Deployment Steps (Zero Production Impact)
+1. **Re-run the updated VPS live benchmark** (verifies fixed Decisions API HTTP 200, Gemma 4 structured-JSON gate, 3-fixture scientific suite, and Embeddings retrieval/storage):
+   ```bash
+   python3 bench/google_ai_vps_live_validation.py \
+     --key-file "$HOME/.config/lockin-secrets/gemini_api_key" \
+     --max-requests 45
+   ```
+2. **Validate & start Staging** (all 5 Google AI flags remain **`False`** by default):
+   ```bash
+   ./scripts/staging/control.sh validate
+   ./scripts/staging/control.sh up
+   ```
+3. **Verify Staging Admin 3.0 AI Management Console**:
+   * Open Admin 3.0 → AI Management, verify `lookin-yt` shows `Configured` (masked key hint only), `$0.00` spend, and Cloudflare Written Questions operational.
+   * Click **Run Model Discovery** (`POST /api/v1/operations/admin/ai/discover`) to populate `free_tier_verified=True` from live `/v1beta/models`.
+   * Keep student-facing flags (`google_ai_starmo`, `google_ai_generation`) **OFF** until 18+/EEA Free Tier compliance sign-off is completed by the owner.
+
+### 9.3 Exact Instant Rollback Plan
+* **Level 1 (Instant, <1s, zero restart)**: Click **Emergency Kill Switch** in Admin 3.0 AI Management (`POST /api/v1/operations/admin/ai/emergency-kill-switch`) — atomically disables all 5 Google AI feature flags and all Google AI models in PostgreSQL; all features immediately serve deterministic Lock-in Intelligence.
+* **Level 2 (Secret removal)**: `rm -f .runtime/staging/gemini_api_key && ./scripts/staging/control.sh up` — Staging starts cleanly without `compose.staging-google-ai.yaml`, and Cloudflare Written Questions remains unaffected.
+* **Level 3 (Git rollback)**: Check out previous Staging commit (migration `0006_google_ai_gateway_and_artifacts` is 100% expand-only with zero destructive drops on existing tables).
+
+### 9.4 Remaining Gates Before Student-Facing Activation
+1. Owner execution of updated `bench/google_ai_vps_live_validation.py` on VPS to confirm `gemini-decision-1` HTTP `200`, Gemma 4 31B structured-JSON compatibility result, and 3-fixture scientific benchmark scores.
+2. Owner compliance sign-off on Google Gemini API Unpaid (Free Tier) 18+ age restriction and EEA/UK/Switzerland regional policy before enabling student-facing flags (`google_ai_starmo`, `google_ai_generation`).
 
 ---
 
-**Final Status:** `GOOGLE_AI_INTEGRATION_COMPLETE — READY FOR VPS BENCHMARK & STAGING REVIEW`
+**Final Status:** `LIVE_BENCHMARK_HARDENING_COMPLETE — STAGING READY (FLAGS DEFAULT OFF, $0.00 COST)`
+
 

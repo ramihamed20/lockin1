@@ -305,6 +305,48 @@ def _build_thinking_config(model_id: str) -> dict[str, Any] | None:
     return None
 
 
+def _mark_model_deprecated(model: AIModelRegistry, reason: str) -> None:
+    model.is_deprecated = True
+    model.is_enabled = False
+    model.last_error = reason[:250]
+    model.save(update_fields=["is_deprecated", "is_enabled", "last_error", "updated_at"])
+
+
+def _normalize_decision_questions(
+    questions: dict[str, dict[str, Any]] | list[dict[str, Any]] | None,
+) -> dict[str, dict[str, Any]]:
+    """Normalize Decisions API questions into Google's official map schema.
+
+    Official `POST /v1beta/decisions` requires:
+    - `questions`: object map keyed by `[A-Za-z0-9_-]{1,64}`
+    - binary type: `"noul"` with `"instructions"`
+    - choice type: `"choice"` with `"instructions"` and `"criteria": {option_key: description}`
+    - score type: `"score"` with `"instructions"` and `"criteria": [level0, level1, ...]`
+    """
+    if isinstance(questions, dict):
+        return questions
+    normalized: dict[str, dict[str, Any]] = {}
+    for idx, item in enumerate(questions or []):
+        if not isinstance(item, dict):
+            continue
+        qid = str(item.get("id") or f"q_{idx + 1}")[:64]
+        qtype = str(item.get("type") or "noul")
+        if qtype == "yes_no":
+            qtype = "noul"
+        instructions = str(item.get("instructions") or item.get("prompt") or "").strip()
+        spec: dict[str, Any] = {"type": qtype, "instructions": instructions}
+        if qtype == "choice":
+            if isinstance(item.get("criteria"), dict):
+                spec["criteria"] = item["criteria"]
+            else:
+                opts = item.get("options") or []
+                spec["criteria"] = {str(o)[:64]: str(o) for o in opts if str(o).strip()}
+        elif qtype == "score" and isinstance(item.get("criteria"), list):
+            spec["criteria"] = [str(c) for c in item["criteria"]]
+        normalized[qid] = spec
+    return normalized
+
+
 def _call_google_operation(
     *,
     model: AIModelRegistry,
@@ -312,7 +354,7 @@ def _call_google_operation(
     prompt: str,
     system_instruction: str = "",
     json_schema: dict[str, Any] | None = None,
-    decision_questions: list[dict[str, Any]] | None = None,
+    decision_questions: dict[str, dict[str, Any]] | list[dict[str, Any]] | None = None,
 ) -> tuple[int, dict[str, Any], int, int]:
     """Execute one Google REST operation (generateContent, decisions, embedContent)."""
     if operation == "embeddings":
@@ -325,6 +367,8 @@ def _call_google_operation(
         if code != 200:
             return code, resp, 0, 0
         values = ((resp.get("embedding") or {}).get("values")) or []
+        if not values:
+            return 502, {"error": "empty_embedding_vector"}, estimate_tokens(prompt), 0
         return 200, {"vector": values, "dimensions": len(values)}, estimate_tokens(prompt), 0
 
     if operation == "decisions":
@@ -332,20 +376,28 @@ def _call_google_operation(
         body = {
             "model": model.model_id,
             "input": prompt,
-            "questions": decision_questions or [],
+            "questions": _normalize_decision_questions(decision_questions),
         }
         code, resp = _google_http_json(method="POST", path=path, payload=body)
         if code != 200:
             return code, resp, 0, 0
         usage = resp.get("usage") or {}
-        in_tok = int(usage.get("inputTokenCount") or estimate_tokens(prompt))
+        in_tok = int(
+            usage.get("total_input_tokens")
+            or usage.get("inputTokenCount")
+            or estimate_tokens(prompt)
+        )
         return 200, {"answers": resp.get("answers", resp)}, in_tok, 0
 
     # Default: generateContent (text or structured JSON output)
     path = f"/v1beta/models/{model.model_id}:generateContent"
+    mid_lower = model.model_id.lower()
+    # Reasoning models (gemini-4-*, gemini-3.8-*) need higher output budget so LOW thinking
+    # does not starve visible output tokens (observed on gemini-4-hydrogen at 512 cap).
+    max_out_cap = 4096 if mid_lower.startswith(("gemini-4-", "gemini-3.8-")) else 2048
     gen_cfg: dict[str, Any] = {
         "temperature": 0.2,
-        "maxOutputTokens": min(int(model.max_output_tokens or 1024), 2048),
+        "maxOutputTokens": min(int(model.max_output_tokens or 1024), max_out_cap),
     }
     thinking_cfg = _build_thinking_config(model.model_id)
     if thinking_cfg is not None:
@@ -376,10 +428,15 @@ def _call_google_operation(
     out_tok = int(usage_meta.get("candidatesTokenCount") or estimate_tokens(text_out))
     thought_tok = int(usage_meta.get("thoughtsTokenCount") or 0)
 
+    if not text_out:
+        return 502, {"error": "empty_visible_output", "thoughts_tokens": thought_tok}, in_tok, 0
+
     if json_schema is not None:
         try:
             parsed_json = json.loads(text_out)
         except ValueError:
+            return 502, {"error": "invalid_structured_json"}, in_tok, out_tok
+        if not isinstance(parsed_json, dict | list):
             return 502, {"error": "invalid_structured_json"}, in_tok, out_tok
         return (
             200,
@@ -400,7 +457,7 @@ def invoke_ai(
     operation: str = "generate",  # "generate" | "structured" | "decisions" | "embeddings"
     system_instruction: str = "",
     json_schema: dict[str, Any] | None = None,
-    decision_questions: list[dict[str, Any]] | None = None,
+    decision_questions: dict[str, dict[str, Any]] | list[dict[str, Any]] | None = None,
     privacy_class: str = PRIVACY_PUBLIC_CURRICULUM,
     privacy_metadata: dict[str, Any] | None = None,
     user_id: str | None = None,
@@ -410,7 +467,7 @@ def invoke_ai(
     cache_ttl_seconds: int = DEFAULT_CACHE_TTL_SECONDS,
     required_flag: str = "google_ai_gateway",
 ) -> GatewayResult:
-    """Authoritative entry point for all Google AI invocations with deterministic fallback."""
+    """Authoritative entry point for all Google AI invocations with multi-model failover."""
     t0 = time.perf_counter()
 
     def _fallback(reason: str, *, status: str, model_id: str = "") -> GatewayResult:
@@ -475,157 +532,184 @@ def invoke_ai(
             status=AIGatewayAuditLog.Status.QUOTA_DENIED,
         )
 
-    model = candidates[0]
-
-    # 4) Deterministic SHA-256 cache check (saves RPD/TPM!)
-    cache_k = _cache_key(
-        provider=model.provider,
-        model_id=model.model_id,
-        task_type=task_type,
-        prompt_version=prompt_version,
-        payload_text=(
-            f"{system_instruction}\n{sanitized.text}\n"
-            f"{json.dumps(decision_questions or [], sort_keys=True)}"
-        ),
+    normalized_decisions = (
+        _normalize_decision_questions(decision_questions) if operation == "decisions" else None
     )
-    if use_cache:
-        cached = AIResponseCache.objects.filter(
-            cache_key=cache_k, expires_at__gt=timezone.now()
-        ).first()
-        if cached is not None:
-            AIResponseCache.objects.filter(pk=cached.pk).update(hit_count=F("hit_count") + 1)
-            latency = round((time.perf_counter() - t0) * 1000)
+    cache_payload = (
+        f"{system_instruction}\n{sanitized.text}\n"
+        f"{json.dumps(normalized_decisions or {}, sort_keys=True)}"
+    )
+
+    last_reason = "no_eligible_verified_model_or_quota_exhausted"
+    last_status = AIGatewayAuditLog.Status.PROVIDER_ERROR
+    last_model_id = candidates[0].model_id
+
+    # 4) Multi-candidate failover across up to top 3 verified free-tier models
+    for idx, model in enumerate(candidates[:3]):
+        last_model_id = model.model_id
+        cache_k = _cache_key(
+            provider=model.provider,
+            model_id=model.model_id,
+            task_type=task_type,
+            prompt_version=prompt_version,
+            payload_text=cache_payload,
+        )
+        if use_cache:
+            cached = AIResponseCache.objects.filter(
+                cache_key=cache_k, expires_at__gt=timezone.now()
+            ).first()
+            if cached is not None:
+                AIResponseCache.objects.filter(pk=cached.pk).update(hit_count=F("hit_count") + 1)
+                latency = round((time.perf_counter() - t0) * 1000)
+                _log_audit(
+                    provider=model.provider,
+                    model_id=model.model_id,
+                    task_type=task_type,
+                    feature_key=feature_key,
+                    status=AIGatewayAuditLog.Status.OK,
+                    cache_hit=True,
+                    input_tokens_est=est_tokens,
+                    latency_ms=latency,
+                )
+                return GatewayResult(
+                    ok=True,
+                    source="cache",
+                    provider=model.provider,
+                    model_id=model.model_id,
+                    data=dict(cached.response_json),
+                    latency_ms=latency,
+                    cost_usd=0.0,
+                )
+
+        # 5) Atomic PostgreSQL quota reservation (RPM + TPM + Pacific RPD + Tripoli per-user)
+        reservation = reserve_quota(
+            model=model,
+            estimated_input_tokens=est_tokens,
+            user_id=user_id,
+        )
+        if not reservation.allowed:
+            last_reason = f"quota_denied:{reservation.reason}"
+            last_status = AIGatewayAuditLog.Status.QUOTA_DENIED
+            continue
+
+        # 6) Execute Google REST call with bounded retry (max 1 on 503/504, 0 on 4xx/429/502)
+        retries = 0
+        code = 503
+        resp_data: dict[str, Any] = {}
+        in_tok = est_tokens
+        out_tok = 0
+        for _attempt in range(2):
+            code, resp_data, in_tok, out_tok = _call_google_operation(
+                model=model,
+                operation=operation,
+                prompt=sanitized.text,
+                system_instruction=system_instruction,
+                json_schema=json_schema if operation == "structured" else None,
+                decision_questions=normalized_decisions,
+            )
+            if code in (200, 429, 502) or (400 <= code < 500):
+                break
+            retries += 1
+
+        latency = round((time.perf_counter() - t0) * 1000)
+
+        if code == 200:
+            reconcile_quota_usage(
+                reservation=reservation,
+                actual_input_tokens=in_tok,
+                actual_output_tokens=out_tok,
+                retry_count=retries,
+                hit_429=False,
+            )
+            _record_circuit_success(model, latency)
+            if use_cache:
+                AIResponseCache.objects.update_or_create(
+                    cache_key=cache_k,
+                    defaults={
+                        "provider": model.provider,
+                        "model_id": model.model_id,
+                        "task_type": task_type,
+                        "prompt_version": prompt_version,
+                        "response_json": resp_data,
+                        "expires_at": timezone.now()
+                        + timedelta(seconds=max(60, cache_ttl_seconds)),
+                    },
+                )
             _log_audit(
                 provider=model.provider,
                 model_id=model.model_id,
                 task_type=task_type,
                 feature_key=feature_key,
                 status=AIGatewayAuditLog.Status.OK,
-                cache_hit=True,
+                cache_hit=False,
                 input_tokens_est=est_tokens,
+                input_tokens_actual=in_tok,
+                output_tokens_actual=out_tok,
                 latency_ms=latency,
+                retry_count=retries,
             )
             return GatewayResult(
                 ok=True,
-                source="cache",
+                source="google_ai",
                 provider=model.provider,
                 model_id=model.model_id,
-                data=dict(cached.response_json),
+                data=resp_data,
                 latency_ms=latency,
+                input_tokens=in_tok,
+                output_tokens=out_tok,
                 cost_usd=0.0,
             )
 
-    # 5) Atomic PostgreSQL quota reservation (RPM + TPM + Pacific RPD + Tripoli per-user)
-    reservation = reserve_quota(
-        model=model,
-        estimated_input_tokens=est_tokens,
-        user_id=user_id,
-    )
-    if not reservation.allowed:
-        return _fallback(
-            f"quota_denied:{reservation.reason}",
-            status=AIGatewayAuditLog.Status.QUOTA_DENIED,
-            model_id=model.model_id,
-        )
+        # Non-200 failure handling: update circuit/deprecation, audit if failing over, try next
+        if code == 404:
+            reconcile_quota_usage(
+                reservation=reservation,
+                actual_input_tokens=0,
+                actual_output_tokens=0,
+                retry_count=retries,
+                hit_429=False,
+            )
+            _mark_model_deprecated(model, "http_404_unsupported_model")
+            last_reason = "provider_error:http_404_unsupported_model"
+            last_status = AIGatewayAuditLog.Status.PROVIDER_ERROR
+        elif code == 429:
+            reconcile_quota_usage(
+                reservation=reservation,
+                actual_input_tokens=0,
+                actual_output_tokens=0,
+                retry_count=retries,
+                hit_429=True,
+            )
+            _record_circuit_failure(model, "http_429_rate_limited", force_open=True)
+            last_reason = "provider_429_rate_limited"
+            last_status = AIGatewayAuditLog.Status.RATE_LIMITED_429
+        else:
+            err_tag = str(resp_data.get("error", f"http_{code}"))
+            reconcile_quota_usage(
+                reservation=reservation,
+                actual_input_tokens=in_tok,
+                actual_output_tokens=out_tok,
+                retry_count=retries,
+                hit_429=False,
+            )
+            _record_circuit_failure(model, err_tag)
+            last_reason = f"provider_error:{err_tag}"
+            last_status = AIGatewayAuditLog.Status.PROVIDER_ERROR
 
-    # 6) Execute Google REST call with bounded retry (max 1 on 5xx, 0 on 429)
-    retries = 0
-    code = 503
-    resp_data: dict[str, Any] = {}
-    in_tok = est_tokens
-    out_tok = 0
-    for _attempt in range(2):
-        code, resp_data, in_tok, out_tok = _call_google_operation(
-            model=model,
-            operation=operation,
-            prompt=sanitized.text,
-            system_instruction=system_instruction,
-            json_schema=json_schema if operation == "structured" else None,
-            decision_questions=decision_questions if operation == "decisions" else None,
-        )
-        if code == 200 or code == 429 or (400 <= code < 500):
-            break
-        retries += 1
+        # If more candidates remain, audit this failed hop and fail over cleanly
+        if idx + 1 < len(candidates[:3]):
+            _log_audit(
+                provider=model.provider,
+                model_id=model.model_id,
+                task_type=task_type,
+                feature_key=feature_key,
+                status=last_status,
+                latency_ms=latency,
+                retry_count=retries,
+                fallback_reason=f"failover_from:{model.model_id}:{last_reason}"[:120],
+            )
 
-    latency = round((time.perf_counter() - t0) * 1000)
-
-    if code == 429:
-        reconcile_quota_usage(
-            reservation=reservation,
-            actual_input_tokens=0,
-            actual_output_tokens=0,
-            retry_count=retries,
-            hit_429=True,
-        )
-        _record_circuit_failure(model, "http_429_rate_limited", force_open=True)
-        return _fallback(
-            "provider_429_rate_limited",
-            status=AIGatewayAuditLog.Status.RATE_LIMITED_429,
-            model_id=model.model_id,
-        )
-
-    if code != 200:
-        reconcile_quota_usage(
-            reservation=reservation,
-            actual_input_tokens=in_tok,
-            actual_output_tokens=out_tok,
-            retry_count=retries,
-            hit_429=False,
-        )
-        _record_circuit_failure(model, str(resp_data.get("error", f"http_{code}")))
-        return _fallback(
-            f"provider_error:{resp_data.get('error', code)}",
-            status=AIGatewayAuditLog.Status.PROVIDER_ERROR,
-            model_id=model.model_id,
-        )
-
-    # Success! Reconcile actual tokens, heal circuit breaker, populate cache, log audit.
-    reconcile_quota_usage(
-        reservation=reservation,
-        actual_input_tokens=in_tok,
-        actual_output_tokens=out_tok,
-        retry_count=retries,
-        hit_429=False,
-    )
-    _record_circuit_success(model, latency)
-
-    if use_cache:
-        AIResponseCache.objects.update_or_create(
-            cache_key=cache_k,
-            defaults={
-                "provider": model.provider,
-                "model_id": model.model_id,
-                "task_type": task_type,
-                "prompt_version": prompt_version,
-                "response_json": resp_data,
-                "expires_at": timezone.now() + timedelta(seconds=max(60, cache_ttl_seconds)),
-            },
-        )
-
-    _log_audit(
-        provider=model.provider,
-        model_id=model.model_id,
-        task_type=task_type,
-        feature_key=feature_key,
-        status=AIGatewayAuditLog.Status.OK,
-        cache_hit=False,
-        input_tokens_est=est_tokens,
-        input_tokens_actual=in_tok,
-        output_tokens_actual=out_tok,
-        latency_ms=latency,
-        retry_count=retries,
-    )
-    return GatewayResult(
-        ok=True,
-        source="google_ai",
-        provider=model.provider,
-        model_id=model.model_id,
-        data=resp_data,
-        latency_ms=latency,
-        input_tokens=in_tok,
-        output_tokens=out_tok,
-        cost_usd=0.0,
-    )
+    return _fallback(last_reason, status=last_status, model_id=last_model_id)
 
 
 def gateway_health_snapshot() -> dict[str, Any]:

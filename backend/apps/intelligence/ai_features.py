@@ -415,19 +415,25 @@ def suggest_concept_mappings_with_decisions_api(
         return {"suggestions": [], "source": "deterministic_fallback"}
 
     options = [f"{c.canonical_key}: {c.title_en}" for c in candidate_concepts[:20]]
-    questions = [
-        {
-            "id": "best_concept",
+    criteria_map = {
+        re.sub(r"[^A-Za-z0-9_-]", "_", c.canonical_key)[:64] or f"c_{idx}": (
+            f"{c.title_en} ({c.title_ar})" if c.title_ar else c.title_en
+        )
+        for idx, c in enumerate(candidate_concepts[:20])
+    }
+    questions: dict[str, dict[str, Any]] = {
+        "best_concept": {
             "type": "choice",
-            "prompt": "Which verified canonical concept best matches this curriculum text?",
-            "options": options,
+            "instructions": "Which verified canonical concept best matches this curriculum text?",
+            "criteria": criteria_map,
         },
-        {
-            "id": "needs_review_quality",
-            "type": "yes_no",
-            "prompt": "Is this curriculum excerpt scientifically clear and unambiguous?",
+        "is_clear_academic": {
+            "type": "noul",
+            "instructions": (
+                "Is this curriculum excerpt scientifically clear, academic, and unambiguous?"
+            ),
         },
-    ]
+    }
 
     def _deterministic_rank() -> dict[str, Any]:
         scored = [
@@ -441,13 +447,12 @@ def suggest_concept_mappings_with_decisions_api(
         top_idx = scored[0][1] if scored else 0
         top_score = scored[0][0] if scored else 0.0
         return {
-            "answers": [
-                {
-                    "id": "best_concept",
+            "answers": {
+                "best_concept": {
                     "top_option": options[top_idx],
                     "confidence": max(0.35, min(0.95, top_score)),
                 }
-            ]
+            }
         }
 
     res = invoke_ai(
@@ -470,7 +475,7 @@ def suggest_concept_mappings_with_decisions_api(
         language="bilingual",
         model_id=res.model_id,
         prompt_version=PROMPT_VERSION_DECISIONS,
-        payload_json={"answers": res.data.get("answers", []), "candidate_options": options},
+        payload_json={"answers": res.data.get("answers", {}), "candidate_options": options},
         validation_status=AIGeneratedArtifact.ValidationStatus.DRAFT,
         quality_checks_json={"auto_published": False, "gateway_source": res.source},
         is_ai_generated=True,
@@ -481,7 +486,7 @@ def suggest_concept_mappings_with_decisions_api(
         "auto_published": False,
         "source": res.source,
         "model_id": res.model_id,
-        "answers": res.data.get("answers", []),
+        "answers": res.data.get("answers", {}),
     }
 
 
@@ -499,8 +504,17 @@ def index_content_embedding(
     academic_node_id: UUID | None = None,
     language: str = "en",
 ) -> ContentSemanticEmbedding:
-    """Compute and upsert a PostgreSQL semantic embedding (falls back to empty vector if OFF)."""
+    """Compute and upsert a PostgreSQL semantic embedding (with content_hash cache reuse)."""
     content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    existing = ContentSemanticEmbedding.objects.filter(
+        target_type=target_type,
+        target_id=str(target_id),
+        content_hash=content_hash,
+        dimensions__gt=0,
+    ).first()
+    if existing is not None:
+        return existing
+
     res = invoke_ai(
         task_type="semantic_embedding",
         feature_key="smart_search_index",

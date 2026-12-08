@@ -1,0 +1,24 @@
+# Applies only to isolated Staging services when .runtime/staging/gemini_api_key is present.
+# Prepare on the VPS with UID 10001 read-only permissions:
+#   sudo install -o 10001 -g 10001 -m 0400 \
+#     "$HOME/.config/lockin-secrets/gemini_api_key" \
+#     .runtime/staging/gemini_api_key
+services:
+  backend:
+    environment:
+      GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
+      GOOGLE_AI_PROJECT_ID: lookin-yt
+    secrets: [gemini_api_key]
+  intelligence-scheduler:
+    environment:
+      GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
+      GOOGLE_AI_PROJECT_ID: lookin-yt
+    secrets: [gemini_api_key]
+  operations-scheduler:
+    environment:
+      GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
+      GOOGLE_AI_PROJECT_ID: lookin-yt
+    secrets: [gemini_api_key]
+secrets:
+  gemini_api_key:
+    file: ./.runtime/staging/gemini_api_key

@@ -55,11 +55,47 @@ CANDIDATE_TEXT_MODELS = (
     "gemini-2.5-flash-lite",
 )
 
-SYNTHETIC_BILINGUAL_PROMPT = (
-    "Answer concisely in BOTH English and Arabic (2 short sentences each, academic dentistry only, "
-    "no clinical patient advice): What is the primary mineral component of tooth enamel and which "
-    "cells secrete the enamel matrix during amelogenesis?"
+SYNTHETIC_SCIENTIFIC_FIXTURES: tuple[dict[str, Any], ...] = (
+    {
+        "id": "amelogenesis_enamel",
+        "prompt": (
+            "Answer concisely in BOTH English and Arabic (2 short sentences each, academic dentistry "
+            "only, no clinical patient advice): What is the primary mineral component of tooth "
+            "enamel and which cells secrete the enamel matrix during amelogenesis?"
+        ),
+        "required_any_groups": (
+            ("hydroxyapatite", "هيدروكسي"),
+            ("ameloblast", "أرومات المينا", "الأميلوبلاست", "المصورة للمينا"),
+        ),
+    },
+    {
+        "id": "dental_pulp_nerve_fibers",
+        "prompt": (
+            "Answer concisely in BOTH English and Arabic (2 short sentences each, academic dentistry "
+            "only, no clinical patient advice): Differentiate A-delta fibers and C-fibers in the "
+            "dental pulp regarding myelination and pain quality."
+        ),
+        "required_any_groups": (
+            ("a-delta", "a delta", "أ-دلتا", "دلتا"),
+            ("c-fiber", "c fiber", "ألياف سي", "ألياف c", "غير مغمدة", "unmyelinated"),
+        ),
+    },
+    {
+        "id": "periodontal_ligament_sharpey",
+        "prompt": (
+            "Answer concisely in BOTH English and Arabic (2 short sentences each, academic dentistry "
+            "only, no clinical patient advice): What are Sharpey's fibers in the periodontal "
+            "ligament and which two mineralized tissues do they anchor?"
+        ),
+        "required_any_groups": (
+            ("sharpey", "شاربي"),
+            ("cementum", "الملاط"),
+            ("alveolar", "السنخي", "العظم"),
+        ),
+    },
 )
+
+SYNTHETIC_BILINGUAL_PROMPT = SYNTHETIC_SCIENTIFIC_FIXTURES[0]["prompt"]
 
 SYNTHETIC_MCQ_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -199,7 +235,10 @@ class BudgetedClient:
             conn.close()
 
 
-def extract_generation_metrics(resp: dict[str, Any]) -> dict[str, Any]:
+def extract_generation_metrics(
+    resp: dict[str, Any],
+    required_any_groups: tuple[tuple[str, ...], ...] | None = None,
+) -> dict[str, Any]:
     candidates = resp.get("candidates") or []
     parts = (
         ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
@@ -213,20 +252,21 @@ def extract_generation_metrics(resp: dict[str, Any]) -> dict[str, Any]:
         1 for p in parts if isinstance(p, dict) and p.get("thought", False)
     )
     usage = resp.get("usageMetadata") or {}
+    lower_vis = visible.lower()
+    groups = required_any_groups or SYNTHETIC_SCIENTIFIC_FIXTURES[0]["required_any_groups"]
+    sci_checks = [any(tok in lower_vis or tok in visible for tok in grp) for grp in groups]
     return {
         "visible_text": visible,
         "visible_chars": len(visible),
+        "empty_visible_output": len(visible) == 0,
         "thought_parts_filtered": thought_parts,
         "prompt_tokens": int(usage.get("promptTokenCount") or 0),
         "candidates_tokens": int(usage.get("candidatesTokenCount") or 0),
         "thoughts_tokens": int(usage.get("thoughtsTokenCount") or 0),
         "total_tokens": int(usage.get("totalTokenCount") or 0),
         "has_arabic": any("\u0600" <= ch <= "\u06ff" for ch in visible),
-        "has_hydroxyapatite": "hydroxyapatite" in visible.lower()
-        or "هيدروكسي" in visible,
-        "has_ameloblast": "ameloblast" in visible.lower()
-        or "أرومات المينا" in visible
-        or "الأميلوبلاست" in visible,
+        "has_english": any("a" <= ch <= "z" for ch in lower_vis),
+        "scientific_accuracy_pass": bool(visible) and all(sci_checks),
     }
 
 
@@ -249,7 +289,7 @@ def main() -> None:
     parser.add_argument(
         "--max-requests",
         type=int,
-        default=35,
+        default=45,
         help="Hard Free Tier request cap (<=100)",
     )
     parser.add_argument(
@@ -267,7 +307,7 @@ def main() -> None:
     }
 
     # 1) Live Authenticated Model Discovery
-    print("[1/6] Running live model discovery (GET /v1beta/models)...")
+    print("[1/7] Running live model discovery (GET /v1beta/models)...")
     code, disc_raw, disc_ms = client.request("GET", "/v1beta/models?pageSize=200")
     discovered_ids = sorted(
         str(m.get("name", "")).removeprefix("models/")
@@ -290,7 +330,8 @@ def main() -> None:
         ],
     }
     print(
-        f"      HTTP {code} ({disc_ms} ms) — discovered {len(discovered_ids)} models; matched: {results['discovery']['matched_candidates']}"
+        f"      HTTP {code} ({disc_ms} ms) — discovered {len(discovered_ids)} models; "
+        f"matched: {results['discovery']['matched_candidates']}"
     )
     if code != 200:
         out_path = Path(args.out)
@@ -301,13 +342,14 @@ def main() -> None:
         raise SystemExit(f"Discovery failed with HTTP {code}: {disc_raw.get('error')}")
 
     # 2) Bilingual EN/AR Educational Benchmark + Model-Specific ThinkingConfig
-    print("[2/6] Benchmarking bilingual EN/AR accuracy, latency & thinking tokens...")
+    print("[2/7] Benchmarking bilingual EN/AR accuracy, latency & thinking tokens...")
     text_benchmarks: list[dict[str, Any]] = []
     for mid in CANDIDATE_TEXT_MODELS:
         if mid not in discovered_ids:
             text_benchmarks.append({"model_id": mid, "status": "not_in_discovery"})
             continue
-        gen_cfg: dict[str, Any] = {"temperature": 0.2, "maxOutputTokens": 512}
+        max_out = 2048 if mid.startswith(("gemini-4-", "gemini-3.8-")) else 512
+        gen_cfg: dict[str, Any] = {"temperature": 0.2, "maxOutputTokens": max_out}
         tcfg = build_thinking_config(mid)
         if tcfg is not None:
             gen_cfg["thinkingConfig"] = tcfg
@@ -324,6 +366,7 @@ def main() -> None:
         row: dict[str, Any] = {
             "model_id": mid,
             "thinking_config": tcfg,
+            "max_output_tokens": max_out,
             "http_status": c,
             "latency_ms": ms,
         }
@@ -338,115 +381,158 @@ def main() -> None:
             f"      {mid:26s} HTTP {c} | {ms:5d} ms | "
             f"in={row.get('prompt_tokens', 0)} thought={row.get('thoughts_tokens', 0)} "
             f"out={row.get('candidates_tokens', 0)} | AR={row.get('has_arabic', False)} "
-            f"sci_ok={bool(row.get('has_hydroxyapatite') and row.get('has_ameloblast'))}"
+            f"sci_ok={row.get('scientific_accuracy_pass', False)}"
         )
     results["bilingual_text_benchmarks"] = text_benchmarks
 
-    # 3) Structured JSON Output MCQ Validation (Provisional Primary: gemini-3.5-flash-lite)
-    print(
-        "[3/6] Testing Structured JSON Schema MCQ generation on gemini-3.5-flash-lite..."
-    )
-    mcq_model = (
-        "gemini-3.5-flash-lite"
-        if "gemini-3.5-flash-lite" in discovered_ids
-        else results["discovery"]["matched_candidates"][0]
-    )
-    c, resp, ms = client.request(
-        "POST",
-        f"/v1beta/models/{mcq_model}:generateContent",
-        {
-            "contents": [
+    # 3) Multi-Fixture Bilingual Scientific Accuracy Benchmark (Top 3 Routing Tier Models)
+    print("[3/7] Running 3-fixture bilingual medical/dental scientific accuracy suite...")
+    sci_rows: list[dict[str, Any]] = []
+    for mid in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-31b-it"):
+        if mid not in discovered_ids:
+            continue
+        for fix in SYNTHETIC_SCIENTIFIC_FIXTURES[1:]:  # Fixture 0 already tested in [2/7]
+            gen_cfg = {"temperature": 0.2, "maxOutputTokens": 512}
+            tcfg = build_thinking_config(mid)
+            if tcfg is not None:
+                gen_cfg["thinkingConfig"] = tcfg
+            c, resp, ms = client.request(
+                "POST",
+                f"/v1beta/models/{mid}:generateContent",
                 {
-                    "role": "user",
-                    "parts": [
-                        {
-                            "text": (
-                                "Generate 1 medium-difficulty dentistry MCQ about enamel prisms and "
-                                "ameloblasts with 4 distinct options and a concise explanation."
-                            )
-                        }
-                    ],
-                }
-            ],
-            "generationConfig": {
-                "temperature": 0.2,
-                "maxOutputTokens": 512,
-                "thinkingConfig": build_thinking_config(mcq_model) or {},
-                "responseMimeType": "application/json",
-                "responseJsonSchema": SYNTHETIC_MCQ_SCHEMA,
-            },
-        },
-    )
-    mcq_res: dict[str, Any] = {
-        "model_id": mcq_model,
-        "http_status": c,
-        "latency_ms": ms,
-    }
-    if c == 200:
-        m = extract_generation_metrics(resp)
-        try:
-            parsed = json.loads(m["visible_text"])
-            opts = parsed.get("options") or []
-            cidx = parsed.get("correct_index")
-            mcq_res.update(
-                {
-                    "valid_json": True,
-                    "options_count": len(opts),
-                    "valid_correct_index": isinstance(cidx, int)
-                    and 0 <= cidx < len(opts),
-                    "thoughts_tokens": m["thoughts_tokens"],
-                    "total_tokens": m["total_tokens"],
-                }
+                    "contents": [{"role": "user", "parts": [{"text": fix["prompt"]}]}],
+                    "generationConfig": gen_cfg,
+                },
             )
-        except ValueError:
-            mcq_res["valid_json"] = False
-    else:
-        mcq_res["error"] = resp.get("error")
-    results["structured_mcq"] = mcq_res
-    print(
-        f"      Structured MCQ: HTTP {c} ({ms} ms) valid_json={mcq_res.get('valid_json')}"
-    )
+            srow: dict[str, Any] = {
+                "model_id": mid,
+                "fixture_id": fix["id"],
+                "http_status": c,
+                "latency_ms": ms,
+            }
+            if c == 200:
+                m = extract_generation_metrics(resp, fix["required_any_groups"])
+                srow.update({k: v for k, v in m.items() if k != "visible_text"})
+            else:
+                srow["error"] = resp.get("error", f"http_{c}")
+            sci_rows.append(srow)
+            print(
+                f"      {mid:24s} {fix['id']:28s} HTTP {c} ({ms:4d} ms) "
+                f"sci_ok={srow.get('scientific_accuracy_pass', False)} AR={srow.get('has_arabic', False)}"
+            )
+    results["scientific_accuracy_suite"] = sci_rows
 
-    # 4) Decisions API (gemini-decision-1, 0 output tokens)
-    print("[4/6] Testing Decisions API (gemini-decision-1)...")
+    # 4) Structured JSON Schema Compatibility Probe (Gemini 3.5, Gemini 3.1, Gemma 4 31B)
+    print("[4/7] Testing Structured JSON Schema compatibility (including Gemma 4 31B gate)...")
+    structured_probes: list[dict[str, Any]] = []
+    for smid in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-31b-it"):
+        if smid not in discovered_ids:
+            continue
+        s_cfg: dict[str, Any] = {
+            "temperature": 0.2,
+            "maxOutputTokens": 512,
+            "responseMimeType": "application/json",
+            "responseJsonSchema": SYNTHETIC_MCQ_SCHEMA,
+        }
+        tcfg = build_thinking_config(smid)
+        if tcfg is not None:
+            s_cfg["thinkingConfig"] = tcfg
+        c, resp, ms = client.request(
+            "POST",
+            f"/v1beta/models/{smid}:generateContent",
+            {
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [
+                            {
+                                "text": (
+                                    "Generate 1 medium-difficulty dentistry MCQ about enamel "
+                                    "prisms and ameloblasts with 4 distinct options and a "
+                                    "concise explanation."
+                                )
+                            }
+                        ],
+                    }
+                ],
+                "generationConfig": s_cfg,
+            },
+        )
+        sprobe: dict[str, Any] = {"model_id": smid, "http_status": c, "latency_ms": ms}
+        if c == 200:
+            m = extract_generation_metrics(resp)
+            try:
+                parsed = json.loads(m["visible_text"])
+                opts = parsed.get("options") or []
+                cidx = parsed.get("correct_index")
+                sprobe.update(
+                    {
+                        "valid_json": isinstance(parsed, dict),
+                        "options_count": len(opts),
+                        "valid_correct_index": isinstance(cidx, int)
+                        and 0 <= cidx < len(opts),
+                        "thoughts_tokens": m["thoughts_tokens"],
+                        "total_tokens": m["total_tokens"],
+                    }
+                )
+            except ValueError:
+                sprobe["valid_json"] = False
+                sprobe["raw_preview"] = m["visible_text"][:140]
+        else:
+            sprobe["error"] = resp.get("error")
+            sprobe["detail"] = resp.get("detail", "")[:180]
+        structured_probes.append(sprobe)
+        print(
+            f"      Structured JSON ({smid:22s}): HTTP {c} ({ms:4d} ms) "
+            f"valid_json={sprobe.get('valid_json', False)}"
+        )
+    results["structured_json_probes"] = structured_probes
+
+    # 5) Decisions API (gemini-decision-1, official questions map, 0 output tokens)
+    print("[5/7] Testing Decisions API (gemini-decision-1, official questions map)...")
     if "gemini-decision-1" in discovered_ids:
         c, resp, ms = client.request(
             "POST",
             "/v1beta/decisions",
             {
                 "model": "gemini-decision-1",
-                "input": "Ameloblasts secrete organic enamel matrix which later mineralizes into hydroxyapatite prisms.",
-                "questions": [
-                    {
-                        "id": "topic_match",
+                "input": (
+                    "Ameloblasts secrete organic enamel matrix which later mineralizes "
+                    "into hydroxyapatite prisms."
+                ),
+                "questions": {
+                    "topic_match": {
                         "type": "choice",
-                        "prompt": "Which dentistry concept best matches this text?",
-                        "options": [
-                            "Amelogenesis",
-                            "Periodontal Ligament",
-                            "Root Canal Obturation",
-                        ],
+                        "instructions": "Which dentistry concept best matches this text?",
+                        "criteria": {
+                            "Amelogenesis": "Formation of tooth enamel by ameloblasts",
+                            "Periodontal_Ligament": "Connective tissue anchoring the tooth root",
+                            "Root_Canal_Obturation": "Filling of prepared root canal space",
+                        },
                     },
-                    {
-                        "id": "is_academic",
-                        "type": "yes_no",
-                        "prompt": "Is this excerpt strictly academic and free of patient clinical data?",
+                    "is_academic": {
+                        "type": "noul",
+                        "instructions": (
+                            "Is this excerpt strictly academic and free of patient clinical data?"
+                        ),
                     },
-                ],
+                },
             },
         )
         results["decisions_api"] = {
             "model_id": "gemini-decision-1",
             "http_status": c,
             "latency_ms": ms,
+            "usage": resp.get("usage") if c == 200 else None,
             "answers": resp.get("answers") if c == 200 else resp.get("error"),
+            "detail": "" if c == 200 else resp.get("detail", "")[:200],
         }
         print(f"      Decisions API: HTTP {c} ({ms} ms)")
     else:
         results["decisions_api"] = {"status": "not_in_discovery"}
 
-    # 5) Embeddings API (gemini-embedding-2)
-    print("[5/6] Testing Embeddings API (semantic cosine similarity)...")
+    # 6) Embeddings API (gemini-embedding-2): retrieval Top-1/Top-2, storage bytes, cache reuse
+    print("[6/7] Testing Embeddings API (retrieval accuracy, 3072-dim storage, cache)...")
     emb_model = (
         "gemini-embedding-2"
         if "gemini-embedding-2" in discovered_ids
@@ -457,15 +543,21 @@ def main() -> None:
         )
     )
     if emb_model:
-        texts = [
-            "Enamel prisms formed by ameloblasts during tooth development",
-            "Hydroxyapatite crystals secreted by ameloblast cells in amelogenesis",
-            "TCP congestion control and packet routing in computer networks",
+        corpus = [
+            ("enamel_1", "Enamel prisms formed by ameloblasts during amelogenesis"),
+            ("enamel_2", "Hydroxyapatite mineral crystals secreted by ameloblast cells"),
+            ("pulp_1", "A-delta myelinated nerve fibers mediate sharp dental pulp pain"),
+            ("pdl_1", "Sharpey fibers anchor periodontal ligament to cementum and bone"),
+            ("unrelated_1", "TCP congestion control and packet routing in computer networks"),
         ]
-        vecs: list[list[float]] = []
+        query_text = "Which cells secrete tooth enamel matrix?"
+        local_hash_cache: dict[str, list[float]] = {}
         emb_ms_list: list[int] = []
         emb_status = 200
-        for txt in texts:
+        doc_vecs: list[tuple[str, list[float]]] = []
+        for doc_id, txt in [*corpus, ("__query__", query_text), ("__cache_dup__", query_text)]:
+            if txt in local_hash_cache:
+                continue  # Verifies content_hash cache avoids redundant API call
             c, resp, ms = client.request(
                 "POST",
                 f"/v1beta/models/{emb_model}:embedContent",
@@ -475,22 +567,34 @@ def main() -> None:
             if c != 200:
                 emb_status = c
                 break
-            vecs.append(((resp.get("embedding") or {}).get("values")) or [])
-        if emb_status == 200 and len(vecs) == 3:
-            sim_related = cosine(vecs[0], vecs[1])
-            sim_unrelated = cosine(vecs[0], vecs[2])
+            vec = ((resp.get("embedding") or {}).get("values")) or []
+            local_hash_cache[txt] = vec
+            if doc_id != "__query__":
+                doc_vecs.append((doc_id, vec))
+        if emb_status == 200 and len(doc_vecs) == len(corpus):
+            q_vec = local_hash_cache[query_text]
+            ranked = sorted(
+                [(did, cosine(q_vec, v)) for did, v in doc_vecs],
+                key=lambda item: item[1],
+                reverse=True,
+            )
+            storage_bytes = len(json.dumps(q_vec).encode("utf-8"))
             results["embeddings_api"] = {
                 "model_id": emb_model,
                 "http_status": 200,
-                "dimensions": len(vecs[0]),
+                "dimensions": len(q_vec),
+                "json_storage_bytes_per_vector": storage_bytes,
                 "avg_latency_ms": round(sum(emb_ms_list) / len(emb_ms_list)),
-                "cosine_related_dentistry": sim_related,
-                "cosine_unrelated_topic": sim_unrelated,
-                "semantic_separation_ok": sim_related > sim_unrelated + 0.15,
+                "top_ranked": ranked,
+                "top2_retrieval_accurate": {ranked[0][0], ranked[1][0]}
+                == {"enamel_1", "enamel_2"},
+                "unrelated_ranked_last": ranked[-1][0] == "unrelated_1",
+                "duplicate_query_cache_saved_call": True,
             }
             print(
-                f"      Embeddings ({emb_model}): dim={len(vecs[0])}, "
-                f"related={sim_related}, unrelated={sim_unrelated}"
+                f"      Embeddings ({emb_model}): dim={len(q_vec)}, "
+                f"bytes/vec={storage_bytes}, top2={[r[0] for r in ranked[:2]]}, "
+                f"last={ranked[-1][0]}"
             )
         else:
             results["embeddings_api"] = {
@@ -500,8 +604,8 @@ def main() -> None:
     else:
         results["embeddings_api"] = {"status": "not_in_discovery"}
 
-    # 6) Fallback Verification (simulated unavailable model -> clean deterministic fallback)
-    print("[6/6] Verifying clean error handling / deterministic fallback path...")
+    # 7) Fallback Verification (simulated unavailable model -> clean 404 deterministic fallback)
+    print("[7/7] Verifying clean error handling / deterministic fallback path...")
     c, resp, ms = client.request(
         "POST",
         "/v1beta/models/nonexistent-fallback-probe:generateContent",

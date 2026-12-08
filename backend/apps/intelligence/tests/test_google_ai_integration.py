@@ -483,3 +483,192 @@ def test_unified_gateway_operations_cache_discovery_and_educational_features(set
     assert exp_resp.status_code == 200
     assert exp_resp.json()["source"] == "deterministic_fallback"
     assert "Ameloblasts" in exp_resp.json()["explanation"]
+
+
+@pytest.mark.django_db
+def test_hardened_failover_empty_output_404_deprecation_decisions_schema_and_embedding_cache(
+    settings,
+) -> None:
+    from apps.intelligence.ai_features import suggest_concept_mappings_with_decisions_api
+    from apps.intelligence.ai_models import AIQuotaLedger
+    from apps.intelligence.ai_quota import _window_keys
+
+    settings.GEMINI_API_KEY = "AIzaSyTestFakeKeyForUnitTestsOnly0003"
+    _enable_all_intelligence_and_ai_flags()
+    ensure_default_models_seeded()
+
+    # 1) Verify gemini-2.5-flash-lite is seeded deprecated & Gemma 4 excludes structured_output
+    m25 = AIModelRegistry.objects.get(model_id="gemini-2.5-flash-lite")
+    assert m25.is_deprecated is True
+
+    for mid in (
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemma-4-31b-it",
+        "gemini-decision-1",
+        "gemini-embedding-2",
+    ):
+        AIModelRegistry.objects.filter(model_id=mid).update(
+            free_tier_verified=True, is_enabled=True, is_deprecated=False
+        )
+
+    structured_ids = [
+        m.model_id
+        for m in select_candidate_models(task_type="personal_question", estimated_input_tokens=100)
+    ]
+    assert structured_ids[:2] == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    assert "gemma-4-31b-it" not in structured_ids
+
+    text_ids = [
+        m.model_id
+        for m in select_candidate_models(task_type="starmo_chat", estimated_input_tokens=100)
+    ]
+    assert text_ids[:3] == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-31b-it"]
+
+    # 2) Multi-candidate failover: 3.5-flash-lite returns 503 -> fails over to 3.1-flash-lite (200)
+    def _failover_503(*, method: str, path: str, payload=None):
+        if "gemini-3.5-flash-lite" in path:
+            return 503, {"error": "http_503"}
+        return 200, {
+            "candidates": [
+                {"content": {"parts": [{"text": "Enamel is 96% hydroxyapatite."}]}}
+            ],
+            "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 8},
+        }
+
+    with patch("apps.intelligence.ai_gateway._google_http_json", side_effect=_failover_503):
+        res_fo = invoke_ai(
+            task_type="starmo_chat",
+            feature_key="test_failover_503",
+            prompt="What percentage of enamel is mineral?",
+            fallback_fn=lambda: {"text": "fallback"},
+            use_cache=False,
+        )
+    assert res_fo.source == "google_ai"
+    assert res_fo.model_id == "gemini-3.1-flash-lite"
+    assert "hydroxyapatite" in res_fo.data["text"]
+
+    # 3) Empty visible output (thought-only response like gemini-4-hydrogen) fails over cleanly!
+    def _thought_only_then_ok(*, method: str, path: str, payload=None):
+        if "gemini-3.5-flash-lite" in path:
+            return 200, {
+                "candidates": [
+                    {"content": {"parts": [{"text": "internal thought", "thought": True}]}}
+                ],
+                "usageMetadata": {
+                    "promptTokenCount": 20,
+                    "candidatesTokenCount": 0,
+                    "thoughtsTokenCount": 512,
+                },
+            }
+        return 200, {
+            "candidates": [{"content": {"parts": [{"text": "Ameloblasts form enamel."}]}}],
+            "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 6},
+        }
+
+    with patch("apps.intelligence.ai_gateway._google_http_json", side_effect=_thought_only_then_ok):
+        res_empty = invoke_ai(
+            task_type="starmo_chat",
+            feature_key="test_empty_output",
+            prompt="Which cells form enamel?",
+            fallback_fn=lambda: {"text": "fallback"},
+            use_cache=False,
+        )
+    assert res_empty.source == "google_ai"
+    assert res_empty.model_id == "gemini-3.1-flash-lite"
+
+    # 4) HTTP 404 auto-deprecates unsupported model and fails over to next candidate
+    m25.free_tier_verified = True
+    m25.is_enabled = True
+    m25.is_deprecated = False
+    m25.save()
+
+    def _404_on_25(*, method: str, path: str, payload=None):
+        if "gemini-2.5-flash-lite" in path:
+            return 404, {"error": "http_404"}
+        return 200, {
+            "candidates": [{"content": {"parts": [{"text": "OK from healthy model."}]}}],
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5},
+        }
+
+    with patch("apps.intelligence.ai_gateway._google_http_json", side_effect=_404_on_25):
+        res_404 = invoke_ai(
+            task_type="starmo_chat",
+            feature_key="test_404_deprecation",
+            prompt="Test 404 auto deprecation.",
+            preferred_model_id="gemini-2.5-flash-lite",
+            fallback_fn=lambda: {"text": "fallback"},
+            use_cache=False,
+        )
+    assert res_404.source == "google_ai"
+    assert res_404.model_id != "gemini-2.5-flash-lite"
+    m25.refresh_from_db()
+    assert m25.is_deprecated is True
+    assert m25.is_enabled is False
+
+    # 5) Quota-aware RPD headroom routing: when 3.5-flash-lite <20% remaining, routes to 3.1
+    m35 = AIModelRegistry.objects.get(model_id="gemini-3.5-flash-lite")
+    _, pacific_day_key, _ = _window_keys()
+    AIQuotaLedger.objects.update_or_create(
+        provider=m35.provider,
+        quota_scope_key=f"model:{m35.model_id}",
+        window_type=AIQuotaLedger.WindowType.DAY_PACIFIC,
+        window_key=pacific_day_key,
+        defaults={"requests_reserved": 390, "requests_completed": 390},
+    )
+    shifted = select_candidate_models(task_type="starmo_chat", estimated_input_tokens=100)
+    assert shifted[0].model_id == "gemini-3.1-flash-lite"
+
+    # 6) Official Decisions API payload schema assertion (questions map + noul + choice/criteria)
+    admin = _make_user(f"dec_adm_{uuid4().hex[:6]}@example.test", staff=True)
+    c1 = create_canonical_concept(
+        actor=admin,
+        canonical_key=f"dent.amelogenesis.{uuid4().hex[:4]}",
+        title_en="Amelogenesis",
+        title_ar="تكون المينا",
+        domain="dentistry",
+    )
+    captured_payloads: list[dict] = []
+
+    def _capture_decisions(*, method: str, path: str, payload=None):
+        captured_payloads.append(payload or {})
+        return 200, {
+            "answers": {"best_concept": {"choice": "Amelogenesis", "probability": 0.96}},
+            "usage": {"total_input_tokens": 88, "total_output_tokens": 0},
+        }
+
+    with patch("apps.intelligence.ai_gateway._google_http_json", side_effect=_capture_decisions):
+        dec_res = suggest_concept_mappings_with_decisions_api(
+            source_text="Ameloblasts secrete enamel matrix.",
+            candidate_concepts=[c1],
+        )
+    assert dec_res["source"] == "google_ai"
+    assert len(captured_payloads) == 1
+    q_map = captured_payloads[0]["questions"]
+    assert isinstance(q_map, dict)
+    assert q_map["best_concept"]["type"] == "choice"
+    assert isinstance(q_map["best_concept"]["criteria"], dict)
+    assert q_map["is_clear_academic"]["type"] == "noul"
+    assert "instructions" in q_map["is_clear_academic"]
+
+    # 7) Embeddings content_hash DB cache reuse (second identical call = 0 external API calls)
+    vec_3072 = [0.01] * 3072
+    with patch(
+        "apps.intelligence.ai_gateway._google_http_json",
+        return_value=(200, {"embedding": {"values": vec_3072}}),
+    ) as mock_emb:
+        e1 = index_content_embedding(
+            target_type="concept",
+            target_id=str(c1.pk),
+            text="Amelogenesis enamel formation text",
+            title_preview="Amelogenesis",
+        )
+        e2 = index_content_embedding(
+            target_type="concept",
+            target_id=str(c1.pk),
+            text="Amelogenesis enamel formation text",
+            title_preview="Amelogenesis",
+        )
+    assert mock_emb.call_count == 1
+    assert e1.pk == e2.pk
+    assert e1.dimensions == 3072

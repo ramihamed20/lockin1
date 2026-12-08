@@ -8,15 +8,12 @@ services:
     mem_limit: 512m
     environment: &staging-settings
       DJANGO_SETTINGS_MODULE: config.settings.staging
-      GEMINI_API_KEY_FILE: /run/secrets/gemini_api_key
-      GOOGLE_AI_PROJECT_ID: lookin-yt
   preflight:
     mem_limit: 384m
     environment: *staging-settings
   backend:
     mem_limit: 768m
     environment: *staging-settings
-    secrets: [gemini_api_key]
   edge:
     # Cloudflare Tunnel is the only ingress. No host port competes with production.
     ports: !reset []
@@ -29,7 +26,6 @@ services:
   operations-scheduler:
     profiles: [staging-workers]
     environment: *staging-settings
-    secrets: [gemini_api_key]
   intelligence-scheduler:
     extends:
       file: compose.production.yaml
@@ -44,7 +40,6 @@ services:
       ]
     mem_limit: 256m
     environment: *staging-settings
-    secrets: [gemini_api_key]
   file-scan-worker:
     environment: *staging-settings
   written-exam-worker:
@@ -98,8 +93,6 @@ services:
 secrets:
   tunnel_token:
     file: ./.runtime/staging/tunnel_token
-  gemini_api_key:
-    file: ${GEMINI_API_KEY_HOST_FILE:-${HOME}/.config/lockin-secrets/gemini_api_key}
 networks:
   application:
     ipam: !override

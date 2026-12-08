@@ -24,29 +24,36 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
         "model_id": "gemma-4-31b-it",
         "display_name": "Gemma 4 31B",
-        "capabilities": ["text_generation", "structured_output"],
-        "task_roles": ["starmo_chat", "educational_explanation", "personal_flashcard"],
+        "capabilities": ["text_generation"],
+        "task_roles": ["starmo_chat", "educational_explanation"],
         "rpm_limit": 30,
         "tpm_limit": 16000,
         "rpd_limit": 14400,
         "max_input_tokens": 32768,
         "max_output_tokens": 4096,
-        "quality_score": 0.84,
-        "notes": "High-RPD Free Tier open model for educational chat & grounded explanations.",
+        "quality_score": 0.86,
+        "notes": (
+            "High-RPD (14,400/day) Free Tier open model for eligible text generation "
+            "(live VPS verified: 3137 ms, 0 thinking tokens with MINIMAL; "
+            "structured_output gated pending live compatibility probe)."
+        ),
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
         "model_id": "gemma-4-26b-a4b-it",
         "display_name": "Gemma 4 26B",
-        "capabilities": ["text_generation", "structured_output"],
-        "task_roles": ["starmo_chat", "educational_explanation", "personal_flashcard"],
+        "capabilities": ["text_generation"],
+        "task_roles": ["starmo_chat", "educational_explanation"],
         "rpm_limit": 30,
         "tpm_limit": 16000,
         "rpd_limit": 14400,
         "max_input_tokens": 32768,
         "max_output_tokens": 4096,
         "quality_score": 0.80,
-        "notes": "MoE Gemma 4 secondary high-RPD educational generation model.",
+        "notes": (
+            "MoE Gemma 4 secondary high-RPD text model "
+            "(live VPS probe returned HTTP 503; structured_output disabled)."
+        ),
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -67,10 +74,10 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "rpd_limit": 500,
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
-        "quality_score": 0.90,
+        "quality_score": 0.92,
         "notes": (
-            "Provisional primary model (live VPS verified: 1.68s, 255 tokens, complete AR/EN) "
-            "pending full VPS benchmark routing finalization."
+            "Provisional primary model (live VPS verified: 1028 ms, 0 thinking tokens, "
+            "bilingual EN/AR PASS, structured JSON PASS)."
         ),
     },
     {
@@ -78,14 +85,25 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "model_id": "gemini-3.1-flash-lite",
         "display_name": "Gemini 3.1 Flash Lite",
         "capabilities": ["text_generation", "structured_output"],
-        "task_roles": ["structured_generation", "personal_sheet", "personal_question"],
+        "task_roles": [
+            "starmo_chat",
+            "educational_explanation",
+            "structured_generation",
+            "personal_sheet",
+            "personal_question",
+            "personal_flashcard",
+            "study_plan_suggestion",
+        ],
         "rpm_limit": 15,
         "tpm_limit": 250000,
         "rpd_limit": 500,
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
-        "quality_score": 0.85,
-        "notes": "Fallback Flash Lite generation model (supported through May 2027).",
+        "quality_score": 0.88,
+        "notes": (
+            "Primary fallback Flash Lite model with independent 500 RPD pool "
+            "(live VPS verified: 1389 ms, 0 thinking tokens)."
+        ),
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -99,7 +117,10 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
         "quality_score": 0.95,
-        "notes": "High-reasoning low-RPD (20/day) reserve model for complex validation.",
+        "notes": (
+            "High-reasoning low-RPD (20/day) reserve model; requires >=2048 maxOutputTokens "
+            "because LOW thinking consumed 512 tokens with 0 visible output at 512 cap."
+        ),
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -113,7 +134,7 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
         "quality_score": 0.91,
-        "notes": "Reserve Flash reasoning model (20 RPD).",
+        "notes": "Reserve Flash reasoning model (20 RPD; live VPS probe returned HTTP 503).",
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -127,7 +148,7 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
         "quality_score": 0.89,
-        "notes": "Reserve Flash model (20 RPD).",
+        "notes": "Reserve Flash model (20 RPD; live VPS verified: 4586 ms, 0 thinking tokens).",
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -141,7 +162,7 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
         "quality_score": 0.87,
-        "notes": "Preview Flash model (20 RPD).",
+        "notes": "Preview Flash model (20 RPD; live VPS verified: 1466 ms, 0 thinking tokens).",
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -155,7 +176,10 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 1000000,
         "max_output_tokens": 8192,
         "quality_score": 0.78,
-        "notes": "Legacy 2.5 model restricted to prior active accounts (20 RPD).",
+        "is_deprecated": True,
+        "notes": (
+            "Legacy 2.5 model (live VPS returned HTTP 404 on lookin-yt; deprecated by default)."
+        ),
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -169,7 +193,10 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 262144,
         "max_output_tokens": 0,
         "quality_score": 0.92,
-        "notes": "Calibrated Decisions API (live VPS discovery confirmed; 0 output tokens).",
+        "notes": (
+            "Calibrated Decisions API (live VPS discovery confirmed; 0 output tokens; "
+            "uses official questions map with noul/choice/score)."
+        ),
     },
     {
         "provider": AIModelRegistry.Provider.GOOGLE_AI,
@@ -183,7 +210,10 @@ DEFAULT_MODEL_SPECS: tuple[dict[str, Any], ...] = (
         "max_input_tokens": 8192,
         "max_output_tokens": 0,
         "quality_score": 0.90,
-        "notes": "Multimodal semantic embedding model (live VPS discovery confirmed).",
+        "notes": (
+            "Multimodal semantic embedding model (live VPS verified: 3072 dims, "
+            "related=0.9512 vs unrelated=0.6085)."
+        ),
     },
     {
         "provider": AIModelRegistry.Provider.CLOUDFLARE_WORKERS_AI,
@@ -235,6 +265,7 @@ def ensure_default_models_seeded() -> list[AIModelRegistry]:
                 "max_input_tokens": spec["max_input_tokens"],
                 "max_output_tokens": spec["max_output_tokens"],
                 "quality_score": spec["quality_score"],
+                "is_deprecated": bool(spec.get("is_deprecated", False)),
                 "notes": spec["notes"],
                 "free_tier_verified": (
                     spec["provider"] == AIModelRegistry.Provider.CLOUDFLARE_WORKERS_AI
@@ -267,7 +298,13 @@ def select_candidate_models(
     provider: str = AIModelRegistry.Provider.GOOGLE_AI,
     preferred_model_id: str | None = None,
 ) -> list[AIModelRegistry]:
-    """Smart Model Router: return ordered verified, enabled, healthy, quota-eligible models."""
+    """Smart Model Router: return ordered verified, enabled, healthy, quota-eligible models.
+
+    Quota-aware routing maximizes verified independent free-tier allocations:
+    - Models with >=20% remaining RPD headroom are prioritized ahead of nearly-exhausted pools.
+    - Within healthy pools, routes by preference -> role match -> quality_score -> remaining RPD
+      -> lower observed latency.
+    """
     ensure_default_models_seeded()
     req_cap = TASK_REQUIRED_CAPABILITY.get(task_type, "text_generation")
     qs = AIModelRegistry.objects.filter(
@@ -278,7 +315,7 @@ def select_candidate_models(
         max_input_tokens__gte=max(1, estimated_input_tokens),
     )
 
-    scored: list[tuple[tuple[int, int, float, int, float], AIModelRegistry]] = []
+    scored: list[tuple[tuple[int, int, int, float, int, float], AIModelRegistry]] = []
     for model in qs:
         caps = set(model.capabilities or [])
         if req_cap not in caps:
@@ -290,12 +327,15 @@ def select_candidate_models(
             continue
         if snap["tpm_remaining_local"] < estimated_input_tokens:
             continue
+        rpd_cap = max(1, int(snap.get("rpd_effective_cap") or model.rpd_limit or 1))
+        rpd_headroom_ok = 1 if (snap["rpd_remaining_local"] / rpd_cap) >= 0.20 else 0
         is_preferred = 1 if (preferred_model_id and model.model_id == preferred_model_id) else 0
         role_match = 1 if task_type in (model.task_roles or []) else 0
-        # Sort: preference -> role match -> quality_score -> remaining RPD -> lower latency
+        # Sort: preference -> role -> RPD headroom (>=20%) -> quality -> remaining RPD -> speed
         sort_key = (
             is_preferred,
             role_match,
+            rpd_headroom_ok,
             float(model.quality_score or 0.0),
             int(snap["rpd_remaining_local"]),
             -float(model.avg_latency_ms or 0.0),

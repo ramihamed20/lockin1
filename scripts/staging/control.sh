@@ -5,6 +5,9 @@ root="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$root"
 [ -f .env.staging ] || { echo "Run sudo python3 scripts/staging/prepare.py first." >&2; exit 2; }
 compose() {
+    if [ -s .runtime/staging/gemini_api_key ]; then
+        set -- -f compose.staging-google-ai.yaml "$@"
+    fi
     if [ -s .runtime/staging/written_ai_api_token ]; then
         set -- -f compose.written-ai.yaml -f compose.staging-written-ai.yaml "$@"
     fi
@@ -26,7 +29,7 @@ case "${1:-status}" in
         available=$(awk '/MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
         [ "$available" -ge 1800 ] || { echo "Staging needs at least 1800 MiB free; use a separate host or free capacity first." >&2; exit 2; }
         compose config --quiet
-        compose pull db mailpit backend release preflight edge
+        compose pull db mailpit backend release preflight edge intelligence-scheduler
         edge_image=$(compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["edge"]["image"])')
         expected_key=$(sed -n 's/^LOCKIN_OFFLINE_LEASE_PUBLIC_KEY=//p' .env.staging)
         built_key=$(docker --context default image inspect --format '{{index .Config.Labels "io.lockin.staging.offline-public-key"}}' "$edge_image")
@@ -34,7 +37,7 @@ case "${1:-status}" in
         compose up -d db mailpit
         compose run --rm -T --interactive=false --no-deps release
         compose run --rm -T --interactive=false --no-deps preflight
-        compose up -d --no-deps backend edge
+        compose up -d --no-deps backend edge intelligence-scheduler
         if grep -Eq '^WRITTEN_EXAMS_ENABLED=(true|1|yes|on)$' .env.staging; then
             compose --profile staging-written pull written-exam-worker
             compose --profile staging-written up -d --no-deps written-exam-worker
