@@ -1,4 +1,4 @@
-"""Internal cosmetics services. No HTTP endpoint or wallet integration yet."""
+"""Cosmetics domain services. No wallet integration yet."""
 
 from uuid import UUID
 
@@ -83,7 +83,9 @@ def grant_cosmetic(
 
 
 @transaction.atomic
-def equip_cosmetic(*, user_id: UUID, ownership_id: UUID) -> CosmeticEquipment:
+def equip_cosmetic(
+    *, user_id: UUID, ownership_id: UUID, expected_slot: str | None = None
+) -> CosmeticEquipment:
     """Select an owned cosmetic. Retired products remain usable by owners."""
     user = User.objects.select_for_update().filter(pk=user_id).first()
     if user is None or not _active(user):
@@ -99,6 +101,9 @@ def equip_cosmetic(*, user_id: UUID, ownership_id: UUID) -> CosmeticEquipment:
     product = CosmeticProduct.objects.select_for_update().get(pk=ownership.product_id)
     if product.status not in (CosmeticProduct.Status.ACTIVE, CosmeticProduct.Status.RETIRED):
         raise PermissionDenied("Cosmetic is unavailable.")
+
+    if expected_slot is not None and product.kind != expected_slot:
+        raise ValidationError("Cosmetic does not match the requested slot.")
 
     equipment, _ = CosmeticEquipment.objects.update_or_create(
         user=user,

@@ -1,3 +1,4 @@
+from django.apps import apps
 from django.urls import include, path
 
 from .views import client_error, live, ready
@@ -47,3 +48,7 @@ urlpatterns = [
     path("", include("apps.feedback.urls")),
     path("", include("apps.intelligence.urls")),
 ]
+
+# Unlaunched cosmetics domain: no URLs in deployable environments.
+if apps.is_installed("apps.cosmetics"):
+    urlpatterns += [path("", include("apps.cosmetics.urls"))]
