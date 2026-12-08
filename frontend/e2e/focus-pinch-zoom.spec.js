@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { WORKSPACE_GESTURE } from "../src/workspace/config.js";
 import { keepRawInk } from "./helpers/workspaceSettings.js";
@@ -87,6 +87,123 @@ async function dispatchPointer(stage, type, pointerId, x, y, pointerType = "touc
 async function dispatchTouch(stage, type, pointerId, x, y) {
   await dispatchPointer(stage, type, pointerId, x, y, "touch", 9);
 }
+
+test.describe("iPad gesture interruption", () => {
+  test.use({ hasTouch: true, isMobile: true, userAgent: devices["iPad Pro 11"].userAgent });
+
+  test("rapid pinch in, pinch out and drag preserve the reading position", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await mockAuthenticatedWorkspace(page);
+    await openWorkspace(page, { width: 834, height: 1194 });
+    await page.locator('[data-pdf-page="12"]').scrollIntoViewIfNeeded();
+    await waitForStableDocumentGeometry(page);
+
+    const result = await page.locator(".workspace-v2-document-stage").evaluate(async (stage) => {
+      const pdfPage = stage.querySelector('[data-pdf-page="12"]');
+      const documentElement = pdfPage.closest(".workspace-v2-a4-document");
+      const bounds = stage.getBoundingClientRect();
+      const x = bounds.left + stage.clientWidth / 2;
+      const y = bounds.top + 220;
+      stage.scrollTop += pdfPage.getBoundingClientRect().top + 300 - y;
+      const zoom = () => Number(documentElement.style.getPropertyValue("--workspace-a4-zoom"));
+      const initialZoom = zoom();
+      const initialTop = stage.scrollTop;
+      const touch = (type, id, dx, dy = 0) => stage.dispatchEvent(new PointerEvent(type, {
+        pointerId: id,
+        pointerType: "touch",
+        isPrimary: id === 11,
+        clientX: x + dx,
+        clientY: y + dy,
+        bubbles: true,
+        cancelable: true,
+        buttons: type === "pointerup" ? 0 : 1
+      }));
+
+      // Keep all releases and new contacts in one task to expose stale
+      // geometry even when React has a render queued for the previous pinch.
+      touch("pointerdown", 11, -50);
+      touch("pointerdown", 12, 50);
+      touch("pointermove", 11, -85);
+      touch("pointermove", 12, 85);
+      touch("pointerup", 11, -85);
+      const zoomIn = zoom();
+      touch("pointerup", 12, 85);
+      touch("pointerdown", 11, -85);
+      touch("pointerdown", 12, 85);
+      touch("pointermove", 11, -50);
+      touch("pointermove", 12, 50);
+      touch("pointerup", 12, 50);
+      touch("pointermove", 11, -50, -85);
+      touch("pointerup", 11, -50, -85);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return { initialZoom, zoomIn, finalZoom: zoom(), delta: stage.scrollTop - initialTop };
+    });
+    expect(result.zoomIn).toBeGreaterThan(result.initialZoom * 1.2);
+    expect(result.finalZoom).toBeCloseTo(result.initialZoom, 2);
+    expect(result.delta).toBeGreaterThan(78);
+    expect(result.delta).toBeLessThan(92);
+    await expect(page.locator('[data-pdf-page="12"]')).toBeInViewport();
+  });
+
+  test("a new drag takes over momentum despite cancellation from an old pointer", async ({ page }) => {
+    await mockAuthenticatedWorkspace(page);
+    await openWorkspace(page, { width: 1194, height: 834 });
+    await page.locator('[data-pdf-page="12"]').scrollIntoViewIfNeeded();
+    await waitForStableDocumentGeometry(page);
+
+    const result = await page.locator(".workspace-v2-document-stage").evaluate(async (stage) => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const bounds = stage.getBoundingClientRect();
+      const x = bounds.left + stage.clientWidth / 2;
+      const y = bounds.top + 300;
+      const root = stage.querySelector(".workspace-v2-a4-live-layer");
+      let momentumStarts = 0;
+      let momentumEnds = 0;
+      root.addEventListener("workspace:scrollmomentumstart", () => momentumStarts++);
+      root.addEventListener("workspace:scrollmomentumend", () => momentumEnds++);
+      const touch = (type, id, dy, time) => {
+        const event = new PointerEvent(type, {
+          pointerId: id,
+          pointerType: "touch",
+          isPrimary: true,
+          clientX: x,
+          clientY: y + dy,
+          bubbles: true,
+          cancelable: true,
+          buttons: type === "pointerup" || type === "pointercancel" ? 0 : 1
+        });
+        Object.defineProperty(event, "timeStamp", { value: time });
+        stage.dispatchEvent(event);
+      };
+      const start = performance.now();
+      touch("pointerdown", 11, 0, start);
+      touch("pointermove", 11, -45, start + 16);
+      touch("pointermove", 11, -115, start + 32);
+      touch("pointerup", 11, -115, start + 33);
+      const released = stage.scrollTop;
+      await frame();
+      await frame();
+      const coasting = stage.scrollTop;
+      touch("pointerdown", 12, 0, start + 48);
+      const takeover = stage.scrollTop;
+      touch("pointercancel", 11, -115, start + 49);
+      await frame();
+      const held = stage.scrollTop;
+      touch("pointermove", 12, 120, start + 72);
+      await frame();
+      const dragged = stage.scrollTop;
+      touch("pointerup", 12, 120, start + 180);
+      return { momentumStarts, momentumEnds, coast: coasting - released, drift: held - takeover, drag: dragged - takeover };
+    });
+
+    expect(result.momentumStarts).toBe(1);
+    expect(result.momentumEnds).toBe(1);
+    expect(result.coast).toBeGreaterThan(0);
+    expect(Math.abs(result.drift)).toBeLessThan(2);
+    expect(result.drag).toBeLessThan(-110);
+    expect(result.drag).toBeGreaterThan(-130);
+  });
+});
 
 async function drawPointerPath(stage, pointerId, points, pointerType = "pen") {
   await dispatchPointer(stage, "pointerdown", pointerId, points[0].x, points[0].y, pointerType, pointerType === "pen" ? 2 : 9);

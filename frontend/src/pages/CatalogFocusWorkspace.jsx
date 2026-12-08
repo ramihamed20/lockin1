@@ -1,5 +1,5 @@
 import { currentAppLocale } from "../lib/i18n.js";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { localSaveError } from "../lib/userErrors.js";
 import { StudyDock } from "../components/lock-in/StudyDock.jsx";
 import { SheetTranslationPanel } from "../workspace/catalog/SheetTranslationPanel.jsx";
@@ -604,6 +604,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     pan: null,
     momentum: null,
     momentumRafId: null,
+    readerCommandRafId: null,
+    nativeScrollActive: false,
     panRafId: null,
     springRafId: null,
     spring: null,
@@ -736,6 +738,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const delta = boxRect.bottom > bottom ? boxRect.bottom - bottom : boxRect.top < top ? boxRect.top - top : 0;
       if (Math.abs(delta) < 1) return;
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      gestureRef.current.nativeScrollActive = !still;
       stage.scrollBy({ top: delta, behavior: still ? "auto" : "smooth" });
     });
     return () => window.cancelAnimationFrame(frame);
@@ -1427,7 +1430,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }, [activeColor, activeTool, brushOpacity, brushSize, highlighterOpacity, penProfile, pencilOpacity, pressureSensitivity, shapeStyle, strokeSmoothing]);
   useEffect(() => { rememberLastPositionRef.current = rememberLastPosition; }, [rememberLastPosition]);
   useEffect(() => { rememberZoomLevelRef.current = rememberZoomLevel; }, [rememberZoomLevel]);
-  useEffect(() => { zoomRef.current = zoom; }, [zoom]);
+  useLayoutEffect(() => { zoomRef.current = zoom; }, [zoom]);
   useEffect(() => { activeVirtualPageIdRef.current = activeVirtualPageId; }, [activeVirtualPageId]);
   useEffect(() => {
     pageRef.current = page;
@@ -1466,6 +1469,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const gesture = gestureRef.current;
     if (gesture.pinchRafId !== null) cancelAnimationFrame(gesture.pinchRafId);
     if (gesture.momentumRafId !== null) cancelAnimationFrame(gesture.momentumRafId);
+    if (gesture.readerCommandRafId !== null) cancelAnimationFrame(gesture.readerCommandRafId);
     if (gesture.panRafId !== null) cancelAnimationFrame(gesture.panRafId);
     if (gesture.springRafId !== null) cancelAnimationFrame(gesture.springRafId);
     if (gesture.liveStrokeRafId !== null) cancelAnimationFrame(gesture.liveStrokeRafId);
@@ -1476,6 +1480,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (gesture.holdTimerId !== null) window.clearTimeout(gesture.holdTimerId);
     if (wheelZoomEndTimerRef.current) window.clearTimeout(wheelZoomEndTimerRef.current);
     if (wheelScrollEndTimerRef.current) window.clearTimeout(wheelScrollEndTimerRef.current);
+    stopWheelScrollGlide();
     if (zoomHudTimerRef.current) window.clearTimeout(zoomHudTimerRef.current);
     if (viewSaveTimerRef.current) window.clearTimeout(viewSaveTimerRef.current);
     if (saveIdleRef.current !== null && window.cancelIdleCallback) window.cancelIdleCallback(saveIdleRef.current);
@@ -1615,9 +1620,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           window.clearTimeout(touchEndCleanupTimerRef.current);
           touchEndCleanupTimerRef.current = null;
         }
-        if (isStageControl(event.target)) return;
         // Stop any in-flight momentum or spring immediately when a finger touches down.
         stopActiveScrollRef.current?.();
+        if (isStageControl(event.target)) return;
       }
       event.preventDefault();
     }
@@ -1626,23 +1631,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const runCleanup = () => {
         touchEndCleanupTimerRef.current = null;
         const gesture = gestureRef.current;
-        const activeTouchSession = gesture.pan
-          || gesture.pinch?.active
-          || (gesture.drawingPointerId !== null && isTouchLikePointer(gesture.drawingPointerType));
-        if (activeTouchSession) {
+        if (touchOwnsWorkspaceGesture(gesture)) {
           cancelInteractionRef.current?.({ pointerId: null, pointerType: "touch", type: event.type });
           return;
         }
         gesture.touches.clear();
         gesture.rejectedTouches.clear();
       };
-      if (event.type === "touchcancel") {
-        if (touchEndCleanupTimerRef.current) window.clearTimeout(touchEndCleanupTimerRef.current);
-        runCleanup();
-        return;
-      }
-      // On iPadOS Safari, touchend can fire before React's onPointerUp. Defer
-      // orphan cleanup briefly so pointerup can start scroll momentum normally.
+      // On iPadOS Safari, the touch event can precede the corresponding
+      // pointer event. Give the pointer owner the first chance to finish.
       if (touchEndCleanupTimerRef.current) window.clearTimeout(touchEndCleanupTimerRef.current);
       touchEndCleanupTimerRef.current = window.setTimeout(runCleanup, 60);
     }
@@ -1794,6 +1791,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const root = documentRef.current;
     if (!pending || !stage || !root || Math.abs(pending.finalZoom - zoom) > .001) return;
     pendingFitAnchorRef.current = null;
+    if (pending.scrollPosition) {
+      stage.scrollTo({ left: pending.scrollPosition.scrollLeft, top: pending.scrollPosition.scrollTop, behavior: "instant" });
+      return;
+    }
     const documentElement = root.querySelector(".workspace-v2-a4-document") || root;
     const documentBounds = documentElement.getBoundingClientRect();
     if (!(documentBounds.width > 0 && documentBounds.height > 0)) return;
@@ -3448,6 +3449,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const system = gesture.spring;
     if (!system || system.paused || gesture.springRafId !== null) return;
     gesture.springRafId = requestAnimationFrame((now) => {
+      if (gesture.spring !== system) return;
       gesture.springRafId = null;
       const current = gestureRef.current;
       const active = current.spring;
@@ -3638,11 +3640,13 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   function schedulePanFrame() {
     const gesture = gestureRef.current;
     if (gesture.panRafId !== null) return;
+    const pan = gesture.pan;
     gesture.panRafId = requestAnimationFrame(() => {
+      if (gesture.pan !== pan) return;
       gesture.panRafId = null;
       const current = gestureRef.current;
       if ([INTERACTION_STATE.VERTICAL_SCROLL, INTERACTION_STATE.HORIZONTAL_PAN, INTERACTION_STATE.FREE_PAN].includes(current.mode)) {
-        applyPanPosition(current.pan);
+        applyPanPosition(pan);
       }
     });
   }
@@ -3665,10 +3669,24 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (wasActive) documentRef.current?.dispatchEvent(new window.CustomEvent("workspace:scrollmomentumend"));
     if (endActivity) endScrollActivity();
   }
-  stopActiveScrollRef.current = () => {
-    stopScrollMomentum({ endActivity: false });
+
+  function stopReaderScrollAnimation() {
+    const gesture = gestureRef.current;
+    if (gesture.readerCommandRafId !== null) cancelAnimationFrame(gesture.readerCommandRafId);
+    gesture.readerCommandRafId = null;
+    const stage = stageRef.current;
+    if (stage && gesture.nativeScrollActive) {
+      stage.scrollTo({ left: stage.scrollLeft, top: stage.scrollTop, behavior: "instant" });
+    }
+    gesture.nativeScrollActive = false;
+  }
+
+  function interruptReaderMotion() {
+    stopReaderScrollAnimation();
+    stopScrollMomentum();
     stopSpringBack({ discard: true });
-  };
+  }
+  stopActiveScrollRef.current = interruptReaderMotion;
 
   function startScrollMomentum(measuredVelocity) {
     const stage = stageRef.current;
@@ -3786,7 +3804,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (!root || !stage) return false;
     if (sheet?.pdfUrl) pdfZoomModeRef.current = "manual";
     if (gesture.mode === INTERACTION_STATE.PINCHING && gesture.pinch?.active) return true;
-    cancelZoomSettle();
+    flushPendingZoom();
+    stopReaderScrollAnimation();
     // Suspend PDF.js work before ending a one-finger pan so the renderer never
     // observes an unsuspended gap while the gesture changes from one to two pointers.
     root.dispatchEvent(new window.CustomEvent("workspace:livezoomstart"));
@@ -3798,15 +3817,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (gesture.pinchRafId !== null) cancelAnimationFrame(gesture.pinchRafId);
     gesture.pinchRafId = null;
     const center = midpoint(points[0], points[1]);
-    // Clear any stale compositor transform or unapplied commit before measuring
-    // page rects so rapid zoom-in/out never anchors against a mismatched DOM scale.
-    pendingPinchCommitRef.current = null;
     root.style.transform = "";
     const rootBounds = root.getBoundingClientRect();
     const documentElement = root.querySelector(".workspace-v2-a4-document") || root;
-    const domZoom = Number.parseFloat(documentElement.style.getPropertyValue("--workspace-a4-zoom"));
-    const startZoom = Number.isFinite(domZoom) && domZoom > 0 ? domZoom : zoomRef.current;
-    zoomRef.current = startZoom;
+    const startZoom = zoomRef.current;
     const documentBounds = documentElement.getBoundingClientRect();
     const documentAnchor = documentAnchorFromClient(center.x, center.y, documentBounds, startZoom);
     const initialDistance = pointerDistance(points[0], points[1]) || 1;
@@ -3927,20 +3941,6 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     gesture.pinchRafId = frameId;
   }
 
-  function clearLivePinchTransform() {
-    const gesture = gestureRef.current;
-    if (gesture.pinch) gesture.pinch.active = false;
-    if (gesture.pinchRafId !== null) cancelAnimationFrame(gesture.pinchRafId);
-    gesture.pinchRafId = null;
-    const root = documentRef.current;
-    if (root) {
-      root.dispatchEvent(new window.CustomEvent("workspace:livezoomcancel"));
-      root.style.transform = "";
-      root.classList.remove("is-live-pinching");
-      root.classList.remove("is-zoom-settling");
-    }
-  }
-
   function commitPinchLegal(pinch, finalZoom) {
     const gesture = gestureRef.current;
     gesture.mode = INTERACTION_STATE.SETTLING;
@@ -3983,20 +3983,18 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       documentAnchorY: pinch.documentAnchorY,
       horizontalAnchor: pinch.horizontalAnchor,
       verticalAnchor: pinch.verticalAnchor,
-      startingScrollLeft: pinch.startingScrollLeft,
-      startingScrollTop: pinch.startingScrollTop,
       constrainToBounds: finalZoom <= pinch.initialScale + Number.EPSILON,
       elasticX: pinch.elasticX,
       elasticY: pinch.elasticY
     };
     zoomRef.current = finalZoom;
     gesture.pinch = null;
-    // This is the completion of a direct pointer interaction, so the matching
-    // document geometry must not be deferred behind unrelated transitions.
-    // A deferred commit can leave the compositor-only pinch frame attached for
-    // seconds (and make a following Fit action read stale geometry).
-    setZoom(finalZoom);
-    setPinchCommitEpoch((current) => current + 1);
+    // Publish the zoom, lay out the PDF, and reconcile the anchor before a
+    // subsequent input can sample scroll coordinates from the old scale.
+    flushSync(() => {
+      setZoom(finalZoom);
+      setPinchCommitEpoch((current) => current + 1);
+    });
     revealZoomHud(finalZoom);
   }
 
@@ -4018,15 +4016,17 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
    * Immediately finishes any pending wheel zoom or in-flight rubber-band zoom
    * settle so subsequent scrolling, panning, or drawing takes effect at once.
    */
-  function flushPendingZoom() {
+  function flushPendingZoom({ finishPinch = false } = {}) {
     if (wheelZoomEndTimerRef.current) {
       window.clearTimeout(wheelZoomEndTimerRef.current);
       wheelZoomEndTimerRef.current = null;
-      if (gestureRef.current.pinch?.source === "wheel") commitLivePinch();
     }
-    cancelZoomSettle();
     const gesture = gestureRef.current;
-    if (gesture.mode === INTERACTION_STATE.SETTLING && !pendingPinchCommitRef.current && !gesture.zoomSettleComplete && gesture.touches.size === 0) {
+    const fit = pendingFitAnchorRef.current;
+    if (fit) flushSync(() => setZoom(fit.finalZoom));
+    if (finishPinch || gesture.pinch?.source === "wheel") commitLivePinch();
+    cancelZoomSettle();
+    if (gesture.mode === INTERACTION_STATE.SETTLING && !pendingPinchCommitRef.current) {
       gesture.mode = INTERACTION_STATE.IDLE;
     }
   }
@@ -4067,8 +4067,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     gesture.zoomSettleComplete = finish;
     const step = (now) => {
       const current = gestureRef.current;
-      current.zoomSettleRafId = null;
       if (current.zoomSettleComplete !== finish) return;
+      current.zoomSettleRafId = null;
       const elapsed = Math.max(1, now - lastTime);
       lastTime = now;
       const nextScale = advanceSpring({ value: scaleLog, velocity: scaleVelocity, target: 0, stiffness: 280, damping: 34 }, elapsed);
@@ -4108,23 +4108,47 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const finalZoom = pinch.currentScale;
     const committedZoom = clampReaderZoom(finalZoom);
     gesture.pinch = null;
-    const stage = stageRef.current;
     for (const touch of gesture.touches.values()) {
-      try { if (stage?.hasPointerCapture?.(touch.pointerId)) stage.releasePointerCapture(touch.pointerId); } catch { /* Releasing an already-ended pointer is harmless. */ }
+      touch.resumePan = true;
     }
-    gesture.touches.clear();
+    gesture.lastTap = null;
     settleZoomOvershoot(pinch, committedZoom, () => commitPinchLegal(pinch, committedZoom));
+  }
+
+  function touchOwnsWorkspaceGesture(gesture) {
+    return gesture.touches.has(gesture.pan?.pointerId)
+      || (gesture.pinch?.active && gesture.pinch.source !== "wheel")
+      || gesture.touches.has(gesture.drawingPointerId);
   }
 
   function beginWorkspacePointer(event) {
     if (!workspaceReady) return;
     // The tapped tool, even if React has not re-rendered since the tap.
     const activeTool = activeToolRef.current;
-    if (isTypingTarget(event.target) || isStageControl(event.target) || event.button > 0) return;
+    if (event.button > 0) return;
     const gesture = gestureRef.current;
+    if (isTouchLikePointer(event.pointerType)) {
+      if (touchEndCleanupTimerRef.current) {
+        window.clearTimeout(touchEndCleanupTimerRef.current);
+        touchEndCleanupTimerRef.current = null;
+      }
+      // A new primary contact can arrive before Safari delivers cancellation
+      // for the old touch session. Resolve its owner before registering it.
+      if (event.isPrimary && gesture.touches.size) {
+        if (touchOwnsWorkspaceGesture(gesture)) {
+          cancelWorkspacePointer({ pointerId: null, pointerType: "touch", type: "pointerdown" });
+        } else {
+          gesture.touches.clear();
+          gesture.rejectedTouches.clear();
+        }
+      }
+    }
+    if (isTypingTarget(event.target) || isStageControl(event.target)) {
+      interruptReaderMotion();
+      return;
+    }
     flushPendingZoom();
-    stopSpringBack({ discard: true });
-    stopScrollMomentum();
+    interruptReaderMotion();
     if (event.pointerType === "pen") {
       hideStylusHover();
       // A phone with a stylus: until the student says otherwise, the stylus
@@ -4136,6 +4160,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     }
     if (isTouchLikePointer(event.pointerType)) {
       if (suspiciousPalmContact({ event, activePenCount: gesture.penPointers.size, lastPenAt: gesture.lastPenAt, lastPenPosition: gesture.lastPenPosition, activeTouchCount: gesture.touches.size })) {
+        gesture.rejectedTouches.add(event.pointerId);
+        event.preventDefault();
+        return;
+      }
+      if (gesture.touches.size >= 2) {
         gesture.rejectedTouches.add(event.pointerId);
         event.preventDefault();
         return;
@@ -4169,7 +4198,6 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         debugGesture("pinch-start", event, { prevented: true });
         return;
       }
-      if (gesture.touches.size > 2) return;
       if (gesture.drawingPointerType === "pen") {
         try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Capture is progressive enhancement. */ }
         event.preventDefault();
@@ -4376,10 +4404,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     }
     if (isTouchLikePointer(event.pointerType) && gesture.touches.has(event.pointerId)) {
       const touch = gesture.touches.get(event.pointerId);
+      if (touch.resumePan && gesture.touches.size === 1) {
+        touch.resumePan = false;
+        flushPendingZoom();
+        beginPan({ ...touch, timeStamp: event.timeStamp }, GESTURE_DIRECTION.PENDING);
+      }
       touch.currentX = event.clientX;
       touch.currentY = event.clientY;
     }
-    if (gesture.mode === INTERACTION_STATE.PINCHING && gesture.pinch && gesture.touches.size === 2) {
+    if (gesture.mode === INTERACTION_STATE.PINCHING && gesture.pinch && gesture.touches.has(event.pointerId) && gesture.touches.size === 2) {
       event.preventDefault();
       const points = [...gesture.touches.values()];
       const focal = midpoint(points[0], points[1]);
@@ -4507,15 +4540,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function finishWorkspacePointer(event) {
-    if (touchEndCleanupTimerRef.current) {
-      window.clearTimeout(touchEndCleanupTimerRef.current);
-      touchEndCleanupTimerRef.current = null;
-    }
     const gesture = gestureRef.current;
     let suppressMomentum = false;
     if (isTouchLikePointer(event.pointerType)) {
       if (gesture.rejectedTouches.delete(event.pointerId)) return;
-      gesture.touches.delete(event.pointerId);
+      if (!gesture.touches.delete(event.pointerId)) return;
       try { if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* Pointer capture is progressive enhancement. */ }
       if (gesture.mode === INTERACTION_STATE.PINCHING) {
         commitLivePinch();
@@ -4618,7 +4647,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         documentRef.current?.classList.remove("is-live-panning");
         if (documentRef.current) documentRef.current.style.transform = "";
         endScrollActivity();
-        requestAnimationFrame(() => jumpToPagePosition(horizontalTarget));
+        gesture.readerCommandRafId = requestAnimationFrame(() => {
+          gesture.readerCommandRafId = null;
+          jumpToPagePosition(horizontalTarget);
+        });
       } else if (hasElasticOffset) startPanSpringBack(completedPan.elasticX, completedPan.elasticY, releaseVelocity);
       else {
         documentRef.current?.classList.remove("is-live-panning");
@@ -4748,29 +4780,19 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       debugGesture("rejected-touch-cancel", event);
       return;
     }
-    // A stylus can be cancelled after its stroke has already been handed off
-    // to a two-finger pinch. That stale cancellation does not own the pinch
-    // settlement and must not cancel its animation or leave the compositor
-    // transform permanently attached to the document.
-    if (gesture.mode === INTERACTION_STATE.SETTLING) {
-      // An interrupted settling gesture (touch or stylus) still commits the
-      // last legal zoom; never drop the callback before releasing the layer.
-      gesture.touches.delete(event.pointerId);
-      gesture.penPointers.delete(event.pointerId);
-      // Finish rather than abandon the touch-owned settlement. This commits
-      // its legal zoom and lets the geometry effect remove compositor classes.
-      cancelZoomSettle();
-      // The cancellation can arrive before React commits that geometry. Clear
-      // the compositor frame synchronously so no stale live class or transform
-      // survives in the meantime.
-      clearLivePinchTransform();
-      unlockStageForDrawing(event.pointerId ?? null);
-      debugGesture("settling-stale-pointer-cancel", event);
-      return;
+    gesture.penPointers.delete(event.pointerId);
+    if (event.pointerId != null) {
+      const ownedTouch = gesture.touches.delete(event.pointerId);
+      if (ownedTouch && gesture.pinch?.active && gesture.pinch.source !== "wheel") {
+        commitLivePinch();
+        return;
+      }
+      // Safari may deliver a cancellation after capture has already moved
+      // from a stroke or a previous touch to another gesture.
+      if (gesture.pan?.pointerId !== event.pointerId && gesture.drawingPointerId !== event.pointerId) return;
     }
-    stopScrollMomentum();
-    endScrollActivity();
-    stopSpringBack({ discard: true });
+    flushPendingZoom({ finishPinch: true });
+    interruptReaderMotion();
     if (gesture.panRafId !== null) cancelAnimationFrame(gesture.panRafId);
     gesture.panRafId = null;
     const root = documentRef.current;
@@ -4778,16 +4800,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       root?.classList.remove("is-live-panning");
       if (root) root.style.transform = "";
     }
-    if (gesture.mode === INTERACTION_STATE.PINCHING) {
-      pendingPinchCommitRef.current = null;
-      clearLivePinchTransform();
-    }
-    if (gesture.zoomSettleRafId !== null) cancelAnimationFrame(gesture.zoomSettleRafId);
-    gesture.zoomSettleRafId = null;
-    gesture.zoomSettleComplete = null;
+    const stage = stageRef.current;
+    const captureIds = [...gesture.touches.keys(), gesture.pan?.pointerId, gesture.drawingPointerId];
     gesture.touches.clear();
-    gesture.penPointers.delete(event.pointerId);
-    gesture.rejectedTouches.delete(event.pointerId);
+    gesture.rejectedTouches.clear();
     if (isLiveStroke(draftRef.current) && inkInputControllerRef.current.hasActivePointer(event.pointerId)) {
       inkInputControllerRef.current.finish(event.nativeEvent || event, "pointercancel");
       gesture.predictedStrokePoints = [];
@@ -4818,12 +4834,19 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     gesture.pan = null;
     gesture.pinch = null;
     gesture.lastTap = null;
+    for (const pointerId of new Set(captureIds)) {
+      if (pointerId == null) continue;
+      try {
+        if (stage?.hasPointerCapture(pointerId)) stage.releasePointerCapture(pointerId);
+      } catch { /* Safari may have already ended the pointer. */ }
+    }
     debugGesture("pointer-cancel", event);
   }
 
   function lostWorkspacePointer(event) {
     const gesture = gestureRef.current;
-    if (gesture.drawingPointerId !== event.pointerId) return;
+    // Transfer from a child's implicit capture to the stage is expected.
+    if (event.target !== event.currentTarget || event.currentTarget.hasPointerCapture(event.pointerId)) return;
     if (isLiveStroke(draftRef.current) && inkInputControllerRef.current.hasActivePointer(event.pointerId)) {
       inkInputControllerRef.current.lostCapture(event.nativeEvent || event);
       gesture.predictedStrokePoints = [];
@@ -4843,22 +4866,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
 
   function zoomTo(nextZoom, clientX, clientY, { mode = "manual", label = "" } = {}) {
     if (zoomLockedRef.current) return;
-    stopScrollMomentum();
-    cancelZoomSettle();
-    const gesture = gestureRef.current;
-    if (wheelZoomEndTimerRef.current) {
-      window.clearTimeout(wheelZoomEndTimerRef.current);
-      wheelZoomEndTimerRef.current = null;
-    }
-    if (gesture.pinch?.source === "wheel" || pendingPinchCommitRef.current) {
-      // Fit width can be pressed while React is reconciling the last wheel
-      // pinch. The live compositor scale is not document geometry: discard it
-      // before measuring the page or the result can stay ~100px too wide.
-      pendingPinchCommitRef.current = null;
-      clearLivePinchTransform();
-      gesture.pinch = null;
-      gesture.mode = INTERACTION_STATE.IDLE;
-    }
+    interruptReaderMotion();
+    flushPendingZoom({ finishPinch: true });
     const stage = stageRef.current;
     if (!stage) return;
     if (sheet?.pdfUrl) pdfZoomModeRef.current = mode;
@@ -4866,15 +4875,20 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const x = clientX ?? bounds.left + bounds.width / 2;
     const y = clientY ?? bounds.top + bounds.height / 2;
     const finalZoom = clampReaderZoom(nextZoom);
-    // `zoomRef` is updated before React commits the resized PDF. A Fit width
-    // click during that small window must still repair stale document
-    // geometry instead of returning because the numeric target already
-    // matches the ref.
-    const liveWidth = documentRef.current?.getBoundingClientRect().width || 0;
-    const fitGeometryMatches = mode !== "fit" || Math.abs(liveWidth - bounds.width) < 1.5;
-    if (Math.abs(finalZoom - zoomRef.current) < .001 && fitGeometryMatches) {
+    if (Math.abs(finalZoom - zoomRef.current) < .001) {
       revealZoomHud(finalZoom, label || (mode === "fit" ? t("focus.fitWidth") : ""));
       return;
+    }
+    const gesture = gestureRef.current;
+    if (gesture.pan) {
+      // A drag that survives a toolbar zoom must take its next delta from
+      // the new layout, rather than reusing the old absolute scroll origin.
+      const touch = gesture.touches.get(gesture.pan.pointerId);
+      if (touch) touch.resumePan = true;
+      if (gesture.panRafId !== null) cancelAnimationFrame(gesture.panRafId);
+      gesture.panRafId = null;
+      gesture.pan = null;
+      gesture.mode = INTERACTION_STATE.IDLE;
     }
     const documentElement = documentRef.current?.querySelector(".workspace-v2-a4-document");
     const documentBounds = documentElement?.getBoundingClientRect();
@@ -4890,11 +4904,13 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         focalClientY: y
       };
     } else {
-      const anchored = zoomScrollForAnchor({ scrollLeft: stage.scrollLeft, scrollTop: stage.scrollTop, viewportLeft: bounds.left, viewportTop: bounds.top, clientX: x, clientY: y, fromScale: zoomRef.current, toScale: finalZoom });
-      requestAnimationFrame(() => { stage.scrollLeft = anchored.scrollLeft; stage.scrollTop = anchored.scrollTop; });
+      pendingFitAnchorRef.current = {
+        finalZoom,
+        scrollPosition: zoomScrollForAnchor({ scrollLeft: stage.scrollLeft, scrollTop: stage.scrollTop, viewportLeft: bounds.left, viewportTop: bounds.top, clientX: x, clientY: y, fromScale: zoomRef.current, toScale: finalZoom })
+      };
     }
     zoomRef.current = finalZoom;
-    setZoom(finalZoom);
+    flushSync(() => setZoom(finalZoom));
     revealZoomHud(finalZoom, label || (mode === "fit" ? t("focus.fitWidth") : ""));
   }
 
@@ -4907,7 +4923,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function jumpToPagePosition(nextPage, point = null) {
-    stopScrollMomentum();
+    interruptReaderMotion();
+    flushPendingZoom({ finishPinch: true });
     const virtual = isVirtualPageKey(nextPage) ? virtualPagesRef.current.find((item) => item.id === nextPage) : null;
     const targetPage = virtual?.afterPage || Math.min(accessiblePageCount, Math.max(accessiblePageStart, Number(nextPage) || accessiblePageStart));
     if (virtual && (targetPage < accessiblePageStart || targetPage > accessiblePageCount)) return;
@@ -4935,10 +4952,12 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       : pageDirection === "horizontal" && sheet?.pdfUrl
         ? centeredScrollLeft({ scrollLeft: stage.scrollLeft, pageLeft: targetBounds.left, viewportLeft: stageBounds.left, viewportWidth: stage.clientWidth, pageWidth: targetBounds.width, scrollWidth: stage.scrollWidth })
         : stage.scrollLeft;
+    const smooth = !prefersReducedMotion();
+    gestureRef.current.nativeScrollActive = smooth;
     stage.scrollTo({
       top: pageDirection === "horizontal" && !point ? 0 : Math.max(0, top),
       left: Math.max(0, left),
-      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
+      behavior: smooth ? "smooth" : "auto"
     });
     if (window.matchMedia?.("(max-width: 820px)").matches) setOpenSurface(null);
   }
@@ -5033,7 +5052,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const stage = stageRef.current;
       if (!stage || !sheet?.pdfUrl) return;
       event.preventDefault();
-      flushPendingZoom();
+      stopReaderScrollAnimation();
+      flushPendingZoom({ finishPinch: true });
+      stopSpringBack({ discard: true });
       if (gestureRef.current.momentum) stopScrollMomentum({ endActivity: false });
       startScrollActivity();
       if (wheelScrollEndTimerRef.current) window.clearTimeout(wheelScrollEndTimerRef.current);
@@ -5048,15 +5069,6 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const shiftPansHorizontally = event.shiftKey && !event.deltaX;
       const horizontalDelta = (shiftPansHorizontally ? event.deltaY : event.deltaX) * multiplier;
       const verticalDelta = (shiftPansHorizontally ? 0 : event.deltaY) * multiplier;
-      // If flushing an active zoom just queued a 1-frame React layout commit,
-      // shift its focal anchor by the wheel delta instead of reading bounds
-      // from the still-transformed DOM element.
-      const pending = pendingPinchCommitRef.current;
-      if (pending) {
-        if (!horizontalPanLocked && horizontalDelta) pending.currentFocalX -= horizontalDelta;
-        if (verticalDelta) pending.currentFocalY -= verticalDelta;
-        return;
-      }
       const bounds = readerScrollBounds();
       if (prefersReducedMotion()) {
         if (!horizontalPanLocked && horizontalDelta) stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, stage.scrollLeft + horizontalDelta));
@@ -5113,7 +5125,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (zoomLockedRef.current) return;
     stopWheelScrollGlide();
     const gesture = gestureRef.current;
-    if (gesture.touches.size >= 2) return;
+    if (gesture.touches.size) return;
     if (!gesture.pinch || gesture.pinch.source !== "wheel") {
       const halfSpan = 48;
       const started = startLivePinch([
@@ -6259,6 +6271,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const stage = stageRef.current;
     if (!stage) return;
     const focal = toolbarZoomFocalPoint(stage);
+    flushPendingZoom({ finishPinch: true });
     zoomTo(zoomRef.current * factor, focal.x, focal.y);
   }
 
@@ -6638,7 +6651,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     // Closing Settings can expand the reader in the same frame as this click.
     // Measure on the next painted layout so Fit uses the viewport the student
     // actually sees, rather than the narrower closing-panel width.
-    requestAnimationFrame(() => {
+    interruptReaderMotion();
+    const gesture = gestureRef.current;
+    gesture.readerCommandRafId = requestAnimationFrame(() => {
+      gesture.readerCommandRafId = null;
       const currentStage = stageRef.current;
       if (!currentStage) return;
       const bounds = currentStage.getBoundingClientRect();

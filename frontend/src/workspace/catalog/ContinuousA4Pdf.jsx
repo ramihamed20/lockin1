@@ -692,14 +692,18 @@ export function ContinuousA4Pdf({
     const anchor = geometryAnchorRef.current;
     geometryAnchorRef.current = null;
     const stage = stageRef.current;
+    const root = documentRootRef.current;
     if (!anchor || !stage || scrollingRef.current || pageElementsRef.current.get(anchor.key) !== anchor.element) return;
+    // This correction belongs to the layout that requested it. The workspace
+    // takes over viewport positioning as soon as a zoom changes that layout.
+    if (root?.classList.contains("is-live-pinching") || root?.classList.contains("is-zoom-settling") || anchor.width !== anchor.element.offsetWidth) return;
     if (Number.isFinite(anchor.scrollTop) && Math.abs(stage.scrollTop - anchor.scrollTop) > 2) return;
     const pageOffset = anchor.element.getBoundingClientRect().top - stage.getBoundingClientRect().top;
     const delta = pageOffset - anchor.offset;
     // Some engines already adjust the offset with native scroll anchoring;
     // never teleport across pages if layout shifted while the user was moving.
     if (Math.abs(delta) > 0.5 && Math.abs(delta) < Math.max(400, stage.clientHeight * 1.5)) stage.scrollTop += delta;
-  }, [pageAspectRatios, stageRef]);
+  }, [documentRootRef, pageAspectRatios, stageRef]);
 
   const commitPageGeometry = useCallback((pageNumber, width, height) => {
     if (renderControllerRef.current.suspended) {
@@ -842,11 +846,9 @@ export function ContinuousA4Pdf({
     const suspendRendering = () => setRenderSuspension("pinch", true);
     const resumeRendering = () => setRenderSuspension("pinch", false);
     root.addEventListener("workspace:livezoomstart", suspendRendering);
-    root.addEventListener("workspace:livezoomcancel", resumeRendering);
     root.addEventListener("workspace:livezoomcommit", resumeRendering);
     return () => {
       root.removeEventListener("workspace:livezoomstart", suspendRendering);
-      root.removeEventListener("workspace:livezoomcancel", resumeRendering);
       root.removeEventListener("workspace:livezoomcommit", resumeRendering);
     };
   }, [documentRootRef, setRenderSuspension]);
@@ -1000,6 +1002,7 @@ export function ContinuousA4Pdf({
                 geometryAnchorRef.current = {
                   key,
                   element,
+                  width: element.offsetWidth,
                   scrollTop: stage.scrollTop,
                   offset: element.getBoundingClientRect().top - stage.getBoundingClientRect().top
                 };
@@ -1073,7 +1076,7 @@ export function ContinuousA4Pdf({
     if (!stage || !documentRoot || !pageElementsRef.current.size) return undefined;
     const renderVisibility = new Set();
     const observedWorkspaceKeys = new Set();
-    const pageRatios = new Map();
+    const intersectingPages = new Set();
     const geometryIsLocked = () => documentRoot.classList.contains("is-live-pinching") || documentRoot.classList.contains("is-zoom-settling");
     const updateCurrentFromGeometry = () => {
       if (geometryIsLocked()) return;
@@ -1081,7 +1084,7 @@ export function ContinuousA4Pdf({
       let bestPage = primaryPageKeyRef.current;
       let bestVisibleArea = 0;
       const candidates = new Set();
-      pageRatios.forEach((_, key) => candidates.add(key));
+      intersectingPages.forEach((key) => candidates.add(key));
       observedWorkspaceKeys.forEach((key) => candidates.add(key));
       if (Number.isSafeInteger(primaryPageKeyRef.current)) candidates.add(primaryPageKeyRef.current);
       const checkPage = (element, pageNumber) => {
@@ -1127,22 +1130,12 @@ export function ContinuousA4Pdf({
     const pageObserver = new window.IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         const key = Number(/** @type {HTMLElement} */ (entry.target).dataset.workspacePage);
-        if (entry.isIntersecting && entry.intersectionRatio > 0) pageRatios.set(key, entry.intersectionRatio);
-        else pageRatios.delete(key);
+        if (entry.isIntersecting && entry.intersectionRatio > 0) intersectingPages.add(key);
+        else intersectingPages.delete(key);
       });
-      if (geometryIsLocked()) return;
-      let currentPage = primaryPageKeyRef.current;
-      let currentRatio = 0;
-      pageRatios.forEach((ratio, pageNumber) => {
-        if (ratio > currentRatio) {
-          currentPage = pageNumber;
-          currentRatio = ratio;
-        }
-      });
-      if (currentRatio > 0) {
-        const element = pageElementsRef.current.get(currentPage);
-        commitPrimaryPage(currentPage, Number(element?.dataset.pdfAnchor));
-      }
+      // Observer entries may describe the frame before a zoom or a fast pan.
+      // Only publish a page after checking its current position in the stage.
+      updateCurrentFromGeometry();
     }, { root: stage, threshold: [0, .02, .05, .1, .15, .3, .5, .75, .9] });
     pageElementsRef.current.forEach((element) => {
       renderObserver.observe(element);
