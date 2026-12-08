@@ -45,3 +45,29 @@ test('unavailable XP does not appear as zero progress',async({page})=>{
  await page.keyboard.press('Enter');
  await expect(card.getByRole('button',{name:'Starsea',exact:true})).toHaveAttribute('aria-pressed','true');
 });
+
+test('Living motion renders source pixels and releases canvas when motion is reduced', async ({page})=>{
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.setViewportSize({width:390,height:844});
+ await page.addInitScript(()=>localStorage.setItem('lock-in.locale','en'));
+ await page.route('**/api/v1/catalog/documents/**',r=>r.fulfill({json:{version_id:'test-version',results:[]}}));
+ await page.goto('/e2e/fixtures/profile-companion/');
+ const card=page.locator('.profile-companion-card');
+ const character=card.locator('.study-companion-character');
+ await expect(character).toHaveAttribute('data-engine','living');
+ await expect.poll(async()=>character.locator('canvas').evaluate(canvas=>{
+  const bytes=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+  let opaque=0; for(let i=3;i<bytes.length;i+=4)if(bytes[i]>200)opaque++;
+  return opaque;
+ })).toBeGreaterThan(1000);
+ await card.getByRole('button',{name:'Starsea',exact:true}).click();
+ await expect(character).toHaveAttribute('data-engine','living');
+ await card.getByRole('button',{name:'Celebrate',exact:true}).click();
+ await expect(character).toHaveAttribute('data-state','saved');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await expect(character).toHaveAttribute('data-engine','still');
+ await expect(character.locator('canvas')).toHaveCount(0);
+ await expect(character.locator('img')).toBeVisible();
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await expect(character).toHaveAttribute('data-engine','living');
+});
