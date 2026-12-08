@@ -1,52 +1,58 @@
-# Starmo Animation Lab (0.1.6)
+# Starmo Animation Lab · 0.1.6
 
-**Experimental, local-only.** No production route, backend changes, student API, feature flag, service worker, or dependency changes to the Lock-in frontend. Do not merge/deploy as a replacement companion. This branch is for design review and benchmarking only.
+Local experimental branch. No production route, API, credentials, service worker, main-app dependency or student-data changes.
 
-## Start
+## Fast preview — no package install
 
-From a clean checkout of this branch, with Node 24 (as required by Lock-in) and npm:
-
+From the repository root:
 ```sh
+git fetch origin
 git switch preview/starmo-animation-lab-20261208
-cd experiments/starmo-lab
+node experiments/starmo-lab/serve-offline.mjs
+```
+Open http://127.0.0.1:5051/. Only explicit source assets are served over loopback. Original Canvas and Living Canvas V2 use the actual boy/girl PNGs. Test ten states, mouse/touch head response, breathing, secondary movement, 30/60 cap, reduced motion, isolated 10-second A/D benchmarks, JSON report. No network or npm dependency.
+
+## Full lab (A/B/C)
+
+Stop the offline server first. In experiments/starmo-lab:
+```sh
 npm install --workspaces=false
 npm run dev
 ```
+Open http://127.0.0.1:5051/. A is the existing renderer, B is real Rive runtime with a local file picker or auto-detected local export, C is the PixiJS 8 mesh prototype. The fourth engine D is available at /offline.html or via the zero-dependency server above. Direct dependency versions are pinned; a lockfile and browser build still require a successful installation. No external CDN fallback is intended.
 
-Open http://127.0.0.1:5051/ locally. Keep this separate from the main app. The experiment has its own pinned direct dependencies. Generate and commit a dedicated lockfile only after a successful installation and review. The dev server binds to loopback deliberately. Do not expose it through the production tunnel.
+## Rive authoring and export
 
-## What is actually implemented
+The generator uses the same approved PNGs, five masks/pivots, and existing animation timeline. It crops transparent sprites using Pillow and writes actual RML projects with named idle/invite/speaking/thinking/saved/settle timelines at 60fps, sampled every 10 frames. It retains image colors, approximates the original affine transform, and does not repaint the face. This is an editable raster rig prototype, **not** a complete mesh/face rig. Export names are explicitly enabled for CLI 1.10+. A file is not claimed to be valid until the Rive compiler accepts it.
 
-- A: existing `createOriginalCompanionPlayer` and unchanged source PNG, including its existing expression and motion tables.
-- C: PixiJS 8 WebGL mesh prototype. Uses the same original PNG, five masks, pivot points and expression timelines. An 8×8 subdivision per part provides gentle bending for hands and tail; extra breathing and sway are layered on top. It is **not** a complete skeletal or facial rig. No recoloring or replacement artwork. A fixed 512×512 surface and selectable 30/60 draw cap. WebGL initialization failure shows the original still.
-- B: real Rive canvas runtime and local .riv picker. No Starmo .riv artifact is provided yet. The column remains explicitly unavailable until a file is loaded, and reports missing animations instead of impersonating Rive with another engine. The selected file is not uploaded. The Rive WASM is intended to be loaded from the installed package locally.
-- Both characters; shared idle/invite/speaking/thinking/saved/settle controls; pause; document visibility and reduced-motion handling; draw-count measurement and Pixi CPU submission timing.
+On a network-enabled machine, install Pillow in an isolated Python environment if necessary (set PYTHON to its executable). Install Rive CLI per https://rive.app/docs/cli/getting-started; check `rive doctor`.
 
-## Rive authoring gate
+```sh
+cd experiments/starmo-lab
+npm run rive:prepare
+npm run rive:verify
+```
+This writes rive-source/boy and rive-source/girl, runs the compiler, inspects each project and saves a preview PNG. Fix any schema errors, inspect the artwork and all timelines visually. Official example for Image/ImageAsset: https://github.com/rive-app/rive-wasm/blob/master/js/test/assets/low_alpha_image/scene.rml .
 
-Official setup: https://rive.app/agents and https://rive.app/docs/cli/getting-started
+Only after the owner explicitly approves signing in/export (and any applicable Rive terms):
+```sh
+rive login
+npm run rive:export
+```
+Exports locally to public/rigs/boy.riv and girl.riv for the full lab. No web publishing is used. No account or billing changes are made by the scripts. Generated files are ignored by default: after verification, review and intentionally commit the editable source and actual signed assets if desired. No fake Rive assets included.
 
-Use the Rive CLI/editor on a network-enabled workstation. Installation and export may require the official tool and a Rive account. Do not commit credentials or change billing without owner approval.
+## Test gates
 
-1. Import the approved boy.png and girl.png from frontend/src/assets/study-companion/. Use original-motion.js as a reference for layer masks and pivots, retaining original proportions and colors.
-2. Create separate Starmo and Starsea artboards or files. Use the original raster parts and mesh weights, not a replacement vector drawing. Refine seam overlaps by visual inspection; isolate pupils/eyelids and mouth only after reviewing the source art.
-3. Add named animations: idle, invite, speaking, thinking, saved, settle. Export an actual .riv for each character. Validate loading and named playback in the B column. The current adapter intentionally tests named timeline playback, not state-machine data binding; add that adapter after the rig is validated.
-4. Keep editable source (RML/REV plus required assets) and exported .riv in a reviewed follow-up commit. Check Rive export watermark/splash and applicable terms before deciding on production usage.
+```sh
+node --test experiments/starmo-lab/motion-core.test.mjs
+```
+From the repository root. Covers both characters, original rig keyframes, all ten states, interrupted/invalid timing, bounded pointer response and deterministic motion.
 
-## Acceptance checklist (not yet executed)
+- Run the full npm build in the lab; test Chrome, WebKit and physical iPhone/iPad/Android. Compare pixels to original, seams, clipping, state transitions, visibility, pause, reduced motion, asset-load failures. Test exported Rive files and missing animation names.
+- Benchmark each engine in isolation, record actual draw rate, long tasks, CPU, memory, GPU, battery and dropped frames. UI reports draw calls, not presented frames, and CPU submission is not GPU timing. Compare in the real PDF reader before any integration.
+- No facial rig added: head follows pointer in D; pupils, eyelids and mouth still require approved separately masked source features. D uses cached raster crops and affine secondary motion, not a deformable skeletal mesh. C is a mesh prototype.
+- Owner visual approval and staging-only validation required before choosing an engine. Do not merge into main or deploy.
 
-- [ ] npm install, npm run build; inspect all generated assets; no remote runtime fetches or student API calls.
-- [ ] Chrome desktop and Android, Safari/WebKit and physical iPad/iPhone; load each character; verify exact face, proportions, original colors, no clipping or seam gaps.
-- [ ] All six states, repeated rapidly; switch character and pause during every state; no orphan RAF or WebGL contexts; background and resume.
-- [ ] Reduced motion starts paused; user may explicitly opt in. Check keyboard controls and responsive narrow view.
-- [ ] Rive valid/invalid files, missing names, unload and rapid replacement; confirm same art and no external asset dependency.
-- [ ] Measure A/C/B individually after warmup, not just simultaneous display. Record device, browser, battery state, renderer, artboard scale and actual draw rate. 30/60 labels are target caps, not guaranteed display refresh rates.
-- [ ] Profile CPU, memory, GPU, startup payload, long tasks, and dropped frames. Pixi CPU submission timing is **not GPU rendering time**. Current UI does not measure actual memory or GPU use, and original metrics count clearRect calls rather than presented frames.
-- [ ] Test the chosen renderer on a separate integration branch with the actual PDF workspace, including pen, zoom, page transitions and Active Study. Target no meaningful regression from baseline; compare p95 input delay, long tasks and draw-rate under load on low-memory devices. Keep still fallback.
-- [ ] Owner approves appearance and benchmark evidence before any integration or staging release. No production authorization implied.
+## Current validation
 
-## Current validation status
-
-Source was inspected and the main module was syntax-parsed with imports excluded. npm installation, actual browser build, Rive asset generation, visual QA and runtime benchmarks were not performed in the authoring environment: network access to external downloads was unavailable. Treat as unverified experiment, not a completed animation engine.
-
-References: https://pixijs.com/8.x/guides/components/scene-objects/mesh ; https://rive.app/docs/runtimes/web/rive-parameters .
+Source-level finite-number check: 24,000 part-transform samples passed using existing motion data for both characters. JavaScript source syntax checks were performed on selected new modules. Dependency installation, browser rendering, npm build, Pillow asset generation, Rive compile/export and physical-device benchmarks remain unverified due to unavailable network/tooling in the authoring environment. No completed .riv binaries or production readiness claim.
