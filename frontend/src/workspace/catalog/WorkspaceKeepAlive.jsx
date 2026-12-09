@@ -8,7 +8,8 @@ import { WorkspacePaneActiveContext, WorkspacePaneVisibleContext, WorkspaceSplit
 import { personalTabId, sheetTabId, useWorkspaceTabs, whiteboardTabId, workspaceTabRoute } from "./workspaceTabs.js";
 import { currentAppLocale } from "../../lib/i18n.js";
 import { prefersReducedMotion } from "../../lib/motion.js";
-import { snapSplitPercent, splitPercentFromPointer, splitResizeKeyDelta } from "./splitSizing.js";
+import { clampSplitPercent, splitResizeKeyDelta } from "./splitSizing.js";
+import { addSplitPane, mapSplitPanes, quickSplitPlacement, resizeSplitPane, splitLayoutGeometry, splitPaneIds, splitRatioProperty } from "./splitLayout.js";
 import { X } from "lucide-react";
 import "../../styles/study-flow.css";
 import "./workspace-split.css";
@@ -43,16 +44,6 @@ export function workspaceTabIdForPath(pathname) {
   return "";
 }
 
-/** Each array position is a grid slot (left, top-right, bottom-right, bottom-left). */
-export function nextSplitSlots(slots, primaryId, addedId, side = "end") {
-  if (!primaryId || !addedId) return slots;
-  const old = slots.length ? slots : [primaryId];
-  if (old.includes(addedId) || old.length >= MAX_VISIBLE_WORKSPACE_SHEETS) return old;
-  if (old.length === 1 && side === "start") return [addedId, old[0]];
-  if (old.length > 1 && side === "start") return [addedId, ...old];
-  return [...old, addedId];
-}
-
 if (typeof window !== "undefined") {
   void import("./pdfJsAdapter.js").then(({ loadPdfLibrary }) => loadPdfLibrary()).catch(() => {});
 }
@@ -66,9 +57,9 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
   const navigate = useNavigate();
   const ownerKey = useMemo(() => ownerStorageKey(user), [user]);
   const [tabs] = useWorkspaceTabs(ownerKey);
-  const [slots, setSlots] = useState(/** @type {string[]} */ ([]));
-  const [splitPercent, setSplitPercent] = useState(50);
-  const [splitRowsPercent, setSplitRowsPercent] = useState(50);
+  const [split, setSplit] = useState(/** @type {import("./splitLayout.js").SplitPane | null} */ (null));
+  const [lastDockedId, setLastDockedId] = useState("");
+  const splitKey = useRef(0);
   const [focusedPath, setFocusedPath] = useState(location.pathname);
   const [toolbarHost, setToolbarHost] = useState(/** @type {Element|null} */ (null));
   const [overlayHost, setOverlayHost] = useState(/** @type {HTMLElement|null} */ (null));
@@ -84,10 +75,13 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
   // A route selected from the shared toolbar replaces the old main slot if
   // that route wasn't visible yet. Selecting a displayed sheet preserves slots.
   const previousId = workspaceTabIdForPath(previousPrimary.current);
-  const resolvedSlots = slots.length > 1 && primaryId
-    ? slots.map((id) => !slots.includes(primaryId) && id === previousId ? primaryId : id)
-      .filter((id, index, all) => openIds.has(id) && all.indexOf(id) === index).slice(0, MAX_VISIBLE_WORKSPACE_SHEETS)
-    : [];
+  const savedSlots = splitPaneIds(split);
+  const replacePrimary = primaryId && !savedSlots.includes(primaryId) && savedSlots.includes(previousId);
+  const resolvedSplit = mapSplitPanes(split, (id) => {
+    const nextId = replacePrimary && id === previousId ? primaryId : id;
+    return openIds.has(nextId) ? nextId : null;
+  });
+  const resolvedSlots = splitPaneIds(resolvedSplit);
   const liveSlots = resolvedSlots.length > 1 && resolvedSlots.includes(primaryId) ? resolvedSlots : [];
   const paneCount = Math.max(1, liveSlots.length);
   const isMulti = paneCount > 1;
@@ -129,9 +123,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     // A restored reader can be scrolled 30-100px *past* its first page after
     // the grid changes shape. Align those small offsets at split setup, but
     // never override a scroll the student initiated in a visible pane.
-    // Resizing a grid divider or dragging a tab is not a reader scroll.
-    // Keep aligning near-top pages while the split layout settles; only actual
-    // gestures inside a document stage stop automatic alignment.
+    // Once the student scrolls or resizes a pane, let its reader own its position.
     let mutationObserver = null;
     const stopObservingMutations = () => {
       if (mutationObserver) {
@@ -141,7 +133,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     };
     const markInteraction = (event) => {
       if (event.target instanceof globalThis.Element &&
-          event.target.closest(".workspace-v2-document-stage")) {
+          event.target.closest(".workspace-v2-document-stage, .workspace-split-divider")) {
         studentInteracted = true;
         stopObservingMutations();
       }
@@ -169,7 +161,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
       }
     };
     const queueAlign = () => {
-      if (studentInteracted) return;
+      if (studentInteracted || Date.now() >= settleUntil) return;
       if (!frame) frame = globalThis.requestAnimationFrame(alignTopEdges);
     };
     const resizeObserver = new globalThis.ResizeObserver(queueAlign);
@@ -189,7 +181,10 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     }
     queueAlign();
     const settling = [120, 360, 700].map((ms) => globalThis.setTimeout(queueAlign, ms));
-    const settleDisconnectTimer = globalThis.setTimeout(stopObservingMutations, 6000);
+    const settleDisconnectTimer = globalThis.setTimeout(() => {
+      stopObservingMutations();
+      resizeObserver.disconnect();
+    }, 6000);
     return () => {
       resizeObserver.disconnect();
       stopObservingMutations();
@@ -208,22 +203,19 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
   useEffect(() => {
     // Only an actual route change should change focus. Tab metadata updates
     // (for example a study mode selection) must NOT steal focus from a cell.
-    setSlots((previous) => {
-      if (previous.length < 2) return previous;
-      const currentId = workspaceTabIdForPath(location.pathname);
-      const oldId = workspaceTabIdForPath(previousPrimary.current);
-      if (previous.includes(currentId) || !previous.includes(oldId)) return previous;
-      return previous.map((id) => id === oldId ? currentId : id);
+    const oldId = workspaceTabIdForPath(previousPrimary.current);
+    setSplit((previous) => {
+      if (!primaryId || splitPaneIds(previous).includes(primaryId)) return previous;
+      return mapSplitPanes(previous, (id) => id === oldId ? primaryId : id);
     });
     previousPrimary.current = location.pathname;
     setFocusedPath(location.pathname);
-  }, [location.pathname]);
+  }, [location.pathname, primaryId]);
 
   useEffect(() => {
-    setSlots((previous) => {
-      if (!previous.length) return previous;
-      const remaining = previous.filter((id) => tabs.tabs.some((tab) => tab.id === id));
-      return remaining.length === previous.length ? previous : (remaining.length > 1 ? remaining : []);
+    setSplit((previous) => {
+      const remaining = mapSplitPanes(previous, (id) => tabs.tabs.some((tab) => tab.id === id) ? id : null);
+      return typeof remaining === "string" ? null : remaining;
     });
   }, [tabs.tabs]);
 
@@ -243,19 +235,32 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
   const kept = [...panes.entries()].filter(([path]) => !visiblePaths.has(path)).sort((a,b) => b[1].seen - a[1].seen);
   kept.slice(effectiveKeptWorkspacePanes()).forEach(([path]) => panes.delete(path));
 
-  function dockSheet(id, side = "end") {
-    if (!openIds.has(id) || tabs.tabs.length < 2 || !primaryId) return;
-    if (id === primaryId && !isMulti) {
-      const index = tabs.tabs.findIndex((tab) => tab.id === id);
-      const anchor = tabs.tabs[index + 1] || tabs.tabs[index - 1];
-      if (!anchor) return;
-      // Keep the selected sheet as one of two grid slots.
-      setSlots(side === "start" ? [id, anchor.id] : [anchor.id, id]);
-      navigate(workspaceTabRoute(anchor), { state: { studyMode: anchor.mode || "normal" } });
-    } else {
-      setSlots((old) => nextSplitSlots(old, primaryId, id, side));
+  function dockSheet(id, side, targetId) {
+    if (!openIds.has(id) || tabs.tabs.length < 2 || !primaryId ||
+        liveSlots.length >= MAX_VISIBLE_WORKSPACE_SHEETS || liveSlots.includes(id)) return;
+    let base = isMulti ? resolvedSplit : primaryId;
+    if (!base) return;
+
+    // Dragging the only visible sheet pairs it with a neighboring open tab.
+    const movePrimary = !isMulti && id === primaryId;
+    const index = tabs.tabs.findIndex((tab) => tab.id === id);
+    const anchor = movePrimary ? tabs.tabs[index + 1] || tabs.tabs[index - 1] : null;
+    if (anchor) {
+      base = anchor.id;
+      targetId = anchor.id;
     }
-    if (!isMulti) { setSplitPercent(50); setSplitRowsPercent(50); }
+    if (!side) {
+      const rtl = window.getComputedStyle(layoutRef.current).direction === "rtl";
+      const defaultSide = window.matchMedia("(max-width: 640px)").matches ? "bottom" : rtl ? "left" : "right";
+      const placement = quickSplitPlacement(base, defaultSide);
+      if (!placement) return;
+      ({ side, targetId } = placement);
+    }
+    if (!splitPaneIds(base).includes(targetId)) return;
+    splitKey.current += 1;
+    setSplit(addSplitPane(base, targetId, id, side, splitKey.current));
+    setLastDockedId(id);
+    if (anchor) navigate(workspaceTabRoute(anchor), { state: { studyMode: anchor.mode || "normal" } });
   }
 
   // Removing the URL-owning pane must promote a remaining sheet to the main
@@ -284,87 +289,80 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     } else if (workspaceTabIdForPath(focusedPath) === id) {
       setFocusedPath(location.pathname);
     }
-    setSlots(remaining);
+    setSplit(mapSplitPanes(resolvedSplit, (leaf) => leaf === id ? null : leaf));
   }
 
-  function closeSplit() { setSlots([]); setFocusedPath(location.pathname); }
-  function splitAxisIsRows(axis) {
-    const stacked = window.matchMedia("(max-width: 640px)").matches;
-    return axis === "primary" ? (stacked && liveSlots.length !== 4) : (!stacked || liveSlots.length === 4);
+  function closeSplit() {
+    setSplit(null);
+    setLastDockedId("");
+    setFocusedPath(location.pathname);
   }
-  function splitIsRtlColumns(rows) {
-    // Grid track 1 grows from the right in RTL, but from the left in LTR.
-    // Read the actual layout direction, not only the selected language.
-    return Boolean(!rows && layoutRef.current
-      && window.getComputedStyle(layoutRef.current).direction === "rtl");
-  }
-  // A resize only changes CSS tracks while the pointer is down, avoiding a
-  // full React re-render of two to four PDF viewers per pointermove.
+
+  // Resize the shared CSS ratio while held. React commits the final value once.
   const splitDragRef = useRef(null);
-  function beginSplitDrag(event, axis, value) {
-    if (event.button !== 0 || splitDragRef.current) return;
-    const rects = [...(layoutRef.current?.querySelectorAll(".workspace-pane[data-split-slot]") || [])]
-      .map((node) => node.getBoundingClientRect());
+  function beginSplitDrag(event, node) {
+    if (event.button !== 0 || splitDragRef.current?.element.isConnected) return;
+    const ids = splitPaneIds(node);
+    const rects = [...(layoutRef.current?.querySelectorAll("[data-split-slot]") || [])]
+      .filter((element) => ids.includes(element.getAttribute("data-workspace-pane-id")))
+      .map((element) => element.getBoundingClientRect());
     if (rects.length < 2) return;
-    const rows = splitAxisIsRows(axis);
+    const { rows, key, percent } = node;
+    const start = Math.min(...rects.map((rect) => rows ? rect.top : rect.left));
+    const end = Math.max(...rects.map((rect) => rows ? rect.bottom : rect.right));
+    if (end <= start) return;
     event.preventDefault();
     splitDragRef.current = {
-      axis, pointerId: event.pointerId, rows, value,
-      rtl: splitIsRtlColumns(rows),
-      start: Math.min(...rects.map((rect) => rows ? rect.top : rect.left)),
-      end: Math.max(...rects.map((rect) => rows ? rect.bottom : rect.right))
+      key, pointerId: event.pointerId, element: event.currentTarget, rows, percent, value: percent,
+      origin: rows ? event.clientY : event.clientX, size: end - start
     };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
-  function resizeFromPointer(event, axis) {
+  function resizeFromPointer(event, key) {
     const drag = splitDragRef.current;
-    if (!drag || drag.axis !== axis || drag.pointerId !== event.pointerId) return;
+    if (!drag || drag.key !== key || drag.pointerId !== event.pointerId) return;
     const current = drag.rows ? event.clientY : event.clientX;
-    const next = splitPercentFromPointer(drag.start, drag.end, current, drag.rtl);
-    if (next === null) return;
-    drag.value = next;
-    const cssVariable = axis === "primary" ? "--workspace-split-primary" : "--workspace-split-secondary";
-    layoutRef.current?.style.setProperty(cssVariable, `${next}%`);
-    event.currentTarget.setAttribute("aria-valuenow", String(Math.round(next)));
+    drag.value = clampSplitPercent(drag.percent + (current - drag.origin) * 100 / drag.size);
+    layoutRef.current?.style.setProperty(splitRatioProperty(key), String(drag.value / 100));
+    event.currentTarget.setAttribute("aria-valuenow", String(Math.round(drag.value)));
   }
-  function finishSplitDrag(event, axis) {
+  function finishSplitDrag(event, key) {
     const drag = splitDragRef.current;
-    if (!drag || drag.axis !== axis || drag.pointerId !== event.pointerId) return;
+    if (!drag || drag.key !== key || drag.pointerId !== event.pointerId) return;
     splitDragRef.current = null;
-    const snapped = snapSplitPercent(drag.value);
-    const cssVariable = axis === "primary" ? "--workspace-split-primary" : "--workspace-split-secondary";
-    layoutRef.current?.style.setProperty(cssVariable, `${snapped}%`);
-    (axis === "primary" ? setSplitPercent : setSplitRowsPercent)(snapped);
-    event.currentTarget.setAttribute("aria-valuenow", String(snapped));
+    setSplit((previous) => resizeSplitPane(previous, key, drag.value));
   }
-  function splitDivider(axis) {
-    const primary = axis === "primary";
-    const percent = primary ? splitPercent : splitRowsPercent;
-    const set = primary ? setSplitPercent : setSplitRowsPercent;
+
+  const paneStyles = new Map();
+  const dividers = [];
+  if (isMulti && resolvedSplit) splitLayoutGeometry(resolvedSplit, paneStyles, dividers);
+
+  function splitDivider({ node, style }) {
+    const { key, rows, percent } = node;
     const ar = currentAppLocale() === "ar";
-    const rows = splitAxisIsRows(axis);
-    return <div key={axis} role="separator"
+    return <div key={key} role="separator"
       className="workspace-split-divider"
-      data-axis={axis}
-      aria-label={ar ? (primary ? "تغيير حجم تقسيم الشيتات" : "تغيير ارتفاع الشيتات") : (primary ? "Resize sheet columns" : "Resize sheet rows")}
+      style={style}
+      aria-label={ar ? (rows ? "تغيير ارتفاع الشيتات" : "تغيير عرض الشيتات") : (rows ? "Resize sheet rows" : "Resize sheet columns")}
       aria-orientation={rows ? "horizontal" : "vertical"}
       aria-valuemin={20} aria-valuemax={80} aria-valuenow={Math.round(percent)}
       tabIndex={0}
-      onPointerDown={(event) => beginSplitDrag(event, axis, percent)}
-      onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) resizeFromPointer(event, axis); }}
+      onPointerDown={(event) => beginSplitDrag(event, node)}
+      onPointerMove={(event) => resizeFromPointer(event, key)}
       onPointerUp={(event) => {
-        finishSplitDrag(event, axis);
+        resizeFromPointer(event, key);
+        finishSplitDrag(event, key);
         if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
       }}
-      onPointerCancel={(event) => finishSplitDrag(event, axis)}
-      onLostPointerCapture={(event) => finishSplitDrag(event, axis)}
+      onPointerCancel={(event) => finishSplitDrag(event, key)}
+      onLostPointerCapture={(event) => finishSplitDrag(event, key)}
       onKeyDown={(event) => {
-        const delta = splitResizeKeyDelta(event.key, splitIsRtlColumns(rows));
-        if (!delta) return;
+        const arrows = rows ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+        if (!arrows.includes(event.key)) return;
         event.preventDefault();
-        // The reader also listens for arrow keys on window to turn pages.
         event.stopPropagation();
-        set((value) => snapSplitPercent(value + delta));
+        const next = clampSplitPercent(percent + splitResizeKeyDelta(event.key));
+        setSplit((previous) => resizeSplitPane(previous, key, next));
       }}
     >
       <span className="workspace-split-grip" aria-hidden="true" />
@@ -385,7 +383,10 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     const ar = currentAppLocale() === "ar";
     return <div key={path}
       className={primary ? "workspace-pane is-active" : visible ? "workspace-pane is-secondary" : "workspace-pane is-kept"}
+      data-workspace-pane-id={visible ? id : undefined}
       data-split-slot={visible && isMulti ? slot : undefined}
+      data-docked={visible && isMulti && id === lastDockedId ? "" : undefined}
+      style={paneStyles.get(id)}
       data-focused={focused ? "true" : undefined}
       role={visible && isMulti ? "region" : undefined}
       aria-hidden={visible ? undefined : "true"}
@@ -412,7 +413,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
 
   const actionsRef = useRef({ dockSheet, closeSplit, tabs: tabs.tabs });
   actionsRef.current = { dockSheet, closeSplit, tabs: tabs.tabs };
-  const dropSplitStable = useCallback((id, side) => actionsRef.current.dockSheet(id, side), []);
+  const dropSplitStable = useCallback((id, side, targetId) => actionsRef.current.dockSheet(id, side, targetId), []);
   const closeSplitStable = useCallback(() => actionsRef.current.closeSplit(), []);
   const focusSheetStable = useCallback((id) => {
     const tab = actionsRef.current.tabs.find((item) => item.id === id);
@@ -430,7 +431,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     focusSheet: focusSheetStable
   }), [closeSplitStable, dropSplitStable, focusSheetStable, isMulti, overlayHost, stableSplitIds, toolbarHost]);
 
-  const splitStyle = isMulti ? /** @type {import("react").CSSProperties} */ ({ "--workspace-split-primary": `${splitPercent}%`, "--workspace-split-secondary": `${splitRowsPercent}%` }) : undefined;
+  const splitStyle = isMulti ? Object.fromEntries(dividers.map(({ node }) => [splitRatioProperty(node.key), node.percent / 100])) : undefined;
   const readers = <WorkspaceSplitContext.Provider value={splitContextValue}>
     <div ref={layoutRef} className={`workspace-split-layout${isMulti ? " is-split" : ""}`}
       data-pane-count={paneCount} style={splitStyle}>
@@ -439,8 +440,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
         <div className="workspace-split-shared-chrome workspace-v2">
           <div className="workspace-v2-body"><section className="workspace-v2-reader" ref={setToolbarHost} /></div>
         </div>
-        {splitDivider("primary")}
-        {liveSlots.length >= 3 && splitDivider("secondary")}
+        {dividers.map(splitDivider)}
         <div className="workspace-split-overlay-host workspace-v2" ref={setOverlayHost} />
       </>}
     </div>

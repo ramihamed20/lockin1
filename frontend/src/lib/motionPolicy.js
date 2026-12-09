@@ -95,6 +95,10 @@ export function motionRoute(path) {
   return !isProtectedWorkspaceRoute(path);
 }
 
+export function isMaterialSheetsRoute(path) {
+  return /^\/materials\/catalog\/[^/]+\/?$/.test(path);
+}
+
 export function routeDirection({ action, index, previous, rtl }) {
   const logical = action === "PUSH" ? 1
     : action === "POP" && Number.isInteger(index) && Number.isInteger(previous)

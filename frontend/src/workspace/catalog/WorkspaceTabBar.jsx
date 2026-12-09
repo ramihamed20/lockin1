@@ -319,7 +319,7 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
   const handleTabKeyDown = (event, tab, index, active) => {
     if (event.altKey && event.key === "Enter" && !active) {
       event.preventDefault();
-      dropSplit(tab.id, "end");
+      dropSplit(tab.id);
       return;
     }
     if (tabs.length < 2) return;
@@ -349,7 +349,7 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
         const active = tab.id === activeId;
         const label = tabLabel(tab, t);
         return <div key={tab.id} ref={active ? activeTabRef : undefined} className={`workspace-tab${active ? " is-active" : ""}${preview?.id === tab.id ? " is-dragging" : ""}`} data-tab-kind={tab.kind}>
-          <button type="button" role="tab" aria-selected={active} title={currentAppLocale() === "ar" ? (active ? label : `${label} — اسحب لتقسيم الشاشة`) : (active ? label : `${label} — drag into the reader to split`)} onPointerDown={(event) => { if (tabs.length > 1) startDrag(event, tab, label); }} onClick={(event) => { if (shouldSuppressClick()) { event.preventDefault(); event.stopPropagation(); return; } if (!active) onSelect(tab); }} onKeyDown={(event) => handleTabKeyDown(event, tab, index, active)}>
+          <button type="button" role="tab" aria-selected={active} title={currentAppLocale() === "ar" ? (active ? label : `${label} — اسحب لتقسيم الشاشة`) : (active ? label : `${label} — drag into the reader to split`)} onPointerDown={(event) => startDrag(event, tab, label, tabs.length > 1 && splitIds.length < 4 && !splitIds.includes(tab.id))} onClick={(event) => { if (shouldSuppressClick()) { event.preventDefault(); event.stopPropagation(); return; } if (!active) onSelect(tab); }} onKeyDown={(event) => handleTabKeyDown(event, tab, index, active)}>
             {tab.kind === "whiteboard" ? <NotebookPen size={14} aria-hidden="true" /> : tab.kind === "personal" ? <Folder size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
             <span dir="auto">{label}</span>
           </button>
@@ -357,7 +357,7 @@ export default function WorkspaceTabBar({ tabs, activeId, materials, portalRef, 
             <button type="button" className="workspace-tab-split"
               aria-label={currentAppLocale() === "ar" ? `تقسيم الشاشة مع ${label}` : `Split screen with ${label}`}
               title={currentAppLocale() === "ar" ? `فتح ${label} بجانب الشيت` : `Open ${label} beside this sheet`}
-              onClick={() => dropSplit(tab.id, "end")}>
+              onClick={() => dropSplit(tab.id)}>
               <Columns2 size={15} aria-hidden="true" />
             </button>
           )}

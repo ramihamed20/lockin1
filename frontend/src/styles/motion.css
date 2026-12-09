@@ -5,6 +5,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .page:has(#catalog-subject-heading) {
+    transform-origin: center top;
+  }
+
   :root:not([data-material-view-transition]) .page-shell > .page:not([data-motion-route]):not(:has([data-route-loading], .creator-studio-frame, .result-hero, .settings-v2)),
   .page-shell > .feature-coming-soon,
   .auth-v2-card-inner,

@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useMotionPolicy } from "./MotionProvider.jsx";
 import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
 import { createMotionController } from "../../lib/motion.js";
-import { currentMotion, MOTION_CHANGE, MOTION_ROUTES, motionRoute, motionTokens } from "../../lib/motionPolicy.js";
+import { currentMotion, isMaterialSheetsRoute, MOTION_CHANGE, MOTION_ROUTES, motionRoute, motionTokens } from "../../lib/motionPolicy.js";
 
 /**
  * Coordinates smooth, interruptible directional route entrances and small
@@ -59,13 +59,14 @@ export function useMotionRouteRegion(stage) {
       const isDenseAdmin = Boolean(surface.closest(".creator-studio-frame, .admin3") || surface.querySelector(".creator-studio-frame"));
       const distance = isDenseAdmin ? 6 : motionTokens.displacement;
       const duration = isDenseAdmin ? motionTokens.micro : motionTokens.route;
+      const materialPop = isMaterialSheetsRoute(pathname);
 
       if (!viewTransitioning) {
         const explicitUnits = Array.from(surface.querySelectorAll("[data-p2-route-unit]")).slice(0, 2);
-        const targets = explicitUnits.length ? explicitUnits : [surface];
-        const offset = direction
-          ? `translate3d(${direction * distance}px, 0, 0)`
-          : `translate3d(0, ${Math.round(distance * 0.45)}px, 0)`;
+        const targets = materialPop || !explicitUnits.length ? [surface] : explicitUnits;
+        let offset = `translate3d(0, ${Math.round(distance * 0.45)}px, 0)`;
+        if (materialPop) offset = "scale(.96)";
+        else if (direction) offset = `translate3d(${direction * distance}px, 0, 0)`;
 
         for (const unit of targets) {
           if (!(unit instanceof HTMLElement) || unit.contains(document.activeElement)) continue;
@@ -77,7 +78,7 @@ export function useMotionRouteRegion(stage) {
         }
       }
 
-      if (isDenseAdmin) return;
+      if (isDenseAdmin || materialPop) return;
       const group = Array.from(surface.querySelectorAll("[data-p2-stagger]")).slice(0, motionTokens.groupLimit);
       group.forEach((el, index) => {
         if (!(el instanceof HTMLElement) || !el.isConnected || el.contains(document.activeElement) || el.hasAttribute("data-p2-route-unit")) return;

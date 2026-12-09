@@ -1,6 +1,6 @@
 import { Component, createRef } from "react";
 import { createExpressiveTrack, REST_POSE } from "../../lib/expressiveMotion.js";
-import { currentMotion, isProtectedWorkspaceRoute, MOTION_CHANGE } from "../../lib/motionPolicy.js";
+import { currentMotion, isMaterialSheetsRoute, isProtectedWorkspaceRoute, MOTION_CHANGE } from "../../lib/motionPolicy.js";
 
 const pending = "[data-route-loading], .loading-panel[aria-busy='true']";
 const protectedContent = "canvas, iframe, video, [data-motion6-protected]";
@@ -168,7 +168,8 @@ export default class ExpressiveRoutes extends Component {
     const anchor = this.anchor.current;
     const oldSurface = surfaceFor(anchor);
     const viewport = this.viewport();
-    const key = shareKey(previous.path, this.props.path);
+    const materialPop = isMaterialSheetsRoute(this.props.path);
+    const key = materialPop ? "" : shareKey(previous.path, this.props.path);
     const cover = key ? coverFor(oldSurface, key) : null;
     const coverRect = visibleBox(cover, viewport);
     const rapid = Boolean(this.incoming || this.outgoing);
@@ -181,7 +182,7 @@ export default class ExpressiveRoutes extends Component {
       coverFor(content.clone, key)?.setAttribute("data-motion6-cover-in-flight", "");
     }
     return {
-      previous: previous.path, viewport, content, key, rapid,
+      previous: previous.path, viewport, content, key, rapid, materialPop,
       cover: !rapid && coverRect ? { element: cover.cloneNode(true), rect: coverRect } : null,
       sharedFlight
     };
@@ -198,9 +199,12 @@ export default class ExpressiveRoutes extends Component {
     if (!capture) { this.cancel(); return; }
     if (capture.sharedFlight !== this.flight) this.clearFlight();
 
-    const { viewport, content, key, cover } = capture;
+    const { viewport, content, key, cover, materialPop } = capture;
     this.pendingRoute = {
-      pose: { ...REST_POSE, y: 10, sx: 0.982, sy: 0.982, opacity: 0 },
+      pose: materialPop
+        ? { ...REST_POSE, sx: .96, sy: .96, opacity: 0 }
+        : { ...REST_POSE, y: 10, sx: .982, sy: .982, opacity: 0 },
+      materialPop,
       key,
       cover,
       viewport,
@@ -278,7 +282,10 @@ export default class ExpressiveRoutes extends Component {
       const content = surface.querySelector("[data-p2-route-unit], .section-heading") || surface.firstElementChild;
       if (content instanceof HTMLElement && !content.matches(protectedContent) && !content.querySelector(protectedContent)) {
         this.reveal?.clear();
-        const player = trackElement(content, { ...REST_POSE, y: 8, opacity: 0.65 });
+        const revealPose = route.materialPop
+          ? { ...REST_POSE, sx: .98, sy: .98, opacity: .65 }
+          : { ...REST_POSE, y: 8, opacity: .65 };
+        const player = trackElement(content, revealPose);
         this.reveal = player;
         player.track.move(REST_POSE, { finish: () => {
           if (this.reveal === player) { player.clear(); this.reveal = null; }

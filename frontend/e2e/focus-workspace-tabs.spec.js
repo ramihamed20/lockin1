@@ -386,7 +386,7 @@ test("split screen shows two independent PDF sheets and resizes on iPad and phon
   await page.mouse.down();
   await page.mouse.move(source.x + source.width / 2 + 25, source.y + 36, { steps: 4 });
   await page.mouse.move(stage.x + stage.width * .77, stage.y + stage.height * .4, { steps: 12 });
-  await expect(page.locator('.workspace-tab-drop-highlight.is-end')).toBeVisible();
+  await expect(page.locator('.workspace-tab-drop-highlight[data-drop-side=right]')).toBeVisible();
   await expect(page.locator('.workspace-tab-drag-ghost')).toContainText('Vitamin -2');
   await page.mouse.up();
   const layout = page.locator(".workspace-split-layout.is-split");
@@ -413,9 +413,10 @@ test("split screen shows two independent PDF sheets and resizes on iPad and phon
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(layout).toBeVisible();
-  const top = await page.locator(".workspace-pane.is-active").boundingBox();
-  const bottom = await page.locator(".workspace-pane.is-secondary").boundingBox();
-  expect(bottom.y).toBeGreaterThan(top.y);
+  const primary = await page.locator(".workspace-pane.is-active").boundingBox();
+  const secondary = await page.locator(".workspace-pane.is-secondary").boundingBox();
+  expect(secondary.x).toBeGreaterThan(primary.x);
+  expect(secondary.y).toBeCloseTo(primary.y, 1);
   // Split view closes by removing one pane; there is no legacy
   // "Close split view" button in the current multi-reader header.
   await page.locator(".workspace-pane.is-secondary .workspace-split-pane-remove").click();
@@ -428,7 +429,7 @@ test("split screen shows two independent PDF sheets and resizes on iPad and phon
   await page.mouse.move(sourceLeft.x + sourceLeft.width / 2, sourceLeft.y + sourceLeft.height / 2);
   await page.mouse.down();
   await page.mouse.move(stageLeft.x + stageLeft.width * .22, stageLeft.y + stageLeft.height * .45, { steps: 15 });
-  await expect(page.locator(".workspace-tab-drop-highlight.is-start")).toBeVisible();
+  await expect(page.locator(".workspace-tab-drop-highlight[data-drop-side=left]")).toBeVisible();
   await page.mouse.up();
   await expect(page.locator(".workspace-split-layout.is-split")).toBeVisible();
   // The first grid slot, not a removed legacy data-secondary-side attribute,
