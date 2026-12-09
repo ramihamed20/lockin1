@@ -107,6 +107,24 @@
 .workspace-split-divider:is(:hover, :active, :focus-visible) > .workspace-split-grip {
   background: var(--accent, #8e61ff);
 }
+.workspace-split-layout.is-split[data-split-resizing] {
+  user-select: none;
+}
+.workspace-split-layout.is-split[data-split-resizing="cols"] {
+  cursor: col-resize;
+}
+.workspace-split-layout.is-split[data-split-resizing="rows"] {
+  cursor: row-resize;
+}
+.workspace-split-layout.is-split[data-split-resizing] > .workspace-pane {
+  pointer-events: none;
+  transition: none;
+  contain: layout style paint;
+  will-change: left, right, top, bottom;
+}
+.workspace-split-layout.is-split[data-split-resizing] > .workspace-split-divider {
+  will-change: left, top;
+}
 @media (pointer: coarse) {
   .workspace-split-pane-remove { width: 40px; height: 40px; border-radius: 12px; }
   .workspace-split-divider { --split-divider-hit: 26px; }

@@ -5,7 +5,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .page:has(#catalog-subject-heading) {
+  .page:has(#cohort-materials-heading, #catalog-subject-heading, #catalog-sheet-heading, .catalog-sheet-directory, .catalog-sheet-entry) {
     transform-origin: center top;
   }
 

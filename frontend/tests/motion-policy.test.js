@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   effectiveMotion,
+  isMaterialCatalogRoute,
   isProtectedWorkspaceRoute,
   MOTION_ENABLED,
   MOTION_PREFS,
@@ -74,4 +75,26 @@ test("semantic motion tokens stay calibrated within snappy interactive budgets",
   assert.ok(motionTokens.tab >= 220 && motionTokens.tab <= 320);
   assert.ok(motionTokens.route >= 230 && motionTokens.route <= 340);
   assert.ok(motionTokens.groupLimit <= 4);
+});
+
+test("materials and sheets directory routes use pop-in/fade-out only and exclude workspaces", () => {
+  for (const route of [
+    "/materials",
+    "/materials/",
+    "/materials/catalog/anatomy",
+    "/materials/catalog/anatomy/sheets/one",
+    "/materials/catalog/anatomy/mine"
+  ]) {
+    assert.equal(isMaterialCatalogRoute(route), true, `expected material catalog pop route: ${route}`);
+  }
+  for (const route of [
+    "/",
+    "/dashboard",
+    "/questions",
+    "/materials/catalog/anatomy/sheets/one/workspace",
+    "/materials/catalog/anatomy/sheets/one/summary",
+    "/materials/catalog/anatomy/mine/sheet-1/workspace"
+  ]) {
+    assert.equal(isMaterialCatalogRoute(route), false, `expected non-pop route: ${route}`);
+  }
 });

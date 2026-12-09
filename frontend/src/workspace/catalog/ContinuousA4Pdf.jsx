@@ -608,7 +608,7 @@ export function ContinuousA4Pdf({
   // centred, padded and scrolled for the old orientation. Re-check after every
   // commit and follow whichever element the stage currently is.
   const observedStageRef = useRef(/** @type {HTMLElement | null} */ (null));
-  const stageObserverRef = useRef(/** @type {ResizeObserver | null} */ (null));
+  const stageObserverRef = useRef(/** @type {{ disconnect: () => void } | null} */ (null));
   const syncStageObserver = useCallback(() => {
     const stage = stageRef.current;
     if (stage === observedStageRef.current) return;
@@ -617,6 +617,7 @@ export function ContinuousA4Pdf({
     observedStageRef.current = stage;
     if (!stage) return;
     const publishSize = () => {
+      if (stage.closest(".workspace-split-layout[data-split-resizing]")) return;
       const width = Math.max(1, stage.clientWidth);
       const height = Math.max(1, stage.clientHeight);
       setStageViewport((current) => current.width === width && current.height === height ? current : { width, height });
@@ -624,7 +625,13 @@ export function ContinuousA4Pdf({
     publishSize();
     const observer = new window.ResizeObserver(publishSize);
     observer.observe(stage);
-    stageObserverRef.current = observer;
+    window.addEventListener("workspace:splitresizeend", publishSize);
+    stageObserverRef.current = {
+      disconnect() {
+        observer.disconnect();
+        window.removeEventListener("workspace:splitresizeend", publishSize);
+      }
+    };
   }, [stageRef]);
   useLayoutEffect(syncStageObserver);
   useEffect(syncStageObserver);

@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useMotionPolicy } from "./MotionProvider.jsx";
 import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
 import { createMotionController } from "../../lib/motion.js";
-import { currentMotion, isMaterialSheetsRoute, MOTION_CHANGE, MOTION_ROUTES, motionRoute, motionTokens } from "../../lib/motionPolicy.js";
+import { currentMotion, isMaterialCatalogRoute, MOTION_CHANGE, MOTION_ROUTES, motionRoute, motionTokens } from "../../lib/motionPolicy.js";
 
 /**
  * Coordinates smooth, interruptible directional route entrances and small
@@ -58,8 +58,8 @@ export function useMotionRouteRegion(stage) {
       const viewTransitioning = document.documentElement.hasAttribute("data-material-view-transition");
       const isDenseAdmin = Boolean(surface.closest(".creator-studio-frame, .admin3") || surface.querySelector(".creator-studio-frame"));
       const distance = isDenseAdmin ? 6 : motionTokens.displacement;
-      const duration = isDenseAdmin ? motionTokens.micro : motionTokens.route;
-      const materialPop = isMaterialSheetsRoute(pathname);
+      const materialPop = isMaterialCatalogRoute(pathname);
+      const duration = isDenseAdmin ? motionTokens.micro : materialPop ? 300 : motionTokens.route;
 
       if (!viewTransitioning) {
         const explicitUnits = Array.from(surface.querySelectorAll("[data-p2-route-unit]")).slice(0, 2);
@@ -72,7 +72,7 @@ export function useMotionRouteRegion(stage) {
           if (!(unit instanceof HTMLElement) || unit.contains(document.activeElement)) continue;
           controller.play(
             unit,
-            [{ transform: offset, opacity: isDenseAdmin ? 0.94 : 0.88 }, { transform: "none", opacity: 1 }],
+            [{ transform: offset, opacity: materialPop ? 0 : isDenseAdmin ? 0.94 : 0.88 }, { transform: "none", opacity: 1 }],
             { duration, easing: motionTokens.easeOut }
           );
         }

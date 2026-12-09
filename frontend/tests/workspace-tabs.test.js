@@ -168,6 +168,25 @@ test("split view provides independently mounted visible PDF panes with a draggab
   assert.match(drag, /window\.addEventListener\("pointermove", pointer/);
 });
 
+test("split divider drag coalesces pointer moves to rAF and defers heavy PDF refit until release", async () => {
+  const [host, css, workspace, pdf] = await Promise.all([
+    readFile(new URL("../src/workspace/catalog/WorkspaceKeepAlive.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/workspace/catalog/workspace-split.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/CatalogFocusWorkspace.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/workspace/catalog/ContinuousA4Pdf.jsx", import.meta.url), "utf8")
+  ]);
+  assert.match(host, /setAttribute\("data-split-resizing"/);
+  assert.match(host, /removeAttribute\("data-split-resizing"\)/);
+  assert.match(host, /globalThis\.requestAnimationFrame\(/);
+  assert.match(host, /new window\.CustomEvent\("workspace:splitresizeend"\)/);
+  assert.match(css, /\.workspace-split-layout\.is-split\[data-split-resizing\] > \.workspace-pane/);
+  assert.match(css, /pointer-events:\s*none;/);
+  assert.match(workspace, /stage\.closest\("\.workspace-split-layout\[data-split-resizing\]"\)/);
+  assert.match(workspace, /addEventListener\("workspace:splitresizeend", keepPdfFitted\)/);
+  assert.match(pdf, /stage\.closest\("\.workspace-split-layout\[data-split-resizing\]"\)/);
+  assert.match(pdf, /addEventListener\("workspace:splitresizeend", publishSize\)/);
+});
+
 test("split divider hides percentage controls and snaps to the nearest five percent", async () => {
   const [host, css] = await Promise.all([
     readFile(new URL("../src/workspace/catalog/WorkspaceKeepAlive.jsx", import.meta.url), "utf8"),

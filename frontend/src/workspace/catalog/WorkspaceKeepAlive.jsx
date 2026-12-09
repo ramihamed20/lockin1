@@ -298,8 +298,22 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     setFocusedPath(location.pathname);
   }
 
-  // Resize the shared CSS ratio while held. React commits the final value once.
+  // Resize the shared CSS ratio while held. Coalesce pointer moves to one write
+  // per animation frame and mark the layout so PDF readers defer heavy refit
+  // until release; React commits the final value once.
   const splitDragRef = useRef(null);
+  useEffect(() => {
+    const layout = layoutRef.current;
+    return () => {
+      const drag = splitDragRef.current;
+      if (drag?.raf) globalThis.cancelAnimationFrame(drag.raf);
+      splitDragRef.current = null;
+      layout?.removeAttribute("data-split-resizing");
+    };
+  }, []);
+  function applySplitRatio(key, value) {
+    layoutRef.current?.style.setProperty(splitRatioProperty(key), String(value / 100));
+  }
   function beginSplitDrag(event, node) {
     if (event.button !== 0 || splitDragRef.current?.element.isConnected) return;
     const ids = splitPaneIds(node);
@@ -314,23 +328,46 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     event.preventDefault();
     splitDragRef.current = {
       key, pointerId: event.pointerId, element: event.currentTarget, rows, percent, value: percent,
-      origin: rows ? event.clientY : event.clientX, size: end - start
+      origin: rows ? event.clientY : event.clientX, size: end - start, raf: 0
     };
+    layoutRef.current?.setAttribute("data-split-resizing", rows ? "rows" : "cols");
     event.currentTarget.setPointerCapture(event.pointerId);
   }
-  function resizeFromPointer(event, key) {
+  function resizeFromPointer(event, key, immediate = false) {
     const drag = splitDragRef.current;
     if (!drag || drag.key !== key || drag.pointerId !== event.pointerId) return;
     const current = drag.rows ? event.clientY : event.clientX;
     drag.value = clampSplitPercent(drag.percent + (current - drag.origin) * 100 / drag.size);
-    layoutRef.current?.style.setProperty(splitRatioProperty(key), String(drag.value / 100));
     event.currentTarget.setAttribute("aria-valuenow", String(Math.round(drag.value)));
+    if (immediate) {
+      if (drag.raf) {
+        globalThis.cancelAnimationFrame(drag.raf);
+        drag.raf = 0;
+      }
+      applySplitRatio(key, drag.value);
+      return;
+    }
+    if (!drag.raf) {
+      drag.raf = globalThis.requestAnimationFrame(() => {
+        drag.raf = 0;
+        if (splitDragRef.current === drag) applySplitRatio(key, drag.value);
+      });
+    }
   }
   function finishSplitDrag(event, key) {
     const drag = splitDragRef.current;
     if (!drag || drag.key !== key || drag.pointerId !== event.pointerId) return;
+    if (drag.raf) {
+      globalThis.cancelAnimationFrame(drag.raf);
+      drag.raf = 0;
+    }
+    applySplitRatio(key, drag.value);
     splitDragRef.current = null;
+    layoutRef.current?.removeAttribute("data-split-resizing");
     setSplit((previous) => resizeSplitPane(previous, key, drag.value));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new window.CustomEvent("workspace:splitresizeend"));
+    }
   }
 
   const paneStyles = new Map();
@@ -350,7 +387,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
       onPointerDown={(event) => beginSplitDrag(event, node)}
       onPointerMove={(event) => resizeFromPointer(event, key)}
       onPointerUp={(event) => {
-        resizeFromPointer(event, key);
+        resizeFromPointer(event, key, true);
         finishSplitDrag(event, key);
         if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
       }}

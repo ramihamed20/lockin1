@@ -1,6 +1,6 @@
 import { Component, createRef } from "react";
 import { createExpressiveTrack, REST_POSE } from "../../lib/expressiveMotion.js";
-import { currentMotion, isMaterialSheetsRoute, isProtectedWorkspaceRoute, MOTION_CHANGE } from "../../lib/motionPolicy.js";
+import { currentMotion, isMaterialCatalogRoute, isProtectedWorkspaceRoute, MOTION_CHANGE } from "../../lib/motionPolicy.js";
 
 const pending = "[data-route-loading], .loading-panel[aria-busy='true']";
 const protectedContent = "canvas, iframe, video, [data-motion6-protected]";
@@ -168,8 +168,9 @@ export default class ExpressiveRoutes extends Component {
     const anchor = this.anchor.current;
     const oldSurface = surfaceFor(anchor);
     const viewport = this.viewport();
-    const materialPop = isMaterialSheetsRoute(this.props.path);
-    const key = materialPop ? "" : shareKey(previous.path, this.props.path);
+    const materialPop = isMaterialCatalogRoute(this.props.path);
+    const leavingMaterial = isMaterialCatalogRoute(previous.path);
+    const key = materialPop || leavingMaterial ? "" : shareKey(previous.path, this.props.path);
     const cover = key ? coverFor(oldSurface, key) : null;
     const coverRect = visibleBox(cover, viewport);
     const rapid = Boolean(this.incoming || this.outgoing);
@@ -182,7 +183,7 @@ export default class ExpressiveRoutes extends Component {
       coverFor(content.clone, key)?.setAttribute("data-motion6-cover-in-flight", "");
     }
     return {
-      previous: previous.path, viewport, content, key, rapid, materialPop,
+      previous: previous.path, viewport, content, key, rapid, materialPop, leavingMaterial,
       cover: !rapid && coverRect ? { element: cover.cloneNode(true), rect: coverRect } : null,
       sharedFlight
     };
@@ -199,7 +200,7 @@ export default class ExpressiveRoutes extends Component {
     if (!capture) { this.cancel(); return; }
     if (capture.sharedFlight !== this.flight) this.clearFlight();
 
-    const { viewport, content, key, cover, materialPop } = capture;
+    const { viewport, content, key, cover, materialPop, leavingMaterial } = capture;
     this.pendingRoute = {
       pose: materialPop
         ? { ...REST_POSE, sx: .96, sy: .96, opacity: 0 }
@@ -222,6 +223,7 @@ export default class ExpressiveRoutes extends Component {
       body.style.left = `${content.rect.left - viewport.left}px`;
       body.style.top = `${content.rect.top - viewport.top}px`;
       body.style.width = `${content.rect.width}px`;
+      if (materialPop || leavingMaterial) body.style.transformOrigin = "center top";
       body.append(content.clone);
       clip.append(body);
       this.anchor.current.append(clip);
@@ -230,10 +232,14 @@ export default class ExpressiveRoutes extends Component {
       const track = createExpressiveTrack(body, REST_POSE);
       this.outgoing = { path: capture.previous, box: clip, track };
       this.syncShellActive();
-      track.move({ ...REST_POSE, sx: 0.992, sy: 0.992, opacity: 0 }, {
-        duration: 150,
-        finish: () => { if (this.outgoing?.track === track) this.clearOutgoing(); }
-      });
+      const popExit = materialPop || leavingMaterial;
+      track.move(
+        popExit ? { ...REST_POSE, sx: 0.96, sy: 0.96, opacity: 0 } : { ...REST_POSE, sx: 0.992, sy: 0.992, opacity: 0 },
+        {
+          duration: popExit ? 180 : 150,
+          finish: () => { if (this.outgoing?.track === track) this.clearOutgoing(); }
+        }
+      );
     }
 
     this.bindRoute();

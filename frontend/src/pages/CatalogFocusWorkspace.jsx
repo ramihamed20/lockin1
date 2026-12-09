@@ -1829,6 +1829,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const root = documentRef.current;
     const keepPdfFitted = () => {
       if (gestureRef.current.pinch?.active || gestureRef.current.zoomSettle) return;
+      if (stage.closest(".workspace-split-layout[data-split-resizing]")) return;
       const stageWidth = stage.clientWidth;
       const fitZoom = minimumPdfZoom();
       const nextZoom = pdfZoomModeRef.current === "fit"
@@ -1869,9 +1870,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const observer = new window.ResizeObserver(keepPdfFitted);
     observer.observe(stage);
     root?.addEventListener("workspace:zoomgeometrysettled", keepPdfFitted);
+    window.addEventListener("workspace:splitresizeend", keepPdfFitted);
     return () => {
       observer.disconnect();
       root?.removeEventListener("workspace:zoomgeometrysettled", keepPdfFitted);
+      window.removeEventListener("workspace:splitresizeend", keepPdfFitted);
     };
   }, [captureHorizontalZoomAnchor, captureVerticalZoomAnchor, clampReaderZoom, materialSlug, minimumPdfZoom, pageDirection, readerVisibleTopInset, sheet?.pdfUrl, sheetSlug]);
 

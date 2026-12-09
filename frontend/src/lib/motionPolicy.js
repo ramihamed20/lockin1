@@ -99,6 +99,13 @@ export function isMaterialSheetsRoute(path) {
   return /^\/materials\/catalog\/[^/]+\/?$/.test(path);
 }
 
+/** Non-workspace materials and sheets directory routes use Motion 6 pop-in/fade-out only. */
+export function isMaterialCatalogRoute(path) {
+  const normalized = String(path || "").replace(/\/+$/, "") || "/";
+  if (isProtectedWorkspaceRoute(normalized)) return false;
+  return normalized === "/materials" || normalized.startsWith("/materials/");
+}
+
 export function routeDirection({ action, index, previous, rtl }) {
   const logical = action === "PUSH" ? 1
     : action === "POP" && Number.isInteger(index) && Number.isInteger(previous)
