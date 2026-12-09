@@ -91,17 +91,6 @@ const SESSION_USER_SNAPSHOT_KEY = "lock-in.session-user";
 // valid signed offline lease opens its downloaded work instead. A radio can
 // report a connection while requests hang until their 30 second timeout.
 const OFFLINE_BOOT_GRACE_MS = 4_000;
-// Match the full startup continuation animation in public/startup.css
-// (logo 700ms, message 180ms + 420ms, halo 100ms + 900ms = 1000ms).
-const STARTUP_ANIMATION_DURATION_MS = 1_000;
-
-function prefersReducedMotion() {
-  try {
-    return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
-  } catch {
-    return false;
-  }
-}
 
 function readSessionUserSnapshot() {
   try {
@@ -149,7 +138,6 @@ function App() {
   const [operationsSessionPending, setOperationsSessionPending] = useState(true);
   const operationsRequestRef = useRef(0);
   const [booting, setBooting] = useState(() => !user);
-  const [startupAnimationDone, setStartupAnimationDone] = useState(() => Boolean(user) || prefersReducedMotion());
   const [bootError, setBootError] = useState(null);
   const [bootRetrying, setBootRetrying] = useState(false);
   const [online, setOnline] = useState(() => !isDefinitelyOffline());
@@ -603,14 +591,6 @@ function App() {
     };
   }, [loadOperationsSession, sessionAttempt]);
 
-  useEffect(() => {
-    if (startupAnimationDone) return undefined;
-    const timer = window.setTimeout(() => {
-      setStartupAnimationDone(true);
-    }, STARTUP_ANIMATION_DURATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [startupAnimationDone]);
-
   function applyAuthedUser(nextUser, { newSession = false } = {}) {
     setSessionNotice("");
     if (newSession) clearSubscriptionSnapshots();
@@ -718,7 +698,7 @@ function App() {
     return <PublicInfoPage page={location.pathname.slice(1)} />;
   }
 
-  if (booting || (!bootError && !startupAnimationDone)) return <FullScreenState message="Opening your study room..." startup />;
+  if (booting) return <FullScreenState message="Opening your study room..." startup />;
   if (bootError) {
     return (
       <FullScreenState

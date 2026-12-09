@@ -170,12 +170,3 @@ test("a slow start shows a delayed, motion-safe progress line", async () => {
   assert.match(styles, /\.startup-shell--settled \.startup-progress \{\n  display: none;/);
   assert.match(styles, /prefers-reduced-motion: reduce[\s\S]*\.startup-progress > span \{\n    animation: none;/);
 });
-
-test("cold startup keeps the continuation logo animation visible until it finishes", async () => {
-  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
-  assert.match(app, /const STARTUP_ANIMATION_DURATION_MS = 1_000;/);
-  assert.match(app, /prefers-reduced-motion: reduce/);
-  assert.match(app, /const \[startupAnimationDone, setStartupAnimationDone\] = useState\(\(\) => Boolean\(user\) \|\| prefersReducedMotion\(\)\);/);
-  assert.match(app, /if \(booting \|\| \(!bootError && !startupAnimationDone\)\) return <FullScreenState message="Opening your study room\.\.\." startup \/>;/);
-});
-
