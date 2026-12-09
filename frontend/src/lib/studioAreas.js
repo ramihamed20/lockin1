@@ -13,6 +13,7 @@ export const STUDIO_AREAS = [
   ["users", "Students", "users.view", "user", "Students"],
   ["purchases", "Payments", "payments.view", "coins", "Students"],
   ["subscriptions", "Subscriptions", "subscriptions.view", "layers", "Students"],
+  ["codes", "Lock-in Codes", "subscriptions.view", "sparkles", "Students"],
   ["content", "Content", "content.view", "file", "Library"],
   ["questions", "Questions", "assessments.view", "file-question", "Library"],
   ["notifications", "Notifications", "notifications.view", "bell", "Engagement"],
@@ -40,6 +41,7 @@ export function studioAreaFromPath(pathname) {
 const AREA_ALIASES = {
   purchases: "payments approvals recharge libyana pending",
   subscriptions: "plans trials expired renewals",
+  codes: "lockin codes discount coupon voucher promo 25 50 75 free subscription",
   users: "students accounts people",
   content: "sheets pdf subjects library summaries active study",
   questions: "question bank import json",

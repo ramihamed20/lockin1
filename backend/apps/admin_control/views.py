@@ -5,7 +5,8 @@ from typing import Any, cast
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet, Sum
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.request import Request
@@ -17,8 +18,13 @@ from apps.administration.catalog import Capability
 from apps.administration.permissions import HasOperationalCapability, has_operational_capability
 from apps.administration.services import OperationalRoleError, replace_operational_capabilities
 from apps.entitlements.models import EntitlementGrant
+from apps.payments.lockin_codes import (
+    LockinCodeError,
+    create_lockin_codes,
+    update_lockin_code_status,
+)
 from apps.payments.manual_services import ManualPaymentError, review_manual_recharge
-from apps.payments.models import Payment
+from apps.payments.models import LockinCode, LockinCodeRedemption, Payment
 from apps.product_catalog.models import Plan, Product
 from apps.provider_integrations.services import create_refund_request
 from apps.refunds.services import request_refund
@@ -48,6 +54,8 @@ from .serializers import (
     CampaignDispatchSerializer,
     EntitlementOverrideSerializer,
     EntitlementRevokeSerializer,
+    LockinCodeActionSerializer,
+    LockinCodeCreateSerializer,
     ManualPaymentReviewSerializer,
     NotificationCampaignCreateSerializer,
     NotificationCampaignSerializer,
@@ -910,3 +918,195 @@ class AdminPlanActionView(APIView):
             .get(id=plan.id)
         )
         return Response(serialize_plan(plan))
+
+
+def _serialize_lockin_code(
+    item: LockinCode, *, include_redemptions: bool = False
+) -> dict[str, Any]:
+    now = timezone.now()
+    is_expired = bool(item.expires_at is not None and item.expires_at <= now)
+    is_exhausted = item.uses_count >= item.max_uses
+    effective_state = (
+        "disabled"
+        if item.status == LockinCode.Status.DISABLED
+        else "expired"
+        if is_expired
+        else "exhausted"
+        if is_exhausted
+        else "active"
+    )
+    payload: dict[str, Any] = {
+        "id": str(item.id),
+        "code": item.code,
+        "kind": item.kind,
+        "discount_percent": item.discount_percent,
+        "plan_id": str(item.plan_id) if item.plan_id else None,
+        "plan_code": item.plan.code if item.plan else None,
+        "plan_title": (
+            item.plan.current_version.title
+            if item.plan and item.plan.current_version
+            else item.plan.code
+            if item.plan
+            else None
+        ),
+        "duration_days": item.duration_days,
+        "max_uses": item.max_uses,
+        "uses_count": item.uses_count,
+        "status": item.status,
+        "effective_state": effective_state,
+        "expires_at": item.expires_at.isoformat() if item.expires_at else None,
+        "note": item.note,
+        "created_by_name": item.created_by.full_name if item.created_by else "",
+        "created_at": item.created_at.isoformat(),
+        "disabled_at": item.disabled_at.isoformat() if item.disabled_at else None,
+    }
+    if include_redemptions:
+        redemptions = (
+            LockinCodeRedemption.objects.filter(lockin_code=item)
+            .select_related("user", "subscription__plan_version")
+            .order_by("-redeemed_at", "-id")[:100]
+        )
+        payload["redemptions"] = [
+            {
+                "id": str(redemption.id),
+                "status": redemption.status,
+                "user": {
+                    "id": str(redemption.user_id),
+                    "full_name": redemption.user.full_name,
+                    "username": redemption.user.username,
+                    "email": redemption.user.email,
+                },
+                "discount_percent": redemption.discount_percent,
+                "original_amount_minor": redemption.original_amount_minor,
+                "discount_amount_minor": redemption.discount_amount_minor,
+                "final_amount_minor": redemption.final_amount_minor,
+                "payment_id": str(redemption.payment_id) if redemption.payment_id else None,
+                "subscription_id": (
+                    str(redemption.subscription_id) if redemption.subscription_id else None
+                ),
+                "plan_title": (
+                    redemption.subscription.plan_version.title
+                    if redemption.subscription and redemption.subscription.plan_version
+                    else ""
+                ),
+                "redeemed_at": redemption.redeemed_at.isoformat(),
+                "released_at": (
+                    redemption.released_at.isoformat() if redemption.released_at else None
+                ),
+            }
+            for redemption in redemptions
+        ]
+    return payload
+
+
+class AdminLockinCodeListView(APIView):
+    permission_classes = [HasOperationalCapability]
+    required_capability = Capability.SUBSCRIPTIONS_VIEW
+
+    def get(self, request: Request) -> Response:
+        queryset = LockinCode.objects.select_related("plan__current_version", "created_by")
+        query = request.query_params.get("q", "").strip()
+        if query:
+            queryset = queryset.filter(Q(code__icontains=query) | Q(note__icontains=query))
+        kind = request.query_params.get("kind", "").strip()
+        if kind in (LockinCode.Kind.DISCOUNT, LockinCode.Kind.FREE_SUBSCRIPTION):
+            queryset = queryset.filter(kind=kind)
+        status_filter = request.query_params.get("status", "").strip()
+        if status_filter in (LockinCode.Status.ACTIVE, LockinCode.Status.DISABLED):
+            queryset = queryset.filter(status=status_filter)
+
+        paginator = LockinPagination()
+        page_items = paginator.paginate_queryset(queryset, request, view=self) or []
+        all_codes = LockinCode.objects.all()
+        summary = {
+            "total": all_codes.count(),
+            "active": all_codes.filter(status=LockinCode.Status.ACTIVE).count(),
+            "discount": all_codes.filter(kind=LockinCode.Kind.DISCOUNT).count(),
+            "free_subscription": all_codes.filter(
+                kind=LockinCode.Kind.FREE_SUBSCRIPTION
+            ).count(),
+            "total_redemptions": int(
+                all_codes.aggregate(total=Sum("uses_count")).get("total") or 0
+            ),
+        }
+        response = paginator.get_paginated_response(
+            [_serialize_lockin_code(item) for item in page_items]
+        )
+        response.data["summary"] = summary
+        return response
+
+    def post(self, request: Request) -> Response:
+        if not has_operational_capability(_user(request), Capability.SUBSCRIPTIONS_MANAGE):
+            raise PermissionDenied("The required operational permission is not assigned.")
+        serializer = LockinCodeCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        correlation_id, ip_address = _request_context(request)
+        data = cast(dict[str, Any], serializer.validated_data)
+        try:
+            created = create_lockin_codes(
+                actor=_user(request),
+                kind=str(data["kind"]),
+                discount_percent=data.get("discount_percent"),
+                plan_id=data.get("plan_id"),
+                duration_days=data.get("duration_days"),
+                custom_code=str(data.get("code") or ""),
+                quantity=int(data.get("quantity") or 1),
+                max_uses=int(data.get("max_uses") or 1),
+                expires_at=data.get("expires_at"),
+                note=str(data.get("note") or ""),
+                reason=str(data["reason"]),
+                correlation_id=correlation_id,
+                ip_address=ip_address,
+            )
+        except LockinCodeError as error:
+            _raise(error, code="lockin_code_create_rejected")
+        hydrated = list(
+            LockinCode.objects.select_related("plan__current_version", "created_by").filter(
+                id__in=[item.id for item in created]
+            )
+        )
+        return Response(
+            {"results": [_serialize_lockin_code(item) for item in hydrated]},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AdminLockinCodeDetailView(APIView):
+    permission_classes = [HasOperationalCapability]
+    required_capability = Capability.SUBSCRIPTIONS_VIEW
+
+    def get(self, request: Request, code_id: UUID) -> Response:
+        item = (
+            LockinCode.objects.select_related("plan__current_version", "created_by")
+            .filter(id=code_id)
+            .first()
+        )
+        if item is None:
+            raise NotFound("Lock-in code not found.")
+        return Response(_serialize_lockin_code(item, include_redemptions=True))
+
+
+class AdminLockinCodeActionView(APIView):
+    permission_classes = [HasOperationalCapability]
+    required_capability = Capability.SUBSCRIPTIONS_MANAGE
+
+    def post(self, request: Request, code_id: UUID) -> Response:
+        serializer = LockinCodeActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        correlation_id, ip_address = _request_context(request)
+        try:
+            updated = update_lockin_code_status(
+                actor=_user(request),
+                code_id=code_id,
+                action=str(serializer.validated_data["action"]),
+                reason=str(serializer.validated_data["reason"]),
+                correlation_id=correlation_id,
+                ip_address=ip_address,
+            )
+        except LockinCodeError as error:
+            _raise(error, code="lockin_code_action_rejected")
+        hydrated = LockinCode.objects.select_related("plan__current_version", "created_by").get(
+            id=updated.id
+        )
+        return Response(_serialize_lockin_code(hydrated, include_redemptions=True))
+

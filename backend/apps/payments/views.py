@@ -26,6 +26,11 @@ from apps.subscriptions.services import (
 )
 from platform_core.network import client_ip
 
+from .lockin_codes import (
+    LockinCodeError,
+    preview_lockin_code,
+    redeem_free_subscription_code,
+)
 from .manual_services import (
     DuplicateRechargeCodeError,
     ManualPaymentError,
@@ -34,10 +39,13 @@ from .manual_services import (
     submit_installment_payment,
     submit_manual_recharge,
 )
-from .models import Payment
+from .models import LockinCodeRedemption, Payment
 from .questions_upgrades import UPGRADE_BY_ELIGIBILITY
 from .selectors import payments_for_user
 from .serializers import (
+    LockinCodePreviewRequestSerializer,
+    LockinCodeRedeemRequestSerializer,
+    LockinCodeRedemptionSerializer,
     ManualInstallmentRequestSerializer,
     ManualRechargeRequestSerializer,
     ManualRechargeSubmissionSerializer,
@@ -195,6 +203,7 @@ class ManualLibyanaPaymentView(APIView):
                 ],
                 idempotency_key=idempotency_key,
                 pay_in_installments=bool(serializer.validated_data["pay_in_installments"]),
+                lockin_code=str(serializer.validated_data.get("lockin_code") or ""),
             )
         except Price.DoesNotExist as error:
             raise ValidationError(
@@ -235,3 +244,85 @@ class ManualInstallmentPaymentView(APIView):
         except ManualPaymentError as error:
             raise ValidationError({"payment": [str(error)]}) from error
         return _manual_payment_response(result)
+
+
+def _lockin_code_rate_limited(*, request: Request, user: User) -> Response | None:
+    key_hash = auth_attempt_fingerprint(
+        scope="lockin_code",
+        identifier=str(user.id),
+        remote_address=client_ip(request),
+    )
+    window = int(getattr(settings, "LOCKIN_CODE_RATE_WINDOW_SECONDS", 3600))
+    limit = int(getattr(settings, "LOCKIN_CODE_RATE_LIMIT", 20))
+    if reserve_attempts([AttemptBudget("lockin_code", key_hash, window, limit)]) is None:
+        return Response(
+            {
+                "detail": "Too many code attempts. Try again later.",
+                "code": "rate_limited",
+            },
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+    return None
+
+
+class LockinCodePreviewView(APIView):
+    def post(self, request: Request) -> Response:
+        serializer = LockinCodePreviewRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+        if not isinstance(user, User):
+            raise NotFound()
+        limited = _lockin_code_rate_limited(request=request, user=user)
+        if limited is not None:
+            return limited
+        try:
+            payload = preview_lockin_code(
+                user=user,
+                raw_code=str(serializer.validated_data["code"]),
+                plan_id=serializer.validated_data.get("plan_id"),
+            )
+        except LockinCodeError as error:
+            raise ValidationError({"code": [str(error)]}) from error
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+class LockinCodeRedeemView(APIView):
+    def post(self, request: Request) -> Response:
+        serializer = LockinCodeRedeemRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+        if not isinstance(user, User):
+            raise NotFound()
+        limited = _lockin_code_rate_limited(request=request, user=user)
+        if limited is not None:
+            return limited
+        idempotency_key = request.headers.get("Idempotency-Key", "")[:180]
+        try:
+            result = redeem_free_subscription_code(
+                user=user,
+                raw_code=str(serializer.validated_data["code"]),
+                idempotency_key=idempotency_key,
+            )
+        except LockinCodeError as error:
+            raise ValidationError({"code": [str(error)]}) from error
+        return Response(
+            {
+                "redemption": LockinCodeRedemptionSerializer(result.redemption).data,
+                "subscription": SubscriptionSerializer(result.subscription).data,
+            },
+            status=status.HTTP_201_CREATED if result.created else status.HTTP_200_OK,
+        )
+
+
+class MyLockinCodeRedemptionsView(ListAPIView[LockinCodeRedemption]):
+    serializer_class = LockinCodeRedemptionSerializer
+
+    def get_queryset(self):  # type: ignore[no-untyped-def]
+        user = self.request.user
+        if not isinstance(user, User):
+            return LockinCodeRedemption.objects.none()
+        return (
+            LockinCodeRedemption.objects.filter(user=user)
+            .select_related("lockin_code__plan__current_version", "subscription__plan_version")
+            .order_by("-redeemed_at", "-id")
+        )

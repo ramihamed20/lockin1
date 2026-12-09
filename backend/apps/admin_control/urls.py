@@ -5,6 +5,9 @@ from .views import (
     AdminEntitlementGrantView,
     AdminEntitlementInspectionView,
     AdminEntitlementRevokeView,
+    AdminLockinCodeActionView,
+    AdminLockinCodeDetailView,
+    AdminLockinCodeListView,
     AdminManualPaymentReviewView,
     AdminNotificationCampaignDispatchView,
     AdminNotificationCampaignListView,
@@ -127,5 +130,20 @@ urlpatterns = [
         "operations/admin/plans/<uuid:plan_id>/actions",
         AdminPlanActionView.as_view(),
         name="plan-action",
+    ),
+    path(
+        "operations/admin/lockin-codes",
+        AdminLockinCodeListView.as_view(),
+        name="lockin-codes",
+    ),
+    path(
+        "operations/admin/lockin-codes/<uuid:code_id>",
+        AdminLockinCodeDetailView.as_view(),
+        name="lockin-code-detail",
+    ),
+    path(
+        "operations/admin/lockin-codes/<uuid:code_id>/actions",
+        AdminLockinCodeActionView.as_view(),
+        name="lockin-code-action",
     ),
 ]

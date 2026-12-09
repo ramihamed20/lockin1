@@ -352,3 +352,168 @@ class PaymentTransition(models.Model):
 
     def __str__(self) -> str:
         return f"{self.payment_id}:{self.from_status}->{self.to_status}"
+
+
+LOCKIN_DISCOUNT_PERCENTAGES = (25, 50, 75)
+
+
+class LockinCode(models.Model):
+    """Administrator-issued Lock-in promotional or free-subscription code.
+
+    Supports two authoritative modes:
+    - ``discount``: applies a 25%, 50%, or 75% percentage discount to an
+      eligible full-payment Libyana checkout.
+    - ``free_subscription``: directly activates a verified subscription for the
+      configured ``plan`` (and optional ``duration_days`` override) without
+      requiring a recharge card.
+    """
+
+    class Kind(models.TextChoices):
+        DISCOUNT = "discount", "Discount percentage"
+        FREE_SUBSCRIPTION = "free_subscription", "Free subscription"
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        DISABLED = "disabled", "Disabled"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=40, unique=True)
+    kind = models.CharField(max_length=24, choices=Kind.choices)
+    discount_percent = models.PositiveSmallIntegerField(null=True, blank=True)
+    plan = models.ForeignKey(
+        "product_catalog.Plan",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="lockin_codes",
+    )
+    duration_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    max_uses = models.PositiveIntegerField(default=1)
+    uses_count = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=240, blank=True)
+    created_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="lockin_codes_created",
+    )
+    disabled_at = models.DateTimeField(null=True, blank=True)
+    disabled_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="lockin_codes_disabled",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        kind="discount",
+                        discount_percent__in=LOCKIN_DISCOUNT_PERCENTAGES,
+                        duration_days__isnull=True,
+                    )
+                    | Q(
+                        kind="free_subscription",
+                        discount_percent__isnull=True,
+                        plan__isnull=False,
+                    )
+                ),
+                name="lockin_code_kind_fields_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(max_uses__gte=1),
+                name="lockin_code_max_uses_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(uses_count__lte=models.F("max_uses")),
+                name="lockin_code_uses_within_max",
+            ),
+            models.CheckConstraint(
+                condition=Q(duration_days__isnull=True) | Q(duration_days__gte=1),
+                name="lockin_code_duration_positive",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("status", "-created_at"), name="lockin_code_status_created_idx"),
+            models.Index(fields=("kind", "status"), name="lockin_code_kind_status_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code}:{self.kind}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.code = self.code.strip().upper()
+        super().save(*args, **kwargs)
+
+
+class LockinCodeRedemption(models.Model):
+    """Records each student redemption of a ``LockinCode``."""
+
+    class Status(models.TextChoices):
+        APPLIED = "applied", "Applied"
+        RELEASED = "released", "Released"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    lockin_code = models.ForeignKey(
+        LockinCode, on_delete=models.PROTECT, related_name="redemptions"
+    )
+    user = models.ForeignKey(
+        "accounts.User", on_delete=models.PROTECT, related_name="lockin_code_redemptions"
+    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.APPLIED)
+    payment = models.OneToOneField(
+        Payment,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="lockin_code_redemption",
+    )
+    subscription = models.ForeignKey(
+        Subscription,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="lockin_code_redemptions",
+    )
+    discount_percent = models.PositiveSmallIntegerField(null=True, blank=True)
+    original_amount_minor = models.PositiveBigIntegerField(default=0)
+    discount_amount_minor = models.PositiveBigIntegerField(default=0)
+    final_amount_minor = models.PositiveBigIntegerField(default=0)
+    idempotency_key = models.CharField(max_length=180, blank=True)
+    redeemed_at = models.DateTimeField(default=timezone.now)
+    released_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-redeemed_at", "-id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("lockin_code", "user"),
+                condition=Q(status="applied"),
+                name="lockin_redemption_one_active_per_user_code",
+            ),
+            models.UniqueConstraint(
+                fields=("user", "idempotency_key"),
+                condition=~Q(idempotency_key=""),
+                name="lockin_redemption_idempotent",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("user", "-redeemed_at"), name="lockin_redemption_user_idx"),
+            models.Index(
+                fields=("lockin_code", "status", "-redeemed_at"),
+                name="lockin_redemption_code_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.lockin_code_id}:{self.user_id}:{self.status}"
+
