@@ -1,9 +1,15 @@
+const SIGNATURE_HOLD_MS = 3200;
+
 export function installStartupHandoff(root) {
   const intro = document.getElementById("startup-intro");
   if (!intro) return;
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const started = Number(intro.dataset.motionStarted);
   const hadInert = root.inert;
+  if (Number.isFinite(started)) root.inert = true;
+
+  let waitForSignature = 0;
   let exitTimer = 0;
   let done = false;
   const observer = new window.MutationObserver(handoff);
@@ -15,6 +21,7 @@ export function installStartupHandoff(root) {
     reducedMotion.removeEventListener("change", handoff);
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("pagehide", onPageHide);
+    window.clearTimeout(waitForSignature);
     root.inert = hadInert;
     if (immediate || reducedMotion.matches || document.hidden) {
       window.clearTimeout(exitTimer);
@@ -27,10 +34,10 @@ export function installStartupHandoff(root) {
         intro.remove();
       }
     });
-    // Mark exiting immediately so CSS sets pointer-events: none and never
-    // blocks the ready screen while the brand signature fades out.
     intro.dataset.exit = "";
-    exitTimer = window.setTimeout(() => intro.remove(), 440);
+    // Background tabs can suppress transitionend. This only removes the
+    // fading overlay and never delays interaction with the ready route.
+    exitTimer = window.setTimeout(() => intro.remove(), 480);
   }
 
   function onVisibility() {
@@ -49,8 +56,18 @@ export function installStartupHandoff(root) {
     const view = root.querySelector(".pwa-app-root")?.firstElementChild;
     const installScreen = root.querySelector(".pwa-launch-screen");
     if (!installScreen && (!view || view.hasAttribute("data-startup-pending"))) return;
-    // Hand off as soon as the application is ready; never enforce a decorative
-    // minimum wait that blocks interaction with the loaded screen.
+
+    const remaining = started + SIGNATURE_HOLD_MS - window.performance.now();
+    if (!reducedMotion.matches && !document.hidden && remaining > 0) {
+      if (!waitForSignature) {
+        waitForSignature = window.setTimeout(() => {
+          waitForSignature = 0;
+          handoff();
+        }, remaining);
+      }
+      return;
+    }
+
     releaseIntro(false);
   }
 
