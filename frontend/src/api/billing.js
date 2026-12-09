@@ -139,58 +139,13 @@ export const billingApi = {
    * @param {string[]} rechargeCodes
    * @param {string} idempotencyKey
    * @param {boolean} [payInInstallments]
-   * @param {string} [lockinCode]
    */
-  async submitLibyana(planId, rechargeCodes, idempotencyKey, payInInstallments = false, lockinCode = "") {
-    const body = { plan_id: planId, recharge_codes: rechargeCodes, pay_in_installments: payInInstallments };
-    if (typeof lockinCode === "string" && lockinCode.trim()) {
-      body.lockin_code = lockinCode.trim();
-    }
+  async submitLibyana(planId, rechargeCodes, idempotencyKey, payInInstallments = false) {
     return manualPaymentPayload(await request("/payments/manual-libyana", {
       method: "POST",
-      body,
+      body: { plan_id: planId, recharge_codes: rechargeCodes, pay_in_installments: payInInstallments },
       idempotencyKey: requireAttemptKey(idempotencyKey)
     }));
-  },
-
-  /**
-   * Validates a Lock-in code (25%/50%/75% discount or free subscription) against the server.
-   * @param {string} code
-   * @param {string|null} [planId]
-   */
-  async previewLockinCode(code, planId = null) {
-    const body = { code: String(code || "").trim() };
-    if (planId) body.plan_id = planId;
-    return objectPayload(
-      await request("/payments/lockin-codes/preview", { method: "POST", body }),
-      "The Lock-in code preview response was incomplete."
-    );
-  },
-
-  /**
-   * Redeems a free-subscription Lock-in code immediately.
-   * @param {string} code
-   * @param {string} idempotencyKey
-   */
-  async redeemLockinCode(code, idempotencyKey) {
-    const payload = objectPayload(
-      await request("/payments/lockin-codes/redeem", {
-        method: "POST",
-        body: { code: String(code || "").trim() },
-        idempotencyKey: requireAttemptKey(idempotencyKey)
-      }),
-      "The Lock-in code redemption response was incomplete."
-    );
-    return {
-      redemption: objectPayload(payload.redemption, "The redemption record was incomplete."),
-      subscription: objectPayload(payload.subscription, "The subscription response was incomplete.")
-    };
-  },
-
-  myLockinCodes() {
-    return request("/payments/lockin-codes/mine").then((payload) =>
-      resultsPayload(payload, "The Lock-in codes history response was incomplete.")
-    );
   },
 
   /**

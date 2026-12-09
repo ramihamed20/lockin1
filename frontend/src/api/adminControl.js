@@ -256,32 +256,6 @@ export const adminControlApi = {
     return request(`/operations/admin/plans/${id(planId, "plan identifier")}/actions`, { method: "POST", body: { ...body, reason: reason(body.reason) } });
   },
 
-  lockinCodes(options = {}) {
-    return request(
-      "/operations/admin/lockin-codes" + buildQueryString({
-        page: options.page || 1,
-        page_size: options.pageSize || 25,
-        q: options.query?.trim(),
-        kind: options.kind,
-        status: options.status
-      }),
-      { signal: options.signal }
-    ).then((data) => page(data, "The Lock-in codes response was incomplete."));
-  },
-  lockinCode: (codeId) => request(`/operations/admin/lockin-codes/${id(codeId, "Lock-in code identifier")}`),
-  createLockinCodes(body) {
-    return request("/operations/admin/lockin-codes", {
-      method: "POST",
-      body: { ...body, reason: reason(body.reason) }
-    });
-  },
-  lockinCodeAction(codeId, body) {
-    return request(`/operations/admin/lockin-codes/${id(codeId, "Lock-in code identifier")}/actions`, {
-      method: "POST",
-      body: { ...body, reason: reason(body.reason) }
-    });
-  },
-
   campaigns: (options = {}) => request(pagePath("/operations/admin/notifications/campaigns", options)).then((data) => page(data, "The notification campaign list response was incomplete.")),
   createCampaign(body) {
     return request("/operations/admin/notifications/campaigns", { method: "POST", body: { ...body, reason: reason(body.reason) } });

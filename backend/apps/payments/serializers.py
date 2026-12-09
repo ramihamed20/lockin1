@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from platform_core.api.serializers import StrictSerializer
 
-from .models import LockinCodeRedemption, ManualRechargeSubmission, Payment
+from .models import ManualRechargeSubmission, Payment
 
 
 class PaymentSerializer(serializers.ModelSerializer[Payment]):
@@ -74,54 +74,6 @@ class ManualRechargeRequestSerializer(StrictSerializer):
     plan_id = serializers.UUIDField()
     recharge_codes = _recharge_codes_field()
     pay_in_installments = serializers.BooleanField(required=False, default=False)
-    lockin_code = serializers.CharField(
-        max_length=40, required=False, allow_blank=True, default=""
-    )
-
-
-class LockinCodePreviewRequestSerializer(StrictSerializer):
-    code = serializers.CharField(max_length=40)
-    plan_id = serializers.UUIDField(required=False, allow_null=True, default=None)
-
-
-class LockinCodeRedeemRequestSerializer(StrictSerializer):
-    code = serializers.CharField(max_length=40)
-
-
-class LockinCodeRedemptionSerializer(serializers.ModelSerializer[LockinCodeRedemption]):
-    code = serializers.CharField(source="lockin_code.code", read_only=True)
-    kind = serializers.CharField(source="lockin_code.kind", read_only=True)
-    plan_title = serializers.SerializerMethodField()
-    duration_days = serializers.IntegerField(
-        source="lockin_code.duration_days", read_only=True, allow_null=True
-    )
-
-    class Meta:
-        model = LockinCodeRedemption
-        fields = (
-            "id",
-            "code",
-            "kind",
-            "status",
-            "discount_percent",
-            "original_amount_minor",
-            "discount_amount_minor",
-            "final_amount_minor",
-            "plan_title",
-            "duration_days",
-            "payment_id",
-            "subscription_id",
-            "redeemed_at",
-            "released_at",
-        )
-        read_only_fields = fields
-
-    def get_plan_title(self, redemption: LockinCodeRedemption) -> str:
-        if redemption.subscription and redemption.subscription.plan_version:
-            return redemption.subscription.plan_version.title
-        if redemption.lockin_code.plan and redemption.lockin_code.plan.current_version:
-            return redemption.lockin_code.plan.current_version.title
-        return ""
 
 
 class ManualInstallmentRequestSerializer(StrictSerializer):

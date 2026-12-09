@@ -21,23 +21,9 @@ def issue_paid_invoice(*, payment_id: UUID) -> tuple[Invoice, bool]:
     existing = Invoice.objects.filter(payment=payment).first()
     if existing is not None:
         return existing, False
-    snapshot = payment.price_snapshot or {}
-    raw_original = snapshot.get("original_amount_minor")
-    raw_discount = snapshot.get("discount_amount_minor")
-    if (
-        isinstance(raw_original, int)
-        and isinstance(raw_discount, int)
-        and raw_discount > 0
-        and raw_original - raw_discount == payment.amount_minor
-    ):
-        subtotal_minor = raw_original
-        discount_minor = raw_discount
-    else:
-        subtotal_minor = payment.amount_minor
-        discount_minor = 0
     validate_invoice_totals(
-        subtotal_minor=subtotal_minor,
-        discount_minor=discount_minor,
+        subtotal_minor=payment.amount_minor,
+        discount_minor=0,
         tax_minor=0,
         total_minor=payment.amount_minor,
     )
@@ -53,8 +39,7 @@ def issue_paid_invoice(*, payment_id: UUID) -> tuple[Invoice, bool]:
         status=Invoice.Status.PAID,
         currency=payment.currency,
         currency_exponent=payment.currency_exponent,
-        subtotal_minor=subtotal_minor,
-        discount_minor=discount_minor,
+        subtotal_minor=payment.amount_minor,
         total_minor=payment.amount_minor,
         amount_paid_minor=payment.amount_minor,
         period_started_at=payment.subscription.current_period_started_at,
@@ -62,6 +47,7 @@ def issue_paid_invoice(*, payment_id: UUID) -> tuple[Invoice, bool]:
         issued_at=issued_at,
         paid_at=issued_at,
     )
+    snapshot = payment.price_snapshot
     InvoiceLine.objects.create(
         invoice=invoice,
         line_number=1,

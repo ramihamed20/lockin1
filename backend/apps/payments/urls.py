@@ -2,11 +2,8 @@ from django.urls import path
 
 from .telegram_views import TelegramWebhookView
 from .views import (
-    LockinCodePreviewView,
-    LockinCodeRedeemView,
     ManualInstallmentPaymentView,
     ManualLibyanaPaymentView,
-    MyLockinCodeRedemptionsView,
     MyPaymentsView,
     PaymentIntentView,
 )
@@ -21,21 +18,6 @@ urlpatterns = [
         "payments/manual-libyana/installment",
         ManualInstallmentPaymentView.as_view(),
         name="manual-libyana-installment",
-    ),
-    path(
-        "payments/lockin-codes/preview",
-        LockinCodePreviewView.as_view(),
-        name="lockin-code-preview",
-    ),
-    path(
-        "payments/lockin-codes/redeem",
-        LockinCodeRedeemView.as_view(),
-        name="lockin-code-redeem",
-    ),
-    path(
-        "payments/lockin-codes/mine",
-        MyLockinCodeRedemptionsView.as_view(),
-        name="lockin-code-mine",
     ),
     # Public by URL, authenticated by the secret header Telegram echoes. Kept
     # under billing/ alongside the provider webhook it resembles.
