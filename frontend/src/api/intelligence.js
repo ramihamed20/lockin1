@@ -282,9 +282,23 @@ export const intelligenceApi = {
    */
   starmoAction: (action, args = {}) =>
     request("/intelligence/starmo/action", { method: "POST", body: { action, args } }),
-  /** @param {string} message */
-  starmoMessage: (message) =>
-    request("/intelligence/starmo/message", { method: "POST", body: { message } }),
+  /**
+   * @param {string} message
+   * @param {{ document_id?: string, page?: number, companion?: "starmo"|"starsea", language?: "ar"|"en", history?: Array<{ role: "user"|"assistant", text: string }>, surface?: string }} [options]
+   */
+  starmoMessage: (message, options = {}) =>
+    request("/intelligence/starmo/message", {
+      method: "POST",
+      body: {
+        message,
+        ...(options.document_id ? { document_id: options.document_id } : {}),
+        ...(options.page ? { page: options.page } : {}),
+        ...(options.companion ? { companion: options.companion } : {}),
+        ...(options.language ? { language: options.language } : {}),
+        ...(Array.isArray(options.history) && options.history.length ? { history: options.history } : {}),
+        ...(options.surface ? { surface: options.surface } : {}),
+      },
+    }),
   /** @param {{ intervention_id?: string, surface?: string, active_activity?: string }} [payload] */
   starmoNudgeSurface: (payload = {}) =>
     request("/intelligence/starmo/nudge-surface", { method: "POST", body: payload }),

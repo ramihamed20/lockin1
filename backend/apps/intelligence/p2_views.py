@@ -546,8 +546,52 @@ class StudentStarmoMessageView(APIView):
         _require_premium(user)
         body = request.data if isinstance(request.data, dict) else {}
         message = str(body.get("message", "")).strip()
+        doc_raw = body.get("document_id")
+        doc_id: UUID | None = None
+        if doc_raw:
+            try:
+                doc_id = UUID(str(doc_raw))
+            except ValueError as exc:
+                raise ValidationError({"document_id": "Invalid UUID."}) from exc
+        page_raw = body.get("page")
+        page: int | None = None
+        if page_raw is not None and str(page_raw).strip() != "":
+            try:
+                parsed_page = int(page_raw)
+            except (TypeError, ValueError) as exc:
+                raise ValidationError({"page": "Invalid page number."}) from exc
+            if parsed_page > 0:
+                page = parsed_page
+        companion = str(body.get("companion", "starmo")).strip().lower()[:16]
+        language_raw = str(body.get("language", "")).strip().lower()
+        language = language_raw if language_raw in ("ar", "en") else None
+        surface = str(body.get("surface", "")).strip().lower()[:32]
+        history_raw = body.get("history")
+        history: list[dict[str, str]] | None = None
+        if isinstance(history_raw, list):
+            cleaned_history: list[dict[str, str]] = []
+            for item in history_raw[-6:]:
+                if not isinstance(item, dict):
+                    continue
+                role = str(item.get("role", "")).strip().lower()
+                text = str(item.get("text", "")).strip()[:240]
+                if role in ("user", "assistant") and text:
+                    cleaned_history.append({"role": role, "text": text})
+            if cleaned_history:
+                history = cleaned_history
         try:
-            return Response(route_starmo_deterministic_message(user=user, message=message))
+            return Response(
+                route_starmo_deterministic_message(
+                    user=user,
+                    message=message,
+                    document_id=doc_id,
+                    page=page,
+                    companion=companion,
+                    language=language,
+                    history=history,
+                    surface=surface,
+                )
+            )
         except PermissionError as exc:
             raise PermissionDenied(str(exc)) from exc
         except ValueError as exc:

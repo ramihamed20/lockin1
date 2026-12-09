@@ -30,6 +30,7 @@ from .ai_privacy import PRIVACY_PUBLIC_CURRICULUM
 from .privacy import get_or_create_memory_profile
 
 PROMPT_VERSION_STARMO = "starmo_edu_v1"
+PROMPT_VERSION_STARMO_SHEET = "starmo_sheet_chat_v1"
 PROMPT_VERSION_GEN = "edu_gen_v1"
 PROMPT_VERSION_DECISIONS = "kg_decisions_v1"
 
@@ -68,6 +69,54 @@ def _authorized_node_ids_for_user(user: User) -> set[UUID] | None:
 # ---------------------------------------------------------------------------
 
 
+def resolve_authorized_sheet_grounding(
+    *,
+    user: User,
+    document_id: UUID | None,
+    page: int | None = None,
+) -> dict[str, Any] | None:
+    """Return strictly non-PII curriculum grounding for an authorized sheet."""
+    if document_id is None:
+        return None
+    lo = (
+        LearningObject.objects.select_related("published_version", "current_version")
+        .filter(pk=document_id)
+        .first()
+    )
+    if lo is None:
+        return None
+    allowed_nodes = _authorized_node_ids_for_user(user)
+    if allowed_nodes is not None:
+        if lo.published_version_id is None:
+            return None
+        if lo.education_node_id is not None and lo.education_node_id not in allowed_nodes:
+            return None
+    version = lo.published_version or (lo.current_version if allowed_nodes is None else None)
+    if version is None:
+        return None
+
+    cards_qs = StudyAssistanceIdea.objects.filter(source_version=version, is_published=True)
+    cards: list[dict[str, Any]] = []
+    if page is not None and page > 0:
+        cards = list(
+            cards_qs.filter(page=page)
+            .order_by("position", "id")
+            .values("page", "teaser", "question", "explanation")[:3]
+        )
+    if not cards:
+        cards = list(
+            cards_qs.order_by("page", "position", "id").values(
+                "page", "teaser", "question", "explanation"
+            )[:3]
+        )
+    return {
+        "document_id": str(lo.pk),
+        "title": str(version.title or "").strip(),
+        "page": page if (page is not None and page > 0) else None,
+        "cards": cards,
+    }
+
+
 def enhance_starmo_educational_reply(
     *,
     user: User,
@@ -76,21 +125,51 @@ def enhance_starmo_educational_reply(
     concept_title_ar: str = "",
     language: str = "en",
     deterministic_fallback_text: str = "",
+    companion_name: str = "Starmo",
+    sheet_title: str = "",
+    page_number: int | None = None,
+    sheet_context: str = "",
+    history: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Optional zero-PII Google AI educational explanation for Starmo/Starsea."""
-    topic_label = concept_title_ar if (language == "ar" and concept_title_ar) else concept_title_en
+    clean_companion = "Starsea" if str(companion_name).strip().lower() == "starsea" else "Starmo"
+    topic_label = (
+        sheet_title
+        or (concept_title_ar if (language == "ar" and concept_title_ar) else concept_title_en)
+    )
     sys_inst = (
-        "You are Starmo, an academic study companion for dentistry and medical students. "
-        "Provide concise, accurate academic revision explanations in Arabic or English. "
+        f"You are {clean_companion}, an academic study companion for dentistry and medical "
+        "students. Provide clear, friendly, concise academic study explanations in the "
+        "student's language (Arabic or English; keep key medical/dental terms accurate). "
         "Never give clinical diagnosis, prescriptions, or patient treatment advice. "
         "Never invent citations or claim to be a teacher."
     )
-    prompt = (
-        f"Language: {language}\n"
-        f"Academic Topic: {topic_label or 'General biomedical study'}\n"
-        f"Study Question: {question_text[:600]}\n"
-        "Respond in <= 120 words focused on academic exam understanding."
+    has_sheet_chat = bool(sheet_title or page_number or sheet_context or history)
+    prompt_parts = [f"Language: {language}"]
+    if sheet_title:
+        page_label = f" (Page {page_number})" if page_number else ""
+        prompt_parts.append(f"Current Sheet: {sheet_title[:160]}{page_label}")
+    else:
+        prompt_parts.append(f"Academic Topic: {topic_label or 'General biomedical study'}")
+    if sheet_context:
+        prompt_parts.append(f"Sheet Study Notes:\n{sheet_context[:900]}")
+    if history:
+        turns = []
+        for item in history[-4:]:
+            role = "Student" if item.get("role") == "user" else clean_companion
+            text = str(item.get("text", "")).strip()[:240]
+            if text:
+                turns.append(f"{role}: {text}")
+        if turns:
+            prompt_parts.append("Recent Chat:\n" + "\n".join(turns))
+    prompt_parts.append(f"Study Question: {question_text[:600]}")
+    prompt_parts.append(
+        "Respond in <= 160 words focused on academic exam understanding and clarity."
+        if has_sheet_chat
+        else "Respond in <= 120 words focused on academic exam understanding."
     )
+    prompt = "\n".join(prompt_parts)
+
     fallback_ar = (
         f"ملخص دراسي سريع حول {topic_label or 'المفهوم'}: "
         "راجع صفحات الشيت المعتمدة وبطاقات المراجعة."
@@ -111,7 +190,7 @@ def enhance_starmo_educational_reply(
         operation="generate",
         privacy_class=PRIVACY_PUBLIC_CURRICULUM,
         user_id=str(user.pk),
-        prompt_version=PROMPT_VERSION_STARMO,
+        prompt_version=PROMPT_VERSION_STARMO_SHEET if has_sheet_chat else PROMPT_VERSION_STARMO,
         required_flag="google_ai_starmo",
     )
     return {

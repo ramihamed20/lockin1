@@ -601,12 +601,99 @@ def route_starmo_deterministic_message(
     user: User,
     message: str,
     now: datetime | None = None,
+    document_id: UUID | None = None,
+    page: int | None = None,
+    companion: str = "starmo",
+    language: str | None = None,
+    history: list[dict[str, str]] | None = None,
+    surface: str = "",
 ) -> dict[str, Any]:
-    """Deterministic bilingual message router for unified Starmo/Starsea ($0 AI)."""
+    """Bilingual message router for unified Starmo/Starsea (sheet AI chat + deterministic tools)."""
     _require_premium_entitlement(user)
     clean = str(message or "").strip()
     if not clean:
         raise ValueError("Message is required.")
+
+    companion_key = (
+        "starsea" if str(companion or "").strip().lower() in ("starsea", "girl") else "starmo"
+    )
+    companion_name = "Starsea" if companion_key == "starsea" else "Starmo"
+    has_ar = any("\u0600" <= ch <= "\u06ff" for ch in clean)
+    resolved_lang = (
+        "ar"
+        if has_ar
+        else ("ar" if str(language or "").strip().lower() == "ar" else "en")
+    )
+
+    if surface == "sheet_chat" or document_id is not None:
+        from .ai_features import (
+            enhance_starmo_educational_reply,
+            resolve_authorized_sheet_grounding,
+        )
+
+        grounding = resolve_authorized_sheet_grounding(
+            user=user, document_id=document_id, page=page
+        )
+        sheet_title = grounding["title"] if grounding else ""
+        sheet_page = grounding["page"] if grounding else (page if page and page > 0 else None)
+        cards = grounding["cards"] if grounding else []
+        sheet_context = "\n".join(
+            f"- (p.{c['page'] or 'all'}) {c['question']}: {str(c['explanation'])[:220]}"
+            for c in cards
+        )
+        if cards:
+            lead = cards[0]
+            fallback_text = (
+                f"{lead['question']}\n{str(lead['explanation'])[:320]}"
+                if resolved_lang == "ar"
+                else f"{lead['question']}\n{str(lead['explanation'])[:320]}"
+            )
+        elif resolved_lang == "ar":
+            title_part = f" في «{sheet_title}»" if sheet_title else ""
+            page_part = f" (صفحة {sheet_page})" if sheet_page else ""
+            fallback_text = (
+                f"أنا {companion_name}. سؤالك{title_part}{page_part} وصل، "
+                "لكن الذكاء الاصطناعي غير مفعّل حالياً—راجع بطاقات رفيق الدراسة "
+                "لهذه الصفحة أو أعد المحاولة بعد قليل."
+            )
+        else:
+            title_part = f' in "{sheet_title}"' if sheet_title else ""
+            page_part = f" (page {sheet_page})" if sheet_page else ""
+            fallback_text = (
+                f"I'm {companion_name}. Your question{title_part}{page_part} was received, "
+                "but AI chat is currently unavailable—review this page's Study Companion "
+                "cards or try again shortly."
+            )
+        enriched = enhance_starmo_educational_reply(
+            user=user,
+            question_text=clean,
+            language=resolved_lang,
+            deterministic_fallback_text=fallback_text,
+            companion_name=companion_name,
+            sheet_title=sheet_title,
+            page_number=sheet_page,
+            sheet_context=sheet_context,
+            history=history,
+        )
+        return {
+            "action": "sheet_chat",
+            "companion": companion_key,
+            "reply": enriched["reply"],
+            "reply_en": enriched["reply"],
+            "reply_ar": enriched["reply"],
+            "source": enriched["source"],
+            "model_id": enriched["model_id"],
+            "is_ai_generated": enriched["is_ai_generated"],
+            "fallback_reason": enriched["fallback_reason"],
+            "grounded_sheet": (
+                {"document_id": grounding["document_id"], "title": sheet_title, "page": sheet_page}
+                if grounding
+                else None
+            ),
+            "flags": all_intelligence_flags_status(),
+            "ai_cost_usd": 0.0,
+        }
+
     lower = clean.lower()
 
     # Check intelligence-specific intents first.
@@ -657,19 +744,21 @@ def route_starmo_deterministic_message(
     ):
         from .ai_features import enhance_starmo_educational_reply
 
-        is_ar = any("\u0600" <= ch <= "\u06ff" for ch in clean)
         enriched = enhance_starmo_educational_reply(
             user=user,
             question_text=clean,
-            language="ar" if is_ar else "en",
+            language="ar" if has_ar else "en",
             deterministic_fallback_text=sp_reply,
+            companion_name=companion_name,
         )
         return {
             "action": "educational_chat",
-            "reply_en": enriched["reply"] if not is_ar else sp_reply,
+            "companion": companion_key,
+            "reply": enriched["reply"],
+            "reply_en": enriched["reply"] if not has_ar else sp_reply,
             "reply_ar": (
                 enriched["reply"]
-                if is_ar
+                if has_ar
                 else "يمكنني مساعدتك بشرح دراسي مبسط لهذا المفهوم."
             ),
             "source": enriched["source"],
