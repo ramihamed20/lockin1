@@ -4136,6 +4136,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       x: readerMotionAxis(x - target.x, velocity.x),
       y: readerMotionAxis(y - target.y, velocity.y),
       scale: readerMotionAxis(logScale, velocity.scale),
+      minimumLogScale: pageDirection === "horizontal" ? Math.min(0, Math.log(HORIZONTAL_READING_ZOOM_FLOOR / zoom)) : -Infinity,
       anchorX: target.x - bounds.left,
       anchorY: target.y - bounds.top,
       zoom,

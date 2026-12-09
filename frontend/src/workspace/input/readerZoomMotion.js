@@ -15,7 +15,13 @@ export function advanceReaderMotion(motion, dt) {
   const elapsed = Math.min(.064, dt);
   motion.x = stepSpring(motion.x.value, motion.x.velocity, motion.targetX ?? 0, SETTLE, elapsed);
   motion.y = stepSpring(motion.y.value, motion.y.velocity, motion.targetY ?? 0, SETTLE, elapsed);
-  if (motion.scale) motion.scale = stepSpring(motion.scale.value, motion.scale.velocity, 0, SCALE_SETTLE, elapsed);
+  if (motion.scale) {
+    const scale = stepSpring(motion.scale.value, motion.scale.velocity, 0, SCALE_SETTLE, elapsed);
+    // Paged reading has a strict visual floor, including while an inherited
+    // zoom-out velocity settles against it.
+    const minimum = motion.minimumLogScale ?? -Infinity;
+    motion.scale = scale.value < minimum ? { value: minimum, velocity: 0, done: minimum === 0 } : scale;
+  }
   return motion.x.done && motion.y.done && (!motion.scale || motion.scale.done);
 }
 
