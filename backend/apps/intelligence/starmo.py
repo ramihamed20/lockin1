@@ -675,16 +675,35 @@ def route_starmo_deterministic_message(
             sheet_context=sheet_context,
             history=history,
         )
+        reply_text = enriched["reply"]
+        reason = str(enriched.get("fallback_reason") or "")
+        if not enriched["is_ai_generated"] and not cards and reason:
+            if reason == "no_eligible_verified_model_or_quota_exhausted":
+                reply_text = (
+                    f"أنا {companion_name}. لم يتم تفعيل نموذج AI أو تم الوصول للحد اليومي مؤقتاً—"
+                    "جرّب مجدداً بعد قليل أو فعّل النماذج من لوحة إدارة الذكاء الاصطناعي."
+                    if resolved_lang == "ar"
+                    else f"I'm {companion_name}. No AI model is currently enabled or the daily "
+                    "quota was reached—please try again shortly."
+                )
+            elif reason.startswith("privacy_blocked:"):
+                reply_text = (
+                    f"أنا {companion_name}. أستطيع مساعدتك فقط في الأسئلة الدراسية الأكاديمية "
+                    "(بدون معلومات شخصية أو تشخيص طبي)."
+                    if resolved_lang == "ar"
+                    else f"I'm {companion_name}. I can only help with academic study questions "
+                    "(without personal info or clinical diagnosis)."
+                )
         return {
             "action": "sheet_chat",
             "companion": companion_key,
-            "reply": enriched["reply"],
-            "reply_en": enriched["reply"],
-            "reply_ar": enriched["reply"],
+            "reply": reply_text,
+            "reply_en": reply_text,
+            "reply_ar": reply_text,
             "source": enriched["source"],
             "model_id": enriched["model_id"],
             "is_ai_generated": enriched["is_ai_generated"],
-            "fallback_reason": enriched["fallback_reason"],
+            "fallback_reason": reason,
             "grounded_sheet": (
                 {"document_id": grounding["document_id"], "title": sheet_title, "page": sheet_page}
                 if grounding

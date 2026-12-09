@@ -78,7 +78,7 @@ INTELLIGENCE_FLAG_OVERRIDES = {
     "personal_bundle_deterministic": _STAGING_P2,
     "starmo_proactive": _STAGING_P2,
     "google_ai_gateway": _STAGING_GOOGLE_AI,
-    "google_ai_starmo": False,
+    "google_ai_starmo": _STAGING_GOOGLE_AI,
     "google_ai_generation": False,
     "google_ai_decisions": _STAGING_GOOGLE_AI,
     "google_ai_embeddings": _STAGING_GOOGLE_AI,

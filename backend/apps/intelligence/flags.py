@@ -51,7 +51,7 @@ FLAG_DEPENDENCIES: Final[dict[str, tuple[str, ...]]] = {
 
 GOOGLE_AI_FLAG_DEPENDENCIES: Final[dict[str, tuple[str, ...]]] = {
     "google_ai_gateway": ("intelligence_core",),
-    "google_ai_starmo": ("google_ai_gateway", "starmo_proactive"),
+    "google_ai_starmo": ("google_ai_gateway",),
     "google_ai_generation": ("google_ai_gateway", "personal_bundle_deterministic"),
     "google_ai_decisions": ("google_ai_gateway", "knowledge_map"),
     "google_ai_embeddings": ("google_ai_gateway", "knowledge_map"),
