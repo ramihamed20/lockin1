@@ -1,6 +1,6 @@
 import { devices, expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
-import { WORKSPACE_GESTURE } from "../src/workspace/config.js";
+import { WORKSPACE_GESTURE, WORKSPACE_ZOOM } from "../src/workspace/config.js";
 import { keepRawInk } from "./helpers/workspaceSettings.js";
 
 const ROUTE = "/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace";
@@ -90,6 +90,136 @@ async function dispatchTouch(stage, type, pointerId, x, y) {
 
 test.describe("iPad gesture interruption", () => {
   test.use({ hasTouch: true, isMobile: true, userAgent: devices["iPad Pro 11"].userAgent });
+
+  test("a second pinch takes over a moving zoom and the remaining finger pans without drift", async ({ page }) => {
+    await mockAuthenticatedWorkspace(page);
+    await openWorkspace(page, { width: 834, height: 1194 });
+    await page.locator('[data-pdf-page="12"]').scrollIntoViewIfNeeded();
+    await waitForStableDocumentGeometry(page);
+
+    const result = await page.locator(".workspace-v2-document-stage").evaluate(async (stage) => {
+      const pdfPage = stage.querySelector('[data-pdf-page="12"]');
+      const root = stage.querySelector(".workspace-v2-a4-live-layer");
+      const bounds = stage.getBoundingClientRect();
+      const x = bounds.left + stage.clientWidth / 2;
+      const y = bounds.top + 380;
+      stage.scrollTop += pdfPage.getBoundingClientRect().top + pdfPage.offsetHeight * .38 - y;
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const pose = () => {
+        const rect = pdfPage.getBoundingClientRect();
+        return { top: rect.top + rect.height * .38, width: rect.width };
+      };
+      const touch = (type, id, dx, dy = 0) => stage.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, pointerType: "touch", isPrimary: id === 11, clientX: x + dx, clientY: y + dy,
+        bubbles: true, cancelable: true, buttons: type === "pointerup" ? 0 : 1
+      }));
+      touch("pointerdown", 11, -10);
+      touch("pointerdown", 12, 10);
+      touch("pointermove", 11, -360);
+      touch("pointermove", 12, 360);
+      await frame();
+      await frame();
+      touch("pointerup", 11, -360);
+      touch("pointerup", 12, 360);
+      await frame();
+      await frame();
+      const settling = root.classList.contains("is-zoom-settling");
+      const beforeReverse = pose();
+      touch("pointerdown", 11, -110);
+      touch("pointerdown", 12, 110);
+      const atReverse = pose();
+      touch("pointermove", 11, -55);
+      touch("pointermove", 12, 55);
+      await frame();
+      await frame();
+      const beforeHandoff = pose();
+      touch("pointerup", 11, -55);
+      const atHandoff = pose();
+      await frame();
+      await frame();
+      const held = pose();
+      touch("pointermove", 12, 55, -85);
+      await frame();
+      const dragged = pose();
+      touch("pointerup", 12, 55, -85);
+      return { settling, beforeReverse, atReverse, beforeHandoff, atHandoff, held, dragged };
+    });
+    expect(result.settling).toBe(true);
+    expect(Math.abs(result.atReverse.width - result.beforeReverse.width)).toBeLessThan(2);
+    expect(Math.abs(result.atReverse.top - result.beforeReverse.top)).toBeLessThan(2);
+    expect(result.beforeHandoff.width).toBeLessThan(result.atReverse.width * .92);
+    expect(Math.abs(result.atHandoff.top - result.beforeHandoff.top)).toBeLessThan(3);
+    expect(Math.abs(result.atHandoff.width - result.beforeHandoff.width)).toBeLessThan(2);
+    expect(Math.abs(result.held.top - result.atHandoff.top)).toBeLessThan(1);
+    expect(Math.abs(result.held.width - result.atHandoff.width)).toBeLessThan(1);
+    expect(Math.abs(result.dragged.top - result.held.top + 85)).toBeLessThan(3);
+    await expect(page.locator(".workspace-v2-a4-live-layer")).not.toHaveClass(/is-live-pinching|is-zoom-settling/);
+  });
+
+  test("reversing animated zoom keeps the current visual scale and focal position", async ({ page }) => {
+    await mockAuthenticatedWorkspace(page);
+    await openWorkspace(page, { width: 1194, height: 834 });
+    await page.locator('[data-pdf-page="12"]').scrollIntoViewIfNeeded();
+    await waitForStableDocumentGeometry(page);
+
+    const result = await page.locator(".workspace-v2-document-stage").evaluate(async (stage) => {
+      const pdfPage = stage.querySelector('[data-pdf-page="12"]');
+      const anchorY = stage.getBoundingClientRect().top + 180;
+      stage.scrollTop += pdfPage.getBoundingClientRect().top + pdfPage.offsetHeight * .34 - anchorY;
+      const pose = () => {
+        const rect = pdfPage.getBoundingClientRect();
+        return { width: rect.width, anchor: rect.top + rect.height * .34 };
+      };
+      const zoom = (key) => stage.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true, cancelable: true }));
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const before = pose();
+      zoom("=");
+      const started = pose();
+      for (let count = 0; count < 8 && pose().width < before.width + 3; count += 1) await frame();
+      const inFlight = pose();
+      zoom("-");
+      const reversed = pose();
+      return { before, started, inFlight, reversed };
+    });
+    expect(Math.abs(result.started.width - result.before.width)).toBeLessThan(2);
+    expect(result.inFlight.width).toBeGreaterThan(result.before.width + 3);
+    expect(result.inFlight.width).toBeLessThan(result.before.width * 1.23);
+    expect(Math.abs(result.reversed.width - result.inFlight.width)).toBeLessThan(2);
+    expect(Math.abs(result.reversed.anchor - result.inFlight.anchor)).toBeLessThan(3);
+    await expect(page.locator(".workspace-v2-a4-live-layer")).not.toHaveClass(/is-zoom-settling/);
+    await expect(page.locator('[data-pdf-page="12"]')).toBeInViewport();
+  });
+
+  test("zoom takes over an in-flight page center from the displayed position", async ({ page }) => {
+    await mockAuthenticatedWorkspace(page);
+    await openWorkspace(page, { width: 1194, height: 834 });
+    await page.locator('[data-pdf-page="12"]').scrollIntoViewIfNeeded();
+    await expect(page.locator(".workspace-v2-page-number strong")).toHaveText("12");
+    await page.locator(".workspace-v2-page-number").click();
+    const result = await page.locator(".workspace-v2-document-stage").evaluate(async (stage) => {
+      const next = document.querySelector('#workspace-page-navigator button[aria-label="Next page"]');
+      const initial = stage.scrollTop;
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      next.click();
+      const afterClick = stage.scrollTop;
+      for (let count = 0; count < 8 && stage.scrollTop <= initial + 5; count += 1) await frame();
+      const coasting = stage.scrollTop;
+      const pdfPage = stage.querySelector('[data-pdf-page="12"]');
+      const before = pdfPage.getBoundingClientRect();
+      stage.dispatchEvent(new KeyboardEvent("keydown", { key: "=", ctrlKey: true, bubbles: true, cancelable: true }));
+      const after = pdfPage.getBoundingClientRect();
+      return {
+        initial, afterClick, coasting,
+        shift: after.top - before.top,
+        scale: after.width / before.width
+      };
+    });
+    expect(Math.abs(result.afterClick - result.initial)).toBeLessThan(1);
+    expect(result.coasting).toBeGreaterThan(result.initial + 5);
+    expect(Math.abs(result.shift)).toBeLessThan(3);
+    expect(result.scale).toBeCloseTo(1, 2);
+    await expect(page.locator(".workspace-v2-a4-live-layer")).not.toHaveClass(/is-zoom-settling/);
+  });
 
   test("rapid pinch in, pinch out and drag preserve the reading position", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -364,7 +494,7 @@ async function exactPinch(page, { xRatio, yRatio, targetScale, moveX = 0, moveY 
     intrinsicWidth: documentBounds.width / initialScale
   };
   const initialHalfSpan = 34;
-  const targetHalfSpan = initialHalfSpan * (targetScale / initialScale);
+  const targetHalfSpan = initialHalfSpan * Math.pow(targetScale / initialScale, 1 / WORKSPACE_ZOOM.pinchSensitivity);
   const targetFocal = { x: initialPoint.x + moveX, y: initialPoint.y + moveY };
 
   await dispatchTouch(stage, "pointerdown", 11, initialPoint.x - initialHalfSpan, initialPoint.y);
@@ -390,8 +520,7 @@ async function exactPinch(page, { xRatio, yRatio, targetScale, moveX = 0, moveY 
   await expect(page.locator(".workspace-v2-a4-live-layer")).not.toHaveClass(/is-live-pinching|is-zoom-settling|is-springing-back/);
 
   const committedScale = await readerScale(page);
-  const snappedScale = Math.round(targetScale * 20) / 20;
-  expect(Math.abs(committedScale - snappedScale)).toBeLessThan(1e-6);
+  expect(Math.abs(committedScale - targetScale)).toBeLessThan(.002);
   const committedPoint = await anchoredPhysicalPagePoint(page, physicalAnchor);
   await expectHorizontalFocalOrPhysicalEdge(page, committedPoint.x, targetFocal.x);
   // The spring has released by now, so a constrained gesture must have settled
@@ -508,7 +637,7 @@ test("last-page zoom-out reconciles from post-layout scroll without jumping", as
   await expect(page.locator(".workspace-v2-a4-page[data-pdf-page]").last()).toBeInViewport({ ratio: 0.1 });
 });
 
-test("high zoom follows fractional gestures then settles to 5% increments", async ({ page }) => {
+test("high zoom preserves the fractional pinch target through settlement", async ({ page }) => {
   test.setTimeout(60_000);
   await mockAuthenticatedWorkspace(page);
   await openWorkspace(page, { width: 1280, height: 800 });
@@ -614,7 +743,7 @@ test("zoom-out rubber-bands and settles at the desktop 120% minimum", async ({ p
   const center = { x: viewport.x + viewport.width / 2, y: viewport.y + viewport.height / 2 };
   const halfSpan = 80;
   const targetScale = 0.35;
-  const targetHalfSpan = halfSpan * (targetScale / 2.478);
+  const targetHalfSpan = halfSpan * Math.pow(targetScale / 2.478, 1 / WORKSPACE_ZOOM.pinchSensitivity);
   const movedCenter = { x: center.x + 500, y: center.y + 400 };
   await dispatchTouch(stage, "pointerdown", 41, center.x - halfSpan, center.y);
   await dispatchTouch(stage, "pointerdown", 42, center.x + halfSpan, center.y);
