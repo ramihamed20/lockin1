@@ -8,6 +8,7 @@ services:
     mem_limit: 512m
     environment: &staging-settings
       DJANGO_SETTINGS_MODULE: config.settings.staging
+      STAGING_GOOGLE_AI_ENABLED: ${STAGING_GOOGLE_AI_ENABLED:-false}
   preflight:
     mem_limit: 384m
     environment: *staging-settings

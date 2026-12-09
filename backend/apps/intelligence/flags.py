@@ -214,16 +214,19 @@ def _load_cached_entries() -> dict[str, Any]:
 
 
 def _raw_flag_value(key: str, *, stored: dict[str, Any] | None = None) -> bool:
-    """Read raw boolean flag value from ConfigurationEntry (fallback: settings, default False)."""
+    """Read hard overrides, explicit database values, then optional defaults."""
     if key not in _ALL_FLAG_DEPENDENCIES:
         return False
     overrides = getattr(settings, "INTELLIGENCE_FLAG_OVERRIDES", None)
     if isinstance(overrides, dict) and key in overrides:
         return bool(overrides[key])
     entries = stored if stored is not None else _load_cached_entries()
-    if key not in entries:
-        return False
-    return bool(entries[key])
+    if key in entries:
+        return bool(entries[key])
+    defaults = getattr(settings, "INTELLIGENCE_FLAG_DEFAULTS", None)
+    if isinstance(defaults, dict):
+        return bool(defaults.get(key, False))
+    return False
 
 
 def is_flag_enabled(flag_key: str) -> bool:

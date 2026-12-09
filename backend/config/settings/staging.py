@@ -77,9 +77,12 @@ INTELLIGENCE_FLAG_OVERRIDES = {
     "smart_recovery_v1": _STAGING_P2,
     "personal_bundle_deterministic": _STAGING_P2,
     "starmo_proactive": _STAGING_P2,
+}
+
+# Google AI switches are database-authoritative, including emergency disable.
+# An explicit operator opt-in is only a default for missing gateway/chat rows.
+# Other AI features remain off until individually enabled by an administrator.
+INTELLIGENCE_FLAG_DEFAULTS = {
     "google_ai_gateway": _STAGING_GOOGLE_AI,
     "google_ai_starmo": _STAGING_GOOGLE_AI,
-    "google_ai_generation": False,
-    "google_ai_decisions": _STAGING_GOOGLE_AI,
-    "google_ai_embeddings": _STAGING_GOOGLE_AI,
 }
