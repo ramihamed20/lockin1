@@ -24,6 +24,7 @@ const AdminAutomationHub = lazyWithRecovery(() => import("./admin/AdminAutomatio
 const WalletAdminPilot = lazyWithRecovery(() => import("./admin/WalletAdminPilot.jsx"));
 const PaymentsConsole = lazyWithRecovery(() => import("./admin/PaymentsConsole.jsx"));
 const SubscriptionsConsole = lazyWithRecovery(() => import("./admin/SubscriptionsConsole.jsx"));
+const LockinCodesConsole = lazyWithRecovery(() => import("./admin/LockinCodesConsole.jsx"));
 const LofiScenesPanel = lazyWithRecovery(() => import("./admin/LofiScenesPanel.jsx"));
 const FeedbackInbox = lazyWithRecovery(() => import("./admin/FeedbackInbox.jsx"));
 const SubjectRequestsInbox = lazyWithRecovery(() => import("./admin/SubjectRequestsInbox.jsx"));
@@ -61,6 +62,7 @@ export default function OperationsAdmin({ operationsSession, theme, onThemeChang
     "ai-management": <AIManagementAdmin canManage={hasOperationalCapability(operationsSession, "content.manage")} />,
     purchases: <PaymentsConsole canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} key={initialQuery} initialQuery={initialQuery} canManage={hasOperationalCapability(operationsSession, "payments.manage")} />,
     subscriptions: <><SubscriptionsConsole canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} key={initialQuery} initialQuery={initialQuery} canManage={hasOperationalCapability(operationsSession, "subscriptions.manage")} /><Plans operationsSession={operationsSession} /></>,
+    codes: <LockinCodesConsole canManage={hasOperationalCapability(operationsSession, "subscriptions.manage")} />,
     "free-access": <FreeAccessManagement canManage={hasOperationalCapability(operationsSession, "subscriptions.manage")} canViewAnalytics={hasOperationalCapability(operationsSession, "analytics.view")} />,
     notifications: <Notifications operationsSession={operationsSession} />,
     feedback: <><SubjectRequestsInbox canManage={hasOperationalCapability(operationsSession, "moderation.manage")} /><FeedbackInbox canManage={hasOperationalCapability(operationsSession, "moderation.manage")} /></>,

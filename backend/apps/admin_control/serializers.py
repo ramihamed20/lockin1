@@ -313,3 +313,30 @@ class SubscriptionAdminEventSerializer(serializers.ModelSerializer[SubscriptionA
             "created_at",
         )
         read_only_fields = fields
+
+
+class LockinCodeCreateSerializer(StrictSerializer):
+    kind = serializers.ChoiceField(choices=("discount", "free_subscription"))
+    discount_percent = serializers.ChoiceField(
+        choices=(25, 50, 75), required=False, allow_null=True, default=None
+    )
+    plan_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    duration_days = serializers.IntegerField(
+        min_value=1, max_value=730, required=False, allow_null=True, default=None
+    )
+    code = serializers.CharField(
+        max_length=40, trim_whitespace=True, required=False, allow_blank=True, default=""
+    )
+    quantity = serializers.IntegerField(min_value=1, max_value=100, required=False, default=1)
+    max_uses = serializers.IntegerField(min_value=1, max_value=10000, required=False, default=1)
+    expires_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
+    note = serializers.CharField(
+        max_length=240, trim_whitespace=True, required=False, allow_blank=True, default=""
+    )
+    reason = serializers.CharField(min_length=8, max_length=500, trim_whitespace=True)
+
+
+class LockinCodeActionSerializer(StrictSerializer):
+    action = serializers.ChoiceField(choices=("disable", "enable"))
+    reason = serializers.CharField(min_length=8, max_length=500, trim_whitespace=True)
+

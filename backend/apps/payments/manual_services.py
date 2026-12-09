@@ -35,9 +35,17 @@ from .installments import (
     installments_available,
     is_installment_suspension,
 )
+from .lockin_codes import (
+    LockinCodeError,
+    compute_discount,
+    lock_and_validate_discount_code,
+    record_discount_redemption,
+    release_discount_code_for_payment,
+)
 from .models import (
     PARTIAL_COLLECTION_FAILURE_CODE,
     InstallmentAgreement,
+    LockinCode,
     ManualRechargeCode,
     ManualRechargeSubmission,
     Payment,
@@ -356,6 +364,7 @@ def submit_manual_recharge(
     recharge_codes: list[str],
     idempotency_key: str,
     pay_in_installments: bool = False,
+    lockin_code: str = "",
 ) -> ManualPaymentResult:
     if len(idempotency_key.strip()) < 12:
         raise ManualPaymentError("A stable idempotency key is required.")
@@ -379,7 +388,13 @@ def submit_manual_recharge(
         raise ManualPaymentError("This question-only plan is for Tripoli Dentistry Year 2.")
     if price.first_subscription_only and not _first_subscription_offer_available(user=user):
         raise ManualPaymentError("The first-subscription offer has already been used.")
-    if price.amount_minor == 5 * (10**price.currency_exponent) and len(recharge_codes) != 1:
+    if lockin_code.strip() and pay_in_installments:
+        raise ManualPaymentError("Discount codes cannot be combined with installment plans.")
+    if (
+        not lockin_code.strip()
+        and price.amount_minor == 5 * (10**price.currency_exponent)
+        and len(recharge_codes) != 1
+    ):
         raise ManualPaymentError("The 5 LYD plan accepts exactly one recharge card code.")
     if free_access_ends_at(user) is not None:
         raise ManualPaymentError("Your program is free for now, so no payment is needed.")
@@ -502,6 +517,27 @@ def submit_manual_recharge(
         paid_start, paid_end = paid_period_window(
             subscription=subscription, price=price, effective_at=now
         )
+    applied_code: LockinCode | None = None
+    discount_minor = 0
+    payment_amount_minor: int | None = installment_amounts[0] if pay_in_installments else None
+    if lockin_code.strip():
+        try:
+            applied_code = lock_and_validate_discount_code(
+                raw_code=lockin_code,
+                user=user,
+                plan_id=price.plan_version.plan_id,
+                now=now,
+            )
+            discount_minor, final_minor = compute_discount(
+                amount_minor=price.amount_minor,
+                discount_percent=int(applied_code.discount_percent or 0),
+            )
+        except LockinCodeError as error:
+            raise ManualPaymentError(str(error)) from error
+        payment_amount_minor = final_minor
+        if final_minor == 5 * (10**price.currency_exponent) and len(recharge_codes) != 1:
+            raise ManualPaymentError("The 5 LYD total accepts exactly one recharge card code.")
+
     original_status = subscription.status
     subscription.plan_version = price.plan_version
     subscription.save(update_fields=("plan_version", "updated_at"))
@@ -510,8 +546,33 @@ def submit_manual_recharge(
         subscription=subscription,
         price=price,
         idempotency_key=idempotency_key,
-        amount_minor=installment_amounts[0] if pay_in_installments else None,
+        amount_minor=payment_amount_minor,
     )
+    if applied_code is not None:
+        snapshot = dict(payment.price_snapshot or {})
+        snapshot.update(
+            {
+                "lockin_code": applied_code.code,
+                "discount_percent": applied_code.discount_percent,
+                "original_amount_minor": price.amount_minor,
+                "discount_amount_minor": discount_minor,
+                "final_amount_minor": payment.amount_minor,
+            }
+        )
+        payment.price_snapshot = snapshot
+        try:
+            record_discount_redemption(
+                lockin_code=applied_code,
+                user=user,
+                payment=payment,
+                subscription=subscription,
+                original_amount_minor=price.amount_minor,
+                discount_amount_minor=discount_minor,
+                final_amount_minor=payment.amount_minor,
+                now=now,
+            )
+        except LockinCodeError as error:
+            raise ManualPaymentError(str(error)) from error
     if pay_in_installments:
         agreement = InstallmentAgreement.objects.create(
             account=account,
@@ -532,6 +593,7 @@ def submit_manual_recharge(
         update_fields=(
             "method",
             "status",
+            "price_snapshot",
             "installment_agreement",
             "installment_number",
             "revision",
@@ -1004,6 +1066,7 @@ def review_manual_recharge(
             # holding a trial that ended while the card was in the queue.
             subscription = refresh_subscription(subscription=subscription, now=now)
             sync_subscription_entitlements(subscription_id=subscription.id)
+        release_discount_code_for_payment(payment=payment, now=now)
         notification_title = "تم رفض الدفع" if arabic else "Payment rejected"
         notification_body = (
             "توجد مشكلة في الدفع. تواصل لاستكماله أو لاسترداد القيمة المحصلة فعليًا. "
