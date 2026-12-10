@@ -1165,7 +1165,11 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
       const controller = drawerMotion.current;
       const state = controller?.spring.getState();
       const hidden = node => !node || getComputedStyle(node).display === "none" || getComputedStyle(node).visibility === "hidden";
-      const closed = hidden(drawer) && hidden(shade);
+      // The expressive controller already paints visibility. Reading CSS
+      // every frame forces style/layout work exactly during the handoff.
+      const closed = state && controller.closed
+        ? drawer?.style.getPropertyValue("--motion6-drawer-visible") === "hidden"
+        : hidden(drawer) && hidden(shade);
       const path = pendingDrawerPath.current;
       const immersive = path.endsWith("/workspace") || (!isFeatureComingSoon("lock-in") && (path === "/lock-in" || path.startsWith("/lock-in/")));
       let progress = closed ? 1 : 0;

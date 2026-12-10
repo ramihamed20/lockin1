@@ -94,6 +94,7 @@
     /* A single composited motion layer independent of the underlying page. */
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+    will-change: transform;
     transform: translate3d(var(--motion6-drawer-offset, 0px), 0, 0) !important;
     visibility: var(--motion6-drawer-visible, hidden) !important;
     transition-property: none !important;
@@ -105,6 +106,7 @@
   .drawer-backdrop[data-motion6-drawer] {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+    will-change: opacity;
     opacity: var(--motion6-drawer-shade, 0) !important;
     visibility: var(--motion6-drawer-visible, hidden) !important;
     transition-property: none !important;

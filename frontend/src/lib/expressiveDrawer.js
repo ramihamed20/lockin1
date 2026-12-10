@@ -17,15 +17,40 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
     const width = drawer.offsetWidth;
     if (!width) return undefined;
     let closed = sign * (width + 8);
-    const baseConfig = () => expressiveSpring(APPROVED_MOTION, APPROVED_MOTION.duration);
+    // Keep the approved opening physics. Give closure a gentler time scale
+    // while preserving the same expressive spring mass and damping ratio.
+    const configFor = nextOpen => expressiveSpring(APPROVED_MOTION, nextOpen ? APPROVED_MOTION.duration : 470);
+    let closing = !open;
+    let offscreen = !open;
+    let lastVisibility = "";
+    let lastOffset = "";
+    let lastShade = "";
     const write = (offset) => {
-      const visibility = Math.abs(offset - closed) > 0.018 ? "visible" : "hidden";
-      drawer.style.setProperty("--motion6-drawer-visible", visibility);
-      backdrop.style.setProperty("--motion6-drawer-visible", visibility);
-      drawer.style.setProperty("--motion6-drawer-offset", `${offset}px`);
-      backdrop.style.setProperty("--motion6-drawer-shade", String(1 - Math.min(1, Math.abs(offset / closed))));
+      let progress = Math.max(0, Math.min(1, offset / closed));
+      if (closing && (offscreen || progress >= 1 - .018 / Math.abs(closed))) {
+        // Once completely offscreen, the spring tail cannot make the
+        // drawer/backdrop briefly reappear on the next oscillation.
+        offscreen = true;
+        progress = 1;
+      }
+      const visibility = progress === 1 ? "hidden" : "visible";
+      const paintedOffset = `${closed * progress}px`;
+      const shade = String(1 - progress);
+      if (visibility !== lastVisibility) {
+        drawer.style.setProperty("--motion6-drawer-visible", visibility);
+        backdrop.style.setProperty("--motion6-drawer-visible", visibility);
+        lastVisibility = visibility;
+      }
+      if (paintedOffset !== lastOffset) {
+        drawer.style.setProperty("--motion6-drawer-offset", paintedOffset);
+        lastOffset = paintedOffset;
+      }
+      if (shade !== lastShade) {
+        backdrop.style.setProperty("--motion6-drawer-shade", shade);
+        lastShade = shade;
+      }
     };
-    const spring = createSpringChannel(open ? 0 : closed, { ...expressiveClock, config: baseConfig(), onUpdate: write });
+    const spring = createSpringChannel(open ? 0 : closed, { ...expressiveClock, config: configFor(open), onUpdate: write });
     drawer.dataset.motion6Drawer = "";
     backdrop.dataset.motion6Drawer = "";
     write(spring.getState().value);
@@ -44,7 +69,7 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
       sign = nextSign;
       spring.jump(state.value * ratio, state.velocity * ratio);
       if (state.moving) {
-        spring.setTarget(state.target === 0 ? 0 : closed, { config: baseConfig() });
+        spring.setTarget(state.target === 0 ? 0 : closed, { config: configFor(state.target === 0) });
       } else if (!drawer.classList.contains("is-dragging")) {
         spring.jump(openRef.current ? 0 : closed);
       }
@@ -55,16 +80,23 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
       get sign() { return sign; },
       setOpen(nextOpen) {
         syncGeometry();
-        // A swipe's temporary faster return spring must never leak into
-        // the next ordinary opening. Preserve current velocity on reversal.
-        spring.setTarget(nextOpen ? 0 : closed, { config: baseConfig() });
+        // Preserve current velocity on reversal; always use the canonical
+        // direction-specific profile rather than a gesture-dependent preset.
+        closing = !nextOpen;
+        if (nextOpen) offscreen = false;
+        spring.setTarget(nextOpen ? 0 : closed, { config: configFor(nextOpen) });
       },
-      drag: distance => spring.jump(sign * distance),
+      drag(distance) {
+        closing = false;
+        offscreen = false;
+        spring.jump(sign * distance);
+      },
       release(dismiss, speed) {
-        const factor = dismiss ? 1 : 0.82;
+        closing = dismiss;
+        offscreen = false;
         spring.setTarget(dismiss ? closed : 0, {
-          config: expressiveSpring(APPROVED_MOTION, APPROVED_MOTION.duration * factor),
-          velocity: sign * Math.max(-2500, Math.min(2500, speed))
+          config: configFor(!dismiss),
+          velocity: sign * Math.max(-1200, Math.min(1200, speed))
         });
       }
     };

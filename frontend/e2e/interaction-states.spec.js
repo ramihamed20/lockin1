@@ -347,6 +347,32 @@ test.describe("touch", () => {
     expect(Math.max(...durations) - Math.min(...durations)).toBeLessThan(180);
   });
 
+  test("drawer closure stays offscreen after its first hidden frame", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await mockStudent(page);
+    await page.goto("/#/");
+    const drawer = page.locator("#mobile-drawer");
+    await page.locator(".bottom-nav button", { hasText: "More" }).tap();
+    await expect(drawer).toHaveCSS("visibility", "visible");
+    await expect.poll(() => drawer.evaluate(el => Math.abs(parseFloat(el.style.getPropertyValue("--motion6-drawer-offset"))))).toBeLessThan(2);
+    await page.evaluate(() => {
+      window.__drawerVisibilityFrames = [];
+      const el = document.getElementById("mobile-drawer");
+      const start = performance.now();
+      const sample = () => {
+        window.__drawerVisibilityFrames.push(el.style.getPropertyValue("--motion6-drawer-visible"));
+        if (performance.now() - start < 1400) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await drawer.locator(".drawer-close").tap();
+    await expect(drawer).toHaveCSS("visibility", "hidden");
+    await page.waitForTimeout(500);
+    const frames = await page.evaluate(() => window.__drawerVisibilityFrames);
+    expect(frames.indexOf("hidden")).toBeGreaterThan(-1);
+    expect(frames.slice(frames.indexOf("hidden")).every(value => value === "hidden")).toBe(true);
+  });
+
   test("drawer and destination entrances overlap without waiting for full closure", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockStudent(page);

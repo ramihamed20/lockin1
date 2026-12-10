@@ -115,14 +115,14 @@ function visibleBox(element, viewport) {
   return rect.width && rect.height && rect.bottom > viewport.top && rect.top < viewport.bottom ? rect : null;
 }
 
-function snapshotOf(element, viewport) {
+function snapshotOf(element, viewport, budget = snapshotBudget) {
   const rect = visibleBox(element, viewport);
   if (!rect || element.matches(protectedContent)) return null;
   // Stop before walking or cloning long question lists, workspaces or media.
   const walker = document.createTreeWalker(element, window.NodeFilter.SHOW_ELEMENT);
   for (let count = 0; walker.nextNode(); count += 1) {
     const node = walker.currentNode;
-    if (count >= snapshotBudget || (node instanceof window.Element && node.matches(protectedContent))) return null;
+    if (count >= budget || (node instanceof window.Element && node.matches(protectedContent))) return null;
   }
   const clone = element.cloneNode(true);
   for (const child of [clone, ...clone.querySelectorAll("[id], [autofocus], [name], [data-motion6-driven], [data-motion6-route-enter]")]) {
@@ -243,7 +243,13 @@ export default class ExpressiveRoutes extends Component {
     const oldLoading = Boolean(oldSurface && (oldSurface.matches(pending) || oldSurface.querySelector("[data-route-loading]")));
     // Keep the same bounded outgoing treatment for every ordinary route,
     // including hub switches and browser back. Never clone a mid-flight page.
-    const content = !rapid && !oldLoading && oldSurface ? snapshotOf(oldSurface, viewport) : null;
+    // During drawer overlap, cap the visual snapshot more tightly to avoid
+    // cloning a large directory tree while the drawer is still moving.
+    // Ordinary routes retain the Dashboard exit profile and full budget.
+    const drawer = document.getElementById("mobile-drawer");
+    const overlappingDrawer = drawer && !drawer.classList.contains("open") &&
+      drawer.style.getPropertyValue("--motion6-drawer-visible") === "visible";
+    const content = !rapid && !oldLoading && oldSurface ? snapshotOf(oldSurface, viewport, overlappingDrawer ? 120 : snapshotBudget) : null;
     return { previous: previous.path, viewport, content };
   }
 
