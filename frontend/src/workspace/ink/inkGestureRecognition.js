@@ -471,7 +471,19 @@ function recognizeDecorativeStroke(source, unit, aspect) {
     if(previous&&next!==previous)alternations++;
     previous=next;
   }
-  return backward<=major*.1 && alternations>=3 && alternations>=simple.length-4
+  // A curved word can alternate direction too. Require genuinely straight
+  // legs between its turning points; the corner noise allowance still scales
+  // with the drawn amplitude rather than the PDF's zoom.
+  let squaredError=0, samples=0;
+  for(let j=1;j<simple.length;j++){
+    const from=screen.indexOf(simple[j-1]),to=screen.indexOf(simple[j]);
+    for(let i=from+1;i<to;i++){
+      const deviation=distanceToLine(screen[i],simple[j-1],simple[j]);
+      squaredError+=deviation*deviation;samples++;
+    }
+  }
+  const straightLegs=Math.sqrt(squaredError/Math.max(1,samples))<=Math.max(.8,minor*.055);
+  return straightLegs && backward<=major*.1 && alternations>=3 && alternations>=simple.length-4
     ? {kind:"zigzag",confidence:.87,bounds:gestureBounds(source)}:null;
 }
 
