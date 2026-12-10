@@ -44,7 +44,7 @@ export function ToolOptionsPanel({ favoritesStrip, activeColor, activePenOption,
     {workspaceReady && displayedToolOptions && <div ref={toolOptionsRef} id={`workspace-${displayedToolOptions}-options`} className={`workspace-v2-tool-options lockin-tool-inspector${["pen", "highlighter"].includes(activeTool) ? " is-compact-ink" : ""}${toolOptionsOpen ? "" : " is-exiting"}`} style={inspectorThemeStyle} data-workspace-tool={displayedToolOptions} role="dialog" aria-label={t("focus.toolOptions", { tool: activeToolLabel })} aria-hidden={!toolOptionsOpen} inert={toolOptionsOpen ? undefined : ""} onPointerDown={(event) => event.stopPropagation()}>
       <div className="workspace-v2-tool-options-title">
         <span><strong>{TOOL_PANEL_COPY[activeTool] ? t(TOOL_PANEL_COPY[activeTool][0]) : activeToolLabel}</strong><small className={activeTool === "pen" && penProfile === TRANSIENT_INK_KIND.POINTER ? "is-shown" : undefined}>{activeTool === "pen" && penProfile === TRANSIENT_INK_KIND.POINTER ? t(activePenOption[1]) : TOOL_PANEL_COPY[activeTool] ? t(TOOL_PANEL_COPY[activeTool][1]) : ""}</small></span>
-        <span className="workspace-v7-preview-well"><ToolPreview tool={activeTool} color={activeColor} size={activeTool === "eraser" ? eraserSize : brushSize} opacity={activeToolOpacity} shape={shapeStyle} fill={shapeFill ? shapeFillColor : null} dashed={shapeDashed} lassoMode={lassoMode} penProfile={penProfile} /></span>
+        <span className="workspace-v7-preview-well"><ToolPreview tool={activeTool} color={activeColor} size={activeTool === "eraser" ? eraserSize : brushSize} opacity={activeToolOpacity} shape={shapeStyle} fill={shapeFill || shapeStyle === "filled-ellipse" ? shapeFillColor : null} dashed={shapeDashed} lassoMode={lassoMode} penProfile={penProfile} /></span>
       </div>
       <div className="workspace-v7-panel-body">
         {activeTool === "pen" && <section className="workspace-v5-inspector-section workspace-ink-profiles"><PenProfilePicker value={penProfile} onChange={changePenProfile} color={activeColor} /></section>}
@@ -79,8 +79,8 @@ export function ToolOptionsPanel({ favoritesStrip, activeColor, activePenOption,
         {activeTool === "highlighter" && <section className="workspace-v5-inspector-section workspace-v7-rows"><SettingsToggle icon={Minus} label={t("focus.straightLinesShapes")} description={t("focus.aNearStraightHighlightBecomes")} checked={drawAndHold} onChange={setDrawAndHold} /></section>}
     
         {activeTool === "shapes" && <section className="workspace-v5-inspector-section workspace-v7-rows"><h3>{t("focus.style")}</h3>
-          <SettingsToggle icon={PaintBucket} label={t("focus.fillShape")} description={t("focus.useASolidColorInside")} checked={shapeFill} onChange={setShapeFill} />
-          {shapeFill && <div className="workspace-v7-fill-colors" role="group" aria-label={t("focus.fillColors")}>
+          <SettingsToggle icon={PaintBucket} label={t("focus.fillShape")} description={t("focus.useASolidColorInside")} checked={shapeFill || shapeStyle === "filled-ellipse"} onChange={value => { if (shapeStyle === "filled-ellipse" && !value) setShapeStyle("ellipse"); setShapeFill(value); }} />
+          {(shapeFill || shapeStyle === "filled-ellipse") && <div className="workspace-v7-fill-colors" role="group" aria-label={t("focus.fillColors")}>
             {SHAPE_FILL_COLORS.map((color) => <button key={color} type="button" className={shapeFillColor === color ? "is-active" : ""} aria-label={t("focus.fillWith", { color })} aria-pressed={shapeFillColor === color} style={cssVars({ "--workspace-tool-color": color })} onClick={() => setShapeFillColor(color)} />)}
             <label className="workspace-v7-fill-custom"><span className="workspace-v2-visually-hidden">{t("focus.customFillColor")}</span><input type="color" value={shapeFillColor} onChange={(event) => setShapeFillColor(event.target.value)} /></label>
           </div>}

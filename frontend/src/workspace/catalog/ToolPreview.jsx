@@ -31,6 +31,9 @@ function shapePath(shape) {
     case "square": return "M100 8 H140 V48 H100 Z";
     case "rounded": return "M80 10 H160 A10 10 0 0 1 170 20 V36 A10 10 0 0 1 160 46 H80 A10 10 0 0 1 70 36 V20 A10 10 0 0 1 80 10 Z";
     case "polygon": return "M120 6 L152 20 L148 44 L92 44 L88 20 Z";
+    case "star": return "M120 4 L146 49 L78 21 L162 21 L94 49 Z";
+    case "zigzag": return "M55 42 L68 14 L81 42 L94 14 L107 42 L120 14 L133 42 L146 14 L159 42 L172 14 L185 42";
+    case "filled-ellipse":
     case "ellipse": return "M60 28 A60 20 0 1 0 180 28 A60 20 0 1 0 60 28 Z";
     case "circle": return "M100 28 A20 20 0 1 0 140 28 A20 20 0 1 0 100 28 Z";
     case "triangle": return "M120 6 L150 48 L90 48 Z";
@@ -78,7 +81,7 @@ export function ToolPreview({ tool, color, size, opacity = 1, shape = "rectangle
       ? <rect className="workspace-v7-preview-ants" x="52" y="10" width="136" height="36" rx="4" fill="rgb(184 165 255 / .08)" stroke="#b8a5ff" strokeWidth="2" strokeDasharray="6 5" />
       : <path className="workspace-v7-preview-ants" d={LASSO_FREEFORM} fill="rgb(184 165 255 / .08)" stroke="#b8a5ff" strokeWidth="2" strokeDasharray="6 5" strokeLinejoin="round" />;
   } else if (tool === "shapes") {
-    const closed = !["line", "arrow"].includes(shape);
+    const closed = !["line", "arrow", "star", "zigzag"].includes(shape);
     // The draw-on animation is itself a dash, so a dashed outline skips it.
     body = <path className={dashed ? undefined : "workspace-v7-preview-draw"} pathLength={1} d={shapePath(shape)} fill={closed && fill ? fill : "none"} fillOpacity={closed && fill ? .55 : 0} stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dashed ? "0.04 0.03" : undefined} style={{ strokeWidth: Math.min(8, 1 + width * .6), opacity }} />;
   } else if (tool === "pen" && penProfile === PEN_PROFILE.CALLIGRAPHY) {

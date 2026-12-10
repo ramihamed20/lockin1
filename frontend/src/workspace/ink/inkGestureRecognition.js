@@ -75,8 +75,8 @@ function polygonArea(points) {
 }
 
 function distanceToLine(point, start, end) {
-  const lineLength = Math.max(.001, distance(start, end));
-  return Math.abs(cross(start, end, point)) / lineLength;
+  const lineLength = distance(start, end);
+  return lineLength < .001 ? distance(start, point) : Math.abs(cross(start, end, point)) / lineLength;
 }
 
 function selfIntersectionCount(points) {
@@ -431,11 +431,57 @@ export function straightenedInkStroke(stroke, recognition) {
   return { ...rest, points };
 }
 
+function recognizeDecorativeStroke(source, unit, aspect) {
+  const screen = source.map(p => ({ x: p.x / unit, y: p.y * aspect / unit }));
+  const bounds = gestureBounds(screen);
+  if (!bounds || Math.hypot(bounds.width, bounds.height) < 35) return null;
+  const diagonal = Math.hypot(bounds.width, bounds.height);
+  const closure = distance(screen[0], screen.at(-1));
+  if (Math.min(bounds.width,bounds.height) >= 22 && closure <= diagonal * .3) {
+    const closed = [...screen, screen[0]];
+    const vertices = simplifyRdp(closed, Math.max(4, diagonal * .075)).slice(0,-1);
+    // Five long chords and at least four proper non-adjacent crossings;
+    // rejects the ordinary outer-outline star and most dense scribbles.
+    const segments = vertices.map((p,i) => [p, vertices[(i+1)%vertices.length]]);
+    let crossings = 0;
+    for(let i=0;i<segments.length;i++)for(let j=i+2;j<segments.length;j++){
+      if(i===0 && j===segments.length-1)continue;
+      const [a,b]=segments[i], [c,d]=segments[j];
+      if(cross(a,b,c)*cross(a,b,d)<0 && cross(c,d,a)*cross(c,d,b)<0)crossings++;
+    }
+    const lengths = segments.map(([a,b]) => distance(a,b));
+    if (vertices.length>=5 && vertices.length<=6 && crossings>=4 &&
+        Math.min(...lengths)>diagonal*.18 && pathLength(screen)/diagonal>=2.8 &&
+        Math.min(bounds.width,bounds.height)/Math.max(bounds.width,bounds.height)>=.5) {
+      return {kind:"star",confidence:.91,bounds:gestureBounds(source)};
+    }
+  }
+  const simple = simplifyRdp(screen, Math.max(2, Math.min(diagonal*.035, Math.min(bounds.width,bounds.height)*.22)));
+  const horizontal=bounds.width>=bounds.height;
+  const major=horizontal?bounds.width:bounds.height,minor=horizontal?bounds.height:bounds.width;
+  if(major<45 || minor<7 || major/minor<1.7 || simple.length<5 || simple.length>18 || closure<major*.78)return null;
+  const axis=p=>horizontal?p.x:p.y,other=p=>horizontal?p.y:p.x;
+  const sign=Math.sign(axis(simple.at(-1))-axis(simple[0]))||1;
+  let alternations=0,previous=0,backward=0;
+  for(let i=1;i<simple.length;i++){
+    const dx=(axis(simple[i])-axis(simple[i-1]))*sign,dy=other(simple[i])-other(simple[i-1]);
+    backward+=Math.max(0,-dx);
+    if(Math.abs(dy)<minor*.32)continue;
+    const next=Math.sign(dy);
+    if(previous&&next!==previous)alternations++;
+    previous=next;
+  }
+  return backward<=major*.1 && alternations>=3 && alternations>=simple.length-4
+    ? {kind:"zigzag",confidence:.87,bounds:gestureBounds(source)}:null;
+}
+
 /** Returns a vector shape proposal for draw-and-hold, or null when confidence is low. */
 export function recognizeHeldStroke(points, { unitsPerCssPixel = 1, aspect = 1 } = {}) {
   const source = Array.isArray(points) ? points : [];
   if (source.length < 2) return null;
   const unit = Math.max(.01, finite(unitsPerCssPixel, 1));
+  const decorative = recognizeDecorativeStroke(source, unit, Math.max(.05, finite(aspect, 1)));
+  if (decorative) return decorative;
   const arrow = recognizeArrow(source, unit);
   if (arrow) return arrow;
   const line = analyzeLineIntent(source, { unitsPerCssPixel: unit, aspect });
@@ -452,13 +498,13 @@ export function recognizeHeldStroke(points, { unitsPerCssPixel = 1, aspect = 1 }
   if (corners.length === 3 && fillRatio >= .34 && fillRatio <= .68) {
     return { kind: "triangle", confidence: Math.min(.96, closed.confidence + .08), bounds };
   }
-  if (corners.length === 4 && fillRatio >= .68) {
+  if (corners.length === 4 && fillRatio >= .62) {
     const squareRatio = visualSideRatio(bounds, aspect);
-    return { kind: squareRatio >= .86 ? "square" : "rectangle", confidence: Math.min(.96, closed.confidence + .08), bounds };
+    return { kind: squareRatio >= .78 ? "square" : "rectangle", confidence: Math.max(.80, Math.min(.96, closed.confidence + .08)), bounds };
   }
   if (closed.circularity >= .46) {
     const circleRatio = visualSideRatio(bounds, aspect);
-    return { kind: circleRatio >= .84 ? "circle" : "ellipse", confidence: closed.confidence, bounds };
+    return { kind: circleRatio >= .78 ? "circle" : "ellipse", confidence: Math.max(.80, closed.confidence), bounds };
   }
   return null;
 }

@@ -1,3 +1,4 @@
+import { shapeOutlines } from "../ink/shapeHitTesting.js";
 import { strokeRenderGeometry } from "../ink/strokeModel.js";
 import { paintInkErasures } from "../ink/inkErasures.js";
 import { layoutNoteCard } from "./noteCardLayout.js";
@@ -56,6 +57,9 @@ function drawShape(context, item) {
     }
   } else if (["circle", "ellipse"].includes(item.shape)) {
     context.ellipse(x + width / 2, y + height / 2, Math.max(1, width / 2), Math.max(1, height / 2), 0, 0, Math.PI * 2);
+  } else if (["star", "zigzag"].includes(item.shape)) {
+    const outline = shapeOutlines(item)[0];
+    outline.points.forEach((p, i) => i ? context.lineTo(p.x, p.y) : context.moveTo(p.x, p.y));
   } else if (["triangle", "polygon"].includes(item.shape)) {
     const sides = item.shape === "triangle" ? 3 : 6;
     for (let index = 0; index < sides; index += 1) {
@@ -69,7 +73,7 @@ function drawShape(context, item) {
   } else {
     context.roundRect(x, y, width, height, item.shape === "rounded" ? 28 : 6);
   }
-  if (item.fill && !["line", "arrow"].includes(item.shape)) {
+  if (item.fill && !["line", "arrow", "star", "zigzag"].includes(item.shape)) {
     context.fillStyle = item.fillColor || item.color;
     context.fill();
   }

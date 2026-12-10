@@ -1207,3 +1207,12 @@ test("precision sweep stores local chunks and preserves locked ink",()=>{
   assert.ok(command.after[0].erasures.length>0);
   assert.ok(command.after[0].erasures.length<Math.ceil(path.length/95));
 });
+
+test("crossed pentagram and zigzag are recognized as distinct shapes",()=>{
+  const vertices=Array.from({length:5},(_,i)=>({x:200+80*Math.cos(-Math.PI/2+i*2*Math.PI/5),y:200+80*Math.sin(-Math.PI/2+i*2*Math.PI/5)}));
+  const star=[0,2,4,1,3,0].map(i=>vertices[i]);
+  const densify=points=>points.flatMap((p,i)=>i===0?[p]:Array.from({length:12},(_,j)=>({x:points[i-1].x+(p.x-points[i-1].x)*(j+1)/12,y:points[i-1].y+(p.y-points[i-1].y)*(j+1)/12})));
+  assert.equal(recognizeHeldStroke(densify(star)).kind,"star");
+  const zig=Array.from({length:9},(_,i)=>({x:50+i*24,y:100+(i%2?20:0)}));
+  assert.equal(recognizeHeldStroke(densify(zig)).kind,"zigzag");
+});

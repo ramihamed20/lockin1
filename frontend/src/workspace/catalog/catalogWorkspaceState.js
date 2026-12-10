@@ -1,3 +1,4 @@
+import { shapeOutlines } from "../ink/shapeHitTesting.js";
 import { WORKSPACE_ZOOM } from "../config.js";
 import { isVirtualPageKey, sanitizeVirtualPages } from "./virtualPages.js";
 const SNAPSHOT_VERSION = 1;
@@ -115,7 +116,7 @@ export function sanitizeCatalogAnnotation(annotation) {
     return points.length ? { ...base, points, ...(erasures.length ? { erasures } : {}) } : null;
   }
   if (annotation.type === "shape") {
-    const shape = ["line", "arrow", "circle", "ellipse", "square", "rectangle", "rounded", "polygon", "triangle"].includes(annotation.shape) ? annotation.shape : "rectangle";
+    const shape = ["line", "arrow", "circle", "ellipse", "square", "rectangle", "rounded", "polygon", "triangle", "star", "zigzag"].includes(annotation.shape) ? annotation.shape : "rectangle";
     return { ...base, shape, start: safePoint(annotation.start), end: safePoint(annotation.end), dashed: annotation.dashed === true, fill: annotation.fill === true, fillColor: typeof annotation.fillColor === "string" ? annotation.fillColor.slice(0, 32) : base.color };
   }
   if (annotation.type === "text") {
@@ -488,6 +489,7 @@ function annotationSelectionPolyline(annotation) {
     }
     return points;
   }
+  if (annotation.type === "shape" && ["star", "zigzag"].includes(annotation.shape)) return shapeOutlines(annotation)[0]?.points || [];
   if (annotation.type === "shape" && annotation.shape === "triangle") {
     return [
       { x: bounds.x + bounds.width / 2, y: bounds.y },

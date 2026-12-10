@@ -2,6 +2,7 @@
 import { inkSvgMaskBounds } from "../../workspace/ink/inkSvgMaskBounds.js";
 import { forwardRef, memo, useId, useImperativeHandle, useState } from "react";
 import { layoutNoteCard } from "../../workspace/catalog/noteCardLayout.js";
+import { shapeOutlines } from "../../workspace/ink/shapeHitTesting.js";
 import { eraserSpaceScale, strokeRenderGeometry } from "../../workspace/ink/strokeModel.js";
 
 const NO_HIDDEN_IDS = new Set();
@@ -62,6 +63,10 @@ function WorkspaceAnnotation({ annotation, draft = false, interactionOnly = fals
       </g>;
     }
     if (["circle", "ellipse"].includes(annotation.shape)) return <ellipse {...commonWithOpacity} cx={x + width / 2} cy={y + height / 2} rx={width / 2} ry={height / 2} fill={fill} stroke={annotation.color} strokeWidth={annotation.width} strokeDasharray={dash} />;
+    if (["star", "zigzag"].includes(annotation.shape)) {
+      const outline = shapeOutlines(annotation)[0];
+      return <polyline {...commonWithOpacity} points={outline.points.map(p => `${p.x},${p.y}`).join(" ")} fill="none" stroke={annotation.color} strokeWidth={annotation.width} strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" />;
+    }
     if (annotation.shape === "triangle" || annotation.shape === "polygon") {
       const points = annotation.shape === "triangle"
         ? `${x + width / 2},${y} ${x + width},${y + height} ${x},${y + height}`
@@ -120,8 +125,6 @@ export const DraftAnnotationLayer = memo(forwardRef(/** @param {{ latest: { curr
   return annotation && annotation.type !== "lasso" ? <WorkspaceAnnotation annotation={annotation} draft pageAspect={pageAspect} idPrefix={`draft-${instanceId}`} /> : null;
 }));
 
-export const AnnotationVisuals = memo(
-/** @param {{ annotations: any[], hiddenIds?: Set<string>, prefix?: string, includeHitTargets?: boolean, pageAspect?: number, revealedIds?: Set<string> }} props */
 function precisionInkRuns(items, render, prefix) {
   const runs = [];
   let ink = [];
@@ -138,6 +141,8 @@ function precisionInkRuns(items, render, prefix) {
   return runs;
 }
 
+export const AnnotationVisuals = memo(
+/** @param {{ annotations: any[], hiddenIds?: Set<string>, prefix?: string, includeHitTargets?: boolean, pageAspect?: number, revealedIds?: Set<string> }} props */
 function AnnotationVisuals({ annotations, hiddenIds = NO_HIDDEN_IDS, prefix = "annotation", includeHitTargets = false, pageAspect = 1, revealedIds = NO_REVEALED_COVERS }) {
   const instanceId = sanitizeSvgId(useId());
   const idPrefix = `${sanitizeSvgId(prefix)}-${instanceId}`;

@@ -3372,7 +3372,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     }
     const id = generateIdempotencyKey();
     if (activeTool === "shapes") {
-      setDraft({ id, page: annotationPage, type: "shape", shape: shapeStyle, color: activeColor, width: brushSize * 2, opacity: brushOpacity, start: point, end: point, fill: shapeFill, fillColor: shapeFillColor, dashed: shapeDashed });
+      setDraft({ id, page: annotationPage, type: "shape", shape: shapeStyle === "filled-ellipse" ? "ellipse" : shapeStyle, color: activeColor, width: brushSize * 2, opacity: brushOpacity, start: point, end: point, fill: shapeStyle === "filled-ellipse" || (shapeFill && !["star","zigzag"].includes(shapeStyle)), fillColor: shapeFillColor, dashed: shapeDashed });
     } else {
       const nativeEvent = event.nativeEvent || event;
       const input = inkInputControllerRef.current.begin(nativeEvent, {
@@ -4866,13 +4866,14 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       if (meaningful) {
         let committed = isLiveStroke(draft) ? { ...draft, points: [...draft.points] } : draft;
         if (committed.type === "shape" && !gesture.holdRecognition) committed = finalizeShape(committed);
-        const scribbled = isLiveStroke(committed) ? scribbleEraseTargets(draft) : [];
+        const bounds = isLiveStroke(committed) ? pageBoundsFor(committed.page) : null;
+        const aspect = bounds?.width ? bounds.height / bounds.width : 1;
+        const recognition = isLiveStroke(committed) && drawAndHold && !gesture.holdRecognition && committed.points.length >= 2
+          ? recognizeHeldStroke(committed.points, { unitsPerCssPixel: pageUnitsPerCssPixel(committed.page), aspect }) : null;
+        const decorative = ["star", "zigzag"].includes(recognition?.kind) && committed.type !== "highlighter";
+        const scribbled = isLiveStroke(committed) && !decorative ? scribbleEraseTargets(draft) : [];
         let recognizedShape = null;
-        if (!scribbled.length && isLiveStroke(committed) && drawAndHold && !gesture.holdRecognition && committed.points.length >= 2) {
-          const unitsPerCssPixel = pageUnitsPerCssPixel(committed.page);
-          const bounds = pageBoundsFor(committed.page);
-          const aspect = bounds?.width ? bounds.height / bounds.width : 1;
-          const recognition = recognizeHeldStroke(committed.points, { unitsPerCssPixel, aspect });
+        if (!scribbled.length && recognition) {
           if (recognition?.kind === "line") {
             // A line stays ink of the same tool: color, width, opacity, pen
             // style and highlighter blending are unchanged, only straightened.
