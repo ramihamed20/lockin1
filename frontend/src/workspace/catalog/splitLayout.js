@@ -90,3 +90,59 @@ export function splitDropSide(x, y) {
   if (vertical < horizontal) return y < .5 ? "top" : "bottom";
   return x < .5 ? "left" : "right";
 }
+
+/**
+ * Compile a split tree into a flat real CSS grid. Keeping readers as stable
+ * sibling grid items preserves their DOM, ink, scroll and PDF caches.
+ * All percentages are numeric; no live inherited variables or nested calc().
+ * @param {SplitPane} tree
+ */
+export function splitGridGeometry(tree) {
+  const cells = [];
+  const seams = [];
+  const xs = new Set([0, 1]);
+  const ys = new Set([0, 1]);
+  const canonical = value => Math.round(value * 1e9) / 1e9;
+  function visit(node, left, top, right, bottom) {
+    if (typeof node === "string") {
+      cells.push({ id: node, left, top, right, bottom });
+      return;
+    }
+    const ratio = Math.max(.2, Math.min(.8, node.percent / 100));
+    if (node.rows) {
+      const y = canonical(top + (bottom - top) * ratio);
+      ys.add(y);
+      seams.push({ node, left, top: y, right, bottom: y });
+      visit(node.first, left, top, right, y);
+      visit(node.second, left, y, right, bottom);
+    } else {
+      const x = canonical(left + (right - left) * ratio);
+      xs.add(x);
+      seams.push({ node, left: x, top, right: x, bottom });
+      visit(node.first, left, top, x, bottom);
+      visit(node.second, x, top, right, bottom);
+    }
+  }
+  visit(tree, 0, 0, 1, 1);
+  const columns = [...xs].sort((a, b) => a - b);
+  const rows = [...ys].sort((a, b) => a - b);
+  const tracks = lines => lines.slice(1).map((line, index) =>
+    `minmax(0, ${((line - lines[index]) * 100).toFixed(7)}%)`).join(" ");
+  const percent = n => `${(n * 100).toFixed(7)}%`;
+  const start = n => n === 0 ? "0px" : `calc(${percent(n)} + 2.5px)`;
+  const end = n => n === 1 ? "0px" : `calc(${percent(1 - n)} + 2.5px)`;
+  const panes = new Map(cells.map(cell => [cell.id, {
+    gridArea: `${rows.indexOf(cell.top) + 1} / ${columns.indexOf(cell.left) + 1} / ${rows.indexOf(cell.bottom) + 1} / ${columns.indexOf(cell.right) + 1}`,
+    marginLeft: cell.left === 0 ? "0px" : "2.5px",
+    marginRight: cell.right === 1 ? "0px" : "2.5px",
+    marginTop: cell.top === 0 ? "0px" : "2.5px",
+    marginBottom: cell.bottom === 1 ? "0px" : "2.5px"
+  }]));
+  const dividers = seams.map(({ node, left, top, right, bottom }) => ({
+    node,
+    style: node.rows
+      ? { gridArea: "1 / 1 / -1 / -1", top: percent(top), left: start(left), right: end(right) }
+      : { gridArea: "1 / 1 / -1 / -1", left: percent(left), top: start(top), bottom: end(bottom) }
+  }));
+  return { panes, dividers, layout: { gridTemplateColumns: tracks(columns), gridTemplateRows: tracks(rows) } };
+}

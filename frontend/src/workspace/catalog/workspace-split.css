@@ -7,16 +7,21 @@
   --split-toolbar-space: clamp(88px, 12vh, 118px);
   position: fixed; inset: 0; z-index: var(--z-immersive, 130);
   display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  /* Tree coordinates are physical left/top, independent of app locale. */
+  direction: ltr;
   padding: calc(var(--split-toolbar-space) + env(safe-area-inset-top)) 5px 5px;
   overflow: hidden;
   background: var(--workspace-stage-bg, #0d111a);
 }
 .workspace-split-layout.is-split > .workspace-pane {
-  display: block; position: absolute; grid-area: 1 / 1 / 2 / 2; min-width: 0; min-height: 0; overflow: hidden;
+  display: block; position: relative; min-width: 0; min-height: 0; overflow: hidden;
   border: 1px solid var(--separator, #303945);
   border-radius: 12px; background: var(--workspace-bg, #080d19);
   transform: translateZ(0); /* Keep the original reader fixed to its own cell. */
   transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+html[dir="rtl"] .workspace-split-layout.is-split > :is(.workspace-pane, .workspace-split-shared-chrome, .workspace-split-overlay-host) {
+  direction: rtl;
 }
 .workspace-split-layout.is-split > .workspace-pane[data-focused="true"] {
   border-color: color-mix(in srgb, var(--accent, #8e61ff) 72%, var(--separator, #303945));
@@ -83,7 +88,7 @@
 /* The rails are centered on their seams with a wider touch hit area. */
 .workspace-split-divider {
   --split-divider-hit: 14px;
-  position: absolute; grid-area: 1 / 1 / 2 / 2; z-index: 210;
+  position: absolute; grid-area: 1 / 1 / -1 / -1; z-index: 210;
   display: flex; justify-content: center; align-items: center;
   touch-action: none; user-select: none;
 }
@@ -119,23 +124,7 @@
 .workspace-split-layout.is-split[data-split-resizing] > .workspace-pane {
   pointer-events: none;
   transition: none;
-  contain: layout style paint;
-}
-/* Only the inexpensive clipping rectangle changes with the finger. A fixed
-   reader box prevents repeated layout of every PDF page, SVG ink overlay,
-   scrollport and reader control during the gesture. No raster copies. */
-.workspace-split-layout.is-split[data-split-resizing] > .workspace-pane[data-split-preview] > .workspace-v2 {
-  inset: 0 auto auto 0 !important;
-  width: var(--split-preview-width) !important;
-  height: var(--split-preview-height) !important;
-  min-width: 0 !important;
-  min-height: 0 !important;
-  max-width: none !important;
-  max-height: none !important;
-  contain: layout style paint;
-}
-.workspace-split-layout.is-split[data-split-resizing] > .workspace-split-divider {
-  will-change: left, top;
+  contain: layout paint;
 }
 @media (pointer: coarse) {
   .workspace-split-pane-remove { width: 40px; height: 40px; border-radius: 12px; }

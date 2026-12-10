@@ -180,9 +180,9 @@ test("split divider drag coalesces pointer moves to rAF and defers heavy PDF ref
   assert.match(host, /globalThis\.requestAnimationFrame\(/);
   assert.match(host, /new window\.CustomEvent\("workspace:splitresizeend"/);
   assert.match(host, /new window\.CustomEvent\("workspace:splitresizestart"/);
-  assert.match(host, /setAttribute\("data-split-preview"/);
-  assert.match(host, /removeAttribute\("data-split-preview"\)/);
-  assert.match(css, /width: var\(--split-preview-width\) !important/);
+  assert.match(host, /splitGridGeometry\(resizeSplitPane\(drag\.tree, drag\.key, drag\.value\)\)/);
+  assert.doesNotMatch(host, /data-split-preview|splitRatioProperty/);
+  assert.doesNotMatch(css, /--split-preview-width/);
   assert.match(pdf, /setRenderSuspension\("split", true\)/);
   assert.match(pdf, /setRenderSuspension\("split", false\)/);
   assert.match(css, /\.workspace-split-layout\.is-split\[data-split-resizing\] > \.workspace-pane/);
@@ -205,7 +205,7 @@ test("split divider hides percentage controls and tracks the pointer continuousl
   assert.match(host, /onPointerUp=/);
   assert.match(host, /onPointerCancel=/);
   assert.match(host, /onLostPointerCapture=/);
-  assert.match(host, /layoutRef\.current\?\.style\.setProperty/);
+  assert.match(host, /element\.style\[name\] = value/);
   assert.doesNotMatch(host, /ratioMenu|SIZE_PRESETS|workspace-split-ratio-toggle|workspace-split-ratio-presets/);
   assert.doesNotMatch(css, /workspace-split-ratio-toggle|workspace-split-ratio-presets/);
   assert.match(host, /workspace-split-grip/);
@@ -286,4 +286,24 @@ test("a visible second PDF keeps rendering, while hidden tab buffers stay suspen
   assert.doesNotMatch(css, /\.workspace-split-layout\.is-split @media/);
   assert.match(css, /\.workspace-split-layout\.is-split > \.workspace-pane\[data-split-slot="2"\]/);
   assert.match(css, /\.workspace-split-layout\.is-split > \.workspace-pane\[data-split-slot="3"\]/);
+});
+
+test("flat grid compiler keeps all nested split cells and independent seams", async () => {
+  const { splitGridGeometry, resizeSplitPane } = await import("../src/workspace/catalog/splitLayout.js");
+  const tree = { key: 1, rows: false, percent: 50,
+    first: { key: 2, rows: true, percent: 30, first: "a", second: "b" },
+    second: { key: 3, rows: true, percent: 70, first: "c", second: "d" }
+  };
+  const initial = splitGridGeometry(tree);
+  assert.equal(initial.panes.size, 4);
+  assert.equal(initial.dividers.length, 3);
+  assert.equal(initial.layout.gridTemplateColumns, "minmax(0, 50.0000000%) minmax(0, 50.0000000%)");
+  assert.equal(initial.panes.get("a").gridArea, "1 / 1 / 2 / 2");
+  assert.equal(initial.panes.get("c").gridArea, "1 / 2 / 3 / 3");
+  const crossed = splitGridGeometry(resizeSplitPane(tree, 2, 80));
+  assert.equal(crossed.panes.get("c").gridArea, "1 / 2 / 2 / 3");
+  assert.equal(crossed.panes.get("a").gridArea, "1 / 1 / 3 / 2");
+  const vertical = splitGridGeometry({key: 4, rows: true, percent: 40, first: "a", second: "b"});
+  assert.equal(vertical.panes.get("b").gridArea, "2 / 1 / 3 / 2");
+  assert.equal(vertical.dividers[0].style.top, "40.0000000%");
 });

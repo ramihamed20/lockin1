@@ -9,7 +9,7 @@ import { personalTabId, sheetTabId, useWorkspaceTabs, whiteboardTabId, workspace
 import { currentAppLocale } from "../../lib/i18n.js";
 import { prefersReducedMotion } from "../../lib/motion.js";
 import { clampSplitPercent, splitResizeKeyDelta } from "./splitSizing.js";
-import { addSplitPane, mapSplitPanes, quickSplitPlacement, resizeSplitPane, splitLayoutGeometry, splitPaneIds, splitRatioProperty } from "./splitLayout.js";
+import { addSplitPane, mapSplitPanes, quickSplitPlacement, resizeSplitPane, splitGridGeometry, splitPaneIds } from "./splitLayout.js";
 import { X } from "lucide-react";
 import "../../styles/study-flow.css";
 import "./workspace-split.css";
@@ -302,17 +302,13 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
   // per animation frame and mark the layout so PDF readers defer heavy refit
   // until release; React commits the final value once.
   const splitDragRef = useRef(null);
-  // Freeze the expensive reader layout, not the pane or divider. The pane
-  // remains a live clipping window during the gesture. The existing PDF
-  // and ink layers keep their exact geometry until the final commit.
-  function releaseSplitPreview(drag, layout) {
+  // The old smooth split used real grid tracks. Compile the nested tree into
+  // at most four rows/columns and update ONLY local layout properties per
+  // frame. No inherited CSS custom property changes, frozen reader or clone.
+  function finishPreview(drag, layout) {
     if (!drag) return;
-    for (const pane of drag.frozenPanes || []) {
-      pane.removeAttribute("data-split-preview");
-      pane.style.removeProperty("--split-preview-width");
-      pane.style.removeProperty("--split-preview-height");
-    }
     layout?.removeAttribute("data-split-resizing");
+    window.dispatchEvent(new window.CustomEvent("workspace:splitresizeend", { detail: { layout } }));
   }
   useEffect(() => {
     const layout = layoutRef.current;
@@ -320,95 +316,89 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
       const drag = splitDragRef.current;
       if (drag?.raf) globalThis.cancelAnimationFrame(drag.raf);
       splitDragRef.current = null;
-      releaseSplitPreview(drag, layout);
-      if (drag) window.dispatchEvent(new window.CustomEvent("workspace:splitresizeend", { detail: { layout } }));
+      finishPreview(drag, layout);
     };
   }, []);
-  function applySplitRatio(key, value) {
-    layoutRef.current?.style.setProperty(splitRatioProperty(key), String(value / 100));
+  function applySplitRatio(drag) {
+    if (drag.applied === drag.value) return;
+    const next = splitGridGeometry(resizeSplitPane(drag.tree, drag.key, drag.value));
+    const apply = (element, style, prior) => {
+      if (!element) return;
+      for (const [name, value] of Object.entries(style)) {
+        if (prior?.[name] !== value) element.style[name] = value;
+      }
+    };
+    apply(drag.layout, next.layout, drag.geometry.layout);
+    for (const [id, style] of next.panes) apply(drag.panes.get(id), style, drag.geometry.panes.get(id));
+    for (const { node, style } of next.dividers) apply(drag.dividers.get(node.key), style,
+      drag.geometry.dividers.find(entry => entry.node.key === node.key)?.style);
+    const valueNow = String(Math.round(drag.value));
+    if (drag.element.getAttribute("aria-valuenow") !== valueNow) drag.element.setAttribute("aria-valuenow", valueNow);
+    drag.geometry = next;
+    drag.applied = drag.value;
   }
   function beginSplitDrag(event, node) {
-    if (event.button !== 0 || splitDragRef.current?.element.isConnected) return;
-    const ids = splitPaneIds(node);
+    if (event.button !== 0 || splitDragRef.current?.element.isConnected || !resolvedSplit) return;
     const layout = layoutRef.current;
-    const affected = [...(layout?.querySelectorAll("[data-split-slot]") || [])]
-      .filter((element) => ids.includes(element.getAttribute("data-workspace-pane-id")));
-    // Batch every geometry read before writing preview styles.
-    const rects = affected.map(element => element.getBoundingClientRect());
-    const previews = affected.map(pane => {
-      const reader = pane.querySelector(":scope > .workspace-v2");
-      return { pane, width: reader?.offsetWidth || 0, height: reader?.offsetHeight || 0 };
-    }).filter(item => item.width > 0 && item.height > 0);
+    if (!layout) return;
+    const panes = new Map([...layout.querySelectorAll("[data-split-slot]")].map(element =>
+      [element.getAttribute("data-workspace-pane-id"), element]));
+    const dividers = new Map([...layout.querySelectorAll(".workspace-split-divider[data-split-key]")].map(element =>
+      [Number(element.getAttribute("data-split-key")), element]));
+    const rects = splitPaneIds(node).map(id => panes.get(id)?.getBoundingClientRect()).filter(Boolean);
     if (rects.length < 2) return;
     const { rows, key, percent } = node;
-    const start = Math.min(...rects.map((rect) => rows ? rect.top : rect.left));
-    const end = Math.max(...rects.map((rect) => rows ? rect.bottom : rect.right));
+    const start = Math.min(...rects.map(rect => rows ? rect.top : rect.left));
+    const end = Math.max(...rects.map(rect => rows ? rect.bottom : rect.right));
     if (end <= start) return;
     event.preventDefault();
     splitDragRef.current = {
-      key, pointerId: event.pointerId, element: event.currentTarget, rows, percent, value: percent,
+      key, pointerId: event.pointerId, element: event.currentTarget, rows, percent, value: percent, applied: percent,
       origin: rows ? event.clientY : event.clientX, size: end - start, raf: 0,
-      frozenPanes: previews.map(item => item.pane)
+      tree: resolvedSplit, layout, panes, dividers, geometry: splitGridGeometry(resolvedSplit)
     };
-    layoutRef.current?.setAttribute("data-split-resizing", rows ? "rows" : "cols");
-    for (const { pane, width, height } of previews) {
-      pane.style.setProperty("--split-preview-width", `${width}px`);
-      pane.style.setProperty("--split-preview-height", `${height}px`);
-      pane.setAttribute("data-split-preview", "");
-    }
-    // Synchronously suspend pending PDF raster jobs before the first move.
-    window.dispatchEvent(new window.CustomEvent("workspace:splitresizestart", { detail: { layout } }));
+    layout.setAttribute("data-split-resizing", rows ? "rows" : "cols");
     event.currentTarget.setPointerCapture(event.pointerId);
+    // Keep the existing raster/visibility suspension, but allow the real
+    // reader viewport to resize continuously as it did in the older grid.
+    window.dispatchEvent(new window.CustomEvent("workspace:splitresizestart", { detail: { layout } }));
   }
   function resizeFromPointer(event, key, immediate = false) {
     const drag = splitDragRef.current;
     if (!drag || drag.key !== key || drag.pointerId !== event.pointerId) return;
     const current = drag.rows ? event.clientY : event.clientX;
     drag.value = clampSplitPercent(drag.percent + (current - drag.origin) * 100 / drag.size);
-    event.currentTarget.setAttribute("aria-valuenow", String(Math.round(drag.value)));
     if (immediate) {
-      if (drag.raf) {
-        globalThis.cancelAnimationFrame(drag.raf);
-        drag.raf = 0;
-      }
-      applySplitRatio(key, drag.value);
-      return;
-    }
-    if (!drag.raf) {
+      if (drag.raf) globalThis.cancelAnimationFrame(drag.raf);
+      drag.raf = 0;
+      applySplitRatio(drag);
+    } else if (!drag.raf) {
       drag.raf = globalThis.requestAnimationFrame(() => {
         drag.raf = 0;
-        if (splitDragRef.current === drag) applySplitRatio(key, drag.value);
+        if (splitDragRef.current === drag) applySplitRatio(drag);
       });
     }
   }
   function finishSplitDrag(event, key) {
     const drag = splitDragRef.current;
     if (!drag || drag.key !== key || drag.pointerId !== event.pointerId) return;
-    if (drag.raf) {
-      globalThis.cancelAnimationFrame(drag.raf);
-      drag.raf = 0;
-    }
-    applySplitRatio(key, drag.value);
+    if (drag.raf) globalThis.cancelAnimationFrame(drag.raf);
+    applySplitRatio(drag);
     splitDragRef.current = null;
-    const layout = layoutRef.current;
-    releaseSplitPreview(drag, layout);
-    // One real resize, with the final ratio already applied to the DOM.
-    // Existing fit/anchor handlers reconcile the newly measured reader.
-    setSplit((previous) => resizeSplitPane(previous, key, drag.value));
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new window.CustomEvent("workspace:splitresizeend", { detail: { layout } }));
-    }
+    setSplit(previous => resizeSplitPane(previous, key, drag.value));
+    finishPreview(drag, drag.layout);
   }
 
-  const paneStyles = new Map();
-  const dividers = [];
-  if (isMulti && resolvedSplit) splitLayoutGeometry(resolvedSplit, paneStyles, dividers);
+  const grid = isMulti && resolvedSplit ? splitGridGeometry(resolvedSplit) : null;
+  const paneStyles = grid?.panes || new Map();
+  const dividers = grid?.dividers || [];
 
   function splitDivider({ node, style }) {
     const { key, rows, percent } = node;
     const ar = currentAppLocale() === "ar";
     return <div key={key} role="separator"
       className="workspace-split-divider"
+      data-split-key={key}
       style={style}
       aria-label={ar ? (rows ? "تغيير ارتفاع الشيتات" : "تغيير عرض الشيتات") : (rows ? "Resize sheet rows" : "Resize sheet columns")}
       aria-orientation={rows ? "horizontal" : "vertical"}
@@ -498,7 +488,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     focusSheet: focusSheetStable
   }), [closeSplitStable, dropSplitStable, focusSheetStable, isMulti, overlayHost, stableSplitIds, toolbarHost]);
 
-  const splitStyle = isMulti ? Object.fromEntries(dividers.map(({ node }) => [splitRatioProperty(node.key), node.percent / 100])) : undefined;
+  const splitStyle = grid?.layout;
   const readers = <WorkspaceSplitContext.Provider value={splitContextValue}>
     <div ref={layoutRef} className={`workspace-split-layout${isMulti ? " is-split" : ""}`}
       data-pane-count={paneCount} style={splitStyle}>
