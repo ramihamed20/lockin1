@@ -10,7 +10,10 @@ const isQuestionDirectoryRoute = (path) => /^\/questions(?:\/categories\/[^/]+(?
 const isMaterialsHubRoute = (path) => ["/materials", "/paper-workspace", "/materials/summaries"].includes(path);
 const isPaperSetupRoute = (path) => /^\/paper-workspace\/?$/.test(path);
 const isReviewDirectoryRoute = (path) => /^\/review(?:\/bank)?\/?$/.test(path);
-const isDirectoryPop = (path) => isMaterialCatalogRoute(path) || isQuestionDirectoryRoute(path) || isReviewDirectoryRoute(path) || isPaperSetupRoute(path);
+// Primary study destinations use exactly the same entrance as Dashboard and
+// Store. The slower, larger pop remains reserved for their inner directories.
+const isPrimaryStudyPage = (path) => /^\/(materials|questions|review)\/?$/.test(path);
+const isDirectoryPop = (path) => !isPrimaryStudyPage(path) && (isMaterialCatalogRoute(path) || isQuestionDirectoryRoute(path) || isReviewDirectoryRoute(path) || isPaperSetupRoute(path));
 const isSheetDirectory = (path) => /^\/materials\/catalog\/[^/]+\/?$/.test(path) || /^\/questions\/categories\/[^/]+\/subjects\/[^/]+\/?$/.test(path);
 const directoryDuration = (path) => isSheetDirectory(path) ? 540 : 480;
 const isBlockedWorkspace = (path) => isProtectedWorkspaceRoute(path) && !isPaperSetupRoute(path);
@@ -177,9 +180,10 @@ export default class ExpressiveRoutes extends Component {
     const anchor = this.anchor.current;
     const oldSurface = surfaceFor(anchor);
     const viewport = this.viewport();
+    const primaryStudy = isPrimaryStudyPage(this.props.path);
     const materialPop = isDirectoryPop(this.props.path);
-    const leavingMaterial = isDirectoryPop(previous.path);
-    const key = materialPop || leavingMaterial ? "" : shareKey(previous.path, this.props.path);
+    const leavingMaterial = !primaryStudy && isDirectoryPop(previous.path);
+    const key = primaryStudy || materialPop || leavingMaterial ? "" : shareKey(previous.path, this.props.path);
     const cover = key ? coverFor(oldSurface, key) : null;
     const coverRect = visibleBox(cover, viewport);
     const rapid = Boolean(this.incoming || this.outgoing);
@@ -192,7 +196,7 @@ export default class ExpressiveRoutes extends Component {
       coverFor(content.clone, key)?.setAttribute("data-motion6-cover-in-flight", "");
     }
     return {
-      previous: previous.path, viewport, content, key, rapid, materialPop, leavingMaterial, hubSwitch,
+      previous: previous.path, viewport, content, key, rapid, materialPop, leavingMaterial, hubSwitch, primaryStudy,
       cover: !rapid && coverRect ? { element: cover.cloneNode(true), rect: coverRect } : null,
       sharedFlight
     };
@@ -209,9 +213,10 @@ export default class ExpressiveRoutes extends Component {
     if (!capture) { this.cancel(); return; }
     if (capture.sharedFlight !== this.flight) this.clearFlight();
 
-    const { viewport, content, key, cover, materialPop, leavingMaterial, hubSwitch } = capture;
+    const { viewport, content, key, cover, materialPop, leavingMaterial, hubSwitch, primaryStudy } = capture;
     this.pendingRoute = {
       hubSwitch,
+      primaryStudy,
       reviewDirectory: isReviewDirectoryRoute(this.props.path),
       duration: materialPop ? directoryDuration(this.props.path) : 300,
       pose: materialPop
@@ -277,7 +282,7 @@ export default class ExpressiveRoutes extends Component {
     // Directory and hub routes share one pop, applied only to ready content.
     // Inline review sections load independently; never block the whole center
     // waiting for every optional request, and never animate a route skeleton.
-    if (route.materialPop && loading) return;
+    if ((route.materialPop || route.primaryStudy) && loading) return;
 
     const target = route.key && !loading ? coverFor(surface, route.key) : null;
     const live = this.incoming?.track.state();

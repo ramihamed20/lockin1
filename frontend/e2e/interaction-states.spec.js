@@ -134,6 +134,28 @@ test.describe("desktop pointer", () => {
     await expect(panel).toHaveCount(0);
   });
 
+  test("primary study destinations share the standard page entrance", async ({ page }) => {
+    await mockStudent(page);
+    await page.goto("/#/");
+    await page.locator(".sidebar .nav-btn", { hasText: "Materials" }).waitFor();
+    await page.evaluate(() => {
+      window.__studyEntrances = [];
+      const main = document.getElementById("main-content");
+      new MutationObserver(records => {
+        for (const record of records) {
+          if (record.attributeName === "data-motion6-route-enter") {
+            const mode = record.target.getAttribute("data-motion6-route-enter");
+            if (mode) window.__studyEntrances.push({ path: location.hash, mode });
+          }
+        }
+      }).observe(main, { subtree: true, attributes: true, attributeFilter: ["data-motion6-route-enter"] });
+    });
+    for (const [label, path] of [["Materials", "/materials"], ["Questions", "/questions"], ["Review", "/review"]]) {
+      await page.locator(".sidebar .nav-btn", { hasText: label }).click();
+      await expect.poll(() => page.evaluate(path => window.__studyEntrances.find(entry => entry.path === "#" + path)?.mode, path)).toBe("pop");
+    }
+  });
+
   test("materials hub keeps one persistent segment indicator while switching routes", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/materials");
