@@ -12,9 +12,9 @@
     position: fixed;
     inset: 0;
     z-index: var(--z-backdrop);
-    background: color-mix(in srgb, var(--overlay) 86%, transparent);
-    -webkit-backdrop-filter: blur(4px);
-    backdrop-filter: blur(4px);
+    background: color-mix(in srgb, var(--overlay) 28%, transparent);
+    -webkit-backdrop-filter: blur(1px);
+    backdrop-filter: blur(1px);
     animation: notifications-backdrop-in 180ms ease-out both;
   }
 
@@ -44,13 +44,13 @@
     -webkit-backdrop-filter: var(--material-filter);
     backdrop-filter: var(--material-filter);
     box-shadow: var(--shadow-float);
-    transform-origin: top right;
+    transform-origin: var(--notifications-origin-x, 90%) top;
     overflow: hidden;
     outline: none;
   }
 
   [dir="rtl"] .notifications-dropdown {
-    transform-origin: top left;
+    transform-origin: var(--notifications-origin-x, 10%) top;
   }
 
   .notification-panel-heading {
@@ -369,11 +369,41 @@
     scale: .5;
   }
 
+  @keyframes notification-popover-open {
+    from { opacity: .08; translate: 0 -18px; scale: .16 .22; }
+    to { opacity: 1; translate: 0 0; scale: 1; }
+  }
+  @keyframes notification-popover-close {
+    to { opacity: 0; translate: 0 -18px; scale: .16 .22; }
+  }
+  @keyframes notification-row-reveal {
+    from { opacity: 0; translate: 0 -6px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-lockin-motion="reduced"]) .notifications-dropdown:not(.is-closing) {
+      animation: notification-popover-open 340ms cubic-bezier(.22, 1, .36, 1) backwards;
+    }
+    :root:not([data-lockin-motion="reduced"]) .notifications-dropdown.is-closing {
+      animation: notification-popover-close 270ms cubic-bezier(.4, 0, 1, 1) both;
+    }
+    :root:not([data-lockin-motion="reduced"]) .notifications-dropdown:not(.is-closing) .notification-item {
+      animation: notification-row-reveal 240ms cubic-bezier(.22, 1, .36, 1) var(--notification-enter-delay, 70ms) backwards;
+    }
+    :root:not([data-lockin-motion="reduced"]) .notifications-dropdown:not(.is-closing) .notification-panel-heading {
+      animation: notification-row-reveal 220ms cubic-bezier(.22, 1, .36, 1) 45ms backwards;
+    }
+    :root:not([data-lockin-motion="reduced"]) .notifications-dropdown:not(.is-closing) .notification-panel-footer {
+      animation: notification-row-reveal 240ms cubic-bezier(.22, 1, .36, 1) 190ms backwards;
+    }
+  }
+
   @keyframes bell-arrived {
     0%, 100% { rotate: 0deg; }
-    24% { rotate: -16deg; }
-    54% { rotate: 14deg; }
-    78% { rotate: -6deg; }
+    24% { rotate: -5deg; }
+    54% { rotate: 3deg; }
+    78% { rotate: -1deg; }
   }
 
   @media (prefers-reduced-motion: no-preference) {

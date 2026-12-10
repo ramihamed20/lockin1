@@ -34,8 +34,8 @@
 
     --ix-press-scale: 0.985;
     --ix-press-brightness: 1.04;
-    --ix-press-duration: 110ms;
-    --ix-release-duration: var(--motion-release-duration, 185ms);
+    --ix-press-duration: 140ms;
+    --ix-release-duration: 240ms;
     --ix-press-easing: var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1));
 
     --ix-hover-surface: color-mix(in srgb, var(--color-text-primary, #fff) 7%, transparent);
@@ -106,9 +106,21 @@
   }
 
   [data-ix-pressed] {
-    transform: scale(var(--ix-press-scale));
     filter: brightness(var(--ix-press-brightness));
     transition-duration: var(--ix-press-duration);
+  }
+
+  /* A separate scale channel preserves existing geometry and keeps the same
+     continuous visual trajectory when an input reverses. */
+  [data-ix-soft-press] {
+    scale: var(--ix-soft-scale, 1);
+    transition-property: background-color, border-color, color, box-shadow, transform, filter, opacity;
+  }
+  [data-ix-soft-press][data-ix-pressed] {
+    transform: var(--ix-rest-transform, none);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-ix-soft-press] { scale: none; }
   }
 
   /* Rows, cards and full-width surfaces need a far smaller compression than a

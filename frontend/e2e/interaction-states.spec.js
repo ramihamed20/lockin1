@@ -102,6 +102,38 @@ test.describe("desktop pointer", () => {
     await expect(button).not.toHaveAttribute("data-ix-pressed", "");
   });
 
+  test("soft press uses one reversible scale channel and clears without leaving styles", async ({ page }) => {
+    await mockStudent(page);
+    await page.goto("/#/");
+    const button = page.locator(".notifications-menu-wrap .icon-btn");
+    await button.waitFor();
+    const box = await button.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(button).toHaveAttribute("data-ix-soft-press", "");
+    await expect.poll(() => button.evaluate(el => Number(el.style.getPropertyValue("--ix-soft-scale")))).toBeLessThan(.995);
+    await page.mouse.up();
+    await expect(button).not.toHaveAttribute("data-ix-pressed", "");
+    await expect(button).not.toHaveAttribute("data-ix-soft-press", "");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("notification popover remains anchored to its bell", async ({ page }) => {
+    await mockStudent(page);
+    await page.goto("/#/");
+    const trigger = page.locator(".notifications-menu-wrap .icon-btn");
+    await trigger.click();
+    const panel = page.locator(".notifications-dropdown");
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAttribute("data-motion6-overlay", "notifications");
+    await expect.poll(async () => {
+      const a = await trigger.boundingBox(), b = await panel.boundingBox();
+      return a && b ? Math.abs(b.y - a.y - a.height - 6) : Infinity;
+    }).toBeLessThan(3);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+  });
+
   test("a press that turns into a drag is cancelled, not left behind", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");

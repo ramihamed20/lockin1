@@ -306,8 +306,12 @@
     padding: 28px 20px calc(20px + var(--safe-bottom, 0px));
     border-radius: 22px 22px 0 0;
   }
+  @keyframes motion-paper-sheet-enter {
+    from { transform: translate3d(0, calc(100% + 16px), 0); }
+    to { transform: translate3d(0, 0, 0); }
+  }
   .confirm-backdrop--sheet:not(.is-closing) .confirm-dialog {
-    animation: motion-sheet-in 300ms var(--ease-out-soft) backwards;
+    animation: motion-paper-sheet-enter 390ms cubic-bezier(.22, 1, .36, 1) backwards;
   }
   .confirm-backdrop--sheet.is-closing .confirm-dialog {
     animation: motion-sheet-out 240ms var(--ease-in-soft) both;

@@ -68,17 +68,7 @@
     to { opacity: 1; translate: 0 0; }
   }
   @media (prefers-reduced-motion: no-preference) {
-    :root[data-lockin-motion-version="6.0"] :is(.app-shell, .admin3, .workspace-v2) :where(button, a[href], [role="button"], [role="tab"]):not([data-ix-press="none"]) {
-      transition-duration: 190ms;
-      transition-timing-function: cubic-bezier(.22, 1, .36, 1);
-    }
-    :root[data-lockin-motion-version="6.0"] :is(.app-shell, .admin3, .workspace-v2) [data-ix-pressed]:not([data-ix-press="none"]) {
-      --ix-press-scale: .985;
-      transition-duration: 110ms;
-    }
-    :root[data-lockin-motion-version="6.0"] :is(.app-shell, .admin3, .workspace-v2) :is(.list-row, .catalog-tile, .catalog-sheet-card, .material-card, .study-mode-card, .theme-card, .character-card, .sheet-card, .operations-row, .notification-item, .review-subject-row, .review-queue-link, .recent-mistake, .dashboard-recent-material, .stat-card, .plan-row, [data-ix="selectable-row"], [data-ix="row"])[data-ix-pressed]:not([data-ix-press="none"]) {
-      --ix-press-scale: .995;
-    }
+    /* The shared Soft Press runtime owns tactile scale across all controls. */
     :root[data-lockin-motion-version="6.0"] .ui-switch-thumb {
       transition-duration: 210ms;
       transition-timing-function: cubic-bezier(.22, 1, .36, 1);

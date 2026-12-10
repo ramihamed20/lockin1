@@ -22,8 +22,8 @@ export function NotificationBell({ open, onOpenChange }) {
   const bell = useRef(null);
   const panelRef = useRef(null);
   const positionFrameRef = useRef(0);
-  const [position, setPosition] = useState({ left: 12, top: 64 });
-  const presence = usePresence(open, 150);
+  const [position, setPosition] = useState({ left: 12, top: 64, origin: 24 });
+  const presence = usePresence(open, 300);
   const { inbox, feed, unread, busy, arrived, arrivalCount, act } = useNotificationInbox("all", open);
   const action = useNotificationAction(act);
 
@@ -33,9 +33,11 @@ export function NotificationBell({ open, onOpenChange }) {
     if (!trigger || !panel) return;
     const rect = trigger.getBoundingClientRect();
     const isRtl = document.documentElement.dir === "rtl";
-    const left = Math.round(isRtl ? rect.left : rect.right - panel.offsetWidth);
-    const top = Math.round(Math.max(12, rect.bottom + 10));
-    setPosition((current) => current.left === left && current.top === top ? current : { left, top });
+    const width = panel.offsetWidth;
+    const left = Math.round(Math.max(12, Math.min(isRtl ? rect.left : rect.right - width, window.innerWidth - width - 12)));
+    const top = Math.round(Math.max(12, rect.bottom + 6));
+    const origin = Math.round(Math.max(12, Math.min(width - 12, rect.left + rect.width / 2 - left)));
+    setPosition((current) => current.left === left && current.top === top && current.origin === origin ? current : { left, top, origin });
   }, []);
 
   useLayoutEffect(() => {
@@ -56,7 +58,7 @@ export function NotificationBell({ open, onOpenChange }) {
       window.removeEventListener("resize", scheduleReposition);
       window.removeEventListener("scroll", scheduleReposition, true);
     };
-  }, [open, updatePosition]);
+  }, [open, updatePosition, locale]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -129,13 +131,17 @@ export function NotificationBell({ open, onOpenChange }) {
         ref={mergeRefs(panelRef, presence.ref)}
         className={`notifications-dropdown${presence.closing ? " is-closing" : ""}`}
         id={id}
+        data-motion6-overlay="notifications"
+        dir={locale === "ar" ? "rtl" : "ltr"}
+        lang={locale}
         role="dialog"
         aria-modal="true"
         aria-label={t("common.notifications")}
         tabIndex={-1}
         style={cssVars({
           "--notifications-panel-left": `${position.left}px`,
-          "--notifications-panel-top": `${position.top}px`
+          "--notifications-panel-top": `${position.top}px`,
+          "--notifications-origin-x": `${position.origin}px`
         })}
         inert={presence.closing ? "" : undefined}
         aria-hidden={presence.closing || undefined}
@@ -181,7 +187,7 @@ export function NotificationBell({ open, onOpenChange }) {
                 </div>
               ))}
             </div>
-          ) : recent?.length ? recent.map((item) => {
+          ) : recent?.length ? recent.map((item, index) => {
             const presentation = notificationPresentation(item.category);
             const viewable = !item.read_at || item.has_target;
             return (
@@ -189,6 +195,7 @@ export function NotificationBell({ open, onOpenChange }) {
                 key={item.id}
                 className={`notification-item notification-item--${presentation.tone} ${item.read_at ? "read" : "unread"}`}
                 type="button"
+                style={cssVars({ "--notification-enter-delay": `${70 + index * 35}ms` })}
                 aria-disabled={Boolean(busy) || !viewable}
                 aria-busy={busy === item.id}
                 onClick={() => { if (!busy && viewable) void openItem(item); }}
@@ -203,7 +210,7 @@ export function NotificationBell({ open, onOpenChange }) {
                   <span className="notification-item-meta">
                     <span className="notification-item-category">{t(presentation.labelKey)}</span>
                     <span className="notification-item-sep" aria-hidden="true">·</span>
-                    <time dateTime={item.created_at}>{formatDateTime(item.created_at, { dateStyle: undefined, timeStyle: "short" })}</time>
+                    <time dateTime={item.created_at}>{formatDateTime(item.created_at, { dateStyle: undefined, timeStyle: "short" }, locale)}</time>
                     {!item.read_at && <span className="visually-hidden">{t("notifications.unread")}</span>}
                   </span>
                 </span>

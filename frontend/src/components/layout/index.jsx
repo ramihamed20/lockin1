@@ -2,7 +2,7 @@ import "../../styles/route-shell.css";
 import "../../styles/rail.css";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useRouteScroll } from "../../hooks/useRouteScroll.js";
 import { Icon } from "../../lib/icons.jsx";
 import { getStreakTier } from "../../lib/streakTier.js";
@@ -89,7 +89,7 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
         return (
           <div className="nav-entry" key={item.path} data-group={item.group}>
             {showGroup && <span className="nav-section-label">{t(item.groupKey || `group.${item.group.toLowerCase()}`)}</span>}
-            <NavItem to={item.path} current={active} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} aria-label={comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} title={rail ? undefined : comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} tabIndex={tabIndex} onClick={onNavigate} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
+            <NavItem to={item.path} current={active} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} aria-label={comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} title={rail ? undefined : comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} tabIndex={tabIndex} onClick={(event) => onNavigate(event, item.path)} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
               {/* The refined rail has no room for words, so a coming-soon entry keeps
                   its own icon (four identical placeholders were indistinguishable)
                   and carries a small marker instead. */}
@@ -914,6 +914,8 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   const restoreDrawerFocusRef = useRef(true);
   const drawerTabIndex = drawerOpen ? undefined : -1;
   const location = useLocation();
+  const navigate = useNavigate();
+  const drawerNavigationTimer = useRef(0);
   useRouteScroll(mainRef);
   // Finger placement can drift a few pixels during an ordinary tap. Starting
   // pointer capture too early steals the resulting click from drawer links,
@@ -933,6 +935,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   }
 
   function openDrawer(event) {
+    window.clearTimeout(drawerNavigationTimer.current);
     drawerTriggerRef.current = event?.currentTarget || topbarMenuRef.current;
     restoreDrawerFocusRef.current = true;
     resetDrawerGestureStyles();
@@ -942,6 +945,21 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   function closeDrawer({ restoreFocus = true } = {}) {
     restoreDrawerFocusRef.current = restoreFocus;
     setDrawerOpen(false);
+  }
+
+  function navigateFromDrawer(event, path) {
+    if (path !== "/questions" || location.pathname === path || !event || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
+      closeDrawer({ restoreFocus: false });
+      return;
+    }
+    event.preventDefault();
+    closeDrawer({ restoreFocus: false });
+    // Start retracting the drawer before committing the new directory.
+    // Warm the page while closing; do not delay reduced-motion users.
+    void import("../../pages/Questions.jsx").catch(() => {});
+    window.clearTimeout(drawerNavigationTimer.current);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) navigate(path);
+    else drawerNavigationTimer.current = window.setTimeout(() => navigate(path), 240);
   }
 
   function handleDrawerPointerDown(event) {
@@ -1052,6 +1070,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   }
 
   useEffect(() => {
+    window.clearTimeout(drawerNavigationTimer.current);
     restoreDrawerFocusRef.current = false;
     setDrawerOpen(false);
     mainRef.current?.focus({ preventScroll: true });
@@ -1091,6 +1110,8 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
       restoreDrawerFocusRef.current = true;
     };
   }, [drawerOpen]);
+
+  useEffect(() => () => window.clearTimeout(drawerNavigationTimer.current), []);
 
   // The keyboard is measured once, for the whole application, by the viewport
   // sync layer. The shell only reacts to the answer: the bottom bar stands down
@@ -1156,7 +1177,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
             </button>
           </div>
           <div className="drawer-scroll" ref={drawerScrollRef}>
-            <MobileDrawerNavigation studio={studio} user={user} operationsSession={operationsSession} pathname={location.pathname} tabIndex={drawerTabIndex} onNavigate={() => closeDrawer({ restoreFocus: false })} onLogout={() => { closeDrawer({ restoreFocus: false }); onLogout(); }} />
+            <MobileDrawerNavigation studio={studio} user={user} operationsSession={operationsSession} pathname={location.pathname} tabIndex={drawerTabIndex} onNavigate={navigateFromDrawer} onLogout={() => { closeDrawer({ restoreFocus: false }); onLogout(); }} />
             <DrawerThemeSelector activeTheme={theme} onThemeChange={onThemeChange} tabIndex={drawerTabIndex} />
             {/* The same streak the sidebar shows, in the place the phone keeps
                 its navigation. It is the identical component, so it reads the

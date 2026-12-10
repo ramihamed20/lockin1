@@ -6,6 +6,8 @@ const pending = "[data-route-loading], .loading-panel[aria-busy='true']";
 const protectedContent = "canvas, iframe, video, [data-motion6-protected]";
 const coverSelector = "[data-motion6-cover]";
 const snapshotBudget = 320;
+const isQuestionDirectoryRoute = (path) => /^\/questions(?:\/categories\/[^/]+(?:\/subjects\/[^/]+)?)?\/?$/.test(path);
+const isDirectoryPop = (path) => isMaterialCatalogRoute(path) || isQuestionDirectoryRoute(path);
 
 function surfaceFor(anchor) {
   const parent = anchor.parentElement;
@@ -168,8 +170,8 @@ export default class ExpressiveRoutes extends Component {
     const anchor = this.anchor.current;
     const oldSurface = surfaceFor(anchor);
     const viewport = this.viewport();
-    const materialPop = isMaterialCatalogRoute(this.props.path);
-    const leavingMaterial = isMaterialCatalogRoute(previous.path);
+    const materialPop = isDirectoryPop(this.props.path);
+    const leavingMaterial = isDirectoryPop(previous.path);
     const key = materialPop || leavingMaterial ? "" : shareKey(previous.path, this.props.path);
     const cover = key ? coverFor(oldSurface, key) : null;
     const coverRect = visibleBox(cover, viewport);

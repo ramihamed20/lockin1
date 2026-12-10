@@ -7,6 +7,7 @@ const timedDialog = ".confirm-backdrop, .free-upgrade-backdrop, .sp3-drawer-back
 
 function poseFor(panel, sheet, overlay) {
   if (sheet) return { ...REST_POSE, y: panel.offsetHeight + 8 };
+  if (overlay === "notifications") return { ...REST_POSE, y: -18, sx: Math.min(.24, 42 / Math.max(1, panel.offsetWidth)), sy: Math.min(.30, 42 / Math.max(1, panel.offsetHeight)), opacity: .08 };
   if (overlay === "popover" || panel.classList.contains("lockin-tool-inspector")) {
     return { ...REST_POSE, y: -8, sx: 0.96, sy: 0.96, opacity: 0 };
   }
@@ -51,6 +52,9 @@ function own(element, from, { shade = false, composable = false } = {}) {
 }
 
 export function createExpressivePresence(node) {
+  // Explicit paper confirmation uses one CSS-owned bottom-sheet path, so
+  // its first frame cannot be replaced by a generic spring pose.
+  if (node.matches(".confirm-backdrop--sheet")) return null;
   const isBackdrop = node.matches(timedDialog);
   if (!isBackdrop && !node.matches(`${anchoredSurface}, ${sheetSurface}`)) return null;
   const panel = isBackdrop ? node.querySelector(panelSelector) : node;
@@ -66,7 +70,7 @@ export function createExpressivePresence(node) {
   const backdrop = (isBackdrop || node.matches(".notifications-dropdown")) &&
     (isBackdrop ? node : node.parentElement?.querySelector(".notifications-backdrop"));
   const shade = backdrop ? own(backdrop, { ...REST_POSE, opacity: 0 }, { shade: true }) : null;
-  const duration = loading ? 330 : sheet ? APPROVED_MOTION.duration : APPROVED_MOTION.duration * 0.72;
+  const duration = loading ? 330 : overlay === "notifications" ? 340 : sheet ? APPROVED_MOTION.duration : APPROVED_MOTION.duration * 0.72;
   return {
     node,
     move(open, finish) {
