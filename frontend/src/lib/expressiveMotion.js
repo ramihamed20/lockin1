@@ -6,6 +6,15 @@ export const APPROVED_MOTION = Object.freeze({ variant: "C", duration: 390, stif
 /** @type {Readonly<MotionPose>} */
 export const REST_POSE = Object.freeze({ x: 0, y: 0, sx: 1, sy: 1, opacity: 1 });
 
+// Dashboard's existing entrance and exit are the canonical Motion 6 page
+// profile. PUSH, POP, back links and hub routes all consume this same object.
+export const DASHBOARD_ROUTE_MOTION = Object.freeze({
+  enterDuration: 300,
+  exitDuration: 150,
+  enter: Object.freeze({ ...REST_POSE, y: 10, sx: .982, sy: .982, opacity: 0 }),
+  exit: Object.freeze({ ...REST_POSE, sx: .992, sy: .992, opacity: 0 })
+});
+
 /**
  * The Lab scales time from 340 ms. Keep its mass and rest thresholds.
  * @param {{duration:number,stiffness:number,damping:number,slow:boolean}} [spec]

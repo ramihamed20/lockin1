@@ -1,21 +1,14 @@
 import { Component, createRef } from "react";
-import { createExpressiveTrack, REST_POSE } from "../../lib/expressiveMotion.js";
-import { currentMotion, isMaterialCatalogRoute, isProtectedWorkspaceRoute, MOTION_CHANGE } from "../../lib/motionPolicy.js";
+import { createExpressiveTrack, REST_POSE, DASHBOARD_ROUTE_MOTION } from "../../lib/expressiveMotion.js";
+import { currentMotion, isProtectedWorkspaceRoute, MOTION_CHANGE } from "../../lib/motionPolicy.js";
 
 const pending = "[data-route-loading], .loading-panel[aria-busy='true']";
 const protectedContent = "canvas, iframe, video, [data-motion6-protected]";
-const coverSelector = "[data-motion6-cover]";
 const snapshotBudget = 320;
-const isQuestionDirectoryRoute = (path) => /^\/questions(?:\/categories\/[^/]+(?:\/subjects\/[^/]+(?:\/sheets\/[^/]+)?)?)?\/?$/.test(path);
-const isMaterialsHubRoute = (path) => ["/materials", "/paper-workspace", "/materials/summaries"].includes(path);
 const isPaperSetupRoute = (path) => /^\/paper-workspace\/?$/.test(path);
 const isReviewDirectoryRoute = (path) => /^\/review(?:\/bank)?\/?$/.test(path);
-// Primary study destinations use exactly the same entrance as Dashboard and
-// Store. The slower, larger pop remains reserved for their inner directories.
 const isPrimaryStudyPage = (path) => /^\/(materials|questions|review)\/?$/.test(path);
-const isDirectoryPop = (path) => !isPrimaryStudyPage(path) && (isMaterialCatalogRoute(path) || isQuestionDirectoryRoute(path) || isReviewDirectoryRoute(path) || isPaperSetupRoute(path));
 const isSheetDirectory = (path) => /^\/materials\/catalog\/[^/]+\/?$/.test(path) || /^\/questions\/categories\/[^/]+\/subjects\/[^/]+\/?$/.test(path);
-const directoryDuration = (path) => isSheetDirectory(path) ? 540 : 480;
 const isBlockedWorkspace = (path) => isProtectedWorkspaceRoute(path) && !isPaperSetupRoute(path);
 
 // Only animate stable, top-level cards in safe directory surfaces. Avoid
@@ -169,19 +162,6 @@ function motionAvailable() {
   return currentMotion() === "full" && !document.hidden;
 }
 
-function shareKey(from, to) {
-  const material = /^(\/materials\/catalog\/[^/]+)(?:\/sheets\/([^/]+))?$/.exec(to)
-    || /^(\/materials\/catalog\/[^/]+)(?:\/sheets\/([^/]+))?$/.exec(from);
-  if (!material) return "";
-  if ((from === "/materials" && to === material[1]) || (to === "/materials" && from === material[1])) return material[1];
-  const sheet = material[2] ? material : /^(\/materials\/catalog\/[^/]+)\/sheets\/([^/]+)$/.exec(from);
-  return sheet && ((from === sheet[1] && to === sheet[0]) || (to === sheet[1] && from === sheet[0])) ? sheet[0] : "";
-}
-
-function coverFor(surface, key) {
-  return [...(surface?.querySelectorAll(coverSelector) || [])].find(el => el.dataset.motion6Cover === key);
-}
-
 /**
  * Keep routing, Suspense, focus and component ownership in React. Only a
  * bounded, inert visual copy survives a route commit, in a single exit layer.
@@ -191,7 +171,6 @@ export default class ExpressiveRoutes extends Component {
   anchor = createRef();
   incoming = null;
   outgoing = null;
-  flight = null;
   observer = null;
   pendingRoute = null;
   cascade = null;
@@ -227,9 +206,6 @@ export default class ExpressiveRoutes extends Component {
     this.cascade = null;
     this.clearIncoming();
     this.clearOutgoing();
-    this.clearFlight();
-    this.reveal?.clear();
-    this.reveal = null;
     this.syncShellActive();
   }
 
@@ -246,14 +222,6 @@ export default class ExpressiveRoutes extends Component {
     this.syncShellActive();
   }
 
-  clearFlight() {
-    if (!this.flight) return;
-    this.flight.track.destroy();
-    this.flight.box.remove();
-    this.flight.target?.removeAttribute("data-motion6-cover-in-flight");
-    this.flight = null;
-  }
-
   viewport() {
     const shell = this.anchor.current.closest(".page-shell");
     const box = shell?.getBoundingClientRect();
@@ -267,31 +235,16 @@ export default class ExpressiveRoutes extends Component {
 
   getSnapshotBeforeUpdate(previous) {
     if (previous.path === this.props.path) return null;
-    const hubSwitch = isMaterialsHubRoute(previous.path) && isMaterialsHubRoute(this.props.path);
     if (!motionAvailable() || isBlockedWorkspace(previous.path) || isBlockedWorkspace(this.props.path)) return null;
     const anchor = this.anchor.current;
     const oldSurface = surfaceFor(anchor);
     const viewport = this.viewport();
-    const primaryStudy = isPrimaryStudyPage(this.props.path);
-    const materialPop = isDirectoryPop(this.props.path);
-    const leavingMaterial = !primaryStudy && isDirectoryPop(previous.path);
-    const key = primaryStudy || materialPop || leavingMaterial ? "" : shareKey(previous.path, this.props.path);
-    const cover = key ? coverFor(oldSurface, key) : null;
-    const coverRect = visibleBox(cover, viewport);
     const rapid = Boolean(this.incoming || this.outgoing);
-    const oldLoading = Boolean(oldSurface && (oldSurface.matches(pending) || oldSurface.querySelector(pending)));
-    const sharedFlight = this.flight?.key === key ? this.flight : null;
-    // During rapid multi-page clicks, never clone a mid-flight or loading screen;
-    // let the latest destination emerge cleanly without stacked ghosts.
-    const content = !hubSwitch && !rapid && !oldLoading && oldSurface ? snapshotOf(oldSurface, viewport) : null;
-    if (content && coverRect) {
-      coverFor(content.clone, key)?.setAttribute("data-motion6-cover-in-flight", "");
-    }
-    return {
-      previous: previous.path, viewport, content, key, rapid, materialPop, leavingMaterial, hubSwitch, primaryStudy,
-      cover: !rapid && coverRect ? { element: cover.cloneNode(true), rect: coverRect } : null,
-      sharedFlight
-    };
+    const oldLoading = Boolean(oldSurface && (oldSurface.matches(pending) || oldSurface.querySelector("[data-route-loading]")));
+    // Keep the same bounded outgoing treatment for every ordinary route,
+    // including hub switches and browser back. Never clone a mid-flight page.
+    const content = !rapid && !oldLoading && oldSurface ? snapshotOf(oldSurface, viewport) : null;
+    return { previous: previous.path, viewport, content };
   }
 
   componentDidUpdate(previous, _state, capture) {
@@ -302,27 +255,10 @@ export default class ExpressiveRoutes extends Component {
     this.cascade = null;
     this.clearIncoming();
     this.clearOutgoing();
-    this.reveal?.clear();
-    this.reveal = null;
     if (!capture) { this.cancel(); return; }
-    if (capture.sharedFlight !== this.flight) this.clearFlight();
 
-    const { viewport, content, key, cover, materialPop, leavingMaterial, hubSwitch, primaryStudy } = capture;
-    this.pendingRoute = {
-      hubSwitch,
-      primaryStudy,
-      reviewDirectory: isReviewDirectoryRoute(this.props.path),
-      duration: materialPop ? directoryDuration(this.props.path) : 300,
-      pose: materialPop
-        ? { ...REST_POSE, y: 8, sx: .955, sy: .955, opacity: 0 }
-        : { ...REST_POSE, y: 10, sx: .982, sy: .982, opacity: 0 },
-      materialPop,
-      key,
-      cover,
-      viewport,
-      entered: false,
-      waitForCover: Boolean(key)
-    };
+    const { viewport, content } = capture;
+    this.pendingRoute = { pose: DASHBOARD_ROUTE_MOTION.enter, entered: false };
 
     if (content) {
       const clip = document.createElement("div");
@@ -334,7 +270,6 @@ export default class ExpressiveRoutes extends Component {
       body.style.left = `${content.rect.left - viewport.left}px`;
       body.style.top = `${content.rect.top - viewport.top}px`;
       body.style.width = `${content.rect.width}px`;
-      if (materialPop || leavingMaterial) body.style.transformOrigin = "center top";
       body.append(content.clone);
       clip.append(body);
       this.anchor.current.append(clip);
@@ -343,14 +278,10 @@ export default class ExpressiveRoutes extends Component {
       const track = createExpressiveTrack(body, REST_POSE);
       this.outgoing = { path: capture.previous, box: clip, track };
       this.syncShellActive();
-      const popExit = materialPop || leavingMaterial;
-      track.move(
-        popExit ? { ...REST_POSE, sx: 0.96, sy: 0.96, opacity: 0 } : { ...REST_POSE, sx: 0.992, sy: 0.992, opacity: 0 },
-        {
-          duration: popExit ? 180 : 150,
-          finish: () => { if (this.outgoing?.track === track) this.clearOutgoing(); }
-        }
-      );
+      track.move(DASHBOARD_ROUTE_MOTION.exit, {
+        duration: DASHBOARD_ROUTE_MOTION.exitDuration,
+        finish: () => { if (this.outgoing?.track === track) this.clearOutgoing(); }
+      });
     }
 
     this.bindRoute();
@@ -366,19 +297,15 @@ export default class ExpressiveRoutes extends Component {
     const anchor = this.anchor.current;
     if (!route || !anchor || !motionAvailable()) return;
     const surface = surfaceFor(anchor);
-    const loadingSelector = route.reviewDirectory ? "[data-route-loading]" : pending;
-    const loading = surface && (surface.matches(loadingSelector) || surface.querySelector(loadingSelector));
     if (!surface) return;
     if (surface.matches(protectedContent) || surface.querySelector("[data-motion6-protected]")) {
       this.cancel();
       return;
     }
-    // Directory and hub routes share one pop, applied only to ready content.
-    // Inline review sections load independently; never block the whole center
-    // waiting for every optional request, and never animate a route skeleton.
-    if ((route.materialPop || route.primaryStudy) && loading) return;
+    // A full route fallback is not a destination. Reveal the real Page once;
+    // inline cards may load independently just as on Dashboard.
+    if (surface.matches(pending) || surface.querySelector("[data-route-loading]")) return;
 
-    const target = route.key && !loading ? coverFor(surface, route.key) : null;
     const live = this.incoming?.track.state();
     const nextPose = live?.values || route.pose;
     if (!route.entered || (this.incoming && this.incoming.element !== surface)) {
@@ -386,74 +313,19 @@ export default class ExpressiveRoutes extends Component {
       route.entered = true;
       const player = trackElement(surface, nextPose, live?.velocities);
       const clear = player.clear;
-      surface.setAttribute("data-motion6-route-enter", route.materialPop ? "directory-pop" : "pop");
+      surface.setAttribute("data-motion6-route-enter", "pop");
       player.clear = () => {
         surface.removeAttribute("data-motion6-route-enter");
         clear();
       };
       this.incoming = player;
       this.syncShellActive();
-      player.track.move(REST_POSE, { duration: route.duration, finish: () => { if (this.incoming === player) this.clearIncoming(); } });
+      player.track.move(REST_POSE, { duration: DASHBOARD_ROUTE_MOTION.enterDuration, finish: () => { if (this.incoming === player) this.clearIncoming(); } });
     }
-    if (!loading && !this.cascade) this.cascade = createContentCascade(surface, this.props.path);
-    if (route.waitForCover && !loading) {
-      route.waitForCover = false;
-      this.animateCover(route, target, nextPose);
-    }
-    if (loading) {
-      route.wasLoading = true;
-      return;
-    }
-    if (route.wasLoading && !this.cascade) {
-      const content = surface.querySelector("[data-p2-route-unit], .section-heading") || surface.firstElementChild;
-      if (content instanceof HTMLElement && !content.matches(protectedContent) && !content.querySelector(protectedContent)) {
-        this.reveal?.clear();
-        const revealPose = route.materialPop
-          ? { ...REST_POSE, sx: .98, sy: .98, opacity: .65 }
-          : { ...REST_POSE, y: 8, opacity: .65 };
-        const player = trackElement(content, revealPose);
-        this.reveal = player;
-        player.track.move(REST_POSE, { finish: () => {
-          if (this.reveal === player) { player.clear(); this.reveal = null; }
-        } });
-      }
-    }
+    if (!this.cascade) this.cascade = createContentCascade(surface, this.props.path);
     this.observer?.disconnect();
     this.observer = null;
     this.pendingRoute = null;
-  }
-
-  animateCover(route, target, currentPose) {
-    const rect = visibleBox(target, route.viewport);
-    if (!rect || (!route.cover && !this.flight)) {
-      this.clearFlight();
-      this.outgoing?.box.querySelector("[data-motion6-cover-in-flight]")?.removeAttribute("data-motion6-cover-in-flight");
-      return;
-    }
-
-    let flight = this.flight;
-    if (!flight) {
-      const { element, rect: source } = route.cover;
-      const box = document.createElement("div");
-      box.className = "motion6-cover-flight";
-      box.style.width = `${source.width}px`;
-      box.style.height = `${source.height}px`;
-      element.removeAttribute("data-motion6-cover-in-flight");
-      box.append(element);
-      this.anchor.current.append(box);
-      flight = {
-        box, key: route.key, width: source.width, height: source.height,
-        track: createExpressiveTrack(box, { ...REST_POSE, x: source.left, y: source.top })
-      };
-      this.flight = flight;
-    }
-    flight.target?.removeAttribute("data-motion6-cover-in-flight");
-    flight.target = target;
-    target.setAttribute("data-motion6-cover-in-flight", "");
-    flight.track.move({
-      ...REST_POSE, x: rect.left - currentPose.x, y: rect.top,
-      sx: rect.width / flight.width, sy: rect.height / flight.height
-    }, { duration: 429, finish: () => { if (this.flight === flight) this.clearFlight(); } });
   }
 
   render() {

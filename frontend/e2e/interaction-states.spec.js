@@ -152,7 +152,7 @@ test.describe("desktop pointer", () => {
     await expect(page.locator("[data-motion6-cascade-item]")).toHaveCount(0);
   });
 
-  test("primary study destinations share the standard page entrance", async ({ page }) => {
+  test("primary study destinations and back navigation share the Dashboard page entrance", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
     await page.locator(".sidebar .nav-btn", { hasText: "Materials" }).waitFor();
@@ -172,6 +172,10 @@ test.describe("desktop pointer", () => {
       await page.locator(".sidebar .nav-btn", { hasText: label }).click();
       await expect.poll(() => page.evaluate(path => window.__studyEntrances.find(entry => entry.path === "#" + path)?.mode, path)).toBe("pop");
     }
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/questions$/);
+    await expect.poll(() => page.evaluate(() => window.__studyEntrances.filter(entry => entry.path === "#/questions").length)).toBeGreaterThan(1);
+    expect(await page.evaluate(() => window.__studyEntrances.filter(entry => entry.path === "#/questions").every(entry => entry.mode === "pop"))).toBe(true);
   });
 
   test("materials hub keeps one persistent segment indicator while switching routes", async ({ page }) => {
