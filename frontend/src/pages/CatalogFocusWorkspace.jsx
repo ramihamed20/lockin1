@@ -1245,76 +1245,110 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (!panel || !reader || !source) return undefined;
     panel.scrollTop = 0;
     const resetScroll = window.requestAnimationFrame(() => { panel.scrollTop = 0; });
-    const pointNotch = (side) => {
-      const box = panel.getBoundingClientRect();
-      const button = source.getBoundingClientRect();
-      const verticalEdge = side === "left" || side === "right";
-      const size = verticalEdge ? box.height : box.width;
-      const target = verticalEdge ? button.top + button.height / 2 - box.top : button.left + button.width / 2 - box.left;
-      panel.dataset.notchSide = side;
-      panel.style.setProperty("--workspace-notch-offset", `${Math.max(16, Math.min(size - 16, target))}px`);
+    const container = isMulti && overlayHost ? overlayHost : reader;
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const clamp = (value, min, max) => Math.max(min, Math.min(Math.max(min, max), value));
+    const setStyle = (name, value) => {
+      if (panel.style.getPropertyValue(name) !== value || panel.style.getPropertyPriority(name) !== "important") {
+        panel.style.setProperty(name, value, "important");
+      }
     };
     const position = () => {
+      if (!panel.isConnected || !source.isConnected) return;
+      // Bound the inspector to the visible reader AND visual viewport,
+      // including iPadOS Split View, Stage Manager and internal splits.
+      const host = container.getBoundingClientRect();
+      const viewLeft = viewport?.offsetLeft || 0;
+      const viewTop = viewport?.offsetTop || 0;
+      const left = Math.max(host.left, viewLeft) + 8;
+      const right = Math.min(host.right, viewLeft + (viewport?.width || window.innerWidth)) - 8;
+      const top = Math.max(host.top, viewTop) + 8;
+      const bottom = Math.min(host.bottom, viewTop + (viewport?.height || window.innerHeight)) - 8;
+      if (right <= left || bottom <= top) return;
+      const button = source.getBoundingClientRect();
       const dock = source.closest(".workspace-tool-dock");
-      if (dock && dock.dataset.dockEdge !== "top") {
-        const sourceBounds = source.getBoundingClientRect();
-        const dockBounds = dock.getBoundingClientRect();
-        const gap = 20;
-        const width = panel.offsetWidth || panel.getBoundingClientRect().width;
-        const height = Math.min(panel.offsetHeight || panel.getBoundingClientRect().height, window.innerHeight - 16);
-        const vertical = dock.classList.contains("is-vertical");
-        const desiredLeft = vertical
-          ? (dockBounds.right + gap + width <= window.innerWidth - 8 ? dockBounds.right + gap : dockBounds.left - width - gap)
-          : sourceBounds.left + sourceBounds.width / 2 - width / 2;
-        const desiredTop = vertical ? sourceBounds.top : (dockBounds.bottom + gap + height <= window.innerHeight - 8 ? dockBounds.bottom + gap : dockBounds.top - height - gap);
-        panel.style.position = "fixed";
-        panel.style.transform = "none";
-        panel.style.right = "auto";
-        panel.style.maxHeight = `${window.innerHeight - 16}px`;
-        panel.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, desiredLeft))}px`;
-        panel.style.top = `${Math.max(8, Math.min(window.innerHeight - height - 8, desiredTop))}px`;
-        pointNotch(vertical ? (desiredLeft > sourceBounds.left ? "left" : "right") : (desiredTop > sourceBounds.top ? "top" : "bottom"));
-        return;
+      const dockBounds = dock?.getBoundingClientRect();
+      const toolbarBounds = toolbarRef.current?.getBoundingClientRect();
+      const edge = dock?.dataset.dockEdge || "top";
+      const vertical = dock?.classList.contains("is-vertical");
+      const gap = 10;
+      const centreX = button.left + button.width / 2;
+      const centreY = button.top + button.height / 2;
+      const belowTop = Math.max(button.bottom, toolbarBounds?.bottom || button.bottom) + gap;
+      const topRoom = bottom - belowTop;
+      const useBelow = edge === "top" && (topRoom >= 100 || topRoom >= button.top - top);
+      const availableHeight = edge === "top" ? (useBelow ? topRoom : button.top - top - gap) : bottom - top;
+      panel.dataset.viewportBound = "";
+      setStyle("position", "absolute");
+      setStyle("transform", "none");
+      // Reset logical insets, then write physical coordinates (RTL safe).
+      setStyle("inset-inline-start", "auto");
+      setStyle("inset-inline-end", "auto");
+      setStyle("inset-block-start", "auto");
+      setStyle("inset-block-end", "auto");
+      setStyle("right", "auto");
+      setStyle("bottom", "auto");
+      setStyle("max-width", `${Math.floor(right - left)}px`);
+      setStyle("max-height", `${Math.floor(Math.min(bottom - top, Math.max(100, availableHeight)))}px`);
+      const width = Math.min(panel.offsetWidth, right - left);
+      const height = Math.min(panel.offsetHeight, bottom - top);
+      let x = centreX - width / 2;
+      let y = useBelow ? belowTop : button.top - gap - height;
+      let side = useBelow ? "top" : "bottom";
+      if (edge !== "top" && dockBounds) {
+        if (vertical) {
+          const roomRight = right - dockBounds.right;
+          const roomLeft = dockBounds.left - left;
+          const onRight = roomRight >= width + gap || roomRight >= roomLeft;
+          x = onRight ? dockBounds.right + gap : dockBounds.left - width - gap;
+          y = centreY - height / 2;
+          side = onRight ? "left" : "right";
+        } else {
+          const below = bottom - dockBounds.bottom;
+          const above = dockBounds.top - top;
+          const onBottom = below >= height + gap || below >= above;
+          y = onBottom ? dockBounds.bottom + gap : dockBounds.top - height - gap;
+          side = onBottom ? "top" : "bottom";
+        }
       }
-      if (window.innerWidth <= 560 || window.innerHeight < 600) {
-        panel.style.removeProperty("position");
-        panel.style.removeProperty("transform");
-        panel.style.removeProperty("max-height");
-        panel.style.removeProperty("top");
-        panel.style.removeProperty("left");
-        panel.style.removeProperty("right");
-        // The phone panel still points its caret at the tool.
-        const panelBounds = panel.getBoundingClientRect();
-        const sourceBounds = source.getBoundingClientRect();
-        const toolCentre = sourceBounds.left + sourceBounds.width / 2 - panelBounds.left;
-        panel.style.setProperty("--workspace-popover-origin", `${Math.max(18, Math.min(panelBounds.width - 18, toolCentre))}px`);
-        pointNotch("top");
-        return;
-      }
-      panel.style.removeProperty("position");
-      panel.style.removeProperty("transform");
-      panel.style.removeProperty("max-height");
-      panel.style.removeProperty("top");
-      const container = isMulti && overlayHost ? overlayHost : reader;
-      const readerBounds = container.getBoundingClientRect();
-      const sourceBounds = source.getBoundingClientRect();
-      const width = panel.offsetWidth || panel.getBoundingClientRect().width;
-      const desired = sourceBounds.left + sourceBounds.width / 2 - readerBounds.left;
-      const half = Math.min(width / 2, Math.max(0, readerBounds.width / 2 - 8));
-      const center = Math.max(half + 8, Math.min(readerBounds.width - half - 8, desired));
-      panel.style.right = "auto";
-      panel.style.left = `${center}px`;
-      panel.style.setProperty("--workspace-popover-origin", `${Math.max(0, Math.min(width, desired - center + width / 2))}px`);
-      pointNotch("top");
+      x = clamp(x, left, right - width);
+      y = clamp(y, top, bottom - height);
+      const parent = panel.offsetParent || container;
+      const origin = parent.getBoundingClientRect();
+      setStyle("left", `${Math.round(x - origin.left - parent.clientLeft + parent.scrollLeft)}px`);
+      setStyle("top", `${Math.round(y - origin.top - parent.clientTop + parent.scrollTop)}px`);
+      const verticalEdge = side === "left" || side === "right";
+      const notch = clamp(verticalEdge ? centreY - y : centreX - x, 16, (verticalEdge ? height : width) - 16);
+      panel.dataset.notchSide = side;
+      panel.style.setProperty("--workspace-notch-offset", `${notch}px`);
+      panel.style.setProperty("--workspace-popover-origin", `${clamp(centreX - x, 16, width - 16)}px`);
+    };
+    const schedulePosition = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => { frame = 0; position(); });
     };
     position();
-    const notchObserver = new window.ResizeObserver(position);
+    const notchObserver = new window.ResizeObserver(schedulePosition);
     notchObserver.observe(panel);
-    window.addEventListener("resize", position, { passive: true });
+    notchObserver.observe(container);
+    const toolbar = toolbarRef.current;
+    if (toolbar) notchObserver.observe(toolbar);
+    notchObserver.observe(source);
+    toolbar?.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
+    window.addEventListener("resize", schedulePosition, { passive: true });
+    window.addEventListener("orientationchange", schedulePosition);
+    viewport?.addEventListener("resize", schedulePosition, { passive: true });
+    viewport?.addEventListener("scroll", schedulePosition, { passive: true });
     return () => {
       window.cancelAnimationFrame(resetScroll);
+      window.cancelAnimationFrame(frame);
       notchObserver.disconnect();
-      window.removeEventListener("resize", position);
+      toolbar?.removeEventListener("scroll", schedulePosition, true);
+      window.removeEventListener("resize", schedulePosition);
+      window.removeEventListener("orientationchange", schedulePosition);
+      viewport?.removeEventListener("resize", schedulePosition);
+      viewport?.removeEventListener("scroll", schedulePosition);
     };
   }, [toolOptionsOpen, isMulti, overlayHost]);
   // The inspector stays mounted while switching writing tools. Interpolate its

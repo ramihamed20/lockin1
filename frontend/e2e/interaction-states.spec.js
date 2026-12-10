@@ -329,6 +329,25 @@ test.describe("touch", () => {
     await expect(page.locator(".bottom-nav a[aria-current='page']")).toContainText("Review");
   });
 
+  test("settings back restores the compact list scroll position", async ({ page }) => {
+    await mockStudent(page);
+    await page.goto("/#/settings");
+    const nav = page.locator(".settings-v2-nav");
+    await expect(nav).toBeVisible();
+    const row = nav.locator('button[aria-controls="settings-v2-detail"]').last();
+    await row.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => ({
+      main: document.getElementById("main-content").scrollTop,
+      window: window.scrollY
+    }));
+    expect(before.main + before.window).toBeGreaterThan(0);
+    await row.tap();
+    await expect(page.locator(".settings-v2[data-view='detail']")).toBeVisible();
+    await page.locator(".settings-v2-back").tap();
+    await expect(page.locator(".settings-v2[data-view='root']")).toBeVisible();
+    await expect.poll(() => page.evaluate(saved => Math.abs(document.getElementById("main-content").scrollTop - saved.main) + Math.abs(window.scrollY - saved.window), before)).toBeLessThan(8);
+  });
+
   test("ordinary drawer opening uses consistent displacement across primary pages", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockStudent(page);

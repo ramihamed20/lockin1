@@ -455,3 +455,17 @@
 @layer interaction {
   .notifications-dropdown.is-closing { pointer-events: none; }
 }
+
+/* The bell itself is the selected indicator, not a surrounding tile. */
+:root .notifications-menu-wrap .notification-bell[aria-expanded="true"] {
+  color: var(--accent-text, var(--color-primary));
+  background: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+:root .notifications-menu-wrap .notification-bell[aria-expanded="true"] > svg {
+  fill: currentColor;
+  stroke: currentColor;
+}
+:root .notifications-menu-wrap .notification-bell[aria-expanded="true"]:not(:focus-visible) { outline: none; }

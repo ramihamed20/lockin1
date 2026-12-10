@@ -184,3 +184,25 @@
    Pointer pen also says that its ink clears when you lift. */
 .workspace-v2 .workspace-v2-tool-options-title strong em { color: var(--fx-text-3, currentColor); font-style: normal; font-weight: 600; }
 .workspace-v2 .workspace-v2-tool-options-title small.is-shown { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Keep the title and caret visible while the body scrolls in the available
+   viewport. The inline positioning owner clamps the outer rectangle. */
+.workspace-v2 .workspace-v2-tool-options[data-viewport-bound] {
+  box-sizing: border-box;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.workspace-v2 .workspace-v2-tool-options[data-viewport-bound] > .workspace-v2-tool-options-title { flex: 0 0 auto; }
+.workspace-v2 .workspace-v2-tool-options[data-viewport-bound] > .workspace-v7-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}

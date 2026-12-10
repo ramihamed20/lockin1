@@ -3,7 +3,7 @@ import { CompanionCard } from "../components/profile/CompanionCard.jsx";
 import LearnFromOthersSettings from "../components/settings/LearnFromOthersSettings.jsx";
 import EmailChangeSettings from "../components/settings/EmailChangeSettings.jsx";
 import AccountDataExport from "../components/settings/AccountDataExport.jsx";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { accountsApi } from "../api/accounts.js";
 import { motivationApi } from "../api/motivation.js";
@@ -53,6 +53,8 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
   const location = useLocation();
   const navigate = useNavigate();
   const savingRef = useRef(false);
+  const listScrollRef = useRef(null);
+  const previousViewRef = useRef(null);
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
@@ -66,6 +68,23 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
   const activeSection = resolved.section || DEFAULT_WIDE_SECTION;
   const view = resolved.section ? "detail" : "root";
   const detailRef = useContentReveal(view + activeSection);
+
+  // Compact settings share one route but have separate list/detail scroll.
+  // Restore the list before paint, including native browser Back.
+  useLayoutEffect(() => {
+    const previousView = previousViewRef.current;
+    previousViewRef.current = view;
+    if (!window.matchMedia("(max-width: 1099px)").matches || previousView === view) return;
+    const main = document.getElementById("main-content");
+    if (view === "root" && previousView === "detail" && listScrollRef.current) {
+      const { mainTop, windowTop } = listScrollRef.current;
+      main?.scrollTo({ top: mainTop, behavior: "instant" });
+      window.scrollTo({ top: windowTop, behavior: "instant" });
+    } else if (view === "detail") {
+      main?.scrollTo({ top: 0, behavior: "instant" });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [view]);
 
   const handleDeletionConfirmation = useCallback(() => {
     const search = new URLSearchParams(location.search);
@@ -92,12 +111,18 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
           block: "start"
         });
       }
-      heading?.focus({ preventScroll: Boolean(target) });
+      heading?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [location.search, resolved.anchor, resolved.section]);
 
   function openSection(section) {
+    if (view === "root" && window.matchMedia("(max-width: 1099px)").matches) {
+      listScrollRef.current = {
+        mainTop: document.getElementById("main-content")?.scrollTop || 0,
+        windowTop: window.scrollY
+      };
+    }
     const search = new URLSearchParams(location.search);
     search.set("section", section);
     search.delete("focus");
