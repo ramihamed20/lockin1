@@ -191,7 +191,7 @@ server {
 
     # App-first entry: retain the existing SPA, hash routes and OAuth query.
     location = / {
-        set $lockin_robots "index, follow, max-image-preview:large";
+        set $lockin_robots "noindex, follow";
         try_files /index.html =404;
         expires -1;
     }

@@ -178,7 +178,7 @@ def test_status_redirects_sitemap_and_host_indexing(settings):
     root = ElementTree.fromstring(sitemap_bytes)  # noqa: S314
     urls = [item.text for item in root.findall("{*}url/{*}loc")]
     assert len(urls) == len(set(urls))
-    assert "https://lockin.ly/" in urls
+    assert "https://lockin.ly/" not in urls
     assert "https://lockin.ly/home/" in urls
     assert "https://lockin.ly/en/home/" in urls
     assert "https://lockin.ly/card/" not in urls

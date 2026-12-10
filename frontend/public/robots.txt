@@ -136,6 +136,7 @@ Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
 Allow: /favicon.ico$
+Allow: /index.html$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /llms-full.txt$
@@ -448,6 +449,7 @@ Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
 Allow: /favicon.ico$
+Allow: /index.html$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /llms-full.txt$
@@ -760,6 +762,7 @@ Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
 Allow: /favicon.ico$
+Allow: /index.html$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /llms-full.txt$
@@ -1072,6 +1075,7 @@ Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
 Allow: /favicon.ico$
+Allow: /index.html$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /llms-full.txt$
@@ -1384,6 +1388,7 @@ Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
 Allow: /favicon.ico$
+Allow: /index.html$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /llms-full.txt$
@@ -1696,6 +1701,7 @@ Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
 Allow: /favicon.ico$
+Allow: /index.html$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /llms-full.txt$
@@ -2008,6 +2014,7 @@ Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
 Allow: /favicon.ico$
+Allow: /index.html$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /llms-full.txt$
@@ -2320,6 +2327,7 @@ Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
 Allow: /favicon.ico$
+Allow: /index.html$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /llms-full.txt$
@@ -2632,6 +2640,7 @@ Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
 Allow: /favicon.ico$
+Allow: /index.html$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /llms-full.txt$
@@ -2944,6 +2953,7 @@ Allow: /public-search.css$
 Allow: /public-search-tokens.css$
 Allow: /icons/
 Allow: /favicon.ico$
+Allow: /index.html$
 Allow: /sitemap.xml$
 Allow: /llms.txt$
 Allow: /llms-full.txt$

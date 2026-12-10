@@ -90,15 +90,15 @@ for agent in Googlebot Bingbot OAI-SearchBot PerplexityBot Claude-SearchBot; do
         assert_body_fixed "/$page/" "$agent" "h1_present" '<h1 itemprop="name">'
         assert_body_fixed "/$page/" "$agent" "schema_org" 'itemtype="https://schema.org/Organization"'
     done
-    for card_route in /card/ /en/card/; do
+    for card_route in /home/ /en/home/; do
         check_indexable "$card_route" "$agent"
-        assert_body_fixed "$card_route" "$agent" "hreflang_ar" 'hreflang="ar" href="https://lockin.ly/card/"'
-        assert_body_fixed "$card_route" "$agent" "hreflang_en" 'hreflang="en" href="https://lockin.ly/en/card/"'
+        assert_body_fixed "$card_route" "$agent" "hreflang_ar" 'hreflang="ar" href="https://lockin.ly/home/"'
+        assert_body_fixed "$card_route" "$agent" "hreflang_en" 'hreflang="en" href="https://lockin.ly/en/home/"'
         assert_body_fixed "$card_route" "$agent" "og_image" 'property="og:image"'
         assert_body_fixed "$card_route" "$agent" "json_ld_org" '"@type":"Organization"'
     done
     if [ "$static_only" = "0" ]; then
-        for page in / /en/ /about/ /medicine/ /dentistry/ /pricing/ /universities/ /en/features/; do
+        for page in /about/ /medicine/ /dentistry/ /pricing/ /universities/ /en/features/; do
             check_indexable "$page" "$agent"
             assert_body_fixed "$page" "$agent" "h1_present" '<h1>'
             assert_body_fixed "$page" "$agent" "json_ld_org" '"@type": "Organization"'
@@ -154,18 +154,20 @@ if grep -Eiq '^Location:|^X-Robots-Tag:.*(noindex|noimageindex)' "$probe_dir/hea
     fail /icons/lockin-gold-512-v3.png Googlebot-Image "direct_crawlable_logo"
 fi
 
-fetch_page /index.html Googlebot
-assert_header /index.html Googlebot "app_shell_noindex_header" '^X-Robots-Tag: noindex'
-assert_body_fixed /index.html Googlebot "app_shell_noindex_meta" 'name="robots" content="noindex'
+for page in / /index.html; do
+    fetch_page "$page" Googlebot
+    assert_header "$page" Googlebot "app_shell_noindex_header" '^X-Robots-Tag: noindex'
+    assert_body_fixed "$page" Googlebot "app_shell_noindex_meta" 'name="robots" content="noindex'
+done
 
-for page in /card /en/card /features/notes /help; do
+for page in /features/notes /help; do
     check_redirect "$page" "$page/" Googlebot
     check_redirect "$page?src=qr&a=1&a=2" "$page/?src=qr&a=1&a=2" Googlebot
 done
-for page in /card/index.html /en/card/index.html /card/en /card/en/ /card/en/index.html; do
+for page in /card /card/ /card/index.html /home /home/index.html /en /en/ /en/card /en/card/ /en/card/index.html /card/en /card/en/ /card/en/index.html /en/home /en/home/index.html; do
     case "$page" in
-        /card/index.html) canonical=/card/ ;;
-        *) canonical=/en/card/ ;;
+        /card|/card/|/card/index.html|/home|/home/index.html) canonical=/home/ ;;
+        *) canonical=/en/home/ ;;
     esac
     check_redirect "$page" "$canonical" Googlebot
     query='src=qr&a=%2F&x=%D9%84&a=two+words'
@@ -175,8 +177,13 @@ done
 if [ "$static_only" = "0" ]; then
     fetch_page "/sitemap.xml" Googlebot
     assert_header "/sitemap.xml" Googlebot "sitemap_xml" '^Content-Type: application/xml'
-    for page in / /en/ /card/ /en/card/ /help/ /pricing/ /en/study-tools/reader/; do
+    for page in /home/ /en/home/ /help/ /pricing/ /en/study-tools/reader/; do
         assert_body_fixed "/sitemap.xml" Googlebot "sitemap_contains_$page" "<loc>https://lockin.ly$page</loc>"
+    done
+    for page in / /en/ /card/ /en/card/ /index.html; do
+        if grep -Fq "<loc>https://lockin.ly$page</loc>" "$probe_dir/body"; then
+            fail "/sitemap.xml" Googlebot "canonical_only" "unexpected URL $page"
+        fi
     done
     if grep -Eq '/api/|/profile|/materials|/index\.html|#|/study-tools/(lock-in|friends|flashcards|ai|rescue)/' "$probe_dir/body"; then
         fail "/sitemap.xml" Googlebot "no_private_or_held_urls" "forbidden URL found in sitemap"

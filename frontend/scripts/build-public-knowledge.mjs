@@ -175,7 +175,7 @@ export function buildPublicFiles() {
         .filter((item) => item.public_indexable)
         .flatMap((item) => [item.public_route_ar, item.public_route_en])
     : [];
-  const rules = paths.map((path) => "Allow: " + path + "$").join("\n") + "\nAllow: /public-search.css$\nAllow: /public-search-tokens.css$\nAllow: /icons/\nAllow: /favicon.ico$\nAllow: /sitemap.xml$\nAllow: /llms.txt$\nAllow: /llms-full.txt$\n";
+  const rules = paths.map((path) => "Allow: " + path + "$").join("\n") + "\nAllow: /public-search.css$\nAllow: /public-search-tokens.css$\nAllow: /icons/\nAllow: /favicon.ico$\nAllow: /index.html$\nAllow: /sitemap.xml$\nAllow: /llms.txt$\nAllow: /llms-full.txt$\n";
   const siteRules = [
     "/", "/en/", "/card/", "/home/", "/features/", "/pricing/", "/how-it-works/", "/dentistry/",
     "/medicine/", "/universities/", "/study-tools/", "/faq/", "/updates/", "/about/", "/founder/", "/contact/"

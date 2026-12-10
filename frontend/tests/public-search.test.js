@@ -30,8 +30,8 @@ function canCrawl(groups,agent,path) {
 test("only exact published URLs are crawlable; private paths and training opt-out stay protected",async()=>{
   const groups=robotGroups(await readPublic("robots.txt"));
   for(const agent of ["Googlebot","Bingbot","Applebot","OAI-SearchBot","ChatGPT-User","PerplexityBot","Perplexity-User","Claude-SearchBot","Claude-User","OtherBot"]){
-    for(const path of [...pages, "/", "/en/", "/card/", "/en/card/", "/pricing/", "/study-tools/active/", "/en/study-tools/reader/"]) assert.equal(canCrawl(groups,agent,path),true,agent+": "+path);
-    for(const path of ["/index.html","/api/v1/files/document","/settings","/profile","/admin/","/operations/","/materials/","/media/document.pdf","/about/private","/help/reset-password/","/help/private/","/features/flashcards/","/features/notes/index.html","/study-tools/lock-in/","/en/study-tools/lock-in/","/study-tools/friends/","/study-tools/flashcards/","/study-tools/ai/","/study-tools/rescue/"]){
+    for(const path of [...pages, "/", "/index.html", "/en/", "/home/", "/en/home/", "/card/", "/en/card/", "/pricing/", "/study-tools/active/", "/en/study-tools/reader/"]) assert.equal(canCrawl(groups,agent,path),true,agent+": "+path);
+    for(const path of ["/api/v1/files/document","/settings","/profile","/admin/","/operations/","/materials/","/media/document.pdf","/about/private","/help/reset-password/","/help/private/","/features/flashcards/","/features/notes/index.html","/study-tools/lock-in/","/en/study-tools/lock-in/","/study-tools/friends/","/study-tools/flashcards/","/study-tools/ai/","/study-tools/rescue/"]){
       assert.equal(canCrawl(groups,agent,path),false,agent+": "+path);
     }
     assert.equal(canCrawl(groups,agent,"/public-search.css"),true);
@@ -96,7 +96,7 @@ test("app remains noindex and About/Support are reachable through settings",asyn
     readFile(new URL("../src/pages/PublicKnowledgeSettings.jsx",import.meta.url),"utf8"),
     readFile(new URL("../src/components/auth/AuthPage.jsx",import.meta.url),"utf8")
   ]);
-  assert.match(shell,/name="robots" content="noindex, nofollow, noarchive"/);
+  assert.match(shell,/name="robots" content="noindex, follow"/);
   assert.doesNotMatch(shell,/rel="canonical"/);
   assert.match(settings,/const SECTIONS = SETTINGS_SECTIONS/);
   for (const id of ["about", "support"]) assert.ok(SETTINGS_SECTIONS.some(section => section.id === id));

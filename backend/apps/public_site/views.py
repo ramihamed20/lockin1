@@ -404,8 +404,8 @@ def sitemap(request: HttpRequest) -> HttpResponse:
     root = Element("urlset", {"xmlns": SITEMAP_NS, "xmlns:xhtml": XHTML_NS})
     overrides = {language: _editions(language) for language in LANGUAGES}
     owned = {page_path(key, language) for key in PUBLIC_ROUTES for language in LANGUAGES}
-    # Home is the static Card at the edge; do not list the old dynamic Home twice.
-    SubElement(SubElement(root, "url"), "loc").text = ORIGIN + "/"
+    # The root is the sign-in app, not an indexable public page.
+    # The public home is emitted below from the static Card routes.
     for key in PUBLIC_ROUTES:
         if key == "home":
             continue
