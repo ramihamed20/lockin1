@@ -88,7 +88,7 @@ function startSoftPress(element) {
     state.spring = createSpringChannel(1, {
       ...expressiveClock, config: PRESS_CONFIG,
       onUpdate(value) {
-        element.style.setProperty("--ix-soft-scale", String(Math.min(1, Math.max(.965, value))));
+        element.style.setProperty("--ix-soft-scale", String(Math.min(1, Math.max(.96, value))));
       },
       onRest(value) {
         if (value === 1 && softPresses.get(element) === state) finishSoftPress(element, state);
@@ -98,7 +98,8 @@ function startSoftPress(element) {
   }
   window.clearTimeout(state.timer);
   state.started = performance.now();
-  state.spring.setTarget(element.matches(WIDE_PRESS) ? .988 : .972, { config: PRESS_CONFIG });
+  const drawerControl = element.matches(".mobile-drawer .nav-btn, .mobile-drawer button, .mobile-drawer [data-ix]");
+  state.spring.setTarget(drawerControl ? .966 : element.matches(WIDE_PRESS) ? .988 : .972, { config: PRESS_CONFIG });
 }
 
 function releaseSoftPress(element, completed) {

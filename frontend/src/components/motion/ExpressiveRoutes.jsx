@@ -7,6 +7,7 @@ const protectedContent = "canvas, iframe, video, [data-motion6-protected]";
 const coverSelector = "[data-motion6-cover]";
 const snapshotBudget = 320;
 const isQuestionDirectoryRoute = (path) => /^\/questions(?:\/categories\/[^/]+(?:\/subjects\/[^/]+)?)?\/?$/.test(path);
+const isMaterialsHubRoute = (path) => ["/materials", "/paper-workspace", "/materials/summaries"].includes(path);
 const isDirectoryPop = (path) => isMaterialCatalogRoute(path) || isQuestionDirectoryRoute(path);
 
 function surfaceFor(anchor) {
@@ -51,10 +52,10 @@ function snapshotOf(element, viewport) {
   return { clone, rect };
 }
 
-function trackElement(element, from, velocity) {
+function trackElement(element, from, velocity, opacityOnly = false) {
   const original = { transform: element.style.transform, opacity: element.style.opacity };
   element.setAttribute("data-motion6-driven", "");
-  const track = createExpressiveTrack(element, from);
+  const track = createExpressiveTrack(element, from, opacityOnly ? (node, pose) => { node.style.opacity = String(Math.max(0, Math.min(1, pose.opacity))); } : undefined);
   if (velocity) track.jump(from, velocity);
   return {
     track, element,
@@ -166,7 +167,8 @@ export default class ExpressiveRoutes extends Component {
 
   getSnapshotBeforeUpdate(previous) {
     if (previous.path === this.props.path) return null;
-    if (!motionAvailable() || isProtectedWorkspaceRoute(previous.path) || isProtectedWorkspaceRoute(this.props.path)) return null;
+    const hubSwitch = isMaterialsHubRoute(previous.path) && isMaterialsHubRoute(this.props.path);
+    if (!motionAvailable() || (!hubSwitch && (isProtectedWorkspaceRoute(previous.path) || isProtectedWorkspaceRoute(this.props.path)))) return null;
     const anchor = this.anchor.current;
     const oldSurface = surfaceFor(anchor);
     const viewport = this.viewport();
@@ -180,12 +182,12 @@ export default class ExpressiveRoutes extends Component {
     const sharedFlight = this.flight?.key === key ? this.flight : null;
     // During rapid multi-page clicks, never clone a mid-flight or loading screen;
     // let the latest destination emerge cleanly without stacked ghosts.
-    const content = !rapid && !oldLoading && oldSurface ? snapshotOf(oldSurface, viewport) : null;
+    const content = !hubSwitch && !rapid && !oldLoading && oldSurface ? snapshotOf(oldSurface, viewport) : null;
     if (content && coverRect) {
       coverFor(content.clone, key)?.setAttribute("data-motion6-cover-in-flight", "");
     }
     return {
-      previous: previous.path, viewport, content, key, rapid, materialPop, leavingMaterial,
+      previous: previous.path, viewport, content, key, rapid, materialPop, leavingMaterial, hubSwitch,
       cover: !rapid && coverRect ? { element: cover.cloneNode(true), rect: coverRect } : null,
       sharedFlight
     };
@@ -202,9 +204,10 @@ export default class ExpressiveRoutes extends Component {
     if (!capture) { this.cancel(); return; }
     if (capture.sharedFlight !== this.flight) this.clearFlight();
 
-    const { viewport, content, key, cover, materialPop, leavingMaterial } = capture;
+    const { viewport, content, key, cover, materialPop, leavingMaterial, hubSwitch } = capture;
     this.pendingRoute = {
-      pose: materialPop
+      hubSwitch,
+      pose: hubSwitch ? { ...REST_POSE, opacity: .45 } : materialPop
         ? { ...REST_POSE, sx: .96, sy: .96, opacity: 0 }
         : { ...REST_POSE, y: 10, sx: .982, sy: .982, opacity: 0 },
       materialPop,
@@ -259,6 +262,9 @@ export default class ExpressiveRoutes extends Component {
     const surface = surfaceFor(anchor);
     const loading = surface && (surface.matches(pending) || surface.querySelector(pending));
     if (!surface || surface.matches(protectedContent) || surface.querySelector("[data-motion6-protected]")) return;
+    // Hub switching keeps the segmented control fixed and waits for the real
+    // content before its single lightweight reveal; never animate skeletons.
+    if (route.hubSwitch && loading) return;
 
     const target = route.key && !loading ? coverFor(surface, route.key) : null;
     const live = this.incoming?.track.state();
@@ -266,8 +272,8 @@ export default class ExpressiveRoutes extends Component {
     if (!route.entered || (this.incoming && this.incoming.element !== surface)) {
       this.clearIncoming();
       route.entered = true;
-      surface.style.transform = "";
-      const player = trackElement(surface, nextPose, live?.velocities);
+      if (!route.hubSwitch) surface.style.transform = "";
+      const player = trackElement(surface, nextPose, live?.velocities, route.hubSwitch);
       const clear = player.clear;
       surface.setAttribute("data-motion6-route-enter", "pop");
       player.clear = () => {
@@ -276,7 +282,7 @@ export default class ExpressiveRoutes extends Component {
       };
       this.incoming = player;
       this.syncShellActive();
-      player.track.move(REST_POSE, { duration: 300, finish: () => { if (this.incoming === player) this.clearIncoming(); } });
+      player.track.move(REST_POSE, { duration: route.hubSwitch ? 190 : 300, finish: () => { if (this.incoming === player) this.clearIncoming(); } });
     }
     if (route.waitForCover && !loading) {
       route.waitForCover = false;

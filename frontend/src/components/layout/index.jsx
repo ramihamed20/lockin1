@@ -89,7 +89,7 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
         return (
           <div className="nav-entry" key={item.path} data-group={item.group}>
             {showGroup && <span className="nav-section-label">{t(item.groupKey || `group.${item.group.toLowerCase()}`)}</span>}
-            <NavItem to={item.path} current={active} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} aria-label={comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} title={rail ? undefined : comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} tabIndex={tabIndex} onClick={(event) => onNavigate(event, item.path)} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
+            <NavItem to={item.path} current={active} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} aria-label={comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} title={rail ? undefined : comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} tabIndex={tabIndex} onClick={onNavigate} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
               {/* The refined rail has no room for words, so a coming-soon entry keeps
                   its own icon (four identical placeholders were indistinguishable)
                   and carries a small marker instead. */}
@@ -199,7 +199,7 @@ function DrawerNavGroup({ label, items, pathname, tabIndex, onNavigate, children
           const feature = getFeatureForNavigationPath(item.path);
           const comingSoon = isFeatureComingSoon(feature);
           return (
-            <NavItem key={item.path} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} to={item.path} current={active} tabIndex={tabIndex} onClick={onNavigate} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
+            <NavItem key={item.path} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} to={item.path} current={active} tabIndex={tabIndex} onClick={(event) => onNavigate?.(event, item.path)} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
               {comingSoon ? <LockinIcon name="coming-soon" size={19} /> : <Icon name={item.icon} size={19} />}
               <span>{t(item.labelKey || item.label)}</span>
               {comingSoon && <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>}
@@ -408,13 +408,27 @@ export function HubTabs({ pathname }) {
   const { t } = useI18n();
   const navRef = useRef(null);
   const hub = hubForPath(pathname);
-  useGlide(navRef, "[aria-current='page']", hub ? pathname : "");
+  const isMaterialsHub = hub?.path === "/materials";
+  useGlide(navRef, "[aria-current='page']", hub && !isMaterialsHub ? pathname : "");
+  // Warm the two sibling routes once the user reaches this hub, not on every
+  // switch. The shared catalogue is already cached by the signed-in shell.
+  useEffect(() => {
+    if (!isMaterialsHub) return;
+    const connection = /** @type {any} */ (navigator).connection;
+    if (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType || "")) return;
+    void import("../../pages/Materials.jsx").catch(() => undefined);
+    void import("../../pages/PaperWorkspace.jsx").catch(() => undefined);
+    void import("../../pages/MySummaries.jsx").catch(() => undefined);
+  }, [isMaterialsHub]);
   if (!hub) return null;
+  const activeIndex = Math.max(0, hub.sections.findIndex(section => section.path === pathname));
+  const materialIcons = ["book-open", "file", "notebook"];
   return (
-    <nav className="hub-tabs" ref={navRef} aria-label={t("hub.sections")}>
-      {hub.sections.map((section) => {
+    <nav className={`hub-tabs${isMaterialsHub ? " hub-tabs--materials" : ""}`} ref={isMaterialsHub ? undefined : navRef} aria-label={t("hub.sections")} style={isMaterialsHub ? cssVars({ "--hub-active-index": activeIndex }) : undefined}>
+      {isMaterialsHub && <span className="hub-materials-indicator" aria-hidden="true" />}
+      {hub.sections.map((section, index) => {
         const current = section.path === pathname;
-        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined}>{t(section.labelKey)}</Link>;
+        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined} data-ix={isMaterialsHub ? "hub-segment" : undefined}>{isMaterialsHub && <Icon name={materialIcons[index]} size={17} aria-hidden="true" />}<span>{t(section.labelKey)}</span></Link>;
       })}
     </nav>
   );
@@ -948,18 +962,27 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   }
 
   function navigateFromDrawer(event, path) {
-    if (path !== "/questions" || location.pathname === path || !event || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
+    if (!path || location.pathname === path || !event || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
       closeDrawer({ restoreFocus: false });
       return;
     }
     event.preventDefault();
-    closeDrawer({ restoreFocus: false });
-    // Start retracting the drawer before committing the new directory.
-    // Warm the page while closing; do not delay reduced-motion users.
-    void import("../../pages/Questions.jsx").catch(() => {});
     window.clearTimeout(drawerNavigationTimer.current);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) navigate(path);
-    else drawerNavigationTimer.current = window.setTimeout(() => navigate(path), 240);
+    // Give all destinations the same press -> drawer retract -> route handoff.
+    // No extra loading delay for a user with reduced motion enabled.
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      closeDrawer({ restoreFocus: false });
+      navigate(path);
+      return;
+    }
+    if (path === "/questions") void import("../../pages/Questions.jsx").catch(() => {});
+    if (path === "/materials") void import("../../pages/Materials.jsx").catch(() => {});
+    if (path === "/paper-workspace") void import("../../pages/PaperWorkspace.jsx").catch(() => {});
+    if (path === "/materials/summaries") void import("../../pages/MySummaries.jsx").catch(() => {});
+    drawerNavigationTimer.current = window.setTimeout(() => {
+      closeDrawer({ restoreFocus: false });
+      drawerNavigationTimer.current = window.setTimeout(() => navigate(path), 180);
+    }, 65);
   }
 
   function handleDrawerPointerDown(event) {

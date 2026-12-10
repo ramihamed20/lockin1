@@ -1082,7 +1082,6 @@ a.streak-card:hover:where(html.ix-hover *) {
   }
 
   .drawer-navigation .nav-btn:active:where([data-ix-pressed]) {
-    transform: scale(0.985);
     background: color-mix(in srgb, var(--color-primary) 14%, var(--surface-2));
   }
 
@@ -1155,9 +1154,7 @@ a.streak-card:hover:where(html.ix-hover *) {
     box-shadow: none;
   }
 
-  .drawer-theme-options button:active:where([data-ix-pressed]) {
-    transform: scale(0.96);
-  }
+  /* Drawer theme buttons share the global Soft Press scale channel. */
 
   .drawer-theme-options span {
     width: 8px;

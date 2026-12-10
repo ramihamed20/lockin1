@@ -67,12 +67,11 @@ export default function PaperWorkspace({ user }) {
 
   const groups = useMemo(() => buildPaperGroups(materials), [materials]);
 
-  if (loading) return <LoadingPanel />;
-  if (error) return <ErrorPanel message={error} onRetry={reload} />;
-
+  // Keep one page identity and one loading surface across the code/data
+  // handoff. A resolved catalogue never goes back to a full-page skeleton.
   return (
-    <Page title={t("route.paperWorkspace")}>
-      {session
+    <Page title={t("route.paperWorkspace")} motionStage={loading ? "pending" : "ready"}>
+      {loading ? <LoadingPanel routePending /> : error ? <ErrorPanel message={error} onRetry={reload} /> : session
         ? <PaperSession session={session} onSessionChange={setSession} onEnd={() => setSession(null)} />
         : <PaperSetup groups={groups} onStart={setSession} />}
     </Page>

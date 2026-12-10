@@ -134,6 +134,20 @@ test.describe("desktop pointer", () => {
     await expect(panel).toHaveCount(0);
   });
 
+  test("materials hub keeps one persistent segment indicator while switching routes", async ({ page }) => {
+    await mockStudent(page);
+    await page.goto("/#/materials");
+    const hub = page.locator(".hub-tabs--materials");
+    await expect(hub.locator(".hub-materials-indicator")).toHaveCount(1);
+    await hub.locator('a[href="#/paper-workspace"]').click();
+    await expect(page).toHaveURL(/#\/paper-workspace/);
+    await expect(hub.locator('[aria-current="page"]')).toHaveAttribute("href", "#/paper-workspace");
+    await expect(hub.locator(".hub-materials-indicator")).toHaveCount(1);
+    await hub.locator('a[href="#/materials"]').click();
+    await expect(page).toHaveURL(/#\/materials$/);
+    await expect(hub.locator(".hub-materials-indicator")).toHaveCount(1);
+  });
+
   test("a press that turns into a drag is cancelled, not left behind", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
