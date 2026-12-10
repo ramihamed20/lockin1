@@ -592,10 +592,11 @@ export function ContinuousA4Pdf({
   const renderResumeRafRef = useRef(null);
   const scrollTimerRef = useRef(null);
   const scrollingRef = useRef(false);
-  const suspensionRef = useRef({ activity: false, pinch: false, scroll: false, zoom: false, pane: false, visibility: false });
+  const suspensionRef = useRef({ activity: false, pinch: false, scroll: false, zoom: false, pane: false, visibility: false, split: false });
   const renderControllerRef = useRef({ suspended: false, generation: 0, scrolling: false, deferred: new Set(), viewportListeners: new Set() });
   // Pages that keep an on-screen detail canvas re-measure when the view settles.
   const notifyViewportSettled = useCallback(() => {
+    if (suspensionRef.current.split) return;
     renderControllerRef.current.viewportListeners.forEach((listener) => listener());
   }, []);
   const renderQueueRef = useRef(null);
@@ -700,7 +701,7 @@ export function ContinuousA4Pdf({
     geometryAnchorRef.current = null;
     const stage = stageRef.current;
     const root = documentRootRef.current;
-    if (!anchor || !stage || scrollingRef.current || pageElementsRef.current.get(anchor.key) !== anchor.element) return;
+    if (!anchor || !stage || scrollingRef.current || suspensionRef.current.split || pageElementsRef.current.get(anchor.key) !== anchor.element) return;
     // This correction belongs to the layout that requested it. The workspace
     // takes over viewport positioning as soon as a zoom changes that layout.
     if (root?.classList.contains("is-live-pinching") || root?.classList.contains("is-zoom-settling") || anchor.width !== anchor.element.offsetWidth) return;
@@ -771,6 +772,47 @@ export function ContinuousA4Pdf({
   useEffect(() => {
     setRenderSuspension("pane", !paneActive);
   }, [paneActive, setRenderSuspension]);
+
+  // A split drag is a layout gesture, not PDF navigation. Keep the front
+  // buffers visible, cancel in-flight render continuations and do not
+  // publish page changes until the final stage width has been fitted.
+  useEffect(() => {
+    let resumeFrame = 0;
+    const belongs = event => {
+      const stage = stageRef.current;
+      const layout = event?.detail?.layout;
+      return Boolean(stage && (layout ? layout.contains(stage) : stage.closest(".workspace-split-layout.is-split")));
+    };
+    const start = event => {
+      if (!belongs(event)) return;
+      if (resumeFrame) cancelAnimationFrame(resumeFrame);
+      resumeFrame = 0;
+      setRenderSuspension("split", true);
+    };
+    const end = event => {
+      if (!suspensionRef.current.split) return;
+      // Do not resume while a new drag has already started. Let the
+      // fit and stage viewport effects commit before waking the raster queue.
+      if (resumeFrame) cancelAnimationFrame(resumeFrame);
+      resumeFrame = requestAnimationFrame(() => {
+        resumeFrame = requestAnimationFrame(() => {
+          resumeFrame = 0;
+          if (stageRef.current?.closest(".workspace-split-layout[data-split-resizing]")) return;
+          setRenderSuspension("split", false);
+          notifyViewportSettled();
+        });
+      });
+    };
+    window.addEventListener("workspace:splitresizestart", start);
+    window.addEventListener("workspace:splitresizeend", end);
+    if (stageRef.current?.closest(".workspace-split-layout[data-split-resizing]")) start();
+    return () => {
+      if (resumeFrame) cancelAnimationFrame(resumeFrame);
+      window.removeEventListener("workspace:splitresizestart", start);
+      window.removeEventListener("workspace:splitresizeend", end);
+      if (suspensionRef.current.split) setRenderSuspension("split", false);
+    };
+  }, [notifyViewportSettled, setRenderSuspension, stageRef]);
 
   useEffect(() => {
     let pageHidden = false;
@@ -1084,7 +1126,7 @@ export function ContinuousA4Pdf({
     const renderVisibility = new Set();
     const observedWorkspaceKeys = new Set();
     const intersectingPages = new Set();
-    const geometryIsLocked = () => documentRoot.classList.contains("is-live-pinching") || documentRoot.classList.contains("is-zoom-settling");
+    const geometryIsLocked = () => suspensionRef.current.split || documentRoot.classList.contains("is-live-pinching") || documentRoot.classList.contains("is-zoom-settling");
     const updateCurrentFromGeometry = () => {
       if (geometryIsLocked()) return;
       const stageBounds = stage.getBoundingClientRect();

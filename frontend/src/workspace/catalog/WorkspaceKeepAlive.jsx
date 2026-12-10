@@ -302,13 +302,26 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
   // per animation frame and mark the layout so PDF readers defer heavy refit
   // until release; React commits the final value once.
   const splitDragRef = useRef(null);
+  // Freeze the expensive reader layout, not the pane or divider. The pane
+  // remains a live clipping window during the gesture. The existing PDF
+  // and ink layers keep their exact geometry until the final commit.
+  function releaseSplitPreview(drag, layout) {
+    if (!drag) return;
+    for (const pane of drag.frozenPanes || []) {
+      pane.removeAttribute("data-split-preview");
+      pane.style.removeProperty("--split-preview-width");
+      pane.style.removeProperty("--split-preview-height");
+    }
+    layout?.removeAttribute("data-split-resizing");
+  }
   useEffect(() => {
     const layout = layoutRef.current;
     return () => {
       const drag = splitDragRef.current;
       if (drag?.raf) globalThis.cancelAnimationFrame(drag.raf);
       splitDragRef.current = null;
-      layout?.removeAttribute("data-split-resizing");
+      releaseSplitPreview(drag, layout);
+      if (drag) window.dispatchEvent(new window.CustomEvent("workspace:splitresizeend", { detail: { layout } }));
     };
   }, []);
   function applySplitRatio(key, value) {
@@ -317,9 +330,15 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
   function beginSplitDrag(event, node) {
     if (event.button !== 0 || splitDragRef.current?.element.isConnected) return;
     const ids = splitPaneIds(node);
-    const rects = [...(layoutRef.current?.querySelectorAll("[data-split-slot]") || [])]
-      .filter((element) => ids.includes(element.getAttribute("data-workspace-pane-id")))
-      .map((element) => element.getBoundingClientRect());
+    const layout = layoutRef.current;
+    const affected = [...(layout?.querySelectorAll("[data-split-slot]") || [])]
+      .filter((element) => ids.includes(element.getAttribute("data-workspace-pane-id")));
+    // Batch every geometry read before writing preview styles.
+    const rects = affected.map(element => element.getBoundingClientRect());
+    const previews = affected.map(pane => {
+      const reader = pane.querySelector(":scope > .workspace-v2");
+      return { pane, width: reader?.offsetWidth || 0, height: reader?.offsetHeight || 0 };
+    }).filter(item => item.width > 0 && item.height > 0);
     if (rects.length < 2) return;
     const { rows, key, percent } = node;
     const start = Math.min(...rects.map((rect) => rows ? rect.top : rect.left));
@@ -328,9 +347,17 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     event.preventDefault();
     splitDragRef.current = {
       key, pointerId: event.pointerId, element: event.currentTarget, rows, percent, value: percent,
-      origin: rows ? event.clientY : event.clientX, size: end - start, raf: 0
+      origin: rows ? event.clientY : event.clientX, size: end - start, raf: 0,
+      frozenPanes: previews.map(item => item.pane)
     };
     layoutRef.current?.setAttribute("data-split-resizing", rows ? "rows" : "cols");
+    for (const { pane, width, height } of previews) {
+      pane.style.setProperty("--split-preview-width", `${width}px`);
+      pane.style.setProperty("--split-preview-height", `${height}px`);
+      pane.setAttribute("data-split-preview", "");
+    }
+    // Synchronously suspend pending PDF raster jobs before the first move.
+    window.dispatchEvent(new window.CustomEvent("workspace:splitresizestart", { detail: { layout } }));
     event.currentTarget.setPointerCapture(event.pointerId);
   }
   function resizeFromPointer(event, key, immediate = false) {
@@ -363,10 +390,13 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     }
     applySplitRatio(key, drag.value);
     splitDragRef.current = null;
-    layoutRef.current?.removeAttribute("data-split-resizing");
+    const layout = layoutRef.current;
+    releaseSplitPreview(drag, layout);
+    // One real resize, with the final ratio already applied to the DOM.
+    // Existing fit/anchor handlers reconcile the newly measured reader.
     setSplit((previous) => resizeSplitPane(previous, key, drag.value));
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new window.CustomEvent("workspace:splitresizeend"));
+      window.dispatchEvent(new window.CustomEvent("workspace:splitresizeend", { detail: { layout } }));
     }
   }
 

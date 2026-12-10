@@ -406,6 +406,25 @@ test("split screen shows two independent PDF sheets and resizes on iPad and phon
   const resized = await page.locator(".workspace-pane.is-active").boundingBox();
   expect(resized.width).toBeGreaterThan(initial.width);
 
+  // The physical split seam follows the pointer while both mounted reader
+  // layouts remain frozen. Release commits real dimensions exactly once.
+  const beforeDrag = await page.locator(".workspace-pane.is-active > .workspace-v2").evaluate(el => ({ width: el.offsetWidth, height: el.offsetHeight }));
+  const grip = await divider.boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await expect(layout).toHaveAttribute("data-split-resizing", "cols");
+  await page.mouse.move(grip.x + grip.width / 2 + 90, grip.y + grip.height / 2, { steps: 12 });
+  await expect.poll(() => page.locator(".workspace-pane.is-active").evaluate(el => el.offsetWidth)).toBeGreaterThan(resized.width + 50);
+  const frozen = await page.locator(".workspace-pane.is-active > .workspace-v2").evaluate(el => ({ width: el.offsetWidth, height: el.offsetHeight }));
+  expect(frozen).toEqual(beforeDrag);
+  await expect(layout.locator("[data-split-preview]")).toHaveCount(2);
+  await page.mouse.up();
+  await expect(layout.locator("[data-split-preview]")).toHaveCount(0);
+  await expect(layout).not.toHaveAttribute("data-split-resizing", "cols");
+  await expect.poll(() => page.locator(".workspace-pane.is-active > .workspace-v2").evaluate(el => el.offsetWidth)).toBeGreaterThan(beforeDrag.width + 50);
+  await expect(page.locator(".workspace-pane.is-active .workspace-v2-a4-canvas.is-visible").first()).toBeVisible();
+  await expect(page.locator(".workspace-pane.is-secondary .workspace-v2-a4-canvas.is-visible").first()).toBeVisible();
+
   // Both panes retain separate scroll containers and can take focus.
   await page.locator(".workspace-pane.is-secondary .workspace-v2-document-stage").click({ position: { x: 25, y: 80 } });
   await expect(page.locator(".workspace-pane.is-secondary .workspace-v2")).toBeVisible();

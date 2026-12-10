@@ -120,7 +120,19 @@
   pointer-events: none;
   transition: none;
   contain: layout style paint;
-  will-change: left, right, top, bottom;
+}
+/* Only the inexpensive clipping rectangle changes with the finger. A fixed
+   reader box prevents repeated layout of every PDF page, SVG ink overlay,
+   scrollport and reader control during the gesture. No raster copies. */
+.workspace-split-layout.is-split[data-split-resizing] > .workspace-pane[data-split-preview] > .workspace-v2 {
+  inset: 0 auto auto 0 !important;
+  width: var(--split-preview-width) !important;
+  height: var(--split-preview-height) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  contain: layout style paint;
 }
 .workspace-split-layout.is-split[data-split-resizing] > .workspace-split-divider {
   will-change: left, top;

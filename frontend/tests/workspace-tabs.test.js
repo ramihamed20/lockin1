@@ -178,7 +178,13 @@ test("split divider drag coalesces pointer moves to rAF and defers heavy PDF ref
   assert.match(host, /setAttribute\("data-split-resizing"/);
   assert.match(host, /removeAttribute\("data-split-resizing"\)/);
   assert.match(host, /globalThis\.requestAnimationFrame\(/);
-  assert.match(host, /new window\.CustomEvent\("workspace:splitresizeend"\)/);
+  assert.match(host, /new window\.CustomEvent\("workspace:splitresizeend"/);
+  assert.match(host, /new window\.CustomEvent\("workspace:splitresizestart"/);
+  assert.match(host, /setAttribute\("data-split-preview"/);
+  assert.match(host, /removeAttribute\("data-split-preview"\)/);
+  assert.match(css, /width: var\(--split-preview-width\) !important/);
+  assert.match(pdf, /setRenderSuspension\("split", true\)/);
+  assert.match(pdf, /setRenderSuspension\("split", false\)/);
   assert.match(css, /\.workspace-split-layout\.is-split\[data-split-resizing\] > \.workspace-pane/);
   assert.match(css, /pointer-events:\s*none;/);
   assert.match(workspace, /stage\.closest\("\.workspace-split-layout\[data-split-resizing\]"\)/);
@@ -187,14 +193,14 @@ test("split divider drag coalesces pointer moves to rAF and defers heavy PDF ref
   assert.match(pdf, /addEventListener\("workspace:splitresizeend", publishSize\)/);
 });
 
-test("split divider hides percentage controls and snaps to the nearest five percent", async () => {
+test("split divider hides percentage controls and tracks the pointer continuously", async () => {
   const [host, css] = await Promise.all([
     readFile(new URL("../src/workspace/catalog/WorkspaceKeepAlive.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/workspace/catalog/workspace-split.css", import.meta.url), "utf8")
   ]);
-  assert.match(host, /import \{ snapSplitPercent, splitPercentFromPointer, splitResizeKeyDelta \}/);
-  assert.match(host, /splitPercentFromPointer\(drag\.start, drag\.end, current, drag\.rtl\)/);
-  assert.match(host, /set\(\(value\) => snapSplitPercent\(value \+ delta\)\)/);
+  assert.match(host, /import \{ clampSplitPercent, splitResizeKeyDelta \}/);
+  assert.match(host, /clampSplitPercent\(drag\.percent \+ \(current - drag\.origin\) \* 100 \/ drag\.size\)/);
+  assert.match(host, /resizeSplitPane\(previous, key, drag\.value\)/);
   assert.match(host, /aria-valuenow=\{Math\.round\(percent\)\}/);
   assert.match(host, /onPointerUp=/);
   assert.match(host, /onPointerCancel=/);
