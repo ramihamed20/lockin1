@@ -122,6 +122,22 @@ export const DraftAnnotationLayer = memo(forwardRef(/** @param {{ latest: { curr
 
 export const AnnotationVisuals = memo(
 /** @param {{ annotations: any[], hiddenIds?: Set<string>, prefix?: string, includeHitTargets?: boolean, pageAspect?: number, revealedIds?: Set<string> }} props */
+function precisionInkRuns(items, render, prefix) {
+  const runs = [];
+  let ink = [];
+  const flush = () => {
+    if (!ink.length) return;
+    runs.push(<g key={`${prefix}-ink-${ink[0].id}`} data-precision-ink="">{ink.map(render)}</g>);
+    ink = [];
+  };
+  for (const item of items) {
+    if (!item.locked && ["pen","pencil","highlighter"].includes(item.type)) ink.push(item);
+    else { flush(); runs.push(render(item)); }
+  }
+  flush();
+  return runs;
+}
+
 function AnnotationVisuals({ annotations, hiddenIds = NO_HIDDEN_IDS, prefix = "annotation", includeHitTargets = false, pageAspect = 1, revealedIds = NO_REVEALED_COVERS }) {
   const instanceId = sanitizeSvgId(useId());
   const idPrefix = `${sanitizeSvgId(prefix)}-${instanceId}`;
@@ -134,9 +150,9 @@ function AnnotationVisuals({ annotations, hiddenIds = NO_HIDDEN_IDS, prefix = "a
   }
   return <>
     {[...highlightGroups].map(([key, items]) => <g key={`${prefix}-highlight-${key}`} className="workspace-v2-highlighter-group" opacity={items[0].opacity ?? .34} style={{ mixBlendMode: "multiply" }}>
-      {items.map((annotation) => <WorkspaceAnnotation key={`${prefix}-${annotation.id}`} annotation={annotation} groupedHighlighter pageAspect={pageAspect} idPrefix={idPrefix} />)}
+      {precisionInkRuns(items, annotation => <WorkspaceAnnotation key={`${prefix}-${annotation.id}`} annotation={annotation} groupedHighlighter pageAspect={pageAspect} idPrefix={idPrefix} />, `${prefix}-highlight-${key}`)}
     </g>)}
-    {visible.filter((annotation) => annotation.type !== "highlighter").map((annotation) => <WorkspaceAnnotation key={`${prefix}-${annotation.id}`} annotation={annotation} pageAspect={pageAspect} revealed={annotation.type === "cover" && revealedIds.has(annotation.id)} idPrefix={idPrefix} />)}
+    {precisionInkRuns(visible.filter(annotation => annotation.type !== "highlighter"), annotation => <WorkspaceAnnotation key={`${prefix}-${annotation.id}`} annotation={annotation} pageAspect={pageAspect} revealed={annotation.type === "cover" && revealedIds.has(annotation.id)} idPrefix={idPrefix} />, prefix)}
     {includeHitTargets && (annotations || []).filter((annotation) => annotation.type === "pen").map((annotation) => <WorkspaceAnnotation key={`${prefix}-hit-${annotation.id}`} annotation={annotation} interactionOnly pageAspect={pageAspect} idPrefix={idPrefix} />)}
   </>;
 });

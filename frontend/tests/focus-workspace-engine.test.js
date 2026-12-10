@@ -1,3 +1,4 @@
+import { commitPrecisionSweep } from "../src/workspace/ink/precisionEraser.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -1194,4 +1195,15 @@ test("evicted PDF pages release internal resources without failing on busy or de
   assert.equal(releasePdfPageResources({ cleanup: () => false }), false);
   assert.equal(releasePdfPageResources({ cleanup: () => { throw new Error("document destroyed"); } }), false);
   assert.equal(releasePdfPageResources(null), false);
+});
+
+test("precision sweep stores local chunks and preserves locked ink",()=>{
+  const mark=(id,y,locked=false)=>({id,page:1,type:"pen",width:4,color:"#111",opacity:1,locked,points:[{x:100,y},{x:900,y}]});
+  const marks=[mark("hit",200),mark("untouched",700),mark("locked",200,true)];
+  const path=Array.from({length:640},(_,i)=>({x:300+Math.sin(i/5)*10,y:150+i*.17}));
+  const {command}=commitPrecisionSweep(marks,path,5,{x:1,y:1},new Set(),()=>"fragment");
+  assert.deepEqual(command.before.map(m=>m.id),["hit"]);
+  assert.deepEqual(command.after[0].points,marks[0].points);
+  assert.ok(command.after[0].erasures.length>0);
+  assert.ok(command.after[0].erasures.length<Math.ceil(path.length/95));
 });

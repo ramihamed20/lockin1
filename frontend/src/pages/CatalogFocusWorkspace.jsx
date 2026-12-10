@@ -146,6 +146,7 @@ import {
 } from "../workspace/ink/strokeModel.js";
 import { createInkInputController } from "../workspace/ink/inkInputController.js";
 import { createEraserSession } from "../workspace/ink/eraserSession.js";
+import { createPrecisionEraser } from "../workspace/ink/precisionEraser.js";
 import {
   analyzeClosedGesture,
   analyzeScribbleGesture,
@@ -528,6 +529,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const liveStrokeCanvasRef = useRef(null);
   const inkInputControllerRef = useRef(null);
   const eraserSessionRef = useRef(null);
+  const precisionEraserRef = useRef(null);
+  if (precisionEraserRef.current === null) precisionEraserRef.current = createPrecisionEraser();
   const stylusHoverRef = useRef(null);
   const eraserHitboxRef = useRef(null);
   const selectionClipboardRef = useRef([]);
@@ -1512,6 +1515,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (gesture.liveStrokeRafId !== null) cancelAnimationFrame(gesture.liveStrokeRafId);
     if (gesture.transformRafId !== null) cancelAnimationFrame(gesture.transformRafId);
     if (gesture.eraserPreviewRafId !== null) cancelAnimationFrame(gesture.eraserPreviewRafId);
+    precisionEraserRef.current?.cancel();
     if (gesture.hoverRafId !== null) cancelAnimationFrame(gesture.hoverRafId);
     if (gesture.zoomSettleRafId !== null) cancelAnimationFrame(gesture.zoomSettleRafId);
     if (gesture.centering?.frameId != null) cancelAnimationFrame(gesture.centering.frameId);
@@ -3216,6 +3220,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function eraseAtPoint(point, annotationPage = page) {
+    if (precisionEraserRef.current.active) { precisionEraserRef.current.append(point); return; }
     const radius = eraserRadiusForPage(annotationPage);
     const scale = eraserScaleForPage(annotationPage);
     const previous = eraserSessionRef.current.getLastPoint() || point;
@@ -3235,6 +3240,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function clearEraserPreview({ restoreOriginals = true } = {}) {
+    precisionEraserRef.current.cancel();
     const gesture = gestureRef.current;
     if (gesture.eraserPreviewRafId !== null) cancelAnimationFrame(gesture.eraserPreviewRafId);
     gesture.eraserPreviewRafId = null;
@@ -3245,6 +3251,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function commitEraserGesture() {
+    if (precisionEraserRef.current.active) {
+      const { command: erasure, replacements } = precisionEraserRef.current.finish(generateIdempotencyKey);
+      if (!erasure) return;
+      const command = withCommandPositions(erasure, annotationsRef.current);
+      updateAnnotations(current => applyAnnotationCommand(current, command, "redo"));
+      recordCommand(command);
+      setSelectedIds(current => current.flatMap(id => replacements.has(id) ? replacements.get(id).map(fragment => fragment.id) : [id]));
+      return;
+    }
     const hiddenIds = eraserSessionRef.current.getHiddenIds();
     if (!hiddenIds.length) {
       clearEraserPreview();
@@ -3336,6 +3351,14 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (activeTool === "eraser") {
       gesture.mode = INTERACTION_STATE.ERASING;
       clearEraserPreview();
+      if (eraserMode === ERASER_MODE.PRECISION) {
+        const pageNode = stageRef.current?.querySelector(`[data-workspace-page="${annotationPage}"]`) || documentRef.current;
+        const layer = pageNode?.querySelector("svg.workspace-v2-annotation-layer");
+        if (precisionEraserRef.current.begin(layer, point, {
+          radius: eraserRadiusForPage(annotationPage), scale: eraserScaleForPage(annotationPage),
+          annotations: annotationsRef.current.filter(item => item.page === annotationPage)
+        })) return;
+      }
       eraserSessionRef.current.begin(point, annotationPage);
       eraseAtPoint(point, annotationPage);
       return;
