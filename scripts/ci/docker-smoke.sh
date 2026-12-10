@@ -48,7 +48,8 @@ cleanup() {
     if [ "$status" -ne 0 ] || [ "$failures" -ne 0 ]; then
         if docker inspect "$app_container" > /dev/null 2>&1; then
             log "application logs"
-            docker logs "$app_container" 2>&1 | tail -n 60 || true
+            docker inspect --format 'state={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' "$app_container" || true
+            docker logs "$app_container" 2>&1 | tail -n 120 || true
         else
             log "the application container was never started"
         fi
@@ -77,6 +78,44 @@ await() {
         sleep 2
     done
     return 0
+}
+
+# Cold database migrations and preflight run before nginx starts. CI runners
+# have variable throughput; allow a bounded cold-start budget, but report
+# a crashed container immediately rather than hiding it behind a timeout.
+await_app() {
+    app_description="$1"
+    app_timeout="$2"
+    shift 2
+    app_started=$(date +%s)
+    app_next_report=30
+    while :; do
+        if "$@" > /dev/null 2>&1; then
+            return 0
+        fi
+        if ! app_state=$(docker inspect --format '{{.State.Status}}' "$app_container"); then
+            fail "$app_description: cannot inspect the application container"
+            return 1
+        fi
+        case "$app_state" in
+            running) ;;
+            *)
+                fail "$app_description: application container is $app_state"
+                return 1
+                ;;
+        esac
+        app_elapsed=$(( $(date +%s) - app_started ))
+        if [ "$app_elapsed" -ge "$app_timeout" ]; then
+            "$@" >&2 || true
+            fail "$app_description did not become ready within ${app_timeout}s"
+            return 1
+        fi
+        if [ "$app_elapsed" -ge "$app_next_report" ]; then
+            log "waiting for $app_description (${app_elapsed}s/${app_timeout}s)"
+            app_next_report=$((app_elapsed + 30))
+        fi
+        sleep 2
+    done
 }
 
 request() {
@@ -136,6 +175,7 @@ log "starting the application image"
 docker run --detach --name "$app_container" --network "$network" \
     --publish "127.0.0.1:$published_port:10000" \
     --env DJANGO_SETTINGS_MODULE=config.settings.production \
+    --env PYTHONUNBUFFERED=1 \
     --env "DJANGO_SECRET_KEY=$(head -c 48 /dev/urandom | od -An -tx1 | tr -d ' \n')" \
     --env "OFFLINE_LEASE_ED25519_PRIVATE_KEY=$(head -c 32 /dev/urandom | base64 | tr -d '\n')" \
     --env "DJANGO_ALLOWED_HOSTS=$public_host" \
@@ -175,10 +215,10 @@ docker run --detach --name "$app_container" --network "$network" \
 # says nothing about the application: the entry point starts nginx and only
 # then execs gunicorn. Treating the first as "ready" raced the API assertions
 # against a socket that was not bound yet.
-await "the edge" 60 curl --silent --fail --max-time 5 "http://127.0.0.1:$published_port/healthz"
+await_app "the edge" 360 curl --silent --show-error --fail --max-time 5 "http://127.0.0.1:$published_port/healthz"
 # This one has to reach Django through nginx, so it is the point at which
 # release and preflight have completed and gunicorn is serving.
-await "the application API" 60 request --fail --output /dev/null \
+await_app "the application API" 180 request --fail --output /dev/null \
     "http://127.0.0.1:$published_port/api/v1/health/ready"
 
 log "assertions"
