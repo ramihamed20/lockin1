@@ -33,12 +33,7 @@ const CASCADE_DURATION = 350;
 
 function createContentCascade(surface, path) {
   if (!cascadePath(path) || !motionAvailable() || surface.querySelector("[data-motion6-protected]")) return null;
-  const started = performance.now();
-  const seen = new WeakSet();
   const animations = new Map();
-  let count = 0;
-  let disposed = false;
-  let revealFrame = 0;
   surface.setAttribute("data-motion6-cascade", "");
   const finish = element => {
     const animation = animations.get(element);
@@ -47,38 +42,31 @@ function createContentCascade(surface, path) {
     animation.cancel();
     element.removeAttribute("data-motion6-cascade-item");
   };
-  const reveal = () => {
-    if (disposed || !surface.isConnected || !motionAvailable()) return;
-    const viewport = surface.closest(".page-shell")?.getBoundingClientRect();
-    const candidates = [];
-    for (const element of surface.querySelectorAll(cascadeTargets)) {
-      if (count + candidates.length >= CASCADE_LIMIT) break;
-      if (!(element instanceof HTMLElement) || seen.has(element) || !element.getClientRects().length ||
-          element.matches(pending) || element.querySelector(pending) || element.matches(protectedContent) || element.querySelector(protectedContent)) continue;
-      const bounds = element.getBoundingClientRect();
-      if (bounds.bottom < (viewport?.top ?? 0) || bounds.top > Math.min(viewport?.bottom ?? window.innerHeight, window.innerHeight) + 100) continue;
-      candidates.push(element);
+  // The parent has not painted its first visible frame yet. Select one
+  // bounded group without per-card geometry reads or deferred observers.
+  // Late data and revalidation stay visible and never restart this entrance.
+  const candidates = [];
+  for (const element of surface.querySelectorAll(cascadeTargets)) {
+    if (candidates.length >= CASCADE_LIMIT) break;
+    if (!(element instanceof HTMLElement) || element.contains(document.activeElement) ||
+        typeof element.animate !== "function" || element.matches(pending) ||
+        element.querySelector(pending) || element.matches(protectedContent) ||
+        element.querySelector(protectedContent) || candidates.some(parent => parent.contains(element))) continue;
+    candidates.push(element);
+  }
+  candidates.forEach((element, index) => {
+    element.setAttribute("data-motion6-cascade-item", String(index));
+    try {
+      const animation = element.animate([
+        { opacity: 0, translate: "0 11px" },
+        { opacity: 1, translate: "0 0" }
+      ], { duration: CASCADE_DURATION, delay: Math.min(230, 55 + index * 48), easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" });
+      animations.set(element, animation);
+      animation.onfinish = () => finish(element);
+    } catch {
+      element.removeAttribute("data-motion6-cascade-item");
     }
-    for (const element of candidates) {
-      seen.add(element);
-      const index = count++;
-      if (element.contains(document.activeElement) || typeof element.animate !== "function") continue;
-      // Start the first child as the page emerges; overlap the next cards.
-      // Async arrivals never wait through an already elapsed stagger interval.
-      const delay = Math.max(0, Math.min(230, 55 + index * 48) - (performance.now() - started));
-      element.setAttribute("data-motion6-cascade-item", String(index));
-      try {
-        const animation = element.animate([
-          { opacity: 0, translate: "0 11px" },
-          { opacity: 1, translate: "0 0" }
-        ], { duration: CASCADE_DURATION, delay, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" });
-        animations.set(element, animation);
-        animation.onfinish = () => finish(element);
-      } catch {
-        element.removeAttribute("data-motion6-cascade-item");
-      }
-    }
-  };
+  });
   const interrupt = event => {
     for (const element of animations.keys()) {
       if (element.contains(event.target)) finish(element);
@@ -86,21 +74,8 @@ function createContentCascade(surface, path) {
   };
   surface.addEventListener("pointerdown", interrupt, true);
   surface.addEventListener("focusin", interrupt, true);
-  reveal();
-  // Independent review requests may resolve after the page has entered.
-  // Observe only the first loading window, not later refreshes or scrolling.
-  const observer = new MutationObserver(() => {
-    if (revealFrame || count >= CASCADE_LIMIT) return;
-    revealFrame = window.requestAnimationFrame(() => { revealFrame = 0; reveal(); });
-  });
-  observer.observe(surface, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-busy"] });
-  const timer = window.setTimeout(() => observer.disconnect(), 2000);
   return {
     clear() {
-      disposed = true;
-      window.clearTimeout(timer);
-      window.cancelAnimationFrame(revealFrame);
-      observer.disconnect();
       for (const element of animations.keys()) finish(element);
       surface.removeEventListener("pointerdown", interrupt, true);
       surface.removeEventListener("focusin", interrupt, true);
@@ -183,7 +158,6 @@ export default class ExpressiveRoutes extends Component {
   observer = null;
   pendingRoute = null;
   cascade = null;
-  cascadeFrame = 0;
   heldSurface = null;
 
   componentDidMount() {
@@ -214,7 +188,6 @@ export default class ExpressiveRoutes extends Component {
     this.observer = null;
     this.pendingRoute = null;
     this.releaseHeldSurface();
-    this.cancelCascadeFrame();
     this.cascade?.clear();
     this.cascade = null;
     this.clearIncoming();
@@ -232,28 +205,6 @@ export default class ExpressiveRoutes extends Component {
     if (!this.heldSurface) return;
     this.heldSurface.removeAttribute("data-motion6-await-exit");
     this.heldSurface = null;
-  }
-
-  cancelCascadeFrame() {
-    if (this.cascadeFrame) window.cancelAnimationFrame(this.cascadeFrame);
-    this.cascadeFrame = 0;
-  }
-
-  scheduleCascade(surface, drawerHandoff) {
-    this.cancelCascadeFrame();
-    const path = this.props.path;
-    const reveal = () => {
-      this.cascadeFrame = 0;
-      if (this.props.path !== path || !surface.isConnected || !motionAvailable()) return;
-      const drawer = document.getElementById("mobile-drawer");
-      if (drawerHandoff && drawer?.style.getPropertyValue("--motion6-drawer-visible") === "visible") {
-        this.cascadeFrame = window.requestAnimationFrame(reveal);
-        return;
-      }
-      if (!this.cascade) this.cascade = createContentCascade(surface, path);
-    };
-    if (drawerHandoff) this.cascadeFrame = window.requestAnimationFrame(reveal);
-    else reveal();
   }
 
   clearOutgoing() {
@@ -299,15 +250,14 @@ export default class ExpressiveRoutes extends Component {
     this.observer?.disconnect();
     this.observer = null;
     this.releaseHeldSurface();
-    this.cancelCascadeFrame();
     this.cascade?.clear();
     this.cascade = null;
     this.clearIncoming();
     this.clearOutgoing();
     if (!capture) { this.cancel(); return; }
 
-    const { viewport, content, drawerHandoff } = capture;
-    this.pendingRoute = { pose: DASHBOARD_ROUTE_MOTION.enter, entered: false, drawerHandoff };
+    const { viewport, content } = capture;
+    this.pendingRoute = { pose: DASHBOARD_ROUTE_MOTION.enter, entered: false };
 
     if (content) {
       const clip = document.createElement("div");
@@ -381,9 +331,11 @@ export default class ExpressiveRoutes extends Component {
       };
       this.incoming = player;
       this.syncShellActive();
+      // Prepare child tracks BEFORE starting the parent. A drawer handoff
+      // must never wait until cards have painted and then hide them again.
+      this.cascade = createContentCascade(surface, this.props.path);
       player.track.move(REST_POSE, { duration: DASHBOARD_ROUTE_MOTION.enterDuration, finish: () => { if (this.incoming === player) this.clearIncoming(); } });
     }
-    if (!this.cascade) this.scheduleCascade(surface, route.drawerHandoff);
     this.observer?.disconnect();
     this.observer = null;
     this.pendingRoute = null;

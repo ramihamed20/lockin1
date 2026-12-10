@@ -106,7 +106,9 @@ export function useCatalogMaterials(user) {
     const generation = ++requestGeneration.current;
     const entry = load(requestedKey, user?.id);
     if (entry.data) {
-      setState({ key: requestedKey, loading: false, error: "", materials: entry.data });
+      setState(previous => previous.key === requestedKey && !previous.loading && !previous.error && previous.materials === entry.data
+        ? previous
+        : { key: requestedKey, loading: false, error: "", materials: entry.data });
       return;
     }
     setState((previous) => ({ key: requestedKey, loading: true, error: "", materials: previous.key === requestedKey ? previous.materials : [] }));

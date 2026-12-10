@@ -389,6 +389,44 @@ test.describe("touch", () => {
     expect(frames.slice(frames.indexOf("hidden")).every(value => value === "hidden")).toBe(true);
   });
 
+  test("drawer question entry never re-hides already visible category cards", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await mockStudent(page);
+    await page.goto("/#/");
+    await page.locator(".bottom-nav button", { hasText: "More" }).tap();
+    const drawer = page.locator("#mobile-drawer");
+    await expect(drawer).toHaveClass(/open/);
+    await page.evaluate(() => {
+      window.__questionRevealTrace = { visible: false, drops: 0, samples: 0, legacyStarts: 0 };
+      const trace = window.__questionRevealTrace;
+      document.addEventListener("animationstart", event => {
+        if (location.hash === "#/questions" && event.animationName === "study-surface-enter" && event.target.closest(".questions-category-grid")) trace.legacyStarts++;
+      }, true);
+      const start = performance.now();
+      const sample = () => {
+        const tile = document.querySelector(".page:not(.motion6-route-copy) .questions-category-grid > .catalog-tile");
+        if (location.hash === "#/questions" && tile && tile.isConnected) {
+          const surface = tile.closest(".page");
+          const opacity = Number(getComputedStyle(tile).opacity) * Number(getComputedStyle(surface).opacity);
+          trace.samples++;
+          if (opacity > .85) trace.visible = true;
+          if (trace.visible && opacity < .4) trace.drops++;
+        }
+        if (performance.now() - start < 3500) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await drawer.getByRole("link", { name: "Questions" }).tap();
+    await expect(page).toHaveURL(/#\/questions$/);
+    await expect.poll(() => page.evaluate(() => window.__questionRevealTrace.visible)).toBe(true);
+    await expect(page.locator("[data-motion6-cascade-item]")).toHaveCount(0);
+    await page.waitForTimeout(650);
+    const trace = await page.evaluate(() => window.__questionRevealTrace);
+    expect(trace.samples).toBeGreaterThan(3);
+    expect(trace.drops).toBe(0);
+    expect(trace.legacyStarts).toBe(0);
+  });
+
   test("drawer and destination entrances overlap without waiting for full closure", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockStudent(page);

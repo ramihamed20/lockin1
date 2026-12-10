@@ -139,8 +139,8 @@
       }
 
       /* Only the first few tiles enter in sequence. Keep the focused tile still. */
-      .questions-category-grid > .catalog-tile:nth-child(-n+4):not(:focus-within),
-      .review-center-layout > :is(.review-daily-entry, .weekly-recall-entry):not(:focus-within),
+      :root:not([data-lockin-motion-version="6.0"]) .questions-category-grid > .catalog-tile:nth-child(-n+4):not(:focus-within),
+      :root:not([data-lockin-motion-version="6.0"]) .review-center-layout > :is(.review-daily-entry, .weekly-recall-entry):not(:focus-within),
       :is(.question-player, .review-session-question) .question-explanation-text {
         animation: study-surface-enter 210ms var(--ease-out-soft) backwards;
       }

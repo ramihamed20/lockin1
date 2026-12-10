@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
+import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { useI18n } from "../I18nProvider.jsx";
 import { useMediaQuery } from "../../hooks/useMediaQuery.js";
@@ -10,7 +11,10 @@ export function SearchableDirectory({ items, getTitle = (item) => item.title, ch
   const copy = directorySearchMessages[locale] || directorySearchMessages.en;
   const [query, setQuery] = useState("");
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const [animateListRef] = useAutoAnimate({ duration: 150, easing: "ease-out" });
+  const [animateListRef, enableListAnimation] = useAutoAnimate({ duration: 150, easing: "ease-out" });
+  useLayoutEffect(() => {
+    enableListAnimation(!reducedMotion && !EXPRESSIVE_MOTION);
+  }, [enableListAnimation, reducedMotion]);
   // Small directories need no additional controls.
   const searchable = items.length > 5 || Boolean(query);
   const visible = filterDirectory(items, query, getTitle);

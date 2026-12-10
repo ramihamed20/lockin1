@@ -32,8 +32,9 @@
   }
   [data-motion6-await-exit] { opacity: 0 !important; pointer-events: none !important; }
   [data-motion6-route-enter] { position: relative; z-index: 1; }
-  /* The page owns its single entrance. Avoid stacked legacy tile animations. */
-  :is([data-motion6-route-enter="pop"], [data-motion6-cascade]) :is(.questions-category-grid > .catalog-tile, .review-center-layout > .review-daily-entry, .review-center-layout > .weekly-recall-entry) { animation: none !important; }
+  /* Motion 6 owns the entrance for the entire visit, not just while the
+     transient page marker is present. Never restart the legacy keyframe. */
+  :root[data-lockin-motion-version="6.0"] :is(.questions-category-grid > .catalog-tile, .review-center-layout > .review-daily-entry, .review-center-layout > .weekly-recall-entry) { animation: none !important; }
   [data-motion6-cascade-item] { will-change: opacity, translate; }
   [data-motion6-route-enter="forward"] {
     isolation: isolate;

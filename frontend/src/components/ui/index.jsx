@@ -321,12 +321,11 @@ export function RouteLoadingBoundary({ children }) {
   const expressive = EXPRESSIVE_MOTION && enabled;
   const [revealedLocation, setRevealedLocation] = useState(/** @type {typeof location | null} */ (null));
   useEffect(() => {
-    if (expressive) return undefined;
     const timer = window.setTimeout(() => setRevealedLocation(location), ROUTE_SKELETON_DELAY);
     return () => window.clearTimeout(timer);
-  }, [location, expressive]);
+  }, [location]);
   const content = <Suspense fallback={<RouteLoadingPage />}>{children}</Suspense>;
-  return <RouteSkeletonVisible.Provider value={expressive || revealedLocation === location}>
+  return <RouteSkeletonVisible.Provider value={revealedLocation === location}>
     {expressive ? <ExpressiveRoutes path={location.pathname} direction={direction}>{content}</ExpressiveRoutes> : content}
   </RouteSkeletonVisible.Provider>;
 }
