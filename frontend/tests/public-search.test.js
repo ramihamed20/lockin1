@@ -101,7 +101,7 @@ test("app remains noindex and About/Support are reachable through settings",asyn
   assert.match(settings,/const SECTIONS = SETTINGS_SECTIONS/);
   for (const id of ["about", "support"]) assert.ok(SETTINGS_SECTIONS.some(section => section.id === id));
   assert.match(links,/"\/about\/"/);assert.match(links,/"\/help\/"/);
-  assert.match(auth,/"\/about\/"/);assert.match(auth,/"\/en\/about\/"/);
+  assert.match(auth,/"\/home\/"/);assert.match(auth,/"\/en\/home\/"/);
 });
 
 test("withdrawing a verified guide removes its old public HTML and rejects unsafe paths",()=>{
