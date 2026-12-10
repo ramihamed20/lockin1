@@ -1151,7 +1151,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   }, [drawerOpen]);
 
   // Handoff is driven by actual drawer displacement, not a second duration.
-  // At 40% closed the new page starts its existing Motion 6 entrance while
+  // At 72% closed the new page starts its existing Motion 6 entrance while
   // the same uninterrupted spring continues retracting the drawer and shade.
   // Immersive destinations remove the shell itself, so wait for full closure.
   useEffect(() => {
@@ -1184,7 +1184,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
           progress = Math.max(0, Math.min(1, offset / rect.width));
         }
       }
-      const ready = immersive ? closed : closed || progress >= .40;
+      const ready = immersive ? closed : closed || progress >= .72;
       if (document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches || ready) {
         pendingDrawerPath.current = "";
         window.clearTimeout(drawerNavigationTimer.current);

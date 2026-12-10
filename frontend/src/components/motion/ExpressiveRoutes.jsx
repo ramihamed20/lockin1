@@ -38,6 +38,7 @@ function createContentCascade(surface, path) {
   const animations = new Map();
   let count = 0;
   let disposed = false;
+  let revealFrame = 0;
   surface.setAttribute("data-motion6-cascade", "");
   const finish = element => {
     const animation = animations.get(element);
@@ -49,12 +50,16 @@ function createContentCascade(surface, path) {
   const reveal = () => {
     if (disposed || !surface.isConnected || !motionAvailable()) return;
     const viewport = surface.closest(".page-shell")?.getBoundingClientRect();
+    const candidates = [];
     for (const element of surface.querySelectorAll(cascadeTargets)) {
-      if (count >= CASCADE_LIMIT) break;
+      if (count + candidates.length >= CASCADE_LIMIT) break;
       if (!(element instanceof HTMLElement) || seen.has(element) || !element.getClientRects().length ||
           element.matches(pending) || element.querySelector(pending) || element.matches(protectedContent) || element.querySelector(protectedContent)) continue;
       const bounds = element.getBoundingClientRect();
       if (bounds.bottom < (viewport?.top ?? 0) || bounds.top > Math.min(viewport?.bottom ?? window.innerHeight, window.innerHeight) + 100) continue;
+      candidates.push(element);
+    }
+    for (const element of candidates) {
       seen.add(element);
       const index = count++;
       if (element.contains(document.activeElement) || typeof element.animate !== "function") continue;
@@ -84,13 +89,17 @@ function createContentCascade(surface, path) {
   reveal();
   // Independent review requests may resolve after the page has entered.
   // Observe only the first loading window, not later refreshes or scrolling.
-  const observer = new MutationObserver(reveal);
+  const observer = new MutationObserver(() => {
+    if (revealFrame || count >= CASCADE_LIMIT) return;
+    revealFrame = window.requestAnimationFrame(() => { revealFrame = 0; reveal(); });
+  });
   observer.observe(surface, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-busy"] });
   const timer = window.setTimeout(() => observer.disconnect(), 2000);
   return {
     clear() {
       disposed = true;
       window.clearTimeout(timer);
+      window.cancelAnimationFrame(revealFrame);
       observer.disconnect();
       for (const element of animations.keys()) finish(element);
       surface.removeEventListener("pointerdown", interrupt, true);
@@ -174,6 +183,8 @@ export default class ExpressiveRoutes extends Component {
   observer = null;
   pendingRoute = null;
   cascade = null;
+  cascadeFrame = 0;
+  heldSurface = null;
 
   componentDidMount() {
     this.anchor.current?.setAttribute("inert", "");
@@ -202,6 +213,8 @@ export default class ExpressiveRoutes extends Component {
     this.observer?.disconnect();
     this.observer = null;
     this.pendingRoute = null;
+    this.releaseHeldSurface();
+    this.cancelCascadeFrame();
     this.cascade?.clear();
     this.cascade = null;
     this.clearIncoming();
@@ -213,6 +226,34 @@ export default class ExpressiveRoutes extends Component {
     this.incoming?.clear();
     this.incoming = null;
     this.syncShellActive();
+  }
+
+  releaseHeldSurface() {
+    if (!this.heldSurface) return;
+    this.heldSurface.removeAttribute("data-motion6-await-exit");
+    this.heldSurface = null;
+  }
+
+  cancelCascadeFrame() {
+    if (this.cascadeFrame) window.cancelAnimationFrame(this.cascadeFrame);
+    this.cascadeFrame = 0;
+  }
+
+  scheduleCascade(surface, drawerHandoff) {
+    this.cancelCascadeFrame();
+    const path = this.props.path;
+    const reveal = () => {
+      this.cascadeFrame = 0;
+      if (this.props.path !== path || !surface.isConnected || !motionAvailable()) return;
+      const drawer = document.getElementById("mobile-drawer");
+      if (drawerHandoff && drawer?.style.getPropertyValue("--motion6-drawer-visible") === "visible") {
+        this.cascadeFrame = window.requestAnimationFrame(reveal);
+        return;
+      }
+      if (!this.cascade) this.cascade = createContentCascade(surface, path);
+    };
+    if (drawerHandoff) this.cascadeFrame = window.requestAnimationFrame(reveal);
+    else reveal();
   }
 
   clearOutgoing() {
@@ -243,28 +284,30 @@ export default class ExpressiveRoutes extends Component {
     const oldLoading = Boolean(oldSurface && (oldSurface.matches(pending) || oldSurface.querySelector("[data-route-loading]")));
     // Keep the same bounded outgoing treatment for every ordinary route,
     // including hub switches and browser back. Never clone a mid-flight page.
-    // During drawer overlap, cap the visual snapshot more tightly to avoid
-    // cloning a large directory tree while the drawer is still moving.
-    // Ordinary routes retain the Dashboard exit profile and full budget.
+    // A drawer handoff already has its own exit layer. Do not clone and
+    // animate a second old page behind it: this caused both ghost pages and
+    // main-thread work during the drawer spring.
     const drawer = document.getElementById("mobile-drawer");
-    const overlappingDrawer = drawer && !drawer.classList.contains("open") &&
-      drawer.style.getPropertyValue("--motion6-drawer-visible") === "visible";
-    const content = !rapid && !oldLoading && oldSurface ? snapshotOf(oldSurface, viewport, overlappingDrawer ? 120 : snapshotBudget) : null;
-    return { previous: previous.path, viewport, content };
+    const drawerHandoff = Boolean(drawer && !drawer.classList.contains("open") &&
+      drawer.style.getPropertyValue("--motion6-drawer-visible") === "visible");
+    const content = !drawerHandoff && !rapid && !oldLoading && oldSurface ? snapshotOf(oldSurface, viewport) : null;
+    return { previous: previous.path, viewport, content, drawerHandoff };
   }
 
   componentDidUpdate(previous, _state, capture) {
     if (previous.path === this.props.path) return;
     this.observer?.disconnect();
     this.observer = null;
+    this.releaseHeldSurface();
+    this.cancelCascadeFrame();
     this.cascade?.clear();
     this.cascade = null;
     this.clearIncoming();
     this.clearOutgoing();
     if (!capture) { this.cancel(); return; }
 
-    const { viewport, content } = capture;
-    this.pendingRoute = { pose: DASHBOARD_ROUTE_MOTION.enter, entered: false };
+    const { viewport, content, drawerHandoff } = capture;
+    this.pendingRoute = { pose: DASHBOARD_ROUTE_MOTION.enter, entered: false, drawerHandoff };
 
     if (content) {
       const clip = document.createElement("div");
@@ -286,7 +329,7 @@ export default class ExpressiveRoutes extends Component {
       this.syncShellActive();
       track.move(DASHBOARD_ROUTE_MOTION.exit, {
         duration: DASHBOARD_ROUTE_MOTION.exitDuration,
-        finish: () => { if (this.outgoing?.track === track) this.clearOutgoing(); }
+        finish: () => { if (this.outgoing?.track === track) { this.clearOutgoing(); this.bindRoute(); } }
       });
     }
 
@@ -308,6 +351,18 @@ export default class ExpressiveRoutes extends Component {
       this.cancel();
       return;
     }
+    // Never show the previous page underneath the next one. Let its single
+    // canonical exit finish before revealing the next normal route. During
+    // drawer navigation there is no outgoing clone, so entrance can overlap.
+    if (this.outgoing) {
+      if (this.heldSurface !== surface) {
+        this.releaseHeldSurface();
+        this.heldSurface = surface;
+        surface.setAttribute("data-motion6-await-exit", "");
+      }
+      return;
+    }
+    this.releaseHeldSurface();
     // A full route fallback is not a destination. Reveal the real Page once;
     // inline cards may load independently just as on Dashboard.
     if (surface.matches(pending) || surface.querySelector("[data-route-loading]")) return;
@@ -328,7 +383,7 @@ export default class ExpressiveRoutes extends Component {
       this.syncShellActive();
       player.track.move(REST_POSE, { duration: DASHBOARD_ROUTE_MOTION.enterDuration, finish: () => { if (this.incoming === player) this.clearIncoming(); } });
     }
-    if (!this.cascade) this.cascade = createContentCascade(surface, this.props.path);
+    if (!this.cascade) this.scheduleCascade(surface, route.drawerHandoff);
     this.observer?.disconnect();
     this.observer = null;
     this.pendingRoute = null;

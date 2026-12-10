@@ -134,6 +134,22 @@ test.describe("desktop pointer", () => {
     await expect(panel).toHaveCount(0);
   });
 
+  test("notification bell toggles and outside presses dismiss its panel", async ({ page }) => {
+    await mockStudent(page);
+    await page.goto("/#/");
+    const bell = page.locator(".notification-bell");
+    await bell.click();
+    await expect(bell).toHaveAttribute("aria-expanded", "true");
+    await bell.click();
+    await expect(bell).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator(".notifications-dropdown")).toHaveCount(0);
+    await bell.click();
+    await expect(bell).toHaveAttribute("aria-expanded", "true");
+    await page.locator(".page-shell").click({ position: { x: 12, y: 12 } });
+    await expect(bell).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator(".notifications-dropdown")).toHaveCount(0);
+  });
+
   test("question categories reveal in sequence and release their animation state", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
@@ -402,7 +418,7 @@ test.describe("touch", () => {
     await drawer.getByRole("link", { name: "Materials" }).tap();
     await expect(page).toHaveURL(/#\/materials$/);
     await expect.poll(() => page.evaluate(() => window.__drawerRouteHandoff?.visibility)).toBe("visible");
-    expect(await page.evaluate(() => window.__drawerRouteHandoff.progress)).toBeGreaterThan(.35);
+    expect(await page.evaluate(() => window.__drawerRouteHandoff.progress)).toBeGreaterThan(.65);
     await expect(drawer).toHaveCSS("visibility", "hidden");
     await expect(drawer.locator("[data-motion6-drawer-choice]")).toHaveCount(0);
   });

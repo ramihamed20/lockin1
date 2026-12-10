@@ -30,6 +30,7 @@
   [dir="rtl"] .motion6-route-sheet {
     box-shadow: 12px 0 32px rgb(0 0 0 / 0.14);
   }
+  [data-motion6-await-exit] { opacity: 0 !important; pointer-events: none !important; }
   [data-motion6-route-enter] { position: relative; z-index: 1; }
   /* The page owns its single entrance. Avoid stacked legacy tile animations. */
   :is([data-motion6-route-enter="pop"], [data-motion6-cascade]) :is(.questions-category-grid > .catalog-tile, .review-center-layout > .review-daily-entry, .review-center-layout > .weekly-recall-entry) { animation: none !important; }

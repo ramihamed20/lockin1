@@ -12,6 +12,7 @@
     position: fixed;
     inset: 0;
     z-index: var(--z-backdrop);
+    pointer-events: none;
     background: color-mix(in srgb, var(--overlay) 28%, transparent);
     -webkit-backdrop-filter: blur(1px);
     backdrop-filter: blur(1px);
@@ -440,4 +441,8 @@
       --panel-width: min(var(--panel-available-width), clamp(14rem, 84vw, 20.5rem));
     }
   }
+}
+
+@layer interaction {
+  .notifications-dropdown.is-closing { pointer-events: none; }
 }

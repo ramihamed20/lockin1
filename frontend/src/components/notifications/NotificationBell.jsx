@@ -66,9 +66,10 @@ export function NotificationBell({ open, onOpenChange }) {
       panelRef.current?.focus({ preventScroll: true });
     }, 0);
     const closeOutside = (event) => {
-      if (!wrap.current?.contains(event.target) && !panelRef.current?.contains(event.target)) {
-        onOpenChange(false);
-      }
+      const path = event.composedPath?.() || [];
+      if (path.includes(bell.current) || path.includes(panelRef.current) ||
+          wrap.current?.contains(event.target) || panelRef.current?.contains(event.target)) return;
+      onOpenChange(false);
     };
     const handleKeyDown = (event) => {
       if (event.defaultPrevented) return;
@@ -98,11 +99,13 @@ export function NotificationBell({ open, onOpenChange }) {
         }
       }
     };
-    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("pointerdown", closeOutside, true);
+    document.addEventListener("click", closeOutside, true);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       window.clearTimeout(focusTimer);
-      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("pointerdown", closeOutside, true);
+      document.removeEventListener("click", closeOutside, true);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [onOpenChange, open]);
@@ -125,7 +128,6 @@ export function NotificationBell({ open, onOpenChange }) {
       <div
         className={`notifications-backdrop${presence.closing ? " is-closing" : ""}`}
         aria-hidden="true"
-        onClick={() => onOpenChange(false)}
       />
       <section
         ref={mergeRefs(panelRef, presence.ref)}
