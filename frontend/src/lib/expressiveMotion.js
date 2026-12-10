@@ -10,7 +10,7 @@ export const REST_POSE = Object.freeze({ x: 0, y: 0, sx: 1, sy: 1, opacity: 1 })
 // profile. PUSH, POP, back links and hub routes all consume this same object.
 export const DASHBOARD_ROUTE_MOTION = Object.freeze({
   enterDuration: 300,
-  exitDuration: 150,
+  exitDuration: 300,
   enter: Object.freeze({ ...REST_POSE, y: 10, sx: .982, sy: .982, opacity: 0 }),
   exit: Object.freeze({ ...REST_POSE, sx: .992, sy: .992, opacity: 0 })
 });
