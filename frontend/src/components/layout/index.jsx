@@ -124,7 +124,7 @@ export function StudioNavList({ operationsSession, tabIndex = undefined, onNavig
   return (
     <nav className={`${className} studio-nav`} aria-label="Creator Studio" ref={scrollRef}>
       <div className="nav-entry">
-        <NavItem to="/" current={false} className="nav-btn studio-nav-exit" tabIndex={tabIndex} onClick={onNavigate}>
+        <NavItem to="/" current={false} className="nav-btn studio-nav-exit" tabIndex={tabIndex} onClick={(event) => onNavigate?.(event, "/")}>
           <Icon name="chevron-left" size={18} />
           <span>Back to Lock-in</span>
         </NavItem>
@@ -135,7 +135,7 @@ export function StudioNavList({ operationsSession, tabIndex = undefined, onNavig
         return items.map(([key, label, , icon], index) => (
           <div className="nav-entry" key={key}>
             {index === 0 && <span className="nav-section-label">{group}</span>}
-            <NavItem to={`/operations/admin/${key}`} current={active === key} className={`nav-btn ${active === key ? "active" : ""}`.trim()} tabIndex={tabIndex} onClick={onNavigate}>
+            <NavItem to={`/operations/admin/${key}`} current={active === key} className={`nav-btn ${active === key ? "active" : ""}`.trim()} tabIndex={tabIndex} onClick={(event) => onNavigate?.(event, `/operations/admin/${key}`)}>
               <Icon name={icon} size={18} />
               <span>{label}</span>
             </NavItem>
@@ -930,6 +930,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   const location = useLocation();
   const navigate = useNavigate();
   const drawerNavigationTimer = useRef(0);
+  const pendingDrawerPath = useRef("");
   useRouteScroll(mainRef);
   // Finger placement can drift a few pixels during an ordinary tap. Starting
   // pointer capture too early steals the resulting click from drawer links,
@@ -950,6 +951,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
 
   function openDrawer(event) {
     window.clearTimeout(drawerNavigationTimer.current);
+    pendingDrawerPath.current = "";
     drawerTriggerRef.current = event?.currentTarget || topbarMenuRef.current;
     restoreDrawerFocusRef.current = true;
     resetDrawerGestureStyles();
@@ -979,10 +981,9 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     if (path === "/materials") void import("../../pages/Materials.jsx").catch(() => {});
     if (path === "/paper-workspace") void import("../../pages/PaperWorkspace.jsx").catch(() => {});
     if (path === "/materials/summaries") void import("../../pages/MySummaries.jsx").catch(() => {});
-    drawerNavigationTimer.current = window.setTimeout(() => {
-      closeDrawer({ restoreFocus: false });
-      drawerNavigationTimer.current = window.setTimeout(() => navigate(path), 180);
-    }, 65);
+    if (path === "/review") void import("../../pages/Review.jsx").catch(() => {});
+    pendingDrawerPath.current = path;
+    drawerNavigationTimer.current = window.setTimeout(() => closeDrawer({ restoreFocus: false }), 65);
   }
 
   function handleDrawerPointerDown(event) {
@@ -1094,6 +1095,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
 
   useEffect(() => {
     window.clearTimeout(drawerNavigationTimer.current);
+    pendingDrawerPath.current = "";
     restoreDrawerFocusRef.current = false;
     setDrawerOpen(false);
     mainRef.current?.focus({ preventScroll: true });
@@ -1134,7 +1136,44 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     };
   }, [drawerOpen]);
 
-  useEffect(() => () => window.clearTimeout(drawerNavigationTimer.current), []);
+  // Commit the selected route only after the drawer and shade have actually
+  // finished leaving. Motion 6 springs do not have a fixed wall-clock end.
+  // The same condition covers the CSS fallback, RTL and interrupted gestures.
+  useEffect(() => {
+    if (drawerOpen || !pendingDrawerPath.current) return undefined;
+    let frame = 0;
+    let cancelled = false;
+    const complete = () => {
+      if (cancelled || !pendingDrawerPath.current) return;
+      const drawer = drawerRef.current;
+      const shade = drawerBackdropRef.current;
+      const controller = drawerMotion.current;
+      const state = controller?.spring.getState();
+      const springDone = !state || (!state.moving && Math.abs(state.value - controller.closed) < .02);
+      const hidden = node => !node || getComputedStyle(node).display === "none" || getComputedStyle(node).visibility === "hidden";
+      if (document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches || (springDone && hidden(drawer) && hidden(shade))) {
+        const path = pendingDrawerPath.current;
+        pendingDrawerPath.current = "";
+        window.clearTimeout(drawerNavigationTimer.current);
+        navigate(path);
+        return;
+      }
+      frame = window.requestAnimationFrame(complete);
+    };
+    const onVisibility = () => { if (document.hidden) { window.cancelAnimationFrame(frame); complete(); } };
+    frame = window.requestAnimationFrame(complete);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [drawerOpen, drawerMotion, navigate]);
+
+  useEffect(() => () => {
+    window.clearTimeout(drawerNavigationTimer.current);
+    pendingDrawerPath.current = "";
+  }, []);
 
   // The keyboard is measured once, for the whole application, by the viewport
   // sync layer. The shell only reacts to the answer: the bottom bar stands down

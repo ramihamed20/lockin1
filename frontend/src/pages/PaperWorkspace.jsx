@@ -332,7 +332,7 @@ function PaperSession({ session, onSessionChange, onEnd }) {
 
   return (
     // Notes never occupy workspace space until the student chooses to show them.
-    <div className={`paper-workspace${notesOpen ? " has-notes" : ""}`}>
+    <div className={`paper-workspace${notesOpen ? " has-notes" : ""}`} data-motion6-protected="">
         <div className="paper-timer" role="group" aria-label={t("paper.timer")}>
           <span className="paper-ring" style={cssVars({ "--paper-progress": progress })} aria-hidden="true"><Icon name="clock" size={18} /></span>
           <span className="paper-time" role="timer" aria-label={t("paper.timer")}>{formatClock(timer.left)}</span>

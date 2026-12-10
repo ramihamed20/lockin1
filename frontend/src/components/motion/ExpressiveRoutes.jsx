@@ -6,9 +6,14 @@ const pending = "[data-route-loading], .loading-panel[aria-busy='true']";
 const protectedContent = "canvas, iframe, video, [data-motion6-protected]";
 const coverSelector = "[data-motion6-cover]";
 const snapshotBudget = 320;
-const isQuestionDirectoryRoute = (path) => /^\/questions(?:\/categories\/[^/]+(?:\/subjects\/[^/]+)?)?\/?$/.test(path);
+const isQuestionDirectoryRoute = (path) => /^\/questions(?:\/categories\/[^/]+(?:\/subjects\/[^/]+(?:\/sheets\/[^/]+)?)?)?\/?$/.test(path);
 const isMaterialsHubRoute = (path) => ["/materials", "/paper-workspace", "/materials/summaries"].includes(path);
-const isDirectoryPop = (path) => isMaterialCatalogRoute(path) || isQuestionDirectoryRoute(path);
+const isPaperSetupRoute = (path) => /^\/paper-workspace\/?$/.test(path);
+const isReviewDirectoryRoute = (path) => /^\/review(?:\/bank)?\/?$/.test(path);
+const isDirectoryPop = (path) => isMaterialCatalogRoute(path) || isQuestionDirectoryRoute(path) || isReviewDirectoryRoute(path) || isPaperSetupRoute(path);
+const isSheetDirectory = (path) => /^\/materials\/catalog\/[^/]+\/?$/.test(path) || /^\/questions\/categories\/[^/]+\/subjects\/[^/]+\/?$/.test(path);
+const directoryDuration = (path) => isSheetDirectory(path) ? 540 : 480;
+const isBlockedWorkspace = (path) => isProtectedWorkspaceRoute(path) && !isPaperSetupRoute(path);
 
 function surfaceFor(anchor) {
   const parent = anchor.parentElement;
@@ -168,7 +173,7 @@ export default class ExpressiveRoutes extends Component {
   getSnapshotBeforeUpdate(previous) {
     if (previous.path === this.props.path) return null;
     const hubSwitch = isMaterialsHubRoute(previous.path) && isMaterialsHubRoute(this.props.path);
-    if (!motionAvailable() || (!hubSwitch && (isProtectedWorkspaceRoute(previous.path) || isProtectedWorkspaceRoute(this.props.path)))) return null;
+    if (!motionAvailable() || isBlockedWorkspace(previous.path) || isBlockedWorkspace(this.props.path)) return null;
     const anchor = this.anchor.current;
     const oldSurface = surfaceFor(anchor);
     const viewport = this.viewport();
@@ -207,8 +212,10 @@ export default class ExpressiveRoutes extends Component {
     const { viewport, content, key, cover, materialPop, leavingMaterial, hubSwitch } = capture;
     this.pendingRoute = {
       hubSwitch,
-      pose: hubSwitch ? { ...REST_POSE, opacity: .45 } : materialPop
-        ? { ...REST_POSE, sx: .96, sy: .96, opacity: 0 }
+      reviewDirectory: isReviewDirectoryRoute(this.props.path),
+      duration: materialPop ? directoryDuration(this.props.path) : 300,
+      pose: materialPop
+        ? { ...REST_POSE, y: 8, sx: .955, sy: .955, opacity: 0 }
         : { ...REST_POSE, y: 10, sx: .982, sy: .982, opacity: 0 },
       materialPop,
       key,
@@ -251,7 +258,7 @@ export default class ExpressiveRoutes extends Component {
     if (this.pendingRoute && typeof window.MutationObserver === "function") {
       const parent = this.anchor.current.parentElement;
       this.observer = new window.MutationObserver(() => this.bindRoute());
-      this.observer.observe(parent, { childList: true, subtree: true });
+      this.observer.observe(parent, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-busy", "data-route-loading"] });
     }
   }
 
@@ -260,11 +267,17 @@ export default class ExpressiveRoutes extends Component {
     const anchor = this.anchor.current;
     if (!route || !anchor || !motionAvailable()) return;
     const surface = surfaceFor(anchor);
-    const loading = surface && (surface.matches(pending) || surface.querySelector(pending));
-    if (!surface || surface.matches(protectedContent) || surface.querySelector("[data-motion6-protected]")) return;
-    // Hub switching keeps the segmented control fixed and waits for the real
-    // content before its single lightweight reveal; never animate skeletons.
-    if (route.hubSwitch && loading) return;
+    const loadingSelector = route.reviewDirectory ? "[data-route-loading]" : pending;
+    const loading = surface && (surface.matches(loadingSelector) || surface.querySelector(loadingSelector));
+    if (!surface) return;
+    if (surface.matches(protectedContent) || surface.querySelector("[data-motion6-protected]")) {
+      this.cancel();
+      return;
+    }
+    // Directory and hub routes share one pop, applied only to ready content.
+    // Inline review sections load independently; never block the whole center
+    // waiting for every optional request, and never animate a route skeleton.
+    if (route.materialPop && loading) return;
 
     const target = route.key && !loading ? coverFor(surface, route.key) : null;
     const live = this.incoming?.track.state();
@@ -272,17 +285,16 @@ export default class ExpressiveRoutes extends Component {
     if (!route.entered || (this.incoming && this.incoming.element !== surface)) {
       this.clearIncoming();
       route.entered = true;
-      if (!route.hubSwitch) surface.style.transform = "";
-      const player = trackElement(surface, nextPose, live?.velocities, route.hubSwitch);
+      const player = trackElement(surface, nextPose, live?.velocities);
       const clear = player.clear;
-      surface.setAttribute("data-motion6-route-enter", "pop");
+      surface.setAttribute("data-motion6-route-enter", route.materialPop ? "directory-pop" : "pop");
       player.clear = () => {
         surface.removeAttribute("data-motion6-route-enter");
         clear();
       };
       this.incoming = player;
       this.syncShellActive();
-      player.track.move(REST_POSE, { duration: route.hubSwitch ? 190 : 300, finish: () => { if (this.incoming === player) this.clearIncoming(); } });
+      player.track.move(REST_POSE, { duration: route.duration, finish: () => { if (this.incoming === player) this.clearIncoming(); } });
     }
     if (route.waitForCover && !loading) {
       route.waitForCover = false;

@@ -262,6 +262,28 @@ test.describe("touch", () => {
     await expect(page.locator(".bottom-nav a[aria-current='page']")).toContainText("Review");
   });
 
+  test("drawer closes fully before committing a destination", async ({ page }) => {
+    await mockStudent(page);
+    await page.goto("/#/");
+    await page.locator(".bottom-nav button", { hasText: "More" }).tap();
+    const drawer = page.locator("#mobile-drawer");
+    await expect(drawer).toHaveClass(/open/);
+    await expect(drawer).toHaveCSS("visibility", "visible");
+    // Record computed visibility at the actual hash navigation event.
+    await page.evaluate(() => {
+      window.__drawerRouteHandoff = null;
+      window.addEventListener("hashchange", () => {
+        window.__drawerRouteHandoff = {
+          drawer: getComputedStyle(document.getElementById("mobile-drawer")).visibility,
+          shade: getComputedStyle(document.querySelector(".drawer-backdrop")).visibility
+        };
+      }, { once: true });
+    });
+    await drawer.getByRole("link", { name: "Materials" }).tap();
+    await expect(page).toHaveURL(/#\/materials$/);
+    await expect.poll(() => page.evaluate(() => window.__drawerRouteHandoff)).toEqual({ drawer: "hidden", shade: "hidden" });
+  });
+
   test("drawer destinations navigate on the first tap and Search stays in the top bar", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
@@ -273,6 +295,7 @@ test.describe("touch", () => {
     await drawer.getByRole("link", { name: "Materials" }).tap();
     await expect(page).toHaveURL(/#\/materials$/);
     await expect(drawer).not.toHaveClass(/open/);
+    await expect(drawer).toHaveCSS("visibility", "hidden");
 
     await page.locator(".bottom-nav button", { hasText: "More" }).tap();
     await drawer.getByRole("link", { name: "Ranked" }).tap();

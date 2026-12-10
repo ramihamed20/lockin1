@@ -31,6 +31,9 @@
     box-shadow: 12px 0 32px rgb(0 0 0 / 0.14);
   }
   [data-motion6-route-enter] { position: relative; z-index: 1; }
+  [data-motion6-route-enter="directory-pop"] { transform-origin: center top; }
+  /* The page owns its single entrance. Avoid stacked legacy tile animations. */
+  [data-motion6-route-enter="directory-pop"] :is(.questions-category-grid > .catalog-tile, .review-center-layout > .review-daily-entry, .review-center-layout > .weekly-recall-entry) { animation: none !important; }
   [data-motion6-route-enter="forward"] {
     isolation: isolate;
   }
