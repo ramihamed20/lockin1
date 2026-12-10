@@ -97,20 +97,28 @@
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     will-change: transform;
-    transform: translate3d(var(--motion6-drawer-offset, 0px), 0, 0) !important;
+    transform: translate3d(var(--motion6-drawer-offset, 0px), 0, 0);
     visibility: var(--motion6-drawer-visible, hidden) !important;
     transition-property: none !important;
   }
+  .mobile-drawer[data-motion6-drawer]:not([data-motion6-compositor]) {
+    transform: translate3d(var(--motion6-drawer-offset, 0px), 0, 0) !important;
+  }
   .mobile-drawer [data-motion6-drawer-choice] {
     color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-primary) 13%, var(--surface-2));
   }
   .drawer-backdrop[data-motion6-drawer] {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     will-change: opacity;
-    opacity: var(--motion6-drawer-shade, 0) !important;
+    opacity: var(--motion6-drawer-shade, 0);
     visibility: var(--motion6-drawer-visible, hidden) !important;
     transition-property: none !important;
+  }
+}
+
+@layer interaction {
+  .drawer-backdrop[data-motion6-drawer]:not([data-motion6-compositor]) {
+    opacity: var(--motion6-drawer-shade, 0) !important;
   }
 }

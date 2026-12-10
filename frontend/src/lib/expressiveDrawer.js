@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { APPROVED_MOTION, expressiveClock, expressiveSpring } from "./expressiveMotion.js";
-import { createSpringChannel } from "./motionSpring.js";
+import { createSpringChannel, stepSpring } from "./motionSpring.js";
 import { EXPRESSIVE_MOTION } from "./motionVariant.js";
 
 export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
@@ -25,6 +25,7 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
     let lastVisibility = "";
     let lastOffset = "";
     let lastShade = "";
+    let playback = null;
     const write = (offset) => {
       let progress = Math.max(0, Math.min(1, offset / closed));
       if (closing && (offscreen || progress >= 1 - .018 / Math.abs(closed))) {
@@ -54,6 +55,73 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
     drawer.dataset.motion6Drawer = "";
     backdrop.dataset.motion6Drawer = "";
     write(spring.getState().value);
+
+    // The same analytical spring drives the logical handoff and a sampled
+    // compositor transform/opacity track. The browser can paint the drawer's
+    // final frames even if a heavy Dashboard or Materials commit stalls JS.
+    // No second easing, timer-based handoff or new duration is introduced.
+    function stopPlayback({ sync = false } = {}) {
+      const active = playback;
+      if (!active) return;
+      playback = null;
+      if (sync) {
+        const elapsed = Math.max(0, Number(active.drawer.currentTime) || 0) / 1000;
+        const pose = stepSpring(active.value, active.velocity, closed, active.config, elapsed);
+        spring.jump(pose.value, pose.velocity);
+      }
+      active.drawer.onfinish = null;
+      active.drawer.cancel();
+      active.shade.cancel();
+      delete drawer.dataset.motion6Compositor;
+      delete backdrop.dataset.motion6Compositor;
+    }
+
+    function startClosingPlayback(state, config) {
+      if (typeof drawer.animate !== "function" || typeof backdrop.animate !== "function" ||
+          document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+          document.documentElement.dataset.lockinMotion === "reduced" ||
+          Math.abs(state.value - closed) < .5) return;
+      const positions = [Math.max(0, Math.min(1, state.value / closed))];
+      let elapsed = 0;
+      // Sample at 120 Hz, terminating at the first completely offscreen
+      // point (the existing visual clamp). Interpolate linearly per segment.
+      for (let i = 1; i <= 240; i++) {
+        elapsed = i * 1000 / 120;
+        const pose = stepSpring(state.value, state.velocity, closed, config, elapsed / 1000);
+        const progress = Math.max(0, Math.min(1, pose.value / closed));
+        positions.push(progress);
+        if (progress >= 1 || pose.done) break;
+      }
+      positions[positions.length - 1] = 1;
+      const offsets = positions.map((_, index) => index / (positions.length - 1));
+      const options = { duration: elapsed, fill: "both", easing: "linear" };
+      let drawerAnimation;
+      let shadeAnimation;
+      try {
+        drawer.dataset.motion6Compositor = "";
+        backdrop.dataset.motion6Compositor = "";
+        drawerAnimation = drawer.animate(positions.map((p, i) => ({
+          offset: offsets[i], transform: `translate3d(${closed * p}px, 0, 0)`
+        })), options);
+        shadeAnimation = backdrop.animate(positions.map((p, i) => ({
+          offset: offsets[i], opacity: 1 - p
+        })), options);
+        playback = { drawer: drawerAnimation, shade: shadeAnimation, value: state.value, velocity: state.velocity, config };
+        // Share the exact document timeline start.
+        if (drawerAnimation.startTime !== null) shadeAnimation.startTime = drawerAnimation.startTime;
+        drawerAnimation.onfinish = () => {
+          if (playback?.drawer !== drawerAnimation) return;
+          spring.jump(closed);
+          stopPlayback();
+        };
+      } catch {
+        drawerAnimation?.cancel();
+        shadeAnimation?.cancel();
+        delete drawer.dataset.motion6Compositor;
+        delete backdrop.dataset.motion6Compositor;
+        playback = null;
+      }
+    }
     // Pixel displacement remains compatible with the drag/handoff callers.
     // Rebase it only when the drawer geometry changes, keeping normalized
     // position and velocity intact across orientation and responsive layouts.
@@ -63,13 +131,21 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
       const nextSign = document.documentElement.dir === "rtl" ? 1 : -1;
       const nextClosed = nextSign * (nextWidth + 8);
       if (nextClosed === closed) return;
+      const wasPlaying = Boolean(playback);
+      stopPlayback({ sync: true });
       const state = spring.getState();
+      // Synchronizing a compositor track jumps the logical spring; remember
+      // that it still has an outstanding closing target.
       const ratio = nextClosed / closed;
       closed = nextClosed;
       sign = nextSign;
       spring.jump(state.value * ratio, state.velocity * ratio);
-      if (state.moving) {
-        spring.setTarget(state.target === 0 ? 0 : closed, { config: configFor(state.target === 0) });
+      if (state.moving || wasPlaying) {
+        const nextOpen = wasPlaying ? false : state.target === 0;
+        const config = configFor(nextOpen);
+        const rebased = spring.getState();
+        spring.setTarget(nextOpen ? 0 : closed, { config });
+        if (!nextOpen) startClosingPlayback(rebased, config);
       } else if (!drawer.classList.contains("is-dragging")) {
         spring.jump(openRef.current ? 0 : closed);
       }
@@ -82,22 +158,32 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
         syncGeometry();
         // Preserve current velocity on reversal; always use the canonical
         // direction-specific profile rather than a gesture-dependent preset.
+        // A swipe release may already have started closing. Do not replace
+        // its compositor animation when React commits the closed state.
+        if (!nextOpen && playback) return;
+        stopPlayback({ sync: true });
         closing = !nextOpen;
         if (nextOpen) offscreen = false;
-        spring.setTarget(nextOpen ? 0 : closed, { config: configFor(nextOpen) });
+        const state = spring.getState();
+        const config = configFor(nextOpen);
+        spring.setTarget(nextOpen ? 0 : closed, { config });
+        if (!nextOpen) startClosingPlayback(state, config);
       },
       drag(distance) {
+        stopPlayback();
         closing = false;
         offscreen = false;
         spring.jump(sign * distance);
       },
       release(dismiss, speed) {
+        stopPlayback();
         closing = dismiss;
         offscreen = false;
-        spring.setTarget(dismiss ? closed : 0, {
-          config: configFor(!dismiss),
-          velocity: sign * Math.max(-1200, Math.min(1200, speed))
-        });
+        const config = configFor(!dismiss);
+        const velocity = sign * Math.max(-1200, Math.min(1200, speed));
+        const state = { ...spring.getState(), velocity };
+        spring.setTarget(dismiss ? closed : 0, { config, velocity });
+        if (dismiss) startClosingPlayback(state, config);
       }
     };
     const resize = typeof ResizeObserver === "function" ? new ResizeObserver(syncGeometry) : null;
@@ -106,6 +192,7 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
     const directionObserver = typeof MutationObserver === "function" ? new MutationObserver(syncGeometry) : null;
     directionObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ["dir"] });
     return () => {
+      stopPlayback();
       resize?.disconnect();
       directionObserver?.disconnect();
       window.removeEventListener("resize", syncGeometry);

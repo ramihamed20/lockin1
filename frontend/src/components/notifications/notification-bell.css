@@ -12,7 +12,16 @@
     position: fixed;
     inset: 0;
     z-index: var(--z-backdrop);
-    pointer-events: none;
+    pointer-events: auto;
+    touch-action: none;
+    /* One physical shield absorbs the first outside tap. A cutout leaves
+       the original bell accessible rather than simulating its click. */
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+      var(--notification-bell-left, 0px) var(--notification-bell-top, 0px),
+      var(--notification-bell-left, 0px) var(--notification-bell-bottom, 0px),
+      var(--notification-bell-right, 0px) var(--notification-bell-bottom, 0px),
+      var(--notification-bell-right, 0px) var(--notification-bell-top, 0px),
+      var(--notification-bell-left, 0px) var(--notification-bell-top, 0px), 0 0);
     background: color-mix(in srgb, var(--overlay) 28%, transparent);
     -webkit-backdrop-filter: blur(1px);
     backdrop-filter: blur(1px);
@@ -20,7 +29,7 @@
   }
 
   .notifications-backdrop.is-closing {
-    pointer-events: none;
+    pointer-events: auto;
     animation: notifications-backdrop-out 150ms var(--ease-in-soft) both;
   }
 

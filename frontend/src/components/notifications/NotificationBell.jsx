@@ -22,7 +22,7 @@ export function NotificationBell({ open, onOpenChange }) {
   const bell = useRef(null);
   const panelRef = useRef(null);
   const positionFrameRef = useRef(0);
-  const [position, setPosition] = useState({ left: 12, top: 64, origin: 24 });
+  const [position, setPosition] = useState({ left: 12, top: 64, origin: 24, bellLeft: 0, bellTop: 0, bellRight: 0, bellBottom: 0 });
   const presence = usePresence(open, 300);
   const { inbox, feed, unread, busy, arrived, arrivalCount, act } = useNotificationInbox("all", open);
   const action = useNotificationAction(act);
@@ -37,7 +37,8 @@ export function NotificationBell({ open, onOpenChange }) {
     const left = Math.round(Math.max(12, Math.min(isRtl ? rect.left : rect.right - width, window.innerWidth - width - 12)));
     const top = Math.round(Math.max(12, rect.bottom + 6));
     const origin = Math.round(Math.max(12, Math.min(width - 12, rect.left + rect.width / 2 - left)));
-    setPosition((current) => current.left === left && current.top === top && current.origin === origin ? current : { left, top, origin });
+    const next = { left, top, origin, bellLeft: Math.floor(rect.left), bellTop: Math.floor(rect.top), bellRight: Math.ceil(rect.right), bellBottom: Math.ceil(rect.bottom) };
+    setPosition(current => Object.keys(next).every(key => current[key] === next[key]) ? current : next);
   }, []);
 
   useLayoutEffect(() => {
@@ -65,12 +66,6 @@ export function NotificationBell({ open, onOpenChange }) {
     const focusTimer = window.setTimeout(() => {
       panelRef.current?.focus({ preventScroll: true });
     }, 0);
-    const closeOutside = (event) => {
-      const path = event.composedPath?.() || [];
-      if (path.includes(bell.current) || path.includes(panelRef.current) ||
-          wrap.current?.contains(event.target) || panelRef.current?.contains(event.target)) return;
-      onOpenChange(false);
-    };
     const handleKeyDown = (event) => {
       if (event.defaultPrevented) return;
       if (event.key === "Escape") {
@@ -99,13 +94,9 @@ export function NotificationBell({ open, onOpenChange }) {
         }
       }
     };
-    document.addEventListener("pointerdown", closeOutside, true);
-    document.addEventListener("click", closeOutside, true);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       window.clearTimeout(focusTimer);
-      document.removeEventListener("pointerdown", closeOutside, true);
-      document.removeEventListener("click", closeOutside, true);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [onOpenChange, open]);
@@ -128,6 +119,18 @@ export function NotificationBell({ open, onOpenChange }) {
       <div
         className={`notifications-backdrop${presence.closing ? " is-closing" : ""}`}
         aria-hidden="true"
+        style={cssVars({
+          "--notification-bell-left": `${position.bellLeft}px`,
+          "--notification-bell-top": `${position.bellTop}px`,
+          "--notification-bell-right": `${position.bellRight}px`,
+          "--notification-bell-bottom": `${position.bellBottom}px`
+        })}
+        onPointerDown={event => event.stopPropagation()}
+        onClick={event => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (open) onOpenChange(false);
+        }}
       />
       <section
         ref={mergeRefs(panelRef, presence.ref)}

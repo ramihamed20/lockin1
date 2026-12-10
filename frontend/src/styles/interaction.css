@@ -673,3 +673,22 @@
   position: fixed;
   z-index: 100000;
 }
+
+/* Expanded navigation follows the clean tablet rail: no coloured pill,
+   gradient, glow or press brightness behind any destination icon. */
+:root .mobile-drawer .drawer-navigation .nav-btn,
+:root .mobile-drawer .drawer-navigation .nav-btn:is(:hover, :active, .active, [aria-current="page"], [data-motion6-drawer-choice], [data-ix-pressed]) {
+  background: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+:root .mobile-drawer .drawer-navigation .nav-btn > svg {
+  filter: none !important;
+  box-shadow: none !important;
+}
+:root .mobile-drawer .drawer-navigation .nav-btn:is(.active, [aria-current="page"], [data-motion6-drawer-choice]) {
+  color: var(--accent-text, var(--color-primary));
+  font-weight: 650;
+}

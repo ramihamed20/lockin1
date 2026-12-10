@@ -145,9 +145,16 @@ test.describe("desktop pointer", () => {
     await expect(page.locator(".notifications-dropdown")).toHaveCount(0);
     await bell.click();
     await expect(bell).toHaveAttribute("aria-expanded", "true");
-    await page.locator(".page-shell").click({ position: { x: 12, y: 12 } });
+    const destination = page.locator(".sidebar .nav-btn", { hasText: "Questions" }).first();
+    const bounds = await destination.boundingBox();
+    expect(bounds).not.toBeNull();
+    // A physical tap on the covered link dismisses ONLY notifications.
+    await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     await expect(bell).toHaveAttribute("aria-expanded", "false");
     await expect(page.locator(".notifications-dropdown")).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/$/);
+    await destination.click();
+    await expect(page).toHaveURL(/#\/questions$/);
   });
 
   test("question categories reveal in sequence and release their animation state", async ({ page }) => {
@@ -361,6 +368,19 @@ test.describe("touch", () => {
     // opens, not small variation in frame timing on loaded CI machines.
     expect(Math.min(...durations)).toBeGreaterThan(30);
     expect(Math.max(...durations) - Math.min(...durations)).toBeLessThan(180);
+  });
+
+  test("drawer closing uses a compositor track and removes it at rest", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await mockStudent(page);
+    await page.goto("/#/");
+    const drawer = page.locator("#mobile-drawer");
+    await page.locator(".bottom-nav button", { hasText: "More" }).tap();
+    await expect.poll(() => drawer.evaluate(el => Math.abs(parseFloat(el.style.getPropertyValue("--motion6-drawer-offset"))))).toBeLessThan(2);
+    await drawer.locator(".drawer-close").tap();
+    await expect(drawer).toHaveAttribute("data-motion6-compositor", "");
+    await expect(drawer).toHaveCSS("visibility", "hidden");
+    await expect(drawer).not.toHaveAttribute("data-motion6-compositor", "");
   });
 
   test("drawer closure stays offscreen after its first hidden frame", async ({ page }) => {
