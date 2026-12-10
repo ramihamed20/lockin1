@@ -96,6 +96,10 @@
     visibility: var(--motion6-drawer-visible, hidden) !important;
     transition-property: none !important;
   }
+  .mobile-drawer [data-motion6-drawer-choice] {
+    color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-primary) 13%, var(--surface-2));
+  }
   .drawer-backdrop[data-motion6-drawer] {
     opacity: var(--motion6-drawer-shade, 0) !important;
     visibility: var(--motion6-drawer-visible, hidden) !important;

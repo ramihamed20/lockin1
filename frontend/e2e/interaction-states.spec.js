@@ -302,26 +302,38 @@ test.describe("touch", () => {
     await expect(page.locator(".bottom-nav a[aria-current='page']")).toContainText("Review");
   });
 
-  test("drawer closes fully before committing a destination", async ({ page }) => {
+  test("drawer and destination entrances overlap without waiting for full closure", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockStudent(page);
     await page.goto("/#/");
     await page.locator(".bottom-nav button", { hasText: "More" }).tap();
     const drawer = page.locator("#mobile-drawer");
     await expect(drawer).toHaveClass(/open/);
     await expect(drawer).toHaveCSS("visibility", "visible");
-    // Record computed visibility at the actual hash navigation event.
+    await expect.poll(() => drawer.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return Math.abs(document.documentElement.dir === "rtl" ? rect.right - innerWidth : rect.left);
+    })).toBeLessThan(2);
+    // Observe the route-owned active link, not hashchange: pushState need not
+    // fire hashchange. Record the real drawer geometry when the route commits.
     await page.evaluate(() => {
       window.__drawerRouteHandoff = null;
-      window.addEventListener("hashchange", () => {
-        window.__drawerRouteHandoff = {
-          drawer: getComputedStyle(document.getElementById("mobile-drawer")).visibility,
-          shade: getComputedStyle(document.querySelector(".drawer-backdrop")).visibility
-        };
-      }, { once: true });
+      const observer = new MutationObserver(() => {
+        if (location.hash !== "#/materials") return;
+        const el = document.getElementById("mobile-drawer");
+        const rect = el.getBoundingClientRect();
+        const offset = document.documentElement.dir === "rtl" ? rect.right - innerWidth : -rect.left;
+        window.__drawerRouteHandoff = { progress: offset / rect.width, visibility: getComputedStyle(el).visibility };
+        observer.disconnect();
+      });
+      observer.observe(document.querySelector(".app-shell"), { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-current"] });
     });
     await drawer.getByRole("link", { name: "Materials" }).tap();
     await expect(page).toHaveURL(/#\/materials$/);
-    await expect.poll(() => page.evaluate(() => window.__drawerRouteHandoff)).toEqual({ drawer: "hidden", shade: "hidden" });
+    await expect.poll(() => page.evaluate(() => window.__drawerRouteHandoff?.visibility)).toBe("visible");
+    expect(await page.evaluate(() => window.__drawerRouteHandoff.progress)).toBeGreaterThan(.35);
+    await expect(drawer).toHaveCSS("visibility", "hidden");
+    await expect(drawer.locator("[data-motion6-drawer-choice]")).toHaveCount(0);
   });
 
   test("drawer destinations navigate on the first tap and Search stays in the top bar", async ({ page }) => {

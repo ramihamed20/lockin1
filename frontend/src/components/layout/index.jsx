@@ -952,13 +952,19 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   function openDrawer(event) {
     window.clearTimeout(drawerNavigationTimer.current);
     pendingDrawerPath.current = "";
+    drawerRef.current?.querySelector("[data-motion6-drawer-choice]")?.removeAttribute("data-motion6-drawer-choice");
     drawerTriggerRef.current = event?.currentTarget || topbarMenuRef.current;
     restoreDrawerFocusRef.current = true;
     resetDrawerGestureStyles();
     setDrawerOpen(true);
   }
 
-  function closeDrawer({ restoreFocus = true } = {}) {
+  function closeDrawer({ restoreFocus = true, navigation = false } = {}) {
+    if (!navigation) {
+      window.clearTimeout(drawerNavigationTimer.current);
+      pendingDrawerPath.current = "";
+      drawerRef.current?.querySelector("[data-motion6-drawer-choice]")?.removeAttribute("data-motion6-drawer-choice");
+    }
     restoreDrawerFocusRef.current = restoreFocus;
     setDrawerOpen(false);
   }
@@ -970,8 +976,9 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     }
     event.preventDefault();
     window.clearTimeout(drawerNavigationTimer.current);
-    // Give all destinations the same press -> drawer retract -> route handoff.
-    // No extra loading delay for a user with reduced motion enabled.
+    // One continuous choreography: tactile press, spring-driven drawer
+    // retraction, then the overlapping page entrance at a geometric threshold.
+    // No extra loading delay for reduced-motion users.
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       closeDrawer({ restoreFocus: false });
       navigate(path);
@@ -982,8 +989,13 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     if (path === "/paper-workspace") void import("../../pages/PaperWorkspace.jsx").catch(() => {});
     if (path === "/materials/summaries") void import("../../pages/MySummaries.jsx").catch(() => {});
     if (path === "/review") void import("../../pages/Review.jsx").catch(() => {});
+    if (path === "/") void import("../../pages/Dashboard.jsx").catch(() => {});
+    if (path === "/store") void import("../../pages/Store.jsx").catch(() => {});
+    // Selection is only a visual intent until the route actually commits.
+    drawerRef.current?.querySelector("[data-motion6-drawer-choice]")?.removeAttribute("data-motion6-drawer-choice");
+    event.currentTarget?.setAttribute("data-motion6-drawer-choice", "");
     pendingDrawerPath.current = path;
-    drawerNavigationTimer.current = window.setTimeout(() => closeDrawer({ restoreFocus: false }), 65);
+    drawerNavigationTimer.current = window.setTimeout(() => closeDrawer({ restoreFocus: false, navigation: true }), 65);
   }
 
   function handleDrawerPointerDown(event) {
@@ -1096,6 +1108,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   useEffect(() => {
     window.clearTimeout(drawerNavigationTimer.current);
     pendingDrawerPath.current = "";
+    drawerRef.current?.querySelector("[data-motion6-drawer-choice]")?.removeAttribute("data-motion6-drawer-choice");
     restoreDrawerFocusRef.current = false;
     setDrawerOpen(false);
     mainRef.current?.focus({ preventScroll: true });
@@ -1136,9 +1149,10 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     };
   }, [drawerOpen]);
 
-  // Commit the selected route only after the drawer and shade have actually
-  // finished leaving. Motion 6 springs do not have a fixed wall-clock end.
-  // The same condition covers the CSS fallback, RTL and interrupted gestures.
+  // Handoff is driven by actual drawer displacement, not a second duration.
+  // At 40% closed the new page starts its existing Motion 6 entrance while
+  // the same uninterrupted spring continues retracting the drawer and shade.
+  // Immersive destinations remove the shell itself, so wait for full closure.
   useEffect(() => {
     if (drawerOpen || !pendingDrawerPath.current) return undefined;
     let frame = 0;
@@ -1149,10 +1163,24 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
       const shade = drawerBackdropRef.current;
       const controller = drawerMotion.current;
       const state = controller?.spring.getState();
-      const springDone = !state || (!state.moving && Math.abs(state.value - controller.closed) < .02);
       const hidden = node => !node || getComputedStyle(node).display === "none" || getComputedStyle(node).visibility === "hidden";
-      if (document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches || (springDone && hidden(drawer) && hidden(shade))) {
-        const path = pendingDrawerPath.current;
+      const closed = hidden(drawer) && hidden(shade);
+      const path = pendingDrawerPath.current;
+      const immersive = path.endsWith("/workspace") || (!isFeatureComingSoon("lock-in") && (path === "/lock-in" || path.startsWith("/lock-in/")));
+      let progress = closed ? 1 : 0;
+      if (state && controller.closed) {
+        progress = Math.max(0, Math.min(1, state.value / controller.closed));
+      } else if (drawer && !closed) {
+        // CSS fallback: sample the actual visible displacement in either RTL
+        // or LTR instead of guessing a transition timeout.
+        const rect = drawer.getBoundingClientRect();
+        if (rect.width > 0) {
+          const offset = document.documentElement.dir === "rtl" ? rect.right - window.innerWidth : -rect.left;
+          progress = Math.max(0, Math.min(1, offset / rect.width));
+        }
+      }
+      const ready = immersive ? closed : closed || progress >= .40;
+      if (document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches || ready) {
         pendingDrawerPath.current = "";
         window.clearTimeout(drawerNavigationTimer.current);
         navigate(path);
