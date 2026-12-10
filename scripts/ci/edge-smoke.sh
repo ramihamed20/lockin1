@@ -275,8 +275,8 @@ esac
 public_body="$(curl --silent --insecure --max-time 5 --header "Host: $public_host" \
     "https://127.0.0.1:$https_port/" || true)"
 case "$public_body" in
-    *'"path": "/"'*) pass "the public home request proxies to the upstream" ;;
-    *) fail "the public home request did not proxy to the upstream" ;;
+    *'id="root"'*) pass "the root serves the sign-in app shell" ;;
+    *) fail "the root did not serve the sign-in app shell" ;;
 esac
 
 if LOCKIN_SEARCH_INSECURE=1 LOCKIN_SEARCH_STATIC_ONLY=1 scripts/ci/public-search-smoke.sh "https://127.0.0.1:$https_port" "$public_host"; then

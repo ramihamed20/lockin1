@@ -159,3 +159,16 @@ test("every public page has an English edition linked both ways with hreflang",a
   const llms=await readPublic("llms.txt");
   for(const item of knowledge.questions.filter((entry)=>entry.status==="published")) assert.ok(llms.includes("/en/help/"+item.id+"/") && llms.includes("/help/"+item.id+"/"),item.id);
 });
+
+test("public home source metadata uses only the canonical home URLs", async () => {
+  for (const [source, path] of [["card/index.html", "/home/"], ["en/card/index.html", "/en/home/"]]) {
+    const html = await readPublic(source);
+    assert.ok(html.includes('rel="canonical" href="https://lockin.ly' + path + '"'));
+    assert.ok(html.includes('hreflang="ar" href="https://lockin.ly/home/"'));
+    assert.ok(html.includes('hreflang="en" href="https://lockin.ly/en/home/"'));
+    assert.match(html, /name="robots" content="index, follow/);
+    assert.equal([...html.matchAll(/<h1\b/g)].length, 1);
+    const schema = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
+    assert.equal(schema["@graph"].find(item => item["@type"] === "WebPage").url, "https://lockin.ly" + path);
+  }
+});
