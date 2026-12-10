@@ -32,9 +32,9 @@
     --ix-ring-width: 2px;
     --ix-ring-offset: 2px;
 
-    --ix-press-scale: 0.97;
-    --ix-press-brightness: 1.14;
-    --ix-press-duration: var(--motion-press-duration, 85ms);
+    --ix-press-scale: 0.985;
+    --ix-press-brightness: 1.04;
+    --ix-press-duration: 110ms;
     --ix-release-duration: var(--motion-release-duration, 185ms);
     --ix-press-easing: var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1));
 
@@ -50,7 +50,7 @@
   /* Light themes press *into* the surface instead of lifting out of it, and
      need a slightly stronger tint to stay legible on white. */
   :root:is([data-theme="light"], [data-theme="day"], [data-theme="dawn"], [data-theme="sunset"]) {
-    --ix-press-brightness: 0.94;
+    --ix-press-brightness: 0.97;
     --ix-hover-surface: color-mix(in srgb, var(--color-primary) 8%, transparent);
     --ix-selected-surface: color-mix(in srgb, var(--color-primary) 12%, transparent);
     --ix-selected-surface-strong: color-mix(in srgb, var(--color-primary) 18%, transparent);
@@ -119,7 +119,7 @@
 
   /* Solid, high-chroma fills darken under the finger instead of blowing out. */
   :where(.btn-primary, .auth-submit-btn, .btn-danger, .lockin-setup-start, [data-ix-tone="solid"], [data-ix-selected], [data-ix-current], .active, .is-active, .selected, .is-selected)[data-ix-pressed] {
-    --ix-press-brightness: 0.94;
+    --ix-press-brightness: 0.97;
   }
 
   /* An element can decline movement entirely (drag handles, canvas tools). */

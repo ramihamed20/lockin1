@@ -634,7 +634,7 @@ html.ix-hover .question-player-card .choices button:not(:disabled):hover { borde
   }
 
   :is(.settings-v2-choice, .settings-v2-icon-option)[data-ix-pressed] {
-    --ix-press-scale: 0.97;
+    --ix-press-scale: 0.985;
     filter: none;
   }
 }

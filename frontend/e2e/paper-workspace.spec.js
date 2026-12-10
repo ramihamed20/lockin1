@@ -435,6 +435,9 @@ test("a checkpoint cannot be closed by accident: Exit & Save resumes, Exit Witho
   // Restart asks, then clears the attempt and starts again at question 1.
   await dialog.getByRole("button", { name: "Restart" }).click();
   const restart = page.getByRole("alertdialog", { name: "Restart this checkpoint?" });
+  await expect(restart).toBeVisible();
+  await expect(page.locator("body > .confirm-backdrop--sheet")).toBeVisible();
+  await expect.poll(async () => { const box = await restart.boundingBox(); return box ? Math.abs(box.y + box.height - 860) : Infinity; }).toBeLessThan(4);
   await restart.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog.locator(".paper-quiz-count")).toHaveText(/2 of 2$/);
   await dialog.getByRole("button", { name: "Restart" }).click();

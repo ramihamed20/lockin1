@@ -987,9 +987,11 @@ function ActiveStudyDialog({ run, difficulty, onRunChange, onNotice, onClose }) 
     try {
       const payload = await focusApi.managedActiveStudyAction(run.id, "discard-attempt");
       onRunChange(payload.run);
+      // Keep the current card and its header anchored during a restart. A
+      // short loading-only dialog would recenter and jump back when data arrives.
+      if (restart) await loadQuestions(payload.run);
       setConfirming("");
-      if (restart) { setView({ kind: "loading" }); await loadQuestions(payload.run); }
-      else onClose();
+      if (!restart) onClose();
     } catch (requestError) {
       onNotice(requestError?.message || t("checkpoint.resetFailed"));
     } finally {
@@ -1059,6 +1061,7 @@ function ActiveStudyDialog({ run, difficulty, onRunChange, onNotice, onClose }) 
         onCancel={() => setConfirming("")}
       />
       <CheckpointRestartDialog
+        bottomSheet
         open={confirming === "restart"}
         busy={busy}
         onConfirm={() => discardAttempt({ restart: true })}

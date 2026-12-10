@@ -61,13 +61,12 @@
   }
 
   @keyframes action-confirmed {
-    from { opacity: .68; transform: scale(.82); }
+    from { opacity: .82; transform: scale(.98); }
     to { opacity: 1; transform: none; }
   }
 
   @keyframes navigation-icon-settle {
-    from { transform: translateY(2px) scale(.9); }
-    55% { transform: translateY(-1px) scale(1.06); }
+    from { transform: translateY(1px) scale(.985); }
     to { transform: none; }
   }
 
@@ -117,7 +116,7 @@
 
       /* Smooth spring settle for switches and disclosure chevrons. */
       .ui-switch-thumb {
-        transition: transform var(--motion-control-duration) var(--ease-spring), background-color var(--motion-micro-duration) var(--ease-out-soft);
+        transition: transform var(--motion-control-duration) var(--ease-out-soft), background-color var(--motion-micro-duration) var(--ease-out-soft);
       }
 
       [aria-expanded] > [data-motion-chevron],
@@ -286,6 +285,35 @@
     .confirm-backdrop.is-closing .confirm-dialog {
       animation: motion-sheet-out 200ms var(--ease-in-soft) both;
     }
+  }
+
+  /* Explicit bottom sheets are bottom-aligned on every viewport from the
+   * first paint. The portalled confirmation is above the reader scrim. */
+  .confirm-backdrop.confirm-backdrop--sheet {
+    align-items: flex-end;
+    justify-content: center;
+    z-index: calc(var(--z-modal, 60) + 10);
+    padding: max(16px, var(--safe-top, 0px)) 0 var(--keyboard-inset, 0px);
+    overflow: hidden;
+  }
+  .confirm-backdrop--sheet .confirm-dialog {
+    position: relative;
+    width: min(100%, 560px);
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    margin: 0;
+    padding: 28px 20px calc(20px + var(--safe-bottom, 0px));
+    border-radius: 22px 22px 0 0;
+  }
+  .confirm-backdrop--sheet:not(.is-closing) .confirm-dialog {
+    animation: motion-sheet-in 300ms var(--ease-out-soft) backwards;
+  }
+  .confirm-backdrop--sheet.is-closing .confirm-dialog {
+    animation: motion-sheet-out 240ms var(--ease-in-soft) both;
+  }
+  .confirm-backdrop--sheet.is-closing {
+    animation-duration: 260ms;
   }
 
   /* --- Motion 5.1 experience-specific reveals (compositor-only) ----------- */

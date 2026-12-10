@@ -1,4 +1,5 @@
 import { useRef, useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { CircleHelp } from "lucide-react";
 import { useI18n } from "../I18nProvider.jsx";
 import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
@@ -12,7 +13,7 @@ import { usePresence } from "../../lib/motion.js";
 // `secondaryLabel` + `onSecondary` add a third choice between Cancel and the
 // confirm action (for example "Exit Without Saving" beside "Exit & Save"), and
 // `confirmVariant="primary"` styles the confirm action as the safe default.
-export function ConfirmDialog({ open, title, message, confirmLabel = "", onConfirm, onCancel, cancelLabel = "", secondaryLabel = "", onSecondary = null, confirmVariant = "danger", busy = false }) {
+export function ConfirmDialog({ open, title, message, confirmLabel = "", onConfirm, onCancel, cancelLabel = "", secondaryLabel = "", onSecondary = null, confirmVariant = "danger", busy = false, bottomSheet = false }) {
   const { t } = useI18n();
   const ref = useRef(null);
   const triggerRef = useRef(null);
@@ -20,11 +21,13 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "", onConfi
   // re-registering the listener (and re-running the focus setup) on each change.
   const busyRef = useRef(busy);
   busyRef.current = busy;
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
   // Which of the two actions started the work, so its button -- and only its
   // button -- shows the in-flight spinner while `busy` is true.
   const [lastAction, setLastAction] = useState("confirm");
   // Stays mounted for its exit, so it leaves the way it arrived.
-  const presence = usePresence(open, 180);
+  const presence = usePresence(open, bottomSheet ? 260 : 180);
   // Own ids per instance: a dialog that is still leaving can overlap the next
   // one, and a shared id would name both of them after the first title.
   const titleId = `confirm-title-${useId()}`;
@@ -34,10 +37,10 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "", onConfi
     if (!open) return;
     triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const releaseScrollLock = acquireBodyScrollLock();
-    ref.current?.focus();
+    ref.current?.focus({ preventScroll: true });
 
     function onKey(e) {
-      if (e.key === "Escape" && !busyRef.current) onCancel();
+      if (e.key === "Escape" && !busyRef.current) cancelRef.current();
       if (e.key !== "Tab") return;
       const focusable = Array.from(ref.current?.querySelectorAll("button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])") || []);
       if (!focusable.length) {
@@ -58,14 +61,14 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "", onConfi
     return () => {
       releaseScrollLock();
       document.removeEventListener("keydown", onKey);
-      triggerRef.current?.focus?.();
+      triggerRef.current?.focus?.({ preventScroll: true });
     };
-  }, [open, onCancel]);
+  }, [open]);
 
   if (!presence.mounted) return null;
 
-  return (
-    <div ref={presence.ref} className={`confirm-backdrop ${presence.closing ? "is-closing" : ""}`.trim()} inert={presence.closing ? "" : undefined} aria-hidden={presence.closing || undefined}>
+  const dialog = (
+    <div ref={presence.ref} className={`confirm-backdrop ${bottomSheet ? "confirm-backdrop--sheet " : ""}${presence.closing ? "is-closing" : ""}`.trim()} data-motion6-overlay={bottomSheet ? "sheet" : undefined} inert={presence.closing ? "" : undefined} aria-hidden={presence.closing || undefined}>
       <button className="confirm-backdrop-dismiss" type="button" tabIndex={-1} aria-label={t("confirm.close")} disabled={busy} onClick={onCancel} />
       <div className="confirm-dialog" role="alertdialog" aria-modal="true" aria-busy={busy} aria-labelledby={titleId} aria-describedby={descId} ref={ref} tabIndex={-1}>
         <div className="confirm-icon">
@@ -81,4 +84,6 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "", onConfi
       </div>
     </div>
   );
+  // A fixed overlay must not inherit a transformed or filtered reader ancestor.
+  return bottomSheet ? createPortal(dialog, document.body) : dialog;
 }
