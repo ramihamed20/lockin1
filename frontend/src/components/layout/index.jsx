@@ -938,7 +938,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   // second tap. A real swipe still activates comfortably beyond this slop.
   const drawerSwipeActivationDistance = 18;
   const drawerMotion = useExpressiveDrawer(drawerRef, drawerBackdropRef, drawerOpen,
-    location.pathname.endsWith("/workspace") || location.pathname.startsWith("/lock-in") && !isFeatureComingSoon("lock-in"));
+    location.pathname.endsWith("/workspace") || location.pathname.startsWith("/lock-in") && !isFeatureComingSoon("lock-in") ? "immersive" : isStudioRoute(location.pathname) ? "studio" : "student");
 
   function resetDrawerGestureStyles() {
     const drawer = drawerRef.current;
@@ -1117,7 +1117,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   useEffect(() => {
     if (!drawerOpen) return undefined;
     const releaseScrollLock = acquireBodyScrollLock();
-    window.setTimeout(() => drawerCloseRef.current?.focus(), 0);
+    const focusTimer = window.setTimeout(() => drawerCloseRef.current?.focus({ preventScroll: true }), 0);
     const handleKeyDown = (event) => {
       if (event.key === "Escape") closeDrawer();
       if (event.key === "Tab") {
@@ -1140,11 +1140,12 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     return () => {
       const trigger = drawerTriggerRef.current;
       const shouldRestoreFocus = restoreDrawerFocusRef.current;
+      window.clearTimeout(focusTimer);
       releaseScrollLock();
       document.removeEventListener("keydown", handleKeyDown);
       drawerGestureRef.current = null;
       resetDrawerGestureStyles();
-      if (shouldRestoreFocus) window.setTimeout(() => trigger?.focus(), 0);
+      if (shouldRestoreFocus) window.setTimeout(() => trigger?.focus({ preventScroll: true }), 0);
       restoreDrawerFocusRef.current = true;
     };
   }, [drawerOpen]);

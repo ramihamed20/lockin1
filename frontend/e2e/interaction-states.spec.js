@@ -302,6 +302,47 @@ test.describe("touch", () => {
     await expect(page.locator(".bottom-nav a[aria-current='page']")).toContainText("Review");
   });
 
+  test("ordinary drawer opening uses consistent displacement across primary pages", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await mockStudent(page);
+    const durations = [];
+    for (const path of ["/", "/materials", "/questions", "/review"]) {
+      await page.goto("/#" + path);
+      const drawer = page.locator("#mobile-drawer");
+      const more = page.locator(".bottom-nav button", { hasText: "More" });
+      await more.waitFor();
+      await expect(drawer).toHaveCSS("visibility", "hidden");
+      await page.evaluate(() => {
+        window.__drawerOpeningTime = null;
+        const el = document.getElementById("mobile-drawer");
+        const begin = performance.now();
+        const sample = () => {
+          const offset = Math.abs(parseFloat(el.style.getPropertyValue("--motion6-drawer-offset")));
+          if (el.classList.contains("open") && Number.isFinite(offset)) {
+            if (window.__drawerOpeningStart == null) window.__drawerOpeningStart = performance.now();
+            if (offset <= el.offsetWidth * .1) {
+              window.__drawerOpeningTime = performance.now() - window.__drawerOpeningStart;
+              return;
+            }
+          }
+          if (performance.now() - begin < 5000) requestAnimationFrame(sample);
+        };
+        window.__drawerOpeningStart = null;
+        requestAnimationFrame(sample);
+      });
+      await more.tap();
+      await expect.poll(() => page.evaluate(() => window.__drawerOpeningTime)).not.toBeNull();
+      durations.push(await page.evaluate(() => window.__drawerOpeningTime));
+      await expect(drawer).toHaveCSS("visibility", "visible");
+      await page.keyboard.press("Escape");
+      await expect(drawer).toHaveCSS("visibility", "hidden");
+    }
+    // Broad browser scheduling tolerance: catches divergent presets or snap
+    // opens, not small variation in frame timing on loaded CI machines.
+    expect(Math.min(...durations)).toBeGreaterThan(30);
+    expect(Math.max(...durations) - Math.min(...durations)).toBeLessThan(180);
+  });
+
   test("drawer and destination entrances overlap without waiting for full closure", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockStudent(page);
