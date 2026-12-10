@@ -14,6 +14,7 @@ import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/ind
 import { CatalogTile } from "../components/learning/CatalogTile.jsx";
 import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
+import { QuestionPlayerCard } from "../components/shared/QuestionPlayerCard.jsx";
 import { QuestionExplanation } from "../components/shared/QuestionExplanation.jsx";
 import { gradeRecordedRetry } from "../lib/practiceRetry.js";
 import { prefersReducedMotion } from "../lib/motion.js";
@@ -561,10 +562,7 @@ function PracticeItem({ sheetId, userId, source, pilotDestination, question, ans
     note.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, [answer]);
   const multiple = question.question_type === "multiple_select";
-  const choices = Array.isArray(question.choices) ? question.choices : [];
   const locked = Boolean(answer) || pending;
-  const picked = answer ? answer.selected_choice_ids : selected;
-  const correctIds = answer?.correct_choice_ids || [];
 
   async function submit(choiceIds) {
     if (answer || inFlight.current || !choiceIds.length) return;
@@ -639,56 +637,5 @@ function PracticeItem({ sheetId, userId, source, pilotDestination, question, ans
     setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   }
 
-  const tone = answer ? (answer.is_correct ? " answered-correct" : " answered-wrong") : "";
-  return (
-    <article className={`question-card question-player-card${tone}`} aria-busy={pending}>
-      <div className="question-card-meta">
-        <span className={`question-difficulty is-${question.difficulty}`}>{t(`questions.difficulty.${question.difficulty}`)}</span>
-        {question.xp_value > 0 && !answer && !recorded && <span className="muted">{t("questions.xpValue", { count: question.xp_value })}</span>}
-      </div>
-      <h2 dir="auto">{question.prompt}</h2>
-      {multiple && !answer && <p className="save-hint">{t("assessment.selectEvery")}</p>}
-      <div className={`choices${multiple ? " is-multiple" : ""}`}>
-        {choices.map((choice, choiceIndex) => {
-          const isSelected = picked.includes(choice.id);
-          const isCorrect = correctIds.includes(choice.id);
-          // The existing answer vocabulary, so a practice card reads exactly
-          // like a released attempt result rather than inventing a second one.
-          const state = answer ? (isCorrect ? " correct" : isSelected ? " wrong" : "") : "";
-          return (
-            <button
-              key={choice.id}
-              type="button"
-              // Once graded, the pick is shown as right or wrong, not as a selection.
-              className={answer ? state.trim() : isSelected ? `selected${pending ? " is-pending" : ""}` : ""}
-              aria-pressed={isSelected}
-              disabled={locked}
-              onClick={() => choose(choice.id)}
-            >
-              <span className="choice-prefix">{String.fromCharCode(65 + choiceIndex)}</span>
-              <span dir="auto">{choice.text}</span>
-              {answer && isCorrect && <Icon name="check" size={18} aria-hidden="true" />}
-              {answer && isSelected && !isCorrect && <Icon name="x" size={18} aria-hidden="true" />}
-            </button>
-          );
-        })}
-      </div>
-      {multiple && !answer && (
-        <button className="btn btn-primary compact" type="button" disabled={!selected.length || pending} onClick={() => submit(selected)}>
-          {t("questions.checkAnswer")}
-        </button>
-      )}
-      {pending && <p className="muted question-pending" role="status">{t("questions.submitting")}</p>}
-      {error && <p className="question-error" role="alert">{error}</p>}
-      {answer && (
-        <div ref={noteRef} className={`answer-note ${answer.is_correct ? "correct" : "wrong"}`} role="status">
-          <div className="question-answer-head">
-            <strong>{answer.is_correct ? t("questions.answerCorrect") : t("questions.answerIncorrect")}</strong>
-            {answer.xp_awarded > 0 && <span className="question-xp-chip">{t("questions.xpEarned", { count: answer.xp_awarded })}</span>}
-          </div>
-          <QuestionExplanation explanation={answer.explanation} />
-        </div>
-      )}
-    </article>
-  );
+  return <QuestionPlayerCard question={question} answer={answer} selected={selected} pending={pending} error={error} recorded={recorded} onChoose={choose} onSubmit={submit} noteRef={noteRef} explanation={<QuestionExplanation explanation={answer?.explanation} />} />;
 }

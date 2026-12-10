@@ -1,4 +1,6 @@
 import "../styles/route-workspace.css";
+import "../styles/route-questions.css";
+import "../styles/study-flow.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { focusApi } from "../api/focus.js";
@@ -8,6 +10,8 @@ import { ActiveStudyCustomization, validStudyCustomization, changesSavedCustomiz
 import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import { CheckpointExitDialog, CheckpointRestartDialog } from "../components/shared/CheckpointExitDialog.jsx";
+import { QuestionPlayerCard } from "../components/shared/QuestionPlayerCard.jsx";
+import { prefersReducedMotion } from "../lib/motion.js";
 import { QuestionExplanation } from "../components/shared/QuestionExplanation.jsx";
 import { useExitGuard } from "../hooks/useExitGuard.js";
 import { Icon } from "../lib/icons.jsx";
@@ -850,6 +854,9 @@ function useDialogFocus(ref, onClose, locked, suspended = false) {
 function ActiveStudyDialog({ run, difficulty, onRunChange, onNotice, onClose }) {
   const { t } = useI18n();
   const dialogRef = useRef(null);
+  const quizNoteRef = useRef(null);
+  const answerInFlight = useRef(false);
+  const [pendingChoice, setPendingChoice] = useState("");
   const [view, setView] = useState(/** @type {any} */ ({ kind: "loading" }));
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(/** @type {"" | "exit" | "restart"} */ (""));
@@ -902,20 +909,33 @@ function ActiveStudyDialog({ run, difficulty, onRunChange, onNotice, onClose }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!view.feedback || !quizNoteRef.current || !dialogRef.current) return;
+    const note = quizNoteRef.current;
+    const bar = dialogRef.current.querySelector(".question-player-actions");
+    const limit = bar?.getBoundingClientRect().top ?? dialogRef.current.getBoundingClientRect().bottom;
+    if (note.getBoundingClientRect().bottom > limit - 8) note.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }, [view.feedback]);
+
   async function answer(optionId) {
-    if (view.kind !== "quiz" || view.feedback || busy) return;
+    if (view.kind !== "quiz" || view.feedback || busy || answerInFlight.current) return;
     const question = view.questions[view.index];
+    if (!question || question.answered) return;
+    answerInFlight.current = true;
+    setPendingChoice(optionId);
     setBusy(true);
     try {
       const payload = await focusApi.answerManagedActiveStudyQuestion(run.id, { attemptId: view.attemptId, position: question.position, selectedAnswer: optionId });
       setView((current) => ({
         ...current,
-        questions: current.questions.map((item, index) => (index === current.index ? { ...item, answered: optionId } : item)),
+        questions: current.questions.map((item, index) => (index === current.index ? { ...item, answered: optionId, correct: Boolean(payload.correct) } : item)),
         feedback: { selected: optionId, correct: Boolean(payload.correct), correctAnswer: String(payload.correct_answer || ""), explanation: String(payload.explanation || "") }
       }));
     } catch (requestError) {
       onNotice(requestError?.message || t("paper.answerFailed"));
     } finally {
+      answerInFlight.current = false;
+      setPendingChoice("");
       setBusy(false);
     }
   }
@@ -995,42 +1015,36 @@ function ActiveStudyDialog({ run, difficulty, onRunChange, onNotice, onClose }) 
         {view.kind === "error" && <div className="paper-dialog-state" role="alert" id="paper-dialog-title" dir="auto">{view.message}</div>}
 
         {question && (
-          <>
-            <div className="paper-quiz-progress" aria-hidden="true">
-              {view.questions.map((item, index) => <i key={item.position} className={index === view.index ? "is-current" : item.answered ? "is-answered" : ""} />)}
-            </div>
-            <p className="paper-quiz-count">
-              {view.quizKind === "final" ? t("paper.final") : t("activeStudy.pageRange", { start: run.current_page_range?.start_page, end: run.current_page_range?.end_page })}
-              {" · "}
-              {t("paper.questionCount", { current: view.index + 1, total: view.questions.length })}
-            </p>
-            <h2 className="paper-quiz-prompt" id="paper-dialog-title" dir="auto">{question.prompt}</h2>
-            <div className="paper-options">
-              {question.options.map((option) => {
-                const feedback = view.feedback;
-                const state = !feedback ? (question.answered === option.id ? " is-selected" : "")
-                  : option.id === feedback.correctAnswer ? " is-correct"
-                    : option.id === feedback.selected ? " is-wrong" : "";
-                return (
-                  <button key={option.id} type="button" className={`paper-option${state}`} disabled={Boolean(feedback) || Boolean(question.answered) || busy} onClick={() => answer(option.id)}>
-                    <span className="paper-option-key">{option.id}</span>
-                    <span dir="auto">{option.text}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="paper-dialog-foot">
-              <div className="paper-explanation" aria-live="polite">
-                <QuestionExplanation key={question.position} explanation={view.feedback?.explanation} />
+          <section className="question-player paper-checkpoint-player" data-travel="forward" aria-label={t("questions.sheetQuestionsLabel")}>
+            <header className="question-progress">
+              <div className="question-progress-meta">
+                <strong className="paper-quiz-count" aria-live="polite">{t("paper.questionCount", { current: view.index + 1, total: view.questions.length })}</strong>
+                <span className="muted">{view.quizKind === "final" ? t("paper.final") : t("activeStudy.pageRange", { start: run.current_page_range?.start_page, end: run.current_page_range?.end_page })}</span>
               </div>
-              {(view.feedback || question.answered) && (
-                <button type="button" className="paper-primary is-compact" onClick={next} disabled={busy}>
-                  {answeredCount === view.questions.length ? t("paper.seeResult") : t("paper.next")}
-                  <Icon name="chevron-right" size={18} />
-                </button>
-              )}
-            </div>
-          </>
+              <div className="question-progress-track" role="progressbar" aria-label={t("questions.progressLabel")} aria-valuemin={0} aria-valuemax={view.questions.length} aria-valuenow={view.index + 1}>
+                <span style={{ transform: `scaleX(${(view.index + 1) / view.questions.length})` }} />
+                {view.questions.length <= 60 && <span className="question-rail" aria-hidden="true">{view.questions.map((item, index) => <i key={item.position} data-state={item.answered ? (item.correct === true ? "correct" : item.correct === false ? "wrong" : "answered") : "open"} data-current={index === view.index ? "" : undefined} />)}</span>}
+              </div>
+            </header>
+            <QuestionPlayerCard
+              key={question.position}
+              question={{ prompt: question.prompt, choices: question.options, difficulty }}
+              answer={view.feedback ? { selected_choice_ids: [view.feedback.selected], correct_choice_ids: [view.feedback.correctAnswer], is_correct: view.feedback.correct, xp_awarded: 0 } : null}
+              selected={pendingChoice ? [pendingChoice] : question.answered ? [question.answered] : []}
+              pending={Boolean(pendingChoice)}
+              disabled={busy || Boolean(question.answered)}
+              onChoose={answer}
+              headingId="paper-dialog-title"
+              noteRef={quizNoteRef}
+              explanation={<QuestionExplanation explanation={view.feedback?.explanation} />}
+            />
+            <nav className="question-player-actions" aria-label={t("questions.navigationLabel")}>
+              <button type="button" className="btn btn-primary" onClick={next} disabled={busy || !question.answered}>
+                {answeredCount === view.questions.length ? t("paper.seeResult") : t("paper.next")}
+                <Icon name="chevron-right" size={17} />
+              </button>
+            </nav>
+          </section>
         )}
 
         {view.kind === "result" && (

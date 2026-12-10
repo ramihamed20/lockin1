@@ -1850,7 +1850,7 @@
     "frontend/e2e/focus-workspace-persistence.spec.js": "43a37b2ae87954a928f1806f377077d4565a510c226d2114305daba0389dcdaa",
     "backend/apps/focus/managed_active_study.py": "842d60ebaec669cede243ef0b906f76446af66d2d2403a813ae6c49f5c553b72",
     "backend/apps/focus/tests/test_managed_active_study.py": "7f97af2c1e48258c13f7d9f5e54d221e58beef046af036f6d5061d24994e7da8",
-    "frontend/src/pages/Questions.jsx": "e2b8ff5975c82861ecc815057a95e1a7844e7531108baf29118320102a45132d",
+    "frontend/src/pages/Questions.jsx": "da839cf6875d52ae2976d675cd8dc9a3b162feef74431e92ce5f8ac2367a74f4",
     "frontend/src/components/learning/PracticeQuestions.jsx": "b2210df0c84cd7e97c7f2bebc41942b7febbed169616d0d2d5fa270f972025ad",
     "backend/apps/content/tests/test_catalog_questions.py": "920c90319fa614dec0fbb78574e71d34202220e496b859bfa0dc7c552e32e920",
     "frontend/src/pages/Review.jsx": "7bdd9b7deb2711538bbf046e90edf7488365026a22208795b2df46acbd31c339",
