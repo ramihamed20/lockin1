@@ -27,6 +27,8 @@ jobs:
       - name: Check generated public content and search policy
         working-directory: frontend
         run: |
+          sh -n ../scripts/ci/public-search-smoke.sh
+          python3 -m py_compile ../scripts/ci/static_delivery_probe.py
           node scripts/build-public-knowledge.mjs --check
           node --test tests/public-search.test.js
   container-runtime:

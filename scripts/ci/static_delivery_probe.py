@@ -157,7 +157,7 @@ def main() -> None:
         raise AssertionError("/service-worker.js: expected gzip encoding")
 
     # Verify static HTML routes negotiate gzip compression.
-    for static_html_path in ("/index.html", "/card/"):
+    for static_html_path in ("/index.html", "/home/", "/en/home/"):
         _, static_headers = get(static_html_path, "gzip")
         if static_headers.get("content-encoding") != "gzip":
             raise AssertionError(f"{static_html_path}: expected gzip encoding")
