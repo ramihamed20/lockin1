@@ -33,7 +33,8 @@
   [data-motion6-route-enter] { position: relative; z-index: 1; }
   [data-motion6-route-enter="directory-pop"] { transform-origin: center top; }
   /* The page owns its single entrance. Avoid stacked legacy tile animations. */
-  [data-motion6-route-enter="directory-pop"] :is(.questions-category-grid > .catalog-tile, .review-center-layout > .review-daily-entry, .review-center-layout > .weekly-recall-entry) { animation: none !important; }
+  :is([data-motion6-route-enter="directory-pop"], [data-motion6-cascade]) :is(.questions-category-grid > .catalog-tile, .review-center-layout > .review-daily-entry, .review-center-layout > .weekly-recall-entry) { animation: none !important; }
+  [data-motion6-cascade-item] { will-change: opacity, translate; }
   [data-motion6-route-enter="forward"] {
     isolation: isolate;
   }

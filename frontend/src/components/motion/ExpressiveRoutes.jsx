@@ -18,6 +18,95 @@ const isSheetDirectory = (path) => /^\/materials\/catalog\/[^/]+\/?$/.test(path)
 const directoryDuration = (path) => isSheetDirectory(path) ? 540 : 480;
 const isBlockedWorkspace = (path) => isProtectedWorkspaceRoute(path) && !isPaperSetupRoute(path);
 
+// Only animate stable, top-level cards in safe directory surfaces. Avoid
+// question sessions, editors, scrolling media and nested duplicate effects.
+const cascadeTargets = [
+  ".review-center-layout > :is(section, .review-week-progress)",
+  ".review-bank-overview",
+  ".review-bank-subjects > *",
+  ".questions-category-grid > *",
+  ".catalog-material-grid > *",
+  ".catalog-sheet-grid > *",
+  ".catalog-directory-header:not(.visually-hidden)",
+  ".question-directory > header:not(.visually-hidden)",
+  ".paper-setup > :is(header, .paper-panel)",
+  ".dashboard > :is(.continue-section, .dash-states, .dashboard-secondary, [data-p2-stagger])"
+].join(", ");
+const cascadePath = path => isPrimaryStudyPage(path) || isSheetDirectory(path) || isPaperSetupRoute(path)
+  || isReviewDirectoryRoute(path) || /^\/(?:dashboard)?\/?$/.test(path)
+  || /^\/questions\/categories\/[^/]+\/?$/.test(path);
+const CASCADE_LIMIT = 8;
+const CASCADE_DURATION = 350;
+
+function createContentCascade(surface, path) {
+  if (!cascadePath(path) || !motionAvailable() || surface.querySelector("[data-motion6-protected]")) return null;
+  const started = performance.now();
+  const seen = new WeakSet();
+  const animations = new Map();
+  let count = 0;
+  let disposed = false;
+  surface.setAttribute("data-motion6-cascade", "");
+  const finish = element => {
+    const animation = animations.get(element);
+    if (!animation) return;
+    animations.delete(element);
+    animation.cancel();
+    element.removeAttribute("data-motion6-cascade-item");
+  };
+  const reveal = () => {
+    if (disposed || !surface.isConnected || !motionAvailable()) return;
+    const viewport = surface.closest(".page-shell")?.getBoundingClientRect();
+    for (const element of surface.querySelectorAll(cascadeTargets)) {
+      if (count >= CASCADE_LIMIT) break;
+      if (!(element instanceof HTMLElement) || seen.has(element) || !element.getClientRects().length ||
+          element.matches(pending) || element.querySelector(pending) || element.matches(protectedContent) || element.querySelector(protectedContent)) continue;
+      const bounds = element.getBoundingClientRect();
+      if (bounds.bottom < (viewport?.top ?? 0) || bounds.top > Math.min(viewport?.bottom ?? window.innerHeight, window.innerHeight) + 100) continue;
+      seen.add(element);
+      const index = count++;
+      if (element.contains(document.activeElement) || typeof element.animate !== "function") continue;
+      // Start the first child as the page emerges; overlap the next cards.
+      // Async arrivals never wait through an already elapsed stagger interval.
+      const delay = Math.max(0, Math.min(230, 55 + index * 48) - (performance.now() - started));
+      element.setAttribute("data-motion6-cascade-item", String(index));
+      try {
+        const animation = element.animate([
+          { opacity: 0, translate: "0 11px" },
+          { opacity: 1, translate: "0 0" }
+        ], { duration: CASCADE_DURATION, delay, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" });
+        animations.set(element, animation);
+        animation.onfinish = () => finish(element);
+      } catch {
+        element.removeAttribute("data-motion6-cascade-item");
+      }
+    }
+  };
+  const interrupt = event => {
+    for (const element of animations.keys()) {
+      if (element.contains(event.target)) finish(element);
+    }
+  };
+  surface.addEventListener("pointerdown", interrupt, true);
+  surface.addEventListener("focusin", interrupt, true);
+  reveal();
+  // Independent review requests may resolve after the page has entered.
+  // Observe only the first loading window, not later refreshes or scrolling.
+  const observer = new MutationObserver(reveal);
+  observer.observe(surface, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-busy"] });
+  const timer = window.setTimeout(() => observer.disconnect(), 2000);
+  return {
+    clear() {
+      disposed = true;
+      window.clearTimeout(timer);
+      observer.disconnect();
+      for (const element of animations.keys()) finish(element);
+      surface.removeEventListener("pointerdown", interrupt, true);
+      surface.removeEventListener("focusin", interrupt, true);
+      surface.removeAttribute("data-motion6-cascade");
+    }
+  };
+}
+
 function surfaceFor(anchor) {
   const parent = anchor.parentElement;
   const shell = anchor.closest(".page-shell");
@@ -105,6 +194,7 @@ export default class ExpressiveRoutes extends Component {
   flight = null;
   observer = null;
   pendingRoute = null;
+  cascade = null;
 
   componentDidMount() {
     this.anchor.current?.setAttribute("inert", "");
@@ -133,6 +223,8 @@ export default class ExpressiveRoutes extends Component {
     this.observer?.disconnect();
     this.observer = null;
     this.pendingRoute = null;
+    this.cascade?.clear();
+    this.cascade = null;
     this.clearIncoming();
     this.clearOutgoing();
     this.clearFlight();
@@ -206,6 +298,8 @@ export default class ExpressiveRoutes extends Component {
     if (previous.path === this.props.path) return;
     this.observer?.disconnect();
     this.observer = null;
+    this.cascade?.clear();
+    this.cascade = null;
     this.clearIncoming();
     this.clearOutgoing();
     this.reveal?.clear();
@@ -301,6 +395,7 @@ export default class ExpressiveRoutes extends Component {
       this.syncShellActive();
       player.track.move(REST_POSE, { duration: route.duration, finish: () => { if (this.incoming === player) this.clearIncoming(); } });
     }
+    if (!loading && !this.cascade) this.cascade = createContentCascade(surface, this.props.path);
     if (route.waitForCover && !loading) {
       route.waitForCover = false;
       this.animateCover(route, target, nextPose);
@@ -309,7 +404,7 @@ export default class ExpressiveRoutes extends Component {
       route.wasLoading = true;
       return;
     }
-    if (route.wasLoading) {
+    if (route.wasLoading && !this.cascade) {
       const content = surface.querySelector("[data-p2-route-unit], .section-heading") || surface.firstElementChild;
       if (content instanceof HTMLElement && !content.matches(protectedContent) && !content.querySelector(protectedContent)) {
         this.reveal?.clear();

@@ -134,6 +134,24 @@ test.describe("desktop pointer", () => {
     await expect(panel).toHaveCount(0);
   });
 
+  test("question categories reveal in sequence and release their animation state", async ({ page }) => {
+    await mockStudent(page);
+    await page.goto("/#/");
+    await page.locator(".sidebar .nav-btn", { hasText: "Questions" }).waitFor();
+    await page.evaluate(() => {
+      window.__categoryCascade = [];
+      new MutationObserver(records => {
+        for (const record of records) {
+          const value = record.target.getAttribute("data-motion6-cascade-item");
+          if (value !== null) window.__categoryCascade.push(Number(value));
+        }
+      }).observe(document.getElementById("main-content"), { subtree: true, attributes: true, attributeFilter: ["data-motion6-cascade-item"] });
+    });
+    await page.locator(".sidebar .nav-btn", { hasText: "Questions" }).click();
+    await expect.poll(() => page.evaluate(() => window.__categoryCascade.length)).toBeGreaterThan(0);
+    await expect(page.locator("[data-motion6-cascade-item]")).toHaveCount(0);
+  });
+
   test("primary study destinations share the standard page entrance", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
