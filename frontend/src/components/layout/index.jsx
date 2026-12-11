@@ -28,6 +28,7 @@ import { getFeatureForNavigationPath, isFeatureComingSoon } from "../../lib/feat
 import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
 import { useExpressiveDrawer } from "../../lib/expressiveDrawer.js";
 import { useGlide } from "../../lib/motionGlide.js";
+import { warmNavigationRoute } from "../../lib/navigationRoute.js";
 import { adminEntryPath, canOpenStudioArea, STUDIO_AREAS, STUDIO_GROUPS, STUDIO_PRIMARY_AREAS, isStudioRoute, studioAreaFromPath } from "../../lib/studioAreas.js";
 
 // --- Brand ---
@@ -61,6 +62,16 @@ function roleNavigationItems(user, operationsSession) {
 // /dashboard with no highlighted nav item and no aria-current anywhere.
 const DASHBOARD_PATHS = new Set(["/", "/dashboard"]);
 
+// Warm the selected module before route commit on all navigation surfaces.
+// Do not prefetch every destination on touch devices or delay normal links.
+function navigationWarmHandlers(path) {
+  return {
+    onPointerDown: () => warmNavigationRoute(path),
+    onPointerEnter: (event) => { if (event.pointerType === "mouse") warmNavigationRoute(path); },
+    onFocus: (event) => { if (event.currentTarget.matches(":focus-visible")) warmNavigationRoute(path); }
+  };
+}
+
 function isNavigationItemActive(pathname, path, { hubs = true } = {}) {
   if (path === "/") return DASHBOARD_PATHS.has(pathname);
   if (!hubs) return pathname.startsWith(path);
@@ -89,7 +100,7 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
         return (
           <div className="nav-entry" key={item.path} data-group={item.group}>
             {showGroup && <span className="nav-section-label">{t(item.groupKey || `group.${item.group.toLowerCase()}`)}</span>}
-            <NavItem to={item.path} current={active} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} aria-label={comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} title={rail ? undefined : comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} tabIndex={tabIndex} onClick={onNavigate} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
+            <NavItem to={item.path} current={active} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} aria-label={comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} title={rail ? undefined : comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} tabIndex={tabIndex} onClick={onNavigate} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
               {/* The refined rail has no room for words, so a coming-soon entry keeps
                   its own icon (four identical placeholders were indistinguishable)
                   and carries a small marker instead. */}
@@ -199,7 +210,7 @@ function DrawerNavGroup({ label, items, pathname, tabIndex, onNavigate, children
           const feature = getFeatureForNavigationPath(item.path);
           const comingSoon = isFeatureComingSoon(feature);
           return (
-            <NavItem key={item.path} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} to={item.path} current={active} tabIndex={tabIndex} onClick={(event) => onNavigate?.(event, item.path)} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
+            <NavItem key={item.path} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} to={item.path} current={active} tabIndex={tabIndex} onClick={(event) => onNavigate?.(event, item.path)} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
               {comingSoon ? <LockinIcon name="coming-soon" size={19} /> : <Icon name={item.icon} size={19} />}
               <span>{t(item.labelKey || item.label)}</span>
               {comingSoon && <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>}
@@ -383,7 +394,7 @@ export function BottomNav({ onMore, menuOpen, inert = false, studio = false, ope
       {items.map((item) => {
         const active = isNavigationItemActive(location.pathname, item.path);
         return (
-          <NavItem key={item.path} to={item.path} current={active} className={active ? "active" : ""}>
+          <NavItem key={item.path} to={item.path} current={active} className={active ? "active" : ""} {...navigationWarmHandlers(item.path)}>
             <Icon name={item.icon} size={20} />
             <span>{t(item.labelKey || item.label)}</span>
           </NavItem>
@@ -984,13 +995,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
       navigate(path);
       return;
     }
-    if (path === "/questions") void import("../../pages/Questions.jsx").catch(() => {});
-    if (path === "/materials") void import("../../pages/Materials.jsx").catch(() => {});
-    if (path === "/paper-workspace") void import("../../pages/PaperWorkspace.jsx").catch(() => {});
-    if (path === "/materials/summaries") void import("../../pages/MySummaries.jsx").catch(() => {});
-    if (path === "/review") void import("../../pages/Review.jsx").catch(() => {});
-    if (path === "/") void import("../../pages/Dashboard.jsx").catch(() => {});
-    if (path === "/store") void import("../../pages/Store.jsx").catch(() => {});
+    warmNavigationRoute(path);
     // Selection is only a visual intent until the route actually commits.
     drawerRef.current?.querySelector("[data-motion6-drawer-choice]")?.removeAttribute("data-motion6-drawer-choice");
     event.currentTarget?.setAttribute("data-motion6-drawer-choice", "");

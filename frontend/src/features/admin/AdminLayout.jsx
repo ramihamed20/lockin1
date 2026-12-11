@@ -27,7 +27,7 @@ function Navigation({ groups, active, label, onNavigate = undefined }) {
 
 export default function AdminLayout({ active, allowed, theme, onThemeChange, onLogout, children }) {
   const { locale, setLocale } = useI18n();
-  const contentRef = useContentReveal(active);
+  const contentRef = useContentReveal(active, true);
   const ar = locale === "ar";
   const t = (en, arabic) => ar ? arabic : en;
   const dialog = useRef(null);

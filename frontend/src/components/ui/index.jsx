@@ -26,7 +26,7 @@ const ROUTE_SKELETON_DELAY = 160;
  * screens share (catalogue, questions, review, inbox, account). Pages that lay
  * content side by side (dashboard, progress, settings, workspaces) leave it off.
  */
-export function Page({ title, subtitle = "", children, showHeading = false, headingHandled = false, width = "", motionStage = "ready" }) {
+export function Page({ title, subtitle = "", children, showHeading = false, headingHandled = false, width = "", motionStage = "ready", routeFallback = false }) {
   const motionRegion = useMotionRouteRegion(motionStage);
   usePageTitle(title);
   const location = useLocation();
@@ -37,7 +37,7 @@ export function Page({ title, subtitle = "", children, showHeading = false, head
   return (
     <PageIdentityContext.Provider value={true}>
       <PageHeadingContext.Provider value={Boolean(showHeading || headingHandled)}>
-        <div className={width ? `page page--${width}` : "page"} ref={motionRegion.ref} data-motion-route={motionRegion.active || undefined}>
+        <div className={width ? `page page--${width}` : "page"} ref={motionRegion.ref} data-motion-route={motionRegion.active || undefined} data-route-fallback={routeFallback || undefined}>
           {showHeading && <header className="section-heading"><h1 dir="auto">{resolvedTitle}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</header>}
           {!showHeading && !headingHandled && <h1 className="visually-hidden" dir="auto">{resolvedTitle}</h1>}
           {children}
@@ -340,7 +340,7 @@ export function RouteLoadingPage() {
     ?? (variant === "sheet" ? { width: "reading", titleKey: "materials.coreCatalogTitle" } : null)
     ?? (variant === "document" ? { width: "", titleKey: path.endsWith("/summary") ? "materials.sheetSummary" : "route.focus" } : null)
     ?? (path.startsWith("/questions/") ? { width: "reading" } : null);
-  return <Page width={frame?.width} title={frame?.titleKey ? t(frame.titleKey) : ""} motionStage="pending" showHeading={Boolean(frame && !frame.hideHeading)}>
+  return <Page width={frame?.width} title={frame?.titleKey ? t(frame.titleKey) : ""} motionStage="pending" routeFallback showHeading={Boolean(frame && !frame.hideHeading)}>
     <LoadingPanel variant={variant} routePending />
   </Page>;
 }

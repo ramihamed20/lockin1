@@ -1,5 +1,6 @@
 import { Component, createRef } from "react";
-import { createExpressiveTrack, REST_POSE, DASHBOARD_ROUTE_MOTION } from "../../lib/expressiveMotion.js";
+import { createExpressiveTrack, REST_POSE, DASHBOARD_ROUTE_MOTION, navigationEntranceKeyframes } from "../../lib/expressiveMotion.js";
+import { isAdminNavigationRoute, isUnifiedNavigationRoute } from "../../lib/navigationRoute.js";
 import { currentMotion, isProtectedWorkspaceRoute, MOTION_CHANGE } from "../../lib/motionPolicy.js";
 
 const pending = "[data-route-loading], .loading-panel[aria-busy='true']";
@@ -164,6 +165,12 @@ export default class ExpressiveRoutes extends Component {
     this.anchor.current?.setAttribute("inert", "");
     window.addEventListener(MOTION_CHANGE, this.environmentChanged);
     document.addEventListener("visibilitychange", this.environmentChanged);
+    // Returning from the independent Admin shell remounts this boundary.
+    // A real navigation gets the same entrance; the initial intro does not.
+    if (this.props.direction && motionAvailable() && isUnifiedNavigationRoute(this.props.path) && !isBlockedWorkspace(this.props.path)) {
+      this.pendingRoute = { pose: DASHBOARD_ROUTE_MOTION.enter, entered: false, unified: true };
+      this.watchRoute();
+    }
   }
 
   componentWillUnmount() {
@@ -227,7 +234,11 @@ export default class ExpressiveRoutes extends Component {
 
   getSnapshotBeforeUpdate(previous) {
     if (previous.path === this.props.path) return null;
-    if (!motionAvailable() || isBlockedWorkspace(previous.path) || isBlockedWorkspace(this.props.path)) return null;
+    if (!motionAvailable() || isBlockedWorkspace(previous.path) || isBlockedWorkspace(this.props.path) || isAdminNavigationRoute(this.props.path)) return null;
+    // Menu destinations must not depend on the old page's DOM size or its
+    // clone eligibility. Keep detail-route choreography, but every main
+    // destination uses one entrance and no variable-duration outgoing copy.
+    if (isUnifiedNavigationRoute(this.props.path)) return { unified: true, previous: previous.path, viewport: null, content: null, drawerHandoff: false };
     const anchor = this.anchor.current;
     const oldSurface = surfaceFor(anchor);
     const viewport = this.viewport();
@@ -242,7 +253,7 @@ export default class ExpressiveRoutes extends Component {
     const drawerHandoff = Boolean(drawer && !drawer.classList.contains("open") &&
       drawer.style.getPropertyValue("--motion6-drawer-visible") === "visible");
     const content = !drawerHandoff && !rapid && !oldLoading && oldSurface ? snapshotOf(oldSurface, viewport) : null;
-    return { previous: previous.path, viewport, content, drawerHandoff };
+    return { previous: previous.path, viewport, content, drawerHandoff, unified: false };
   }
 
   componentDidUpdate(previous, _state, capture) {
@@ -257,9 +268,9 @@ export default class ExpressiveRoutes extends Component {
     if (!capture) { this.cancel(); return; }
 
     const { viewport, content } = capture;
-    this.pendingRoute = { pose: DASHBOARD_ROUTE_MOTION.enter, entered: false };
+    this.pendingRoute = { pose: DASHBOARD_ROUTE_MOTION.enter, entered: false, unified: capture.unified };
 
-    if (content) {
+    if (content && viewport) {
       const clip = document.createElement("div");
       clip.className = "motion6-route-clip";
       clip.style.inset = `${viewport.top}px ${window.innerWidth - viewport.right}px ${window.innerHeight - viewport.bottom}px ${viewport.left}px`;
@@ -283,12 +294,45 @@ export default class ExpressiveRoutes extends Component {
       });
     }
 
+    this.watchRoute();
+  }
+
+  watchRoute() {
     this.bindRoute();
-    if (this.pendingRoute && typeof window.MutationObserver === "function") {
+    if (this.pendingRoute && this.anchor.current && typeof window.MutationObserver === "function") {
       const parent = this.anchor.current.parentElement;
       this.observer = new window.MutationObserver(() => this.bindRoute());
-      this.observer.observe(parent, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-busy", "data-route-loading"] });
+      this.observer.observe(parent, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-busy", "data-route-loading", "data-route-fallback", "data-motion6-protected"] });
     }
+  }
+
+  playUnifiedEntrance(surface) {
+    if (typeof surface.animate !== "function") return false;
+    surface.setAttribute("data-motion6-driven", "");
+    surface.setAttribute("data-motion6-route-enter", "pop");
+    let animation;
+    try {
+      animation = surface.animate(navigationEntranceKeyframes(), {
+        duration: DASHBOARD_ROUTE_MOTION.enterDuration,
+        easing: "linear",
+        fill: "both"
+      });
+    } catch {
+      surface.removeAttribute("data-motion6-driven");
+      surface.removeAttribute("data-motion6-route-enter");
+      return false;
+    }
+    const clear = () => {
+      animation.onfinish = null;
+      animation.cancel();
+      surface.removeAttribute("data-motion6-driven");
+      surface.removeAttribute("data-motion6-route-enter");
+    };
+    const player = { element: surface, track: { state: () => null }, clear };
+    this.incoming = player;
+    this.syncShellActive();
+    animation.onfinish = () => { if (this.incoming === player) this.clearIncoming(); };
+    return true;
   }
 
   bindRoute() {
@@ -315,7 +359,17 @@ export default class ExpressiveRoutes extends Component {
     this.releaseHeldSurface();
     // A full route fallback is not a destination. Reveal the real Page once;
     // inline cards may load independently just as on Dashboard.
-    if (surface.matches(pending) || surface.querySelector("[data-route-loading]")) return;
+    if (surface.matches(pending) || surface.hasAttribute("data-route-fallback")) return;
+    // A stable page may contain inline loading panels. Those must not cause
+    // Materials (or any other hub) to enter later than a cached Dashboard.
+    // Preserve the stricter readiness rule for detail routes and paper setup.
+    if ((!route.unified || isPaperSetupRoute(this.props.path)) && surface.querySelector("[data-route-loading]")) return;
+    if (route.unified && this.playUnifiedEntrance(surface)) {
+      this.observer?.disconnect();
+      this.observer = null;
+      this.pendingRoute = null;
+      return;
+    }
 
     const live = this.incoming?.track.state();
     const nextPose = live?.values || route.pose;
@@ -333,7 +387,7 @@ export default class ExpressiveRoutes extends Component {
       this.syncShellActive();
       // Prepare child tracks BEFORE starting the parent. A drawer handoff
       // must never wait until cards have painted and then hide them again.
-      this.cascade = createContentCascade(surface, this.props.path);
+      this.cascade = route.unified ? null : createContentCascade(surface, this.props.path);
       player.track.move(REST_POSE, { duration: DASHBOARD_ROUTE_MOTION.enterDuration, finish: () => { if (this.incoming === player) this.clearIncoming(); } });
     }
     this.observer?.disconnect();

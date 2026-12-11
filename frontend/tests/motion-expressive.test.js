@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  APPROVED_MOTION, expressiveSpring, routeOffsets,
+  APPROVED_MOTION, expressiveSpring, routeOffsets, DASHBOARD_ROUTE_MOTION, navigationEntranceKeyframes,
   scheduleExpressiveFrame, cancelExpressiveFrame
 } from "../src/lib/expressiveMotion.js";
 
@@ -96,3 +96,27 @@ test("zoom sensitivity stays controlled and workspace source preserves post-zoom
   assert.match(css, /\.motion6-route-sheet/);
 });
 
+
+
+test("primary navigation uses a fixed, monotonic compositor entrance with an exact rest endpoint", () => {
+  const frames = navigationEntranceKeyframes();
+  assert.equal(DASHBOARD_ROUTE_MOTION.enterDuration, 300);
+  assert.equal(frames.length, 37);
+  assert.equal(frames[0].offset, 0);
+  assert.equal(frames[0].opacity, 0);
+  assert.equal(frames.at(-1).offset, 1);
+  assert.equal(frames.at(-1).opacity, 1);
+  assert.equal(frames.at(-1).transform, "translate3d(0,0px,0) scale(1)");
+  assert.ok(frames.every((frame, index) => index === 0 || frame.opacity >= frames[index - 1].opacity));
+});
+
+test("all primary and expanded menu destinations share the same route policy", async () => {
+  const { isUnifiedNavigationRoute, isAdminNavigationRoute } = await import("../src/lib/navigationRoute.js");
+  for (const path of ["/", "/dashboard", "/materials", "/questions", "/review", "/progress", "/store", "/wallet", "/subscription", "/notifications", "/settings", "/paper-workspace", "/materials/summaries", "/study-plan", "/bookmarks", "/analysis", "/achievements", "/ranked", "/community", "/lock-in", "/moderation"]) {
+    assert.equal(isUnifiedNavigationRoute(path), true, path);
+  }
+  assert.equal(isUnifiedNavigationRoute("/materials/"), true);
+  assert.equal(isUnifiedNavigationRoute("/materials/catalog/anatomy/sheets/one/workspace"), false);
+  assert.equal(isUnifiedNavigationRoute("/questions/categories/normal"), false);
+  assert.equal(isAdminNavigationRoute("/operations/admin/overview"), true);
+});

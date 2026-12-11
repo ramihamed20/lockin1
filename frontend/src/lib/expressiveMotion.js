@@ -1,4 +1,4 @@
-import { createSpringGroup } from "./motionSpring.js";
+import { createSpringGroup, stepSpring } from "./motionSpring.js";
 
 export const LAB_DEFAULT_DURATION = 340;
 export const APPROVED_MOTION = Object.freeze({ variant: "C", duration: 390, stiffness: 305, damping: 30, slow: false });
@@ -26,6 +26,26 @@ export function expressiveSpring(spec = APPROVED_MOTION, duration = spec.duratio
     mass: 1, stiffness: spec.stiffness / factor ** 2, damping: spec.damping / factor,
     restDelta: 0.018, restVelocity: 0.15
   };
+}
+
+/** A fixed-duration compositor entrance for all primary navigation routes.
+ * Sample the approved spring, normalize its endpoint, and let the browser
+ * interpolate transform/opacity on its animation timeline rather than
+ * depending on a route's JS/render workload for every frame. */
+export function navigationEntranceKeyframes() {
+  const duration = DASHBOARD_ROUTE_MOTION.enterDuration;
+  const config = expressiveSpring(APPROVED_MOTION, duration);
+  const steps = Math.max(2, Math.round(duration * 120 / 1000));
+  const endpoint = stepSpring(0, 0, 1, config, duration / 1000).value;
+  const from = DASHBOARD_ROUTE_MOTION.enter;
+  return Array.from({ length: steps + 1 }, (_, index) => {
+    const offset = index / steps;
+    const raw = stepSpring(0, 0, 1, config, offset * duration / 1000).value;
+    const progress = index === steps ? 1 : Math.max(0, Math.min(1, raw / endpoint));
+    const y = from.y * (1 - progress);
+    const scale = from.sx + (1 - from.sx) * progress;
+    return { offset, transform: `translate3d(0,${y}px,0) scale(${scale})`, opacity: progress };
+  });
 }
 
 export function routeOffsets(width, forward, flow = 1) {
