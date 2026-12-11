@@ -1,6 +1,7 @@
 import { EXPRESSIVE_MOTION } from "../lib/motionVariant.js";
 import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
+import "../styles/material-details.css";
 import { useEffect, useState } from "react";
 import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
@@ -210,12 +211,15 @@ function AddFirstYearSubject({ onChange }) {
   );
 }
 
-function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLabel = "", breadcrumb = null, onBackClick = undefined, materialSlug = undefined }) {
+function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLabel = "", breadcrumb = null, onBackClick = undefined, materialSlug = undefined, artwork = null, detailVariant = "" }) {
   return (
-    <header className={!backTo && !breadcrumb ? "visually-hidden" : "catalog-directory-header"}>
+    <header className={!backTo && !breadcrumb ? "visually-hidden" : `catalog-directory-header${detailVariant ? ` catalog-detail-header catalog-detail-header--${detailVariant}` : ""}`}>
       {backTo && <Link className="catalog-back-link" to={backTo} onClick={onBackClick}><Icon name="arrow-left" size={18} aria-hidden="true" /><span dir="auto">{backLabel}</span></Link>}
       {breadcrumb}
-      <div className="catalog-directory-title" data-p2-route-unit data-motion-exit><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto" data-material-transition-title={materialSlug}>{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>
+      {detailVariant ? <div className="catalog-detail-heading">
+        <div className="catalog-directory-title" data-p2-route-unit data-motion-exit><h1 id={id} dir="auto" data-material-transition-title={materialSlug}>{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>
+        {artwork}
+      </div> : <div className="catalog-directory-title" data-p2-route-unit data-motion-exit><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto" data-material-transition-title={materialSlug}>{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>}
     </header>
   );
 }
@@ -238,14 +242,24 @@ export function CatalogMaterialSheets({ user = null }) {
 
   return (
     <Page width="sheets" title={material.title} headingHandled motionStage="content">
-      <section className="catalog-directory catalog-sheet-directory" aria-labelledby="catalog-subject-heading">
-        <CatalogDirectoryHeader id="catalog-subject-heading" title={material.title} backTo="/materials" backLabel={t("route.materials")} materialSlug={material.slug} onBackClick={onBackClick} />
-        {EXPRESSIVE_MOTION && <div className="sheet-library-cover subject-banner motion6-material-cover" data-tone={sheetCoverTone(material)} data-motion6-cover={`/materials/catalog/${material.slug}`} aria-hidden="true">
-          <SubjectBanner material={material} />
-        </div>}
+      <section className="catalog-directory catalog-sheet-directory catalog-material-detail" aria-labelledby="catalog-subject-heading">
+        <CatalogDirectoryHeader
+          id="catalog-subject-heading"
+          title={material.title}
+          subtitle={t("materials.sheetCount", { count: material.sheets.length })}
+          backTo="/materials"
+          backLabel={t("route.materials")}
+          materialSlug={material.slug}
+          onBackClick={onBackClick}
+          detailVariant="subject"
+          artwork={<div className="sheet-library-cover subject-banner catalog-detail-art" data-tone={sheetCoverTone(material)} data-motion6-cover={EXPRESSIVE_MOTION ? `/materials/catalog/${material.slug}` : undefined} aria-hidden="true">
+            <SubjectBanner material={material} variant="cover" />
+          </div>}
+        />
         {/* The student's own sheets are a branch of every subject, so the
             subject is never a dead end even before anything is published. */}
         <PersonalSheetsBranch material={material} user={user} />
+        <h2 className="catalog-detail-section-title">{t("materials.sheetsOf", { name: material.title })}</h2>
         {material.sheets.length
           ? (
             <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.sheetsOf", { name: material.title })}>
@@ -255,7 +269,7 @@ export function CatalogMaterialSheets({ user = null }) {
               })}
             </section>
           )
-          : <EmptyState icon="study" title={t("materials.noSheetsTitle")} text={t("materials.noSheetsText")} />}
+          : <div className="catalog-detail-empty"><EmptyState icon="study" title={t("materials.noSheetsTitle")} text={t("materials.noSheetsText")} /></div>}
       </section>
     </Page>
   );
@@ -291,18 +305,19 @@ export function CatalogSheetStudy({ user = null }) {
 
   return (
     <Page width="reading" title={sheet.title} headingHandled motionStage="route">
-      <section className="catalog-sheet-entry" aria-labelledby="catalog-sheet-heading">
+      <section className="catalog-sheet-entry catalog-sheet-detail" aria-labelledby="catalog-sheet-heading">
         <CatalogDirectoryHeader
           id="catalog-sheet-heading"
           title={sheet.title}
           subtitle={material.title}
           backTo={`/materials/catalog/${material.slug}`}
           backLabel={material.title}
+          detailVariant="sheet"
+          artwork={<div className="sheet-library-cover catalog-detail-file" data-tone={sheetCoverTone(material)} data-motion6-cover={EXPRESSIVE_MOTION ? location.pathname : undefined} aria-hidden="true">
+            <Icon name="file" size={29} />
+          </div>}
           breadcrumb={<nav className="catalog-sheet-breadcrumb" aria-label={t("materials.breadcrumbs")}><Link to="/materials">{t("route.materials")}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><Link to={`/materials/catalog/${material.slug}`} dir="auto">{material.title}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><span dir="auto" aria-current="page">{sheet.title}</span></nav>}
         />
-        {EXPRESSIVE_MOTION && <div className="sheet-library-cover motion6-material-cover" data-tone={sheetCoverTone(material)} data-motion6-cover={location.pathname} aria-hidden="true">
-          <span className="sheet-library-file"><Icon name="file" size={25} /></span>
-        </div>}
         <SheetEditionChooser material={material} editions={editions} navigationState={navigationState} userId={user?.id || ""} />
         <ContextualIntelligenceStrip surface="sheet_detail" sheetId={sheet.learningObjectId || ""} limit={1} compact />
         {sheet.writtenQuestions && <div className="catalog-action-list">
@@ -344,7 +359,7 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
                 <strong>{t(`materials.edition.${item.edition}`)}</strong>
                 <small>{t(`materials.editionDescription.${item.edition}`)}{item.pageCount ? ` · ${t("materials.pageCount", { count: item.pageCount })}` : ""}</small>
               </span>
-              <span className="catalog-edition-open">{t("common.open")}</span>
+              <span className="catalog-edition-open"><Icon name="book-open" size={17} aria-hidden="true" />{t("common.open")}</span>
             </Link>
             <OfflineSheetAction userId={userId} materialSlug={material.slug} sheetSlug={item.slug} edition={item.edition} />
             </div>
