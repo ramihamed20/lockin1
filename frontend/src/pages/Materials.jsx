@@ -313,7 +313,7 @@ export function CatalogSheetStudy({ user = null }) {
           backTo={`/materials/catalog/${material.slug}`}
           backLabel={material.title}
           detailVariant="sheet"
-          artwork={<div className="sheet-library-cover catalog-detail-file" data-tone={sheetCoverTone(material)} data-motion6-cover={EXPRESSIVE_MOTION ? location.pathname : undefined} aria-hidden="true">
+          artwork={<div className="catalog-detail-file" data-tone={sheetCoverTone(material)} data-motion6-cover={EXPRESSIVE_MOTION ? location.pathname : undefined} aria-hidden="true">
             <Icon name="file" size={29} />
           </div>}
           breadcrumb={<nav className="catalog-sheet-breadcrumb" aria-label={t("materials.breadcrumbs")}><Link to="/materials">{t("route.materials")}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><Link to={`/materials/catalog/${material.slug}`} dir="auto">{material.title}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><span dir="auto" aria-current="page">{sheet.title}</span></nav>}
@@ -359,7 +359,7 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
                 <strong>{t(`materials.edition.${item.edition}`)}</strong>
                 <small>{t(`materials.editionDescription.${item.edition}`)}{item.pageCount ? ` · ${t("materials.pageCount", { count: item.pageCount })}` : ""}</small>
               </span>
-              <span className="catalog-edition-open"><Icon name="book-open" size={17} aria-hidden="true" />{t("common.open")}</span>
+              <span className="catalog-edition-open"><Icon name="book-open" size={17} aria-hidden="true" /><span>{t("common.open")}</span></span>
             </Link>
             <OfflineSheetAction userId={userId} materialSlug={material.slug} sheetSlug={item.slug} edition={item.edition} />
             </div>

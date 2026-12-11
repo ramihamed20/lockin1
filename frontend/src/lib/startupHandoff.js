@@ -1,4 +1,7 @@
 const SIGNATURE_HOLD_MS = 3200;
+// Keep this slightly longer than the 520ms CSS transition. It is a
+// cleanup fallback, not a delay before the ready app becomes interactive.
+const INTRO_EXIT_FALLBACK_MS = 640;
 
 export function installStartupHandoff(root) {
   const intro = document.getElementById("startup-intro");
@@ -37,7 +40,7 @@ export function installStartupHandoff(root) {
     intro.dataset.exit = "";
     // Background tabs can suppress transitionend. This only removes the
     // fading overlay and never delays interaction with the ready route.
-    exitTimer = window.setTimeout(() => intro.remove(), 480);
+    exitTimer = window.setTimeout(() => intro.remove(), INTRO_EXIT_FALLBACK_MS);
   }
 
   function onVisibility() {

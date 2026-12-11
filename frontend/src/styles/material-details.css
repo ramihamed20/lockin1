@@ -1,12 +1,15 @@
 /* Detail routes only: leave the Materials grid, Questions and reader untouched. */
-@layer app {
+/* These detail layouts override the shared catalogue components in the system
+ * layer. Specificity keeps lazy route import order from changing the result. */
+@layer system {
   .catalog-material-detail.catalog-directory,
   .catalog-sheet-detail.catalog-sheet-entry {
     gap: clamp(14px, 2vw, 22px);
     align-content: start;
   }
 
-  .catalog-detail-header.catalog-directory-header {
+  .catalog-sheet-detail > .catalog-detail-header.catalog-directory-header,
+  .catalog-material-detail > .catalog-detail-header.catalog-directory-header {
     gap: 8px;
     margin-block-end: 0;
   }
@@ -30,10 +33,26 @@
     background: color-mix(in srgb, var(--accent) 7%, var(--polish-raised, var(--surface-2)));
   }
 
+  .catalog-detail-header--sheet .catalog-detail-heading {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 14px;
+    padding: 8px 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
   .catalog-detail-heading .catalog-directory-title {
     min-width: 0;
     gap: 7px;
   }
+
+  .catalog-detail-header--sheet .catalog-directory-title {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .catalog-detail-header--sheet .catalog-directory-title p { display: none; }
 
   .catalog-detail-heading .catalog-directory-title h1 {
     font-size: clamp(1.25rem, 2.8vw, 1.75rem);
@@ -57,6 +76,8 @@
     display: grid;
     place-items: center;
     min-block-size: 0;
+    min-height: 0;
+    padding: 0;
     margin: 0;
     overflow: hidden;
     border-radius: var(--radius-md);
@@ -79,10 +100,24 @@
   }
 
   .catalog-detail-heading .catalog-detail-file {
-    width: 60px;
-    height: 60px;
+    grid-column: 1;
+    grid-row: 1;
+    box-sizing: border-box;
+    width: 54px;
+    height: 54px;
+    min-height: 54px;
+    max-height: 54px;
+    aspect-ratio: 1;
+    flex: none;
     color: var(--accent-text);
     background: var(--accent-soft);
+  }
+
+  .catalog-detail-file > svg {
+    display: block;
+    width: 26px;
+    height: 26px;
+    flex: none;
   }
 
   .catalog-material-detail > .catalog-detail-section-title {
@@ -131,13 +166,23 @@
   .catalog-sheet-detail .catalog-edition-offline-row .catalog-edition-open {
     grid-column: 1 / -1;
     display: flex;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
     gap: 8px;
+    box-sizing: border-box;
     width: 100%;
     min-height: 44px;
     padding: 10px 14px;
     border-radius: var(--radius-md);
+    line-height: 1.25;
+  }
+
+  .catalog-sheet-detail .catalog-edition-open > svg {
+    flex: none;
+    display: block;
+    width: 18px;
+    height: 18px;
   }
 
   .catalog-sheet-detail .catalog-edition-offline-row > .offline-sheet-action {
@@ -160,7 +205,13 @@
   @media (max-width: 480px) {
     .catalog-detail-heading { gap: 10px; padding: 14px; }
     .catalog-detail-heading .catalog-detail-art { width: 90px; height: 72px; }
-    .catalog-detail-heading .catalog-detail-file { width: 48px; height: 48px; }
+    .catalog-detail-header--sheet .catalog-detail-heading { padding: 6px 0; }
+    .catalog-detail-heading .catalog-detail-file {
+      width: 48px;
+      height: 48px;
+      min-height: 48px;
+      max-height: 48px;
+    }
     .catalog-sheet-detail .catalog-edition-offline-row > .catalog-edition-option { padding: 12px; }
   }
 }

@@ -335,7 +335,10 @@ body {
     max(18px, env(safe-area-inset-bottom))
     max(18px, env(safe-area-inset-left));
   pointer-events: none;
-  transition: opacity 400ms cubic-bezier(.42, 0, .22, 1);
+  /* The ready route is already painted beneath the overlay. Fade between
+     the two surfaces rather than animating the app root (which owns fixed
+     chrome and PDF viewports). */
+  transition: opacity 520ms cubic-bezier(.45, .05, .22, 1);
 }
 
 .startup-intro[data-motion-started]:not([data-exit]) {
@@ -349,12 +352,18 @@ body {
 }
 
 .startup-intro .signature-lockup {
-  transition: transform 400ms cubic-bezier(.2, .7, .3, 1), opacity 280ms ease-out;
+  transition: transform 520ms cubic-bezier(.45, .05, .22, 1);
 }
 
 .startup-intro[data-exit] .signature-lockup {
-  opacity: 0;
-  transform: translateY(-10px) scale(.985);
+  /* The overlay itself provides the fade. A second opacity transition on
+     the logo made it vanish prematurely, leaving an empty closing frame. */
+  transform: translateY(-3px) scale(.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .startup-intro,
+  .startup-intro .signature-lockup { transition: none; }
 }
 
 .signature-lockup {
