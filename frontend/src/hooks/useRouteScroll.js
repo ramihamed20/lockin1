@@ -20,12 +20,13 @@ export function useRouteScroll(mainRef) {
 
   useLayoutEffect(() => {
     const path = pathname.replace(/\/+$/, "") || "/";
+    const visitPath = path === "/materials" && new URLSearchParams(search).has("year") ? path + search : path;
     const fromPath = previousPath.current;
-    previousPath.current = path;
+    previousPath.current = visitPath;
     const main = mainRef.current;
     if (!main) return undefined;
     const address = path + search;
-    const changedPage = fromPath !== path;
+    const changedPage = fromPath !== visitPath;
     const isDirectory = path !== "/questions/categories/mix" && DIRECTORY_PATH.test(path);
     const saved = positions.current;
 
