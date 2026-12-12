@@ -2,6 +2,12 @@
 
 **Decision — hold production rollout.** Baseline `origin/0.1.6` at `8fdc83c3bafea9bf05742d44d9a803d348698653`. Latest audited code commit `3a3301a542e7761d99c3e62943beb61fd9a1b1b0` on the same branch. Audit date 13 December 2026 in Tripoli. No external student calls, real imports, remote flag changes, deployments or main merge performed.
 
+## Owner scope update
+
+The owner deferred all courses and video-related work from the current release, including course authoring, the interactive video player and timelines, video assessments and recommendations, and their exclusive licensing requirements. Existing code is retained. P3 acceptance covers optional Active Reading, adaptive Smart Sessions and integration of existing educational activities without video dependencies. The non-video portion of T03 retains optional interaction, skip semantics, progress continuity and reader compatibility.
+
+Three existing rows are excluded from the denominator. The mixed P0.04 and P3.04 rows remain in scope with their video clauses removed. Status counts below describe the prior readiness audit under the revised scope. New release work stopped at the owner's direction. See [completion handoff](docs/intelligence-readiness/completion-handoff.md) for current validation.
+
 ## Evidence boundary
 
 The owner supplied the 47-page Lock-in Intelligence Master Plan v1.0 PDF and Complete Research Package v1.0 Markdown. See the decision register D01–D20, roadmap near lines 737–747, T01–T06 near lines 753–763 and evaluation guidance from line 769. The v1 roadmap proposes P0 audit, P1 foundations, P2 adaptation, P3 interactive learning, P4 limited AI and P5 collective and instructor intelligence. No later numbered phase was recovered. The owner's current request confirms the named workstreams. P3–P5 assignments here are historical v1 references, **not evidence of v3 approval**.
@@ -19,10 +25,10 @@ Each inventory row counts once, equally. V means fully implemented and verified 
 |P0|5|2/5 (40.0%)|2/5 (40.0%)|2|0|1|
 |P1|19|16/19 (84.2%)|12/19 (63.2%)|3|0|0|
 |P2|18|15/18 (83.3%)|9/18 (50.0%)|3|0|0|
-|P3|5|0/5 (0.0%)|0/5 (0.0%)|2|2|1|
+|P3|2|0/2 (0.0%)|0/2 (0.0%)|2|0|0|
 |P4|15|11/15 (73.3%)|2/15 (13.3%)|3|0|1|
 |P5|4|0/4 (0.0%)|0/4 (0.0%)|2|1|1|
-|Total|66|44/66 (66.7%)|25/66 (37.9%)|15|3|4|
+|Total|63|44/63 (69.8%)|25/63 (39.7%)|15|1|3|
 
 Deployment readiness is separately measured by the release gates below. Feature presence and the number of files carry no release credit.
 
@@ -35,7 +41,7 @@ Paths are relative to `backend/apps` unless otherwise indicated. Test stems refe
 |P0.01|P|Baseline audit, ADR and compatible release branch|v1 §37, history bbeb01a8. No approved v3 comparison or complete rights register.|
 |P0.02|V|Cross-cohort student anchors|test_wp02_knowledge_graph, test_final_acceptance_journeys. Check learner and cohort boundaries.|
 |P0.03|V|Reset and post-expiry memory rights|test_wp03_memory_privacy_backfill checks export, reset and expiry.|
-|P0.04|P|Stable sources across reader, questions, video and editions|test_full_platform_integration covers question and exam IDs. Video replacement not established.|
+|P0.04|P|Stable sources across reader, questions and editions|test_full_platform_integration covers question and exam IDs. Reader edition replacement remains unverified.|
 |P0.05|B|Staging parity, resource envelope and content rights|No authorized remote inventory, rights decision or Compose runtime here.|
 |P1.01|V|Transactional event identity, ten replays and digest conflict|test_wp01_events_outbox.|
 |P1.02|V|Outbox concurrency, backoff, dead letters and retry|test_wp01_events_outbox and test_p2_decision_engine_scenarios.|
@@ -74,11 +80,11 @@ Paths are relative to `backend/apps` unless otherwise indicated. Test stems refe
 |P2.16|I|Adaptive strategy measurement|record_strategy_outcome and compute_adaptive_strategy_profile are observational. No longitudinal effectiveness evidence.|
 |P2.17|I|Full platform UI and Admin 3.0 management|Mocked browser journeys and separate DRF permissions tests. No combined live stack signoff.|
 |P2.18|D|Staging P2 controlled activation|Default off, isolated PostgreSQL flags exercised. Live state unknown.|
-|P3.01|M|Instructor-authored Active Course editor and versioned interaction timeline|v1 §§20–21. No matching integrated authoring workflow found.|
-|P3.02|M|Optional course player with seek, speed changes, skips and resume|v1 T03. Existing reader does not establish this contract.|
+|P3.01|DEFERRED_OUT_OF_CURRENT_SCOPE|Instructor-authored Active Course editor and versioned interaction timeline|v1 §§20–21. No matching integrated authoring workflow found.|
+|P3.02|DEFERRED_OUT_OF_CURRENT_SCOPE|Optional course player with seek, speed changes, skips and resume|v1 T03. Existing reader does not establish this contract.|
 |P3.03|P|Optional Active Reading and saved multi-device progress|Preference and passive reading events exist. End-to-end optional interaction triggers unverified.|
-|P3.04|P|Editable adaptive Smart Session with or without instructor video|Active Study, Focus and recovery activities exist. No complete mixed session workflow identified.|
-|P3.05|B|Human-selected clips and permissions|Need licensed media inventory and owner confirmation of current scope.|
+|P3.04|P|Editable adaptive Smart Session using existing educational activities|Active Study, Focus and recovery activities exist. No complete mixed session workflow identified.|
+|P3.05|DEFERRED_OUT_OF_CURRENT_SCOPE|Human-selected clips and permissions|Course and video licensing deferred by the owner.|
 |P4.01|I|Google discovery, capabilities and approved free models|ai_gateway plus mocked discovery. Candidate methods and availability require live project proof.|
 |P4.02|I|RPM, TPM, RPD, reserve, shared pools and per-user limits|ai_quota, retry and probe reservations. No live limit reconciliation or concurrent Google quota stress.|
 |P4.03|I|Health, latency routing, circuit recovery and failover|ai_router and mocked test_google_ai_integration. No provider performance evidence.|
@@ -191,7 +197,7 @@ Throughput plateaued while latency increased. 196 outbox entries and 39 dirty co
 3. Confirm core, quality and knowledge are effective. With a content manager enable recovery, deterministic bundles and proactive mode one at a time. These are system-wide flags in that environment. Use synthetic premium, expired and unrelated cohort accounts. Verify persistence after restart, checkout-free entitlement decisions, quiet hours, dismissal cooldown, source quarantine, explicit patch preview, stale conflict, undo, reset and delayed unseen verification. Inspect pending, dead-letter and dirty queues. Stop if latency rises, isolation fails or repeated interventions appear.
 4. For a permitted synthetic dry-run use Admin 3.0 Decision Engine preview. It is bounded to one page per source and writes only an audit receipt. In an isolated test fixture with the history gate enabled, run `python manage.py backfill_intelligence_events --dry-run --batch-size 50 --max-batches 1`. Verify suppression reconciliation and source counts before any separately approved live operation. No real backfill authorization is implied. To pause, disable history or a parent and let the current batch commit. After validation resume without resetting the global cursor. Single-account scans replay idempotently from the beginning. Never use force to circumvent an operational stop.
 5. For P2 rollback use the Admin emergency disable, verify the three effective states on every worker and remove Staging opt-in. Use student rollback for previously applied proposals where appropriate. For AI, use Admin emergency kill, turn off transport, clear eligibility and confirm no outgoing traffic. Keep Cloudflare Written Questions separate. For a code rollback redeploy the prior verified digest only through the established Staging workflow. No new schema migration is required. Keep events and privacy suppression records intact.
-6. Before wider release, obtain the missing original v3 signoff or approve a reconciled inventory. Confirm which v1 course, reading, session and instructor workflows remain authorized, who may publish, and what licensed material may be used. Approve evidence thresholds for mapping and delayed-recall improvement, aggregate disclosure limits and pilot cohorts. Separately authorize any real backfill scope, rate and maintenance window. Require project-level billing proof and privacy, age, regional and provider clearance before reconsidering student AI. No price change or paid model is proposed.
+6. Before wider release, obtain the missing original v3 signoff or approve a reconciled inventory. Confirm remaining Active Reading, Smart Session and instructor acceptance details and who may publish. Approve evidence thresholds for mapping and delayed-recall improvement, aggregate disclosure limits and pilot cohorts. Separately authorize any real backfill scope, rate and maintenance window. Require project-level billing proof and privacy, age, regional and provider clearance before reconsidering student AI. No price change or paid model is proposed.
 
 ## Remaining engineering work
 
