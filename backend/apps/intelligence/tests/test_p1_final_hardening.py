@@ -784,7 +784,13 @@ def test_complete_historical_backfill_reconciliation_all_9_sources_and_resumabil
         )
         reset_learning_memory(user=reset_student, reason="pre_backfill_reset")
 
-        # Dry-run across ALL 9 sources
+        for account in (student, partner):
+            scoped = run_historical_backfill(
+                sources=["focus_sessions"], user_id=account.pk, dry_run=True, batch_size=1
+            )
+            assert scoped["totals"]["scanned"] == 1
+
+        # Dry-run across all registered sources
         dry = run_historical_backfill(
             sources=ALL_BACKFILL_SOURCES, batch_size=50, dry_run=True, reset_cursor=True
         )

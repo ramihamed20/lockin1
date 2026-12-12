@@ -20,7 +20,7 @@ class Command(BaseCommand):
             nargs="+",
             choices=ALL_BACKFILL_SOURCES,
             default=None,
-            help="Specific historical sources to scan (defaults to all 5).",
+            help="Specific historical sources to scan (defaults to all registered sources).",
         )
         parser.add_argument("--batch-size", type=int, default=200)
         parser.add_argument("--max-batches", type=int, default=None)
@@ -34,7 +34,12 @@ class Command(BaseCommand):
             action="store_true",
             help="Restart scanning from the beginning (still strictly idempotent).",
         )
-        parser.add_argument("--user-id", type=str, default=None)
+        parser.add_argument(
+            "--user-id",
+            type=str,
+            default=None,
+            help="Replay one account from the start without reading or moving shared cursors.",
+        )
         parser.add_argument(
             "--force",
             action="store_true",

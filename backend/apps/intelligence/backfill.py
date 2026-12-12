@@ -518,6 +518,7 @@ class SourceBackfillStats:
     skipped_suppressed: int = 0
     skipped_unversioned: int = 0
     completed: bool = False
+    cancelled: bool = False
 
 
 def _keyset_filter(ts_field: str, last_ts: datetime | None, last_id: str) -> Q:
@@ -582,10 +583,16 @@ def _run_single_source(
     dry_run: bool,
     reset_cursor: bool,
     user_id: UUID | None,
+    bypass_flag_check: bool,
 ) -> SourceBackfillStats:
     stats = SourceBackfillStats(source_name=source_name, dry_run=dry_run)
     cursor = None
-    if not dry_run:
+    if user_id is not None:
+        # Global keysets cannot represent a filtered scan. Replay scoped jobs
+        # idempotently without persisting an account identifier in job metadata.
+        last_ts = None
+        last_id = ""
+    elif not dry_run:
         cursor, _ = BackfillJobCursor.objects.get_or_create(source_name=source_name)
         if reset_cursor:
             cursor.last_cursor_ts = None
@@ -611,6 +618,10 @@ def _run_single_source(
     try:
         while True:
             if max_batches is not None and batches_done >= max_batches:
+                break
+
+            if not bypass_flag_check and not is_flag_enabled("history_backfill", fresh=True):
+                stats.cancelled = True
                 break
 
             rows: list[tuple[datetime, str, dict[str, Any] | None]] = []
@@ -824,39 +835,38 @@ def _run_single_source(
                     .order_by("started_at", "id")
                 )
                 if user_id is not None:
-                    fs_qs = fs_qs.filter(user_id=user_id)
+                    fs_qs = fs_qs.filter(
+                        Q(user_id=user_id) | Q(participants__user_id=user_id)
+                    ).distinct()
                 session_batch = list(fs_qs[:batch_size])
-                for fs_item in session_batch:
-                    rows.append(
-                        (
-                            fs_item.started_at,
-                            str(fs_item.pk),
-                            build_focus_session_event_kwargs(fs_item),
-                        )
-                    )
-                # Also include FocusSessionParticipant credited participations for those sessions
-                # (or standalone participant rows where the user is not the session owner).
+                participants: dict[UUID, list[FocusSessionParticipant]] = {}
                 fp_qs = FocusSessionParticipant.objects.select_related("user", "session").filter(
-                    Q(credited_at__isnull=False) | Q(session__status=FocusSession.Status.COMPLETED),
+                    session_id__in=[session.pk for session in session_batch]
                 )
-                if session_batch:
-                    fp_qs = fp_qs.filter(session_id__in=[s.pk for s in session_batch])
-                elif last_ts is None:
-                    fp_qs = fp_qs.order_by("joined_at", "id")[:batch_size]
-                else:
-                    fp_qs = FocusSessionParticipant.objects.none()
                 if user_id is not None:
                     fp_qs = fp_qs.filter(user_id=user_id)
-                for fp_item in fp_qs:
-                    if fp_item.user_id == fp_item.session.user_id:
-                        continue
-                    rows.append(
-                        (
-                            fp_item.session.started_at,
-                            str(fp_item.session_id),
-                            build_focus_participant_event_kwargs(fp_item),
+                for fp in fp_qs:
+                    if fp.user_id != fp.session.user_id:
+                        participants.setdefault(fp.session_id, []).append(fp)
+                # Emit grouped by session so a participant from an earlier session
+                # can never rewind the checkpoint at the end of a batch.
+                for fs_item in session_batch:
+                    if user_id is None or fs_item.user_id == user_id:
+                        rows.append(
+                            (
+                                fs_item.started_at,
+                                str(fs_item.pk),
+                                build_focus_session_event_kwargs(fs_item),
+                            )
                         )
-                    )
+                    for fp_item in participants.get(fs_item.pk, []):
+                        rows.append(
+                            (
+                                fs_item.started_at,
+                                str(fs_item.pk),
+                                build_focus_participant_event_kwargs(fp_item),
+                            )
+                        )
             else:
                 raise ValueError(f"Unknown backfill source: {source_name}")
 
@@ -917,7 +927,7 @@ def _run_single_source(
     except Exception as exc:
         if not dry_run and cursor is not None:
             cursor.status = BackfillJobCursor.Status.FAILED
-            cursor.last_error = f"{type(exc).__name__}: {exc}"[:1500]
+            cursor.last_error = type(exc).__name__
             cursor.save(update_fields=["status", "last_error", "updated_at"])
         raise
 
@@ -972,6 +982,7 @@ def run_historical_backfill(
             dry_run=dry_run,
             reset_cursor=reset_cursor,
             user_id=user_id,
+            bypass_flag_check=bypass_flag_check,
         )
         per_source[src] = asdict(st)
         totals["scanned"] += st.scanned
@@ -979,6 +990,8 @@ def run_historical_backfill(
         totals["duplicates"] += st.duplicates
         totals["skipped_suppressed"] += st.skipped_suppressed
         totals["skipped_unversioned"] += st.skipped_unversioned
+        if st.cancelled:
+            break
 
     return {
         "enabled": True,

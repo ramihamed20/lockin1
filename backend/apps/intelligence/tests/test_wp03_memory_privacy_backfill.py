@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -263,6 +264,13 @@ def test_post_expiry_memory_access_and_privacy_controls_independent_of_flags():
     assert exp_resp.data["summary"]["concept_states_count"] == 1
 
     # Profile update works even with expired subscription & flags OFF
+    for key in ("personalization_enabled", "active_reading_enabled", "ai_personal_content_opt_in"):
+        assert (
+            client.patch(
+                "/api/v1/intelligence/memory/profile", data={key: "false"}, format="json"
+            ).status_code
+            == 400
+        )
     patch_resp = client.patch(
         "/api/v1/intelligence/memory/profile",
         data={"starmo_mode": "quiet", "personalization_enabled": False},
@@ -486,13 +494,25 @@ def test_resumable_idempotent_historical_backfill_and_reconciliation():
     assert LearningEvent.objects.count() == 0
     assert BackfillJobCursor.objects.count() == 0
 
+    # Account-only work may neither inherit nor advance the global checkpoint.
+    scoped = run_historical_backfill(sources=["questions"], user_id=student.pk)
+    assert scoped["totals"]["emitted"] == 2
+    assert not BackfillJobCursor.objects.exists()
+
     # 2) Chunked resumable run (batch_size=1, max_batches=1 -> resume until complete)
-    part1 = run_historical_backfill(sources=["questions"], batch_size=1, max_batches=1)
+    # Flag turns off after one committed page. Subsequent sources must not start.
+    with patch("apps.intelligence.backfill.is_flag_enabled", side_effect=[True, True, False]):
+        part1 = run_historical_backfill(sources=["questions", "written"], batch_size=1)
+    assert part1["sources"]["questions"]["cancelled"]
+    assert "written" not in part1["sources"]
+    assert BackfillJobCursor.objects.get(source_name="questions").total_scanned == 1
     assert part1["sources"]["questions"]["scanned"] == 1
     assert part1["sources"]["questions"]["completed"] is False
 
     part2 = run_historical_backfill(sources=["questions", "review", "written"], batch_size=2)
     assert part2["sources"]["questions"]["completed"] is True
+    replay = run_historical_backfill(sources=["questions"], user_id=student.pk, dry_run=True)
+    assert replay["totals"]["duplicates"] == 2
     assert LearningEvent.objects.count() == 3
 
     # Verify zero free text in WrittenAttempt event payload
