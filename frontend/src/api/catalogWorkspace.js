@@ -7,6 +7,9 @@ export const catalogWorkspaceApi = {
   materials() {
     return request("/catalog/materials");
   },
+  materialSummaries() {
+    return request("/catalog/materials?summary=1");
+  },
   /** First Year subjects a Second Year student can add to their own list. */
   addedSubjects() {
     return request("/catalog/added-subjects");
