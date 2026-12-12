@@ -65,6 +65,7 @@ for (const [area] of STUDIO_AREAS) {
         expect(errors).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
         expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
+        await expect.poll(() => page.locator("#root").evaluate(node => node.inert), { timeout: 8000 }).toBe(false);
         await page.keyboard.press("Tab");
         expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
         if (area === "overview" || device === "320" || device === "iPad landscape") await page.screenshot({ path: testInfo.outputPath(`${area}-${width}.png`), fullPage: true });
