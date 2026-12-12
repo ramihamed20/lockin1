@@ -168,6 +168,34 @@ jobs:
                       by_class[category]['fix_available'] += 1
           print('Findings by package class:', {k: dict(v) for k, v in sorted(by_class.items())})
           PY
+      # Temporary encrypted diagnostics for the public-to-private transition.
+      # This certificate is encryption-only; its private key never enters GitHub.
+      - name: Checkout diagnostic public certificate
+        if: failure() && !github.event.repository.private
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          path: diagnostic-source
+          sparse-checkout: scripts/security/staging-scan-recipient.pem
+          sparse-checkout-cone-mode: false
+      - name: Encrypt failed scan report
+        if: failure() && !github.event.repository.private
+        run: |
+          set -eu
+          test -s trivy.json
+          cert=diagnostic-source/scripts/security/staging-scan-recipient.pem
+          openssl x509 -in "$cert" -checkend 0 -noout
+          openssl cms -encrypt -binary -aes-256-gcm \
+            -in trivy.json -outform DER -out trivy-report.cms "$cert"
+          test -s trivy-report.cms
+      - name: Retain encrypted scan report only
+        if: failure() && !github.event.repository.private
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: encrypted-trivy-${{ matrix.role }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: trivy-report.cms
+          if-no-files-found: error
+          retention-days: 3
       - name: Retain detailed scan report in private repository only
         if: always() && github.event.repository.private
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
