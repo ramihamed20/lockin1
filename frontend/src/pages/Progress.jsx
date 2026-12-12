@@ -94,10 +94,10 @@ export default function Progress({ user = null }) {
   const [range, setRange] = useState("week");
   const [selectedDate, setSelectedDate] = useState(null);
   const [progressSection, setProgressSection] = useState("summary");
-  const xpState = useAsyncData(() => motivationApi.xpSummary(), [user?.id], { cacheKey: `progress-xp:${user?.id}` });
-  const streakState = useAsyncData(() => motivationApi.streakSummary(), [user?.id], { cacheKey: `progress-streak:${user?.id}` });
+  const xpState = useAsyncData(signal => motivationApi.xpSummary({ signal }), [user?.id], { cacheKey: "progress:xp" });
+  const streakState = useAsyncData(signal => motivationApi.streakSummary({ signal }), [user?.id], { cacheKey: "progress:streak" });
   const zone = streakState.data?.calendar?.timezone || "UTC";
-  const ledgerState = useAsyncData(() => motivationApi.xpLedger({ page, pageSize: 5, period: range, timezone: zone }), [user?.id, page, range, zone], { cacheKey: `progress-ledger:${user?.id}:${page}:${range}:${zone}` });
+  const ledgerState = useAsyncData(signal => streakState.loading ? Promise.resolve(null) : motivationApi.xpLedger({ page, pageSize: 5, period: range, timezone: zone, signal }), [user?.id, page, range, zone, streakState.loading], { cacheKey: streakState.loading ? "" : `progress:ledger:${page}:${range}:${zone}` });
   const xp = xpState.data;
   const streak = streakState.data;
   const ledger = ledgerState.loading ? null : ledgerState.data;
@@ -122,7 +122,7 @@ export default function Progress({ user = null }) {
         ))}
       </TabList>
 
-      {xpState.loading && <LoadingPanel variant="progress" />}
+      {xpState.loading && <LoadingPanel variant="progress" routePending={streakState.loading} />}
       {xpState.error && <ErrorPanel message={xpState.errorDetails || xpState.error} onRetry={xpState.reload} />}
       {xp && <section className={`progress-level-hero progress-mobile-section ${progressSection === "summary" ? "is-active" : ""}`}>
         <div className="progress-level-orb" aria-label={t("progress.levelLabel", { level: xp.level ?? 1 })}><strong>{xp.level ?? 1}</strong></div>

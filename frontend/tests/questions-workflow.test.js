@@ -20,7 +20,7 @@ test("Questions offers cohort question sources and lists subjects under AI Sheet
   // client: a sheet reaches Questions because the reader's cohort owns the
   // subject it already sits under, so a published question is reachable.
   assert.doesNotMatch(questions, /getCohortMaterials/);
-  assert.match(questions, /catalogWorkspaceApi\.questionMaterials\(sourceForCategory\(categoryId\), user\?\.id\)/);
+  assert.match(questions, /catalogWorkspaceApi\.questionMaterials\(sourceForCategory\(categoryId\), user\?\.id, \{ signal \}\)/);
   assert.match(questions, /catalogWorkspaceApi\.sheetQuestions\(sheetId/);
   assert.match(questions, /getCohortQuestionCategories\(user\)/);
   assert.match(questions, /t\("questions\.noQuestionsTitle"\)/);

@@ -16,9 +16,13 @@ import { ConfirmDialog } from "./components/shared/ConfirmDialog.jsx";
 import { OFFLINE_PENDING_LOGOUT_KEY, bootFailureMessage, bootRetryDelayMs, shouldRetryBootAutomatically, takeEarlySessionCheck } from "./lib/sessionBootstrap.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { setSessionMarker } from "./api/client.js";
+import { loadNavigationRoute } from "./lib/navigationRoute.js";
 import { lazyWithRecovery } from "./lib/lazyWithRecovery.js";
 import { browserReportsOffline, getConnectionSnapshot, isDefinitelyOffline, reportBrowserOffline, reportConnectionFailure, retryConnectionNow, subscribeConnection } from "./lib/connectionState.js";
 import { useI18n } from "./components/I18nProvider.jsx";
+import { NotificationInboxProvider } from "./components/notifications/NotificationInboxProvider.jsx";
+import { NavigationDataProvider } from "./hooks/navigationData.js";
+import { CURRENT_USER_KEY } from "./offline/sessionScope.js";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
 // --- Lazy-loaded conditional surfaces (kept out of the initial entry bundle) ---
@@ -59,10 +63,10 @@ function useAutoThemeBucket(enabled) {
 }
 
 // --- Lazy-loaded pages ---
-const StudyPlanEntry = lazyWithRecovery(() => import("./studyPlan/StudyPlanEntry.jsx"));
+const StudyPlanEntry = lazyWithRecovery(() => loadNavigationRoute("/study-plan"));
 const ReviewSource = lazyWithRecovery(() => import("./pages/ReviewSource.jsx"));
-const Dashboard = lazyWithRecovery(() => import("./pages/Dashboard.jsx"));
-const loadMaterialsPage = () => import("./pages/Materials.jsx");
+const Dashboard = lazyWithRecovery(() => loadNavigationRoute("/"));
+const loadMaterialsPage = () => loadNavigationRoute("/materials");
 const Materials = lazyWithRecovery(loadMaterialsPage);
 const CatalogMaterialSheets = lazyWithRecovery(() => loadMaterialsPage().then((m) => ({ default: m.CatalogMaterialSheets })));
 const CatalogSheetStudy = lazyWithRecovery(() => loadMaterialsPage().then((m) => ({ default: m.CatalogSheetStudy })));
@@ -70,36 +74,36 @@ const PersonalSheetsPage = lazyWithRecovery(() => loadMaterialsPage().then((m) =
 const CatalogFocusWorkspace = lazyWithRecovery(() => import("./pages/CatalogFocusWorkspace.jsx"));
 const WorkspaceKeepAlive = lazyWithRecovery(() => import("./workspace/catalog/WorkspaceKeepAlive.jsx").then((module) => ({ default: module.WorkspaceKeepAlive })));
 const LockInMode = lazyWithRecovery(() => import("./pages/LockInEntry.jsx"));
-const PaperWorkspace = lazyWithRecovery(() => import("./pages/PaperWorkspace.jsx"));
-const MySummariesPage = lazyWithRecovery(() => import("./pages/MySummaries.jsx"));
-const MyGroup = lazyWithRecovery(() => import("./pages/MyGroup.jsx"));
-const Search = lazyWithRecovery(() => import("./pages/Search.jsx"));
-const Questions = lazyWithRecovery(() => import("./pages/Questions.jsx"));
-const QuestionCategory = lazyWithRecovery(() => import("./pages/Questions.jsx").then((module) => ({ default: module.QuestionCategory })));
-const QuestionSubjectSheets = lazyWithRecovery(() => import("./pages/Questions.jsx").then((module) => ({ default: module.QuestionSubjectSheets })));
-const QuestionSheetQuestions = lazyWithRecovery(() => import("./pages/Questions.jsx").then((module) => ({ default: module.QuestionSheetQuestions })));
+const PaperWorkspace = lazyWithRecovery(() => loadNavigationRoute("/paper-workspace"));
+const MySummariesPage = lazyWithRecovery(() => loadNavigationRoute("/materials/summaries"));
+const MyGroup = lazyWithRecovery(() => loadNavigationRoute("/my-group"));
+const Search = lazyWithRecovery(() => loadNavigationRoute("/search"));
+const Questions = lazyWithRecovery(() => loadNavigationRoute("/questions"));
+const QuestionCategory = lazyWithRecovery(() => loadNavigationRoute("/questions").then((module) => ({ default: module.QuestionCategory })));
+const QuestionSubjectSheets = lazyWithRecovery(() => loadNavigationRoute("/questions").then((module) => ({ default: module.QuestionSubjectSheets })));
+const QuestionSheetQuestions = lazyWithRecovery(() => loadNavigationRoute("/questions").then((module) => ({ default: module.QuestionSheetQuestions })));
 const QuizDetail = lazyWithRecovery(() => import("./pages/QuizDetail.jsx"));
 const Attempt = lazyWithRecovery(() => import("./pages/Attempt.jsx"));
 const AssessmentResult = lazyWithRecovery(() => import("./pages/AssessmentResult.jsx"));
-const Review = lazyWithRecovery(() => import("./pages/Review.jsx"));
-const ReviewBank = lazyWithRecovery(() => import("./pages/Review.jsx").then((module) => ({ default: module.ReviewBank })));
-const SubjectReviewSession = lazyWithRecovery(() => import("./pages/Review.jsx").then((module) => ({ default: module.SubjectReviewSession })));
-const WeeklyRecall = lazyWithRecovery(() => import("./pages/Review.jsx").then((module) => ({ default: module.WeeklyRecall })));
-const Bookmarks = lazyWithRecovery(() => import("./pages/Bookmarks.jsx"));
-const Progress = lazyWithRecovery(() => import("./pages/Progress.jsx"));
-const LearningMemory = lazyWithRecovery(() => import("./pages/LearningMemory.jsx"));
+const Review = lazyWithRecovery(() => loadNavigationRoute("/review"));
+const ReviewBank = lazyWithRecovery(() => loadNavigationRoute("/review").then((module) => ({ default: module.ReviewBank })));
+const SubjectReviewSession = lazyWithRecovery(() => loadNavigationRoute("/review").then((module) => ({ default: module.SubjectReviewSession })));
+const WeeklyRecall = lazyWithRecovery(() => loadNavigationRoute("/review").then((module) => ({ default: module.WeeklyRecall })));
+const Bookmarks = lazyWithRecovery(() => loadNavigationRoute("/bookmarks"));
+const Progress = lazyWithRecovery(() => loadNavigationRoute("/progress"));
+const LearningMemory = lazyWithRecovery(() => loadNavigationRoute("/memory"));
 const PersonalBundleView = lazyWithRecovery(() => import("./pages/PersonalBundleView.jsx"));
-const AnalysisPage = lazyWithRecovery(() => import("./pages/Biweekly.jsx").then((module) => ({ default: module.AnalysisPage })));
-const BiweeklyDetail = lazyWithRecovery(() => import("./pages/Biweekly.jsx").then((module) => ({ default: module.BiweeklyDetail })));
-const WeeklySummaryPage = lazyWithRecovery(() => import("./pages/Biweekly.jsx").then((module) => ({ default: module.WeeklySummaryPage })));
-const BiweeklyTest = lazyWithRecovery(() => import("./pages/Biweekly.jsx").then((module) => ({ default: module.BiweeklyTest })));
-const Ranked = lazyWithRecovery(() => import("./pages/Ranked.jsx"));
-const Achievements = lazyWithRecovery(() => import("./pages/Achievements.jsx"));
-const Notifications = lazyWithRecovery(() => import("./pages/Notifications.jsx"));
-const Store = lazyWithRecovery(() => import("./pages/Store.jsx"));
-const Profile = lazyWithRecovery(() => import("./pages/Profile.jsx"));
-const Settings = lazyWithRecovery(() => import("./pages/Settings.jsx"));
-const OperationsAdmin = lazyWithRecovery(() => import("./pages/OperationsAdmin.jsx"));
+const AnalysisPage = lazyWithRecovery(() => loadNavigationRoute("/analysis").then((module) => ({ default: module.AnalysisPage })));
+const BiweeklyDetail = lazyWithRecovery(() => loadNavigationRoute("/analysis").then((module) => ({ default: module.BiweeklyDetail })));
+const WeeklySummaryPage = lazyWithRecovery(() => loadNavigationRoute("/analysis").then((module) => ({ default: module.WeeklySummaryPage })));
+const BiweeklyTest = lazyWithRecovery(() => loadNavigationRoute("/analysis").then((module) => ({ default: module.BiweeklyTest })));
+const Ranked = lazyWithRecovery(() => loadNavigationRoute("/ranked"));
+const Achievements = lazyWithRecovery(() => loadNavigationRoute("/achievements"));
+const Notifications = lazyWithRecovery(() => loadNavigationRoute("/notifications"));
+const Store = lazyWithRecovery(() => loadNavigationRoute("/store"));
+const Profile = lazyWithRecovery(() => loadNavigationRoute("/profile"));
+const Settings = lazyWithRecovery(() => loadNavigationRoute("/settings"));
+const OperationsAdmin = lazyWithRecovery(() => loadNavigationRoute("/operations"));
 
 const THEME_META_COLORS = {
   light: "#F4F5F7",
@@ -108,10 +112,10 @@ const THEME_META_COLORS = {
   sunset: "#F3ECEA",
   night: "#070B16"
 };
-const Subscription = lazyWithRecovery(() => import("./pages/Subscription.jsx"));
-const WalletPilot = lazyWithRecovery(() => import("./pages/WalletPilot.jsx"));
+const Subscription = lazyWithRecovery(() => loadNavigationRoute("/subscription"));
+const WalletPilot = lazyWithRecovery(() => loadNavigationRoute("/wallet"));
 const WelcomeOnboarding = lazyWithRecovery(() => import("./pages/WelcomeOnboarding.jsx"));
-const Moderation = lazyWithRecovery(() => import("./pages/Moderation.jsx"));
+const Moderation = lazyWithRecovery(() => loadNavigationRoute("/moderation"));
 const SESSION_USER_SNAPSHOT_KEY = "lock-in.session-user";
 // How long a cold start waits for the session check before a device with a
 // valid signed offline lease opens its downloaded work instead. A radio can
@@ -149,7 +153,7 @@ function mergeRemoteThemeSettings(remoteSettings, currentSettings) {
 function App() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { setLocale, t } = useI18n();
+  const { locale, setLocale, t } = useI18n();
   const [themeSettings, setThemeSettings] = useState(readLocalThemeSettings);
   const autoThemeBucket = useAutoThemeBucket(themeSettings.autoTheme);
   // If a browser recreates this document after a short background period, the
@@ -157,6 +161,7 @@ function App() {
   // The HttpOnly cookie is still checked in the background before any server
   // mutation is allowed; a missing/ended session clears this snapshot.
   const [user, setUser] = useState(readSessionUserSnapshot);
+  const [verifiedNavigationId, setVerifiedNavigationId] = useState("");
   const userRef = useRef(user);
   userRef.current = user;
   const [operationsSession, setOperationsSession] = useState(null);
@@ -234,9 +239,7 @@ function App() {
     setSessionMarker(false);
     writeSessionUserSnapshot(null);
     void import("./lib/subscriptionSession.js").then(({ clearSubscriptionSnapshots }) => clearSubscriptionSnapshots()).catch(() => undefined);
-    // Screens remembered for quick return belong to this account only.
-    void import("./hooks/useAsyncData.js").then((module) => module.clearAsyncDataCache()).catch(() => undefined);
-    void import("./hooks/useCatalogMaterials.js").then((module) => module.clearCatalogMaterialsCache()).catch(() => undefined);
+    setVerifiedNavigationId("");
     setUser(null);
     clearOperationsSession();
   }, [clearOperationsSession]);
@@ -244,17 +247,6 @@ function App() {
   useEffect(() => {
     writeSessionUserSnapshot(user);
   }, [user]);
-
-  // Remembered screens show instantly on return; they must never outlive the
-  // account they were loaded for, whatever way the account changed.
-  const rememberedAccount = useRef(user?.id || "");
-  useEffect(() => {
-    const accountId = user?.id || "";
-    if (rememberedAccount.current && rememberedAccount.current !== accountId) {
-      void import("./hooks/useAsyncData.js").then((module) => module.clearAsyncDataCache()).catch(() => undefined);
-    }
-    rememberedAccount.current = accountId;
-  }, [user?.id]);
 
   const activeUserId = user?.id || "";
   const onboardingRequired = Boolean(user?.onboardingRequired);
@@ -314,57 +306,10 @@ function App() {
     };
   }, [activeUserId, onboardingRequired, welcomeRequired]);
 
-  useEffect(() => {
-    if (!activeUserId || onboardingRequired || welcomeRequired || !userRef.current) return;
-    // Materials is a primary destination. Warm both its small route chunk and
-    // its shared server directory after sign-in so tapping the nav does not
-    // begin two cold requests while leaving the previous page on screen.
-    void loadMaterialsPage().catch(() => undefined);
-    void import("./hooks/useCatalogMaterials.js")
-      .then(({ preloadCatalogMaterials }) => preloadCatalogMaterials(userRef.current, { summary: true }))
-      .catch(() => undefined);
-  }, [activeUserId, onboardingRequired, welcomeRequired]);
-
-  // Every other sidebar destination is warmed too, one at a time while the
-  // device is idle, except on data-saver or very slow cellular links.
-  useEffect(() => {
-    if (!activeUserId || onboardingRequired || welcomeRequired) return undefined;
-    const connection = /** @type {any} */ (globalThis.navigator)?.connection;
-    if (connection?.saveData || connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g") {
-      return undefined;
-    }
-    const pages = [
-      () => import("./pages/Dashboard.jsx"),
-      () => import("./pages/Questions.jsx"),
-      () => import("./pages/Review.jsx"),
-      () => import("./pages/Progress.jsx"),
-      () => import("./pages/Notifications.jsx"),
-      () => import("./pages/Settings.jsx"),
-      () => import("./pages/Subscription.jsx"),
-      () => import("./pages/Store.jsx")
-    ];
-    let cancelled = false;
-    let handle = 0;
-    const idle = (callback) => (typeof window.requestIdleCallback === "function"
-      ? window.requestIdleCallback(callback, { timeout: 3000 })
-      : window.setTimeout(callback, 400));
-    const cancelIdle = (id) => (typeof window.cancelIdleCallback === "function" ? window.cancelIdleCallback(id) : window.clearTimeout(id));
-    const next = (index) => {
-      if (cancelled || index >= pages.length) return;
-      handle = idle(() => {
-        pages[index]().catch(() => undefined).finally(() => next(index + 1));
-      });
-    };
-    next(0);
-    return () => {
-      cancelled = true;
-      cancelIdle(handle);
-    };
-  }, [activeUserId, onboardingRequired, welcomeRequired]);
-
   const refreshActiveAccount = useCallback(async () => {
     try {
       const nextUser = await authApi.me();
+      setVerifiedNavigationId(nextUser.id);
       setUser(nextUser);
       setThemeSettings((current) => mergeRemoteThemeSettings(nextUser.themeSettings, current));
       await loadOperationsSession();
@@ -456,21 +401,30 @@ function App() {
   // in place; an actual ended session still clears the protected UI through
   // the normal unauthorized path.
   useEffect(() => {
-    function revalidateRestoredSession(event) {
-      if (!event.persisted || !authenticatedRef.current || sessionRevalidationRef.current) return;
-      const revalidation = refreshActiveAccount()
-        .catch(() => {
-          // Background validation must not replace a usable workspace with a
-          // boot error for a transient network interruption.
-        })
-        .finally(() => {
-          if (sessionRevalidationRef.current === revalidation) sessionRevalidationRef.current = null;
-        });
+    function revalidateRestoredSession(suspendNavigationCache = false) {
+      if (!authenticatedRef.current || sessionRevalidationRef.current) return;
+      if (suspendNavigationCache) setVerifiedNavigationId("");
+      const revalidation = refreshActiveAccount().catch(() => undefined).finally(() => {
+        if (sessionRevalidationRef.current === revalidation) sessionRevalidationRef.current = null;
+      });
       sessionRevalidationRef.current = revalidation;
     }
-    window.addEventListener("pageshow", revalidateRestoredSession);
-    return () => window.removeEventListener("pageshow", revalidateRestoredSession);
-  }, [refreshActiveAccount]);
+    const onPageShow = event => { if (event.persisted && !browserReportsOffline()) revalidateRestoredSession(); };
+    const onStorage = event => {
+      if (event.key === CURRENT_USER_KEY && event.newValue !== String(userRef.current?.id)) revalidateRestoredSession(true);
+    };
+    const onConnected = () => {
+      if (!verifiedNavigationId && !browserReportsOffline()) revalidateRestoredSession();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("online", onConnected);
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("online", onConnected);
+    };
+  }, [refreshActiveAccount, verifiedNavigationId]);
 
   // A transient failure retries a bounded number of times behind a short
   // backoff before the reader is asked to do anything.
@@ -595,6 +549,7 @@ function App() {
       void outcome.then(({ value, error }) => {
         if (!active) return;
         if (value) {
+          setVerifiedNavigationId(value.user.id);
           setUser(value.user);
           setThemeSettings((current) => mergeRemoteThemeSettings(value.user.themeSettings, current));
           void loadOperationsSession();
@@ -609,12 +564,14 @@ function App() {
         bootRetryAttemptsRef.current = 0;
         if (offline) {
           setOperationsSessionPending(false);
+          setVerifiedNavigationId(nextUser.id);
           setUser(nextUser);
           return;
         }
         if (oauthSessionBootRef.current) {
           void import("./lib/subscriptionSession.js").then(({ clearSubscriptionSnapshots }) => clearSubscriptionSnapshots()).catch(() => undefined);
         }
+        setVerifiedNavigationId(nextUser.id);
         setUser(nextUser);
         setThemeSettings((current) => mergeRemoteThemeSettings(nextUser.themeSettings, current));
         // Study routes need the confirmed user; privileged routes separately
@@ -638,7 +595,7 @@ function App() {
         const restored = await import("./offline/profile.js")
           .then(({ restoreOfflineUser }) => restoreOfflineUser())
           .catch(() => null);
-        if (restored && active) { setUser(restored); return; }
+        if (restored && active) { setVerifiedNavigationId(restored.id); setUser(restored); return; }
         // A transient error while restoring a just-backgrounded tab must not
         // replace its visible route with the startup screen. The reader can
         // continue and the next request will revalidate normally.
@@ -664,6 +621,7 @@ function App() {
         .then(({ forgetOfflineUser }) => forgetOfflineUser(previousId))
         .catch(() => undefined);
     }
+    setVerifiedNavigationId(nextUser.id);
     setUser(nextUser);
     setThemeSettings((current) => mergeRemoteThemeSettings(nextUser.themeSettings, current));
     clearOperationsSession();
@@ -882,7 +840,8 @@ function App() {
   return (
     <Suspense fallback={<StartupPending />}>
     <SubscriptionSessionProvider key={user.id} user={user}>
-      <>
+      <NavigationDataProvider scope={verifiedNavigationId === user.id ? JSON.stringify([user.id, user.cohort?.id, locale]) : ""}>
+      <NotificationInboxProvider key={user.id} userId={verifiedNavigationId === user.id ? user.id : ""}>
       {/* The dashboard shows offline status inline, in its own content flow. */}
       {!["/", "/dashboard"].includes(location.pathname) && (
         <Suspense fallback={null}>
@@ -985,7 +944,8 @@ function App() {
         </Suspense>
       )}
       {logoutConfirmDialog}
-      </>
+      </NotificationInboxProvider>
+      </NavigationDataProvider>
     </SubscriptionSessionProvider>
     </Suspense>
   );

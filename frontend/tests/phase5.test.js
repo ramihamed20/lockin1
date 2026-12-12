@@ -118,7 +118,7 @@ test("Phase 5 routes use server values and keep unsupported client authority dis
   assert.match(app, /path="\/progression"/);
   assert.match(app, /path="\/subscription"/);
   assert.match(notifications, /useNotificationAction/);
-  assert.match(layout, /NotificationInboxProvider/);
+  assert.match(app, /<NotificationInboxProvider key=\{user\.id\}/);
   assert.match(inbox, /isKnownNotificationRoute\(result\.route\)/);
   assert.match(inbox, /error\.status === 410/);
   assert.match(inbox, /api\.notificationSummary/);

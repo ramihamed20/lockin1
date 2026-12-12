@@ -40,7 +40,7 @@ test("the embed uses the privacy-enhanced host that the CSP admits", async () =>
 
 test("search stays inside Lock-in: nothing links or opens youtube.com", async () => {
   const [page, youtube] = await Promise.all([
-    readFile(new URL("../src/pages/PaperWorkspace.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/PaperSession.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/lib/youtube.js", import.meta.url), "utf8")
   ]);
   assert.doesNotMatch(page, /window\.open|target="_blank"|youtube\.com\/results/);
@@ -182,7 +182,7 @@ test("Lo-Fi scene videos are silent and the player supplies nature audio", async
   const [media, panel, player] = await Promise.all([
     readFile(new URL("../src/workspace/paper/WorkspaceMedia.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/admin/LofiScenesPanel.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/pages/PaperWorkspace.jsx", import.meta.url), "utf8")
+    readFile(new URL("../src/pages/PaperSession.jsx", import.meta.url), "utf8")
   ]);
   assert.match(media, /^\s+muted\s*$/m);
   // Every admin preview (list thumbnail, focal editor, crop frames) is silent.
@@ -194,7 +194,7 @@ test("Lo-Fi scene videos are silent and the player supplies nature audio", async
 
 test("both checkpoint surfaces guard exits and discard only the open attempt", async () => {
   const [paper, focus] = await Promise.all([
-    readFile(new URL("../src/pages/PaperWorkspace.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/pages/PaperSession.jsx", import.meta.url), "utf8"),
     readWorkspaceSource()
   ]);
   for (const source of [paper, focus]) {
@@ -210,7 +210,7 @@ test("both checkpoint surfaces guard exits and discard only the open attempt", a
 test("a Lo-Fi clip loops in one element, fetched whole, never rebuilt per loop", async () => {
   const [media, page] = await Promise.all([
     readFile(new URL("../src/workspace/paper/WorkspaceMedia.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/pages/PaperWorkspace.jsx", import.meta.url), "utf8")
+    readFile(new URL("../src/pages/PaperSession.jsx", import.meta.url), "utf8")
   ]);
   // Native looping, preloaded, no controls: the browser repeats the same file.
   assert.match(media, /^\s+loop$/m);
@@ -221,7 +221,8 @@ test("a Lo-Fi clip loops in one element, fetched whole, never rebuilt per loop",
   assert.doesNotMatch(page, /"ended"/);
   // The session length comes from the timer, never from the clip's duration.
   assert.doesNotMatch(page, /duration_ms/);
-  assert.match(page, /const SESSION_MINUTES = \[25, 50, 60\]/);
+  const { SESSION_MINUTES } = await import("../src/pages/paper-workspace-preferences.js");
+  assert.deepEqual(SESSION_MINUTES, [25, 50, 60]);
 });
 
 test("the admin checks a clip before uploading it and explains the problem", async () => {

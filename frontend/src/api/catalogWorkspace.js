@@ -4,15 +4,22 @@ import { resolveContent, resolveQuestions, resolveStored } from "../offline/reso
 import { answerQuestionOffline } from "../offline/queue.js";
 
 export const catalogWorkspaceApi = {
-  materials() {
-    return request("/catalog/materials");
+  /** @param {{ materialSlug?: string, paper?: boolean, signal?: AbortSignal }} [options] */
+  materials({ materialSlug = "", paper = false, signal } = {}) {
+    const params = new URLSearchParams();
+    if (materialSlug) params.set("material", materialSlug);
+    if (paper) params.set("view", "paper");
+    const query = params.toString();
+    return request("/catalog/materials" + (query ? "?" + query : ""), { signal });
   },
-  materialSummaries() {
-    return request("/catalog/materials?summary=1");
+  /** @param {{ signal?: AbortSignal }} [options] */
+  materialSummaries({ signal } = {}) {
+    return request("/catalog/materials?summary=1", { signal });
   },
   /** First Year subjects a Second Year student can add to their own list. */
-  addedSubjects() {
-    return request("/catalog/added-subjects");
+  /** @param {{ signal?: AbortSignal }} [options] */
+  addedSubjects({ signal } = {}) {
+    return request("/catalog/added-subjects", { signal });
   },
   addSubject(materialSlug) {
     return request("/catalog/added-subjects", { method: "POST", body: { material_slug: materialSlug } });
@@ -33,9 +40,12 @@ export const catalogWorkspaceApi = {
   /**
    * The Questions directory. Same subjects and same sheet names as
    * `materials()`, narrowed to the sheets that carry published questions.
+   * @param {string} [source]
+   * @param {string} [userId]
+   * @param {{signal?: AbortSignal}} [options]
    */
-  questionMaterials(source = "", userId = "") {
-    return resolveStored(userId, `question-directory:${source}`, () => request("/catalog/questions" + (source ? `?source=${encodeURIComponent(source)}` : "")));
+  questionMaterials(source = "", userId = "", { signal } = {}) {
+    return resolveStored(userId, `question-directory:${source}`, () => request("/catalog/questions" + (source ? `?source=${encodeURIComponent(source)}` : ""), { signal }));
   },
   /** @param {{ signal?: AbortSignal }} [options] */
   mixedQuestions({ signal } = {}) {

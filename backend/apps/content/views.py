@@ -357,6 +357,18 @@ def _published_sheet_counts_by_subject(
     return {subject_id: len(sheets) for subject_id, sheets in counts.items()}
 
 
+def _edition_has_active_study(document: CatalogDocument) -> bool:
+    sheet = document.version.learning_object
+    edition = document.edition
+    if not effective_settings(sheet=sheet, edition=edition).enabled:
+        return False
+    readiness = readiness_payload(sheet=sheet, edition=edition)
+    return bool(readiness["enabled"]) and any(
+        cast(dict[str, object], item["readiness"])["ready"] is True
+        for item in cast(list[dict[str, object]], readiness["difficulties"])
+    )
+
+
 def _sheet_edition(*, document: CatalogDocument) -> dict[str, object]:
     """One edition of one sheet, in the shape the sheet itself already had.
 
@@ -382,15 +394,6 @@ def _sheet_edition(*, document: CatalogDocument) -> dict[str, object]:
         (asset for asset in version.assets.all() if asset.role == primary_role(edition)),
         None,
     )
-    active_ready = False
-    # A disabled edition cannot advertise Active Study. Avoid validating or
-    # loading large question banks simply to report a false catalog flag.
-    if effective_settings(sheet=version.learning_object, edition=edition).enabled:
-        readiness = readiness_payload(sheet=version.learning_object, edition=edition)
-        active_ready = bool(readiness["enabled"]) and any(
-            cast(dict[str, object], item["readiness"])["ready"] is True
-            for item in cast(list[dict[str, object]], readiness["difficulties"])
-        )
     summary_deliverable = summary_asset is not None and managed_file_delivery_ready(
         summary_asset.managed_file
     )
@@ -423,9 +426,48 @@ def _sheet_edition(*, document: CatalogDocument) -> dict[str, object]:
         "pageCount": page_count if isinstance(page_count, int) and page_count > 0 else None,
         # ``enabled`` already accounts for a Lock-in edition that shares the
         # University Sheet's settings and question bank.
-        "hasActiveStudy": active_ready,
+        "hasActiveStudy": _edition_has_active_study(document),
         "deliverable": managed_file_delivery_ready(document.managed_file),
     }
+
+
+def _paper_material_directory(branches: list[CatalogSubject]) -> dict[str, object]:
+    documents_by_subject = _published_documents_by_subject(branches)
+    results = []
+    for subject in branches:
+        by_sheet: dict[UUID, CatalogDocument] = {}
+        for document in documents_by_subject.get(subject.id, []):
+            sheet_id = document.version.learning_object_id
+            previous = by_sheet.get(sheet_id)
+            if previous is None or (previous.edition != UNIVERSITY and document.edition == UNIVERSITY):
+                by_sheet[sheet_id] = document
+        if not by_sheet:
+            continue
+        sheets = []
+        for document in by_sheet.values():
+            if document.edition == UNIVERSITY:
+                page_count = document.version.page_count
+            else:
+                primary_asset = next(
+                    (
+                        asset
+                        for asset in document.version.assets.all()
+                        if asset.role == primary_role(document.edition)
+                    ),
+                    None,
+                )
+                page_count = primary_asset.managed_file.pdf_page_count if primary_asset else None
+            sheets.append(
+                {
+                    "learningObjectId": str(document.version.learning_object_id),
+                    "title": document.version.title,
+                    "pageCount": page_count if isinstance(page_count, int) and page_count > 0 else None,
+                    "hasActiveStudy": _edition_has_active_study(document),
+                    "editions": [{"edition": document.edition}],
+                }
+            )
+        results.append({"slug": subject.material_slug, "title": subject.title, "sheets": sheets})
+    return {"count": len(results), "results": results}
 
 
 class CatalogMaterialListView(APIView):
@@ -440,6 +482,9 @@ class CatalogMaterialListView(APIView):
         user = _user(request)
         subjects = student_subjects(user).select_related("cohort__program", "source_node")
         own_cohort_id = None if is_content_administrator(user) else user.cohort_id
+        material_slug = request.query_params.get("material")
+        if material_slug:
+            subjects = subjects.filter(material_slug=material_slug)
         branches = list(
             subjects.order_by(
                 "cohort__program__position", "cohort__position", "position", "title", "id"
@@ -470,6 +515,9 @@ class CatalogMaterialListView(APIView):
                 if subject.cohort.code != "year-3" or counts[subject.id]
             ]
             return Response({"count": len(summaries), "results": summaries})
+
+        if request.query_params.get("view") == "paper":
+            return Response(_paper_material_directory(branches))
 
         from apps.entitlements.free_access_policy import (
             has_full_study_access,

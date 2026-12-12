@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import ThemePreviewGallery from "./ThemePreviewGallery.jsx";
-import DecorationGallery from "./DecorationGallery.jsx";
-import ExtraCosmeticsGallery from "./ExtraCosmeticsGallery.jsx";
-import InventoryGallery from "./InventoryGallery.jsx";
-import PublishedThemeGallery from "./PublishedThemeGallery.jsx";
+import { LoadingPanel } from "../../components/ui/index.jsx";
+import { lazyWithRecovery } from "../../lib/lazyWithRecovery.js";
+
+const DecorationGallery = lazyWithRecovery(() => import("./DecorationGallery.jsx"));
+const ExtraCosmeticsGallery = lazyWithRecovery(() => import("./ExtraCosmeticsGallery.jsx"));
+const InventoryGallery = lazyWithRecovery(() => import("./InventoryGallery.jsx"));
+const PublishedThemeGallery = lazyWithRecovery(() => import("./PublishedThemeGallery.jsx"));
 
 export default function StorePreview({ initialCategory = "themes", allowInventory = false }) {
   const { locale } = useI18n();
@@ -19,7 +22,9 @@ export default function StorePreview({ initialCategory = "themes", allowInventor
         {allowInventory && <button type="button" className="btn btn-soft" aria-pressed={category === "published"} onClick={() => setCategory("published")}>{ar ? "المظاهر المنشورة" : "Published themes"}</button>}
         {allowInventory && <button type="button" className="btn btn-soft" aria-pressed={category === "inventory"} onClick={() => setCategory("inventory")}>{ar ? "مقتنياتي" : "My collection"}</button>}
       </div>
-      {category === "themes" ? <ThemePreviewGallery allowStudio /> : category === "extras" ? <ExtraCosmeticsGallery /> : allowInventory && category === "inventory" ? <InventoryGallery /> : allowInventory && category === "published" ? <PublishedThemeGallery /> : <DecorationGallery />}
+      <Suspense fallback={<LoadingPanel />}>
+        {category === "themes" ? <ThemePreviewGallery allowStudio /> : category === "extras" ? <ExtraCosmeticsGallery /> : allowInventory && category === "inventory" ? <InventoryGallery /> : allowInventory && category === "published" ? <PublishedThemeGallery /> : <DecorationGallery />}
+      </Suspense>
     </div>
   );
 }

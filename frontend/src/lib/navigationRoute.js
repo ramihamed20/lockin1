@@ -1,8 +1,8 @@
+import { isProtectedWorkspaceRoute } from "./motionPolicy.js";
 import { isFeatureComingSoon } from "./featureAvailability.js";
 
-// One route inventory for the rail, bottom bar, expanded drawer and the
-// Motion 6 transition policy. Only the module chosen by the user is warmed;
-// never download every heavy route at startup or issue speculative API calls.
+// The navigation controls and the router share these lazy module loads.
+// The shell warms a single destination only after sustained intent.
 /** @type {Record<string, () => Promise<unknown>>} */
 const loaders = {
   "/": () => import("../pages/Dashboard.jsx"),
@@ -28,6 +28,8 @@ const loaders = {
   "/lock-in": () => isFeatureComingSoon("lock-in") ? import("../components/FeatureComingSoon.jsx") : import("../pages/LockInEntry.jsx"),
   "/moderation": () => import("../pages/Moderation.jsx"),
   "/profile": () => import("../pages/Profile.jsx"),
+  "/search": () => import("../pages/Search.jsx"),
+  "/memory": () => import("../pages/LearningMemory.jsx"),
   "/my-group": () => import("../pages/MyGroup.jsx")
 };
 
@@ -39,23 +41,33 @@ export function isAdminNavigationRoute(path) {
   return /^\/(admin|operations)(?:\/|$)/.test(normalize(path));
 }
 
-export function isUnifiedNavigationRoute(path) {
+export function usesStudentRouteEntrance(path) {
   const key = normalize(path);
-  return Object.hasOwn(loaders, key);
+  if (isAdminNavigationRoute(key) || (/^\/lock-in(?:\/|$)/.test(key) && !isFeatureComingSoon("lock-in"))) return false;
+  return key === "/paper-workspace" || !isProtectedWorkspaceRoute(key);
 }
 
-const warmed = new Map();
+const modules = new Map();
 
-/** Start a route's existing dynamic import on navigation intent, without
- * delaying the click, remounting the page or bypassing access checks. */
-export function warmNavigationRoute(path) {
+export function loadNavigationRoute(path) {
   const key = isAdminNavigationRoute(path) ? "/operations" : normalize(path);
-  const load = key === "/operations" ? () => import("../pages/OperationsAdmin.jsx") : Object.hasOwn(loaders, key) ? loaders[key] : null;
-  if (!load || warmed.has(key)) return;
-  const pending = load().catch(() => {
-    // A failed speculative fetch must not stop the normal lazy loader from
-    // trying again or using its stale-build recovery UI.
-    warmed.delete(key);
-  });
-  warmed.set(key, pending);
+  const load = key === "/operations" ? () => import("../pages/OperationsAdmin.jsx") : loaders[key];
+  if (!load) return Promise.reject(new Error("Unknown navigation module."));
+  if (!modules.has(key)) {
+    const pending = load().catch(error => {
+      modules.delete(key);
+      throw error;
+    });
+    modules.set(key, pending);
+  }
+  return modules.get(key);
+}
+
+let warming = null;
+
+/** One speculative module at a time. This fetch never gates a navigation. */
+export function warmNavigationRoute(path) {
+  if (warming) return warming;
+  warming = loadNavigationRoute(path).catch(() => undefined).finally(() => { warming = null; });
+  return warming;
 }

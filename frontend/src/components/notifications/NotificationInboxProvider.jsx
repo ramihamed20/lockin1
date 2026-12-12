@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { createNotificationInbox, notificationActionMessage } from "../../lib/notificationInbox.js";
 
@@ -6,7 +6,10 @@ const InboxContext = createContext(null);
 const SYNC_CHANNEL = "lock-in:notifications";
 
 export function NotificationInboxProvider({ children, userId }) {
-  const [inbox] = useState(createNotificationInbox);
+  // Rotate feeds and unread state when a session is reverified or replaced.
+  // The route subtree keeps its component state during that handoff.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const inbox = useMemo(createNotificationInbox, [userId]);
   const channel = useRef(null);
 
   useEffect(() => {
@@ -55,18 +58,19 @@ export function NotificationInboxProvider({ children, userId }) {
   }, [inbox, userId]);
 
   const act = useCallback(async (item, options) => {
+    if (!userId) return null;
     const result = await inbox.act(item, options);
     if (result && result.status !== "error") channel.current?.postMessage("changed");
     return result;
-  }, [inbox]);
+  }, [inbox, userId]);
 
-  return <InboxContext.Provider value={{ inbox, act }}>{children}</InboxContext.Provider>;
+  return <InboxContext.Provider value={{ inbox, act, enabled: Boolean(userId) }}>{children}</InboxContext.Provider>;
 }
 
 export function useNotificationInbox(mode, active = true) {
-  const { inbox, act } = useContext(InboxContext);
+  const { inbox, act, enabled } = useContext(InboxContext);
   const snapshot = useSyncExternalStore(inbox.subscribe, inbox.getSnapshot);
-  useEffect(() => active ? inbox.watch(mode) : undefined, [active, inbox, mode]);
+  useEffect(() => enabled && active ? inbox.watch(mode) : undefined, [active, enabled, inbox, mode]);
   return { ...snapshot, feed: snapshot.feeds[mode], inbox, act };
 }
 

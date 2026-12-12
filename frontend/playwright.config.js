@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 // CI installs Chromium only, so the Safari gate is opt-in and runs on request:
 // `npx playwright test --project=webkit-focus`.
 const webkitRequested = process.env.PLAYWRIGHT_WEBKIT === "1"
-  || process.argv.some((argument) => argument.includes("webkit-focus"));
+  || process.argv.some((argument) => argument.includes("webkit-"));
 const externalServer = process.env.PLAYWRIGHT_EXTERNAL_SERVER === "1";
 const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:4173";
 // Test workers reload this config in child processes that do not receive the
@@ -43,7 +43,8 @@ export default defineConfig({
       // Playwright cannot keep a mocked API alive across a second navigation of
       // a service-worker controlled page on WebKit, which is a limitation of the
       // harness rather than of the workspace.
-      { name: "webkit-focus", testMatch: /focus-.*\.spec\.js/, grepInvert: /@chromium-only/, use: { ...devices["Desktop Safari"] } }
+      { name: "webkit-focus", testMatch: /focus-.*\.spec\.js/, grepInvert: /@chromium-only/, use: { ...devices["Desktop Safari"] } },
+      { name: "webkit-navigation", testMatch: /(?:shell-navigation|interaction-states)\.spec\.js/, use: { ...devices["iPad (gen 7)"] } }
     ]
     : [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chromium" } }],
   webServer: externalServer ? undefined : {

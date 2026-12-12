@@ -298,14 +298,15 @@ test("a bfcache restore of an authenticated view revalidates silently without re
   const handler = app.split("function revalidateRestoredSession")[1].split("window.addEventListener")[0];
   // Only a genuine restore, and only when protected content is on screen: an
   // ordinary load or a public screen must not cost an extra session request.
-  assert.match(handler, /if \(!event\.persisted \|\| !authenticatedRef\.current(?: \|\| sessionRevalidationRef\.current)?\) return;/);
+  assert.match(handler, /if \(!authenticatedRef\.current \|\| sessionRevalidationRef\.current\) return;/);
+  assert.match(handler, /event\.persisted && !browserReportsOffline\(\)/);
   // Validation uses the normal account endpoint, but never switches the
   // rendered app back to its blocking bootstrap state.
   assert.match(handler, /refreshActiveAccount\(\)/);
   assert.doesNotMatch(handler, /retryBootstrap\(\)|setBooting\(true\)|location\.reload|window\.location/);
 
-  assert.match(app, /window\.addEventListener\("pageshow", revalidateRestoredSession\)/);
-  assert.match(app, /window\.removeEventListener\("pageshow", revalidateRestoredSession\)/);
+  assert.match(app, /window\.addEventListener\("pageshow", onPageShow\)/);
+  assert.match(app, /window\.removeEventListener\("pageshow", onPageShow\)/);
   // The ref is what keeps the listener from being re-registered per user change.
   assert.match(app, /authenticatedRef\.current = Boolean\(user\)/);
 });

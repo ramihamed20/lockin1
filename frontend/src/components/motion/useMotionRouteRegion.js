@@ -54,31 +54,24 @@ export function useMotionRouteRegion(stage) {
       disconnectObserver();
       if (last.current === identity) return;
       last.current = identity;
-      // The mounted subjects directory handles its own CSS entrance in both
-      // motion versions. Keep the generic route reveal for all other pages.
-      if (surface.querySelector("[data-materials-directory-enter]")) return;
-
-      const viewTransitioning = document.documentElement.hasAttribute("data-material-view-transition");
       const isDenseAdmin = Boolean(surface.closest(".creator-studio-frame, .admin3") || surface.querySelector(".creator-studio-frame"));
       const distance = isDenseAdmin ? 6 : motionTokens.displacement;
       const materialPop = isMaterialCatalogRoute(pathname);
       const duration = isDenseAdmin ? motionTokens.micro : materialPop ? 300 : motionTokens.route;
 
-      if (!viewTransitioning) {
-        const explicitUnits = Array.from(surface.querySelectorAll("[data-p2-route-unit]")).slice(0, 2);
-        const targets = materialPop || !explicitUnits.length ? [surface] : explicitUnits;
-        let offset = `translate3d(0, ${Math.round(distance * 0.45)}px, 0)`;
-        if (materialPop) offset = "scale(.96)";
-        else if (direction) offset = `translate3d(${direction * distance}px, 0, 0)`;
+      const explicitUnits = Array.from(surface.querySelectorAll("[data-p2-route-unit]")).slice(0, 2);
+      const targets = materialPop || !explicitUnits.length ? [surface] : explicitUnits;
+      let offset = `translate3d(0, ${Math.round(distance * 0.45)}px, 0)`;
+      if (materialPop) offset = "scale(.96)";
+      else if (direction) offset = `translate3d(${direction * distance}px, 0, 0)`;
 
-        for (const unit of targets) {
-          if (!(unit instanceof HTMLElement) || unit.contains(document.activeElement)) continue;
-          controller.play(
-            unit,
-            [{ transform: offset, opacity: materialPop ? 0 : isDenseAdmin ? 0.94 : 0.88 }, { transform: "none", opacity: 1 }],
-            { duration, easing: motionTokens.easeOut }
-          );
-        }
+      for (const unit of targets) {
+        if (!(unit instanceof HTMLElement) || unit.contains(document.activeElement)) continue;
+        controller.play(
+          unit,
+          [{ transform: offset, opacity: materialPop ? 0 : isDenseAdmin ? 0.94 : 0.88 }, { transform: "none", opacity: 1 }],
+          { duration, easing: motionTokens.easeOut }
+        );
       }
 
       if (isDenseAdmin || materialPop) return;

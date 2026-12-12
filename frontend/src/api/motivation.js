@@ -50,18 +50,19 @@ export const motivationApi = {
     return objectPayload(await request("/progression/xp", { signal }), "The XP summary response was incomplete.");
   },
 
-  async xpLedger({ page = 1, pageSize = 25, period = null, timezone = null } = {}) {
+  /** @param {{page?: number, pageSize?: number, period?: string, timezone?: string, signal?: AbortSignal}} [options] */
+  async xpLedger({ page = 1, pageSize = 25, period = null, timezone = null, signal } = {}) {
     return pagePayload(
-      await request("/progression/xp/ledger" + buildQueryString({ page, page_size: pageSize, period, timezone })),
+      await request("/progression/xp/ledger" + buildQueryString({ page, page_size: pageSize, period, timezone }), { signal }),
       "The XP ledger response was incomplete."
     );
   },
 
-  /** @param {{ scope?: object, force?: boolean }} [options] */
-  async streakSummary({ scope, force = false } = {}) {
+  /** @param {{ scope?: object, force?: boolean, signal?: AbortSignal }} [options] */
+  async streakSummary({ scope, force = false, signal } = {}) {
     if (scope && !force && pendingStreakReads.has(scope)) return pendingStreakReads.get(scope);
     if (scope && force) pendingStreakReads.delete(scope);
-    const pending = request("/progression/streak")
+    const pending = request("/progression/streak", { signal })
       .then((payload) => objectPayload(payload, "The streak response was incomplete."))
       .finally(() => {
         if (scope && pendingStreakReads.get(scope) === pending) pendingStreakReads.delete(scope);
@@ -83,16 +84,18 @@ export const motivationApi = {
     );
   },
 
-  async liveRanking(period = "weekly") {
+  /** @param {string} [period] @param {{ signal?: AbortSignal }} [options] */
+  async liveRanking(period = "weekly", { signal } = {}) {
     return objectPayload(
-      await request("/progression/rankings/live" + buildQueryString({ period })),
+      await request("/progression/rankings/live" + buildQueryString({ period }), { signal }),
       "The ranking response was incomplete."
     );
   },
 
-  async rankingProfile() {
+  /** @param {{ signal?: AbortSignal }} [options] */
+  async rankingProfile({ signal } = {}) {
     return objectPayload(
-      await request("/progression/rankings/profile"),
+      await request("/progression/rankings/profile", { signal }),
       "The ranking-profile response was incomplete."
     );
   },
@@ -150,9 +153,10 @@ export const motivationApi = {
     );
   },
 
-  async notificationPreferences() {
+  /** @param {{ signal?: AbortSignal }} [options] */
+  async notificationPreferences({ signal } = {}) {
     return listPayload(
-      await request("/notifications/preferences"),
+      await request("/notifications/preferences", { signal }),
       "The notification-preference response was incomplete."
     );
   },

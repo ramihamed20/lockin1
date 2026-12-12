@@ -98,14 +98,13 @@ export const billingApi = {
     });
   },
 
-  async details() {
-    const [catalog, payments, invoices, refunds] = await Promise.all([
-      request("/catalog/products").then(catalogPayload),
-      request("/payments").then((payload) => resultsPayload(payload, "The payment history response was incomplete.")),
-      request("/invoices").then((payload) => resultsPayload(payload, "The invoice history response was incomplete.")),
-      request("/refunds").then((payload) => resultsPayload(payload, "The refund history response was incomplete."))
+  /** @param {{ signal?: AbortSignal }} [options] */
+  async details({ signal } = {}) {
+    const [catalog, payments] = await Promise.all([
+      request("/catalog/products", { signal }).then(catalogPayload),
+      request("/payments", { signal }).then((payload) => resultsPayload(payload, "The payment history response was incomplete.")),
     ]);
-    return { catalog, payments, invoices, refunds };
+    return { catalog, payments };
   },
 
   async summary() {
@@ -200,8 +199,9 @@ export const billingApi = {
     };
   },
 
-  myLockinCodes() {
-    return request("/payments/lockin-codes/mine").then((payload) =>
+  /** @param {{ signal?: AbortSignal }} [options] */
+  myLockinCodes({ signal } = {}) {
+    return request("/payments/lockin-codes/mine", { signal }).then((payload) =>
       resultsPayload(payload, "The Lock-in codes history response was incomplete.")
     );
   },

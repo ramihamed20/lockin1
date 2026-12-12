@@ -46,9 +46,10 @@ export const focusApi = {
   // Managed Active Study. Each method reaches Django first; when the network
   // is gone and the sheet was downloaded, the offline client answers with the
   // same response shape from this device and queues the result for sync.
-  async getManagedActiveStudyAvailability(sheetId, edition = "") {
+  /** @param {string} sheetId @param {string} [edition] @param {{signal?: AbortSignal}} [options] */
+  async getManagedActiveStudyAvailability(sheetId, edition = "", { signal } = {}) {
     return objectPayload(await activeStudyClient.availability({ sheetId, edition },
-      () => request(`/focus/managed-active-study/sheets/${sheetId}` + (edition ? `?edition=${encodeURIComponent(edition)}` : ""))
+      () => request(`/focus/managed-active-study/sheets/${sheetId}` + (edition ? `?edition=${encodeURIComponent(edition)}` : ""), { signal })
     ), "Active Study availability could not be loaded.");
   },
 

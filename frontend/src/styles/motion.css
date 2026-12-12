@@ -5,32 +5,13 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .page:has(#cohort-materials-heading, #catalog-subject-heading, #catalog-sheet-heading, .catalog-sheet-directory, .catalog-sheet-entry) {
-    transform-origin: center top;
-  }
-
-  :root:not([data-material-view-transition]) .page-shell > .page:not([data-motion-route]):not(:has([data-route-loading], .creator-studio-frame, .result-hero, .settings-v2)),
-  .page-shell > .feature-coming-soon,
+  :root:not([data-lockin-motion-version="6.0"]) .page-shell > .page:not([data-motion-route]):not(:has([data-route-loading], .creator-studio-frame, .result-hero, .settings-v2)),
+  :root:not([data-lockin-motion-version="6.0"]) .page-shell > .feature-coming-soon,
   .auth-v2-card-inner,
   .public-info-card {
     animation: lockin-page-enter var(--motion-micro-duration) var(--motion-enter-ease);
   }
 
-  /* The rest of the app and its live navigation stay visually in place. */
-  :root[data-material-view-transition]::view-transition-old(root) {
-    animation: none;
-    opacity: 0;
-  }
-  :root[data-material-view-transition]::view-transition-new(root) {
-    animation: none;
-  }
-  :root[data-material-view-transition]::view-transition-group(lockin-material-title) {
-    animation-duration: var(--motion-popover-duration);
-    animation-timing-function: var(--motion-enter-ease);
-  }
-  :root[data-material-view-transition]::view-transition {
-    pointer-events: none;
-  }
 }
 
 :root[data-lockin-motion="reduced"] :is(.auth-v2-card-inner,.public-info-card,.page-shell > .page,.page-shell > .feature-coming-soon) {
@@ -39,30 +20,4 @@
 :root[data-lockin-motion="reduced"] [data-skeleton-system] .skeleton,
 :root[data-lockin-motion="reduced"] [data-skeleton-system] {
   animation: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-lockin-motion="full"][data-material-view-transition]::view-transition-group(lockin-material-title) {
-    animation-duration: 280ms;
-    animation-timing-function: cubic-bezier(.22,1,.36,1);
-  }
-  :root[data-lockin-motion="full"][data-material-view-transition]::view-transition-old(lockin-material-exit) {
-    animation: lockin-material-exit 150ms cubic-bezier(.4,0,1,1) both;
-  }
-  @keyframes lockin-material-exit {
-    to { transform: translateX(var(--p2-exit-x, -8px)); opacity: 0; }
-  }
-}
-
-/* The subjects directory owns its entrance, not the loading placeholder or
-   route boundary. A newly mounted ready list animates on every real visit,
-   including cached navigation and the mobile drawer, without a JS frame. */
-@keyframes lockin-materials-directory-enter {
-  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.985); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-lockin-motion="reduced"]) [data-materials-directory-enter] {
-    transform-origin: center top;
-    animation: lockin-materials-directory-enter 390ms cubic-bezier(.22, .75, .25, 1) backwards;
-  }
 }

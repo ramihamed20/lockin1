@@ -92,8 +92,8 @@ test("zoom sensitivity stays controlled and workspace source preserves post-zoom
   assert.match(workspace, /if \(stage && pinch\.active\)/);
   assert.match(workspace, /"data-motion6-overlay": "popover"/);
   const css = fs.readFileSync(new URL("../src/styles/motion-expressive.css", import.meta.url), "utf8");
-  assert.match(css, /\[data-motion6-route-enter="forward"\]::before/);
-  assert.match(css, /\.motion6-route-sheet/);
+  assert.match(css, /\[data-motion6-route-enter\]/);
+  assert.match(css, /\.workspace-v2-toolbar/);
 });
 
 
@@ -111,12 +111,13 @@ test("primary navigation uses a fixed, monotonic compositor entrance with an exa
 });
 
 test("all primary and expanded menu destinations share the same route policy", async () => {
-  const { isUnifiedNavigationRoute, isAdminNavigationRoute } = await import("../src/lib/navigationRoute.js");
+  const { usesStudentRouteEntrance, isAdminNavigationRoute } = await import("../src/lib/navigationRoute.js");
   for (const path of ["/", "/dashboard", "/materials", "/questions", "/review", "/progress", "/store", "/wallet", "/subscription", "/notifications", "/settings", "/paper-workspace", "/materials/summaries", "/study-plan", "/bookmarks", "/analysis", "/achievements", "/ranked", "/community", "/lock-in", "/moderation"]) {
-    assert.equal(isUnifiedNavigationRoute(path), true, path);
+    assert.equal(usesStudentRouteEntrance(path), true, path);
   }
-  assert.equal(isUnifiedNavigationRoute("/materials/"), true);
-  assert.equal(isUnifiedNavigationRoute("/materials/catalog/anatomy/sheets/one/workspace"), false);
-  assert.equal(isUnifiedNavigationRoute("/questions/categories/normal"), false);
+  assert.equal(usesStudentRouteEntrance("/materials/"), true);
+  assert.equal(usesStudentRouteEntrance("/materials/catalog/anatomy/sheets/one/workspace"), false);
+  assert.equal(usesStudentRouteEntrance("/questions/categories/normal"), true);
+  assert.equal(usesStudentRouteEntrance("/operations/admin/overview"), false);
   assert.equal(isAdminNavigationRoute("/operations/admin/overview"), true);
 });

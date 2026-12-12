@@ -100,7 +100,7 @@ export default function Notifications() {
           <span>{t(feed.error)}</span>
           <button className="text-link" type="button" onClick={refresh}>{t("common.tryAgain")}</button>
         </div>}
-        {feed.items === null && !feed.error ? <LoadingPanel variant="notifications" /> : feed.items?.length ? (
+        {feed.items === null && !feed.error ? <LoadingPanel variant="notifications" routePending /> : feed.items?.length ? (
           <div className="notification-feed" key={mode}>
             {days.map(([day, items]) => (
               <section className="notification-day" key={day}>

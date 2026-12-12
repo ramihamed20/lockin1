@@ -1,4 +1,3 @@
-import { EXPRESSIVE_MOTION } from "../lib/motionVariant.js";
 import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
 import "../styles/material-details.css";
@@ -13,7 +12,6 @@ import { Icon } from "../lib/icons.jsx";
 import { rememberLastOpenedCatalogSheet, resolveSheetEdition } from "../lib/materialCatalog.js";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { preloadCatalogDocument } from "../hooks/useCatalogDocument.js";
-import { useMaterialTransition } from "../hooks/useMaterialTransition.js";
 import { LoadingPanel, EmptyState, ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
 import { CatalogSheetCard } from "../components/learning/CatalogSheetCard.jsx";
 import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
@@ -34,7 +32,7 @@ export default function Materials({ user = null }) {
   const { t, direction } = useI18n();
   const [params] = useSearchParams();
   const options = useAsyncData(
-    signal => user?.id ? learnFromOthersApi.options(signal) : Promise.resolve(null), [user?.id]
+    signal => user?.id ? learnFromOthersApi.options(signal) : Promise.resolve(null), [user?.id], { cacheKey: "curriculum:options" }
   );
   const destination = options.data?.selected?.sheets ? options.data.selected : null;
   const showingPilot = params.has("curriculum");
@@ -45,7 +43,7 @@ export default function Materials({ user = null }) {
       <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
         <CatalogDirectoryHeader id="cohort-materials-heading" title={validPilot ? university : t("route.materials")} />
         {validPilot && <CurriculumSwitch university={university} to="/materials" showingPilot />}
-        {options.loading ? <LoadingPanel /> : validPilot
+        {options.loading ? <LoadingPanel routePending /> : validPilot
           ? <PilotMaterials key={`${user.id}/${destination.id}`} destination={destination} />
           : <ErrorPanel message={t("pilot.unavailable")} />}
       </section>
@@ -59,11 +57,11 @@ function PilotMaterials({ destination }) {
   const { t } = useI18n();
   const { data, loading, error } = useAsyncData(
     signal => destination.sheets ? learnFromOthersApi.sheets(destination.id, signal) : Promise.resolve(null),
-    [destination.id, destination.sheets]
+    [destination.id, destination.sheets], { cacheKey: `curriculum:sheets:${destination.id}`, freshMs: 0 }
   );
   return <>
     {destination.question_sources.length > 0 && <Link className="btn btn-soft" to={`/questions?curriculum=${destination.id}`}>{t("route.questions")}</Link>}
-    {destination.sheets && (loading ? <LoadingPanel variant="sheet-library" /> : error ? <ErrorPanel message={error} />
+    {destination.sheets && (loading ? <LoadingPanel variant="sheet-library" routePending /> : error ? <ErrorPanel message={error} />
       : data.results.length ? data.results.map(subject => <section key={subject.slug}>
         <h2 dir="auto">{subject.title}</h2>
         <div className="sheet-grid catalog-sheet-grid">
@@ -78,7 +76,7 @@ function PilotMaterials({ destination }) {
 
 function PrimaryMaterials({ user, destination = null, university = "" }) {
   const { t } = useI18n();
-  const { materials, loading, error, reload, refresh } = useCatalogMaterials(user, { summary: true });
+  const { materials, loading, error, reload } = useCatalogMaterials(user, { summary: true });
 
   // A directory that has not arrived is not a directory that is empty. Telling a
   // student "you have no subjects" while the request is still in flight -- or
@@ -87,7 +85,7 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
   if (error) return <ErrorPanel message={error} onRetry={reload} />;
 
   return (
-    <section className="catalog-directory catalog-sheet-directory" data-materials-directory-enter aria-labelledby="cohort-materials-heading">
+    <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
       <CatalogDirectoryHeader id="cohort-materials-heading" title={t("route.materials")} />
       <ContextualIntelligenceStrip surface="materials" limit={1} compact />
       {destination && <CurriculumSwitch university={university} to={pilotMaterialsPath(destination.id)} showingPilot={false} />}
@@ -98,7 +96,7 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
             {materials.map((material) => <CatalogMaterialCard key={material.slug} material={material} />)}
           </section>
         )}
-      {canAddSubjects(user) && <AddFirstYearSubject onChange={refresh} />}
+      {canAddSubjects(user) && <AddFirstYearSubject />}
     </section>
   );
 }
@@ -106,16 +104,15 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
 function CatalogMaterialCard({ material }) {
   const { t } = useI18n();
   const to = `/materials/catalog/${material.slug}`;
-  const onTransitionClick = useMaterialTransition(material.slug, to);
   const count = t("materials.sheetCount", { count: material.sheets?.length ?? material.sheetCount ?? 0 });
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
   return (
-    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to} onClick={onTransitionClick}>
-      <span className="sheet-library-cover subject-banner" data-motion6-cover={EXPRESSIVE_MOTION ? to : undefined} data-tone={sheetCoverTone(material)} aria-hidden="true">
+    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to}>
+      <span className="sheet-library-cover subject-banner" data-tone={sheetCoverTone(material)} aria-hidden="true">
         <SubjectBanner material={material} />
       </span>
       <span className="sheet-library-body">
-        <strong className="sheet-library-title" dir="auto" data-material-transition-title={material.slug}>{material.title}</strong>
+        <strong className="sheet-library-title" dir="auto">{material.title}</strong>
         <span className="sheet-library-footer">
           <span className="sheet-library-detail"><Icon name="layers" size={16} aria-hidden="true" /><span dir="auto">{meta}</span></span>
           <span className="sheet-library-open" aria-hidden="true"><span>{t("materials.openMaterial")}</span><Icon name="chevron-right" size={17} /></span>
@@ -126,20 +123,13 @@ function CatalogMaterialCard({ material }) {
 }
 
 /** The "+" under a Second Year student's subjects: add up to two First Year subjects. */
-function AddFirstYearSubject({ onChange }) {
+function AddFirstYearSubject() {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [state, setState] = useState(null);
+  const eligibility = useAsyncData(signal => catalogWorkspaceApi.addedSubjects({ signal }), [], { cacheKey: "catalog:added" });
+  const state = eligibility.data;
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    catalogWorkspaceApi.addedSubjects()
-      .then((payload) => { if (active) setState(payload); })
-      .catch(() => { if (active) setState(null); });
-    return () => { active = false; };
-  }, []);
 
   const [confirming, setConfirming] = useState("");
 
@@ -158,9 +148,8 @@ function AddFirstYearSubject({ onChange }) {
     setBusy(subject.slug);
     setError("");
     try {
-      setState(await catalogWorkspaceApi.addSubject(subject.slug));
+      await catalogWorkspaceApi.addSubject(subject.slug);
       setConfirming("");
-      onChange();
     } catch {
       setError(t("materials.addSubjectFailed"));
     } finally {
@@ -211,15 +200,15 @@ function AddFirstYearSubject({ onChange }) {
   );
 }
 
-function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLabel = "", breadcrumb = null, onBackClick = undefined, materialSlug = undefined, artwork = null, detailVariant = "" }) {
+function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLabel = "", breadcrumb = null, artwork = null, detailVariant = "" }) {
   return (
     <header className={!backTo && !breadcrumb ? "visually-hidden" : `catalog-directory-header${detailVariant ? ` catalog-detail-header catalog-detail-header--${detailVariant}` : ""}`}>
-      {backTo && <Link className="catalog-back-link" to={backTo} onClick={onBackClick}><Icon name="arrow-left" size={18} aria-hidden="true" /><span dir="auto">{backLabel}</span></Link>}
+      {backTo && <Link className="catalog-back-link" to={backTo}><Icon name="arrow-left" size={18} aria-hidden="true" /><span dir="auto">{backLabel}</span></Link>}
       {breadcrumb}
       {detailVariant ? <div className="catalog-detail-heading">
-        <div className="catalog-directory-title" data-p2-route-unit data-motion-exit><h1 id={id} dir="auto" data-material-transition-title={materialSlug}>{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>
+        <div className="catalog-directory-title" data-p2-route-unit><h1 id={id} dir="auto">{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>
         {artwork}
-      </div> : <div className="catalog-directory-title" data-p2-route-unit data-motion-exit><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto" data-material-transition-title={materialSlug}>{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>}
+      </div> : <div className="catalog-directory-title" data-p2-route-unit><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto">{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>}
     </header>
   );
 }
@@ -227,14 +216,13 @@ function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLab
 export function CatalogMaterialSheets({ user = null }) {
   const { materialSlug } = useParams();
   const { t } = useI18n();
-  const { materials, loading, error, reload } = useCatalogMaterials(user);
+  const { materials, loading, error, reload } = useCatalogMaterials(user, { materialSlug });
   const material = materials.find((item) => item.slug === materialSlug) || null;
-  const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: `dashboard-recent:${user?.id || ""}` });
+  const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: "progress:recent" });
   const history = Array.isArray(recentStudy.data?.results) ? recentStudy.data.results : [];
   const readingFor = sheet => history.find(entry => entry.material_slug === materialSlug && (entry.sheet_slug === sheet.slug || sheet.editions?.some(edition => edition.slug === entry.sheet_slug)));
 
 
-  const onBackClick = useMaterialTransition(material?.slug || "", "/materials");
 
   if (loading) return <LoadingPanel variant="sheet-library" routePending />;
   if (error) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={error} onRetry={reload} /></Page>;
@@ -249,10 +237,9 @@ export function CatalogMaterialSheets({ user = null }) {
           subtitle={t("materials.sheetCount", { count: material.sheets.length })}
           backTo="/materials"
           backLabel={t("route.materials")}
-          materialSlug={material.slug}
-          onBackClick={onBackClick}
+
           detailVariant="subject"
-          artwork={<div className="sheet-library-cover subject-banner catalog-detail-art" data-tone={sheetCoverTone(material)} data-motion6-cover={EXPRESSIVE_MOTION ? `/materials/catalog/${material.slug}` : undefined} aria-hidden="true">
+          artwork={<div className="sheet-library-cover subject-banner catalog-detail-art" data-tone={sheetCoverTone(material)} aria-hidden="true">
             <SubjectBanner material={material} variant="cover" />
           </div>}
         />
@@ -279,7 +266,7 @@ export function CatalogSheetStudy({ user = null }) {
   const { materialSlug, sheetSlug } = useParams();
   const location = useLocation();
   const { t, locale } = useI18n();
-  const { materials, loading, error, reload } = useCatalogMaterials(user);
+  const { materials, loading, error, reload } = useCatalogMaterials(user, { materialSlug });
   const material = materials.find((item) => item.slug === materialSlug) || null;
   const { sheet, edition, editions } = resolveSheetEdition(material, sheetSlug);
 
@@ -313,7 +300,7 @@ export function CatalogSheetStudy({ user = null }) {
           backTo={`/materials/catalog/${material.slug}`}
           backLabel={material.title}
           detailVariant="sheet"
-          artwork={<div className="catalog-detail-file" data-tone={sheetCoverTone(material)} data-motion6-cover={EXPRESSIVE_MOTION ? location.pathname : undefined} aria-hidden="true">
+          artwork={<div className="catalog-detail-file" data-tone={sheetCoverTone(material)} aria-hidden="true">
             <Icon name="file" size={29} />
           </div>}
           breadcrumb={<nav className="catalog-sheet-breadcrumb" aria-label={t("materials.breadcrumbs")}><Link to="/materials">{t("route.materials")}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><Link to={`/materials/catalog/${material.slug}`} dir="auto">{material.title}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><span dir="auto" aria-current="page">{sheet.title}</span></nav>}

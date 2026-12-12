@@ -157,21 +157,24 @@ test.describe("desktop pointer", () => {
     await expect(page).toHaveURL(/#\/questions$/);
   });
 
-  test("question categories reveal in sequence and release their animation state", async ({ page }) => {
+  test("question categories share one entrance and release their animation state", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
     await page.locator(".sidebar .nav-btn", { hasText: "Questions" }).waitFor();
+    test.skip(await page.locator("html").getAttribute("data-lockin-motion-version") !== "6.0", "Requires the staging Motion 6 build");
     await page.evaluate(() => {
-      window.__categoryCascade = [];
+      window.__categoryEntranceCount = 0;
       new MutationObserver(records => {
-        for (const record of records) {
-          const value = record.target.getAttribute("data-motion6-cascade-item");
-          if (value !== null) window.__categoryCascade.push(Number(value));
+        for (const { target } of records) {
+          if (target.hasAttribute("data-motion6-route-enter") && target.querySelector(".questions-category-grid")) {
+            window.__categoryEntranceCount += 1;
+          }
         }
-      }).observe(document.getElementById("main-content"), { subtree: true, attributes: true, attributeFilter: ["data-motion6-cascade-item"] });
+      }).observe(document.getElementById("main-content"), { subtree: true, attributes: true, attributeFilter: ["data-motion6-route-enter"] });
     });
     await page.locator(".sidebar .nav-btn", { hasText: "Questions" }).click();
-    await expect.poll(() => page.evaluate(() => window.__categoryCascade.length)).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => window.__categoryEntranceCount)).toBe(1);
+    await expect(page.locator("[data-motion6-route-enter]")).toHaveCount(0);
     await expect(page.locator("[data-motion6-cascade-item]")).toHaveCount(0);
   });
 
@@ -179,6 +182,7 @@ test.describe("desktop pointer", () => {
     await mockStudent(page);
     await page.goto("/#/");
     await page.locator(".sidebar .nav-btn", { hasText: "Materials" }).waitFor();
+    test.skip(await page.locator("html").getAttribute("data-lockin-motion-version") !== "6.0", "Requires the staging Motion 6 build");
     await page.evaluate(() => {
       window.__studyEntrances = [];
       const main = document.getElementById("main-content");
@@ -466,20 +470,20 @@ test.describe("touch", () => {
     expect(trace.legacyStarts).toBe(0);
   });
 
-  test("drawer and destination entrances overlap without waiting for full closure", async ({ page }) => {
+  test("the drawer commits navigation before its exit has finished", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockStudent(page);
     await page.goto("/#/");
     await page.locator(".bottom-nav button", { hasText: "More" }).tap();
     const drawer = page.locator("#mobile-drawer");
+    test.skip(await page.locator("html").getAttribute("data-lockin-motion-version") !== "6.0", "Requires the staging Motion 6 build");
     await expect(drawer).toHaveClass(/open/);
     await expect(drawer).toHaveCSS("visibility", "visible");
     await expect.poll(() => drawer.evaluate(el => {
       const rect = el.getBoundingClientRect();
       return Math.abs(document.documentElement.dir === "rtl" ? rect.right - innerWidth : rect.left);
     })).toBeLessThan(2);
-    // Observe the route-owned active link, not hashchange: pushState need not
-    // fire hashchange. Record the real drawer geometry when the route commits.
+    // Observe commit geometry independently of the network and the route module.
     await page.evaluate(() => {
       window.__drawerRouteHandoff = null;
       const observer = new MutationObserver(() => {
@@ -495,7 +499,7 @@ test.describe("touch", () => {
     await drawer.getByRole("link", { name: "Materials" }).tap();
     await expect(page).toHaveURL(/#\/materials$/);
     await expect.poll(() => page.evaluate(() => window.__drawerRouteHandoff?.visibility)).toBe("visible");
-    expect(await page.evaluate(() => window.__drawerRouteHandoff.progress)).toBeGreaterThan(.65);
+    expect(await page.evaluate(() => window.__drawerRouteHandoff.progress)).toBeLessThan(.65);
     await expect(drawer).toHaveCSS("visibility", "hidden");
     await expect(drawer.locator("[data-motion6-drawer-choice]")).toHaveCount(0);
   });

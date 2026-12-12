@@ -34,19 +34,13 @@ test("every catalogue screen separates 'not loaded yet' from 'nothing here'", as
   assert.match(workspace, /materialsError/);
 });
 
-test("the directory is fetched once per enrolment, not once per screen", async () => {
+test("directory projections use separate shared-read keys and retain the downloaded catalogue", async () => {
   const hook = await read("../src/hooks/useCatalogMaterials.js");
-
-  // Four components read this list between Materials and an open sheet. Without
-  // a shared entry each one restarts from "nothing loaded", which is what made a
-  // correct route show "not found" for a moment on every hop.
-  assert.match(hook, /const cache = new Map\(\)/);
-  assert.match(hook, /function cacheKey\(user\)/);
-  assert.match(hook, /export function clearCatalogMaterialsCache/);
-  assert.match(hook, /export function preloadCatalogMaterials/);
-  // A failed list must never be cached as a result, or a retry inherits it.
-  assert.match(hook, /cache\.delete\(key\)/);
-  // The local fallback stays gone: the server is the only catalog authority.
+  assert.match(hook, /catalog:subjects/);
+  assert.match(hook, /catalog:subject:/);
+  assert.match(hook, /catalog:paper/);
+  assert.match(hook, /cache\?\.prefetch\(materialKey\(query\)/);
+  assert.match(hook, /offlineDatabase\.get\(userId, "materials"\)/);
   assert.doesNotMatch(hook, /getCohortMaterials/);
 });
 

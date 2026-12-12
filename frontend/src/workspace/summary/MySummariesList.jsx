@@ -1,5 +1,5 @@
 import "./summary.css";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Download, ExternalLink, Keyboard, PenLine } from "lucide-react";
 import { useI18n } from "../../components/I18nProvider.jsx";
@@ -7,7 +7,8 @@ import { EmptyState, ErrorPanel, LoadingPanel } from "../../components/ui/index.
 import { sheetSummariesApi } from "../../api/sheetSummaries.js";
 import { catalogWorkspaceApi } from "../../api/catalogWorkspace.js";
 import { createExportHandle, triggerDownload } from "../catalog/exportDelivery.js";
-import { buildSummaryPdf, SUMMARY_COLORS, writtenTextPages } from "./summaryPdf.js";
+import { SUMMARY_COLORS, writtenTextPages } from "./summaryFormat.js";
+import { useAsyncData } from "../../hooks/useAsyncData.js";
 
 /** Ink on a pen summary's pages, read from the sheet's saved workspace. */
 async function penPagesFor(summary) {
@@ -32,7 +33,10 @@ function SummaryRow({ summary }) {
     setBusy(true);
     setError("");
     try {
-      const penPages = summary.mode === "pen" ? await penPagesFor(summary) : [];
+      const [{ buildSummaryPdf }, penPages] = await Promise.all([
+        import("./summaryPdf.js"),
+        summary.mode === "pen" ? penPagesFor(summary) : []
+      ]);
       const count = summary.mode === "pen" ? penPages.filter((item) => item.annotations.length).length : written;
       const blob = await buildSummaryPdf({
         summary,
@@ -79,22 +83,14 @@ function SummaryRow({ summary }) {
 /** Materials → My summaries: every summary the student has written, newest first. */
 export default function MySummariesList() {
   const { t } = useI18n();
-  const [state, setState] = useState(/** @type {{ items: any[] | null, error: string }} */ ({ items: null, error: "" }));
-  const [attempt, setAttempt] = useState(0);
+  const state = useAsyncData(signal => sheetSummariesApi.list({ signal }), [], { cacheKey: "summaries:list" });
   const [subject, setSubject] = useState("");
   const [status, setStatus] = useState("");
-  useEffect(() => {
-    let active = true;
-    sheetSummariesApi.list()
-      .then((items) => { if (active) setState({ items, error: "" }); })
-      .catch((failure) => { if (active) setState({ items: null, error: failure?.message || t("summary.loadFailed") }); });
-    return () => { active = false; };
-  }, [attempt, t]);
-  if (state.error) return <ErrorPanel message={state.error} onRetry={() => setAttempt((value) => value + 1)} />;
-  if (!state.items) return <LoadingPanel variant="material-list" />;
-  if (!state.items.length) return <EmptyState icon="study" title={t("summary.mine")} text={t("summary.mineEmpty")} />;
-  const subjects = [...new Map(state.items.map(item => [item.document.material_slug, item.document.material_title || item.document.title])).entries()];
-  const items = state.items.filter(item => (!subject || item.document.material_slug === subject)
+  if (state.error) return <ErrorPanel message={state.errorDetails || state.error} onRetry={state.reload} />;
+  if (state.loading) return <LoadingPanel variant="material-list" routePending />;
+  if (!state.data.length) return <EmptyState icon="study" title={t("summary.mine")} text={t("summary.mineEmpty")} />;
+  const subjects = [...new Map(state.data.map(item => [item.document.material_slug, item.document.material_title || item.document.title])).entries()];
+  const items = state.data.filter(item => (!subject || item.document.material_slug === subject)
     && (!status || item.status === status));
   return <>
     <div className="summary-filters">

@@ -29,6 +29,7 @@ const CSRF_COOKIE_NAMES = ["__Host-lockin_csrf", "csrftoken"];
  */
 
 const unauthorizedSubscribers = new Set();
+const writeSubscribers = new Set();
 let cachedCsrfToken = "";
 let pendingCsrfToken = null;
 
@@ -350,6 +351,12 @@ export function onUnauthorized(subscriber) {
   };
 }
 
+/** @param {(path: string) => void} subscriber */
+export function onSuccessfulWrite(subscriber) {
+  writeSubscribers.add(subscriber);
+  return () => { writeSubscribers.delete(subscriber); };
+}
+
 async function readErrorPayload(response) {
   const contentType = response.headers.get("content-type") || "";
   if (contentType.includes("json")) {
@@ -416,7 +423,7 @@ export async function ensureCsrfToken() {
   return request;
 }
 
-async function parseResponse(response, responseType) {
+async function parseResponse(response, responseType, signal) {
   if (!response.ok) {
     const payload = await readErrorPayload(response);
     const error = new ApiError(
@@ -429,7 +436,7 @@ async function parseResponse(response, responseType) {
     // on the server, or a sign-out performed on another device, looks like from
     // here. Only that precise code counts: a permission_denied 403 is a real
     // answer about a live session, and a CSRF failure is not an ended one.
-    if (response.status === 401 || (response.status === 403 && error.code === "not_authenticated")) {
+    if (!signal?.aborted && (response.status === 401 || (response.status === 403 && error.code === "not_authenticated"))) {
       notifyUnauthorized();
     }
     const reference = response.headers?.get("X-Request-ID");
@@ -463,6 +470,7 @@ async function parseResponse(response, responseType) {
  */
 export async function request(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
+  const writeObservers = isUnsafe(method) ? [...writeSubscribers] : [];
   if (isOffline() && isUnsafe(method) && !options.allowOfflineQueue) {
     throw new ApiError(0, null, "You’re offline. This action needs a connection before it can be confirmed.", "offline");
   }
@@ -503,7 +511,13 @@ export async function request(path, options = {}) {
         throw new ApiError(0, null, "Network error. Check your connection and try again.", "network_error");
       }
     }
-    return await withinSignal(parseResponse(response, options.responseType || "json"), signal);
+    const result = await withinSignal(parseResponse(response, options.responseType || "json", signal), signal);
+    for (const observer of writeObservers) {
+      if (!writeSubscribers.has(observer)) continue;
+      try { observer(path.split("?")[0]); }
+      catch { /* A UI observer must never make a committed write appear failed. */ }
+    }
+    return result;
   } catch (cause) {
     let error = cause;
     if (deadline?.expired) {

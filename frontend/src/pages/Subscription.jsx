@@ -280,8 +280,8 @@ function discountedMinorForOffer(offer, appliedDiscount) {
 export default function Subscription({ onPoliciesAccepted }) {
   const { locale, direction, t } = useI18n();
   const subscriptionSession = useSubscriptionSession();
-  const details = useAsyncData(() => billingApi.details(), [], { cacheKey: "subscription-details" });
-  const myCodes = useAsyncData(() => billingApi.myLockinCodes().catch(() => []), []);
+  const details = useAsyncData(signal => billingApi.details({ signal }), [], { cacheKey: "billing:details", freshMs: 0, maxAge: 15_000 });
+  const myCodes = useAsyncData(signal => billingApi.myLockinCodes({ signal }), [], { cacheKey: "billing:codes", freshMs: 0, maxAge: 15_000 });
   const [selectedPlan, setSelectedPlan] = useState("");
   const [codes, setCodes] = useState([""]);
   const [payInInstallments, setPayInInstallments] = useState(false);

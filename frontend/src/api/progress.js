@@ -16,8 +16,9 @@ export const progressApi = {
     );
   },
 
-  async listBookmarks({ page = 1, pageSize = 25 } = {}) {
-    const payload = await request("/bookmarks" + buildQueryString({ page, page_size: pageSize }));
+  /** @param {{page?: number, pageSize?: number, signal?: AbortSignal}} [options] */
+  async listBookmarks({ page = 1, pageSize = 25, signal } = {}) {
+    const payload = await request("/bookmarks" + buildQueryString({ page, page_size: pageSize }), { signal });
     return pagePayload(payload, "The bookmark list response was incomplete.");
   },
 

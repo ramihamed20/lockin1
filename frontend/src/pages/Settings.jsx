@@ -388,7 +388,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
 }
 
 function SettingsCompanion({ userId }) {
-  const xp = useAsyncData((signal) => motivationApi.xpSummary({ signal }), [userId]);
+  const xp = useAsyncData((signal) => motivationApi.xpSummary({ signal }), [userId], { cacheKey: "progress:xp" });
   return <CompanionCard userId={userId} xp={xp.data} xpAvailable={!xp.loading && !xp.error && Boolean(xp.data)} />;
 }
 
@@ -672,7 +672,7 @@ function LanguageCard({ onUserUpdate }) {
 
 function NotificationPreferences({ userId }) {
   const { t } = useI18n();
-  const preferenceData = useAsyncData(() => motivationApi.notificationPreferences(), [userId]);
+  const preferenceData = useAsyncData(signal => motivationApi.notificationPreferences({ signal }), [userId], { cacheKey: "settings:notifications", freshMs: 0 });
   const [preferences, setPreferences] = useState([]);
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");

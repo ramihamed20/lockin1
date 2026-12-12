@@ -21,14 +21,13 @@ import { formatNumber, greetingKey } from "../../lib/i18n.js";
 import { NavItem, RadioGroup, RadioOption, Skeleton, SkeletonText } from "../ui/index.jsx";
 import { UserAvatar } from "../shared/UserAvatar.jsx";
 import { NotificationBell } from "../notifications/NotificationBell.jsx";
-import { NotificationInboxProvider } from "../notifications/NotificationInboxProvider.jsx";
 import { GlobalSearch } from "../search/GlobalSearch.jsx";
 import { LockinIcon } from "../../lib/lockinIcons.jsx";
 import { getFeatureForNavigationPath, isFeatureComingSoon } from "../../lib/featureAvailability.js";
 import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
 import { useExpressiveDrawer } from "../../lib/expressiveDrawer.js";
 import { useGlide } from "../../lib/motionGlide.js";
-import { warmNavigationRoute } from "../../lib/navigationRoute.js";
+import { useNavigationIntent } from "../../hooks/useNavigationIntent.js";
 import { adminEntryPath, canOpenStudioArea, STUDIO_AREAS, STUDIO_GROUPS, STUDIO_PRIMARY_AREAS, isStudioRoute, studioAreaFromPath } from "../../lib/studioAreas.js";
 
 // --- Brand ---
@@ -62,14 +61,8 @@ function roleNavigationItems(user, operationsSession) {
 // /dashboard with no highlighted nav item and no aria-current anywhere.
 const DASHBOARD_PATHS = new Set(["/", "/dashboard"]);
 
-// Warm the selected module before route commit on all navigation surfaces.
-// Do not prefetch every destination on touch devices or delay normal links.
 function navigationWarmHandlers(path) {
-  return {
-    onPointerDown: () => warmNavigationRoute(path),
-    onPointerEnter: (event) => { if (event.pointerType === "mouse") warmNavigationRoute(path); },
-    onFocus: (event) => { if (event.currentTarget.matches(":focus-visible")) warmNavigationRoute(path); }
-  };
+  return { "data-navigation-intent": path };
 }
 
 function isNavigationItemActive(pathname, path, { hubs = true } = {}) {
@@ -431,7 +424,7 @@ export function HubTabs({ pathname }) {
       {isMaterialsHub && <span className="hub-materials-indicator" aria-hidden="true" />}
       {hub.sections.map((section, index) => {
         const current = section.path === pathname;
-        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined} data-ix={isMaterialsHub ? "hub-segment" : undefined} {...(isMaterialsHub && !current ? navigationWarmHandlers(section.path) : {})}>{isMaterialsHub && <Icon name={materialIcons[index]} size={17} aria-hidden="true" />}<span>{t(section.labelKey)}</span></Link>;
+        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined} data-ix={isMaterialsHub ? "hub-segment" : undefined} {...(!current ? navigationWarmHandlers(section.path) : {})}>{isMaterialsHub && <Icon name={materialIcons[index]} size={17} aria-hidden="true" />}<span>{t(section.labelKey)}</span></Link>;
       })}
     </nav>
   );
@@ -932,8 +925,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   const drawerTabIndex = drawerOpen ? undefined : -1;
   const location = useLocation();
   const navigate = useNavigate();
-  const drawerNavigationTimer = useRef(0);
-  const pendingDrawerPath = useRef("");
+  const navigationIntent = useNavigationIntent(user?.id, location.pathname);
   useRouteScroll(mainRef);
   // Finger placement can drift a few pixels during an ordinary tap. Starting
   // pointer capture too early steals the resulting click from drawer links,
@@ -953,46 +945,22 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   }
 
   function openDrawer(event) {
-    window.clearTimeout(drawerNavigationTimer.current);
-    pendingDrawerPath.current = "";
-    drawerRef.current?.querySelector("[data-motion6-drawer-choice]")?.removeAttribute("data-motion6-drawer-choice");
     drawerTriggerRef.current = event?.currentTarget || topbarMenuRef.current;
     restoreDrawerFocusRef.current = true;
     resetDrawerGestureStyles();
     setDrawerOpen(true);
   }
 
-  function closeDrawer({ restoreFocus = true, navigation = false } = {}) {
-    if (!navigation) {
-      window.clearTimeout(drawerNavigationTimer.current);
-      pendingDrawerPath.current = "";
-      drawerRef.current?.querySelector("[data-motion6-drawer-choice]")?.removeAttribute("data-motion6-drawer-choice");
-    }
+  function closeDrawer({ restoreFocus = true } = {}) {
     restoreDrawerFocusRef.current = restoreFocus;
     setDrawerOpen(false);
   }
 
   function navigateFromDrawer(event, path) {
-    if (!path || location.pathname === path || !event || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
-      closeDrawer({ restoreFocus: false });
-      return;
-    }
+    if (!event || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
-    window.clearTimeout(drawerNavigationTimer.current);
-    // One continuous choreography: tactile press, spring-driven drawer
-    // retraction, then the overlapping page entrance at a geometric threshold.
-    // No extra loading delay for reduced-motion users.
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      closeDrawer({ restoreFocus: false });
-      navigate(path);
-      return;
-    }
-    warmNavigationRoute(path);
-    // Selection is only a visual intent until the route actually commits.
-    drawerRef.current?.querySelector("[data-motion6-drawer-choice]")?.removeAttribute("data-motion6-drawer-choice");
-    event.currentTarget?.setAttribute("data-motion6-drawer-choice", "");
-    pendingDrawerPath.current = path;
-    drawerNavigationTimer.current = window.setTimeout(() => closeDrawer({ restoreFocus: false, navigation: true }), 65);
+    closeDrawer({ restoreFocus: location.pathname === path });
+    if (location.pathname !== path) navigate(path);
   }
 
   function handleDrawerPointerDown(event) {
@@ -1103,9 +1071,6 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   }
 
   useEffect(() => {
-    window.clearTimeout(drawerNavigationTimer.current);
-    pendingDrawerPath.current = "";
-    drawerRef.current?.querySelector("[data-motion6-drawer-choice]")?.removeAttribute("data-motion6-drawer-choice");
     restoreDrawerFocusRef.current = false;
     setDrawerOpen(false);
     mainRef.current?.focus({ preventScroll: true });
@@ -1147,64 +1112,6 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     };
   }, [drawerOpen]);
 
-  // Handoff is driven by actual drawer displacement, not a second duration.
-  // At 72% closed the new page starts its existing Motion 6 entrance while
-  // the same uninterrupted spring continues retracting the drawer and shade.
-  // Immersive destinations remove the shell itself, so wait for full closure.
-  useEffect(() => {
-    if (drawerOpen || !pendingDrawerPath.current) return undefined;
-    let frame = 0;
-    let cancelled = false;
-    const complete = () => {
-      if (cancelled || !pendingDrawerPath.current) return;
-      const drawer = drawerRef.current;
-      const shade = drawerBackdropRef.current;
-      const controller = drawerMotion.current;
-      const state = controller?.spring.getState();
-      const hidden = node => !node || getComputedStyle(node).display === "none" || getComputedStyle(node).visibility === "hidden";
-      // The expressive controller already paints visibility. Reading CSS
-      // every frame forces style/layout work exactly during the handoff.
-      const closed = state && controller.closed
-        ? drawer?.style.getPropertyValue("--motion6-drawer-visible") === "hidden"
-        : hidden(drawer) && hidden(shade);
-      const path = pendingDrawerPath.current;
-      const immersive = path.endsWith("/workspace") || (!isFeatureComingSoon("lock-in") && (path === "/lock-in" || path.startsWith("/lock-in/")));
-      let progress = closed ? 1 : 0;
-      if (state && controller.closed) {
-        progress = Math.max(0, Math.min(1, state.value / controller.closed));
-      } else if (drawer && !closed) {
-        // CSS fallback: sample the actual visible displacement in either RTL
-        // or LTR instead of guessing a transition timeout.
-        const rect = drawer.getBoundingClientRect();
-        if (rect.width > 0) {
-          const offset = document.documentElement.dir === "rtl" ? rect.right - window.innerWidth : -rect.left;
-          progress = Math.max(0, Math.min(1, offset / rect.width));
-        }
-      }
-      const ready = immersive ? closed : closed || progress >= .72;
-      if (document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches || ready) {
-        pendingDrawerPath.current = "";
-        window.clearTimeout(drawerNavigationTimer.current);
-        navigate(path);
-        return;
-      }
-      frame = window.requestAnimationFrame(complete);
-    };
-    const onVisibility = () => { if (document.hidden) { window.cancelAnimationFrame(frame); complete(); } };
-    frame = window.requestAnimationFrame(complete);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [drawerOpen, drawerMotion, navigate]);
-
-  useEffect(() => () => {
-    window.clearTimeout(drawerNavigationTimer.current);
-    pendingDrawerPath.current = "";
-  }, []);
-
   // The keyboard is measured once, for the whole application, by the viewport
   // sync layer. The shell only reacts to the answer: the bottom bar stands down
   // while a field is being typed into so it cannot be mis-tapped, and stops
@@ -1223,8 +1130,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   const studio = isStudioRoute(location.pathname);
 
   return (
-    <NotificationInboxProvider key={user?.id} userId={user?.id}>
-      <div className={`app-shell ${keyboardOpen ? "keyboard-open" : ""} ${studio ? "" : "app-shell--rail"}`.trim()}>
+    <div {...navigationIntent} className={`app-shell ${keyboardOpen ? "keyboard-open" : ""} ${studio ? "" : "app-shell--rail"}`.trim()}>
         <Sidebar user={user} operationsSession={operationsSession} studio={studio} inert={drawerOpen} onExpand={openDrawer} expanded={drawerOpen} />
         <div className="content-frame" inert={drawerOpen ? "" : undefined} aria-hidden={drawerOpen || undefined}>
           <Topbar
@@ -1241,7 +1147,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
             lockBalance={lockBalance}
             storeCommerceEnabled={storeCommerceEnabled}
           />
-          <main ref={mainRef} className="page-shell" id="main-content" data-static-materials={/^\/materials\/catalog\/[^/]+\/?$/.test(location.pathname) || undefined} tabIndex={-1} aria-label="Lock-in page content">{!studio && <HubTabs pathname={location.pathname} />}{children}</main>
+          <main ref={mainRef} className="page-shell" id="main-content" tabIndex={-1} aria-label="Lock-in page content">{!studio && <HubTabs pathname={location.pathname} />}{children}</main>
         </div>
         <BottomNav onMore={openDrawer} menuOpen={drawerOpen} inert={drawerOpen} studio={studio} operationsSession={operationsSession} />
         <div className={`dropdown-backdrop ${dropdownActive ? "open" : ""}`} />
@@ -1278,6 +1184,5 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
           </div>
         </aside>
       </div>
-    </NotificationInboxProvider>
   );
 }

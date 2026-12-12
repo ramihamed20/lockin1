@@ -1,5 +1,5 @@
 import { userErrorMessage, userFieldErrors } from "../../lib/userErrors.js";
-import { createContext, Suspense, useContext, useEffect, useState } from "react";
+import { createContext, Suspense, useContext, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
 import { LockinIcon } from "../../lib/lockinIcons.jsx";
@@ -18,7 +18,7 @@ const PageIdentityContext = createContext(false);
 /** True inside a Page that prints its own visible title. */
 /** @type {import("react").Context<boolean>} */
 const PageHeadingContext = createContext(false);
-const RouteSkeletonVisible = createContext(true);
+const RouteLoadingStart = createContext(null);
 const ROUTE_SKELETON_DELAY = 160;
 
 /**
@@ -295,7 +295,7 @@ function loadingVariant(pathname) {
 
 export function LoadingPanel({ variant = "auto", routePending = false }) {
   const hasPageIdentity = useContext(PageIdentityContext);
-  const routeSkeletonVisible = useContext(RouteSkeletonVisible);
+  const startedAt = useContext(RouteLoadingStart);
   const location = useLocation();
   const { t } = useI18n();
   const metadata = routeMetadata(location.pathname, t);
@@ -304,30 +304,36 @@ export function LoadingPanel({ variant = "auto", routePending = false }) {
     <section data-p2-route-unit={routePending || undefined} className={`loading-panel loading-panel--${resolvedVariant}`} aria-label={t("common.loading")} aria-busy="true" data-skeleton-system="cupertino">
       {!routePending && <span className="visually-hidden" role="status">{t("common.loading")}</span>}
       {!hasPageIdentity && <h1 className="visually-hidden">{metadata.h1}</h1>}
-      {(!routePending || routeSkeletonVisible) && <StandardSkeleton variant={resolvedVariant} />}
+      {routePending ? <DelayedRouteSkeleton key={startedAt} startedAt={startedAt} variant={resolvedVariant} label={t("common.loading")} /> : <StandardSkeleton variant={resolvedVariant} />}
     </section>
   );
   if (!routePending) return panel;
-  return <div className="route-loading" data-route-loading={resolvedVariant} data-skeleton-visible={routeSkeletonVisible}>
-    <span className="visually-hidden" role="status">{routeSkeletonVisible ? t("common.loading") : ""}</span>
+  return <div className="route-loading" data-route-loading={resolvedVariant}>
     {panel}
   </div>;
 }
 
-/** Use one reveal timer as the route hands off from code to data. */
+// Only a mounted placeholder pays for a timer. Its budget starts at the
+// route commit, so a module-to-data handoff never restarts the wait.
+function DelayedRouteSkeleton({ startedAt, variant, label }) {
+  const [visible, setVisible] = useState(() => startedAt === null || performance.now() - startedAt >= ROUTE_SKELETON_DELAY);
+  useEffect(() => {
+    if (visible) return undefined;
+    const timer = window.setTimeout(() => setVisible(true), Math.max(0, ROUTE_SKELETON_DELAY - (performance.now() - startedAt)));
+    return () => window.clearTimeout(timer);
+  }, [startedAt, visible]);
+  return visible && <><span className="visually-hidden" role="status">{label}</span><StandardSkeleton variant={variant} /></>;
+}
+
 export function RouteLoadingBoundary({ children }) {
   const location = useLocation();
   const { direction, enabled } = useMotionPolicy();
-  const expressive = EXPRESSIVE_MOTION && enabled;
-  const [revealedLocation, setRevealedLocation] = useState(/** @type {typeof location | null} */ (null));
-  useEffect(() => {
-    const timer = window.setTimeout(() => setRevealedLocation(location), ROUTE_SKELETON_DELAY);
-    return () => window.clearTimeout(timer);
-  }, [location]);
+  const startedAt = useMemo(() => ({ at: performance.now() }), [location]);
+  const visit = location.pathname + (new URLSearchParams(location.search).has("curriculum") ? location.search : "");
   const content = <Suspense fallback={<RouteLoadingPage />}>{children}</Suspense>;
-  return <RouteSkeletonVisible.Provider value={revealedLocation === location}>
-    {expressive ? <ExpressiveRoutes path={location.pathname} direction={direction}>{content}</ExpressiveRoutes> : content}
-  </RouteSkeletonVisible.Provider>;
+  return <RouteLoadingStart.Provider value={startedAt.at}>
+    {EXPRESSIVE_MOTION && enabled ? <ExpressiveRoutes path={location.pathname} visit={visit} direction={direction}>{content}</ExpressiveRoutes> : content}
+  </RouteLoadingStart.Provider>;
 }
 
 export function RouteLoadingPage() {

@@ -1810,11 +1810,3 @@ html.ix-hover :is(a, button).ui-row:hover:not(:disabled) {
     }
   }
 }
-
-[data-static-materials],
-[data-static-materials] *,
-[data-static-materials] *::before,
-[data-static-materials] *::after {
-  animation: none !important;
-  transition: none !important;
-}

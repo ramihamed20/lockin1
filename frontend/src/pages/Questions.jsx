@@ -61,7 +61,7 @@ function sourceForCategory(categoryId) { return categoryId === "years" ? "exam" 
 
 function useQuestionMaterials(user, categoryId) {
   const key = [user?.id || "", user?.cohort?.id || "", categoryId].join("|");
-  const data = useAsyncData(() => catalogWorkspaceApi.questionMaterials(sourceForCategory(categoryId), user?.id), [key], { cacheKey: `questions:${key}` });
+  const data = useAsyncData(signal => catalogWorkspaceApi.questionMaterials(sourceForCategory(categoryId), user?.id, { signal }), [key], { cacheKey: `questions:${key}` });
   const materials = useMemo(() => (Array.isArray(data.data?.results) ? data.data.results : []), [data.data]);
   return { ...data, materials };
 }
@@ -70,7 +70,7 @@ export default function Questions({ user = null }) {
   const { t, direction } = useI18n();
   const [params] = useSearchParams();
   const pilot = useAsyncData(
-    (signal) => user?.id ? learnFromOthersApi.options(signal) : Promise.resolve(null), [user?.id]
+    (signal) => user?.id ? learnFromOthersApi.options(signal) : Promise.resolve(null), [user?.id], { cacheKey: "curriculum:options" }
   );
   const selected = pilot.data?.selected?.question_sources?.length ? pilot.data.selected : null;
   const isPilot = Boolean(selected?.id && params.get("curriculum") === selected.id);
@@ -87,7 +87,7 @@ export default function Questions({ user = null }) {
         {isPilot ? <PilotQuestions key={`${user.id}/${selected.id}/${params.get("source")}/${params.get("sheet")}`}
           destination={selected} source={params.get("source")} sheetId={params.get("sheet")} />
           : params.has("curriculum")
-            ? pilot.loading ? <LoadingPanel /> : <ErrorPanel message={t("pilot.unavailable")} />
+            ? pilot.loading ? <LoadingPanel routePending /> : <ErrorPanel message={t("pilot.unavailable")} />
             : <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
               {categories.map((category) => <Fragment key={category.id}>
                 <CategoryCard category={category} />
@@ -125,7 +125,7 @@ function PilotQuestions({ destination, source, sheetId }) {
       <CatalogTile key={item} title={t(sources[item])} meta={t(`${sources[item]}Meta`)} kind="question" icon="book-open" to={pilotQuestionPath(destination.id, item)} />
     )}
   </section>;
-  if (loading) return <LoadingPanel />;
+  if (loading) return <LoadingPanel routePending />;
   if (error) return <ErrorPanel message={error} />;
   if (sheetId) return <section aria-label={data.title}>
     <QuestionDirectoryHeader id="pilot-question-sheet" title={data.title} backTo={backTo} backLabel={t(sources[source])} />

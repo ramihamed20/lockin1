@@ -1,59 +1,9 @@
 @layer interaction {
-  .motion6-route-layers { display: contents; }
-  .motion6-route-clip, .motion6-cover-flight {
-    position: fixed;
-    overflow: hidden;
-    pointer-events: none;
-  }
-  .motion6-route-copy, .motion6-route-copy * {
-    pointer-events: none !important;
-    animation: none !important;
-    transition: none !important;
-  }
-  .motion6-cover-flight {
-    inset: 0 auto auto 0;
-    z-index: 3;
-    transform-origin: 0 0;
-    border-radius: var(--radius-md, 12px);
-  }
-  .motion6-cover-flight > .sheet-library-cover { width: 100%; height: 100%; margin: 0; }
-  [data-motion6-cover-in-flight] { visibility: hidden; }
-  .motion6-material-cover { min-block-size: clamp(88px, 13vw, 128px); margin-block: 0 14px; }
   .page-shell[data-motion6-route-active] { overflow-x: clip; }
-  .motion6-route-sheet {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    background: var(--bg);
-    box-shadow: -12px 0 32px rgb(0 0 0 / 0.14);
-  }
-  [dir="rtl"] .motion6-route-sheet {
-    box-shadow: 12px 0 32px rgb(0 0 0 / 0.14);
-  }
-  [data-motion6-await-exit] { opacity: 0 !important; pointer-events: none !important; }
-  [data-motion6-route-enter] { position: relative; z-index: 1; }
+  [data-motion6-route-enter] { position: relative; z-index: 1; transform-origin: center top; }
   /* Motion 6 owns the entrance for the entire visit, not just while the
      transient page marker is present. Never restart the legacy keyframe. */
   :root[data-lockin-motion-version="6.0"] :is(.questions-category-grid > .catalog-tile, .review-center-layout > .review-daily-entry, .review-center-layout > .weekly-recall-entry) { animation: none !important; }
-  [data-motion6-cascade-item] { will-change: opacity, translate; }
-  [data-motion6-route-enter="forward"] {
-    isolation: isolate;
-  }
-  [data-motion6-route-enter="forward"]::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    pointer-events: none;
-    background: var(--bg);
-    top: calc(-1 * var(--motion6-gutter-top, 48px));
-    bottom: -100vh;
-    left: calc(-1 * var(--motion6-gutter-left, 48px));
-    right: calc(-1 * var(--motion6-gutter-right, 48px));
-    box-shadow: -12px 0 32px rgb(0 0 0 / 0.14);
-  }
-  [dir="rtl"] [data-motion6-route-enter="forward"]::before {
-    box-shadow: 12px 0 32px rgb(0 0 0 / 0.14);
-  }
   [data-motion6-driven] {
     animation: none !important;
     transition-property: none !important;
@@ -103,9 +53,6 @@
   }
   .mobile-drawer[data-motion6-drawer]:not([data-motion6-compositor]) {
     transform: translate3d(var(--motion6-drawer-offset, 0px), 0, 0) !important;
-  }
-  .mobile-drawer [data-motion6-drawer-choice] {
-    color: var(--color-primary);
   }
   .drawer-backdrop[data-motion6-drawer] {
     -webkit-backdrop-filter: none !important;

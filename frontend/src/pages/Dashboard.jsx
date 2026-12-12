@@ -29,12 +29,12 @@ import { sheetCoverTone, sheetReadingPosition } from "../lib/sheetPresentation.j
  */
 export default function Dashboard({ user, themeSettings, activeTheme }) {
   const { t } = useI18n();
-  const learning = useAsyncData(signal => progressApi.learningDashboard({ signal }), [user?.id], { cacheKey: `dashboard-learning:${user?.id || ""}` });
-  const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: `dashboard-recent:${user?.id || ""}` });
-  const bank = useAsyncData(signal => reviewApi.getBank("", { signal }), [user?.id], { cacheKey: `dashboard-bank:${user?.id || ""}` });
-  const xp = useAsyncData(signal => motivationApi.xpSummary({ signal }), [user?.id], { cacheKey: `dashboard-xp:${user?.id || ""}` });
-  const streak = useAsyncData(() => motivationApi.streakSummary({ scope: user }), [user?.id], { cacheKey: `dashboard-streak:${user?.id || ""}` });
-  const review = useAsyncData(signal => reviewApi.getQueue("", { signal }), [user?.id], { cacheKey: `dashboard-queue:${user?.id || ""}` });
+  const learning = useAsyncData(signal => progressApi.learningDashboard({ signal }), [user?.id], { cacheKey: "progress:dashboard" });
+  const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: "progress:recent" });
+  const bank = useAsyncData(signal => reviewApi.getBank(user?.id || "", { signal }), [user?.id], { cacheKey: "review:bank" });
+  const xp = useAsyncData(signal => motivationApi.xpSummary({ signal }), [user?.id], { cacheKey: "progress:xp" });
+  const streak = useAsyncData(signal => motivationApi.streakSummary({ signal }), [user?.id], { cacheKey: "progress:streak" });
+  const review = useAsyncData(signal => reviewApi.getQueue(user?.id || "", { signal }), [user?.id], { cacheKey: "review:queue" });
   const summaries = [learning, bank, xp, streak];
   const summaryLoading = summaries.some(section => section.loading);
   const failedSummaries = summaries.filter(section => section.error);
@@ -44,7 +44,7 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
   // Continue already offers the latest sheet, so the list below starts with the
   // one before it; a student with no sheets sees Continue's invitation alone.
   const otherRecent = recent.slice(1);
-  return <Page title="Dashboard" showHeading={false} motionStage={summaryLoading ? "pending" : "content"}>
+  return <Page title="Dashboard" showHeading={false}>
     <div className="dashboard">
       <OfflineIndicator userId={user?.id} inline />
       <ContinueCard sheetEntry={recent[0] || null} user={user} character={themeSettings.character} theme={activeTheme} loading={recentStudy.loading && !recentStudy.data} />
