@@ -39,6 +39,8 @@ jobs:
           python-version: "3.13.14"
           cache: pip
           cache-dependency-path: backend/pyproject.toml
+      - name: Verify private admission policy
+        run: python3 -m unittest discover -s scripts/security -p test_admission.py
       - name: Install backend
         working-directory: backend
         run: python -m pip install -e ".[dev]"
