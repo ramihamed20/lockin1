@@ -329,7 +329,8 @@ export function RouteLoadingBoundary({ children }) {
   const location = useLocation();
   const { direction, enabled } = useMotionPolicy();
   const startedAt = useMemo(() => ({ at: performance.now() }), [location]);
-  const visit = location.pathname + (new URLSearchParams(location.search).has("curriculum") ? location.search : "");
+  const params = new URLSearchParams(location.search);
+  const visit = location.pathname + (params.has("curriculum") || location.pathname === "/materials" && params.has("year") ? location.search : "");
   const content = <Suspense fallback={<RouteLoadingPage />}>{children}</Suspense>;
   return <RouteLoadingStart.Provider value={startedAt.at}>
     {EXPRESSIVE_MOTION && enabled ? <ExpressiveRoutes path={location.pathname} visit={visit} direction={direction}>{content}</ExpressiveRoutes> : content}
