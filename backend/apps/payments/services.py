@@ -56,25 +56,28 @@ def create_payment(
         or subscription.plan_version_id != price.plan_version_id
     ):
         raise ValueError("Payment price and subscription must describe the same account plan.")
-    existing = Payment.objects.filter(account=account, idempotency_key=idempotency_key).first()
-    if existing is not None:
-        return existing, False
     now = timezone.now()
     snapshot = _price_snapshot(price)
     if account.primary_user is not None:
         snapshot["policy_version"] = account.primary_user.policy_version
-    payment = Payment.objects.create(
+    # The unique (account, idempotency_key) constraint arbitrates concurrent retries.
+    # Only the winning transaction may emit a transition or domain event.
+    payment, created = Payment.objects.get_or_create(
         account=account,
-        subscription=subscription,
-        price=price,
-        amount_minor=price.amount_minor if amount_minor is None else amount_minor,
-        currency=price.currency,
-        currency_exponent=price.currency_exponent,
-        status=Payment.Status.INITIATED,
         idempotency_key=idempotency_key,
-        price_snapshot=snapshot,
-        initiated_at=now,
+        defaults={
+            "subscription": subscription,
+            "price": price,
+            "amount_minor": price.amount_minor if amount_minor is None else amount_minor,
+            "currency": price.currency,
+            "currency_exponent": price.currency_exponent,
+            "status": Payment.Status.INITIATED,
+            "price_snapshot": snapshot,
+            "initiated_at": now,
+        },
     )
+    if not created:
+        return payment, False
     PaymentTransition.objects.create(
         payment=payment,
         from_status="",
