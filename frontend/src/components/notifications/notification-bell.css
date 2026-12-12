@@ -22,14 +22,21 @@
       var(--notification-bell-right, 0px) var(--notification-bell-bottom, 0px),
       var(--notification-bell-right, 0px) var(--notification-bell-top, 0px),
       var(--notification-bell-left, 0px) var(--notification-bell-top, 0px), 0 0);
+    background: transparent;
+  }
+
+  /* The rectangular hole belongs only to hit testing, never to the visible
+     backdrop. A continuous shade leaves the bell glyph as the sole indicator. */
+  .notifications-backdrop-shade {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-backdrop);
+    pointer-events: none;
     background: color-mix(in srgb, var(--overlay) 28%, transparent);
-    -webkit-backdrop-filter: blur(1px);
-    backdrop-filter: blur(1px);
     animation: notifications-backdrop-in 180ms ease-out both;
   }
 
-  .notifications-backdrop.is-closing {
-    pointer-events: auto;
+  .notifications-backdrop-shade.is-closing {
     animation: notifications-backdrop-out 150ms var(--ease-in-soft) both;
   }
 
@@ -428,13 +435,13 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .notifications-backdrop,
-    .notifications-backdrop.is-closing {
+    .notifications-backdrop-shade,
+    .notifications-backdrop-shade.is-closing {
       animation: none;
     }
   }
 
-  :root[data-lockin-motion="reduced"] :is(.notifications-backdrop, .notifications-backdrop.is-closing) {
+  :root[data-lockin-motion="reduced"] :is(.notifications-backdrop-shade, .notifications-backdrop-shade.is-closing) {
     animation: none;
   }
 
@@ -457,8 +464,9 @@
 }
 
 /* The bell itself is the selected indicator, not a surrounding tile. */
-:root .notifications-menu-wrap .notification-bell[aria-expanded="true"] {
+:root .notifications-menu-wrap .notification-bell:is([aria-expanded="true"], :active, :focus-visible) {
   color: var(--accent-text, var(--color-primary));
+  -webkit-tap-highlight-color: transparent;
   background: transparent !important;
   background-image: none !important;
   border-color: transparent !important;
@@ -468,4 +476,8 @@
   fill: currentColor;
   stroke: currentColor;
 }
-:root .notifications-menu-wrap .notification-bell[aria-expanded="true"]:not(:focus-visible) { outline: none; }
+:root .notifications-menu-wrap .notification-bell:is([aria-expanded="true"], :active, :focus-visible) { outline: none; }
+:root .notifications-menu-wrap .notification-bell:focus-visible > svg {
+  filter: drop-shadow(0 0 1px currentColor) drop-shadow(0 0 2px currentColor);
+  stroke-width: 2.8;
+}
