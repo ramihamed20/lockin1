@@ -14,10 +14,10 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
  * "not found" state.
  */
 test("every catalogue screen separates 'not loaded yet' from 'nothing here'", async () => {
-  const materials = await read("../src/pages/Materials.jsx");
+  const materials = (await read("../src/pages/MaterialsDirectory.jsx")) + (await read("../src/pages/Materials.jsx"));
   const workspace = await readWorkspaceSource();
 
-  // Materials, CatalogMaterialSheets and CatalogSheetStudy live here. The
+  // Materials directory and its independently loaded detail screens. The
   // Sheet Summary is now the study reader in summary mode, so it gates in the
   // workspace with every other reader screen.
   const gates = materials.match(/if \(loading\) return/g) || [];
