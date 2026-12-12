@@ -78,7 +78,7 @@ function PilotMaterials({ destination }) {
 
 function PrimaryMaterials({ user, destination = null, university = "" }) {
   const { t } = useI18n();
-  const { materials, loading, error, reload, refresh } = useCatalogMaterials(user);
+  const { materials, loading, error, reload, refresh } = useCatalogMaterials(user, { summary: true });
 
   // A directory that has not arrived is not a directory that is empty. Telling a
   // student "you have no subjects" while the request is still in flight -- or
@@ -107,7 +107,7 @@ function CatalogMaterialCard({ material }) {
   const { t } = useI18n();
   const to = `/materials/catalog/${material.slug}`;
   const onTransitionClick = useMaterialTransition(material.slug, to);
-  const count = t("materials.sheetCount", { count: material.sheets.length });
+  const count = t("materials.sheetCount", { count: material.sheets?.length ?? material.sheetCount ?? 0 });
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
   return (
     <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to} onClick={onTransitionClick}>
