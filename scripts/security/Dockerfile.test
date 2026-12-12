@@ -1,0 +1,10 @@
+FROM python:3.13.14-slim
+WORKDIR /src
+COPY backend/ backend/
+COPY scripts/security/ scripts/security/
+COPY .github/workflows/ci.yml .github/workflows/ci.yml
+WORKDIR /src/backend
+RUN python -m pip install --no-cache-dir -e '.[dev]' PyYAML==6.0.3 \
+ && cp ../scripts/security/test_boundaries.py apps/content/tests/test_security_boundaries.py
+ENV PYTHONDONTWRITEBYTECODE=1 HOME=/tmp COVERAGE_FILE=/tmp/.coverage
+USER 10001:10001
