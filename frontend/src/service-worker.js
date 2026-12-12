@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 /* global __APP_VERSION__ */
+import { allowsSharedAsset } from "./pwa/cachePolicy.js";
 import { readPushBinding, writePushBinding } from "./pwa/pushStorage.js";
 import { notificationFromPush } from "./pwa/pushMessage.js";
 import { clientsClaim } from "workbox-core";
@@ -56,7 +57,7 @@ const codeAssetPattern = /^assets\/[^/]+\.(?:m?js|css)$/i;
 const optionalAssetExtensions = /\.(?:avif|webp|png|jpe?g|svg|gif|woff2?|m?js|css)$/i;
 const publicAssetDirectory = /^(?:assets|avatars|card|icons|static)\//;
 const publicStyles = new Set(["startup.css", "public-search.css", "public-search-tokens.css"]);
-const privateCacheControl = /(?:^|,)\s*(?:private|no-store)(?=\s*(?:[,=]|$))/i;
+
 const optionalAssetCacheLimit = 96;
 // Optional art is not a downloaded study document. Avoid retaining unusually
 // large responses whose transfer length exceeds this cap.
@@ -98,7 +99,7 @@ function fetchOptionalAsset(cache, request, { maxBytes = optionalAssetMaxTransfe
       // Clone synchronously for Cache.put and any overlapping same-URL callers
       // before returning the primary response to event.respondWith.
       const canCache = response.status === 200 && response.type === "basic" && !response.redirected
-        && !privateCacheControl.test(response.headers.get("Cache-Control") || "");
+        && allowsSharedAsset(response.headers);
       const hasContentLength = response.headers.has("Content-Length");
       const transferBytes = hasContentLength ? Number(response.headers.get("Content-Length")) : 0;
       const cacheCopy = canCache && !(transferBytes > maxBytes) ? response.clone() : null;
@@ -135,7 +136,7 @@ function fetchOptionalAsset(cache, request, { maxBytes = optionalAssetMaxTransfe
 // contain private account or study data.
 workerScope.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET" || request.cache === "no-store" || request.headers.has("Range")) return;
+  if (request.method !== "GET" || request.cache === "no-store" || request.headers.has("Range") || request.headers.has("Authorization")) return;
   const url = new URL(request.url);
   if (url.origin !== workerScope.location.origin || url.pathname.startsWith("/api/")) return;
   if (request.mode === "navigate") {
