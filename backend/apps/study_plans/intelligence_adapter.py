@@ -34,8 +34,8 @@ from apps.accounts.models import User
 from apps.entitlements.services import entitlement_decision
 
 from .models import StudyPlanItem
-from .runner_v3 import replan_user_v3
-from .services import PlanChanged, plan_today, profile_for
+from .runner_v3 import available_study_minutes, replan_user_v3
+from .services import PlanChanged, plan_today, profile_for, validate_day
 from .v3_models import (
     PlanPatchProposal,
     PlanRevision,
@@ -117,14 +117,32 @@ def _select_target_plan(user: User, plan_id: UUID | None = None) -> StudyPlan | 
     )
 
 
-def _today_scheduled_minutes(user: User) -> int:
-    today = plan_today(profile_for(user))
-    items = StudyPlanItem.objects.filter(
-        user=user,
-        scheduled_date=today,
-        status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
-    ).values_list("duration_minutes", flat=True)
-    return sum(int(m or 0) for m in items)
+def _require_recovery_enabled() -> None:
+    from apps.intelligence.flags import is_flag_enabled
+
+    if not is_flag_enabled("smart_recovery_v1", fresh=True):
+        raise PermissionDenied("Smart Recovery is disabled.")
+
+
+def _capacity_today(user: User, plan: StudyPlan) -> tuple[int, int]:
+    profile = profile_for(user)
+    today = plan_today(profile)
+    if plan.target_date < today:
+        raise ValidationError({"plan": "The study plan deadline has passed."})
+    capacity = available_study_minutes(
+        profile,
+        day=today,
+        plans=StudyPlan.objects.filter(user=user, status__in=_ACTIVE_PLAN_STATUSES),
+    )
+    items = (
+        StudyPlanItem.objects.filter(
+            user=user,
+            scheduled_date=today,
+        )
+        .exclude(status__in=(StudyPlanItem.Status.DISMISSED, StudyPlanItem.Status.SUPERSEDED))
+        .values_list("duration_minutes", flat=True)
+    )
+    return capacity, max(0, capacity - sum(items))
 
 
 def serialize_patch_proposal(proposal: PlanPatchProposal) -> dict[str, Any]:
@@ -184,6 +202,12 @@ def propose_plan_patch(
     """Create a validated, non-mutating PlanPatchProposal respecting all Study Plan 3.0 guards."""
     User.objects.select_for_update().get(pk=user.pk)
     _require_premium_entitlement(user)
+    _require_recovery_enabled()
+    if source_intervention_id is not None:
+        from apps.intelligence.models import Intervention
+
+        if not Intervention.objects.filter(pk=source_intervention_id, user=user).exists():
+            raise NotFound("Intervention not found.")
 
     if client_request_id is not None:
         existing = PlanPatchProposal.objects.filter(
@@ -195,7 +219,7 @@ def propose_plan_patch(
     plan = _select_target_plan(user, plan_id=plan_id)
     if plan is None:
         raise ValidationError({"plan": "No active study plan available for adaptation."})
-    if plan.status == StudyPlan.Status.PAUSED:
+    if plan.status not in _ACTIVE_PLAN_STATUSES:
         raise ValidationError(
             {"plan": "Cannot propose automatic patches while study plan is paused."}
         )
@@ -215,10 +239,9 @@ def propose_plan_patch(
         raise ValidationError({"sheet": "Target content is quarantined due to a quality defect."})
 
     est_m = max(5, min(60, int(estimated_minutes)))
-    prof = profile_for(user)
-    daily_budget = max(15, int(getattr(prof, "daily_minutes", 90) or 90))
-    scheduled_today = _today_scheduled_minutes(user)
-    remaining_today = max(0, daily_budget - scheduled_today)
+    daily_budget, remaining_today = _capacity_today(user, plan)
+    if not plan.auto_replan_enabled and est_m > remaining_today:
+        raise ValidationError({"plan": "Insufficient time today for a manual addition."})
 
     # Determine minor_within_budget vs major_requires_approval without raising daily_minutes.
     if est_m <= remaining_today and est_m <= 25:
@@ -331,9 +354,20 @@ def apply_plan_patch(
     if plan is None or plan.status not in _ACTIVE_PLAN_STATUSES:
         raise ValidationError({"plan": "Target study plan is no longer active."})
 
+    if (
+        proposal.patch_type == PlanPatchProposal.PatchType.REBALANCE_WITHIN_BUDGET
+        and not plan.auto_replan_enabled
+    ):
+        raise ValidationError({"plan": "Automatic replanning is disabled for this study plan."})
+
     # Reject if any targeted sheet was quarantined between propose and apply!
     for op in list(proposal.proposed_operations or []):
         sheet_uuid = UUID(str(op["sheet_id"])) if op.get("sheet_id") else None
+        if (
+            sheet_uuid
+            and PlanScopeExclusion.objects.filter(plan=plan, sheet_id=sheet_uuid).exists()
+        ):
+            raise ValidationError({"sheet": "This sheet is now excluded from the study plan."})
         if _is_sheet_quarantined(sheet_uuid):
             proposal.status = PlanPatchProposal.Status.CANCELLED
             proposal.confirm_token = ""
@@ -342,13 +376,22 @@ def apply_plan_patch(
                 {"sheet": "Target content was quarantined; proposal cancelled safely."}
             )
 
+    _require_recovery_enabled()
+
     # Optimistic concurrency revision fence (409 PlanChanged).
     actual_rev = current_plan_revision_counter(user, plan)
-    target_rev = (
-        int(expected_revision) if expected_revision is not None else int(proposal.expected_revision)
-    )
-    if actual_rev != target_rev:
+    # Confirmation is bound to the revision the student actually previewed.
+    if actual_rev != proposal.expected_revision or (
+        expected_revision is not None and int(expected_revision) != actual_rev
+    ):
         raise PlanChanged()
+
+    _, remaining_today = _capacity_today(user, plan)
+    if not plan.auto_replan_enabled:
+        minutes = sum(int(op["estimated_minutes"]) for op in proposal.proposed_operations)
+        if minutes > remaining_today:
+            raise PlanChanged()
+        validate_day(user, plan_today(profile_for(user)), minutes)
 
     # Snapshot current future schedule into `before_revision` for lossless rollback.
     today = plan_today(profile_for(user))
@@ -401,12 +444,6 @@ def apply_plan_patch(
         ckey = str(op.get("canonical_key") or f"intel:{proposal.pk}")[:240]
         sheet_uuid = UUID(str(op["sheet_id"])) if op.get("sheet_id") else None
         subj_uuid = UUID(str(op["catalog_subject_id"])) if op.get("catalog_subject_id") else None
-
-        if (
-            sheet_uuid is not None
-            and PlanScopeExclusion.objects.filter(plan=plan, sheet_id=sheet_uuid).exists()
-        ):
-            continue
 
         existing_pool = (
             TaskPoolItem.objects.filter(user=user, canonical_key=ckey)

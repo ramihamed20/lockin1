@@ -33,7 +33,7 @@ from uuid import uuid4
 
 import pytest
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
@@ -87,7 +87,7 @@ from apps.study_plans.intelligence_adapter import (
     rollback_plan_patch,
 )
 from apps.study_plans.models import StudyPlanItem, StudyPlanProfile
-from apps.study_plans.services import PlanChanged
+from apps.study_plans.services import PlanChanged, plan_today
 from apps.study_plans.v3_models import (
     PlanPatchProposal,
     PlanScopeExclusion,
@@ -354,8 +354,8 @@ def test_scenario_20_study_plan_adapter_invariants_80_cap_revision_lock_and_roll
     _enable_all_p2_flags()
     student = _make_user("sp_student@example.test")
     _grant_entitlement(student, "content.premium")
-    prof = StudyPlanProfile.objects.create(user=student, daily_minutes=60)
-    today = timezone.localdate()
+    prof = StudyPlanProfile.objects.create(user=student, daily_minutes=60, weekdays=list(range(7)))
+    today = plan_today(prof)
 
     plan = StudyPlan.objects.create(
         user=student,
@@ -432,6 +432,18 @@ def test_scenario_20_study_plan_adapter_invariants_80_cap_revision_lock_and_roll
     assert prop["estimated_minutes_delta"] == 0
     assert prop["confirm_token"]
 
+    # A changed calendar or emergency stop must also fence existing approvals.
+    prof.date_minutes = {str(today): 0}
+    prof.save(update_fields=["date_minutes"])
+    with pytest.raises(PlanChanged):
+        apply_plan_patch(user=student, proposal_id=prop["id"], confirm_token=prop["confirm_token"])
+    prof.date_minutes = {}
+    prof.save(update_fields=["date_minutes"])
+    ConfigurationEntry.objects.filter(key="smart_recovery_v1").update(value=False)
+    with pytest.raises(PermissionDenied):
+        apply_plan_patch(user=student, proposal_id=prop["id"], confirm_token=prop["confirm_token"])
+    ConfigurationEntry.objects.filter(key="smart_recovery_v1").update(value=True)
+
     # Wrong expected_revision -> 409 PlanChanged!
     with pytest.raises(PlanChanged):
         apply_plan_patch(
@@ -440,6 +452,17 @@ def test_scenario_20_study_plan_adapter_invariants_80_cap_revision_lock_and_roll
             confirm_token=prop["confirm_token"],
             expected_revision=prop["expected_revision"] + 99,
         )
+
+    # A caller cannot replace the persisted revision with a newer counter.
+    StudyPlan.objects.filter(pk=plan.pk).update(revision=plan.revision + 1)
+    with pytest.raises(PlanChanged):
+        apply_plan_patch(
+            user=student,
+            proposal_id=prop["id"],
+            confirm_token=prop["confirm_token"],
+            expected_revision=prop["expected_revision"] + 1,
+        )
+    StudyPlan.objects.filter(pk=plan.pk).update(revision=plan.revision)
 
     # Apply with valid confirm_token + expected_revision!
     applied = apply_plan_patch(
