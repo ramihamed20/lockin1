@@ -23,6 +23,7 @@ def routes(source, prefix="", stack=()):
 
 if __name__ == "__main__":
     print("# API registration matrix")
+    print("\nPhase II uses scripts/security/runtime_routes.py to resolve method and policy metadata in test settings. No runner output was available. Dynamic and object decisions remain pending.")
     print("""
 Static path declarations under /api/v1/, including conditional cosmetics.
 Run python3 scripts/security/api_inventory.py to regenerate. Each row is pending

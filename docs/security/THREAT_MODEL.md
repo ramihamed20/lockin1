@@ -13,3 +13,7 @@ Students and staff use an untrusted browser, sometimes offline. Cloudflare and t
 | Backups, compromised host | Separate deletion authority and decryption keys | Timed isolated restore |
 
 Prioritize financial integrity, privileged identity and release integrity. Authorized readers can capture content. Quotas must accommodate normal PDF navigation and accessibility tools.
+
+## Phase II
+
+Include the interval between image publication and scan completion, a compromised mutable tag and disclosure of private workflow metadata through public signing. Require independent expected digests and an explicit disclosure decision.

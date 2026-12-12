@@ -13,3 +13,7 @@ Decision defaults to HOLD. This is proposed promotion policy. A staging build or
 | Operations | Require staging smoke, compatibility, performance, rollback and restore evidence |
 
 Block on missing evidence, scanner errors, critical results or unacceptable high findings. Never upload raw scanner output containing sensitive values. Any exception needs owner, affected artifact, risk rationale, compensating control, test, UTC expiry and independent approval. Reject stale exceptions. No exceptions are granted here. Explicit owner release approval is separate.
+
+## Phase II
+
+The staging workflow now defines digest-specific Trivy scans and a separate OIDC signing job. The isolated PostgreSQL workflow is independent. Required check configuration, host admission and full-history secret scanning remain outstanding. Fail closed on missing evidence.

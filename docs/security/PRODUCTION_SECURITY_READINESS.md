@@ -18,3 +18,20 @@ Outstanding engineering work includes signed admission, common immutable release
 Owner actions are to provide scoped staging deployment and observability access, confirm recovery contacts, review provider plans, designate release reviewers and approve a protected restore target. Never submit raw credentials in chat. Confirm private registry permissions, GitHub rules and Cloudflare Access/WAF entitlements in their consoles.
 
 Estimated new fixed subscription spend from this patch is USD 0 per month. Variable spend is unknown. Estimate monthly Actions minutes above allowance times runner rate plus incremental registry and backup GB-months times storage rates, restore transfer and selected plan upgrades. Billing data and retention volumes were unavailable. Follow SECURE_DEPLOYMENT_2_0.md for rollback.
+
+## Phase II • superseding decision
+
+HOLD. The eight original commits changed 24 files. Their local copies matched the GitHub blob IDs at 146b97da. The old green builds do not establish the current revision. GitHub reported an account payment or spending-limit block before the isolated runner started on 2abd0b76. No live application or infrastructure evidence was obtained.
+
+| Control and location | Status | Evidence and risk | Owner action |
+|---|---|---|---|
+| Payment retry in backend/apps/payments/services.py | Implemented | Syntax checked. PostgreSQL interleaving remains untested | Restore Actions and require the concurrency job |
+| API metadata and boundary fixtures in scripts/security | Implemented | Resolver and fixtures compiled only. No runtime role matrix | Restore Actions |
+| Three existing workflows plus lockin-security.yml | Implemented and verified | Local SHA and credential persistence checks only across four available definitions. Other workflow coverage unknown | Verify repository rules and access |
+| Staging image scan and signing in staging-images.yml | Configuration prepared but not applied | YAML parsed. No actual signatures or scan evidence | Review transparency disclosure and restore Actions |
+| scripts/security/admission.py | Implemented and verified | Four mock tests only. No host integration, real cryptographic rejection or rollback evidence | Provide staging operator access |
+| SSH, edge and backup templates in scripts/security/staging | Configuration prepared but not applied | Shell syntax and selected config values checked. No live validation | Provision isolated recovery target and backup identity |
+| MFA, sessions, AI budgets, content isolation, wallet reconciliation and full authorization | Blocked | No end-to-end evidence. Additional implementation remains | Enable a disposable test environment and verify owner recovery before MFA enforcement |
+| Production promotion, host hardening, CDN rules, history scan, restoration and device measurements | Blocked | No authenticated control-plane, history checkout, host or device measurements | Confirm access, retained digests, provider plans and recovery path |
+
+No changes to main, production, owner MFA, real balances or database schema. A successful staging workflow alone cannot authorize promotion.

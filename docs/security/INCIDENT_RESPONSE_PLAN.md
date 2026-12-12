@@ -14,3 +14,7 @@ Proposed • no alert transport activated. The on-call operator opens a restrict
 | Rising 5xx, disk pressure or outage | Pause rollouts and optional tasks, check capacity and last change | Readiness and representative requests stable |
 
 Aggregate 401/403/429, authentication failures, administrative changes, content bytes, ledger reconciliation failures, deployment decisions, configuration drift, backup lag and host saturation. Establish baselines on staging before paging. Deduplicate by incident and send only ID, environment, severity, category and UTC timestamp to a restricted channel. Test a synthetic event before enabling. Record timeline, impact, evidence retention, owner and regression test for every incident.
+
+## Phase II
+
+On scan or signature failure suspend staging consumption, preserve the digest and run ID, investigate the publisher and require independent reverification before restart. A billing-blocked job provides no clearance.

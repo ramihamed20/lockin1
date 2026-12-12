@@ -13,3 +13,7 @@ Source evidence in backend/apps/payments includes atomic service operations, row
 | Staff adjustment | Fresh MFA, scoped capability, immutable actor, reason and linked compensating entry |
 
 Use independent connections and synthetic accounts. Reconcile opening balance plus signed entries against closing balance, payment state, refunds and grants. Pause settlement on mismatches and retain restricted evidence. No schema or financial records changed. Append-only enforcement, migration correctness, reconciliation and these tests remain unverified.
+
+## Phase II
+
+create_payment now uses get_or_create on the account and idempotency key inside the existing atomic transaction. Only the creator emits the initial transition and event. The two-connection PostgreSQL test checks the stored amount, single row and transition. Execution is blocked. This does not establish wallet double-spend protection or conflicting-payload rejection.

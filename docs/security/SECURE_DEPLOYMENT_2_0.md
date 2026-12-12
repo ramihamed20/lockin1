@@ -11,3 +11,22 @@ Before any change, capture the running commit, resolved per-service digests, con
 5. Lock staging, preflight storage and migrations, deploy by digest, check readiness and smoke tests and record actual running digests. Require explicit owner approval tied to this exact manifest before production. A changed digest invalidates approval.
 
 Prefer serial replacement on the shared 4 GiB host until peak memory measurements justify overlapping stacks. Use expand/backfill/contract across releases. Remove obsolete columns only after the rollback horizon.
+
+## Phase II • staging evidence only
+
+The scan matrix uses the two build output digests and rejects HIGH and CRITICAL findings. Signing follows those scans. Publishing still precedes scanning. The existing host timer has not been modified and must not be treated as an admission controller. The build manifest describes evidence at build time only. Require independent successful security and scan jobs for the same commit. Do not grant approval based on a mutable tag.
+
+Public Sigstore transparency records may reveal private repository identity and artifact metadata. Signing fails closed unless the owner approves disclosure via LOCKIN_STAGING_PUBLIC_SIGSTORE_APPROVED=true. If disclosure is unacceptable, keep the hold and provision a private signing service. No signing key is stored in source.
+
+On a trusted staging operator checkout install independently verified Cosign and Trivy binaries and authenticate to private GHCR with read-only access. Obtain COMMIT, BACKEND and EDGE digests from the approved build independently of the manifest. Run the following from the staging Compose project using the same project and configuration flags as the host.
+
+```sh
+set -eu
+backend_id=$(docker compose ps -q backend)
+edge_id=$(docker compose ps -q edge)
+python3 scripts/security/admission.py staging-images.json "$COMMIT" \
+  --backend "$BACKEND" --edge "$EDGE" \
+  --backend-container "$backend_id" --edge-container "$edge_id"
+```
+
+The script first verifies signatures and rescans the two images, then compares local immutable image IDs with running containers and checks selected host settings. A denial requires operator review. A pass establishes neither database health nor rollback compatibility. No automatic deployment is wired to this command. Retain a prior approved digest pair and exercise the same checks on an isolated rollback stack before enabling automation. This process cannot promote the environment-specific frontend.

@@ -1,5 +1,7 @@
 # API registration matrix
 
+Phase II uses scripts/security/runtime_routes.py to resolve method and policy metadata in test settings. No runner output was available. Dynamic and object decisions remain pending.
+
 Static path declarations under /api/v1/, including conditional cosmetics.
 Run python3 scripts/security/api_inventory.py to regenerate. Each row is pending
 method, role, queryset, object and property checks. DRF defaults require

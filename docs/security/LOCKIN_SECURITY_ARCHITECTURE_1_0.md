@@ -19,3 +19,7 @@ These are review targets, not certifications. No individual ASVS requirement has
 - [OWASP Top 10 2025](https://owasp.org/Top10/2025/) A02 configuration and A03 supply chain map to build checks and action pinning. [API 2023](https://owasp.org/API-Security/) API1, API3, API5 and API9 guide the route matrix. API4 and API6 guide quota and payment tests.
 - [NIST SSDF 1.1](https://csrc.nist.gov/projects/ssdf) PO.4 release criteria, PS.2 release integrity and PW.8 testing. [SLSA 1.2](https://slsa.dev/spec/v1.2/) Build track evidence pending, no level asserted.
 - [CIS Docker 1.9.1](https://www.cisecurity.org/benchmark/docker) and [Ubuntu 24.04 LTS 2.0.0](https://www.cisecurity.org/benchmark/ubuntu_linux) are runtime review baselines. Apply zero trust by verifying each service and user operation regardless of network location.
+
+## Phase II
+
+The new admission command is an operator check. It is not enforced by the staging host. Identity recovery, provider budget limits and live role checks remain pending.
