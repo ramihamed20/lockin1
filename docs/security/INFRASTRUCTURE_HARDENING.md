@@ -1,0 +1,10 @@
+# Infrastructure review and change sequence
+
+Source observations only. Backend and edge use multi-stage builds and UID 10001. Production Compose includes read-only roots, dropped capabilities, no-new-privileges, temporary storage, memory ceilings and health checks for selected services. Database and application credentials have separate references. Validate the rendered service set, effective users, mounts, socket absence, seccomp, AppArmor, CPU and PID limits, log rotation and effective listeners on Staging. Limit sums are not reserved memory. The scanner alone has a 4 GiB ceiling, so do not assume space for overlapping deployments.
+
+1. Record host owner, recovery console and a verified second key-based login. Review SSH policy, sudo membership, systemd timers, unattended updates, ownership and authentication logs. Require explicit approval and recovery access before production network changes.
+2. Compare provider firewall, host listeners, Docker publishing and tunnel ingress with intended services. Verify private database access, runtime non-superuser grants, connection budget, backup role and volume encryption. Use RLS only after proving tenant context survives pooling safely.
+3. Validate Cloudflare Access for preview, strict origin TLS where applicable, tunnel-only ingress where configured, overwritten forwarding headers and cache bypass for identity, files and APIs. Check cache behavior across accounts. Tune WAF and endpoint limits in observation mode before enforcement.
+4. Review GitHub rulesets, reviews, required checks, force push and deletion restrictions, workflow ownership, collaborators, deploy keys, apps, registry visibility and pull token scopes. No provider state established. If required checks or edge controls are unavailable, require an independently reviewed release manifest and application-side enforcement.
+
+Record configuration revisions before changes. Revert one layer at a time from the recovery console if probes fail. No server or provider configuration was modified here.
