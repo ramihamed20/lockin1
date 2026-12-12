@@ -1,0 +1,12 @@
+# Security baseline • e66249491dd9e3860b5211efad3da1797a64bd1c
+
+Partial source review of private ramihamed20/lockin1. Inspected both application Dockerfiles, Compose production and staging settings, edge directives, production Django settings, DRF defaults, URL registrations, selected account, payment, entitlement, file and intelligence modules, worker fetch logic and CI and staging-images workflows. No complete clone, history scan, image inspection, provider console or live host evidence.
+
+| Priority | Confirmed configuration evidence | Disposition |
+|---|---|---|
+| High | The two build workflows select external actions by movable version references, including in package-writing jobs | Pin reviewed workflow references and review updates |
+| High | Separate builds use commit tags, with SBOM and provenance disabled in baseline. No signature admission demonstrated | Require authenticated digest evidence before promotion |
+| Medium | Node, Nginx, Python and PostgreSQL bases selected by tag | Resolve platform digests through trusted registry and test refreshes |
+| Informational | Staging embeds preview flags and a staging offline key | Keep artifacts isolated until runtime configuration is available |
+
+These are control gaps, not demonstrated compromises. No critical or low issue established by this sample. Unknown coverage includes other workflows, historical CDN state, credentials, infrastructure, dependencies and runtime behavior. Do not infer absence of defects.
