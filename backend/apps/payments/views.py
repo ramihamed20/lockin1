@@ -85,8 +85,9 @@ class PaymentIntentView(APIView):
         user = request.user
         if not isinstance(user, User):
             raise NotFound()
-        idempotency_key = request.headers.get("Idempotency-Key", "")[:180]
-        if len(idempotency_key) < 12:
+        idempotency_key = request.headers.get("Idempotency-Key", "")
+        # SubscriptionTransition also stores the prefix in its 180 character field.
+        if len(idempotency_key.strip()) < 12 or len(idempotency_key) > 180 - len("subscription:"):
             raise ValidationError({"idempotency_key": ["A stable idempotency key is required."]})
         try:
             price = active_price(price_id=serializer.validated_data["price_id"])
@@ -106,6 +107,17 @@ class PaymentIntentView(APIView):
                 price=price,
                 idempotency_key=idempotency_key,
             )
+            # Account-scoped keys are shared across payment channels. Check the
+            # winning row inside this transaction before contacting the provider.
+            if not created and (
+                payment.method != Payment.Method.PROVIDER
+                or payment.subscription_id != subscription.pk
+                or payment.price_id != price.pk
+                or payment.amount_minor != price.amount_minor
+                or payment.currency != price.currency
+                or payment.currency_exponent != price.currency_exponent
+            ):
+                raise ValidationError({"idempotency_key": ["Checkout details have changed."]})
             session = create_checkout_session(payment=payment)
         except (Price.DoesNotExist, ValueError) as error:
             raise ValidationError({"payment": [str(error)]}) from error
