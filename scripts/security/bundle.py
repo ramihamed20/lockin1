@@ -13,11 +13,13 @@ def digest(path):
 
 
 def verify(folder, key, commit, purpose="staging"):
-    manifest = folder / "manifest.json"
+    # Parse exactly the bytes authenticated by Cosign, even if the file changes.
+    manifest = (folder / "manifest.json").read_bytes()
     subprocess.run(["cosign", "verify-blob", "--key", str(key), "--signature",
-                    str(folder / "manifest.sig"), "--insecure-ignore-tlog", str(manifest)],
+                    str(folder / "manifest.sig"), "--offline", "--insecure-ignore-tlog", "-"],
+                   input=manifest,
                    capture_output=True, timeout=60, check=True)
-    record = json.loads(manifest.read_bytes())
+    record = json.loads(manifest)
     if (not re.fullmatch("[a-f0-9]{40}", commit) or record["commit"] != commit or
             record["purpose"] != purpose or record["repository"] != "ramihamed20/lockin1"
             or record["branch"] != "0.1.6" or record["production"] is not False):

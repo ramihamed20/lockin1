@@ -18,6 +18,10 @@ OUT.mkdir(parents=True, mode=0o700)
 results = {}
 state = {"run": RUN, "release": "HOLD", "checks": results}
 base = {k: os.environ[k] for k in ("PATH", "HOME", "LANG") if k in os.environ}
+if os.name == "nt":
+    # Windows network libraries and native subprocesses need the OS directory.
+    base.update(SystemRoot=os.environ["SystemRoot"], TEMP=tempfile.gettempdir(),
+                TMP=tempfile.gettempdir(), PYTHONUTF8="1")
 base.update(CI="1", NODE_OPTIONS="--max-old-space-size=1536", COMPOSE_PARALLEL_LIMIT="1",
             TEST_DB_PASSWORD=secrets.token_hex(32), TEST_IMAGE=RUN + "-tests",
             SEMGREP_SEND_METRICS="off", DOCKER_HOST="unix:///var/run/docker.sock")
@@ -76,7 +80,7 @@ def source():
 
 
 def resources():
-    if os.getenv("LOCKIN_ISOLATED_TEST_HOST") != "yes" or os.geteuid() == 0:
+    if sys.platform != "linux" or os.getenv("LOCKIN_ISOLATED_TEST_HOST") != "yes" or os.geteuid() == 0:
         raise RuntimeError("Dedicated disposable host required")
     if shutil.disk_usage(ROOT).free < 12 * 1024**3 or shutil.disk_usage(OUT).free < 12 * 1024**3:
         raise RuntimeError("Disk reserve")
@@ -93,7 +97,7 @@ def rejection(fn):
     raise RuntimeError("Invalid artifact accepted")
 
 
-def signing(folder):
+def signing(folder, commit):
     # Ephemeral keys and the test-only purpose cannot authorize any deployment.
     with tempfile.TemporaryDirectory() as d:
         password = {"COSIGN_PASSWORD": secrets.token_urlsafe(32)}
@@ -105,10 +109,10 @@ def signing(folder):
         execute("cosign","sign-blob","--yes","--tlog-upload=false","--key",str(Path(d)/"fixture.key"),
                 "--output-signature",str(sig),str(manifest),env=password)
         def test():
-            verify(folder,key,state["commit"],"test")
+            verify(folder,key,commit,"test")
         test()
-        rejection(lambda: verify(folder,Path(d)/"other.pub",state["commit"],"test"))
-        rejection(lambda: verify(folder,key,state["commit"]))
+        rejection(lambda: verify(folder,Path(d)/"other.pub",commit,"test"))
+        rejection(lambda: verify(folder,key,commit))
         saved = sig.read_bytes()
         sig.unlink()
         try:
@@ -121,11 +125,41 @@ def signing(folder):
             rejection(test)
         finally:
             manifest.write_bytes(original)
+        for name in ("edge.spdx.json", "backend.tar"):
+            path = folder / name
+            size = path.stat().st_size
+            try:
+                with path.open("ab") as stream:
+                    stream.write(b"x")
+                rejection(test)
+            finally:
+                with path.open("r+b") as stream:
+                    stream.truncate(size)
         test()
         shutil.copy(key, folder/"fixture.pub")
 
 
+def offline_fixture():
+    """Exercise the verifier even when the Docker image gate is blocked."""
+    with tempfile.TemporaryDirectory() as d:
+        folder = Path(d)
+        commit = "a" * 40
+        images = {}
+        for role in ("backend", "edge"):
+            image = {"id": "sha256:" + "1" * 64}
+            for suffix in ("tar", "spdx.json"):
+                path = folder / f"{role}.{suffix}"
+                path.write_bytes(f"synthetic {role} {suffix}".encode())
+                image[suffix] = digest(path)
+            images[role] = image
+        record = dict(repository="ramihamed20/lockin1", branch="0.1.6", purpose="test",
+                      commit=commit, production=False, images=images)
+        (folder / "manifest.json").write_text(json.dumps(record, sort_keys=True))
+        signing(folder, commit)
+
+
 def main():
+    check("cosign-synthetic", offline_fixture)
     print(OUT, flush=True)
     py = sys.executable
     for suite in ("delivery","admission","local_gate"):
@@ -186,7 +220,7 @@ def main():
 
 def inventory():
     generated = execute(sys.executable,"scripts/security/api_inventory.py",output=True)
-    if generated != Path("docs/security/API_SECURITY_MATRIX.md").read_text().strip():
+    if generated.splitlines() != Path("docs/security/API_SECURITY_MATRIX.md").read_text(encoding="utf-8").strip().splitlines():
         raise ValueError("Inventory drift")
 
 
@@ -218,6 +252,9 @@ def containers(work, enabled):
         pytest = run+["-m","pytest","-p","no:cacheprovider","-q","--tb=short"]
         commands("api-and-concurrency",[pytest+["--no-cov","apps/content/tests/test_security_boundaries.py",
                  "apps/content/tests/test_catalog_workspace.py"]],db)
+        # Default test settings omit the opt-in wallet app. Use a fresh test DB.
+        commands("wallet-postgres", [pytest+["--ds=config.settings.wallet2_test",
+                 "--no-cov", "apps/wallet2"]], db, timeout=3600)
         migrations = ["apps/"+part+".py" for part in ("focus/tests/test_lofi_scene_migration",
                       "study_plans/tests/test_foundation_migration","payments/tests/test_revenue_index_migration")]
         commands("django-suite",[pytest+["--ignore="+p for p in migrations],
@@ -259,7 +296,7 @@ def containers(work, enabled):
                 'test "$(id -u)" = 10001 && test ! -e /var/run/docker.sock && grep -Eq "^NoNewPrivs:[[:space:]]+1" /proc/self/status && grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status && grep -Eq " / [^ ]*ro(,| )" /proc/mounts']],built_ok)
         if len(manifest["images"]) == 2:
             (OUT/"manifest.json").write_text(json.dumps(manifest,sort_keys=True))
-        check("cosign-fixture", (lambda: signing(OUT)) if all(
+        check("cosign-fixture", (lambda: signing(OUT, state["commit"])) if all(
             results[r+"-"+k]["status"]=="pass" for r in ("backend","edge") for k in ("build","sbom","trivy","runtime")) else None)
     finally:
         if started:
