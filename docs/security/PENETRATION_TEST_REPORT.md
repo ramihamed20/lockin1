@@ -12,3 +12,7 @@ Staging acceptance still needs isolated fixtures, effective permission results, 
 ## Phase II
 
 Four new local admission tests passed using mock command outputs. They test rejection paths and command arguments only. No real unsigned or tampered image was verified. GitHub run 48995123497 stopped before runner startup due to account billing or spending limits.
+
+## Phase III
+
+Local validation ran 18 Node and 11 Python tests including four admission simulations and one real OpenSSL Ed25519 test of altered, unsigned and wrong-key inputs. No live penetration testing or ZAP scan was conducted. Cosign, browser, PostgreSQL and Docker tests remain unexecuted.

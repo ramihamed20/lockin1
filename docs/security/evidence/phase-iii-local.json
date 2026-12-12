@@ -1,0 +1,203 @@
+{
+  "run": "lockin-check-37993eb6c88b",
+  "release": "HOLD",
+  "checks": {
+    "delivery": {
+      "status": "pass",
+      "reason": "",
+      "seconds": 0.214
+    },
+    "admission": {
+      "status": "pass",
+      "reason": "",
+      "seconds": 0.114
+    },
+    "local_gate": {
+      "status": "pass",
+      "reason": "",
+      "seconds": 0.114
+    },
+    "frontend-policy": {
+      "status": "pass",
+      "reason": "",
+      "seconds": 0.216
+    },
+    "cache-policy-performance": {
+      "status": "pass",
+      "reason": "",
+      "seconds": 0.117
+    },
+    "route-reproducibility": {
+      "status": "pass",
+      "reason": "",
+      "seconds": 0.053
+    },
+    "full-source": {
+      "status": "fail",
+      "reason": "ValueError",
+      "seconds": 0.0
+    },
+    "resource-isolation": {
+      "status": "fail",
+      "reason": "RuntimeError",
+      "seconds": 0.0
+    },
+    "gitleaks": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "semgrep": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "bandit": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "pip-audit": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "docker": {
+      "status": "blocked",
+      "reason": "missing executable or input",
+      "seconds": 0.001
+    },
+    "frontend-install": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "pnpm-audit": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "frontend-suite": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "browser": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "bundle-budget": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "trusted-bases": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "test-image": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "postgres-18.4": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "django-deploy": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "runtime-routes": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "api-and-concurrency": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "django-suite": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "backend-build": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "backend-trivy": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "backend-sbom": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "backend-runtime": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "edge-build": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "edge-trivy": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "edge-sbom": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "edge-runtime": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    },
+    "cosign-fixture": {
+      "status": "blocked",
+      "reason": "prerequisite unavailable",
+      "seconds": 0.0
+    }
+  },
+  "validation": "HOLD",
+  "cache_policy_benchmark": {
+    "unit": "microseconds per call, averaged over batches of 1000",
+    "node": "v24.24.0",
+    "measurements": {
+      "baseline": {
+        "p50": 0.12124299999999977,
+        "p95": 0.2836579999999955,
+        "p99": 0.45661900000000344
+      },
+      "candidate": {
+        "p50": 0.24261700000000985,
+        "p95": 0.3956670000000031,
+        "p99": 0.5774519999999939
+      }
+    }
+  },
+  "source_note": "Clean full non-shallow 0.1.6 checkout required",
+  "npm-audit": "Not applicable without npm lockfile. pnpm audit is mandatory.",
+  "manual_release_blockers": [
+    "six-role authorization review",
+    "passive browser and HTTP security review",
+    "device performance",
+    "recovery drill",
+    "trusted staging admission"
+  ],
+  "finished": true
+}

@@ -30,3 +30,25 @@ python3 scripts/security/admission.py staging-images.json "$COMMIT" \
 ```
 
 The script first verifies signatures and rescans the two images, then compares local immutable image IDs with running containers and checks selected host settings. A denial requires operator review. A pass establishes neither database health nor rollback compatibility. No automatic deployment is wired to this command. Retain a prior approved digest pair and exercise the same checks on an isolated rollback stack before enabling automation. This process cannot promote the environment-specific frontend.
+
+## Phase III • independent operator path
+
+Use a dedicated, disposable Linux staging worker with a clean, non-shallow checkout of 0.1.6. Never run this build on the shared application VPS. Limit the entire worker including Docker to one or two CPUs and a bounded memory allocation, with at least 12 GiB free disk and 2.6 GiB available RAM before each build. Individual Compose tests are also limited. Require a non-root operator, local Docker socket, Python 3.11+, PyYAML, OpenSSL with Ed25519, Git, Node 24, pnpm matching package.json, Chromium matching Playwright, Docker Compose v2, Gitleaks, Semgrep, Bandit, pip-audit, Syft, Trivy and Cosign v2 compatible with offline blob signatures. Use verified installations. Enable network access only to reviewed dependency registries, scanner databases and public rulesets. Do not provision production secrets.
+
+An independent reviewer must record trusted linux/amd64 base digests in a protected JSON object outside the checkout. Keys are python:3.13.14-slim, node:24.16.0-bookworm-slim, nginx:1.27-alpine and postgres:18.4-alpine. Each value is sha256 followed by a colon and 64 lowercase hex characters. Verify platform, release source and digest before enrollment. The gate rewrites only a disposable build copy and rejects absent pins.
+
+```sh
+export LOCKIN_ISOLATED_TEST_HOST=yes
+export LOCKIN_APPROVED_BASES=/etc/lockin-staging/approved-bases.json
+./scripts/security/validate-all.sh
+```
+
+The printed directory under ~/lockin-security-results holds results.json and report.md, and, where generated, route metadata, SBOMs, a test manifest and test signature. Diagnostic commands run sequentially. Only structured outcomes and exit codes are retained to limit disclosure. Check storage before starting. No global Docker prune or volume deletion is used. Clean up only the named test project if interrupted. Docker build cache requires lifecycle management on the disposable worker.
+
+The ephemeral Cosign key signs a test manifest binding two Docker archive hashes, immutable image IDs, SPDX hashes, repository and commit. Offline fixture mode omits public transparency logging. Only test archives are removed at completion. Test signatures cannot authorize staging. A manual release must instead be built under an approved separate signing authority, after independent review of every mandatory check. The staging bundle must use purpose staging, production false, the same fields and the two original tar archives and SPDX files. The key must be provisioned independently and never taken from the bundle. On the trusted operator machine check the approved commit and signatures before any import.
+
+```sh
+python3 scripts/security/bundle.py "$BUNDLE" /etc/lockin-staging/trusted-cosign.pub "$APPROVED_COMMIT"
+```
+
+This check alone grants no deployment permission. Keep the release on hold unless host admission is integrated with the authorized deployment process, rollback digests are retained and preflight succeeds. Do not load test images on the shared host or edit the production timer. No live deployment or rollback was attempted.

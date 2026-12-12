@@ -1,5 +1,7 @@
 # API registration matrix
 
+Phase III runs the resolver in isolated Compose when available. No method or role results were generated on the partial workspace.
+
 Phase II uses scripts/security/runtime_routes.py to resolve method and policy metadata in test settings. No runner output was available. Dynamic and object decisions remain pending.
 
 Static path declarations under /api/v1/, including conditional cosmetics.

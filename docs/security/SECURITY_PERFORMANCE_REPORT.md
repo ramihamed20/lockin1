@@ -7,3 +7,7 @@ Compare baseline and candidate on the same isolated staging hardware, dataset, c
 ## Phase II
 
 Payment creation now constructs its pricing snapshot before get_or_create, including on retries. Measure repeat-request query counts as well as concurrent retry latency. No runtime baseline or candidate measurements are available.
+
+## Phase III
+
+Node v24.24.0, 100 batches of 1,000 public-header policy calls after 20 warmup batches. Baseline batch-average p50/p95/p99 in microseconds per call were 0.121/0.284/0.457 and candidate 0.243/0.396/0.577. The 100 microsecond local guard is an engineering smoke threshold, not a device SLA. See evidence/phase-iii-local.json. No API, rendering, gesture, resource or concurrency measurements were obtained.

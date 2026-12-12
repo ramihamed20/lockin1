@@ -18,3 +18,7 @@ Aggregate 401/403/429, authentication failures, administrative changes, content 
 ## Phase II
 
 On scan or signature failure suspend staging consumption, preserve the digest and run ID, investigate the publisher and require independent reverification before restart. A billing-blocked job provides no clearance.
+
+## Phase III
+
+Local validation writes structured outcomes under the operator account with a restrictive umask. On failed signature, digest, resource or scanner checks preserve the private report and suspend release. Never forward raw command output, environment dumps or temporary keys.

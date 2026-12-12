@@ -11,3 +11,7 @@ For PDFs verify entitlement before both full and partial delivery, 206 and 416 b
 ## Phase II
 
 scripts/security/test_boundaries.py adds anonymous file and expired catalog grant cases. Neither has run. Neither covers account switching, range reads or offline revocation.
+
+## Phase III
+
+frontend/src/service-worker.js now skips requests with Authorization in its optional asset handler. frontend/src/pwa/cachePolicy.js excludes Vary Cookie, Authorization or wildcard and Cache-Control no-cache, private and no-store. Eight Node cases passed. Existing installed worker, Workbox precaches, private IndexedDB, logout and expiry require independent browser checks.

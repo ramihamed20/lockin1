@@ -17,3 +17,7 @@ Use independent connections and synthetic accounts. Reconcile opening balance pl
 ## Phase II
 
 create_payment now uses get_or_create on the account and idempotency key inside the existing atomic transaction. Only the creator emits the initial transition and event. The two-connection PostgreSQL test checks the stored amount, single row and transition. Execution is blocked. This does not establish wallet double-spend protection or conflicting-payload rejection.
+
+## Phase III
+
+The disposable test image copies the payment concurrency fixture into the Django test tree. The local runner requires PostgreSQL 18.4 and runs the focused cases before the full suite. No database was available here. No new financial guarantee or live record mutation.

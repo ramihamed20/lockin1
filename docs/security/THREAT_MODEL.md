@@ -17,3 +17,7 @@ Prioritize financial integrity, privileged identity and release integrity. Autho
 ## Phase II
 
 Include the interval between image publication and scan completion, a compromised mutable tag and disclosure of private workflow metadata through public signing. Require independent expected digests and an explicit disclosure decision.
+
+## Phase III
+
+Treat the build worker, approved base lock and signing authority as separate trust boundaries. A test key or a public key distributed beside the bundle is not an admission trust anchor. A valid signature on a test manifest must never authorize staging.

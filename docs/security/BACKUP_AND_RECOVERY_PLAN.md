@@ -38,3 +38,7 @@ pgbackrest --stanza=lockin-staging --pg1-path=/srv/lockin-recovery \
 ```
 
 Use a socket-only test instance with archive_mode off and outbound application integrations disabled. Stop the clock after the application checks above. To roll back configuration, disable the schedule, restore the prior PostgreSQL configuration and restart only the disposable instance. Preserve WAL, bucket retention and keys. No timed exercise has occurred.
+
+## Phase III
+
+The database used by the independent test runner is disposable and has no production backup access. A test suite pass does not count as an isolated restore. A separate timed drill remains required.

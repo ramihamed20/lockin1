@@ -14,3 +14,7 @@ These are control gaps, not demonstrated compromises. No critical or low issue e
 ## Phase II
 
 All 24 original blob identities matched. The public knowledge edit changed three evidence digests. It did not change API permissions or the validator. The old build pass did not test effective authorization. Current GitHub runner startup is blocked.
+
+## Phase III
+
+The independent run lacked a full Git checkout, Docker socket and scanner installations. See evidence/phase-iii-local.json. No repository history, dependency, image or live service clearance follows from this run.

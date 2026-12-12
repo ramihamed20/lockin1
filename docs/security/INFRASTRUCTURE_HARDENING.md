@@ -26,3 +26,7 @@ sudo systemctl reload ssh
 Verify a new independent login. For rollback move only the new drop-in outside sshd_config.d and run sudo sshd -t followed by sudo systemctl reload ssh. No password or root login changes are authorized by this template.
 
 Include edge-http.conf in the HTTP context and edge-private.conf in existing API and admin proxy locations. Use edge-login.conf in a dedicated login location only after trusted client addressing is validated. Test nginx -t in a disposable image before use. The limiter is observation-only. Restore the previous image to undo. At Cloudflare bypass caching for API and admin prefixes and authenticated requests, restrict preview by Access and confirm the tunnel is the only public path. Verify with an authorized synthetic request and inspect cache headers without logging cookies. Do not apply guessed ingress ranges. Review sudo ufw status verbose, sudo ss -lnt and docker compose ps against the actual network inventory first. No firewall or provider changes applied.
+
+## Phase III
+
+scripts/security/compose.test.yaml defines isolated PostgreSQL and test services with no published ports, bounded memory and CPUs, an internal network and temporary database storage. Local structural checks passed. No effective Docker or host configuration was verified. Approved digest injection applies to the disposable build only.

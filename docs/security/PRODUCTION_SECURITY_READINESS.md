@@ -35,3 +35,7 @@ HOLD. The eight original commits changed 24 files. Their local copies matched th
 | Production promotion, host hardening, CDN rules, history scan, restoration and device measurements | Blocked | No authenticated control-plane, history checkout, host or device measurements | Confirm access, retained digests, provider plans and recovery path |
 
 No changes to main, production, owner MFA, real balances or database schema. A successful staging workflow alone cannot authorize promotion.
+
+## Phase III
+
+HOLD. The independent gate returned 1 in the partial workspace. See evidence/phase-iii-local.md and evidence/phase-iii-local.json. Implemented and verified locally only for policy fixtures, structural checks, inventory regeneration and a synthetic signature exercise. Configuration prepared for isolated builds and offline Cosign verification. Blocked for actual Docker, Django, browser, scanner, image, restore, performance and live staging evidence. Owner action is to provide a dedicated test host, independently approved base digests and a trusted signing authority. All outstanding Phase II application controls remain open. No billing action is required for this local path.

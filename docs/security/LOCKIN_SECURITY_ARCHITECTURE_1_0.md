@@ -23,3 +23,7 @@ These are review targets, not certifications. No individual ASVS requirement has
 ## Phase II
 
 The new admission command is an operator check. It is not enforced by the staging host. Identity recovery, provider budget limits and live role checks remain pending.
+
+## Phase III
+
+The local validation runner scopes tests to an internal Docker network with a temporary database and disposable credentials. It keeps test and release identities separate. No change to production identity policy or MFA enrollment.
