@@ -1,3 +1,4 @@
+import { allowsRuntimeResponse } from "../src/pwa/cachePolicy.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
@@ -126,7 +127,7 @@ test("manifest and runtime cache include Android installability safeguards", asy
   assert.match(config, /prefer_related_applications: false/);
   assert.match(config, /purpose: "any"/);
   assert.match(serviceWorker, /optionalAssetCacheLimit = 96/);
-  assert.match(serviceWorker, /if \(cached\) return cached/);
+  assert.match(serviceWorker, /if \(cached && allowsRuntimeResponse\(cached\)\) return cached/);
   assert.match(serviceWorker, /pendingAssetRequests/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(refresh\)/);
   assert.doesNotMatch(serviceWorker, /woff2\?\|pdf/);
@@ -179,6 +180,7 @@ async function optionalWorker({ cache, open, fetch, manifest = [] }) {
   const origin = "https://example.test";
   let listener;
   runInNewContext(source.replace(/^import .+;$/gm, ""), {
+    allowsRuntimeResponse,
     __APP_VERSION__: "test",
     URL,
     cleanupOutdatedCaches() {},
@@ -346,14 +348,14 @@ test("public app shell and card compression do not extend to protected APIs", as
       /location = \/index\.html \{[^}]*?gzip on;/,
       /location \/assets\/ \{[\s\S]*?gzip on;/,
       /location \^~ \/public-site\/ \{[\s\S]*?gzip on;/,
-      /location = \/card\/ \{[\s\S]*?gzip on;/,
+      /location = \/home\/ \{[^}]*?gzip on;/,
       /location \^~ \/card\/ \{[\s\S]*?gzip on;/,
-      /location = \/en\/card\/ \{[\s\S]*?gzip on;/
+      /location = \/en\/home\/ \{[^}]*?gzip on;/
     ]) {
       assert.match(config, publicBlock, `${path}: missing public static gzip rule`);
     }
-    assert.match(config, /location = \/card \{\s*return 308 \/card\/\$is_args\$args;/, `${path}: /card redirect must preserve query`);
-    assert.match(config, /location = \/en\/card \{\s*return 308 \/en\/card\/\$is_args\$args;/, `${path}: /en/card redirect must preserve query`);
+    assert.match(config, /location = \/card \{\s*return 308 \/home\/\$is_args\$args;/, `${path}: /card redirect must preserve query`);
+    assert.match(config, /location = \/en\/card \{\s*return 308 \/en\/home\/\$is_args\$args;/, `${path}: /en/card redirect must preserve query`);
     for (const fallback of config.matchAll(/location \/ \{([\s\S]*?)\n    \}/g)) {
       assert.doesNotMatch(fallback[1], /\bgzip on;/);
     }
@@ -382,7 +384,8 @@ test("Card aliases use query-preserving relative redirects in every edge configu
   for (const path of variants) {
     const config = await readFile(new URL(path, import.meta.url), "utf8");
     for (const alias of [...arabic, ...english]) {
-      const canonical = arabic.includes(alias) ? "/card/" : "/en/card/";
+      const destination = path.endsWith("nginx.dev.conf") ? "card" : "home";
+      const canonical = (arabic.includes(alias) ? "/" : "/en/") + destination + "/";
       const match = config.split(`location = ${alias} {`)[1]?.split("}")[0]?.trim();
       assert.equal(match, `return 308 ${canonical}$is_args$args;`, `${path}: ${alias}`);
     }
@@ -406,4 +409,25 @@ test("optional runtime fetch listener skips assets already precached by Workbox"
   await optional.response;
   await optional.lifetime;
   assert.equal(fetches, 1);
+});
+
+test("runtime worker evicts older private hits and keeps public hits offline", async () => {
+  const fresh = assetResponse("public");
+  for (const cached of [assetResponse("private"), assetResponse("no-store"),
+    assetResponse("", { headers: new Headers({ Vary: "Cookie" }) }), fresh]) {
+    let deletes = 0;
+    let fetches = 0;
+    const cache = {
+      match: async () => cached,
+      delete: async () => { deletes += 1; },
+      put: async () => {},
+      keys: async () => []
+    };
+    const dispatch = await optionalWorker({ cache, fetch: async () => { fetches += 1; return fresh; } });
+    const { response, lifetime } = dispatch("/assets/chunk.js");
+    assert.equal(await response, fresh);
+    await lifetime;
+    assert.equal(deletes, cached === fresh ? 0 : 1);
+    assert.equal(fetches, deletes);
+  }
 });

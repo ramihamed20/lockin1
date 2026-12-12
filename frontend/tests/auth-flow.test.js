@@ -241,7 +241,7 @@ test("the confirmation dialog refuses every exit while its action is in flight",
   assert.match(dialog, /e\.key === "Escape" && !busyRef\.current/);
   assert.match(dialog, /aria-busy=\{busy\}/);
   // Opt-in, so the callers that predate it keep their behaviour exactly.
-  assert.match(dialog, /busy = false \}\)/);
+  assert.match(dialog, /busy = false(?:, bottomSheet = false)? \}\)/);
 });
 
 test("the logout confirmation is written in both locales", async () => {

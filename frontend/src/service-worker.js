@@ -1,8 +1,8 @@
 /// <reference lib="webworker" />
 /* global __APP_VERSION__ */
-import { allowsSharedAsset } from "./pwa/cachePolicy.js";
+import { allowsRuntimeResponse } from "./pwa/cachePolicy.js";
 import { readPushBinding, writePushBinding } from "./pwa/pushStorage.js";
-import { notificationFromPush } from "./pwa/pushMessage.js";
+import { hasPushOwner, notificationFromPush } from "./pwa/pushMessage.js";
 import { clientsClaim } from "workbox-core";
 import { cleanupOutdatedCaches, matchPrecache, PrecacheController, precacheAndRoute } from "workbox-precaching";
 
@@ -98,8 +98,7 @@ function fetchOptionalAsset(cache, request, { maxBytes = optionalAssetMaxTransfe
     .then((response) => {
       // Clone synchronously for Cache.put and any overlapping same-URL callers
       // before returning the primary response to event.respondWith.
-      const canCache = response.status === 200 && response.type === "basic" && !response.redirected
-        && allowsSharedAsset(response.headers);
+      const canCache = allowsRuntimeResponse(response);
       const hasContentLength = response.headers.has("Content-Length");
       const transferBytes = hasContentLength ? Number(response.headers.get("Content-Length")) : 0;
       const cacheCopy = canCache && !(transferBytes > maxBytes) ? response.clone() : null;
@@ -179,7 +178,8 @@ workerScope.addEventListener("fetch", (event) => {
     try {
       cache = await caches.open(targetCacheName);
       const cached = await cache.match(request);
-      if (cached) return cached;
+      if (cached && allowsRuntimeResponse(cached)) return cached;
+      if (cached) await cache.delete(request);
     } catch {
       // Private browsing, quota pressure or eviction may make the cache
       // unavailable. Serve the asset directly without attempting a cache write.
@@ -236,7 +236,7 @@ workerScope.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil((async () => {
     const binding = await readPushBinding().catch(() => null);
-    if (!binding || binding.binding !== event.notification.data?.binding) return;
+    if (!hasPushOwner(binding) || binding.binding !== event.notification.data?.binding) return;
     // The account-owned inbox resolves protected destinations on the server.
     const target = new URL("/index.html#/notifications", workerScope.location.origin).href;
     const windows = await workerScope.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -251,7 +251,7 @@ workerScope.addEventListener("notificationclick", (event) => {
 workerScope.addEventListener("pushsubscriptionchange", (event) => {
   event.waitUntil((async () => {
     const binding = await readPushBinding().catch(() => null);
-    if (!binding) return; // Never opt a signed-out installation back in.
+    if (!hasPushOwner(binding)) return; // Never opt a signed-out installation back in.
     try {
       const subscription = event.newSubscription || await workerScope.registration.pushManager.subscribe({
         userVisibleOnly: true, applicationServerKey: event.oldSubscription?.options.applicationServerKey

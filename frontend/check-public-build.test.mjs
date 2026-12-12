@@ -17,7 +17,7 @@ for (const [name, data] of [
     t.after(() => rmSync(root, { recursive: true, force: true }));
     mkdirSync(join(root, "assets"));
     const path = join(root, "assets", name);
-    if (name === "link") symlinkSync(root, path, "dir");
+    if (name === "link") symlinkSync(root, path, process.platform === "win32" ? "junction" : "dir");
     else if (data === null) mkdirSync(path);
     else writeFileSync(path, data);
     if (name === "index.html") checkPublicBuild(root);

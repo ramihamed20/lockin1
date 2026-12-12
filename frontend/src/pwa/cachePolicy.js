@@ -4,3 +4,11 @@ export function allowsSharedAsset(headers) {
   return !vary.some(name => ["*", "authorization", "cookie"].includes(name))
     && !/(?:^|,)\s*(?:private|no-store|no-cache)(?=\s*(?:[,=]|$))/i.test(headers.get("Cache-Control") || "");
 }
+
+/** Apply the same policy to older runtime cache entries and network responses.
+ * @param {Response} response
+ */
+export function allowsRuntimeResponse(response) {
+  return response.status === 200 && response.type === "basic" && !response.redirected
+    && allowsSharedAsset(response.headers);
+}

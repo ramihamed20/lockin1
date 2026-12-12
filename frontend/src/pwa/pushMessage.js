@@ -1,6 +1,11 @@
 /** No navigation or private notice from a different/expired account binding. */
+export function hasPushOwner(binding) {
+  return typeof binding?.userId === "string" && binding.userId.trim().length > 0
+    && typeof binding.binding === "string" && binding.binding.trim().length > 0;
+}
+
 export function notificationFromPush(payload, binding, now = Date.now()) {
-  if (!payload || !binding || payload.binding !== binding.binding ||
+  if (!payload || !hasPushOwner(binding) || payload.binding !== binding.binding ||
       !/^[0-9a-f-]{36}$/i.test(String(payload.id || "")) ||
       !(Date.parse(payload.expires_at) > now) || typeof payload.title !== "string" || typeof payload.body !== "string") return null;
   return {
