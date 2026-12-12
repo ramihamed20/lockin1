@@ -914,3 +914,13 @@ html.ix-hover .paper-option:hover:not(:disabled) { border: 0; background: var(--
 [data-materials-render-grid] > .sheet-library-card > .subject-banner {
   contain: paint;
 }
+
+/* Admin cohort folders reuse the existing card dimensions, with lightweight
+   artwork instead of painting every subject illustration at once. */
+[data-materials-render-grid] > .admin-year-card > .admin-year-cover {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+  color: var(--accent-text, var(--primary));
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
