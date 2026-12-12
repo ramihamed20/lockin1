@@ -22,7 +22,9 @@ jobs:
       OFFLINE_PUBLIC_KEY: ${{ vars.LOCKIN_STAGING_OFFLINE_LEASE_PUBLIC_KEY }}
       DOCKER_BUILD_RECORD_UPLOAD: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Require the staging public key
         run: |
           python3 - <<'PY'
@@ -30,37 +32,41 @@ jobs:
           value = os.environ['OFFLINE_PUBLIC_KEY']
           assert len(base64.b64decode(value, validate=True)) == 32, 'Set LOCKIN_STAGING_OFFLINE_LEASE_PUBLIC_KEY from scripts/staging/prepare.py first'
           PY
+      - name: Public output policy tests
+        run: node --test frontend/check-public-build.test.mjs
       - name: Staging guard tests
         run: python3 -m unittest discover -s scripts/staging -p 'test_*.py'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24.16.0"
       - name: Cosmetic theme contract checks
         run: node --test frontend/tests/cosmetic-*.test.js
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - id: backend
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: backend
           push: true
           platforms: linux/amd64
-          provenance: false
-          sbom: false
+          provenance: mode=min
+          sbom: true
           tags: ${{ env.REPOSITORY }}-backend:staging-${{ github.sha }}
           cache-from: type=registry,ref=${{ env.REPOSITORY }}-backend:buildcache
-      - uses: docker/build-push-action@v6
+      - id: edge
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: frontend/Dockerfile
           labels: io.lockin.staging.offline-public-key=${{ env.OFFLINE_PUBLIC_KEY }}
           push: true
           platforms: linux/amd64
-          provenance: false
-          sbom: false
+          provenance: mode=min
+          sbom: true
           tags: ${{ env.REPOSITORY }}-edge:staging-${{ github.sha }}
           cache-from: type=registry,ref=${{ env.REPOSITORY }}-edge:buildcache
           build-args: |
@@ -73,6 +79,33 @@ jobs:
             VITE_LEGAL_JURISDICTION=Libya
             VITE_POLICY_VERSION=2026.10
             VITE_OFFLINE_LEASE_PUBLIC_KEY=${{ env.OFFLINE_PUBLIC_KEY }}
+      - name: Record staging image identities
+        env:
+          BACKEND: ${{ steps.backend.outputs.digest }}
+          EDGE: ${{ steps.edge.outputs.digest }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, re
+          from pathlib import Path
+          images = {}
+          for role in ('backend', 'edge'):
+              digest = os.environ[role.upper()]
+              if not re.fullmatch(r'sha256:[a-f0-9]{64}', digest):
+                  raise SystemExit('Missing or malformed image digest')
+              images[role] = f"{os.environ['REPOSITORY']}-{role}@{digest}"
+          record = dict(commit=os.environ['GITHUB_SHA'], images=images,
+                        workflow=os.environ['GITHUB_WORKFLOW_REF'],
+                        run=os.environ['GITHUB_RUN_ID'], attempt=os.environ['GITHUB_RUN_ATTEMPT'],
+                        environment='staging', promotion_allowed=False,
+                        public_output_check='passed', signature='unverified',
+                        sbom='requested', provenance='requested', image_scan='pending')
+          Path('staging-images.json').write_text(json.dumps(record, indent=2))
+          PYTHON
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: staging-images-${{ github.run_id }}-${{ github.run_attempt }}
+          path: staging-images.json
+          if-no-files-found: error
       - name: Release record
         run: |
           printf 'Staging image tag: staging-%s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
