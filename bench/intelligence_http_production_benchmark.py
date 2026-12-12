@@ -501,6 +501,22 @@ def run_ab_answer_regression(http: urllib3.PoolManager, world: dict) -> dict:
     }
 
 
+def prepare_retry_targets(http: urllib3.PoolManager, world: dict) -> None:
+    """Reserve one already-answered question per synthetic student outside timed tiers."""
+    q = world["questions"][-1]
+    for user in world["users"]:
+        response = http.request(
+            "POST",
+            f"{BASE_URL}/api/v1/catalog/sheets/{world['sheet_id']}/questions/{q['question_id']}/answer",
+            body=json.dumps({"choice_ids": [q["bad_choice_id"]]}).encode(),
+            headers=make_headers(user, {"Content-Type": "application/json"}),
+            timeout=30,
+        )
+        if response.status not in (200, 201):
+            raise RuntimeError(f"Retry fixture setup failed with HTTP {response.status}")
+    world["retry_target"] = world["questions"].pop()
+
+
 def run_concurrency_tier(
     http: urllib3.PoolManager,
     world: dict,
@@ -541,10 +557,13 @@ def run_concurrency_tier(
                     )
                 elif roll == 1:
                     ep = "mcq_retry"
+                    q = world["retry_target"]
                     r = http.request(
                         "POST",
                         f"{BASE_URL}/api/v1/catalog/sheets/{sheet_id}/questions/{q['question_id']}/retry",
-                        body=json.dumps({"choice_ids": [q["bad_choice_id"]]}).encode(),
+                        body=json.dumps(
+                            {"choice_ids": [q["bad_choice_id"]], "retry_key": str(uuid4())}
+                        ).encode(),
                         headers=make_headers(
                             u,
                             {"Content-Type": "application/json", "Connection": "close"},
@@ -607,8 +626,7 @@ def run_concurrency_tier(
     all_lats: list[float] = []
     for ep, code, dt_ms in all_rows:
         status_counts[str(code)] = status_counts.get(str(code), 0) + 1
-        # Retry returns 400 if question wasn't previously answered; treat 200/201/206 as success,
-        # and also count 400 on retry separately so we have exact transparency.
+        # Only successful endpoint responses contribute to latency percentiles.
         if code in (200, 201, 206):
             ep_ok[ep] = ep_ok.get(ep, 0) + 1
             by_ep.setdefault(ep, []).append(dt_ms)
@@ -742,6 +760,8 @@ def main() -> None:
             f"ON p95={ab_result['on_summary']['p95_ms']}ms | "
             f"delta={ab_result['p95_delta_pct']}% | gate={ab_result['passes_10pct_p95_gate']}"
         )
+
+        prepare_retry_targets(http, world)
 
         # Turn ALL P1 + P2 flags ON and launch real background scheduler process!
         set_intelligence_flags(True)

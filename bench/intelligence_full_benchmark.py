@@ -19,7 +19,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import resource
 import statistics
 import subprocess
 import sys
@@ -128,6 +127,15 @@ def _pg_db_stats() -> dict[str, int]:
         "tup_updated": int(row[2] or 0),
         "tup_deleted": int(row[3] or 0),
     }
+
+
+def _peak_rss_mb() -> float | None:
+    if sys.platform == "win32":
+        return None  # No stdlib resource module. Report unavailable, never a synthetic zero.
+    import resource
+
+    scale = 1024.0**2 if sys.platform == "darwin" else 1024.0
+    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / scale, 1)
 
 
 def _docker_pg_stats() -> dict[str, str]:
@@ -503,7 +511,7 @@ def main() -> None:
                 else 0.0
             )
             decision_lag_samples.append(dec_lag)
-            rss_mb = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, 1)
+            rss_mb = _peak_rss_mb()
             pg_docker = _docker_pg_stats()
             elapsed_min = round((now_mono - start_ts) / 60.0, 1)
             snap = {
@@ -533,9 +541,7 @@ def main() -> None:
         "environment": {
             "vcpu": os.cpu_count(),
             "pg_container_stats_final": final_pg,
-            "python_peak_rss_mb": round(
-                resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, 1
-            ),
+            "python_peak_rss_mb": _peak_rss_mb(),
         },
         "ab_answer_write_latency_ms": {
             "baseline_flags_off": {
