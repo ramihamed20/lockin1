@@ -2,7 +2,7 @@
 export const departments = [
   ["Workspace", "مساحة العمل", ["overview", "analytics"]],
   ["Learning", "التعلّم", ["automation", "content", "questions", "written", "study-plan", "knowledge-graph", "content-quality", "decision-engine", "ai-management", "quality", "public-site"]],
-  ["Students & finance", "الطلبة والمالية", ["users", "purchases", "wallet-finance", "subscriptions", "free-access"]],
+  ["Students & finance", "الطلبة والمالية", ["users", "purchases", "wallet-finance", "subscriptions", "codes", "free-access"]],
   ["Communication", "التواصل", ["notifications", "feedback", "reports"]],
   ["System & security", "النظام والأمان", ["system", "roles", "audit", "settings", "exports"]]
 ];
@@ -21,6 +21,7 @@ export const titles = {
   users: ["Student Management", "إدارة الطلبة"], purchases: ["Payments", "المدفوعات"],
   "wallet-finance": ["Financial center (pilot)", "المركز المالي التجريبي"],
   subscriptions: ["Subscriptions & plans", "الاشتراكات والباقات"],
+  codes: ["Lock-in Codes", "رموز لوك إن"],
   "free-access": ["Free Access Management", "إدارة الوصول المجاني"],
   notifications: ["Campaigns", "الحملات"],
   feedback: ["Suggestions & requests", "الاقتراحات والطلبات"], reports: ["Moderation", "البلاغات"],

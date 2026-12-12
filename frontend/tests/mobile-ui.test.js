@@ -74,7 +74,7 @@ test("confirmation dialogs keep focus and scrolling contained on small screens",
   assert.match(dialog, /aria-modal="true"/);
   assert.match(dialog, /acquireBodyScrollLock\(\)/);
   assert.match(scrollLock, /body\.style\.overflow = "hidden"/);
-  assert.match(dialog, /triggerRef\.current\?\.focus\?\.\(\)/);
+  assert.match(dialog, /triggerRef\.current\?\.focus\?\.\(\{ preventScroll: true \}\)/);
   assert.match(dialog, /type="button"/);
   assert.match(styles, /\.confirm-dialog\s*\{[\s\S]*max-height: calc\(var\(--app-viewport-height\)/);
   assert.match(styles, /\.confirm-actions\s*\{[\s\S]*flex-direction: column-reverse/);

@@ -10,7 +10,9 @@ test("manual Libyana checkout sends only the selected plan and recharge codes", 
   const billing = source("../src/api/billing.js");
   const manualCheckout = billing.match(/async submitLibyana[\s\S]+?\n  },/)?.[0] || "";
 
-  assert.match(manualCheckout, /body:\s*\{ plan_id: planId, recharge_codes: rechargeCodes, pay_in_installments: payInInstallments \}/);
+  assert.match(manualCheckout, /const body = \{ plan_id: planId, recharge_codes: rechargeCodes, pay_in_installments: payInInstallments \}/);
+  assert.match(manualCheckout, /body\.lockin_code = lockinCode\.trim\(\)/);
+  assert.deepEqual([...manualCheckout.matchAll(/body\.([a-z_]+)\s*=/g)].map((match) => match[1]), ["lockin_code"]);
   assert.doesNotMatch(manualCheckout, /body:\s*\{[^}]*price/i);
   assert.doesNotMatch(manualCheckout, /body:\s*\{[^}]*duration/i);
   assert.doesNotMatch(manualCheckout, /body:\s*\{[^}]*status/i);

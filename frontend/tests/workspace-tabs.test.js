@@ -155,7 +155,7 @@ test("split view provides independently mounted visible PDF panes with a draggab
   assert.match(host, /WorkspacePaneActiveContext\.Provider value=\{focused\}/);
   assert.match(host, /aria-hidden=\{visible \? undefined : "true"\}/);
   assert.match(host, /inert=\{visible \? undefined : ""\}/);
-  assert.match(bar, /startDrag\(event, tab, label\)/);
+  assert.match(bar, /startDrag\(event, tab, label, tabs\.length > 1 && splitIds\.length < 4 && !splitIds\.includes\(tab\.id\)\)/);
   assert.match(bar, /<WorkspaceTabDragPreview preview=\{preview\} \/>/);
   assert.match(host, /const paneCount = Math\.max\(1, liveSlots\.length\)/);
   assert.match(host, /data-pane-count=\{paneCount\}/);
@@ -164,7 +164,7 @@ test("split view provides independently mounted visible PDF panes with a draggab
   assert.match(styles, /@media \(max-width: 640px\)/);
   assert.match(styles, /workspace-tab-drop-highlight/);
   const drag = await readFile(new URL("../src/workspace/catalog/WorkspaceTabDrag.jsx", import.meta.url), "utf8");
-  assert.match(drag, /splitDropZone\(nextEvent\.clientX, nextEvent\.clientY\)/);
+  assert.match(drag, /dropTarget\(nextEvent\.clientX, nextEvent\.clientY\)/);
   assert.match(drag, /window\.addEventListener\("pointermove", pointer/);
 });
 
@@ -260,15 +260,15 @@ test("split controls work for the active tab, touch fallback and floating toolba
   ]);
   // The student normally opens a second sheet and that sheet becomes active.
   // Dragging it must start a split rather than silently doing nothing.
-  assert.match(bar, /if \(tabs\.length > 1\) startDrag\(event, tab, label\)/);
+  assert.match(bar, /startDrag\(event, tab, label, tabs\.length > 1 && splitIds\.length < 4 && !splitIds\.includes\(tab\.id\)\)/);
   assert.doesNotMatch(bar, /tabs\.length > 1 && !active/);
   // Safari/Pencil users have a visible tap target if a drag is cancelled.
   assert.match(bar, /className="workspace-tab-split"/);
-  assert.match(bar, /dropSplit\(tab\.id, "end"\)/);
+  assert.match(bar, /dropSplit\(tab\.id\)/);
   assert.match(css, /\.workspace-tab-split \{/);
   // A movable toolbar at the bottom must not make the stage's drop zone empty.
-  assert.match(drag, /dropGeometry\(x, y\)/);
-  assert.match(drag, /workspace-pane\.is-active, \.workspace-pane\.is-secondary/);
+  assert.match(drag, /dropTarget\(x, y\)/);
+  assert.match(drag, /pane\.classList\.contains\("is-kept"\)/);
   assert.doesNotMatch(drag, /toolbarBottom/);
   assert.match(drag, /y >= toolbarRect\.top && y <= toolbarRect\.bottom/);
 });
@@ -284,8 +284,8 @@ test("a visible second PDF keeps rendering, while hidden tab buffers stay suspen
   assert.match(reader, /useWorkspacePaneVisible/);
   assert.match(ink, /useWorkspacePaneVisible/);
   assert.doesNotMatch(css, /\.workspace-split-layout\.is-split @media/);
-  assert.match(css, /\.workspace-split-layout\.is-split > \.workspace-pane\[data-split-slot="2"\]/);
-  assert.match(css, /\.workspace-split-layout\.is-split > \.workspace-pane\[data-split-slot="3"\]/);
+  assert.match(host, /data-split-slot=\{visible && isMulti \? slot : undefined\}/);
+  assert.match(host, /style=\{paneStyles\.get\(id\)\}/);
 });
 
 test("flat grid compiler keeps all nested split cells and independent seams", async () => {

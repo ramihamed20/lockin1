@@ -23,7 +23,7 @@
         "frontend/src/pages/MaterialsDirectory.jsx",
         "frontend/src/lib/navigationRoute.js"
       ],
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationScope": "repository_and_existing_tests",
       "publicDocumentable": true
     },
@@ -42,7 +42,7 @@
         "frontend/src/lib/navigationRoute.js",
         "frontend/tests/catalog-visibility.test.js"
       ],
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationScope": "repository_and_existing_tests",
       "publicDocumentable": true
     },
@@ -414,7 +414,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/what-is-lockin/",
       "featureAvailability": "available",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
@@ -438,7 +438,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/who-is-lockin-for/",
       "featureAvailability": "available",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
@@ -463,7 +463,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/supported-universities/",
       "featureAvailability": "available",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
@@ -515,7 +515,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/open-materials/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
@@ -540,7 +540,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/cohort-content/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
@@ -567,7 +567,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/sheet-editions/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
@@ -618,7 +618,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/open-pdf/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
@@ -1456,7 +1456,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/private-and-public/",
       "featureAvailability": "available",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
@@ -1503,7 +1503,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/supported-access/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
@@ -1528,7 +1528,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/missing-materials/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
@@ -1575,7 +1575,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/reader-unavailable/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
@@ -1774,7 +1774,7 @@
         "frontend/tests/catalog-visibility.test.js"
       ],
       "publicSourceUrl": "https://lockin.ly/help/first-year-subjects/",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "status": "published"
     }
   ],
@@ -1878,7 +1878,7 @@
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
     "frontend/tests/materials-catalog.test.js": "96234e60d88ceddbabe15fdb604b45b12c963d72f7fe3bb5c0d9cbe17b9b2454",
     "frontend/src/lib/i18n.js": "5498531bce83ec7fbb63d924ca49d76b7337fdd281ec97c934fe0e0917db5903",
-    "frontend/src/pages/Materials.jsx": "08c3e75957b64f3795101ec69ce2764ae302fb2c83b63c88dce73f4568604cd0",
+    "frontend/src/pages/Materials.jsx": "f3ff9674228d8cf27b99459c6ceb2655e4b1f7bafe6304b45505e920ad76f8d3",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "92902038d9121dd8f89a281577fcf66d5b058e6be15562ba38aedb843cf870a3",
     "backend/apps/content/tests/test_catalog_workspace.py": "80c6ced86b5f2ae7065e1bef40935f6f36a0500f0d2168f0e0d9ab6a87113a08",
     "frontend/src/pages/CatalogFocusWorkspace.jsx": "30856e5997b45034dac5830222f614458c7fd5b212284640cd870c15735f045e",
@@ -1943,7 +1943,7 @@
     "backend/apps/study_plans/review_priorities.py": "2fb5bbc0a9768fd66e1f069f1789f31ffa09eab0ba20ecf5167fb8af9231f5a4",
     "frontend/src/review/MistakeReflection.jsx": "ec784becdba011cce4a992d88ed724a0f233f81dbe663aa4c4cba4932e03436c",
     "frontend/src/review/RecoveryPass.jsx": "6dd817301f447b99277ec1d833196c51586bd08c4fbc3dc4490b1a9af54c7e53",
-    "frontend/src/pages/MaterialsDirectory.jsx": "0eda248303e760ad25e1834190915eee915394792dbd3bf9fa0eb9da6c153e23",
+    "frontend/src/pages/MaterialsDirectory.jsx": "6a787f1a34f84a7a141d6b073b36199352ea87c1188729b343cc5d3376e1971b",
     "frontend/src/lib/navigationRoute.js": "b6d64632bbb551b52338cff6821640dfb5b7b1ed318f7512bb77aa3660630db7",
     "frontend/tests/catalog-visibility.test.js": "1670b38d35e2ec7c9f9cebd306b36630c47d3a08844a224f56b059abfdf76c1b"
   }

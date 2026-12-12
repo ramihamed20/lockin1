@@ -106,11 +106,13 @@ test("service worker retains 3 MiB hashed PDF worker chunks in code cache while 
       redirected: false,
       headers: new Headers({ "Cache-Control": "public, immutable" }),
       clone: () => makeChunkedResponse(),
-      blob: async () => ({ size: largeBlobBytes })
+      blob: async () => new Blob([new Uint8Array(largeBlobBytes)])
     };
     return res;
   };
+  const { allowsRuntimeResponse } = await import("../src/pwa/cachePolicy.js");
   runInNewContext(source.slice(start, end), {
+    allowsRuntimeResponse,
     __APP_VERSION__: "0.1.6",
     appEntries: [],
     entryPath: () => "",
@@ -121,7 +123,7 @@ test("service worker retains 3 MiB hashed PDF worker chunks in code cache while 
     matchPrecache: async () => undefined,
     URL,
     Headers,
-    Response: function MockResponse(body, init) { this.body = body; Object.assign(this, init); },
+    Response,
     caches,
     fetch: async () => makeChunkedResponse(),
     workerScope: {
@@ -149,12 +151,12 @@ test("service worker retains 3 MiB hashed PDF worker chunks in code cache while 
   };
 
   const workerReq = dispatch("/assets/pdf.worker.min-abc123.mjs");
-  await workerReq.response;
+  assert.equal((await workerReq.response).status, 200);
   await workerReq.lifetime;
   assert.equal(openedCaches.get("lock-in-code-assets-0.1.6")?.entries.size, 1);
 
   const mediaReq = dispatch("/assets/large-art.webp");
-  await mediaReq.response;
+  assert.equal((await mediaReq.response).status, 200);
   await mediaReq.lifetime;
   assert.equal(openedCaches.get("lock-in-optional-assets-0.1.6")?.entries.size || 0, 0);
 });
@@ -180,9 +182,9 @@ test("Focus Workspace improvements preserve key UX, RTL, a11y, and theme contrac
   assert.match(visuals, /useId\(\)/);
   assert.match(zoomWin, /hasActivePointer\(event\.pointerId\)/);
   assert.match(splitCss, /\[data-focused="true"\]/);
-  assert.match(splitCss, /margin-inline-end: -8px/);
+  assert.match(splitCss, /html\[dir="rtl"\][^{]+\.workspace-pane[^{]+\{\s*direction: rtl/);
   assert.match(splitCss, /inset-inline-end: 8px/);
-  assert.match(tabDrag, /bounds\.rtl \?/);
+  assert.match(tabDrag, /splitDropSide\(\(x - left\) \/ width, \(y - usableTop\) \/ height\)/);
   assert.match(menuCss, /workspace-v3-tool-button\.is-active > svg/);
   assert.match(menuCss, /\[dir="rtl"\][^\n]*is-exit[\s\S]*?scaleX\(-1\)/);
   assert.match(companionCss, /\[dir="ltr"\] \.study-companion-followup > button\[aria-expanded="true"\] svg/);
