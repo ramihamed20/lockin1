@@ -1,0 +1,10 @@
+apps/study_plans/tests/test_apply_preview.py::test_apply_preserves_manual_completed_items_and_replays_original_receipt PASSED [ 11%]
+apps/study_plans/tests/test_apply_preview.py::test_stale_preview_rejects_without_writes_and_conflicting_replay_is_denied PASSED [ 22%]
+apps/study_plans/tests/test_apply_preview.py::test_changed_block_length_keeps_saved_pages_and_only_adds_uncovered_pages PASSED [ 33%]
+apps/study_plans/tests/test_apply_preview.py::test_review_time_is_reserved_and_scored_completion_is_applied_once[False] PASSED [ 44%]
+apps/study_plans/tests/test_apply_preview.py::test_review_time_is_reserved_and_scored_completion_is_applied_once[True] PASSED [ 55%]
+apps/study_plans/tests/test_apply_preview.py::test_apply_is_cohort_scoped_flagged_and_retry_survives_exam_expiry PASSED [ 66%]
+apps/study_plans/tests/test_apply_preview.py::test_saved_reader_target_does_not_silently_open_a_different_version PASSED [ 77%]
+apps/study_plans/tests/test_apply_preview.py::test_apply_requires_session_csrf_and_preview_belongs_to_the_account PASSED [ 88%]
+apps/study_plans/tests/test_apply_preview.py::test_concurrent_identical_applies_create_one_run PASSED [100%]
+============================= 9 passed in 10.82s ==============================

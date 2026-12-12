@@ -1,0 +1,17 @@
+✖ every studio area has a bilingual Admin 3 navigation entry (2.7556ms)
+✖ continuous PDF listens for viewport settles only for live raster pages (7.2078ms)
+✖ service worker retains 3 MiB hashed PDF worker chunks in code cache while rejecting 3 MiB media (66.4774ms)
+✖ Focus Workspace improvements preserve key UX, RTL, a11y, and theme contracts (12.6687ms)
+✖ confirmation dialogs keep focus and scrolling contained on small screens (8.5728ms)
+✖ Vite dev serves every published page as public HTML instead of booting account login (8167.1885ms)
+✖ generated pages, sitemap, canonical URLs and JSON-LD have one consistent public source (434.5394ms)
+✖ standalone image builds require complete source evidence without a missing-source fallback (369.0536ms)
+✖ sheet questions submit one tap at a time and queue offline evidence for server grading (8.5376ms)
+✖ only a correct answer shows an XP reward (7.3213ms)
+✖ manual Libyana checkout sends only the selected plan and recharge codes (6.1826ms)
+✖ split view provides independently mounted visible PDF panes with a draggable divider (6.7069ms)
+✖ split controls work for the active tab, touch fallback and floating toolbars (3.6069ms)
+✖ a visible second PDF keeps rendering, while hidden tab buffers stay suspended (7.1489ms)
+ℹ tests 1051
+ℹ pass 1037
+ℹ fail 14
