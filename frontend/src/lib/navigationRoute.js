@@ -7,7 +7,7 @@ import { isFeatureComingSoon } from "./featureAvailability.js";
 const loaders = {
   "/": () => import("../pages/Dashboard.jsx"),
   "/dashboard": () => import("../pages/Dashboard.jsx"),
-  "/materials": () => import("../pages/Materials.jsx"),
+  "/materials": () => import("../pages/MaterialsDirectory.jsx"),
   "/materials/summaries": () => import("../pages/MySummaries.jsx"),
   "/questions": () => import("../pages/Questions.jsx"),
   "/review": () => import("../pages/Review.jsx"),
