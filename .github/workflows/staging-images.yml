@@ -12,6 +12,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    outputs:
+      backend: ${{ steps.backend.outputs.digest }}
+      edge: ${{ steps.edge.outputs.digest }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -110,3 +113,68 @@ jobs:
         run: |
           printf 'Staging image tag: staging-%s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           printf 'No server was deployed. Main and production tags are unchanged.\n' >> "$GITHUB_STEP_SUMMARY"
+  scan:
+    if: github.ref == 'refs/heads/0.1.6'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [backend, edge]
+    steps:
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/ramihamed20/lockin-${{ matrix.role }}@${{ needs.build.outputs[matrix.role] }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          format: json
+          output: trivy.json
+  sign:
+    if: github.ref == 'refs/heads/0.1.6' && github.repository == 'ramihamed20/lockin1'
+    needs: [build, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      BACKEND: ${{ needs.build.outputs.backend }}
+      EDGE: ${{ needs.build.outputs.edge }}
+    steps:
+      - name: Require private repository transparency disclosure decision
+        env:
+          ENABLED: ${{ vars.LOCKIN_STAGING_PUBLIC_SIGSTORE_APPROVED }}
+        run: test "$ENABLED" = true
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Sign and verify exact staging digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          for role in backend edge; do
+            var=${role^^}
+            digest=${!var}
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+            image="ghcr.io/ramihamed20/lockin-$role@$digest"
+            cosign sign --yes "$image"
+            cosign verify --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-github-workflow-repository "$GITHUB_REPOSITORY" \
+              --certificate-github-workflow-ref "$GITHUB_REF" \
+              --certificate-github-workflow-sha "$GITHUB_SHA" "$image" >/dev/null
+          done

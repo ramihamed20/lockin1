@@ -18,7 +18,7 @@ def workflow(name):
 
 class DeliveryTests(unittest.TestCase):
     def test_action_references(self):
-        for name in ("ci.yml", "staging-images.yml"):
+        for name in sorted(p.name for p in WORKFLOWS.glob("*.y*ml")):
             config = workflow(name)
             self.assertEqual(config["permissions"], {"contents": "read"})
             for job in config["jobs"].values():
