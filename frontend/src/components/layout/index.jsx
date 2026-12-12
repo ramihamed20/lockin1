@@ -421,16 +421,8 @@ export function HubTabs({ pathname }) {
   const hub = hubForPath(pathname);
   const isMaterialsHub = hub?.path === "/materials";
   useGlide(navRef, "[aria-current='page']", hub && !isMaterialsHub ? pathname : "");
-  // Warm the two sibling routes once the user reaches this hub, not on every
-  // switch. The shared catalogue is already cached by the signed-in shell.
-  useEffect(() => {
-    if (!isMaterialsHub) return;
-    const connection = /** @type {any} */ (navigator).connection;
-    if (connection?.saveData || /^(slow-)?2g$/.test(connection?.effectiveType || "")) return;
-    void import("../../pages/Materials.jsx").catch(() => undefined);
-    void import("../../pages/PaperWorkspace.jsx").catch(() => undefined);
-    void import("../../pages/MySummaries.jsx").catch(() => undefined);
-  }, [isMaterialsHub]);
+  // Do not parse the paper workspace or summaries while the directory is
+  // entering. Warm only the sibling the student intends to open.
   if (!hub) return null;
   const activeIndex = Math.max(0, hub.sections.findIndex(section => section.path === pathname));
   const materialIcons = ["book-open", "file", "notebook"];
@@ -439,7 +431,7 @@ export function HubTabs({ pathname }) {
       {isMaterialsHub && <span className="hub-materials-indicator" aria-hidden="true" />}
       {hub.sections.map((section, index) => {
         const current = section.path === pathname;
-        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined} data-ix={isMaterialsHub ? "hub-segment" : undefined}>{isMaterialsHub && <Icon name={materialIcons[index]} size={17} aria-hidden="true" />}<span>{t(section.labelKey)}</span></Link>;
+        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined} data-ix={isMaterialsHub ? "hub-segment" : undefined} {...(isMaterialsHub && !current ? navigationWarmHandlers(section.path) : {})}>{isMaterialsHub && <Icon name={materialIcons[index]} size={17} aria-hidden="true" />}<span>{t(section.labelKey)}</span></Link>;
       })}
     </nav>
   );
