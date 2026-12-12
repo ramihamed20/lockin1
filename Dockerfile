@@ -19,7 +19,7 @@ ARG VITE_OFFLINE_LEASE_PUBLIC_KEY
 ENV VITE_OFFLINE_LEASE_PUBLIC_KEY=$VITE_OFFLINE_LEASE_PUBLIC_KEY
 # Validate against the full read-only checkout; evidence never enters runtime layers.
 RUN --mount=type=bind,target=/lockin-source \
-    LOCKIN_PUBLIC_EVIDENCE_ROOT=/lockin-source pnpm build
+    LOCKIN_PUBLIC_EVIDENCE_ROOT=/lockin-source pnpm build && node check-public-build.mjs
 
 FROM python:3.13.14-slim AS backend-dependency-metadata
 
