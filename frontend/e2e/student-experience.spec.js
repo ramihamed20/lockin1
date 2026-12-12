@@ -165,6 +165,37 @@ test("notification feed is usable even when its unread summary fails", async ({ 
   await expect(page.locator(".notification-feed .notification-row")).toHaveCount(1);
 });
 
+test("the first bell opening uses the prefetched feed, even when the summary fails", async ({ page, context }) => {
+  await server(context);
+  let requests = 0;
+  const isFeed = request => {
+    const url = new URL(request.url());
+    return request.method() === "GET" && url.pathname === "/api/v1/notifications" && !url.searchParams.has("unread");
+  };
+  page.on("request", request => { if (isFeed(request)) requests += 1; });
+  await page.addInitScript(() => {
+    window.__bellLoadingSeen = false;
+    new MutationObserver(() => {
+      if (document.querySelector(".notifications-dropdown .notifications-loading")) window.__bellLoadingSeen = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const prefetched = page.waitForResponse(response => response.ok() && isFeed(response.request()));
+  await page.goto("/#/");
+  await prefetched;
+  await expect(page.locator("#startup-intro")).toHaveCount(0, { timeout: 15000 });
+  const bell = page.locator(".notification-bell");
+  const panel = page.locator(".notifications-dropdown");
+  for (let visit = 0; visit < 2; visit += 1) {
+    await bell.click();
+    await expect(panel.getByText("New sheet ready", { exact: true })).toBeVisible();
+    await expect(panel.locator(".notifications-loading")).toHaveCount(0);
+    await bell.click();
+    await expect(panel).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => window.__bellLoadingSeen)).toBe(false);
+  expect(requests).toBe(1);
+});
+
 test("first visit reaches sign-in without dismissing an installation screen", async ({ page, context }) => {
   await server(context, { signedIn: false });
   await page.goto("/");
