@@ -26,9 +26,11 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -39,8 +41,10 @@ from apps.knowledge.graph_services import (
     resolve_canonical_concept,
 )
 from apps.knowledge.models import CanonicalConcept, ContentAnchor
+from apps.study_plans.availability import available_minutes
 from apps.study_plans.models import StudyPlanProfile
-from apps.study_plans.v3_models import StudyPlan
+from apps.study_plans.services import profile_for
+from apps.study_plans.v3_models import PlanScope, StudyPlan
 from platform_core.observability import providers
 
 from .flags import is_flag_enabled
@@ -176,19 +180,40 @@ def _exam_urgency_for_user(
     user: User,
     now: datetime,
     window_days: int,
+    concept_id: UUID,
 ) -> tuple[float, int | None]:
-    """Compute bounded `[0.0, 1.0]` exam urgency from active StudyPlans."""
-    today = timezone.localdate(now)
-    nearest_date = (
-        StudyPlan.objects.filter(
-            user=user,
-            status__in=(StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE),
-            target_date__gte=today,
+    """Rank only deadlines tied to approved curriculum evidence where scope exists."""
+    today = timezone.localdate(now, timezone=ZoneInfo(profile_for(user).timezone))
+    plans = StudyPlan.objects.filter(
+        user=user, status__in=(StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE)
+    )
+    scopes = PlanScope.objects.filter(plan__in=plans)
+    node_paths = {
+        anchor.academic_node.path
+        for anchor in _filter_unquarantined_anchors(
+            authorized_anchors_for_student(user=user, concept_id=concept_id)
         )
+        if anchor.academic_node is not None
+    }
+    scoped_dates = [
+        deadline
+        for path, deadline in scopes.annotate(
+            deadline=Coalesce("subject_deadline", "plan__target_date")
+        )
+        .filter(deadline__gte=today)
+        .values_list("catalog_subject__source_node__path", "deadline")
+        if path and any(node_path.startswith(path) for node_path in node_paths)
+    ]
+    # Old plans without a declared subject retain their account-level urgency.
+    legacy_date = (
+        plans.filter(scopes__isnull=True, target_date__gte=today)
         .order_by("target_date")
         .values_list("target_date", flat=True)
         .first()
     )
+    if legacy_date:
+        scoped_dates.append(legacy_date)
+    nearest_date = min(scoped_dates, default=None)
     if nearest_date is None:
         return 0.15, None
     days_left = max(0, (nearest_date - today).days)
@@ -203,11 +228,11 @@ def _exam_urgency_for_user(
     return 0.20, days_left
 
 
-def _daily_minutes_budget(user: User) -> int:
-    profile = StudyPlanProfile.objects.filter(user=user).only("daily_minutes").first()
-    if profile is None or not profile.daily_minutes:
+def _daily_minutes_budget(user: User, now: datetime) -> int:
+    profile = StudyPlanProfile.objects.filter(user=user).first()
+    if profile is None:
         return 90
-    return int(profile.daily_minutes)
+    return available_minutes(profile, timezone.localdate(now, timezone=ZoneInfo(profile.timezone)))
 
 
 def _compute_priority(
@@ -523,9 +548,9 @@ def evaluate_concept_for_user(
         )
 
         exam_urgency, days_to_exam = _exam_urgency_for_user(
-            user=locked_user, now=eval_now, window_days=exam_window_days
+            user=locked_user, now=eval_now, window_days=exam_window_days, concept_id=concept_id
         )
-        daily_minutes = _daily_minutes_budget(locked_user)
+        daily_minutes = _daily_minutes_budget(locked_user, eval_now)
         limited_time = daily_minutes <= 35
 
         days_since_assessed = (

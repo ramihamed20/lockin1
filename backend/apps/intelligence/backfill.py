@@ -20,14 +20,17 @@ Design invariants:
 
 from __future__ import annotations
 
+import time
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -519,6 +522,7 @@ class SourceBackfillStats:
     skipped_unversioned: int = 0
     completed: bool = False
     cancelled: bool = False
+    busy: bool = False
 
 
 def _keyset_filter(ts_field: str, last_ts: datetime | None, last_id: str) -> Q:
@@ -575,6 +579,24 @@ def _record_backfill_candidate(
         stats.skipped_suppressed += 1
 
 
+@contextmanager
+def _source_ownership(source_name: str, *, dry_run: bool):
+    """Keep checkpoint ownership across independently committed pages."""
+    if dry_run or connection.vendor != "postgresql":
+        yield True
+        return
+    key = f"lockin.intelligence.backfill:{source_name}"
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0))", [key])
+        acquired = bool(cursor.fetchone()[0])
+    try:
+        yield acquired
+    finally:
+        if acquired:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 0))", [key])
+
+
 def _run_single_source(
     *,
     source_name: str,
@@ -615,6 +637,7 @@ def _run_single_source(
         last_id = "" if (reset_cursor or existing is None) else existing.last_cursor_id
 
     batches_done = 0
+    batch_limit = batch_size
     try:
         while True:
             if max_batches is not None and batches_done >= max_batches:
@@ -624,6 +647,7 @@ def _run_single_source(
                 stats.cancelled = True
                 break
 
+            started_batch = time.monotonic()
             rows: list[tuple[datetime, str, dict[str, Any] | None]] = []
 
             if source_name == "questions":
@@ -789,8 +813,9 @@ def _run_single_source(
                     WrittenExamSession.objects.select_related("user", "exam__sheet")
                     .filter(status=WrittenExamSession.Status.COMPLETED)
                     .exclude(snapshot__has_key="preview")
-                    .filter(_keyset_filter("created_at", last_ts, last_id))
-                    .order_by("created_at", "id")
+                    .annotate(cursor_time=Coalesce("completed_at", "submitted_at", "updated_at"))
+                    .filter(_keyset_filter("cursor_time", last_ts, last_id))
+                    .order_by("cursor_time", "id")
                 )
                 if user_id is not None:
                     we_qs = we_qs.filter(user_id=user_id)
@@ -800,13 +825,13 @@ def _run_single_source(
                     raw_qs = snap.get("questions")
                     q_list = raw_qs if isinstance(raw_qs, list) else []
                     if not q_list or not isinstance(we_session.grades, list):
-                        rows.append((we_session.created_at, str(we_session.pk), None))
+                        rows.append((we_session.cursor_time, str(we_session.pk), None))
                         continue
                     for q_idx in range(len(q_list)):
                         kw = build_written_exam_answer_event_kwargs(
                             we_session, question_index=q_idx
                         )
-                        rows.append((we_session.created_at, str(we_session.pk), kw))
+                        rows.append((we_session.cursor_time, str(we_session.pk), kw))
 
             elif source_name == "explain_attempts":
                 ex_qs = (
@@ -831,8 +856,8 @@ def _run_single_source(
                 fs_qs = (
                     FocusSession.objects.select_related("user")
                     .filter(status=FocusSession.Status.COMPLETED)
-                    .filter(_keyset_filter("started_at", last_ts, last_id))
-                    .order_by("started_at", "id")
+                    .filter(_keyset_filter("ended_at", last_ts, last_id))
+                    .order_by("ended_at", "id")
                 )
                 if user_id is not None:
                     fs_qs = fs_qs.filter(
@@ -854,7 +879,7 @@ def _run_single_source(
                     if user_id is None or fs_item.user_id == user_id:
                         rows.append(
                             (
-                                fs_item.started_at,
+                                fs_item.ended_at,
                                 str(fs_item.pk),
                                 build_focus_session_event_kwargs(fs_item),
                             )
@@ -862,7 +887,7 @@ def _run_single_source(
                     for fp_item in participants.get(fs_item.pk, []):
                         rows.append(
                             (
-                                fs_item.started_at,
+                                fs_item.ended_at,
                                 str(fs_item.pk),
                                 build_focus_participant_event_kwargs(fp_item),
                             )
@@ -915,6 +940,18 @@ def _run_single_source(
             if source_batch_len < batch_size:
                 stats.completed = True
                 break
+            if not dry_run:
+                elapsed = time.monotonic() - started_batch
+                # Scale toward a short transaction while capping ramp-up to 25%.
+                if elapsed > 0:
+                    batch_size = max(
+                        1,
+                        min(
+                            batch_limit,
+                            batch_size + max(1, batch_size // 4),
+                            int(batch_size * 0.25 / elapsed),
+                        ),
+                    )
 
         if not dry_run and cursor is not None:
             cursor.status = (
@@ -975,15 +1012,19 @@ def run_historical_backfill(
         "skipped_unversioned": 0,
     }
     for src in selected:
-        st = _run_single_source(
-            source_name=src,
-            batch_size=max(1, min(batch_size, 1000)),
-            max_batches=max_batches,
-            dry_run=dry_run,
-            reset_cursor=reset_cursor,
-            user_id=user_id,
-            bypass_flag_check=bypass_flag_check,
-        )
+        with _source_ownership(src, dry_run=dry_run) as acquired:
+            if not acquired:
+                per_source[src] = asdict(SourceBackfillStats(src, dry_run, busy=True))
+                continue
+            st = _run_single_source(
+                source_name=src,
+                batch_size=max(1, min(batch_size, 1000)),
+                max_batches=max_batches,
+                dry_run=dry_run,
+                reset_cursor=reset_cursor,
+                user_id=user_id,
+                bypass_flag_check=bypass_flag_check,
+            )
         per_source[src] = asdict(st)
         totals["scanned"] += st.scanned
         totals["emitted"] += st.emitted

@@ -249,32 +249,41 @@ def discover_google_models(*, auto_verify: bool = True) -> dict[str, Any]:
             "discovered_count": 0,
             "verified_models": [],
         }
-    status_code, data = _google_http_json(method="GET", path="/v1beta/models?pageSize=200")
-    if status_code != 200 or not isinstance(data.get("models"), list):
-        return {
-            "ok": False,
-            "reason": data.get("error", f"http_{status_code}"),
-            "discovered_count": 0,
-            "verified_models": [],
-        }
-
     remote_by_id: dict[str, dict[str, Any]] = {}
-    for item in data["models"]:
-        if not isinstance(item, dict):
-            continue
-        raw_name = str(item.get("name", ""))
-        short_id = raw_name.removeprefix("models/")
-        if short_id:
-            remote_by_id[short_id] = item
+    seen_tokens: set[str] = set()
+    params = {"pageSize": "200"}
+    for _ in range(20):
+        if not _google_enabled():
+            return {"ok": False, "reason": "gateway_disabled", "verified_models": []}
+        path = "/v1beta/models?" + urllib.parse.urlencode(params)
+        status_code, data = _google_http_json(method="GET", path=path)
+        models = data.get("models", [])
+        if status_code != 200 or not isinstance(models, list):
+            return {
+                "ok": False,
+                "reason": f"discovery_failed:{status_code}",
+                "discovered_count": len(remote_by_id),
+                "verified_models": [],
+            }
+        for item in models:
+            name = item.get("name") if isinstance(item, dict) else None
+            if isinstance(name, str) and name.startswith("models/") and len(name) > 7:
+                remote_by_id[name.removeprefix("models/")] = item
+        page_token = data.get("nextPageToken")
+        if not page_token:
+            break
+        if not isinstance(page_token, str) or page_token in seen_tokens:
+            return {"ok": False, "reason": "invalid_page_token", "verified_models": []}
+        seen_tokens.add(page_token)
+        params["pageToken"] = page_token
+    else:
+        return {"ok": False, "reason": "discovery_page_limit", "verified_models": []}
 
     now = timezone.now()
     verified: list[str] = []
     for reg in AIModelRegistry.objects.filter(provider=AIModelRegistry.Provider.GOOGLE_AI):
         meta = remote_by_id.get(reg.model_id)
         if not auto_verify:
-            continue
-        if meta is None and data.get("nextPageToken"):
-            # A partial page is insufficient evidence of removal.
             continue
         methods = meta.get("supportedGenerationMethods") if meta else None
         expected_method = "embedContent" if "embeddings" in reg.capabilities else "generateContent"
