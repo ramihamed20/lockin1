@@ -319,9 +319,9 @@ function App() {
     // Materials is a primary destination. Warm both its small route chunk and
     // its shared server directory after sign-in so tapping the nav does not
     // begin two cold requests while leaving the previous page on screen.
-    void loadMaterialsPage();
+    void loadMaterialsPage().catch(() => undefined);
     void import("./hooks/useCatalogMaterials.js")
-      .then(({ preloadCatalogMaterials }) => preloadCatalogMaterials(userRef.current))
+      .then(({ preloadCatalogMaterials }) => preloadCatalogMaterials(userRef.current, { summary: true }))
       .catch(() => undefined);
   }, [activeUserId, onboardingRequired, welcomeRequired]);
 
