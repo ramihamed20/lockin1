@@ -70,7 +70,10 @@ RUN --mount=type=bind,target=/lockin-source \
          fi; \
        done' sh {} +
 
-FROM nginx:1.27-alpine
+FROM nginx:1.30.9-alpine3.24
+
+# Apply available fixes from the supported Alpine release before dropping privileges.
+RUN apk upgrade --no-cache
 
 # The edge runs unprivileged, which is a correctness requirement and not only a
 # hardening preference.

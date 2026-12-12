@@ -56,6 +56,7 @@ jobs:
           context: backend
           push: true
           platforms: linux/amd64
+          pull: true
           provenance: mode=min
           sbom: true
           tags: ${{ env.REPOSITORY }}-backend:staging-${{ github.sha }}
@@ -68,6 +69,7 @@ jobs:
           labels: io.lockin.staging.offline-public-key=${{ env.OFFLINE_PUBLIC_KEY }}
           push: true
           platforms: linux/amd64
+          pull: true
           provenance: mode=min
           sbom: true
           tags: ${{ env.REPOSITORY }}-edge:staging-${{ github.sha }}
@@ -139,6 +141,30 @@ jobs:
           exit-code: '1'
           format: json
           output: trivy.json
+      - name: Summarize scan findings without exposing package details publicly
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import collections, json
+          from pathlib import Path
+          report = Path('trivy.json')
+          if not report.is_file():
+              print('Trivy report missing; inspect scanner logs.')
+              raise SystemExit(1)
+          data = json.loads(report.read_text())
+          findings = [v for row in data.get('Results', []) for v in (row.get('Vulnerabilities') or [])]
+          counts = collections.Counter(v.get('Severity', 'UNKNOWN') for v in findings)
+          print('Vulnerability counts:', dict(counts))
+          print('Findings with a listed fixed version:', sum(bool(v.get('FixedVersion')) for v in findings))
+          PY
+      - name: Retain detailed scan report in private repository only
+        if: always() && github.event.repository.private
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trivy-${{ matrix.role }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: trivy.json
+          if-no-files-found: error
+          retention-days: 7
   sign:
     if: github.ref == 'refs/heads/0.1.6' && github.repository == 'ramihamed20/lockin1'
     needs: [build, scan]

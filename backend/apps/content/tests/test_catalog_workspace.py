@@ -90,7 +90,7 @@ def test_catalog_resolver_enforces_cohort_entitlement_and_publication() -> None:
     assert denied_entitlement.status_code == 403
 
 
-@override_settings(COHORT_CONTENT_ENFORCEMENT=True)
+@override_settings(COHORT_CONTENT_ENFORCEMENT=True, FREE_ACCESS_V1_ENABLED=True)
 def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio() -> None:
     admin = create_admin(email="catalog-materials-admin@example.com")
     institution, subject, _ = published_path(admin=admin)
@@ -181,6 +181,9 @@ def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio()
                             "deliverable": True,
                         }
                     ],
+                    "is_free": True,
+                    "is_locked": False,
+                    "access_status": "free",
                 }
             ],
             "cohort": {"program_code": "catalog-materials", "cohort_code": "own", "name": "Own"},
@@ -191,6 +194,12 @@ def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio()
     assert [item["slug"] for item in other_directory.json()["results"]] == [
         "catalog-materials-other-dental-anatomy"
     ]
+    assert other_directory.json()["results"][0]["sheets"] == []
+    # A targeted lookup must not expand the student's authorized scope.
+    for query in ({"material": own_subject.material_slug}, {"material": own_subject.material_slug, "view": "paper"}):
+        denied_projection = client_for(other_student).get("/api/v1/catalog/materials", query)
+        assert denied_projection.status_code == 200
+        assert denied_projection.json() == {"count": 0, "results": []}
     # The fast directory has the identical authorized scope and unique sheet
     # counts but never exposes the detailed sheet records.
     for account, full in (

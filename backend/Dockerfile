@@ -53,6 +53,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # WeasyPrint renders the private HTML/CSS study reports through Pango.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-noto-core \
     && rm -rf /var/lib/apt/lists/*
