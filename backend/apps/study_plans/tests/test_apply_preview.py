@@ -122,7 +122,8 @@ def due(data):
     )
 
 
-def test_review_time_is_reserved_and_scored_completion_is_applied_once(curriculum):
+@pytest.mark.parametrize("same_clock_tick", [False, True])
+def test_review_time_is_reserved_and_scored_completion_is_applied_once(curriculum, same_clock_tick):
     profile = setup_plan(curriculum)
     review = due(curriculum)
     value = preview(curriculum, include_reviews=True).json()
@@ -136,7 +137,7 @@ def test_review_time_is_reserved_and_scored_completion_is_applied_once(curriculu
         idempotency_key=uuid4(),
         context="review_bank",
         was_correct=True,
-        answered_at=timezone.now(),
+        answered_at=task.created_at if same_clock_tick else timezone.now(),
     )
     today = plan_today(profile)
     query = f"/api/v1/study-plan?from={today}&to={today}"

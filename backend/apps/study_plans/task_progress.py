@@ -35,8 +35,13 @@ def reconcile_review_tasks(user: User) -> None:
     changed = []
     for task in pending:
         scored_at = completions.get(task.review_item_id)
-        # An explicit later manual reopen wins until another correct answer.
-        if scored_at is not None and scored_at > (task.status_changed_at or task.created_at):
+        # Creation and the first answer can share a clock tick. A manual
+        # reopen still wins a tie and requires strictly newer evidence.
+        if (
+            scored_at is not None
+            and scored_at >= task.created_at
+            and (task.status_changed_at is None or scored_at > task.status_changed_at)
+        ):
             task.status = StudyPlanItem.Status.COMPLETED
             task.completed_at = scored_at
             task.updated_at = scored_at
