@@ -327,6 +327,36 @@ def _published_documents_by_subject(
     return grouped
 
 
+def _published_sheet_counts_by_subject(
+    subjects: list[CatalogSubject],
+) -> dict[UUID, int]:
+    """Count published learning objects without loading editions or question banks."""
+    scoped = [(subject, subject.source_node) for subject in subjects if subject.source_node is not None]
+    counts: dict[UUID, set[UUID]] = {subject.id: set() for subject in subjects}
+    if not scoped:
+        return {subject.id: 0 for subject in subjects}
+    condition = models.Q()
+    for subject, node in scoped:
+        condition |= models.Q(
+            material_slug=subject.material_slug,
+            version__academic_node__path__startswith=node.path,
+        )
+    rows = CatalogDocument.objects.filter(
+        condition,
+        is_active=True,
+        version__learning_object__published_version_id=models.F("version_id"),
+        version__learning_object__archived_at__isnull=True,
+    ).order_by().values_list(
+        "material_slug", "version__academic_node__path", "version__learning_object_id"
+    ).distinct()
+    for slug, path, sheet_id in rows:
+        for subject, node in scoped:
+            if subject.material_slug == slug and path.startswith(node.path):
+                counts[subject.id].add(sheet_id)
+                break
+    return {subject_id: len(sheets) for subject_id, sheets in counts.items()}
+
+
 def _sheet_edition(*, document: CatalogDocument) -> dict[str, object]:
     """One edition of one sheet, in the shape the sheet itself already had.
 
@@ -419,6 +449,28 @@ class CatalogMaterialListView(APIView):
         branches.sort(
             key=lambda item: own_cohort_id is not None and item.cohort_id != own_cohort_id
         )
+        # The directory cards need only subject identity and a count of unique
+        # published sheets. Keep the identical authorized scope and ordering,
+        # but skip readiness, entitlement metadata and all document assets.
+        if request.query_params.get("summary") == "1":
+            counts = _published_sheet_counts_by_subject(branches)
+            summaries = [
+                {
+                    "slug": subject.material_slug,
+                    "title": subject.title,
+                    "sheetCount": counts[subject.id],
+                    "cohort": {
+                        "program_code": subject.cohort.program.code,
+                        "cohort_code": subject.cohort.code,
+                        "name": subject.cohort.name_en,
+                    },
+                    "added": own_cohort_id is not None and subject.cohort_id != own_cohort_id,
+                }
+                for subject in branches
+                if subject.cohort.code != "year-3" or counts[subject.id]
+            ]
+            return Response({"count": len(summaries), "results": summaries})
+
         from apps.entitlements.free_access_policy import (
             has_full_study_access,
             resolve_free_sheet_ids_for_subjects,
