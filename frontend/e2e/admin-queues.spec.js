@@ -87,6 +87,7 @@ for (const [name, width, height, locale] of [
     await expect(skeleton).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     if (locale === "ar") await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect.poll(() => page.locator("#root").evaluate(node => node.inert), { timeout: 8000 }).toBe(false);
     await student.focus();
     await expect(student).toBeFocused();
     const box = await student.boundingBox();
