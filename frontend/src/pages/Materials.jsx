@@ -1,204 +1,24 @@
 import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
 import "../styles/material-details.css";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { progressApi } from "../api/progress.js";
-import { learnFromOthersApi } from "../api/learnFromOthers.js";
-import { catalogWorkspaceApi } from "../api/catalogWorkspace.js";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { Icon } from "../lib/icons.jsx";
 import { rememberLastOpenedCatalogSheet, resolveSheetEdition } from "../lib/materialCatalog.js";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { preloadCatalogDocument } from "../hooks/useCatalogDocument.js";
 import { LoadingPanel, EmptyState, ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
 import { CatalogSheetCard } from "../components/learning/CatalogSheetCard.jsx";
-import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
 import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
 import { sheetCoverTone } from "../lib/sheetPresentation.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import OfflineSheetAction from "../offline/OfflineSheetAction.jsx";
 import { PersonalSheetsBranch } from "../components/learning/PersonalSheets.jsx";
-import { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx";
 
 export { PersonalSheetsPage } from "../components/learning/PersonalSheets.jsx";
-
-function pilotMaterialsPath(destination) {
-  return `/materials?curriculum=${encodeURIComponent(destination)}`;
-}
-
-export default function Materials({ user = null }) {
-  const { t, direction } = useI18n();
-  const [params] = useSearchParams();
-  const options = useAsyncData(
-    signal => user?.id ? learnFromOthersApi.options(signal) : Promise.resolve(null), [user?.id], { cacheKey: "curriculum:options" }
-  );
-  const destination = options.data?.selected?.sheets ? options.data.selected : null;
-  const showingPilot = params.has("curriculum");
-  const validPilot = destination && params.get("curriculum") === destination.id;
-  const university = direction === "rtl" ? destination?.program_name_ar : destination?.program_name_en;
-  return <Page width="sheets" title={t("route.materials")} headingHandled>
-    {showingPilot ? (
-      <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
-        <CatalogDirectoryHeader id="cohort-materials-heading" title={validPilot ? university : t("route.materials")} />
-        {validPilot && <CurriculumSwitch university={university} to="/materials" showingPilot />}
-        {options.loading ? <LoadingPanel routePending /> : validPilot
-          ? <PilotMaterials key={`${user.id}/${destination.id}`} destination={destination} />
-          : <ErrorPanel message={t("pilot.unavailable")} />}
-      </section>
-    ) : (
-      <PrimaryMaterials user={user} destination={destination} university={university} />
-    )}
-  </Page>;
-}
-
-function PilotMaterials({ destination }) {
-  const { t } = useI18n();
-  const { data, loading, error } = useAsyncData(
-    signal => destination.sheets ? learnFromOthersApi.sheets(destination.id, signal) : Promise.resolve(null),
-    [destination.id, destination.sheets], { cacheKey: `curriculum:sheets:${destination.id}`, freshMs: 0 }
-  );
-  return <>
-    {destination.question_sources.length > 0 && <Link className="btn btn-soft" to={`/questions?curriculum=${destination.id}`}>{t("route.questions")}</Link>}
-    {destination.sheets && (loading ? <LoadingPanel variant="sheet-library" routePending /> : error ? <ErrorPanel message={error} />
-      : data.results.length ? data.results.map(subject => <section key={subject.slug}>
-        <h2 dir="auto">{subject.title}</h2>
-        <div className="sheet-grid catalog-sheet-grid">
-          {subject.sheets.map(sheet => <Link className="sheet-card catalog-sheet-card" key={sheet.id} to={`/materials/extra/${destination.id}/${sheet.id}/workspace`}>
-            <strong dir="auto">{sheet.title}</strong>
-            <span>{t(sheet.edition === "lockin" ? "materials.lockinEdition" : "materials.edition.university")}</span>
-          </Link>)}
-        </div>
-      </section>) : <EmptyState title={t("materials.noSheetsTitle")} text={t("materials.noSheetsText")} />)}
-  </>;
-}
-
-function PrimaryMaterials({ user, destination = null, university = "" }) {
-  const { t } = useI18n();
-  const { materials, loading, error, reload } = useCatalogMaterials(user, { summary: true });
-
-  // A directory that has not arrived is not a directory that is empty. Telling a
-  // student "you have no subjects" while the request is still in flight -- or
-  // because it failed -- is how a transient error reads as lost content.
-  if (loading) return <LoadingPanel variant="sheet-library" routePending />;
-  if (error) return <ErrorPanel message={error} onRetry={reload} />;
-
-  return (
-    <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
-      <CatalogDirectoryHeader id="cohort-materials-heading" title={t("route.materials")} />
-      <ContextualIntelligenceStrip surface="materials" limit={1} compact />
-      {destination && <CurriculumSwitch university={university} to={pilotMaterialsPath(destination.id)} showingPilot={false} />}
-      {materials.length === 0
-        ? <EmptyState icon="study" title={t("materials.noCohortMaterialsTitle")} text={t("materials.noCohortMaterialsText")} />
-        : (
-          <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.catalogLabel")}>
-            {materials.map((material) => <CatalogMaterialCard key={material.slug} material={material} />)}
-          </section>
-        )}
-      {canAddSubjects(user) && <AddFirstYearSubject />}
-    </section>
-  );
-}
-
-function CatalogMaterialCard({ material }) {
-  const { t } = useI18n();
-  const to = `/materials/catalog/${material.slug}`;
-  const count = t("materials.sheetCount", { count: material.sheets?.length ?? material.sheetCount ?? 0 });
-  const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
-  return (
-    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to}>
-      <span className="sheet-library-cover subject-banner" data-tone={sheetCoverTone(material)} aria-hidden="true">
-        <SubjectBanner material={material} />
-      </span>
-      <span className="sheet-library-body">
-        <strong className="sheet-library-title" dir="auto">{material.title}</strong>
-        <span className="sheet-library-footer">
-          <span className="sheet-library-detail"><Icon name="layers" size={16} aria-hidden="true" /><span dir="auto">{meta}</span></span>
-          <span className="sheet-library-open" aria-hidden="true"><span>{t("materials.openMaterial")}</span><Icon name="chevron-right" size={17} /></span>
-        </span>
-      </span>
-    </Link>
-  );
-}
-
-/** The "+" under a Second Year student's subjects: add up to two First Year subjects. */
-function AddFirstYearSubject() {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const eligibility = useAsyncData(signal => catalogWorkspaceApi.addedSubjects({ signal }), [], { cacheKey: "catalog:added" });
-  const state = eligibility.data;
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
-
-  const [confirming, setConfirming] = useState("");
-
-  // Choices are final, so once both are chosen the "+" goes away. A change is
-  // a request from Settings.
-  if (!state?.eligible || !state.available?.length || state.added.length >= state.limit) return null;
-
-  const addedCount = state.added.length;
-
-  async function add(subject) {
-    // The first tap asks; the second commits, since a choice cannot be undone here.
-    if (confirming !== subject.slug) {
-      setConfirming(subject.slug);
-      return;
-    }
-    setBusy(subject.slug);
-    setError("");
-    try {
-      await catalogWorkspaceApi.addSubject(subject.slug);
-      setConfirming("");
-    } catch {
-      setError(t("materials.addSubjectFailed"));
-    } finally {
-      setBusy("");
-    }
-  }
-
-  return (
-    <section className="catalog-add-subject" aria-label={t("materials.addSubject")}>
-      <button type="button" className="catalog-add-subject__toggle" aria-expanded={open} aria-controls="catalog-add-subject-panel" onClick={() => setOpen((value) => !value)}>
-        <span className="catalog-add-subject__icon" aria-hidden="true"><Icon name={open ? "x" : "plus"} size={20} /></span>
-        <span className="catalog-add-subject__copy">
-          <strong dir="auto">{t("materials.addSubject")}</strong>
-          <small dir="auto">{t("materials.addSubjectCount", { count: addedCount, limit: state.limit })}</small>
-        </span>
-      </button>
-      {open && (
-        <div id="catalog-add-subject-panel" className="catalog-add-subject__panel">
-          <p dir="auto" className="catalog-add-subject__hint">{t("materials.addSubjectHint", { limit: state.limit })}</p>
-          <ul className="catalog-add-subject__list">
-            {state.available.map((subject) => {
-              if (subject.added) {
-                return (
-                  <li key={subject.slug} className="is-added">
-                    <span dir="auto">{subject.title}</span>
-                    <span className="catalog-add-subject__added"><Icon name="check" size={16} aria-hidden="true" />{t("materials.addedSubject")}</span>
-                  </li>
-                );
-              }
-              const asking = confirming === subject.slug;
-              const label = asking ? t("materials.confirmAddSubject") : t("materials.addSubjectAction");
-              return (
-                <li key={subject.slug}>
-                  <span dir="auto">{subject.title}</span>
-                  <button type="button" className={asking ? "btn btn-primary compact" : "btn btn-soft compact"} disabled={Boolean(busy)} aria-busy={busy === subject.slug} aria-label={`${label} ${subject.title}`} onClick={() => add(subject)}>
-                    <Icon name={asking ? "check" : "plus"} size={16} aria-hidden="true" />
-                    <span>{label}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <p dir="auto" className="catalog-add-subject__hint">{t("materials.addSubjectFinal")} <Link to="/settings?section=subjects">{t("materials.changeSubjectsLink")}</Link></p>
-          {error && <p role="alert" className="catalog-add-subject__error" dir="auto">{error}</p>}
-        </div>
-      )}
-    </section>
-  );
-}
 
 function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLabel = "", breadcrumb = null, artwork = null, detailVariant = "" }) {
   return (
