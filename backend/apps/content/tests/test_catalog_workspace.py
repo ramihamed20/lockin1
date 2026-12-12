@@ -191,6 +191,27 @@ def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio()
     assert [item["slug"] for item in other_directory.json()["results"]] == [
         "catalog-materials-other-dental-anatomy"
     ]
+    # The fast directory has the identical authorized scope and unique sheet
+    # counts but never exposes the detailed sheet records.
+    for account, full in (
+        (own_student, own_directory),
+        (other_student, other_directory),
+        (admin, founder_directory),
+    ):
+        summary = client_for(account).get("/api/v1/catalog/materials?summary=1")
+        assert summary.status_code == 200
+        expected = [
+            {
+                "slug": item["slug"],
+                "title": item["title"],
+                "sheetCount": len(item["sheets"]),
+                "cohort": item["cohort"],
+                "added": item["added"],
+            }
+            for item in full.json()["results"]
+        ]
+        assert summary.json() == {"count": len(expected), "results": expected}
+
     assert forbidden.status_code == 403
     assert {
         own_subject.material_slug,
