@@ -61,6 +61,12 @@ jobs:
           sbom: true
           tags: ${{ env.REPOSITORY }}-backend:staging-${{ github.sha }}
           cache-from: type=registry,ref=${{ env.REPOSITORY }}-backend:buildcache
+      - name: Verify actual backend runtime on disposable PostgreSQL
+        env:
+          BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}
+        run: |
+          [[ "$BACKEND_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          sh scripts/security/staging-backend-smoke.sh "$REPOSITORY-backend@$BACKEND_DIGEST"
       - id: edge
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:

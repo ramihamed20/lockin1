@@ -12,7 +12,7 @@
 # configuration (ruff, mypy, pytest) rewrites this file with identical content,
 # and BuildKit keys the COPY that consumes it by content, so the wheels below
 # are not rebuilt for it.
-FROM python:3.13.14-slim AS dependency-metadata
+FROM python:3.13.14-alpine3.24 AS dependency-metadata
 
 WORKDIR /metadata
 COPY pyproject.toml ./
@@ -20,10 +20,12 @@ RUN python -c "import pathlib, tomllib; dependencies = tomllib.loads(pathlib.Pat
 
 # Third-party wheels. This stage's only input is requirements.txt, which is what
 # lets the runtime install below stay cached across source-only releases.
-FROM python:3.13.14-slim AS dependency-wheels
+FROM python:3.13.14-alpine3.24 AS dependency-wheels
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
+
+RUN apk add --no-cache build-base libffi-dev zlib-dev jpeg-dev openjpeg-dev libwebp-dev
 
 WORKDIR /build
 COPY --from=dependency-metadata /metadata/requirements.txt ./
@@ -31,7 +33,7 @@ RUN python -m pip wheel --wheel-dir=/wheels --requirement requirements.txt
 
 # The application's own wheel, built without its dependencies. It changes with
 # every release, and it is small.
-FROM python:3.13.14-slim AS project-wheel
+FROM python:3.13.14-alpine3.24 AS project-wheel
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1
@@ -43,7 +45,7 @@ COPY config ./config
 COPY platform_core ./platform_core
 RUN python -m pip wheel --no-deps --wheel-dir=/wheels .
 
-FROM python:3.13.14-slim AS runtime
+FROM python:3.13.14-alpine3.24 AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -52,14 +54,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH=/home/lockin/.local/bin:$PATH
 
 # WeasyPrint renders the private HTML/CSS study reports through Pango.
-RUN apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends \
-        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-noto-core \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk upgrade --no-cache \
+    && apk add --no-cache \
+        pango harfbuzz-subset fontconfig font-noto font-noto-arabic \
+        libffi zlib libjpeg-turbo openjpeg libwebp
 
-RUN addgroup --system --gid 10001 lockin \
-    && adduser --system --uid 10001 --ingroup lockin --home /home/lockin lockin
+RUN addgroup -S -g 10001 lockin \
+    && adduser -S -D -u 10001 -G lockin -h /home/lockin lockin
 
 WORKDIR /app
 
