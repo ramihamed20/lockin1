@@ -156,6 +156,17 @@ jobs:
           counts = collections.Counter(v.get('Severity', 'UNKNOWN') for v in findings)
           print('Vulnerability counts:', dict(counts))
           print('Findings with a listed fixed version:', sum(bool(v.get('FixedVersion')) for v in findings))
+          # Only aggregate counts are safe for public workflow logs.
+          by_class = collections.defaultdict(collections.Counter)
+          for row in data.get('Results', []):
+              raw_class = row.get('Class')
+              category = raw_class if raw_class in ('os-pkgs', 'lang-pkgs') else 'other'
+              for vuln in row.get('Vulnerabilities') or []:
+                  severity = vuln.get('Severity')
+                  by_class[category][severity if severity in ('HIGH', 'CRITICAL') else 'other'] += 1
+                  if vuln.get('FixedVersion'):
+                      by_class[category]['fix_available'] += 1
+          print('Findings by package class:', {k: dict(v) for k, v in sorted(by_class.items())})
           PY
       - name: Retain detailed scan report in private repository only
         if: always() && github.event.repository.private

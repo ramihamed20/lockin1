@@ -1843,7 +1843,7 @@
     "frontend/src/lib/i18n.js": "5498531bce83ec7fbb63d924ca49d76b7337fdd281ec97c934fe0e0917db5903",
     "frontend/src/pages/Materials.jsx": "ccd12e2f443b10210ed92a63c7b53a30dea45ef41ee4fe68ff3c230f8856d056",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "92902038d9121dd8f89a281577fcf66d5b058e6be15562ba38aedb843cf870a3",
-    "backend/apps/content/tests/test_catalog_workspace.py": "66d05aa03bd6c705c4a7a939f88b312371f433c8ed2a442972ff16d6f803aa3e",
+    "backend/apps/content/tests/test_catalog_workspace.py": "80c6ced86b5f2ae7065e1bef40935f6f36a0500f0d2168f0e0d9ab6a87113a08",
     "frontend/src/pages/CatalogFocusWorkspace.jsx": "30856e5997b45034dac5830222f614458c7fd5b212284640cd870c15735f045e",
     "backend/apps/focus/annotation_services.py": "f69372630ac361d91b813f3746df864e0977c77dc4f406d91b46fc852dc840e2",
     "backend/apps/focus/tests/test_annotation_document_scope.py": "f3e6728a5fc81fe587f22ad6f720c7ced9b8ceadbf4d50be8e8219bf5fca2939",

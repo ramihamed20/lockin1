@@ -281,14 +281,15 @@ def subject_for_learning_object(learning_object) -> object | None:
     """Resolve the CatalogSubject owning a published LearningObject via its academic node path."""
 
     from apps.content.models import CatalogSubject
+    from apps.education.policies import ancestor_paths
 
     version = learning_object.published_version or learning_object.current_version
     if version is None or not version.academic_node_id:
         return None
     node_path = version.academic_node.path
-    # Walk ancestor paths from most specific to least specific.
-    parts = [part for part in node_path.split("/") if part]
-    candidate_paths = ["/".join(parts[:idx]) for idx in range(len(parts), 0, -1)]
+    # Match the canonical slash-delimited paths stored by EducationNode.
+    # Reuse the same ancestor logic as the independent academic scope check.
+    candidate_paths = ancestor_paths(node_path)
     subjects = list(
         CatalogSubject.objects.select_related("source_node").filter(
             is_active=True,

@@ -18,6 +18,7 @@ from apps.content.models import (
 from apps.education.models import AcademicProgram, EducationNode, StudentCohort
 from apps.education.services import create_node, set_node_status
 from apps.education.tests.helpers import create_admin, pdf_upload, published_path
+from apps.entitlements.free_access_policy import subject_for_learning_object
 from apps.entitlements.models import EntitlementDefinition, EntitlementGrant
 from apps.files.services import create_managed_file
 
@@ -227,8 +228,19 @@ def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio()
         "catalog-materials-other-dental-anatomy",
     } <= {item["slug"] for item in founder_directory.json()["results"]}
 
+    # A free-sheet flag must agree with actual reader authorization before
+    # quarantine. No paid entitlement is granted to this fixture student.
+    assert subject_for_learning_object(sheet) == own_subject
+    reader_url = f"/api/v1/catalog/documents/{document.material_slug}/{document.sheet_slug}"
+    free_reader = client_for(own_student).get(reader_url)
+    assert free_reader.status_code == 200
+    assert free_reader.json()["document"]["is_free_preview"] is True
+    assert free_reader.json()["document"]["allow_export"] is False
+    assert client_for(other_student).get(reader_url).status_code == 403
+
     document.managed_file.scan_status = document.managed_file.ScanStatus.QUARANTINED
     document.managed_file.save(update_fields=("scan_status",))
+    assert client_for(other_student).get(reader_url).status_code == 403
     unavailable_directory = client_for(own_student).get("/api/v1/catalog/materials")
     unavailable_resolver = client_for(own_student).get(
         f"/api/v1/catalog/documents/{document.material_slug}/{document.sheet_slug}"
