@@ -210,8 +210,21 @@ jobs:
           path: trivy.json
           if-no-files-found: error
           retention-days: 7
+  unsigned-staging:
+    # Temporary owner-approved public-repository preview exception.
+    if: github.ref == 'refs/heads/0.1.6' && github.repository == 'ramihamed20/lockin1' && (vars.LOCKIN_STAGING_SIGNING_ENABLED == 'false' || (vars.LOCKIN_STAGING_SIGNING_ENABLED == '' && !github.event.repository.private))
+    needs: [build, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Record unsigned preview status
+        run: |
+          echo 'WARNING: Staging images are unsigned. Not approved for secure admission or production.'
+          printf '### UNSIGNED STAGING PREVIEW ONLY\nBuild and vulnerability scans passed; signing temporarily disabled. Secure admission remains on HOLD. Production promotion is prohibited.\n' >> "$GITHUB_STEP_SUMMARY"
   sign:
-    if: github.ref == 'refs/heads/0.1.6' && github.repository == 'ramihamed20/lockin1'
+    if: github.ref == 'refs/heads/0.1.6' && github.repository == 'ramihamed20/lockin1' && vars.LOCKIN_STAGING_SIGNING_ENABLED != 'false' && (vars.LOCKIN_STAGING_SIGNING_ENABLED != '' || github.event.repository.private)
     needs: [build, scan]
     runs-on: ubuntu-latest
     timeout-minutes: 15
