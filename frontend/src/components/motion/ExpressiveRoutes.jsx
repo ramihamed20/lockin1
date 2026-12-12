@@ -67,26 +67,72 @@ export default class ExpressiveRoutes extends Component {
 
   enter(parent) {
     if (!motionAvailable()) return true;
-    const surface = parent.querySelector(":scope > .page, :scope > .feature-coming-soon");
+    const surface = Array.from(parent.children).find(node => node.matches(".page, .feature-coming-soon") && !node.hidden && node.style.display !== "none");
     if (!surface || surface.hidden || surface.style.display === "none" || surface.matches(pending) || surface.querySelector("[data-route-loading]")) return false;
     if (surface.matches(protectedContent) || surface.querySelector("[data-motion6-protected]") || typeof surface.animate !== "function") return true;
 
-    let animation;
-    try {
-      animation = surface.animate(keyframes, { duration: DASHBOARD_ROUTE_MOTION.enterDuration, easing: "linear", fill: "backwards" });
-    } catch { return true; }
+    // A long catalog is not a single texture. Animate only visible cards and
+    // nearby non-grid content with the same canonical profile. The remaining
+    // cards retain normal scroll geometry and never acquire animation layers.
+    const catalog = surface.querySelector("[data-materials-render-grid]");
+    const clip = parent.getBoundingClientRect();
+    const top = Math.max(0, clip.top);
+    const bottom = Math.min(window.innerHeight, clip.bottom);
+    const visible = element => {
+      const rect = element.getBoundingClientRect();
+      return rect.height > 0 && rect.bottom > top && rect.top < bottom;
+    };
+    const targets = catalog
+      ? [...Array.from(catalog.children).filter(visible),
+         ...Array.from(catalog.parentElement.children).filter(node => node !== catalog && !node.classList.contains("visually-hidden") && visible(node))]
+      : [surface];
+
+    const animations = [];
+    let frame = 0;
+    let remaining = 0;
     const clear = () => {
-      animation.onfinish = null;
-      animation.cancel();
+      cancelAnimationFrame(frame);
+      for (const animation of animations) {
+        animation.onfinish = null;
+        animation.cancel();
+      }
       surface.removeAttribute("data-motion6-route-enter");
       parent.removeAttribute("data-motion6-route-active");
     };
+    try {
+      for (const target of targets) {
+        const animation = target.animate(keyframes, { duration: DASHBOARD_ROUTE_MOTION.enterDuration, easing: "linear", fill: "both" });
+        animations.push(animation);
+        if (catalog) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+      }
+    } catch {
+      clear();
+      return true;
+    }
+    if (!animations.length) return true;
     this.animation = clear;
     surface.setAttribute("data-motion6-route-enter", "pop");
     parent.setAttribute("data-motion6-route-active", "");
-    animation.onfinish = () => {
-      if (this.animation === clear) this.cancel();
-    };
+    remaining = animations.length;
+    for (const animation of animations) {
+      animation.onfinish = () => {
+        remaining -= 1;
+        if (!remaining && this.animation === clear) this.cancel();
+      };
+    }
+    // Hold only the first pose through one rendered frame, then start the
+    // document-timeline animation. No fixed timeout or hidden full-page layer.
+    if (catalog) {
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          if (this.animation !== clear || !motionAvailable()) return;
+          for (const animation of animations) animation.play();
+        });
+      });
+    }
     return true;
   }
 
