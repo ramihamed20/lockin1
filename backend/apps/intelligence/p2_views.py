@@ -940,7 +940,9 @@ class AdminIntelligenceFlagToggleView(APIView):
         flag_name = str(body.get("flag", "")).strip()
         if flag_name not in FLAG_DEPENDENCIES:
             raise ValidationError({"flag": f"Unknown intelligence flag '{flag_name}'."})
-        enabled = bool(body.get("enabled", False))
+        enabled = body.get("enabled")
+        if not isinstance(enabled, bool):
+            raise ValidationError({"enabled": "Expected a JSON boolean."})
         reason = str(body.get("reason", "admin_3_0_flag_toggle")).strip()[:200]
         key = flag_name
         ConfigurationEntry.objects.update_or_create(

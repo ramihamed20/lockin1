@@ -219,21 +219,27 @@ def _raw_flag_value(key: str, *, stored: dict[str, Any] | None = None) -> bool:
         return False
     overrides = getattr(settings, "INTELLIGENCE_FLAG_OVERRIDES", None)
     if isinstance(overrides, dict) and key in overrides:
-        return bool(overrides[key])
+        return overrides[key] is True
     entries = stored if stored is not None else _load_cached_entries()
     if key in entries:
-        return bool(entries[key])
+        return entries[key] is True
     defaults = getattr(settings, "INTELLIGENCE_FLAG_DEFAULTS", None)
     if isinstance(defaults, dict):
-        return bool(defaults.get(key, False))
+        return defaults.get(key) is True
     return False
 
 
-def is_flag_enabled(flag_key: str) -> bool:
+def is_flag_enabled(flag_key: str, *, fresh: bool = False) -> bool:
     """Evaluate flag with strict fail-closed parent dependency resolution (cached)."""
     if flag_key not in _ALL_FLAG_DEPENDENCIES:
         return False
-    stored = _load_cached_entries()
+    stored = (
+        dict(
+            ConfigurationEntry.objects.filter(key__in=_ALL_CACHED_KEYS).values_list("key", "value")
+        )
+        if fresh
+        else _load_cached_entries()
+    )
 
     def _eval(k: str) -> bool:
         if not _raw_flag_value(k, stored=stored):

@@ -310,6 +310,13 @@ class StudentMemoryProfileView(APIView):
         user = _user(request)
         profile = get_or_create_memory_profile(user)
         data = request.data if isinstance(request.data, dict) else {}
+        for key in (
+            "personalization_enabled",
+            "active_reading_enabled",
+            "ai_personal_content_opt_in",
+        ):
+            if key in data and not isinstance(data[key], bool):
+                raise ValidationError({key: ["Expected a JSON boolean."]})
         was_enabled = bool(profile.personalization_enabled)
 
         update_fields: list[str] = ["updated_at"]

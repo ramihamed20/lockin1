@@ -58,10 +58,13 @@ def test_explicit_database_off_wins_over_staging_opt_in(settings, staging_flags)
 
 def test_hard_overrides_still_win_for_non_ai_staging_policy(settings, staging_flags):
     settings.INTELLIGENCE_FLAG_OVERRIDES = {"intelligence_core": False}
-    staging_flags.update(
-        intelligence_core=True, google_ai_gateway=True, google_ai_starmo=True
-    )
+    staging_flags.update(intelligence_core=True, google_ai_gateway=True, google_ai_starmo=True)
     assert not flags.is_flag_enabled("intelligence_core")
     assert not flags.is_flag_enabled("google_ai_gateway")
     assert not flags.is_flag_enabled("google_ai_starmo")
     assert not flags.is_flag_enabled("unknown_flag")
+
+
+def test_non_boolean_flags_fail_closed(staging_flags):
+    staging_flags["google_ai_gateway"] = "false"
+    assert not flags.is_flag_enabled("google_ai_gateway")

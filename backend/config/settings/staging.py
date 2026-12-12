@@ -36,7 +36,11 @@ WALLET2_CODE_HMAC_KEY = hmac.digest(
     SECRET_KEY.encode("utf-8"), b"lockin/staging/wallet-voucher/v1", "sha256"  # noqa: F405
 ).hex()
 
-INSTALLED_APPS = [*INSTALLED_APPS, "apps.wallet2.apps.Wallet2Config", "apps.cosmetics.apps.CosmeticsConfig"]  # noqa: F405
+INSTALLED_APPS = [
+    *INSTALLED_APPS,  # noqa: F405
+    "apps.wallet2.apps.Wallet2Config",
+    "apps.cosmetics.apps.CosmeticsConfig",
+]
 # Isolated synthetic catalogue and ownership only; no checkout.
 COSMETICS_API_ENABLED = True
 ROOT_URLCONF = "config.urls_wallet_staging"
@@ -69,20 +73,17 @@ _STAGING_GOOGLE_AI = os.environ.get("STAGING_GOOGLE_AI_ENABLED", "false").strip(
     "yes",
     "on",
 )
-INTELLIGENCE_FLAG_OVERRIDES = {
+# An environment opt-in permits P2 but must never defeat an Admin shutdown.
+_P2_KEYS = ("smart_recovery_v1", "personal_bundle_deterministic", "starmo_proactive")
+INTELLIGENCE_FLAG_OVERRIDES = {"history_backfill": False}
+if not _STAGING_P2:
+    INTELLIGENCE_FLAG_OVERRIDES.update(dict.fromkeys(_P2_KEYS, False))
+
+INTELLIGENCE_FLAG_DEFAULTS = {
     "intelligence_core": True,
     "content_quality_quarantine": True,
     "knowledge_map": True,
-    "history_backfill": False,
-    "smart_recovery_v1": _STAGING_P2,
-    "personal_bundle_deterministic": _STAGING_P2,
-    "starmo_proactive": _STAGING_P2,
-}
-
-# Google AI switches are database-authoritative, including emergency disable.
-# An explicit operator opt-in is only a default for missing gateway/chat rows.
-# Other AI features remain off until individually enabled by an administrator.
-INTELLIGENCE_FLAG_DEFAULTS = {
+    **dict.fromkeys(_P2_KEYS, _STAGING_P2),
     "google_ai_gateway": _STAGING_GOOGLE_AI,
     "google_ai_starmo": _STAGING_GOOGLE_AI,
 }
