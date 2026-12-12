@@ -87,7 +87,7 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
   if (error) return <ErrorPanel message={error} onRetry={reload} />;
 
   return (
-    <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
+    <section className="catalog-directory catalog-sheet-directory" data-materials-directory-enter aria-labelledby="cohort-materials-heading">
       <CatalogDirectoryHeader id="cohort-materials-heading" title={t("route.materials")} />
       <ContextualIntelligenceStrip surface="materials" limit={1} compact />
       {destination && <CurriculumSwitch university={university} to={pilotMaterialsPath(destination.id)} showingPilot={false} />}
