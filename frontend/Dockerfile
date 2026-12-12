@@ -61,6 +61,7 @@ ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
 # Full checkout evidence is a build-only read-only mount, not served content.
 RUN --mount=type=bind,target=/lockin-source \
     LOCKIN_PUBLIC_EVIDENCE_ROOT=/lockin-source pnpm build \
+    && node check-public-build.mjs \
     && mkdir -p /app/dist-public \
     && cd /app/public \
     && find . -type f -exec sh -c 'for file do \

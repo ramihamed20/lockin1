@@ -168,6 +168,7 @@ export default defineConfig(async ({ mode, command }) => {
   // pages in E2E-only builds so they exercise the production React bundle.
   // These pages are never emitted by an ordinary production build.
   build: {
+    sourcemap: false,
     rollupOptions: {
       ...(process.env.LOCKIN_E2E_CATALOG === "1" ? {
         input: {
