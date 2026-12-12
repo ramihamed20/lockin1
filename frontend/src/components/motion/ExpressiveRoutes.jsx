@@ -360,10 +360,13 @@ export default class ExpressiveRoutes extends Component {
     // A full route fallback is not a destination. Reveal the real Page once;
     // inline cards may load independently just as on Dashboard.
     if (surface.matches(pending) || surface.hasAttribute("data-route-fallback")) return;
-    // A stable page may contain inline loading panels. Those must not cause
-    // Materials (or any other hub) to enter later than a cached Dashboard.
-    // Preserve the stricter readiness rule for detail routes and paper setup.
-    if ((!route.unified || isPaperSetupRoute(this.props.path)) && surface.querySelector("[data-route-loading]")) return;
+    // A stable page may contain inline loading panels. Do not wait for those.
+    // The Materials hub's route-pending skeleton replaces its entire subject
+    // directory, however. Animating that skeleton consumes the only entrance
+    // before the actual materials arrive. Wait for that directory instead.
+    // Cached materials still enter immediately with the shared navigation profile.
+    const materialsDirectoryPending = /^\/materials\/?$/.test(this.props.path);
+    if ((!route.unified || isPaperSetupRoute(this.props.path) || materialsDirectoryPending) && surface.querySelector("[data-route-loading]")) return;
     if (route.unified && this.playUnifiedEntrance(surface)) {
       this.observer?.disconnect();
       this.observer = null;
