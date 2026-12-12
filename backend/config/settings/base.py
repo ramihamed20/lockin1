@@ -420,6 +420,12 @@ WRITTEN_AI_DAILY_NEURON_LIMIT = env_int("WRITTEN_AI_DAILY_NEURON_LIMIT", 9000)
 
 # Google AI Studio (Free Tier only, $0 additional budget; key read strictly from backend env).
 GOOGLE_AI_ENABLED = env_bool("GOOGLE_AI_ENABLED", False)
+# Project billing and eligibility require independent operator verification.
+GOOGLE_AI_FREE_MODELS = frozenset(
+    model.strip() for model in env("GOOGLE_AI_FREE_MODELS", "").split(",") if model.strip()
+)
+# Keep closed until age, regional, provider and privacy review is complete.
+GOOGLE_AI_STUDENT_APPROVED = False
 GEMINI_API_KEY = secret_env("GEMINI_API_KEY", "")
 GOOGLE_AI_PROJECT_ID = env("GOOGLE_AI_PROJECT_ID", "lookin-yt")
 GOOGLE_AI_BASE_URL = env("GOOGLE_AI_BASE_URL", "https://generativelanguage.googleapis.com")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -22,10 +23,10 @@ from apps.audit.models import AuditRecord
 from apps.content.models import LearningObject
 from apps.entitlements.services import entitlement_decision
 from apps.knowledge.models import CanonicalConcept
-from apps.questions.models import QuestionVersion
 from apps.system_configuration.models import ConfigurationEntry
 
 from .ai_features import (
+    authorized_question_versions,
     explain_concept_mistake,
     generate_grounded_artifact,
     semantic_smart_search,
@@ -119,7 +120,7 @@ class StudentAIExplainMistakeView(APIView):
             qv_id = UUID(str(body.get("question_version_id", "")))
         except ValueError as exc:
             raise ValidationError({"question_version_id": "Valid UUID required."}) from exc
-        qv = get_object_or_404(QuestionVersion, pk=qv_id)
+        qv = get_object_or_404(authorized_question_versions(user), pk=qv_id)
         language = "ar" if str(body.get("language", "en")).strip().lower() == "ar" else "en"
         return Response(explain_concept_mistake(user=user, question_version=qv, language=language))
 
@@ -199,7 +200,9 @@ class AdminAIModelUpdateView(APIView):
 
         changed: dict[str, object] = {}
         if "is_enabled" in body:
-            want_enable = bool(body["is_enabled"])
+            want_enable = body["is_enabled"]
+            if not isinstance(want_enable, bool):
+                raise ValidationError({"is_enabled": "Expected a JSON boolean."})
             if want_enable and not model.free_tier_verified:
                 raise ValidationError(
                     {"is_enabled": "Unverified models cannot be enabled. Verify model first."}
@@ -264,7 +267,9 @@ class AdminAIFlagToggleView(APIView):
         if flag_name not in GOOGLE_AI_FLAG_KEYS:
             raise ValidationError({"flag_name": f"Unknown Google AI flag '{flag_name}'."})
         body = request.data if isinstance(request.data, dict) else {}
-        enabled = bool(body.get("enabled", False))
+        enabled = body.get("enabled")
+        if not isinstance(enabled, bool):
+            raise ValidationError({"enabled": "Expected a JSON boolean."})
         ConfigurationEntry.objects.update_or_create(
             key=flag_name,
             defaults={"value": enabled},
@@ -285,6 +290,7 @@ class AdminAIEmergencyKillSwitchView(APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    @transaction.atomic
     def post(self, request: Request) -> Response:
         actor = _user(request)
         _require_admin(actor)
@@ -339,10 +345,13 @@ class AdminAIArtifactReviewView(APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    @transaction.atomic
     def post(self, request: Request, artifact_id: UUID) -> Response:
         actor = _user(request)
         _require_admin(actor)
-        artifact = get_object_or_404(AIGeneratedArtifact, pk=artifact_id)
+        artifact = get_object_or_404(
+            AIGeneratedArtifact.objects.select_for_update(), pk=artifact_id
+        )
         body = request.data if isinstance(request.data, dict) else {}
         decision = str(body.get("validation_status", "")).strip()
         if decision not in {
@@ -353,6 +362,24 @@ class AdminAIArtifactReviewView(APIView):
             raise ValidationError(
                 {"validation_status": "Must be validated, rejected, or published."}
             )
+        states = AIGeneratedArtifact.ValidationStatus
+        if decision == states.PUBLISHED and artifact.validation_status != states.VALIDATED:
+            raise ValidationError({"validation_status": "Scientific validation required first."})
+        if decision != states.REJECTED:
+            if artifact.quality_checks_json.get("ready_for_scientific_review") is False:
+                raise ValidationError({"validation_status": "Failed content quality checks."})
+            if artifact.artifact_type == AIGeneratedArtifact.ArtifactType.CONCEPT_MAPPING:
+                if not artifact.concept_id:
+                    raise ValidationError({"concept": "No unambiguous mapping candidate."})
+            elif (
+                not artifact.source_version_id
+                or not LearningObject.objects.filter(
+                    pk=artifact.source_learning_object_id,
+                    published_version_id=artifact.source_version_id,
+                    archived_at__isnull=True,
+                ).exists()
+            ):
+                raise ValidationError({"source": "Published source has changed."})
         artifact.validation_status = decision
         artifact.reviewed_by = actor
         artifact.reviewed_at = timezone.now()

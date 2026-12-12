@@ -68,6 +68,14 @@ class GatewayResult:
     cost_usd: float = 0.0
 
 
+def _google_enabled() -> bool:
+    return (
+        settings.GOOGLE_AI_ENABLED is True
+        and settings.GOOGLE_AI_BILLING_TIER == "free_only"
+        and is_flag_enabled("google_ai_gateway", fresh=True)
+    )
+
+
 def _google_api_key() -> str:
     return str(getattr(settings, "GEMINI_API_KEY", "") or "").strip()
 
@@ -85,6 +93,9 @@ def masked_google_key_status() -> dict[str, Any]:
         "billing_tier": getattr(settings, "GOOGLE_AI_BILLING_TIER", "free_only"),
         "key_hint": f"***{key[-4:]}" if len(key) >= 8 else ("configured" if key else "missing"),
         "env_var": "GEMINI_API_KEY",
+        "gateway_enabled": _google_enabled(),
+        "student_approved": settings.GOOGLE_AI_STUDENT_APPROVED is True,
+        "approved_free_models": sorted(settings.GOOGLE_AI_FREE_MODELS),
     }
 
 
@@ -228,6 +239,8 @@ def _google_http_json(
 
 def discover_google_models(*, auto_verify: bool = True) -> dict[str, Any]:
     """Authenticated model discovery against `GET /v1beta/models` (zero invented model IDs)."""
+    if not _google_enabled():
+        return {"ok": False, "reason": "gateway_disabled", "verified_models": []}
     ensure_default_models_seeded()
     if not google_credentials_configured():
         return {
@@ -247,6 +260,8 @@ def discover_google_models(*, auto_verify: bool = True) -> dict[str, Any]:
 
     remote_by_id: dict[str, dict[str, Any]] = {}
     for item in data["models"]:
+        if not isinstance(item, dict):
+            continue
         raw_name = str(item.get("name", ""))
         short_id = raw_name.removeprefix("models/")
         if short_id:
@@ -256,8 +271,25 @@ def discover_google_models(*, auto_verify: bool = True) -> dict[str, Any]:
     verified: list[str] = []
     for reg in AIModelRegistry.objects.filter(provider=AIModelRegistry.Provider.GOOGLE_AI):
         meta = remote_by_id.get(reg.model_id)
-        if meta is not None and auto_verify:
-            reg.free_tier_verified = True
+        if not auto_verify:
+            continue
+        if meta is None and data.get("nextPageToken"):
+            # A partial page is insufficient evidence of removal.
+            continue
+        methods = meta.get("supportedGenerationMethods") if meta else None
+        expected_method = "embedContent" if "embeddings" in reg.capabilities else "generateContent"
+        if "decisions" in reg.capabilities:
+            expected_method = "decisions"
+        if not meta or not isinstance(methods, list) or expected_method not in methods:
+            reg.is_enabled = reg.free_tier_verified = False
+            reg.last_error = "unconfirmed_model_or_capability"
+            reg.save(update_fields=["is_enabled", "free_tier_verified", "last_error", "updated_at"])
+            continue
+        if meta is not None:
+            # A model listing proves visibility only, never price or project billing.
+            reg.free_tier_verified = reg.model_id in settings.GOOGLE_AI_FREE_MODELS
+            if not reg.free_tier_verified:
+                reg.is_enabled = False
             reg.last_verified_at = now
             reg.last_error = ""
             if isinstance(meta.get("inputTokenLimit"), int) and meta["inputTokenLimit"] > 0:
@@ -267,6 +299,7 @@ def discover_google_models(*, auto_verify: bool = True) -> dict[str, Any]:
             reg.save(
                 update_fields=[
                     "free_tier_verified",
+                    "is_enabled",
                     "last_verified_at",
                     "last_error",
                     "max_input_tokens",
@@ -274,7 +307,8 @@ def discover_google_models(*, auto_verify: bool = True) -> dict[str, Any]:
                     "updated_at",
                 ]
             )
-            verified.append(reg.model_id)
+            if reg.free_tier_verified:
+                verified.append(reg.model_id)
 
     return {
         "ok": True,
@@ -453,19 +487,24 @@ def _call_google_operation(
 
 def probe_quarantined_model(model: AIModelRegistry) -> dict[str, Any]:
     """Controlled zero-PII recovery probe for quarantined/circuit-open Google AI models."""
+    if not _google_enabled() or model.model_id not in settings.GOOGLE_AI_FREE_MODELS:
+        return {"ok": False, "model_id": model.model_id, "reason": "probe_not_approved"}
     if not google_credentials_configured():
         return {"ok": False, "model_id": model.model_id, "reason": "gemini_api_key_missing"}
     if model.provider != AIModelRegistry.Provider.GOOGLE_AI:
         return {"ok": False, "model_id": model.model_id, "reason": "not_google_ai_model"}
 
+    reservation = reserve_quota(model=model, estimated_input_tokens=64)
+    if not reservation.allowed:
+        return {"ok": False, "model_id": model.model_id, "reason": reservation.reason}
     t0 = time.perf_counter()
     caps = set(model.capabilities or [])
     if "embeddings" in caps:
-        code, resp, _, _ = _call_google_operation(
+        code, resp, in_tok, out_tok = _call_google_operation(
             model=model, operation="embeddings", prompt="enamel histology probe"
         )
     elif "decisions" in caps:
-        code, resp, _, _ = _call_google_operation(
+        code, resp, in_tok, out_tok = _call_google_operation(
             model=model,
             operation="decisions",
             prompt="Ameloblasts secrete enamel matrix.",
@@ -477,11 +516,17 @@ def probe_quarantined_model(model: AIModelRegistry) -> dict[str, Any]:
             },
         )
     else:
-        code, resp, _, _ = _call_google_operation(
+        code, resp, in_tok, out_tok = _call_google_operation(
             model=model,
             operation="generate",
             prompt="Reply with OK.",
         )
+    reconcile_quota_usage(
+        reservation=reservation,
+        actual_input_tokens=in_tok,
+        actual_output_tokens=out_tok,
+        hit_429=code == 429,
+    )
     latency = round((time.perf_counter() - t0) * 1000)
 
     if code == 200:
@@ -559,7 +604,11 @@ def invoke_ai(
         )
 
     # 1) Feature flag + credentials gate
-    if not is_flag_enabled(required_flag):
+    if user_id is not None and settings.GOOGLE_AI_STUDENT_APPROVED is not True:
+        return _fallback(
+            "student_approval_required", status=AIGatewayAuditLog.Status.PRIVACY_BLOCKED
+        )
+    if not _google_enabled() or not is_flag_enabled(required_flag, fresh=True):
         return _fallback(
             f"flag_disabled:{required_flag}",
             status=AIGatewayAuditLog.Status.FALLBACK_DETERMINISTIC,
@@ -593,6 +642,7 @@ def invoke_ai(
         preferred_model_id=preferred_model_id,
         execution_mode=execution_mode,
     )
+    candidates = [m for m in candidates if m.model_id in settings.GOOGLE_AI_FREE_MODELS]
     if not candidates:
         return _fallback(
             "no_eligible_verified_model_or_quota_exhausted",
@@ -603,6 +653,7 @@ def invoke_ai(
         _normalize_decision_questions(decision_questions) if operation == "decisions" else None
     )
     cache_payload = (
+        f"{user_id or ''}\n{operation}\n{json.dumps(json_schema, sort_keys=True)}\n"
         f"{system_instruction}\n{sanitized.text}\n"
         f"{json.dumps(normalized_decisions or {}, sort_keys=True)}"
     )
@@ -665,7 +716,24 @@ def invoke_ai(
         resp_data: dict[str, Any] = {}
         in_tok = est_tokens
         out_tok = 0
-        for _attempt in range(2):
+        for attempt in range(2):
+            if not is_flag_enabled(required_flag, fresh=True):
+                return _fallback(
+                    "flag_disabled", status=AIGatewayAuditLog.Status.FALLBACK_DETERMINISTIC
+                )
+            if attempt:
+                retry = reserve_quota(
+                    model=model, estimated_input_tokens=est_tokens, user_id=user_id
+                )
+                if not retry.allowed:
+                    break
+                reconcile_quota_usage(
+                    reservation=reservation,
+                    actual_input_tokens=in_tok,
+                    actual_output_tokens=out_tok,
+                )
+                reservation = retry
+                retries += 1
             code, resp_data, in_tok, out_tok = _call_google_operation(
                 model=model,
                 operation=operation,
@@ -674,9 +742,8 @@ def invoke_ai(
                 json_schema=json_schema if operation == "structured" else None,
                 decision_questions=normalized_decisions,
             )
-            if code in (200, 429, 502) or (400 <= code < 500):
+            if code not in (503, 504):
                 break
-            retries += 1
 
         latency = round((time.perf_counter() - t0) * 1000)
 

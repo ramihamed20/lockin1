@@ -95,7 +95,11 @@ def _grant_entitlement(user: User, code: str) -> None:
     )
 
 
-def _enable_all_intelligence_and_ai_flags() -> None:
+def _enable_all_intelligence_and_ai_flags(settings) -> None:
+    ensure_default_models_seeded()
+    settings.GOOGLE_AI_ENABLED = True
+    settings.GOOGLE_AI_STUDENT_APPROVED = True
+    settings.GOOGLE_AI_FREE_MODELS = set(AIModelRegistry.objects.values_list("model_id", flat=True))
     for k in ALL_INTELLIGENCE_AND_AI_FLAG_KEYS:
         ConfigurationEntry.objects.update_or_create(key=k, defaults={"value": True})
     clear_flag_cache()
@@ -174,7 +178,7 @@ def test_privacy_guard_blocks_pii_clinical_and_prompt_injection() -> None:
 @pytest.mark.django_db
 def test_model_registry_seeding_atomic_quota_and_circuit_breaker(settings) -> None:
     settings.GEMINI_API_KEY = "AIzaSyTestFakeKeyForUnitTestsOnly0001"
-    _enable_all_intelligence_and_ai_flags()
+    _enable_all_intelligence_and_ai_flags(settings)
     models = ensure_default_models_seeded()
     assert len(models) == 12  # 11 Google AI candidates + 1 Cloudflare Written model
 
@@ -227,7 +231,7 @@ def test_model_registry_seeding_atomic_quota_and_circuit_breaker(settings) -> No
 @pytest.mark.django_db
 def test_unified_gateway_operations_cache_discovery_and_educational_features(settings) -> None:
     settings.GEMINI_API_KEY = "AIzaSyTestFakeKeyForUnitTestsOnly0002"
-    _enable_all_intelligence_and_ai_flags()
+    _enable_all_intelligence_and_ai_flags(settings)
     ensure_default_models_seeded()
 
     # 1) Authenticated Model Discovery verifies official model IDs from /v1beta/models
@@ -259,9 +263,21 @@ def test_unified_gateway_operations_cache_discovery_and_educational_features(set
             },
         ]
     }
+    for item in fake_models_resp["models"]:
+        item["supportedGenerationMethods"] = [
+            "embedContent"
+            if "embedding" in item["name"]
+            else "decisions"
+            if "decision" in item["name"]
+            else "generateContent"
+        ]
     with patch(
         "apps.intelligence.ai_gateway._google_http_json", return_value=(200, fake_models_resp)
     ):
+        approved = settings.GOOGLE_AI_FREE_MODELS
+        settings.GOOGLE_AI_FREE_MODELS = set()
+        assert discover_google_models(auto_verify=True)["verified_models"] == []
+        settings.GOOGLE_AI_FREE_MODELS = approved
         disc = discover_google_models(auto_verify=True)
     assert disc["ok"] is True
     assert set(disc["verified_models"]) == {
@@ -317,6 +333,11 @@ def test_unified_gateway_operations_cache_discovery_and_educational_features(set
     with patch(
         "apps.intelligence.ai_gateway._google_http_json", return_value=(200, fake_gen_resp)
     ) as mock_http:
+        settings.GOOGLE_AI_STUDENT_APPROVED = False
+        blocked = route_starmo_deterministic_message(user=student_a, message="Explain enamel")
+        assert blocked["source"] == "deterministic_fallback"
+        mock_http.assert_not_called()
+        settings.GOOGLE_AI_STUDENT_APPROVED = True
         r_starmo_1 = route_starmo_deterministic_message(
             user=student_a, message="اشرح لي موشور المينا باختصار"
         )
@@ -422,6 +443,12 @@ def test_unified_gateway_operations_cache_discovery_and_educational_features(set
     )
     assert bad_enable.status_code == 400
 
+    premature = c_admin.post(
+        f"/api/v1/operations/admin/ai/artifacts/{mcq_art['id']}/review",
+        {"validation_status": "published"},
+        format="json",
+    )
+    assert premature.status_code == 400
     # Review draft artifact in Scientific Queue
     rev_resp = c_admin.post(
         f"/api/v1/operations/admin/ai/artifacts/{mcq_art['id']}/review",
@@ -476,6 +503,24 @@ def test_unified_gateway_operations_cache_discovery_and_educational_features(set
     )
     c_stu = APIClient()
     c_stu.force_authenticate(user=student_a)
+    assert (
+        c_stu.post(
+            "/api/v1/intelligence/ai/generate",
+            {"concept_id": str(concept.pk), "sheet_id": str(lo_b.pk)},
+            format="json",
+        ).status_code
+        == 404
+    )
+    assert (
+        c_stu.post(
+            "/api/v1/intelligence/ai/explain-mistake",
+            {"question_version_id": str(qv.pk)},
+            format="json",
+        ).status_code
+        == 404
+    )
+    q.published_version = qv
+    q.save(update_fields=["published_version"])
     exp_resp = c_stu.post(
         "/api/v1/intelligence/ai/explain-mistake",
         {"question_version_id": str(qv.pk), "language": "en"},
@@ -495,7 +540,7 @@ def test_hardened_failover_empty_output_404_deprecation_decisions_schema_and_emb
     from apps.intelligence.ai_quota import _window_keys
 
     settings.GEMINI_API_KEY = "AIzaSyTestFakeKeyForUnitTestsOnly0003"
-    _enable_all_intelligence_and_ai_flags()
+    _enable_all_intelligence_and_ai_flags(settings)
     ensure_default_models_seeded()
 
     # 1) Verify gemini-2.5-flash-lite is seeded deprecated & Gemma 4 excludes structured_output
@@ -532,9 +577,7 @@ def test_hardened_failover_empty_output_404_deprecation_decisions_schema_and_emb
         if "gemini-3.5-flash-lite" in path:
             return 503, {"error": "http_503"}
         return 200, {
-            "candidates": [
-                {"content": {"parts": [{"text": "Enamel is 96% hydroxyapatite."}]}}
-            ],
+            "candidates": [{"content": {"parts": [{"text": "Enamel is 96% hydroxyapatite."}]}}],
             "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 8},
         }
 
@@ -683,7 +726,7 @@ def test_final_acceptance_async_gemma_quarantine_probe_quota_pools_decisions_and
     from apps.intelligence.ai_features import _validate_decisions_semantics
 
     settings.GEMINI_API_KEY = "AIzaSyTestFakeKeyForUnitTestsOnly0004"
-    _enable_all_intelligence_and_ai_flags()
+    _enable_all_intelligence_and_ai_flags(settings)
     ensure_default_models_seeded()
 
     # 1) Verify unreliable models are seeded quarantined (OPEN) and Gemma 4 31B is async_only
@@ -837,3 +880,38 @@ def test_final_acceptance_async_gemma_quarantine_probe_quota_pools_decisions_and
     assert starmo_out["source"] == "deterministic_fallback"
     assert search_out.status_code == 200
     assert search_out.json()["mode"] == "deterministic_lexical"
+
+
+@pytest.mark.django_db
+def test_medical_dental_mapping_selection_and_abstention(settings):
+    from apps.intelligence.ai_features import suggest_concept_mappings_with_decisions_api
+
+    settings.GOOGLE_AI_ENABLED = False
+    admin = _make_user("mapping-review@example.test", staff=True)
+    candidates = [
+        create_canonical_concept(
+            actor=admin, canonical_key=key, title_en=title, title_ar=arabic, domain=domain
+        )
+        for key, title, arabic, domain in (
+            ("med-cardiac", "Cardiac output", "النتاج القلبي", "medicine"),
+            ("dent-enamel", "Enamel prism", "موشور المينا", "dentistry"),
+            ("med-renal", "Renal filtration", "الترشيح الكلوي", "medicine"),
+            ("dent-pulp", "Dental pulp", "لب السن", "dentistry"),
+        )
+    ]
+    for text, expected in (
+        ("Renal filtration", 2),
+        ("Enamel prism", 1),
+        ("النتاج القلبي", 0),
+        ("لب السن", 3),
+        ("Unrelated curriculum", None),
+        ("Cardiac enamel", None),
+    ):
+        result = suggest_concept_mappings_with_decisions_api(
+            source_text=text, candidate_concepts=candidates
+        )
+        draft = AIGeneratedArtifact.objects.get(pk=result["artifact_id"])
+        assert draft.concept_id == (candidates[expected].pk if expected is not None else None)
+        assert draft.validation_status == AIGeneratedArtifact.ValidationStatus.DRAFT
+        assert not draft.is_ai_generated
+        assert not result["auto_published"]

@@ -17,12 +17,16 @@ import re
 from typing import Any
 from uuid import UUID
 
-from django.db.models import Q
+from django.db.models import Q, QuerySet, TextField
+from django.db.models.functions import Cast
+from rest_framework.exceptions import NotFound
 
 from apps.accounts.models import User
 from apps.content.models import LearningObject, LearningObjectVersion, StudyAssistanceIdea
+from apps.content.selectors import published_learning_objects
 from apps.knowledge.models import CanonicalConcept, ContentAnchor
 from apps.questions.models import QuestionVersion
+from apps.questions.selectors import published_questions
 
 from .ai_gateway import GatewayResult, invoke_ai
 from .ai_models import AIGeneratedArtifact, ContentSemanticEmbedding
@@ -59,7 +63,7 @@ def _authorized_node_ids_for_user(user: User) -> set[UUID] | None:
     if getattr(user, "is_staff", False) or getattr(user, "is_superuser", False):
         return None
     cohort = getattr(user, "cohort", None)
-    if cohort is None:
+    if cohort is None or not cohort.is_active:
         return set()
     return set(cohort.content_nodes.values_list("id", flat=True))
 
@@ -67,6 +71,22 @@ def _authorized_node_ids_for_user(user: User) -> set[UUID] | None:
 # ---------------------------------------------------------------------------
 # 1. Starmo & Starsea Grounded Bilingual Educational Assistance
 # ---------------------------------------------------------------------------
+
+
+def authorized_sheets(user: User) -> QuerySet[LearningObject]:
+    sheets = published_learning_objects().prefetch_related(None)
+    nodes = _authorized_node_ids_for_user(user)
+    if nodes is not None:
+        sheets = sheets.filter(published_version__academic_node_id__in=nodes)
+    return sheets
+
+
+def authorized_question_versions(user: User) -> QuerySet[QuestionVersion]:
+    questions = published_questions(user=user)
+    nodes = _authorized_node_ids_for_user(user)
+    if nodes is not None:
+        questions = questions.filter(published_version__academic_node_id__in=nodes)
+    return QuestionVersion.objects.filter(pk__in=questions.values("published_version_id"))
 
 
 def resolve_authorized_sheet_grounding(
@@ -78,22 +98,10 @@ def resolve_authorized_sheet_grounding(
     """Return strictly non-PII curriculum grounding for an authorized sheet."""
     if document_id is None:
         return None
-    lo = (
-        LearningObject.objects.select_related("published_version", "current_version")
-        .filter(pk=document_id)
-        .first()
-    )
-    if lo is None:
+    lo = authorized_sheets(user).filter(pk=document_id).first()
+    if lo is None or lo.published_version is None:
         return None
-    allowed_nodes = _authorized_node_ids_for_user(user)
-    if allowed_nodes is not None:
-        if lo.published_version_id is None:
-            return None
-        if lo.education_node_id is not None and lo.education_node_id not in allowed_nodes:
-            return None
-    version = lo.published_version or (lo.current_version if allowed_nodes is None else None)
-    if version is None:
-        return None
+    version = lo.published_version
 
     cards_qs = StudyAssistanceIdea.objects.filter(source_version=version, is_published=True)
     cards: list[dict[str, Any]] = []
@@ -133,9 +141,8 @@ def enhance_starmo_educational_reply(
 ) -> dict[str, Any]:
     """Optional zero-PII Google AI educational explanation for Starmo/Starsea."""
     clean_companion = "Starsea" if str(companion_name).strip().lower() == "starsea" else "Starmo"
-    topic_label = (
-        sheet_title
-        or (concept_title_ar if (language == "ar" and concept_title_ar) else concept_title_en)
+    topic_label = sheet_title or (
+        concept_title_ar if (language == "ar" and concept_title_ar) else concept_title_en
     )
     sys_inst = (
         f"You are {clean_companion}, an academic study companion for dentistry and medical "
@@ -209,13 +216,20 @@ def enhance_starmo_educational_reply(
 
 def _validate_generated_mcq(payload: dict[str, Any], existing_prompts: set[str]) -> dict[str, Any]:
     """Validate structure, correct option integrity, and duplicate detection for AI MCQs."""
-    stem = str(payload.get("prompt", "")).strip()
+    raw_stem = payload.get("prompt")
+    stem = raw_stem.strip() if isinstance(raw_stem, str) else ""
     options = payload.get("options") if isinstance(payload.get("options"), list) else []
     correct_idx = payload.get("correct_index")
     norm_stem = re.sub(r"\s+", " ", stem.lower())
     is_duplicate = bool(norm_stem and norm_stem in existing_prompts)
     valid_options = len(options) >= 2 and all(isinstance(o, str) and o.strip() for o in options)
-    valid_correct = isinstance(correct_idx, int) and 0 <= correct_idx < len(options)
+    if valid_options:
+        valid_options = len({o.strip().casefold() for o in options}) == len(options)
+    valid_correct = (
+        isinstance(correct_idx, int)
+        and not isinstance(correct_idx, bool)
+        and 0 <= correct_idx < len(options)
+    )
     return {
         "has_stem": bool(stem),
         "valid_options": valid_options,
@@ -244,11 +258,18 @@ def generate_grounded_artifact(
     - Strict `validation_status='draft'` quarantine (never auto-published or teacher-authored)
     - Deterministic fallback preserving existing Study Companion cards & verified anchors
     """
+    sheet = authorized_sheets(user).filter(pk=source_sheet.pk).first()
+    if (
+        sheet is None
+        or sheet.published_version is None
+        or not CanonicalConcept.objects.filter(
+            pk=concept.pk, status=CanonicalConcept.Status.PUBLISHED
+        ).exists()
+    ):
+        raise NotFound("Published curriculum source unavailable.")
+    version = sheet.published_version
     profile = get_or_create_memory_profile(user)
     epoch_at_start = profile.memory_epoch
-    version = source_sheet.published_version or source_sheet.current_version
-    if version is None:
-        raise ValueError("Source sheet has no published version for grounding.")
 
     # Gather strictly non-PII curriculum grounding context
     existing_cards = list(
@@ -403,7 +424,7 @@ def generate_grounded_artifact(
         validation_status=AIGeneratedArtifact.ValidationStatus.DRAFT,
         quality_checks_json=quality_checks,
         memory_epoch_at_request=epoch_at_start,
-        is_ai_generated=True,
+        is_ai_generated=res.source in {"google_ai", "cache"},
     )
     return {
         "id": str(artifact.pk),
@@ -494,11 +515,11 @@ def suggest_concept_mappings_with_decisions_api(
         return {"suggestions": [], "source": "deterministic_fallback"}
 
     options = [f"{c.canonical_key}: {c.title_en}" for c in candidate_concepts[:20]]
+    # Stable, unambiguous keys even when canonical keys normalize to identical text.
+    choices = {f"c_{idx}": c for idx, c in enumerate(candidate_concepts[:20])}
     criteria_map = {
-        re.sub(r"[^A-Za-z0-9_-]", "_", c.canonical_key)[:64] or f"c_{idx}": (
-            f"{c.title_en} ({c.title_ar})" if c.title_ar else c.title_en
-        )
-        for idx, c in enumerate(candidate_concepts[:20])
+        key: f"{c.title_en} ({c.title_ar})" if c.title_ar else c.title_en
+        for key, c in choices.items()
     }
     questions: dict[str, dict[str, Any]] = {
         "best_concept": {
@@ -525,11 +546,13 @@ def suggest_concept_mappings_with_decisions_api(
         scored.sort(key=lambda pair: pair[0], reverse=True)
         top_idx = scored[0][1] if scored else 0
         top_score = scored[0][0] if scored else 0.0
+        if not top_score or (len(scored) > 1 and top_score == scored[1][0]):
+            return {"answers": {}}
         return {
             "answers": {
                 "best_concept": {
-                    "top_option": options[top_idx],
-                    "confidence": max(0.35, min(0.95, top_score)),
+                    "top_option": f"c_{top_idx}",
+                    "confidence": top_score,
                 }
             }
         }
@@ -551,20 +574,20 @@ def suggest_concept_mappings_with_decisions_api(
 
     artifact = AIGeneratedArtifact.objects.create(
         artifact_type=AIGeneratedArtifact.ArtifactType.CONCEPT_MAPPING,
-        concept=candidate_concepts[0],
+        concept=choices.get(semantic_check["top_choice"]),
         source_learning_object_id=source_learning_object_id,
         academic_node_id=academic_node_id,
         language="bilingual",
         model_id=res.model_id,
         prompt_version=PROMPT_VERSION_DECISIONS,
-        payload_json={"answers": answers, "candidate_options": options},
+        payload_json={"answers": answers, "candidate_options": options, "criteria": criteria_map},
         validation_status=AIGeneratedArtifact.ValidationStatus.DRAFT,
         quality_checks_json={
             "auto_published": False,
             "gateway_source": res.source,
             **semantic_check,
         },
-        is_ai_generated=True,
+        is_ai_generated=res.source in {"cache", "google_ai"},
     )
     return {
         "artifact_id": str(artifact.pk),
@@ -577,10 +600,14 @@ def suggest_concept_mappings_with_decisions_api(
     }
 
 
-def _validate_decisions_semantics(
-    answers: Any, valid_choice_keys: set[str]
-) -> dict[str, Any]:
+def _validate_decisions_semantics(answers: Any, valid_choice_keys: set[str]) -> dict[str, Any]:
     """Validate Decisions API response semantics & calibrated probabilities before review."""
+
+    def probability(raw: Any) -> float:
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool) and 0 <= raw <= 1:
+            return float(raw)
+        return 0.0
+
     if not isinstance(answers, dict):
         return {
             "schema_valid": False,
@@ -594,22 +621,20 @@ def _validate_decisions_semantics(
     if isinstance(best, dict):
         if isinstance(best.get("choice"), str):
             top_choice = best["choice"]
-            top_conf = float(best.get("probability") or best.get("confidence") or 0.0)
+            top_conf = probability(best.get("probability", best.get("confidence")))
         elif isinstance(best.get("top_option"), str):
             top_choice = best["top_option"]
-            top_conf = float(best.get("confidence") or 0.0)
+            top_conf = probability(best.get("confidence"))
         elif isinstance(best.get("probabilities"), dict) and best["probabilities"]:
             ranked = sorted(
-                ((str(k), float(v)) for k, v in best["probabilities"].items()),
+                ((str(k), probability(v)) for k, v in best["probabilities"].items()),
                 key=lambda item: item[1],
                 reverse=True,
             )
             top_choice, top_conf = ranked[0]
-    in_criteria = (top_choice in valid_choice_keys) or any(
-        top_choice.startswith(k) for k in valid_choice_keys
-    )
+    in_criteria = top_choice in valid_choice_keys
     return {
-        "schema_valid": bool(top_choice),
+        "schema_valid": in_criteria and top_conf > 0,
         "top_choice": top_choice,
         "top_choice_in_criteria": in_criteria,
         "top_confidence": round(max(0.0, min(1.0, top_conf)), 4),
@@ -674,8 +699,6 @@ def semantic_smart_search(*, user: User, query: str, limit: int = 10) -> dict[st
     if not clean_q:
         return {"query": "", "mode": "deterministic_lexical", "items": []}
 
-    allowed_nodes = _authorized_node_ids_for_user(user)
-
     # Attempt query embedding via Unified Gateway (falls back cleanly to lexical if OFF/429)
     q_res = invoke_ai(
         task_type="smart_search",
@@ -691,12 +714,32 @@ def semantic_smart_search(*, user: User, query: str, limit: int = 10) -> dict[st
 
     results: list[dict[str, Any]] = []
     if q_vec:
-        emb_qs = ContentSemanticEmbedding.objects.filter(dimensions=len(q_vec))
-        if allowed_nodes is not None:
-            emb_qs = emb_qs.filter(
-                Q(academic_node_id__in=allowed_nodes)
-                | Q(target_type=ContentSemanticEmbedding.TargetType.CONCEPT)
+        # Index metadata can outlive an archive, cohort move or unpublish.
+        sheets = authorized_sheets(user).order_by()
+        concepts = CanonicalConcept.objects.filter(status=CanonicalConcept.Status.PUBLISHED)
+        cards = StudyAssistanceIdea.objects.filter(
+            is_published=True, source_version_id__in=sheets.values("published_version_id")
+        )
+        emb_qs = ContentSemanticEmbedding.objects.filter(dimensions=len(q_vec)).filter(
+            Q(
+                target_type="sheet_version",
+                target_id__in=sheets.values(text_id=Cast("pk", TextField())),
             )
+            | Q(
+                target_type="concept",
+                target_id__in=concepts.values(text_id=Cast("pk", TextField())),
+            )
+            | Q(
+                target_type="companion_card",
+                target_id__in=cards.values(text_id=Cast("pk", TextField())),
+            )
+            | Q(
+                target_type="question_version",
+                target_id__in=authorized_question_versions(user).values(
+                    text_id=Cast("pk", TextField())
+                ),
+            )
+        )
         for row in emb_qs[:500]:
             sim = _cosine_similarity(q_vec, row.vector_json)
             lex = _lexical_overlap_score(clean_q, row.title_preview)
@@ -716,10 +759,8 @@ def semantic_smart_search(*, user: User, query: str, limit: int = 10) -> dict[st
     if len(results) < limit:
         seen_ids = {(r["target_type"], r["target_id"]) for r in results}
         sheet_qs = LearningObjectVersion.objects.filter(
-            learning_object__workflow_status=LearningObject.WorkflowStatus.PUBLISHED
-        ).select_related("learning_object")
-        if allowed_nodes is not None:
-            sheet_qs = sheet_qs.filter(academic_node_id__in=allowed_nodes)
+            pk__in=authorized_sheets(user).order_by().values("published_version_id")
+        )
         for sv in sheet_qs.filter(title__icontains=clean_q)[:limit]:
             key = ("sheet_version", str(sv.learning_object_id))
             if key not in seen_ids:
