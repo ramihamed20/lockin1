@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { APPROVED_MOTION, expressiveClock, expressiveSpring } from "./expressiveMotion.js";
 import { createSpringChannel, stepSpring } from "./motionSpring.js";
 import { EXPRESSIVE_MOTION } from "./motionVariant.js";
+import { currentMotion, MOTION_CHANGE } from "./motionPolicy.js";
 
 export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
   const player = useRef(null);
@@ -34,7 +35,7 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
         offscreen = true;
         progress = 1;
       }
-      const visibility = progress === 1 ? "hidden" : "visible";
+      const visibility = progress === 1 && !playback ? "hidden" : "visible";
       const paintedOffset = `${closed * progress}px`;
       const shade = String(1 - progress);
       if (visibility !== lastVisibility) {
@@ -66,7 +67,7 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
       playback = null;
       if (sync) {
         const elapsed = Math.max(0, Number(active.drawer.currentTime) || 0) / 1000;
-        const pose = stepSpring(active.value, active.velocity, closed, active.config, elapsed);
+        const pose = stepSpring(active.value, active.velocity, active.target, active.config, elapsed);
         spring.jump(pose.value, pose.velocity);
       }
       active.drawer.onfinish = null;
@@ -76,23 +77,24 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
       delete backdrop.dataset.motion6Compositor;
     }
 
-    function startClosingPlayback(state, config) {
+    function startPlayback(state, config, nextOpen) {
+      const target = nextOpen ? 0 : closed;
       if (typeof drawer.animate !== "function" || typeof backdrop.animate !== "function" ||
           document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
           document.documentElement.dataset.lockinMotion === "reduced" ||
-          Math.abs(state.value - closed) < .5) return;
+          Math.abs(state.value - target) < .5 && Math.abs(state.velocity) < .15) return;
       const positions = [Math.max(0, Math.min(1, state.value / closed))];
       let elapsed = 0;
-      // Sample at 120 Hz, terminating at the first completely offscreen
-      // point (the existing visual clamp). Interpolate linearly per segment.
+      // Sample the same opening and closing springs at 120 Hz. Stop at
+      // the visual boundary in the direction of travel.
       for (let i = 1; i <= 240; i++) {
         elapsed = i * 1000 / 120;
-        const pose = stepSpring(state.value, state.velocity, closed, config, elapsed / 1000);
+        const pose = stepSpring(state.value, state.velocity, target, config, elapsed / 1000);
         const progress = Math.max(0, Math.min(1, pose.value / closed));
         positions.push(progress);
-        if (progress >= 1 || pose.done) break;
+        if ((!nextOpen && progress >= 1) || (nextOpen && progress <= 0) || pose.done) break;
       }
-      positions[positions.length - 1] = 1;
+      positions[positions.length - 1] = nextOpen ? 0 : 1;
       const offsets = positions.map((_, index) => index / (positions.length - 1));
       const options = { duration: elapsed, fill: "both", easing: "linear" };
       let drawerAnimation;
@@ -106,13 +108,14 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
         shadeAnimation = backdrop.animate(positions.map((p, i) => ({
           offset: offsets[i], opacity: 1 - p
         })), options);
-        playback = { drawer: drawerAnimation, shade: shadeAnimation, value: state.value, velocity: state.velocity, config };
+        playback = { drawer: drawerAnimation, shade: shadeAnimation, value: state.value, velocity: state.velocity, config, target, nextOpen };
+        write(state.value);
         // Share the exact document timeline start.
         if (drawerAnimation.startTime !== null) shadeAnimation.startTime = drawerAnimation.startTime;
         drawerAnimation.onfinish = () => {
           if (playback?.drawer !== drawerAnimation) return;
-          spring.jump(closed);
           stopPlayback();
+          spring.jump(target);
         };
       } catch {
         drawerAnimation?.cancel();
@@ -131,21 +134,22 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
       const nextSign = document.documentElement.dir === "rtl" ? 1 : -1;
       const nextClosed = nextSign * (nextWidth + 8);
       if (nextClosed === closed) return;
+      const activeDirection = playback?.nextOpen;
       const wasPlaying = Boolean(playback);
       stopPlayback({ sync: true });
       const state = spring.getState();
       // Synchronizing a compositor track jumps the logical spring; remember
-      // that it still has an outstanding closing target.
+      // that it still has an outstanding target.
       const ratio = nextClosed / closed;
       closed = nextClosed;
       sign = nextSign;
       spring.jump(state.value * ratio, state.velocity * ratio);
       if (state.moving || wasPlaying) {
-        const nextOpen = wasPlaying ? false : state.target === 0;
+        const nextOpen = wasPlaying ? activeDirection : state.target === 0;
         const config = configFor(nextOpen);
         const rebased = spring.getState();
         spring.setTarget(nextOpen ? 0 : closed, { config });
-        if (!nextOpen) startClosingPlayback(rebased, config);
+        startPlayback(rebased, config, nextOpen);
       } else if (!drawer.classList.contains("is-dragging")) {
         spring.jump(openRef.current ? 0 : closed);
       }
@@ -160,17 +164,17 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
         // direction-specific profile rather than a gesture-dependent preset.
         // A swipe release may already have started closing. Do not replace
         // its compositor animation when React commits the closed state.
-        if (!nextOpen && playback) return;
+        if (playback?.nextOpen === nextOpen) return;
         stopPlayback({ sync: true });
         closing = !nextOpen;
         if (nextOpen) offscreen = false;
         const state = spring.getState();
         const config = configFor(nextOpen);
         spring.setTarget(nextOpen ? 0 : closed, { config });
-        if (!nextOpen) startClosingPlayback(state, config);
+        startPlayback(state, config, nextOpen);
       },
       drag(distance) {
-        stopPlayback();
+        stopPlayback({ sync: true });
         closing = false;
         offscreen = false;
         spring.jump(sign * distance);
@@ -183,9 +187,18 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
         const velocity = sign * Math.max(-1200, Math.min(1200, speed));
         const state = { ...spring.getState(), velocity };
         spring.setTarget(dismiss ? closed : 0, { config, velocity });
-        if (dismiss) startClosingPlayback(state, config);
+        startPlayback(state, config, !dismiss);
       }
     };
+    const settleForEnvironment = () => {
+      if (currentMotion() === "full" && !document.hidden) return;
+      stopPlayback();
+      closing = !openRef.current;
+      offscreen = closing;
+      spring.jump(openRef.current ? 0 : closed);
+    };
+    window.addEventListener(MOTION_CHANGE, settleForEnvironment);
+    document.addEventListener("visibilitychange", settleForEnvironment);
     const resize = typeof ResizeObserver === "function" ? new ResizeObserver(syncGeometry) : null;
     resize?.observe(drawer);
     window.addEventListener("resize", syncGeometry, { passive: true });
@@ -193,6 +206,8 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
     directionObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ["dir"] });
     return () => {
       stopPlayback();
+      window.removeEventListener(MOTION_CHANGE, settleForEnvironment);
+      document.removeEventListener("visibilitychange", settleForEnvironment);
       resize?.disconnect();
       directionObserver?.disconnect();
       window.removeEventListener("resize", syncGeometry);
