@@ -1,6 +1,9 @@
 import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
+import { hasProductRole } from "../lib/authz.js";
+import { PRODUCT_ROLES } from "../api/contracts.js";
+import { groupMaterialYears, materialYearLabel, materialYearPath } from "../lib/materialYears.js";
 import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { learnFromOthersApi } from "../api/learnFromOthers.js";
@@ -66,8 +69,14 @@ function PilotMaterials({ destination }) {
 }
 
 function PrimaryMaterials({ user, destination = null, university = "" }) {
-  const { t } = useI18n();
+  const { t, direction } = useI18n();
+  const [params] = useSearchParams();
+  const admin = hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR);
   const { materials, loading, error, reload } = useCatalogMaterials(user, { summary: true });
+  const years = useMemo(() => admin ? groupMaterialYears(materials) : [], [admin, materials]);
+  const selectedYear = admin ? years.find(year => year.key === params.get("year")) : undefined;
+  const ar = direction === "rtl";
+  const visibleMaterials = admin ? selectedYear?.materials || [] : materials;
 
   // A directory that has not arrived is not a directory that is empty. Telling a
   // student "you have no subjects" while the request is still in flight -- or
@@ -77,18 +86,37 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
 
   return (
     <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
-      <header className="visually-hidden"><h1 id="cohort-materials-heading" dir="auto">{t("route.materials")}</h1></header>
-      <ContextualIntelligenceStrip surface="materials" limit={1} compact />
-      {destination && <CurriculumSwitch university={university} to={pilotMaterialsPath(destination.id)} showingPilot={false} />}
+      <header className={admin ? "catalog-directory-header" : "visually-hidden"}>
+        {selectedYear && <Link className="catalog-back-link" to="/materials"><Icon name="arrow-left" size={18} aria-hidden="true" /><span>{ar ? "كل السنوات" : "All years"}</span></Link>}
+        <div className="catalog-directory-title"><h1 id="cohort-materials-heading" dir="auto">{admin ? selectedYear ? materialYearLabel(selectedYear.cohort, ar) : ar ? "اختر السنة الدراسية" : "Choose academic year" : t("route.materials")}</h1></div>
+      </header>
+      {!admin && <ContextualIntelligenceStrip surface="materials" limit={1} compact />}
+      {!admin && destination && <CurriculumSwitch university={university} to={pilotMaterialsPath(destination.id)} showingPilot={false} />}
       {materials.length === 0
         ? <EmptyState icon="study" title={t("materials.noCohortMaterialsTitle")} text={t("materials.noCohortMaterialsText")} />
         : (
           <section className="sheet-grid catalog-sheet-grid" data-materials-render-grid aria-label={t("materials.catalogLabel")}>
-            {materials.map((material) => <CatalogMaterialCard key={material.slug} material={material} />)}
+            {admin && !selectedYear ? years.map(year => <AcademicYearCard key={year.key} year={year} ar={ar} />) : visibleMaterials.map((material) => <CatalogMaterialCard key={material.slug} material={material} />)}
           </section>
         )}
-      {canAddSubjects(user) && <AddFirstYearSubject />}
+      {!admin && canAddSubjects(user) && <AddFirstYearSubject />}
     </section>
+  );
+}
+
+function AcademicYearCard({ year, ar }) {
+  const count = year.materials.length;
+  return (
+    <Link className="sheet-card catalog-sheet-card sheet-library-card admin-year-card" to={materialYearPath(year.materials[0])}>
+      <span className="sheet-library-cover admin-year-cover" aria-hidden="true"><Icon name="book-open" size={40} /></span>
+      <span className="sheet-library-body">
+        <strong className="sheet-library-title" dir="auto">{materialYearLabel(year.cohort, ar)}</strong>
+        <span className="sheet-library-footer">
+          <span className="sheet-library-detail"><Icon name="layers" size={16} aria-hidden="true" />{new Intl.NumberFormat(ar ? "ar" : "en").format(count)} {ar ? "مقرر" : count === 1 ? "subject" : "subjects"}</span>
+          <span className="sheet-library-open" aria-hidden="true">{ar ? "فتح" : "Open"}<Icon name="chevron-right" size={17} /></span>
+        </span>
+      </span>
+    </Link>
   );
 }
 
