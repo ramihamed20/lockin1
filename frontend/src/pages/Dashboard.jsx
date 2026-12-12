@@ -131,9 +131,11 @@ function StudyStates({ learning, bank, xp, streak, loading }) {
 
 function ContinueCard({ sheetEntry, user, character = "none", theme, loading = false }) {
   const { t, direction } = useI18n();
-  const { materials } = useCatalogMaterials(user);
+  const { materials } = useCatalogMaterials(user, { summary: true });
   const material = materials.find(item => item.slug === sheetEntry?.material?.slug) || sheetEntry?.material;
-  const sheet = material?.sheets?.find(item => item.slug === sheetEntry?.sheet?.slug || item.editions?.some(edition => edition.slug === sheetEntry?.sheet?.slug)) || sheetEntry?.sheet;
+  // The recent-study endpoint already owns the last opened sheet. Do not fetch
+  // every sheet and its question readiness just to draw this small card.
+  const sheet = sheetEntry?.sheet;
   const position = sheetReadingPosition(sheetEntry);
   if (loading) return <section className="continue-section has-sheet" aria-busy="true">
     <span className="visually-hidden" role="status">{t("common.loading")}</span>
