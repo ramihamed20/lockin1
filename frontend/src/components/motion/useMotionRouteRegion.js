@@ -54,6 +54,9 @@ export function useMotionRouteRegion(stage) {
       disconnectObserver();
       if (last.current === identity) return;
       last.current = identity;
+      // The mounted subjects directory handles its own CSS entrance in both
+      // motion versions. Keep the generic route reveal for all other pages.
+      if (surface.querySelector("[data-materials-directory-enter]")) return;
 
       const viewTransitioning = document.documentElement.hasAttribute("data-material-view-transition");
       const isDenseAdmin = Boolean(surface.closest(".creator-studio-frame, .admin3") || surface.querySelector(".creator-studio-frame"));
