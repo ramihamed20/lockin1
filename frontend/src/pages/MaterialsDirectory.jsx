@@ -1,6 +1,6 @@
 import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { learnFromOthersApi } from "../api/learnFromOthers.js";
@@ -83,7 +83,7 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
       {materials.length === 0
         ? <EmptyState icon="study" title={t("materials.noCohortMaterialsTitle")} text={t("materials.noCohortMaterialsText")} />
         : (
-          <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.catalogLabel")}>
+          <section className="sheet-grid catalog-sheet-grid" data-materials-render-grid aria-label={t("materials.catalogLabel")}>
             {materials.map((material) => <CatalogMaterialCard key={material.slug} material={material} />)}
           </section>
         )}
@@ -92,7 +92,7 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
   );
 }
 
-function CatalogMaterialCard({ material }) {
+const CatalogMaterialCard = memo(function CatalogMaterialCard({ material }) {
   const { t } = useI18n();
   const to = `/materials/catalog/${material.slug}`;
   const count = t("materials.sheetCount", { count: material.sheets?.length ?? material.sheetCount ?? 0 });
@@ -111,7 +111,7 @@ function CatalogMaterialCard({ material }) {
       </span>
     </Link>
   );
-}
+});
 
 /** The "+" under a Second Year student's subjects: add up to two First Year subjects. */
 function AddFirstYearSubject() {
