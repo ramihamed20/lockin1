@@ -2,6 +2,9 @@ import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
 import "../styles/material-details.css";
 import { useEffect } from "react";
+import { hasProductRole } from "../lib/authz.js";
+import { PRODUCT_ROLES } from "../api/contracts.js";
+import { materialYearPath } from "../lib/materialYears.js";
 import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { progressApi } from "../api/progress.js";
@@ -55,7 +58,7 @@ export function CatalogMaterialSheets({ user = null }) {
           id="catalog-subject-heading"
           title={material.title}
           subtitle={t("materials.sheetCount", { count: material.sheets.length })}
-          backTo="/materials"
+          backTo={hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR) ? materialYearPath(material) : "/materials"}
           backLabel={t("route.materials")}
 
           detailVariant="subject"
@@ -123,7 +126,7 @@ export function CatalogSheetStudy({ user = null }) {
           artwork={<div className="catalog-detail-file" data-tone={sheetCoverTone(material)} aria-hidden="true">
             <Icon name="file" size={29} />
           </div>}
-          breadcrumb={<nav className="catalog-sheet-breadcrumb" aria-label={t("materials.breadcrumbs")}><Link to="/materials">{t("route.materials")}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><Link to={`/materials/catalog/${material.slug}`} dir="auto">{material.title}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><span dir="auto" aria-current="page">{sheet.title}</span></nav>}
+          breadcrumb={<nav className="catalog-sheet-breadcrumb" aria-label={t("materials.breadcrumbs")}><Link to={hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR) ? materialYearPath(material) : "/materials"}>{t("route.materials")}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><Link to={`/materials/catalog/${material.slug}`} dir="auto">{material.title}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><span dir="auto" aria-current="page">{sheet.title}</span></nav>}
         />
         <SheetEditionChooser material={material} editions={editions} navigationState={navigationState} userId={user?.id || ""} />
         <ContextualIntelligenceStrip surface="sheet_detail" sheetId={sheet.learningObjectId || ""} limit={1} compact />
