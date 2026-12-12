@@ -11,6 +11,7 @@ export function NotificationInboxProvider({ children, userId }) {
 
   useEffect(() => {
     let refreshOnResume = false;
+    let active = true;
     if (userId && typeof window.BroadcastChannel === "function") {
       channel.current = new window.BroadcastChannel(`${SYNC_CHANNEL}:${userId}`);
       // The other tab still fetches its own authorized data.
@@ -21,9 +22,17 @@ export function NotificationInboxProvider({ children, userId }) {
     }
 
     function resume(force = false) {
-      if (document.visibilityState !== "visible" || !navigator.onLine) return;
-      void inbox.checkSummary({ force: force || refreshOnResume });
+      if (!userId || !active || document.visibilityState !== "visible" || !navigator.onLine) return;
+      const refresh = inbox.checkSummary({ force: force || refreshOnResume });
       refreshOnResume = false;
+      // Warm the bell's shared feed before its first opening, even when the
+      // summary endpoint fails. Later summary revisions mark it stale; load
+      // deduplicates in-flight requests and leaves cached rows visible.
+      void refresh.then(() => {
+        if (active && document.visibilityState === "visible" && navigator.onLine) {
+          void inbox.load("all");
+        }
+      });
     }
 
     const onResume = () => resume();
@@ -34,6 +43,7 @@ export function NotificationInboxProvider({ children, userId }) {
     window.addEventListener("focus", onResume);
     window.addEventListener("online", onOnline);
     return () => {
+      active = false;
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onResume);
       window.removeEventListener("focus", onResume);
