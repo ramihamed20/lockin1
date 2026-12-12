@@ -31,12 +31,13 @@ const E2E_FIXTURE_BUILD = typeof __E2E_CATALOG_MATERIALS__ !== "undefined" && __
  */
 const cache = new Map();
 
-function cacheKey(user) {
+function cacheKey(user, summary = false) {
   return [
     user?.id || "",
     user?.cohort?.id || "",
     user?.cohort?.code || "",
-    user?.cohort?.program?.code || ""
+    user?.cohort?.program?.code || "",
+    summary ? "summary" : "full"
   ].join("|");
 }
 
@@ -46,11 +47,11 @@ function normalize(payload) {
   return withE2eFixtureSheets(Array.isArray(payload?.results) ? payload.results : []);
 }
 
-function load(key, userId) {
+function load(key, userId, summary = false) {
   const cached = cache.get(key);
   if (cached) return cached;
   const entry = { promise: null, data: null, error: "" };
-  entry.promise = catalogWorkspaceApi.materials()
+  entry.promise = (summary && !E2E_FIXTURE_BUILD ? catalogWorkspaceApi.materialSummaries() : catalogWorkspaceApi.materials())
     .then((payload) => {
       entry.data = normalize(payload);
       return entry.data;
@@ -79,8 +80,8 @@ export function clearCatalogMaterialsCache() {
 }
 
 /** Warm the shared directory before the student opens Materials. */
-export function preloadCatalogMaterials(user) {
-  return load(cacheKey(user), user?.id).promise.catch(() => undefined);
+export function preloadCatalogMaterials(user, { summary = false } = {}) {
+  return load(cacheKey(user, summary), user?.id, summary).promise.catch(() => undefined);
 }
 
 function scopeState(key, entry) {
@@ -89,8 +90,9 @@ function scopeState(key, entry) {
     : { key, loading: true, error: "", materials: [] };
 }
 
-export function useCatalogMaterials(user) {
-  const key = cacheKey(user);
+export function useCatalogMaterials(user, { summary = false } = {}) {
+  const key = cacheKey(user, summary);
+  const otherKey = cacheKey(user, !summary);
   const cached = cache.get(key);
   // A resolved entry is applied on the first render, so a navigation between
   // catalogue screens has no loading frame at all.
@@ -104,7 +106,7 @@ export function useCatalogMaterials(user) {
   const run = useCallback((requestedKey) => {
     activeKey.current = requestedKey;
     const generation = ++requestGeneration.current;
-    const entry = load(requestedKey, user?.id);
+    const entry = load(requestedKey, user?.id, summary);
     if (entry.data) {
       setState(previous => previous.key === requestedKey && !previous.loading && !previous.error && previous.materials === entry.data
         ? previous
@@ -128,7 +130,7 @@ export function useCatalogMaterials(user) {
           materials: E2E_FIXTURE_BUILD ? withE2eFixtureSheets([]) : []
         });
       });
-  }, [user?.id]);
+  }, [user?.id, summary]);
 
   useEffect(() => {
     run(key);
@@ -149,12 +151,13 @@ export function useCatalogMaterials(user) {
   const refresh = useCallback(() => {
     const generation = ++requestGeneration.current;
     cache.delete(key);
-    load(key, user?.id).promise
+    cache.delete(otherKey);
+    load(key, user?.id, summary).promise
       .then((materials) => {
         if (activeKey.current === key && requestGeneration.current === generation) setState({ key, loading: false, error: "", materials });
       })
       .catch(() => undefined);
-  }, [key, user?.id]);
+  }, [key, otherKey, user?.id, summary]);
 
   return {
     materials: current.materials,
