@@ -3,7 +3,7 @@ import { fulfillAccessContract } from "./fixtures/productionApi.js";
 
 /** Small navigation affordances that were missing rather than broken. */
 
-async function mockStudent(page) {
+async function mockStudent(page, materialCount = 0) {
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     // The gated routes need the access contract answered before they render.
@@ -14,6 +14,13 @@ async function mockStudent(page) {
     }
     if (pathname === "/api/v1/operations/session") {
       await route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { code: "permission_denied", message: "Student account" } }) });
+      return;
+    }
+    if (pathname === "/api/v1/catalog/materials" && materialCount) {
+      const results = Array.from({ length: materialCount }, (_, index) => ({
+        slug: `test-material-${index}`, title: `Test material ${index + 1}`, sheetCount: 3, sheets: []
+      }));
+      await route.fulfill({ json: { count: results.length, results } });
       return;
     }
     if (route.request().method() === "GET") {
@@ -203,3 +210,54 @@ for (const entry of ["sidebar", "bottom", "drawer"]) {
     }
   });
 }
+
+
+test("long materials directory animates visible cards and opens the drawer before any scroll", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await mockStudent(page, 18);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/");
+  await expect(page.locator("#startup-intro")).toHaveCount(0, { timeout: 15000 });
+  await page.locator(".page-shell").waitFor();
+  test.skip(await page.locator("html").getAttribute("data-lockin-motion-version") !== "6.0", "Requires the staging Motion 6 build");
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    window.__catalogMotion = [];
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (location.hash === "#/materials") {
+        window.__catalogMotion.push({
+          card: this.matches(".sheet-library-card"),
+          fullPage: this.matches(".page"),
+          drawer: this.matches(".mobile-drawer"),
+          frames: Array.isArray(frames) ? frames : [],
+        });
+      }
+      return animation;
+    };
+  });
+  await page.locator(".bottom-nav a[href='#/materials']").click();
+  const main = page.locator("#main-content");
+  const cards = page.locator("[data-materials-render-grid] > .sheet-library-card");
+  await expect.poll(() => cards.count()).toBeGreaterThanOrEqual(18);
+  await expect.poll(() => page.evaluate(() => window.__catalogMotion.filter(entry => entry.card).length)).toBeGreaterThan(0);
+  const entrance = await page.evaluate(() => window.__catalogMotion);
+  expect(entrance.some(entry => entry.fullPage)).toBe(false);
+  expect(entrance.filter(entry => entry.card).length).toBeLessThan(await cards.count());
+  await expect.poll(() => main.evaluate(element => element.scrollTop)).toBe(0);
+
+  for (const scrollTop of [0, 300, 0]) {
+    await main.evaluate((element, top) => { element.scrollTop = top; }, scrollTop);
+    await expect.poll(() => main.evaluate(element => element.scrollTop)).toBe(scrollTop);
+    const before = await page.evaluate(() => window.__catalogMotion.filter(entry => entry.drawer).length);
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await expect.poll(() => page.evaluate(() => window.__catalogMotion.filter(entry => entry.drawer).length)).toBeGreaterThan(before);
+    const opening = await page.evaluate(() => window.__catalogMotion.filter(entry => entry.drawer).at(-1));
+    expect(opening.frames.length).toBeGreaterThan(2);
+    expect(opening.frames[0].transform).not.toBe(opening.frames.at(-1).transform);
+    expect(opening.frames.at(-1).transform).toBe("translate3d(0px, 0, 0)");
+    await expect(page.locator(".mobile-drawer")).not.toHaveAttribute("data-motion6-compositor", "");
+    await page.getByRole("button", { name: "Close navigation" }).click();
+    await expect(page.locator(".mobile-drawer")).toBeHidden();
+  }
+});
