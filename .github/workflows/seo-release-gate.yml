@@ -4,7 +4,9 @@ on:
     branches: ["0.1.6"]
     paths:
       - "frontend/**"
-      - "backend/apps/public_site/**"
+      # Public knowledge evidence also includes backend application code and tests.
+      - "backend/apps/**"
+      - "docs/ACCOUNT_DELETION_RETENTION.md"
       - "deploy/**"
       - "scripts/ci/**"
       - ".github/workflows/seo-release-gate.yml"
