@@ -7,9 +7,6 @@ const HOME_ALIASES = new Map([
   ...["/card", "/card/", "/card/index.html", "/home", "/home/index.html"].map((path) => [path, "/home/"]),
   ...["/en", "/en/", "/card/en", "/card/en/", "/card/en/index.html", "/en/card", "/en/card/", "/en/card/index.html", "/en/home", "/en/home/index.html"].map((path) => [path, "/en/home/"])
 ]);
-// Same Django-owned public routes as the production edge, excluding app and Card.
-export const PUBLIC_DJANGO_ROUTE = "^/(?:llms(?:-full)?\\.txt|(?:en/)?(?:about|founder|medicine|dentistry|features|pricing|how-it-works|universities|learn(?:/[a-z0-9-]+)?|study-tools(?:/[a-z0-9-]+)?|faq|updates|contact)(?:/index\\.html|/)?|(?:en/)?(?:study-tools|learn)/[a-z0-9-]+\\.md)(?:\\?.*)?$";
-const djangoOwned = new RegExp(PUBLIC_DJANGO_ROUTE);
 const HOME_SOURCES = new Map([["/home/", "card/index.html"], ["/en/home/", "en/card/index.html"]]);
 
 // Vite serves public files by filename, but its SPA fallback treats /help/
@@ -60,7 +57,6 @@ export function publicKnowledgeInDevelopment() {
         current();
         const pathname = new URL(request.url || "/", "http://vite.local").pathname;
         response.setHeader("X-Robots-Tag", "noindex, nofollow");
-        if (djangoOwned.test(pathname)) return next();
         const canonical = HOME_ALIASES.get(pathname) || redirects.get(pathname);
         if (canonical) {
           response.statusCode = 308;
@@ -71,11 +67,11 @@ export function publicKnowledgeInDevelopment() {
         const file = preview ? resolve(publicRoot, HOME_SOURCES.get(pathname)) : pages.get(pathname);
         if (!file) return next();
         response.setHeader("Cache-Control", "no-store");
+        response.setHeader("X-Robots-Tag", "index, follow");
         try {
           const html = readFileSync(file);
           response.statusCode = 200;
           response.setHeader("Content-Type", "text/html; charset=utf-8");
-          response.setHeader("X-Robots-Tag", "noindex, nofollow");
           response.end(request.method === "HEAD" ? undefined : html);
         } catch (error) {
           if (!["ENOENT", "ENOTDIR"].includes(error.code)) return next(error);

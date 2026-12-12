@@ -2,7 +2,7 @@ import { brandMotionPlugin } from "./scripts/brand-motion.mjs";
 import { cardReleasePlugin } from "./scripts/card-release.mjs";
 import { writePublicKnowledge } from "./scripts/build-public-knowledge.mjs";
 import { prunePublicOriginalsPlugin } from "./scripts/prune-public-originals.mjs";
-import { publicKnowledgeInDevelopment, PUBLIC_DJANGO_ROUTE } from "./scripts/public-knowledge-dev.mjs";
+import { publicKnowledgeInDevelopment } from "./scripts/public-knowledge-dev.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
@@ -375,19 +375,6 @@ export default defineConfig(async ({ mode, command }) => {
       ...(env.CODESPACE_NAME ? [`${env.CODESPACE_NAME}-5173.app.github.dev`] : [])
     ],
     proxy: {
-      [PUBLIC_DJANGO_ROUTE]: {
-        target: djangoProxyTarget,
-        changeOrigin: true,
-        configure(proxy) {
-          proxy.on("proxyReq", (proxyReq) => {
-            proxyReq.removeHeader("cookie");
-            proxyReq.removeHeader("authorization");
-          });
-          proxy.on("proxyRes", (proxyRes) => {
-            proxyRes.headers["x-robots-tag"] = "noindex, nofollow, noarchive";
-          });
-        }
-      },
       "/api/v1": {
         target: djangoProxyTarget,
         changeOrigin: true,
