@@ -116,6 +116,7 @@ export function NotificationBell({ open, onOpenChange }) {
 
   const panelContent = presence.mounted ? (
     <>
+      <div className={`notifications-backdrop-shade${presence.closing ? " is-closing" : ""}`} aria-hidden="true" />
       <div
         className={`notifications-backdrop${presence.closing ? " is-closing" : ""}`}
         aria-hidden="true"
