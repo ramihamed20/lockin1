@@ -164,3 +164,33 @@ test("a search opened with a query does not steal focus from its results", async
   await expect(field).toHaveValue("anatomy");
   await expect(field).not.toBeFocused();
 });
+
+
+for (const entry of ["sidebar", "bottom", "drawer"]) {
+  test(`materials entrance plays on each visit from ${entry}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await mockStudent(page);
+    await page.setViewportSize(entry === "sidebar" ? { width: 1440, height: 900 } : { width: 390, height: 844 });
+    await page.addInitScript(() => {
+      window.__materialsEntrances = 0;
+      document.addEventListener("animationstart", event => {
+        if (event.animationName === "lockin-materials-directory-enter" &&
+            event.target instanceof HTMLElement && event.target.hasAttribute("data-materials-directory-enter")) {
+          window.__materialsEntrances += 1;
+        }
+      });
+    });
+    await page.goto("/#/");
+    await expect(page.locator("#startup-intro")).toHaveCount(0, { timeout: 15000 });
+    for (let visit = 1; visit <= 2; visit += 1) {
+      if (entry === "drawer") await page.getByRole("button", { name: "Open navigation" }).click();
+      const nav = page.locator(entry === "sidebar" ? ".sidebar" : entry === "bottom" ? ".bottom-nav" : "#mobile-drawer");
+      await nav.locator("a[href='#/materials']").click();
+      await expect(page.locator("[data-materials-directory-enter]")).toBeVisible();
+      await expect.poll(() => page.evaluate(() => window.__materialsEntrances)).toBe(visit);
+      await expect.poll(() => page.locator("[data-materials-directory-enter]").evaluate(el => getComputedStyle(el).opacity)).toBe("1");
+      await page.locator(entry === "sidebar" ? ".sidebar a[href='#/']" : ".bottom-nav a[href='#/']").click();
+      await expect(page.locator("[data-materials-directory-enter]")).toHaveCount(0);
+    }
+  });
+}
