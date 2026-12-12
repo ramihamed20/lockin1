@@ -19,7 +19,9 @@
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
         "frontend/tests/materials-catalog.test.js",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js"
       ],
       "lastVerified": "2026-10-25",
       "verificationScope": "repository_and_existing_tests",
@@ -35,7 +37,10 @@
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "lastVerified": "2026-10-25",
       "verificationScope": "repository_and_existing_tests",
@@ -414,7 +419,9 @@
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
         "frontend/tests/materials-catalog.test.js",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js"
       ],
       "status": "published"
     },
@@ -437,7 +444,9 @@
         "frontend/src/lib/materialCatalog.js",
         "frontend/tests/materials-catalog.test.js",
         "frontend/src/lib/i18n.js",
-        "backend/apps/education/migrations/0007_seed_libyan_education_tree.py"
+        "backend/apps/education/migrations/0007_seed_libyan_education_tree.py",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js"
       ],
       "status": "published"
     },
@@ -460,7 +469,9 @@
         "frontend/src/lib/materialCatalog.js",
         "frontend/tests/materials-catalog.test.js",
         "frontend/src/lib/i18n.js",
-        "backend/apps/education/migrations/0007_seed_libyan_education_tree.py"
+        "backend/apps/education/migrations/0007_seed_libyan_education_tree.py",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js"
       ],
       "status": "published"
     },
@@ -509,7 +520,10 @@
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -533,7 +547,10 @@
         "backend/apps/content/tests/test_catalog_workspace.py",
         "frontend/src/lib/i18n.js",
         "backend/apps/content/added_subjects.py",
-        "backend/apps/content/tests/test_added_subjects.py"
+        "backend/apps/content/tests/test_added_subjects.py",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -555,7 +572,10 @@
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -603,7 +623,10 @@
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -1438,7 +1461,9 @@
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
         "frontend/tests/materials-catalog.test.js",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js"
       ],
       "status": "published"
     },
@@ -1483,7 +1508,10 @@
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -1505,7 +1533,10 @@
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -1549,7 +1580,10 @@
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -1734,7 +1768,10 @@
         "backend/apps/content/tests/test_added_subjects.py",
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/AddedSubjectsSettings.jsx",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "publicSourceUrl": "https://lockin.ly/help/first-year-subjects/",
       "lastVerified": "2026-10-25",
@@ -1837,11 +1874,11 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "60addf172f10416a25e08fc8479d6dab91c6204a4cc947d97b6cfc4df5cb612c",
+    "frontend/src/App.jsx": "a044dcb8fd8b1194bee752a0a0d9f9d24d22d9a31bbacfb00b417e1b03354174",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
     "frontend/tests/materials-catalog.test.js": "f7c2776b9c11f56196fd96847ea9ca315ad1a2e4e38e7007241b9fbf7d2e3c70",
     "frontend/src/lib/i18n.js": "5498531bce83ec7fbb63d924ca49d76b7337fdd281ec97c934fe0e0917db5903",
-    "frontend/src/pages/Materials.jsx": "ccd12e2f443b10210ed92a63c7b53a30dea45ef41ee4fe68ff3c230f8856d056",
+    "frontend/src/pages/Materials.jsx": "08c3e75957b64f3795101ec69ce2764ae302fb2c83b63c88dce73f4568604cd0",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "92902038d9121dd8f89a281577fcf66d5b058e6be15562ba38aedb843cf870a3",
     "backend/apps/content/tests/test_catalog_workspace.py": "80c6ced86b5f2ae7065e1bef40935f6f36a0500f0d2168f0e0d9ab6a87113a08",
     "frontend/src/pages/CatalogFocusWorkspace.jsx": "30856e5997b45034dac5830222f614458c7fd5b212284640cd870c15735f045e",
@@ -1905,6 +1942,9 @@
     "frontend/tests/review-session.test.js": "d5c4d3070eb694ddf3c125861769fbc4552ca4eb6c2d9732a445b50569829029",
     "backend/apps/study_plans/review_priorities.py": "2fb5bbc0a9768fd66e1f069f1789f31ffa09eab0ba20ecf5167fb8af9231f5a4",
     "frontend/src/review/MistakeReflection.jsx": "ec784becdba011cce4a992d88ed724a0f233f81dbe663aa4c4cba4932e03436c",
-    "frontend/src/review/RecoveryPass.jsx": "6dd817301f447b99277ec1d833196c51586bd08c4fbc3dc4490b1a9af54c7e53"
+    "frontend/src/review/RecoveryPass.jsx": "6dd817301f447b99277ec1d833196c51586bd08c4fbc3dc4490b1a9af54c7e53",
+    "frontend/src/pages/MaterialsDirectory.jsx": "0eda248303e760ad25e1834190915eee915394792dbd3bf9fa0eb9da6c153e23",
+    "frontend/src/lib/navigationRoute.js": "b6d64632bbb551b52338cff6821640dfb5b7b1ed318f7512bb77aa3660630db7",
+    "frontend/tests/catalog-visibility.test.js": "1670b38d35e2ec7c9f9cebd306b36630c47d3a08844a224f56b059abfdf76c1b"
   }
 }

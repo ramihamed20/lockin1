@@ -35,6 +35,7 @@ jobs:
           python3 -m py_compile ../scripts/ci/static_delivery_probe.py
           node scripts/build-public-knowledge.mjs --check
           node --test tests/public-search.test.js
+          node --test tests/catalog-visibility.test.js tests/materials-catalog.test.js
   container-runtime:
     if: github.ref == 'refs/heads/0.1.6'
     runs-on: ubuntu-latest
