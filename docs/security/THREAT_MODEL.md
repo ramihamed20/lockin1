@@ -21,3 +21,7 @@ Include the interval between image publication and scan completion, a compromise
 ## Phase III
 
 Treat the build worker, approved base lock and signing authority as separate trust boundaries. A test key or a public key distributed beside the bundle is not an admission trust anchor. A valid signature on a test manifest must never authorize staging.
+
+## Phase IV
+
+A retry belongs to one account and one set of checkout terms. A shared runtime cache can outlive the policy that created an entry. A push binding needs both an owner and device marker. An offline manifest must retain identity between signature verification and parsing. None of these checks authenticates a production signing authority or proves offline session revocation.

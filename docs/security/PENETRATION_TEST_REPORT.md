@@ -16,3 +16,13 @@ Four new local admission tests passed using mock command outputs. They test reje
 ## Phase III
 
 Local validation ran 18 Node and 11 Python tests including four admission simulations and one real OpenSSL Ed25519 test of altered, unsigned and wrong-key inputs. No live penetration testing or ZAP scan was conducted. Cosign, browser, PostgreSQL and Docker tests remain unexecuted.
+
+## Phase IV
+
+Local Windows validation used Python 3.12.16, Django 5.2.17 and disposable loopback PostgreSQL 19.0. The broader selection initially returned 547 passed, 12 failed and 27 pytest temporary-directory errors. All 27 errored cases passed with a dedicated --basetemp on a fresh database. After tightening free access, 56 selected authorization, file, review and progress tests passed. Two concurrency tests excluded from that selection passed separately. Repeating all 12 failures with those two cases produced 6 passes and 8 failures. These runs overlap.
+
+The two review subject checks and two stopped subscription bookmark checks now return the required denial. Free Access previously covered the entire progress and review namespaces. Named routes now preserve scoped features and the learning dashboard, with an active account required. General bookmarks and subject collections require entitlement. No claim of unauthorized data retrieval or full role coverage.
+
+Open failures cover 11 unclassified user-linked models, catalog and subscription response contracts, four legacy trial assumptions and offline Active Study authorization. Retain the failures pending product and retention decisions. No change to automatic trial creation, erasure or offline grant policy.
+
+Node passed 179 selected cases. The Playwright storage fixture passed in Chromium and WebKit. The local delivery suite failed the workflow reference assertion. OpenSSL and offline Cosign tests passed. No live targets or production data were used. The independent gate remains on HOLD.

@@ -15,3 +15,7 @@ scripts/security/test_boundaries.py adds anonymous file and expired catalog gran
 ## Phase III
 
 frontend/src/service-worker.js now skips requests with Authorization in its optional asset handler. frontend/src/pwa/cachePolicy.js excludes Vary Cookie, Authorization or wildcard and Cache-Control no-cache, private and no-store. Eight Node cases passed. Existing installed worker, Workbox precaches, private IndexedDB, logout and expiry require independent browser checks.
+
+## Phase IV
+
+Implemented and Verified in the Node worker harness. Optional asset cache hits now use the same response policy as writes. Older private, no-store and Cookie-varying entries are discarded. A public hit works without fetching. Push display, click and re-registration require a complete owner marker. Playwright also passed on Chromium 145 and WebKit 26 with real IndexedDB and Cache Storage and synthetic HTTP responses. Account switching, stale cleanup, local binding removal and private response rejection passed. Installed-worker logout, expiry, revocation, offline PDFs and CDN range delivery still require device and staging evidence.

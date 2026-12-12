@@ -23,3 +23,7 @@ The staging workflow now defines digest-specific Trivy scans and a separate OIDC
 Run ./scripts/security/validate-all.sh from a dedicated checkout per SECURE_DEPLOYMENT_2_0.md. An unavailable mandatory automated check returns nonzero. A local automated pass does not clear the independent release hold. Read JSON status and each check, not just the shell exit code. The pnpm lockfile drives dependency auditing. npm audit is conditional on a real npm lockfile. Full application runs are isolated from the repository working tree. Development dependencies need to be preinstalled for the operator tools.
 
 Do not treat the four mocked admission tests as real registry results. The independent OpenSSL fixture is a cryptographic unit test. Only the separate Cosign stage exercises offline signed image manifests. Complete authorization, independent passive HTTP review, device benchmarking, recovery and host admission remain manual release blockers. No active ZAP scan is wired into this gate.
+
+## Phase IV
+
+The gate now exercises an independent synthetic Cosign fixture and requires the wallet suite with config.settings.wallet2_test because default Django settings skip the wallet app. Windows subprocesses receive the OS directory and temporary path. Inventory comparison normalizes line endings. The Linux resource check, Docker tests and real bundle verification remain mandatory. On Windows a nonzero result is expected. Do not promote on selected test results.

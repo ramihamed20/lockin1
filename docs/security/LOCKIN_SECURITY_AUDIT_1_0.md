@@ -18,3 +18,7 @@ All 24 original blob identities matched. The public knowledge edit changed three
 ## Phase III
 
 The independent run lacked a full Git checkout, Docker socket and scanner installations. See evidence/phase-iii-local.json. No repository history, dependency, image or live service clearance follows from this run.
+
+## Phase IV
+
+The branch moved from f1ce2ae7 to c11aac5a before this work. The independent delivery check fails on mutable action references in existing workflows, including device-preview.yml. Workflow edits were excluded. Keep the release on HOLD pending owner resolution and a clean run. No severity rating is inferred from a failed test.

@@ -30,3 +30,7 @@ Include edge-http.conf in the HTTP context and edge-private.conf in existing API
 ## Phase III
 
 scripts/security/compose.test.yaml defines isolated PostgreSQL and test services with no published ports, bounded memory and CPUs, an internal network and temporary database storage. Local structural checks passed. No effective Docker or host configuration was verified. Approved digest injection applies to the disposable build only.
+
+## Phase IV
+
+Blocked. The supplemental PostgreSQL 19 server listened on loopback with password authentication and a disposable data directory. This Windows host does not satisfy the dedicated Linux worker requirement. The operator must validate the existing staging templates on a recovery-capable test host. No changes to SSH, firewall, CDN, Docker or production networking were applied.

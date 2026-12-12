@@ -42,3 +42,7 @@ Use a socket-only test instance with archive_mode off and outbound application i
 ## Phase III
 
 The database used by the independent test runner is disposable and has no production backup access. A test suite pass does not count as an isolated restore. A separate timed drill remains required.
+
+## Phase IV
+
+Blocked. Local PostgreSQL fixtures contain synthetic records only. No off-site repository, WAL retention history or recovery host was available. Before release the operator must demonstrate a restore to an isolated target, record the last recovered write, elapsed time and oldest recoverable timestamp, and compare with 15 minutes, 60 minutes and 30 days respectively.

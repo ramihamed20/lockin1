@@ -22,3 +22,7 @@ On scan or signature failure suspend staging consumption, preserve the digest an
 ## Phase III
 
 Local validation writes structured outcomes under the operator account with a restrictive umask. On failed signature, digest, resource or scanner checks preserve the private report and suspend release. Never forward raw command output, environment dumps or temporary keys.
+
+## Phase IV
+
+Prepared but Not Applied. For a checkout dispute, reconcile payment, subscription and transition identifiers in restricted records before any adjustment. Preserve the deployment digest and result of offline verification for signing incidents. No alert destination, real account or escalation procedure was exercised.

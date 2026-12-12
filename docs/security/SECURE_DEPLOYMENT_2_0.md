@@ -52,3 +52,7 @@ python3 scripts/security/bundle.py "$BUNDLE" /etc/lockin-staging/trusted-cosign.
 ```
 
 This check alone grants no deployment permission. Keep the release on hold unless host admission is integrated with the authorized deployment process, rollback digests are retained and preflight succeeds. Do not load test images on the shared host or edit the production timer. No live deployment or rollback was attempted.
+
+## Phase IV
+
+Implemented and Verified for synthetic inputs only. Cosign v2.6.1 signs without transparency-log upload and verifies offline against a separate ephemeral key. The verifier now parses the exact signed bytes read from disk. The gate rejected a different key, missing signature, modified manifest, staging use of a test bundle, changed archive and changed SPDX file. Real image verification remains a separate mandatory check. Keep original archives under a host lock through import and verify loaded image identities before promotion.

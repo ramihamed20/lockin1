@@ -27,3 +27,7 @@ The new admission command is an operator check. It is not enforced by the stagin
 ## Phase III
 
 The local validation runner scopes tests to an internal Docker network with a temporary database and disposable credentials. It keeps test and release identities separate. No change to production identity policy or MFA enrollment.
+
+## Phase IV
+
+The provider intent now checks a replay against its payment method, subscription, price, amount and currency metadata inside the transaction. Runtime assets use one response policy for reads and writes. Offline verification authenticates the byte sequence the parser consumes. These scoped changes preserve the existing database schema. Owner enrollment, administrative recovery, AI spend controls and production delivery remain unverified.

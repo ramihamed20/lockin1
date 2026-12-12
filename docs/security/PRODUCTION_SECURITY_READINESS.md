@@ -39,3 +39,7 @@ No changes to main, production, owner MFA, real balances or database schema. A s
 ## Phase III
 
 HOLD. The independent gate returned 1 in the partial workspace. See evidence/phase-iii-local.md and evidence/phase-iii-local.json. Implemented and verified locally only for policy fixtures, structural checks, inventory regeneration and a synthetic signature exercise. Configuration prepared for isolated builds and offline Cosign verification. Blocked for actual Docker, Django, browser, scanner, image, restore, performance and live staging evidence. Owner action is to provide a dedicated test host, independently approved base digests and a trusted signing authority. All outstanding Phase II application controls remain open. No billing action is required for this local path.
+
+## Phase IV
+
+HOLD. The independent gate at f28cebb6 recorded 7 passes, 2 failures and 27 blocked checks. Delivery policy and dedicated Linux isolation failed. The source check passed on a clean, non-shallow, blob-filtered checkout. No host admission, trusted bases, signed live images, timed restore, browser matrix or full method-by-role evidence. Staging deployment and running digests remain pending. No owner MFA enforcement or production action.
