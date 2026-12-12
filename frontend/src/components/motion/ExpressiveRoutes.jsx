@@ -367,6 +367,14 @@ export default class ExpressiveRoutes extends Component {
     // Cached materials still enter immediately with the shared navigation profile.
     const materialsDirectoryPending = /^\/materials\/?$/.test(this.props.path);
     if ((!route.unified || isPaperSetupRoute(this.props.path) || materialsDirectoryPending) && surface.querySelector("[data-route-loading]")) return;
+    // The ready primary Materials directory has its own CSS entrance. Never
+    // compound its motion with the outer route surface or replay it on refresh.
+    if (materialsDirectoryPending && surface.querySelector("[data-materials-directory-enter]")) {
+      this.observer?.disconnect();
+      this.observer = null;
+      this.pendingRoute = null;
+      return;
+    }
     if (route.unified && this.playUnifiedEntrance(surface)) {
       this.observer?.disconnect();
       this.observer = null;
