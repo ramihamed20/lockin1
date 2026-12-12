@@ -131,12 +131,21 @@ FREE_ACCESS_RESOURCE_ROUTES = frozenset(
         # Discovery search (enforced via lock metadata & no paid snippet leakage)
         "discovery:search",
         # Progress & Answer Review (user's own study history, no locked answer leakage)
-        "progress:summary",
-        "progress:dashboard",
-        "progress:recent-study",
+        # Do not include general bookmarks or subject-level answer collections.
+        # New progress/review routes must opt in explicitly.
+        "progress:learning-dashboard",
+        "progress:catalog-bookmark-detail",
+        "progress:learning-progress",
+        "progress:lesson-complete",
+        "progress:resume-list",
+        "review:attempt",
         "review:queue",
-        "review:answer",
-        "review:weekly-recall",
+        "review:bank",
+        "review:daily",
+        "review:source",
+        "review:bank-answer",
+        "review:weekly",
+        "review:weekly-answer",
     }
 )
 
@@ -181,8 +190,10 @@ class SubscriptionProtectedPermission(BasePermission):
         # Resource-level Free Access 1.0: let whitelisted routes reach their view,
         # where object-level policies strictly enforce free vs locked resources.
         return bool(
-            is_free_access_v1_enabled()
-            and (route_key in FREE_ACCESS_RESOURCE_ROUTES or app_name in {"progress", "review"})
+            user.is_active
+            and user.status == User.Status.ACTIVE
+            and route_key in FREE_ACCESS_RESOURCE_ROUTES
+            and is_free_access_v1_enabled()
         )
 
 
