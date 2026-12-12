@@ -900,3 +900,17 @@ html.ix-hover .paper-option:hover:not(:disabled) { border: 0; background: var(--
 .question-directory .catalog-tile__copy strong { font-size: 19px; }
 .question-directory .catalog-tile__copy small { margin-top: 8px; line-height: 1.6; }
 .question-directory .catalog-tile__icon { width: 44px; height: 44px; border-radius: 12px; }
+
+
+/* Long subject lists keep their full scroll geometry, but offscreen artwork
+   need not be rasterized before the first visible frame. The SVG has an
+   existing fixed 120px block size; reserve it instead of estimating card height. */
+@supports (content-visibility: auto) {
+  [data-materials-render-grid] > .sheet-library-card > .subject-banner {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 120px;
+  }
+}
+[data-materials-render-grid] > .sheet-library-card > .subject-banner {
+  contain: paint;
+}
