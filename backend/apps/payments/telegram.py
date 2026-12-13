@@ -394,7 +394,7 @@ def notify_manual_payment(message: ManualPaymentTelegramMessage) -> bool:
 
 
 def send_hybrid_topup_notification(
-    *, topup_id: UUID | str, chat_id: str, text: str
+    *, topup_id: UUID | str, chat_id: str, text: str, allow_buttons: bool = True
 ) -> int | None:
     """Send a Libyana hybrid top-up notification.
 
@@ -407,7 +407,7 @@ def send_hybrid_topup_notification(
     if not chat_id:
         return None
     rendered = format_environment_message(text)
-    attach_buttons = not is_staging_environment() or staging_callbacks_enabled()
+    attach_buttons = allow_buttons and (not is_staging_environment() or staging_callbacks_enabled())
     if is_staging_environment() and not attach_buttons:
         rendered = f"{rendered}\n{STAGING_MANUAL_APPROVAL_NOTE}"
     payload: dict[str, Any] = {"chat_id": chat_id, "text": rendered[:4096]}
