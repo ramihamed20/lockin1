@@ -20,6 +20,8 @@ const labels = {
     emergencyTitle: "Emergency Auto-Approval Switch",
     emergencyNote: "Disabling automatic approval immediately stops automatic wallet credits without disabling manual payments.",
     serverGateOff: "Server-level automatic credit is locked OFF (LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=false).",
+    stagingTestOn: "Staging test SMS auto-credit: ON (one designated account/device; 1 LYD per test, 10 LYD total).",
+    stagingTestOff: "Staging test SMS auto-credit: OFF.",
     serverGateOn: "Server-level automatic credit gate is ON.",
     runtimeOn: "Runtime switch: ENABLED", runtimeOff: "Runtime switch: DISABLED",
     switchReason: "Operational reason (min 8 chars)",
@@ -56,6 +58,8 @@ const labels = {
     emergencyTitle: "مفتاح الطوارئ للاعتماد التلقائي",
     emergencyNote: "إيقاف الاعتماد التلقائي يوقف الإيداع التلقائي فورًا دون تعطيل الدفع اليدوي.",
     serverGateOff: "الاعتماد التلقائي مقفول على مستوى الخادم (LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=false).",
+    stagingTestOn: "الاعتماد التجريبي عبر SMS مفعّل على Staging فقط (حساب وجهاز محددان؛ دينار لكل اختبار وبحد إجمالي 10 دنانير).",
+    stagingTestOff: "الاعتماد التجريبي عبر SMS متوقف.",
     serverGateOn: "بوابة الاعتماد التلقائي مفعّلة على مستوى الخادم.",
     runtimeOn: "حالة المفتاح: مفعّل", runtimeOff: "حالة المفتاح: متوقف",
     switchReason: "السبب التشغيلي (8 أحرف على الأقل)",
@@ -233,6 +237,7 @@ export default function WalletFinanceReports({ kind }) {
         <p>{copy.emergencyNote}</p>
         <p><strong>{result.autopay_switch.server_enabled ? copy.serverGateOn : copy.serverGateOff}</strong></p>
         <p>{result.autopay_switch.runtime_enabled ? copy.runtimeOn : copy.runtimeOff}</p>
+        {result.autopay_switch.staging_test_configured && <p role="status">{result.autopay_switch.staging_test_enabled ? copy.stagingTestOn : copy.stagingTestOff}</p>}
         {switchNotice && <p role="status">{switchNotice}</p>}
         {result.can_manage && <form className="wallet-admin-form" onSubmit={event => {
           event.preventDefault();
