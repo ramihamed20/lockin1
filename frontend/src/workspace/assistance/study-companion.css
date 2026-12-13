@@ -807,3 +807,28 @@
   color: var(--accent-text);
   font-weight: 600;
 }
+
+/* Reader chat: viewport-sized independent panel; no card tabs. */
+.study-companion .is-reader-chat {
+  position: fixed; inset: auto; inset-inline-end: max(16px, env(safe-area-inset-right), env(safe-area-inset-left));
+  inset-block-end: calc(76px + env(safe-area-inset-bottom));
+  inline-size: min(440px, calc(100vw - 32px)); max-inline-size: none;
+  block-size: min(620px, 72dvh); max-block-size: calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;
+}
+.study-companion .is-reader-chat header { flex: 0 0 auto; min-block-size: 52px; }
+.study-companion .is-reader-chat .study-companion-chat-messages { flex: 1 1 0; min-block-size: 0; max-block-size: none; }
+.study-companion-chat-tools { justify-content: flex-end; padding: 4px 12px; background: var(--surface); }
+.study-companion-chat-form textarea { min-inline-size: 0; min-block-size: 44px; max-block-size: 120px; font-size: 16px; text-align: start; unicode-bidi: plaintext; overflow-y: auto; }
+.study-companion-chat-send { min-inline-size: 44px; min-block-size: 44px; }
+.study-companion .is-reader-chat .study-companion-chat-msg { font-size: 15px; }
+.study-companion .is-reader-chat .study-companion-chat-prompts button { min-block-size: 44px; font-size: 14px; }
+@media (max-width: 600px) {
+ .study-companion .is-reader-chat { inset-inline: 10px; inline-size: auto; inset-block-end: max(10px, env(safe-area-inset-bottom)); block-size: min(68dvh, 560px); max-block-size: calc(100dvh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}
+@media (min-width: 601px) and (max-width: 1199px) {
+ .study-companion .is-reader-chat { inline-size: clamp(350px, 46vw, 480px); }
+}
+@media (max-height: 500px) {
+ .study-companion .is-reader-chat { inset-block-end: max(8px, env(safe-area-inset-bottom)); block-size: calc(100dvh - 65px - env(safe-area-inset-top)); max-block-size: calc(100dvh - 65px - env(safe-area-inset-top)); }
+}
