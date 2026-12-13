@@ -13,6 +13,11 @@ function defaultTargetDate(daysAhead = 14) {
   return d.toISOString().slice(0, 10);
 }
 
+function examEndDate(exam) {
+  return [exam.ends_on || exam.starts_on, ...(exam.schedules || []).map((schedule) => schedule.scheduled_on)]
+    .filter(Boolean).sort().at(-1) || "";
+}
+
 function ChoiceCards({ legend, name, value, onChange, choices }) {
   return (
     <fieldset className="sp3-choice-group">
@@ -87,7 +92,7 @@ export default function PlanWizardModal({
   const [title, setTitle] = useState("");
   const [goalType, setGoalType] = useState(examPeriods.length ? "exam_period" : "custom_date");
   const [examPeriodId, setExamPeriodId] = useState(examPeriods[0]?.id || "");
-  const [targetDate, setTargetDate] = useState(() => examPeriods[0]?.starts_on || defaultTargetDate(21));
+  const [targetDate, setTargetDate] = useState(() => defaultTargetDate(21));
   const [mode, setMode] = useState("normal");
   const [intensity, setIntensity] = useState("balanced");
   const [edition, setEdition] = useState("university");
@@ -98,18 +103,14 @@ export default function PlanWizardModal({
     [materials]
   );
 
-  const [selectedSubjectIds, setSelectedSubjectIds] = useState(() =>
-    availableSubjects.slice(0, 4).map((m) => m.id)
+  // The authorized curriculum is included by default, even if it loads after
+  // the wizard opens. Explicit removals survive catalog refreshes.
+  const [removedSubjectIds, setRemovedSubjectIds] = useState([]);
+  const selectedSubjectIds = useMemo(
+    () => availableSubjects.filter((mat) => !removedSubjectIds.includes(mat.id)).map((mat) => mat.id),
+    [availableSubjects, removedSubjectIds]
   );
   const [subjectQuery, setSubjectQuery] = useState("");
-  const selectionInitialized = useRef(availableSubjects.length > 0);
-  useEffect(() => {
-    if (!selectionInitialized.current && availableSubjects.length) {
-      selectionInitialized.current = true;
-      setSelectedSubjectIds(availableSubjects.slice(0, 4).map((mat) => mat.id));
-    }
-  }, [availableSubjects]);
-  const [includeFuture, setIncludeFuture] = useState(true);
   const [excludedSheetIds, setExcludedSheetIds] = useState([]);
 
   const visibleSubjects = availableSubjects.filter((mat) => String(mat.title || "").toLocaleLowerCase().includes(subjectQuery.trim().toLocaleLowerCase()));
@@ -126,7 +127,7 @@ export default function PlanWizardModal({
   }, [busy]);
 
   function toggleSubject(subjectId) {
-    setSelectedSubjectIds((prev) =>
+    setRemovedSubjectIds((prev) =>
       prev.includes(subjectId) ? prev.filter((id) => id !== subjectId) : [...prev, subjectId]
     );
   }
@@ -140,7 +141,7 @@ export default function PlanWizardModal({
   function buildScopes() {
     return selectedSubjectIds.filter((id) => availableSubjects.some((mat) => mat.id === id)).map((catalogSubjectId, index) => ({
       catalog_subject_id: catalogSubjectId,
-      include_future_sheets: includeFuture,
+      include_future_sheets: true,
       priority_order: index
     }));
   }
@@ -181,7 +182,7 @@ export default function PlanWizardModal({
     const cleanTitle = title.trim() || (goalType === "exam_period"
       ? (examPeriods.find((e) => e.id === examPeriodId)?.title || tr("goalExam"))
       : tr("goalCustom"));
-    if (goalType === "custom_date" && selectedSubjectIds.length === 0) {
+    if (selectedSubjectIds.length === 0) {
       setError(tr("wizardSelectSubjects"));
       return;
     }
@@ -224,7 +225,8 @@ export default function PlanWizardModal({
       if (!selectedSubjectIds.includes(mat.id)) continue;
       const sheets = Array.isArray(mat.sheets) ? mat.sheets : [];
       for (const s of sheets) {
-        if (s?.id) out.push({ id: s.id, title: s.title || s.slug || s.id, subjectTitle: mat.title });
+        const sheetId = s?.learningObjectId || s?.id;
+        if (sheetId) out.push({ id: sheetId, title: s.title || s.slug || sheetId, subjectTitle: mat.title });
       }
     }
     return out;
@@ -266,8 +268,8 @@ export default function PlanWizardModal({
 
             <ChoiceCards legend={tr("wizardGoalType")} name="sp3-wiz-goal" value={goalType} onChange={setGoalType}
               choices={[
-                ...(examPeriods.length ? [{ value: "exam_period", label: tr("goalExam") }] : []),
-                { value: "custom_date", label: tr("goalCustom") }
+                ...(examPeriods.length ? [{ value: "exam_period", label: locale === "ar" ? "حتى نهاية فترة الامتحانات" : "Until the end of exams" }] : []),
+                { value: "custom_date", label: locale === "ar" ? "الانتهاء في تاريخ أحدده" : "Finish by a chosen date" }
               ]}
             />
             <div className="sp3-form-grid">
@@ -281,7 +283,7 @@ export default function PlanWizardModal({
                   >
                     {examPeriods.map((exam) => (
                       <option key={exam.id} value={exam.id}>
-                        {exam.title} ({exam.starts_on})
+                        {exam.title} ({examEndDate(exam)})
                       </option>
                     ))}
                   </select>
@@ -308,9 +310,7 @@ export default function PlanWizardModal({
           <div className="sp3-wizard-stage">
             <div className="sp3-today-heading">
               <strong>{tr("wizardSelectSubjects")} ({selectedSubjectIds.length})</strong>
-              <button type="button" className="btn btn-soft compact" onClick={() => setSelectedSubjectIds(selectedSubjectIds.length === availableSubjects.length ? [] : availableSubjects.map((mat) => mat.id))}>
-                {tr(selectedSubjectIds.length === availableSubjects.length ? "workspaceClearSubjects" : "workspaceAllSubjects")}
-              </button>
+              <small>{locale === "ar" ? "مواد تخصصك محددة تلقائيًا" : "Your curriculum is selected automatically"}</small>
             </div>
             <div className="sp3-field">
               <label htmlFor="sp3-subject-search">{tr("workspaceFindSubject")}</label>
@@ -333,8 +333,9 @@ export default function PlanWizardModal({
             <label className="sp3-checkbox-row">
               <input
                 type="checkbox"
-                checked={includeFuture}
-                onChange={(e) => setIncludeFuture(e.target.checked)}
+                checked
+                disabled
+                readOnly
               />
               <span>{tr("wizardIncludeFuture")}</span>
             </label>
@@ -393,7 +394,7 @@ export default function PlanWizardModal({
               <h3>{tr("workspaceReviewPlan")}</h3>
               <dl>
                 <div><dt>{tr("wizardPlanTitle")}</dt><dd>{title.trim() || (goalType === "exam_period" ? examPeriods.find((exam) => exam.id === examPeriodId)?.title || tr("goalExam") : tr("goalCustom"))}</dd></div>
-                <div><dt>{tr("wizardGoalType")}</dt><dd>{goalType === "exam_period" ? examPeriods.find((exam) => exam.id === examPeriodId)?.title || tr("goalExam") : targetDate}</dd></div>
+                <div><dt>{tr("wizardGoalType")}</dt><dd>{goalType === "exam_period" ? `${examPeriods.find((exam) => exam.id === examPeriodId)?.title || tr("goalExam")} (${examEndDate(examPeriods.find((exam) => exam.id === examPeriodId) || {})})` : targetDate}</dd></div>
                 <div><dt>{tr("wizardSelectSubjects")}</dt><dd>{selectedSubjectIds.length}</dd></div>
                 <div><dt>{tr("wizardMode")}</dt><dd>{tr("mode_" + mode)}</dd></div>
                 <div><dt>{tr("wizardIntensity")}</dt><dd>{tr("intensity_" + intensity)}</dd></div>
@@ -434,7 +435,7 @@ export default function PlanWizardModal({
         </div>
         <div className="sp3-wizard-footer">
           <button type="button" className="btn btn-soft" disabled={busy} onClick={() => step === 1 ? setOpen(false) : setStep(step - 1)}>{tr(step === 1 ? "cancelBtn" : "wizardBack")}</button>
-          <button type="button" className="btn btn-primary" disabled={busy || (step === 1 && (goalType === "custom_date" ? !targetDate : !examPeriodId)) || (step === 2 && goalType === "custom_date" && !selectedSubjectIds.length) || (step === 4 && !preview)}
+          <button type="button" className="btn btn-primary" disabled={busy || (step === 1 && (goalType === "custom_date" ? !targetDate : !examPeriodId)) || (step === 2 && !selectedSubjectIds.length) || (step === 4 && !preview)}
             onClick={() => step < 3 ? setStep(step + 1) : step === 3 ? runPreview() : handleCreate()}>
             {busy ? (step === 4 ? tr("wizardCreating") : "…") : tr(step < 3 ? "wizardNext" : step === 3 ? "wizardPreviewBtn" : "wizardCreateBtn")}
           </button>
