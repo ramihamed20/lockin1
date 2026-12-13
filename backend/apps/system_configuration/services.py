@@ -105,7 +105,7 @@ def update_configuration(
         from django.apps import apps
         if apps.is_installed("apps.wallet2"):
             topups = apps.get_model("wallet2", "TransferTopup")
-            if topups.objects.filter(channel="libyana", status__in=("pending", "review")).exists():
+            if topups.objects.filter(channel="libyana", card_digest__isnull=True, status__in=("pending", "review")).exists():
                 raise ConfigurationError("Resolve pending Libyana requests before changing the receiving number.")
     entry.value = validated
     entry.value_type = definition.value_type
