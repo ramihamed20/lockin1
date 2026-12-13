@@ -57,7 +57,6 @@ export default function Notifications() {
 
   const count = formatNumber(unread, {}, locale);
   const canMarkAll = unread > 0 || Boolean(feed.items?.some((item) => !item.read_at));
-  const marked = action.status === "notifications.allRead" && !canMarkAll;
   const revealMore = Boolean(feed.items && feed.items.length > limit);
 
   async function showMore() {
@@ -82,7 +81,7 @@ export default function Notifications() {
               aria-disabled={Boolean(busy) || !canMarkAll} aria-busy={busy === "all"}
               onClick={() => { if (!busy && canMarkAll) void action.perform(); }}>
               <CheckCheck size={16} aria-hidden="true" />
-              <span>{t(marked ? "notifications.allRead" : busy === "all" ? "notifications.marking" : "common.markAllRead")}</span>
+              <span>{t(busy === "all" ? "notifications.marking" : "common.markAllRead")}</span>
             </button>}
             <Link className="notifications-settings-link" to="/settings?section=notifications" aria-label={t("notifications.manage")}>
               <Settings size={16} aria-hidden="true" />
