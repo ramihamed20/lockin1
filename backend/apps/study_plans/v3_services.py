@@ -797,10 +797,9 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
         exam_period = student_exam_periods(user=user).filter(pk=period_id).first()
         if exam_period is None:
             raise ValidationError({"exam_period_id": "Exam period is not available for you."})
-        if target_date is None:
-            target_date = exam_plan_target_date(
-                exam_period, student_exam_schedules(user=user, period=exam_period)
-            )
+        target_date = exam_plan_target_date(
+            exam_period, student_exam_schedules(user=user, period=exam_period)
+        )
     elif target_date is None:
         raise ValidationError({"target_date": "Target date is required for a custom plan."})
 
@@ -879,6 +878,8 @@ def update_study_plan(user: User, plan_id: UUID, data: dict[str, Any]) -> dict[s
             val = data[field].strip() if isinstance(data[field], str) else data[field]
             setattr(plan, field, val)
     if "target_date" in data:
+        if plan.goal_type == StudyPlan.GoalType.EXAM_PERIOD:
+            raise ValidationError({"target_date": "The exam schedule determines this plan's target date."})
         if data["target_date"] < today:
             raise ValidationError({"target_date": "Target date must be today or later."})
         plan.target_date = data["target_date"]
@@ -888,6 +889,10 @@ def update_study_plan(user: User, plan_id: UUID, data: dict[str, Any]) -> dict[s
         StudyPlan.Status.COMPLETED,
     ):
         plan.status = data["status"]
+        if plan.status == StudyPlan.Status.ARCHIVED:
+            plan.next_replan_at = None
+            plan.paused_until = None
+            plan.rescue_active = False
 
     plan.revision += 1
     plan.save()
@@ -907,6 +912,7 @@ def update_study_plan(user: User, plan_id: UUID, data: dict[str, Any]) -> dict[s
     if schedule_fields.intersection(data):
         if plan.status not in _ACTIVE_PLAN_STATUSES:
             _withdraw_future_plan_items(plan, today, status=StudyPlanItem.Status.SUPERSEDED)
+            _release_unneeded_pool_capacity(user)
         from .runner_v3 import replan_user_v3
 
         replan_user_v3(user, trigger=PlanRevision.Trigger.SETTINGS_CHANGE)
@@ -1058,8 +1064,12 @@ def dismiss_task(
     now = timezone.now()
     today = plan_today(profile_for(user))
 
-    if pool_item is not None and plan_id is not None:
-        PlanTaskLink.objects.filter(plan_id=plan_id, pool_item=pool_item).update(
+    if plan_id is not None:
+        if pool_item is None or not PlanTaskLink.objects.filter(
+            plan_id=plan_id, plan__user=user, pool_item=pool_item
+        ).exists():
+            raise NotFound("Task is not linked to this plan.")
+        PlanTaskLink.objects.filter(plan_id=plan_id, plan__user=user, pool_item=pool_item).update(
             suppressed_for_plan=True
         )
         other_active = PlanTaskLink.objects.filter(
@@ -1716,6 +1726,13 @@ def rollback_plan_revision(
     pool_ids = [UUID(entry["pool_item_id"]) for entry in snapshot if entry.get("pool_item_id")]
     pool_by_id = {p.pk: p for p in TaskPoolItem.objects.filter(user=user, pk__in=pool_ids)}
 
+    linked_pool_ids = set(PlanTaskLink.objects.filter(
+        pool_item_id__in=pool_ids, plan__user=user
+    ).values_list("pool_item_id", flat=True))
+    active_pool_ids = set(PlanTaskLink.objects.filter(
+        pool_item_id__in=pool_ids, plan__user=user,
+        plan__status__in=_ACTIVE_PLAN_STATUSES, suppressed_for_plan=False,
+    ).values_list("pool_item_id", flat=True))
     restorable_specs: list[dict[str, Any]] = []
     skipped_completed = 0
     for entry in snapshot:
@@ -1729,7 +1746,7 @@ def rollback_plan_revision(
                 TaskPoolItem.State.COMPLETED,
                 TaskPoolItem.State.DISMISSED,
                 TaskPoolItem.State.ARCHIVED,
-            ):
+            ) or (pid in linked_pool_ids and pid not in active_pool_ids):
                 skipped_completed += 1
                 continue
         restorable_specs.append(
@@ -2058,6 +2075,28 @@ def v3_pool_payload(
     }
 
 
+def _release_unneeded_pool_capacity(user: User) -> int:
+    """Release inactive generated work without deleting evidence or canonical keys."""
+    active_links = PlanTaskLink.objects.filter(
+        pool_item_id=OuterRef("pk"),
+        plan__status__in=_ACTIVE_PLAN_STATUSES,
+        suppressed_for_plan=False,
+    )
+    fixed = StudyPlanItem.objects.filter(
+        user=user, pool_item_id=OuterRef("pk"),
+        status__in=_OPEN_ITEM_STATUSES,
+    ).filter(Q(pinned=True) | Q(locked_by_user=True) | Q(auto_assigned=False))
+    now = timezone.now()
+    return TaskPoolItem.objects.filter(
+        user=user, auto_assigned=True, locked_by_user=False,
+        state__in=(TaskPoolItem.State.POOL_READY, TaskPoolItem.State.SCHEDULED, TaskPoolItem.State.DEFERRED),
+    ).filter(
+        Q(canonical_key__startswith="curriculum:") | Q(canonical_key__startswith="remedial:")
+    ).filter(~Exists(active_links), ~Exists(fixed)).update(
+        state=TaskPoolItem.State.CURRICULUM_BACKLOG, revision=F("revision") + 1, updated_at=now
+    )
+
+
 def _pool_priority_key(item: TaskPoolItem) -> tuple[int, int, datetime, str]:
     deadline = getattr(item, "effective_deadline", None)
     deadline_ord = deadline.toordinal() if isinstance(deadline, date) else date.max.toordinal()
@@ -2138,6 +2177,7 @@ def enforce_active_task_pool_cap(
         cfg, _ = active_planner_config(user)
         max_active = max(1, int(cfg.get("max_active_task_pool_size", 80)))
 
+    _release_unneeded_pool_capacity(user)
     active_items = list(
         TaskPoolItem.objects.filter(
             user=user,
