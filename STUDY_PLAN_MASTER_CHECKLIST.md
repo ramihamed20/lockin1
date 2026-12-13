@@ -126,11 +126,11 @@
   1. Open `/study-plan` in a fresh incognito session.
   2. Issue unauthenticated `GET /api/v1/study-plan/v3/today` and `GET /api/v1/study-plan?from=2026-12-13&to=2026-12-19`.
 - **Expected result**: Browser redirects to login screen; both API endpoints reject the request with HTTP 401/403 and zero plan data.
-- **Actual result**: Unverified
+- **Actual result**: Backend returns 401/403 on v3/today, legacy study-plan, v2/exams, and v3/profile/reset. Frontend authz.js canAccessRoute(null, '/study-plan')=false; ProtectedRoute.jsx:57 redirects to '/' with location state.
 - **Possible edge cases**: Deep links like `/study-plan?tab=settings` or `/study-plan?report=<uuid>` should preserve post-login redirect or land cleanly without leaking state.
 - **Dependencies**: None
 - **Evidence required**: Screenshot of redirect + HTTP response status codes and bodies.
-- **Notes**: None
+- **Notes**: Low-priority boundary finding: App.jsx registers /study-plan/* while authz.js allowlists only exact /study-plan (subpaths hit ForbiddenState). Live browser redirect E2E not run (frontend/node_modules absent).
 
 ### SP-0002 — Free user blocked from Study Plan (content.premium required)
 - **Category**: Access & Permissions | **Priority**: `P0` | **Verification Status**: `NOT TESTED`
@@ -145,11 +145,11 @@
   2. Request `GET /api/v1/study-plan/v3/today`, `GET /api/v1/study-plan?from=2026-12-13&to=2026-12-19`, and `GET /api/v1/study-plan/v2/exams`.
   3. Visit `/study-plan` in browser.
 - **Expected result**: All three endpoints return HTTP 403 (`SubscriptionProtectedPermission`); UI displays paywall/denied state and zero curriculum or schedule data.
-- **Actual result**: Unverified
+- **Actual result**: Free user receives HTTP 403 on v3/today, legacy study-plan, v2/exams, and POST v3/plans even with FREE_ACCESS_V1_ENABLED=True and CohortRolloutRule(enabled=True). ProtectedRoute excludes /study-plan from freeAccessRoute.
 - **Possible edge cases**: Verify temporary program-wide free window (`dentistry-benghazi` until 2026-12-25) grants access while expired window (`human-medicine`) blocks.
 - **Dependencies**: SP-0001
 - **Evidence required**: HTTP 403 responses + UI screenshot.
-- **Notes**: None
+- **Notes**: Verified normal and boundary (FREE_ACCESS_V1_ENABLED=True) scenarios.
 
 ### SP-0003 — Questions-only subscriber blocked from Study Plan
 - **Category**: Access & Permissions | **Priority**: `P0` | **Verification Status**: `NOT TESTED`
@@ -163,11 +163,11 @@
   1. Authenticate as `sp_questions_only`.
   2. Call `GET /api/v1/study-plan/v3/today`, `POST /api/v1/study-plan/v3/plans`, and `GET /api/v1/study-plan?from=2026-12-13&to=2026-12-19`.
 - **Expected result**: Every endpoint returns HTTP 403.
-- **Actual result**: Unverified
+- **Actual result**: Backend PASS: tripoli_y2_questions_pre returns 403 on v3/today, POST v3/plans, legacy study-plan; upgrading to full plan immediately returns 200. Frontend DEFECT: ProtectedRoute.jsx:152 hardcodes plan_code.startsWith('tripoli_y2_questions_').
 - **Possible edge cases**: Confirm upgrading `sp_questions_only` to `content.premium` immediately grants access on next request without relogin.
 - **Dependencies**: SP-0002
 - **Evidence required**: HTTP 403 response logs for all tested routes.
-- **Notes**: None
+- **Notes**: Recommend replacing hardcoded tripoli_y2_questions_ prefix with entitlement-based detection in ProtectedRoute.jsx:152.
 
 ### SP-0004 — Expired subscriber blocked from Study Plan but retains privacy reset
 - **Category**: Access & Permissions | **Priority**: `P0` | **Verification Status**: `NOT TESTED`
@@ -181,11 +181,11 @@
   1. Call `GET /api/v1/study-plan/v3/today` as `sp_expired_student`.
   2. Call `POST /api/v1/study-plan/v3/profile/reset` with valid CSRF token.
 - **Expected result**: `v3/today` returns HTTP 403; `v3/profile/reset` returns HTTP 200 with `reset: true`, bumped `memory_epoch`, and `u_reading: 1.0`.
-- **Actual result**: Unverified
+- **Actual result**: Expired subscriber gets HTTP 403 on v3/today and POST v3/replan, yet POST v3/profile/reset returns HTTP 200 {reset:true, u_reading:1.0, u_practice:1.0} and increments user.memory_epoch by +1.
 - **Possible edge cases**: Verify expired user also cannot call `PATCH /study-plan/v3/plans/<id>` or `POST /study-plan/v3/replan`.
 - **Dependencies**: SP-0002
 - **Evidence required**: HTTP 403 + HTTP 200 JSON responses and DB verification of `memory_epoch` increment.
-- **Notes**: None
+- **Notes**: Privacy reset right preserved after subscription expiry.
 
 ### SP-0005 — V3 cohort rollout precedence — CohortRolloutRule enabled=True, shadow_mode=False
 - **Category**: Access & Permissions | **Priority**: `P0` | **Verification Status**: `NOT TESTED`
@@ -200,11 +200,11 @@
   2. Inspect network tab for `GET /api/v1/study-plan/v3/today` and `GET /api/v1/study-plan/v2/exams`.
   3. Verify rendered UI tabs.
 - **Expected result**: `v3/today` returns 200 with `enabled: true, schema_version: 3`; `StudyPlanV3` chunk lazy-loads and renders the 5-tab V3 workspace (`Today`, `Plan`, `Pool`, `Analytics`, `Settings`).
-- **Actual result**: Unverified
+- **Actual result**: Subscribed student in cohort with CohortRolloutRule(enabled=True, shadow_mode=False) receives HTTP 200 {enabled:true, schema_version:3} from GET /api/v1/study-plan/v3/today.
 - **Possible edge cases**: Check `StudyPlanV3` JS bundle is NOT downloaded when cohort is disabled.
 - **Dependencies**: SP-0002
 - **Evidence required**: Network HAR/screenshot showing 200 `v3/today` and V3 5-tab UI.
-- **Notes**: None
+- **Notes**: Verified live on PostgreSQL.
 
 ### SP-0006 — V3 cohort rollout circuit breaker — CohortRolloutRule enabled=False overrides global flags
 - **Category**: Access & Permissions | **Priority**: `P0` | **Verification Status**: `NOT TESTED`
@@ -219,11 +219,11 @@
   2. Request `GET /api/v1/study-plan/v3/today`.
   3. Open `/study-plan` in browser.
 - **Expected result**: `v3/today` returns HTTP 403 (`Study Plan 3.0 is not enabled for your cohort yet.`); `StudyPlanEntry` falls back seamlessly to legacy `StudyPlan.jsx`.
-- **Actual result**: Unverified
+- **Actual result**: CohortRolloutRule(enabled=False) returns HTTP 403 even when STUDY_PLAN_V3_ENABLED=True, STUDY_PLAN_V3_USER_IDS=[user.pk], and published PlannerConfigVersion.universal_premium_rollout=True.
 - **Possible edge cases**: Confirm user in `STUDY_PLAN_V3_USER_IDS` is ALSO blocked if their cohort has an explicit disabled `CohortRolloutRule` (precedence rule #1).
 - **Dependencies**: SP-0005
 - **Evidence required**: HTTP 403 log + screenshot of legacy fallback screen.
-- **Notes**: None
+- **Notes**: Circuit breaker precedence confirmed over all global/allowlist flags.
 
 ### SP-0007 — V3 cohort shadow_mode=True blocks student UI access
 - **Category**: Access & Permissions | **Priority**: `P1` | **Verification Status**: `NOT TESTED`
@@ -237,11 +237,11 @@
   1. Call `GET /api/v1/study-plan/v3/today` as student in shadow-mode cohort.
   2. Open `/study-plan` in browser.
 - **Expected result**: Backend returns HTTP 403 and frontend falls back to legacy Study Plan. Record whether shadow comparison runner exists (currently no shadow runner creates `PlanRevision(trigger='shadow')`).
-- **Actual result**: Unverified
+- **Actual result**: Backend gate PASS: CohortRolloutRule(enabled=True, shadow_mode=True) returns HTTP 403 and creates 0 PlanRevision(trigger='shadow') rows. DEFECTS: StudyPlanV3.jsx Shadow Preview badge is unreachable dead UI; no shadow comparison worker exists.
 - **Possible edge cases**: Switching `shadow_mode=False` via Admin Rollout immediately enables V3 on tab focus refresh.
 - **Dependencies**: SP-0005
 - **Evidence required**: HTTP 403 response + note on unreachable `Shadow Preview` UI badge.
-- **Notes**: Confirmed gap: No shadow comparison job exists; `Shadow Preview` badge is unreachable via standard auth.
+- **Notes**: shadow_mode=True currently behaves identically to enabled=False; needs owner decision (remove dead UI badge or build shadow runner).
 
 ### SP-0008 — V3 pilot allowlist (`STUDY_PLAN_V3_USER_IDS`) and `universal_premium_rollout` fallback
 - **Category**: Access & Permissions | **Priority**: `P1` | **Verification Status**: `NOT TESTED`
@@ -256,11 +256,11 @@
   2. Publish config with `universal_premium_rollout=True` -> expect 200.
   3. Set `STUDY_PLAN_V3_USER_IDS=[user.id]` with `universal_premium_rollout=False` -> expect 200 for allowlisted user and 403 for non-allowlisted user.
 - **Expected result**: Precedence order matches `is_v3_enabled_for_user` across all 3 configurations.
-- **Actual result**: Unverified
+- **Actual result**: Runtime fallback logic PASS: without CohortRolloutRule, all off->403, universal_premium_rollout=True->200 (incl. cohort=None), STUDY_PLAN_V3_USER_IDS->200 only for allowlisted user. DEFECT: STUDY_PLAN_V3_ENABLED/USER_IDS declared only in staging.py, missing from base.py & compose.production.yaml.
 - **Possible edge cases**: Premium student with `cohort=None` should still unlock V3 when `universal_premium_rollout=True`.
 - **Dependencies**: SP-0005
 - **Evidence required**: Automated integration test output covering all precedence branches.
-- **Notes**: Confirm production deployment relies on DB `CohortRolloutRule` or `universal_premium_rollout` since `base.py` does not declare `STUDY_PLAN_V3_ENABLED`.
+- **Notes**: Recommend declaring STUDY_PLAN_V3_ENABLED and STUDY_PLAN_V3_USER_IDS defaults in backend/config/settings/base.py.
 
 ### SP-0009 — StudentExamListPermission dual V2/V3 access on GET /study-plan/v2/exams
 - **Category**: Access & Permissions | **Priority**: `P1` | **Verification Status**: `NOT TESTED`
@@ -274,11 +274,11 @@
   1. Call `GET /api/v1/study-plan/v2/exams` as V3 student -> expect 200.
   2. Call `GET /api/v1/study-plan/v2/exams/<period_id>/snapshot` -> expect 403 (V2-only route).
 - **Expected result**: `/v2/exams` returns 200 with upcoming exam periods; other `/v2/*` routes return 403 when V2 is off.
-- **Actual result**: Unverified
+- **Actual result**: With STUDY_PLAN_V2_ENABLED=False and V3 enabled: GET /v2/exams returns 200 {enabled:true}, GET /v2/exams/<id>/snapshot returns 403, and user with cohort=None returns 200 {results:[]}.
 - **Possible edge cases**: Student with `cohort=None` receives 200 with `results: []`.
 - **Dependencies**: SP-0005
 - **Evidence required**: HTTP 200 and 403 responses.
-- **Notes**: None
+- **Notes**: Dual V2/V3 exam list permission works without exposing other V2 endpoints.
 
 ### SP-0010 — Cross-user horizontal access isolation on V3 plans, tasks, revisions, and pool
 - **Category**: Access & Permissions | **Priority**: `P0` | **Verification Status**: `NOT TESTED`
@@ -291,11 +291,11 @@
 - **Exact testing steps**:
   1. As `sp_student_a`, issue `PATCH /v3/plans/<B_plan_id>`, `POST /v3/plans/<B_plan_id>/pause`, `PATCH /v3/tasks/<B_task_id>`, `POST /v3/tasks/<B_task_id>/dismiss`, `POST /v3/tasks/<B_task_id>/progress`, `POST /v3/revisions/<B_rev_id>/rollback`, and `GET /v3/pool?plan_id=<B_plan_id>`.
 - **Expected result**: All mutating endpoints return HTTP 404 without modifying B's rows; `GET /v3/pool?plan_id=<B_plan_id>` returns 0 items (`total: 0, results: []`).
-- **Actual result**: Unverified
+- **Actual result**: User A gets HTTP 404 on User B's plan PATCH/pause, task PATCH/dismiss/progress, revisions/<id>/rollback, and assistant/confirm token; GET /v3/pool?plan_id=<B> returns 200 {total:0, results:[]}; User B's plan untouched.
 - **Possible edge cases**: Also test assistant `confirm_token` issued for User B submitted by User A -> must return 404.
 - **Dependencies**: SP-0005
 - **Evidence required**: HTTP 404/empty responses and unchanged DB records for User B.
-- **Notes**: None
+- **Notes**: Horizontal IDOR isolation verified across plans, tasks, revisions, pool, and assistant confirm tokens.
 
 ### SP-0011 — StudyPlanEntry non-403 error alert & retry recovery
 - **Category**: Access & Permissions | **Priority**: `P1` | **Verification Status**: `NOT TESTED`
@@ -310,11 +310,11 @@
   2. Verify `role='alert'` message appears in current locale.
   3. Remove 503 intercept and click `Try again`.
 - **Expected result**: Error alert renders instead of legacy fallback; clicking `Try again` re-probes and loads `StudyPlanV3`.
-- **Actual result**: Unverified
+- **Actual result**: StudyPlanEntry.jsx:56-61,84-93 verified via unit/contract tests: non-403 error renders role='alert' with bilingual AR/EN message and retry button; refocus preserves loaded V3 state. Limitation: live browser DOM test not run (node_modules absent); retry lacks loading/disabled feedback.
 - **Possible edge cases**: If `StudyPlanEntry` was already in `status: 'v3'` and a window focus refresh hits 503, it preserves the active V3 screen instead of wiping it.
 - **Dependencies**: SP-0005
 - **Evidence required**: Screenshots of error state and post-retry recovery.
-- **Notes**: None
+- **Notes**: Pending live browser E2E confirmation; minor UX polish recommended for retry busy state.
 
 ### SP-0012 — Temporary program-wide free access window (`dentistry-benghazi` active vs `human-medicine` expired)
 - **Category**: Access & Permissions | **Priority**: `P1` | **Verification Status**: `NOT TESTED`
@@ -328,11 +328,11 @@
   1. Call `GET /study-plan/v3/today` as unpaid `dentistry-benghazi` Y1 student before 2026-12-25 -> verify entitlement `free_access_window`.
   2. Call as unpaid `human-medicine` student -> expect 403.
 - **Expected result**: Active program window unlocks access; expired window fails closed with 403.
-- **Actual result**: Unverified
+- **Actual result**: At 2026-12-13 15:00 Tripoli, unsubscribed dentistry-benghazi student receives 200 on v3/today while human-medicine receives 403; at BENGHAZI_FREE_ACCESS_ENDS_AT+1s, dentistry-benghazi immediately drops to 403.
 - **Possible edge cases**: Verify timestamp boundary at 1 second past `2026-12-25T23:59:59+02:00` revokes access.
 - **Dependencies**: SP-0002
 - **Evidence required**: HTTP 200 vs 403 responses with entitlement decision logs.
-- **Notes**: None
+- **Notes**: Window dates are hardcoded in apps/entitlements/free_access.py (requires deploy to change).
 
 ### SP-0013 — Cohort-switch remount isolation on `/study-plan/*` (`key={user.id-user.cohort.id}`)
 - **Category**: Access & Permissions | **Priority**: `P1` | **Verification Status**: `NOT TESTED`
@@ -346,11 +346,11 @@
   1. Load `/study-plan` as V3 Student A.
   2. Log out and log in as Legacy Student B in same tab -> open `/study-plan`.
 - **Expected result**: Component remounts cleanly with zero flash of Student A's plans, tasks, or V3 state.
-- **Actual result**: Unverified
+- **Actual result**: App.jsx:877 keys StudyPlanEntry with key={`${user.id}-${user.cohort?.id || ''}`}; offline saved plans require matching account+cohort. Limitation: live browser cohort-switch interaction test not run (frontend/node_modules absent).
 - **Possible edge cases**: Switching user's cohort server-side while session stays active updates `key` and re-probes V3 eligibility.
 - **Dependencies**: SP-0005
 - **Evidence required**: Screen recording / Playwright trace of account switch.
-- **Notes**: None
+- **Notes**: Pending live browser cohort-switch E2E verification.
 
 ### SP-0014 — Admin `/operations/admin/study-plan` frontend route guard (`study_plan.view`)
 - **Category**: Access & Permissions | **Priority**: `P1` | **Verification Status**: `NOT TESTED`
@@ -364,11 +364,11 @@
   1. Open `/operations/admin/study-plan` directly as regular student -> verify blocked/redirected.
   2. Log in as admin without `study_plan.view` -> verify `Study Plan 3.0` absent from Learning sidebar and direct route denied.
 - **Expected result**: Unauthorized users cannot access UI or invoke admin APIs.
-- **Actual result**: Unverified
+- **Actual result**: Frontend authz.js canAccessRoute denies student and admin without study_plan.view, allows with study_plan.view. Backend GET /api/v1/operations/admin/study-plan/overview returns 403 for student, Role.CREATOR, Role.MODERATOR, and 200 for Role.ADMINISTRATOR.
 - **Possible edge cases**: Admin with `study_plan.view` only sees tabs in read-only mode (write controls disabled/hidden).
 - **Dependencies**: SP-0283
 - **Evidence required**: Screenshots of denied state and hidden nav item.
-- **Notes**: None
+- **Notes**: Both frontend route guard and backend RBAC verified.
 
 ### SP-0015 — Post-expiry Intelligence D20 read-only vs `plan-patches/<id>/rollback` asymmetry verification
 - **Category**: Access & Permissions | **Priority**: `P1` | **Verification Status**: `NOT TESTED`
@@ -382,11 +382,11 @@
   1. As expired subscriber call `GET /intelligence/memory` (200 with `post_expiry_readonly_notice`), `GET /intelligence/recommendations` (403), `POST /intelligence/starmo/action` (403), `POST /intelligence/plan-patches` (403).
   2. Call `POST /intelligence/plan-patches/<id>/rollback` -> verify 200 (or log owner policy decision if unintended).
 - **Expected result**: Paid Intelligence P2 actions fail closed with 403; D20 read-only & rollback behavior verified and recorded.
-- **Actual result**: Unverified
+- **Actual result**: CONFIRMED DEFECT: Expired user gets 200+post_expiry_readonly_notice on /intelligence/memory and 403 on /recommendations, /starmo/action, POST /plan-patches, YET POST /api/v1/intelligence/plan-patches/<id>/rollback returns 200 status='rolled_back' and mutates Study Plan items without content.premium.
 - **Possible edge cases**: Owner should confirm whether post-expiry rollback is intentionally allowed.
 - **Dependencies**: SP-0004
 - **Evidence required**: HTTP status table across all tested Intelligence endpoints.
-- **Notes**: None
+- **Notes**: Requires owner policy decision: gate StudentPlanPatchRollbackView with _require_premium(user) (recommended) or explicitly approve post-expiry rollback as a user undo right.
 
 ## Plan Creation (`SP-0016` – `SP-0029`, 14 items)
 
@@ -6959,11 +6959,11 @@
   1. Intercept `/v2/exams` with 403 -> verify Exam tab hidden and appropriate notice.
   2. Intercept `/v2/exams` with 500 -> verify `examAccessError` retry banner appears and clicking Retry recovers.
 - **Expected result**: Accurate distinction between closed permission and transient outage.
-- **Actual result**: Unverified
+- **Actual result**: Legacy StudyPlan.jsx:217 PASS (403->plan.examDenied, non-403->plan.examAccessError, bilingual AR/EN + onRetryExams). DEFECT: StudyPlanEntry.jsx:79 does NOT pass examNotice/onRetryExams to StudyPlanV3, so getExams 500 silently renders examPeriods=[] in V3. Live browser DOM test also pending.
 - **Possible edge cases**: In V3 mode, failed `/v2/exams` still loads V3 (`examPeriods = []`, hides exam option in Wizard Step 1).
 - **Dependencies**: SP-0011
 - **Evidence required**: Screenshots for 403 & 500 cases.
-- **Notes**: None
+- **Notes**: Recommend forwarding examNotice and onRetryExams to StudyPlanV3.
 
 ### SP-0367 — Graceful handling when a scheduled task's referenced `CatalogDocument`, `QuizVersion`, or `ReviewItem` is deleted/unpublished
 - **Category**: Failure Handling | **Priority**: `P1` | **Verification Status**: `NOT TESTED`
