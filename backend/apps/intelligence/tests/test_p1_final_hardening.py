@@ -51,6 +51,7 @@ from apps.content.models import (
     LearnFromOthersRoute,
     LearningObject,
     LearningObjectVersion,
+    StudyAssistanceIdea,
 )
 from apps.education.models import AcademicProgram, EducationNode, StudentCohort
 from apps.focus.models import (
@@ -1046,6 +1047,63 @@ def test_automatic_external_suppression_ledger_pitr_backup_gap_and_flag_independ
 # ---------------------------------------------------------------------------
 # Item 5: Knowledge Graph Bulk Import Cycle Prevention & Deterministic Mapping
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_companion_coverage_requires_the_live_card_and_exact_source_version():
+    admin = _make_user("companion-version@example.test", staff=True)
+    node = _make_node("companion-version", "Companion source versions")
+    sheet = LearningObject.objects.create(owner=admin)
+    old, live = [
+        LearningObjectVersion.objects.create(
+            learning_object=sheet,
+            version_number=number,
+            academic_node=node,
+            content_type=LearningObjectVersion.ContentType.PDF,
+            title=f"Version {number}",
+            created_by=admin,
+        )
+        for number in (1, 2)
+    ]
+    sheet.published_version = live
+    sheet.save(update_fields=["published_version"])
+    concept = create_canonical_concept(
+        actor=admin,
+        canonical_key="coverage.companion.version",
+        title_en="Card source version",
+        title_ar="إصدار المصدر",
+        domain="medicine",
+        academic_year=2,
+    )
+    old_card, live_card = [
+        StudyAssistanceIdea.objects.create(
+            source_version=version,
+            is_published=True,
+            question="Card source version",
+        )
+        for version in (old, live)
+    ]
+    ContentAnchor.objects.create(
+        concept=concept,
+        target_type=ContentAnchor.TargetType.COMPANION_IDEA,
+        target_id=str(live_card.pk),
+        content_version_id=old.pk,
+        review_status=ContentAnchor.ReviewStatus.APPROVED,
+    )
+    report = mapping_coverage_report(subject_id=node.pk)
+    assert report["companion_cards"]["total_cards"] == 1
+    assert report["companion_cards"]["approved_mapped"] == 0
+    assert [row["idea_id"] for row in report["unmapped_companion_cards"]] == [str(live_card.pk)]
+
+    suggestions = suggest_content_anchors(subject_id=node.pk, create_drafts=True)["suggestions"]
+    cards = [
+        row for row in suggestions if row["target_type"] == ContentAnchor.TargetType.COMPANION_IDEA
+    ]
+    assert [row["target_id"] for row in cards] == [str(live_card.pk)]
+    assert cards[0]["target_id"] != str(old_card.pk)
+    assert cards[0]["content_version_id"] == str(live.pk)
+    assert cards[0]["review_status"] == ContentAnchor.ReviewStatus.DRAFT
+    assert mapping_coverage_report(subject_id=node.pk)["companion_cards"]["draft_mapped"] == 1
 
 
 @pytest.mark.django_db

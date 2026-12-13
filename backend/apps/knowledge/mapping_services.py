@@ -20,6 +20,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import F, QuerySet
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -45,6 +46,14 @@ from .models import (
     ConceptSource,
     ContentAnchor,
 )
+
+
+def _current_companion_ideas() -> QuerySet[StudyAssistanceIdea]:
+    return StudyAssistanceIdea.objects.filter(
+        is_published=True,
+        source_version_id=F("source_version__learning_object__published_version_id"),
+        source_version__learning_object__archived_at__isnull=True,
+    )
 
 
 @transaction.atomic
@@ -386,7 +395,11 @@ def suggest_content_anchors(
     # 1) Linked ConceptSource page-range provenance -> sheet_page suggestions
     sources_qs = ConceptSource.objects.select_related(
         "concept__canonical_concept", "concept__sheet__published_version"
-    ).filter(concept__canonical_concept__isnull=False)
+    ).filter(
+        concept__canonical_concept__isnull=False,
+        concept__sheet__archived_at__isnull=True,
+        source_version_id=F("concept__sheet__published_version_id"),
+    )
     if sheet_id is not None:
         sources_qs = sources_qs.filter(concept__sheet_id=sheet_id)
     if subject_id is not None:
@@ -424,7 +437,7 @@ def suggest_content_anchors(
         )
         .filter(
             question__workflow_status=Question.WorkflowStatus.PUBLISHED,
-            question__published_version_id__isnull=False,
+            pk=F("question__published_version_id"),
         )
         .order_by("created_at", "id")
     )
@@ -433,11 +446,9 @@ def suggest_content_anchors(
     if subject_id is not None:
         qv_qs = qv_qs.filter(academic_node_id=subject_id)
 
-    # Only scan current published versions.
-    published_qvs = [qv for qv in qv_qs[:400] if qv.question.published_version_id == qv.pk]
     term_index = _build_concept_term_index()
 
-    for qv in published_qvs:
+    for qv in qv_qs[:400]:
         if len(suggestions) >= cap:
             break
         # 2a) Source page range match against verified ConceptSource
@@ -497,10 +508,8 @@ def suggest_content_anchors(
     # 3) Published Study Companion cards (StudyAssistanceIdea) -> page overlap or terminology match
     if len(suggestions) < cap:
         idea_qs = (
-            StudyAssistanceIdea.objects.select_related(
-                "source_version", "source_version__academic_node"
-            )
-            .filter(is_published=True)
+            _current_companion_ideas()
+            .select_related("source_version", "source_version__academic_node")
             .order_by("page", "position", "id")
         )
         if sheet_id is not None:
@@ -602,7 +611,7 @@ def mapping_coverage_report(
 
     q_qs = Question.objects.select_related(
         "published_version__academic_node",
-        "published_version__source_learning_object",
+        "published_version__source_learning_object__published_version",
     ).filter(
         workflow_status=Question.WorkflowStatus.PUBLISHED,
         published_version__isnull=False,
@@ -727,23 +736,21 @@ def mapping_coverage_report(
             )
 
     # Also compute Study Companion cards (StudyAssistanceIdea) coverage & unmapped list.
-    approved_card_ids = set(
-        ContentAnchor.objects.filter(
-            target_type=ContentAnchor.TargetType.COMPANION_IDEA,
-            status=ContentAnchor.Status.ACTIVE,
-            review_status=ContentAnchor.ReviewStatus.APPROVED,
-        ).values_list("target_id", flat=True)
-    )
-    draft_card_ids = set(
-        ContentAnchor.objects.filter(
-            target_type=ContentAnchor.TargetType.COMPANION_IDEA,
-            status=ContentAnchor.Status.ACTIVE,
-            review_status=ContentAnchor.ReviewStatus.DRAFT,
-        ).values_list("target_id", flat=True)
-    )
-    cards_qs = StudyAssistanceIdea.objects.select_related(
+    card_anchors = ContentAnchor.objects.filter(
+        target_type=ContentAnchor.TargetType.COMPANION_IDEA,
+        status=ContentAnchor.Status.ACTIVE,
+        review_status__in=(ContentAnchor.ReviewStatus.APPROVED, ContentAnchor.ReviewStatus.DRAFT),
+        content_version_id__isnull=False,
+    ).values_list("target_id", "content_version_id", "review_status")
+    mapped_cards: dict[str, set[tuple[str, UUID]]] = {
+        ContentAnchor.ReviewStatus.APPROVED: set(),
+        ContentAnchor.ReviewStatus.DRAFT: set(),
+    }
+    for target_id, version_id, review_status in card_anchors.iterator():
+        mapped_cards[review_status].add((target_id, version_id))
+    cards_qs = _current_companion_ideas().select_related(
         "source_version", "source_version__academic_node"
-    ).filter(is_published=True)
+    )
     if subject_id is not None:
         cards_qs = cards_qs.filter(source_version__academic_node_id=subject_id)
 
@@ -754,9 +761,10 @@ def mapping_coverage_report(
     for card in cards_qs.order_by("page", "position", "id"):
         total_cards += 1
         cid_str = str(card.pk)
-        if cid_str in approved_card_ids:
+        identity = (cid_str, card.source_version_id)
+        if identity in mapped_cards[ContentAnchor.ReviewStatus.APPROVED]:
             approved_cards += 1
-        elif cid_str in draft_card_ids:
+        elif identity in mapped_cards[ContentAnchor.ReviewStatus.DRAFT]:
             draft_cards += 1
         elif len(unmapped_companion_cards) < cap:
             unmapped_companion_cards.append(

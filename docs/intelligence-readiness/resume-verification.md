@@ -1,5 +1,13 @@
 # Resume verification
 
+## Companion mapping batch
+
+Based on `7736acc0`. The admin mapping report counts only published cards on the current edition source and matches anchors by card ID and source version. Page-based suggestions skip superseded page sources. Current question versions are filtered before applying the scan limit. Two PostgreSQL 18.4 mapping tests passed.
+
+```sh
+python -m pytest apps/intelligence/tests/test_p1_final_hardening.py --no-cov -q -k 'companion_coverage or wp02_bulk'
+```
+
 ## Exam urgency batch
 
 Based on `a62f8344`. Active scoped exams use the nearest deadline for an approved, visible concept mapping. The account-wide legacy fallback applies only when there are no upcoming scoped deadlines. Local PostgreSQL 18.4 reported two passes with five deselected, including the existing preventive-review scenario.

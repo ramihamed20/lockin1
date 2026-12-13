@@ -52,7 +52,7 @@ Paths are relative to `backend/apps` unless otherwise indicated. Test stems refe
 |P1.07|V|Canonical concepts, aliases, approval, merge and prerequisite DAG|graph_services and test_wp02_knowledge_graph including opposing edges.|
 |P1.08|P|Curriculum, year, subject and prerequisite coverage|Graph supports anchors and relations. No authoritative course-wide denominators.|
 |P1.09|I|Question, sheet, page and companion mapping coverage|test_p1_final_hardening bulk import, suggestion and coverage. No representative precision audit.|
-|P1.10|P|Flashcard mapping|Companion links exist. Dedicated flashcard inventory and source-version coverage unresolved.|
+|P1.10|P|Flashcard mapping|Companion coverage and suggestions now use the current published source version and exact card/version identity. PostgreSQL verifies superseded cards and mismatched anchors are excluded. Dedicated personal flashcard inventory is still open.|
 |P1.11|V|Quality quarantine, evidence invalidation, restoration and overlap|test_wp02b_content_quality and test_p1_final_hardening.|
 |P1.12|I|Ten historical sources, matching live payloads|Written Exams and Focus now scan on completion time. A PostgreSQL regression verifies late Focus completion beyond a saved cursor. Other late completion and replay paths still need direct fixtures.|
 |P1.13|V|Read-only scan, duplicate prevention, resume and suppression|test_wp03 and test_p1_final_hardening. Admin writes a separate audit receipt.|
