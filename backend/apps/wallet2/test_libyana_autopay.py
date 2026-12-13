@@ -444,7 +444,7 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertEqual(resp.json()["state"], "auto_approved")
             self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 10_000)
 
-    @override_settings(WALLET2_LIBYANA_DEMO_CARDS_ENABLED=True, WALLET2_CODE_HMAC_KEY="test-manual-card-key-only-not-for-production")
+    @override_settings(WALLET2_LIBYANA_DEMO_CARDS_ENABLED=True, WALLET2_CODE_HMAC_KEY="test-manual-card-key-only-not-for-production")  # noqa: S106
     def test_manual_card_is_encrypted_and_requires_independent_review(self):
         from .transfers import request_libyana_card, reveal_libyana_card
         code = "1234567890123"
