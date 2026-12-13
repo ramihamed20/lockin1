@@ -82,7 +82,7 @@ Paths are relative to `backend/apps` unless otherwise indicated. Test stems refe
 |P2.18|D|Staging P2 controlled activation|Default off, isolated PostgreSQL flags exercised. Live state unknown.|
 |P3.01|DEFERRED_OUT_OF_CURRENT_SCOPE|Instructor-authored Active Course editor and versioned interaction timeline|v1 §§20–21. No matching integrated authoring workflow found.|
 |P3.02|DEFERRED_OUT_OF_CURRENT_SCOPE|Optional course player with seek, speed changes, skips and resume|v1 T03. Existing reader does not establish this contract.|
-|P3.03|P|Optional Active Reading and saved multi-device progress|Preference and passive reading events exist. End-to-end optional interaction triggers unverified.|
+|P3.03|P|Optional Active Reading and saved multi-device progress|The normal Focus reader Study menu offers opt-in recall from reviewed cards on the current page and source version. Chromium and WebKit verify activation, reveal, deactivation and rejection of a stale response. Concept links, difficulty feedback, practice recommendations and cross-device continuity still need acceptance evidence.|
 |P3.04|P|Editable adaptive Smart Session using existing educational activities|Active Study, Focus and recovery activities exist. No complete mixed session workflow identified.|
 |P3.05|DEFERRED_OUT_OF_CURRENT_SCOPE|Human-selected clips and permissions|Course and video licensing deferred by the owner.|
 |P4.01|I|Google discovery, capabilities and approved free models|Discovery follows every page before reconciling models. Mocked checks cover page tokens and preservation of verification on incomplete responses. Live model capabilities, quotas and eligibility still require authorized project evidence.|

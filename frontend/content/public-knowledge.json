@@ -1881,7 +1881,7 @@
     "frontend/src/pages/Materials.jsx": "f3ff9674228d8cf27b99459c6ceb2655e4b1f7bafe6304b45505e920ad76f8d3",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "92902038d9121dd8f89a281577fcf66d5b058e6be15562ba38aedb843cf870a3",
     "backend/apps/content/tests/test_catalog_workspace.py": "80c6ced86b5f2ae7065e1bef40935f6f36a0500f0d2168f0e0d9ab6a87113a08",
-    "frontend/src/pages/CatalogFocusWorkspace.jsx": "30856e5997b45034dac5830222f614458c7fd5b212284640cd870c15735f045e",
+    "frontend/src/pages/CatalogFocusWorkspace.jsx": "c56dffa8fa676010453fd2df25ea677ca812ea530fb44834d0f4375ec4047fa6",
     "backend/apps/focus/annotation_services.py": "f69372630ac361d91b813f3746df864e0977c77dc4f406d91b46fc852dc840e2",
     "backend/apps/focus/tests/test_annotation_document_scope.py": "f3e6728a5fc81fe587f22ad6f720c7ced9b8ceadbf4d50be8e8219bf5fca2939",
     "frontend/e2e/focus-workspace-persistence.spec.js": "43a37b2ae87954a928f1806f377077d4565a510c226d2114305daba0389dcdaa",

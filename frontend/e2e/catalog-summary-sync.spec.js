@@ -70,6 +70,26 @@ async function mockServer(page, server) {
       return json({ user: { id: "sync-reader", email: "sync@example.test", full_name: "Sync Reader", preferred_language: "en", status: "active", is_email_verified: true, roles: ["student"], date_joined: "2026-01-01T00:00:00Z" } });
     }
     if (pathname === "/api/v1/auth/csrf") return json({ csrf_token: "csrf" });
+    if (server.recall && pathname === "/api/v1/intelligence/status") {
+      server.recall.statusReads++;
+      return json({ active_reading_enabled: server.recall.enabled, flags: { intelligence_core: { effective: true } } });
+    }
+    if (server.recall && pathname === "/api/v1/intelligence/memory/profile" && method === "PATCH") {
+      server.recall.enabled = request.postDataJSON().active_reading_enabled;
+      server.recall.updates.push(server.recall.enabled);
+      return json({ profile: { active_reading_enabled: server.recall.enabled } });
+    }
+    if (server.recall && pathname === `/api/v1/catalog/documents/${STUDY_DOCUMENT_ID}/assistance`) {
+      server.recall.pages.push(url.searchParams.get("page"));
+      return json({
+        version_id: server.recall.version,
+        results: [{
+          id: "1a2b3c4d-2345-4678-b9ab-1234abcd5678", page: 1, kind: "understand",
+          teaser: "Review the source", question: "Recall the first definition",
+          explanation: "Reviewed explanation from this version"
+        }]
+      });
+    }
     if (pathname === `/api/v1/catalog/documents/${STUDY_DOCUMENT_ID}/summaries`) return json({ results: server.summaries, max_per_sheet: 2 });
     if (pathname === "/api/v1/operations/session") return json({ error: { code: "permission_denied", message: "Student" } }, 403);
     if (pathname === "/api/v1/focus/lock-in" && method === "GET") return json({ active_session: null });
@@ -142,6 +162,33 @@ async function openReader(page, route) {
   }
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
 }
+
+test("Active Reading is optional and reveals only a current page checkpoint", async ({ page }) => {
+  const server = createServer();
+  server.recall = { enabled: false, version: VERSION_ID, statusReads: 0, updates: [], pages: [] };
+  await mockServer(page, server);
+  await openReader(page, STUDY_ROUTE);
+  const study = page.locator('[data-workspace-surface="study"]:visible');
+  await study.click();
+  const activeReading = page.getByRole("button", { name: "Active Reading", exact: true });
+  await expect(activeReading).toBeVisible();
+  expect(server.recall.statusReads).toBe(0);
+  await activeReading.click();
+  await expect(page.getByRole("button", { name: "Enable optional recall" })).toBeVisible();
+  await page.getByRole("button", { name: "Enable optional recall" }).click();
+  await expect(page.getByText("Recall the first definition")).toBeVisible();
+  await expect(page.getByText("Reviewed explanation from this version")).toBeHidden();
+  await page.getByRole("button", { name: "Reveal explanation" }).click();
+  await expect(page.getByText("Reviewed explanation from this version")).toBeVisible();
+  expect(server.recall.pages).toContain("1");
+  await activeReading.click();
+  server.recall.version = "stale-version";
+  await activeReading.click();
+  await expect(page.getByText("No reviewed checkpoint for this page.")).toBeVisible();
+  await page.getByRole("button", { name: "Turn off optional recall" }).click();
+  await expect(page.getByRole("button", { name: "Enable optional recall" })).toBeVisible();
+  expect(server.recall.updates).toEqual([true, false]);
+});
 
 function visibleInk(page) {
   return page.locator(".workspace-v2-annotation-layer [data-annotation-type='pen']:not(.workspace-v2-annotation-hit)");

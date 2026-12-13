@@ -87,13 +87,14 @@ export function MoreMenu({ canBookmark = true, canExport = true, openTranslation
 /**
  * Study: switch between Normal Study and Active Study.
  */
-export function StudyMenu({ activeStudy, closeSurfaceAndRestoreFocus, knowledgeNavigation, knowledgeOpen, openStudyTool, personal, popover, setMarksOpen, setModeDialogOpen, setOpenSurface, setSummaryDialogOpen, shareDocumentId, sheetSummaries, studyMode, studyTools, summariesEnabled, t, whiteboard, workspaceReady }) {
+export function StudyMenu({ activeStudy, closeSurfaceAndRestoreFocus, knowledgeNavigation, knowledgeOpen, openStudyTool, personal, popover, readingCheckpoint, setMarksOpen, setModeDialogOpen, setOpenSurface, setSummaryDialogOpen, shareDocumentId, sheetSummaries, studyMode, studyTools, summariesEnabled, t, whiteboard, workspaceReady }) {
   const summariesAvailable = MY_SUMMARY_RELEASED && summariesEnabled;
   return <>
     {workspaceReady && !whiteboard && !personal && popover("study").shown && <section {...popover("study").props} id="workspace-study-popover" className="workspace-v2-action-popover is-more is-study" role="dialog" aria-label={t("focus.study")} onPointerDown={(event) => event.stopPropagation()}>
       <header><strong>{t("focus.study")}</strong><button type="button" aria-label={t("focus.closeStudyMenu")} onClick={() => closeSurfaceAndRestoreFocus('[data-workspace-surface="study"]')}><X size={17} /></button></header>
       <div className="workspace-v3-menu-list">
         <button type="button" data-study-action="mode" onClick={() => { setOpenSurface(null); setModeDialogOpen(true); }}><Brain size={18} /><span><strong>{t(studyMode === "active" ? "focus.studyModeActive" : "focus.studyModeNormal")}</strong><small>{studyMode === "active" && activeStudy ? t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page }) : t("focus.studyModeHint")}</small></span></button>
+        {readingCheckpoint}
         {summariesAvailable && <hr className="workspace-v9-menu-separator" />}
         {summariesAvailable && <button type="button" data-study-action="my-summary" onClick={() => { setOpenSurface(null); setSummaryDialogOpen(true); void sheetSummaries.reload(); }}><FileText size={18} /><span><strong>{t("summary.title")}</strong><small>{sheetSummaries.summaries.length ? sheetSummaries.summaries.map((item) => item.title).join(" · ") : t("summary.menuHint")}</small></span></button>}
         {studyTools.length > 0 && <hr className="workspace-v9-menu-separator" />}

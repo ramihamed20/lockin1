@@ -433,3 +433,6 @@ closes. The existing instructions still describe the text tool next to the
 drawing tools. Chromium confirmed that saving an edited annotation updates its
 text and preserves its position. Refreshed the reader source digest and the
 text-note verification date, then regenerated the public guide.
+## 13 December 2026 — Optional Active Reading checkpoint
+
+Reviewed the Focus reader changes against the published notes, PDF and Active Study guidance. The change adds a Study menu item in Normal Study and uses the existing versioned help endpoint. The page navigator, annotation and export paths, and Active Study launch, resume and progression checks are outside the changed code. The new optional recall case passed in Chromium and WebKit, and the affected reader unit suites passed 72 checks. The evidence registry updates only the Focus reader source digest. The public guidance and route inventory keep their current scope.

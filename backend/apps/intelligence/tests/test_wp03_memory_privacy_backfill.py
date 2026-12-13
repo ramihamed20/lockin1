@@ -273,12 +273,19 @@ def test_post_expiry_memory_access_and_privacy_controls_independent_of_flags():
         )
     patch_resp = client.patch(
         "/api/v1/intelligence/memory/profile",
-        data={"starmo_mode": "quiet", "personalization_enabled": False},
+        data={
+            "starmo_mode": "quiet",
+            "personalization_enabled": False,
+            "active_reading_enabled": True,
+        },
         format="json",
     )
     assert patch_resp.status_code == 200
     assert patch_resp.data["profile"]["starmo_mode"] == "quiet"
     assert patch_resp.data["profile"]["personalization_enabled"] is False
+    status_resp = client.get("/api/v1/intelligence/status")
+    assert status_resp.data["active_reading_enabled"] is True
+    assert status_resp.data["flags"]["intelligence_core"]["effective"] is False
 
     # Reset works even with expired subscription & flags OFF
     reset_resp = client.post(

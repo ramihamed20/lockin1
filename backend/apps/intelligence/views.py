@@ -154,6 +154,7 @@ class IntelligenceStatusView(APIView):
                     entitlement_decision(user=user, entitlement_code="content.premium").allowed
                 ),
                 "memory_epoch": int(user.memory_epoch),
+                "active_reading_enabled": profile.active_reading_enabled,
                 "memory_reset_at": profile.memory_reset_at.isoformat()
                 if profile.memory_reset_at
                 else None,

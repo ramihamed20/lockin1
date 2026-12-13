@@ -1,5 +1,11 @@
 # Resume verification
 
+## Active Reading checkpoint batch
+
+Based on `0c05bf57`. The normal Focus reader offers a checkpoint on explicit request. The existing learner preference controls whether reviewed page cards are loaded. The reader discards mismatched source versions, keeps explanations hidden until requested, and records no assessed results. The grade and progress models remain under their existing activity owners.
+
+The mocked real reader test passed in Chromium and WebKit. The affected PostgreSQL preference/expiry test and 72 Focus unit tests passed. The public knowledge generator accepted the refreshed Focus source evidence.
+
 ## Personal artifact ownership batch
 
 Based on `406918e8`. Migration `intelligence.0007_aigeneratedartifact_owner` adds a nullable owner link. Existing rows are left unassigned. Newly generated drafts record an owner and recheck the memory epoch and source version before saving. Owners can remove their own artifact without a subscription. Owned records participate in personal export, reset, erasure, and suppression replay. Unassigned personal records cannot newly reach published status.

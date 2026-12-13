@@ -1,0 +1,26 @@
+.active-reading-checkpoint {
+  min-inline-size: 0;
+  color: var(--workspace-chrome-text);
+}
+
+.active-reading-checkpoint button {
+  display: block;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  color: inherit;
+  background: var(--workspace-control-hover);
+  text-align: start;
+}
+
+.active-reading-checkpoint > button {
+  inline-size: 100%;
+  background: transparent;
+}
+
+.active-reading-checkpoint > div {
+  padding-inline: 10px;
+  overflow-wrap: anywhere;
+}
