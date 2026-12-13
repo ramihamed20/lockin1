@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLivingLabMotion, LIVING_STATES, nextLivingState, safeTrack } from "../src/lib/starmoLivingLabMotion.js";
+import { createLivingLabMotion, LIVING_STATES, nextLivingState, safeTrack, labAnchor, labTravelDuration, labPositionForX } from "../src/lib/starmoLivingLabMotion.js";
 test("experimental poses remain finite for both original characters", () => {
   for (const character of ["boy", "girl"]) {
     const m = createLivingLabMotion(character);
@@ -21,4 +21,28 @@ test("idle, wake and quiet behavior are deterministic", () => {
 test("safe track stays inside the preview even at small sizes", () => {
   assert.deepEqual(safeTrack(360,108), {min:12,max:240});
   assert.deepEqual(safeTrack(60,108), {min:0,max:0});
+});
+
+test("both ledges stay bounded across narrow and rotated displays", () => {
+  for (const width of [60, 320, 390, 800]) for (const height of [70, 350, 460]) {
+    const low = labAnchor({width,height,position:1,rail:"bottom"});
+    const high = labAnchor({width,height,position:0,rail:"upper"});
+    for (const a of [low,high]) {
+      assert.ok(a.x >= 0 && a.y >= 0 && a.x+a.size <= width && a.y+a.size <= height);
+    }
+    assert.ok(high.y <= low.y);
+    assert.equal(labPositionForX(low.x,low),low.max===low.min?0:1);
+  }
+});
+test("travel duration follows distance, motion preference and speed", () => {
+  const from={x:0,y:0},to={x:260,y:0};
+  assert.equal(labTravelDuration(from,to,1),2000);
+  assert.equal(labTravelDuration(from,to,2),1000);
+  assert.equal(labTravelDuration(from,to,1,true),0);
+  assert.equal(labTravelDuration(from,from),0);
+});
+test("quiet mode suppresses unsolicited actions but permits explicit interaction", () => {
+  assert.equal(nextLivingState({event:"navigation",quiet:true}),"idle");
+  assert.equal(nextLivingState({event:"tap",quiet:true,state:"sleeping"}),"wake");
+  assert.equal(nextLivingState({event:"activity",state:"sleeping"}),"wake");
 });

@@ -18,3 +18,12 @@
 .sl-range{display:grid;gap:5px}.sl-range output{font-variant-numeric:tabular-nums}.sl-controls label{font-size:.9rem}.sl-diagnostics{margin-top:16px}.sl-note{margin-top:16px}
 .sl-lab[data-reduced="true"] *{transition:none!important;animation:none!important}
 @media(max-width:700px){.sl-layout{grid-template-columns:1fr}.sl-lab{padding:12px}.sl-stage{height:350px}}
+
+/* Two bounded ledges and interruptible compositor-driven travel. */
+.sl-pet{top:0;left:0;bottom:auto!important;transition:none!important;will-change:auto}
+.sl-pet[data-moving="true"]{will-change:transform}
+.sl-rig{transform:scaleX(var(--sl-facing,1));transform-origin:center}
+.sl-upper-rail{position:absolute;left:12px;right:12px;bottom:169px;height:3px;background:var(--border);border-radius:3px;pointer-events:none}
+.sl-chat button{margin-inline-end:6px}
+.sl-lab button:disabled{opacity:.45;cursor:default}
+.sl-lab button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
