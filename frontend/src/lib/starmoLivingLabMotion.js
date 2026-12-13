@@ -85,3 +85,9 @@ export function labTravelDuration(from, to, speed = 1, reduced = false) {
 export function labPositionForX(x, anchor) {
   return clamp((x - anchor.min) / Math.max(1, anchor.max - anchor.min), 0, 1);
 }
+
+export function nearestLabRail(y, options) {
+  const lower = labAnchor({ ...options, rail: "bottom" });
+  const upper = labAnchor({ ...options, rail: "upper" });
+  return Math.abs(y - upper.y) < Math.abs(y - lower.y) ? "upper" : "bottom";
+}

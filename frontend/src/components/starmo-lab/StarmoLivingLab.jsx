@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "../I18nProvider.jsx";
 import { companionCharacters } from "../../workspace/assistance/CompanionCharacter.jsx";
-import { createLivingLabMotion, LIVING_STATES, nextLivingState, labAnchor, labTravelDuration, labPositionForX } from "../../lib/starmoLivingLabMotion.js";
+import { createLivingLabMotion, LIVING_STATES, nextLivingState, labAnchor, labTravelDuration, labPositionForX, nearestLabRail } from "../../lib/starmoLivingLabMotion.js";
 import { useLabDiagnostics } from "../motion-lab/useLabDiagnostics.js";
 import "./starmo-lab.css";
 
@@ -93,6 +93,7 @@ export default function StarmoLivingLab() {
   const [facing, setFacing] = useState(1);
   const [travel, setTravel] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [dragY, setDragY] = useState(null);
   const [reply, setReply] = useState("");
   const [scene, setScene] = useState("dashboard");
   const [suggestion, setSuggestion] = useState(false);
@@ -101,7 +102,8 @@ export default function StarmoLivingLab() {
   const pointRef = useRef(null), stageRef = useRef(null), drag = useRef(null), lastInput = useRef(Date.now());
   const diagnostics = useLabDiagnostics();
   const petRef = useRef(null), flight = useRef(null), target = useRef(null);
-  const anchor = labAnchor({ ...bounds, size: SIZE, position, rail });
+  const baseAnchor = labAnchor({ ...bounds, size: SIZE, position, rail });
+  const anchor = dragging && dragY !== null ? { ...baseAnchor, y: Math.max(0, Math.min(bounds.height - baseAnchor.size, dragY)) } : baseAnchor;
   const name = character === "boy" ? "Starmo" : "Starsea";
   function visualPosition() {
     const pet = petRef.current, stage = stageRef.current;
@@ -121,13 +123,19 @@ export default function StarmoLivingLab() {
   function choose(next, { destination = null } = {}) {
     lastInput.current = Date.now();
     const current = stopTravel();
+    const currentRail = nearestLabRail(current.y, { ...bounds, size: SIZE });
+    const currentPosition = labPositionForX(current.x, anchor);
     if (next === "walking" || next === "climbing") {
-      const nextRail = next === "climbing" ? (rail === "bottom" ? "upper" : "bottom") : rail;
-      const nextPosition = destination ?? (next === "climbing" ? (position >= .5 ? 1 : 0) : (position > .5 ? 0 : 1));
+      const nextRail = next === "climbing" ? (currentRail === "bottom" ? "upper" : "bottom") : currentRail;
+      const nextPosition = destination ?? (next === "climbing" ? (currentPosition >= .5 ? 1 : 0) : (currentPosition > .5 ? 0 : 1));
       const dest = labAnchor({ ...bounds, size: SIZE, position: nextPosition, rail: nextRail });
       setFacing(dest.x < current.x ? -1 : 1);
       setTravel(labTravelDuration(current, dest, speed, reduced));
       setPosition(nextPosition); setRail(nextRail);
+    } else {
+      const dest = labAnchor({ ...bounds, size: SIZE, position: currentPosition, rail: currentRail });
+      setRail(currentRail);
+      setTravel(reduced ? 0 : Math.min(390, labTravelDuration(current, dest, speed)));
     }
     setState(next);
     setLog(prev => [next, ...prev].slice(0, 6));
@@ -149,6 +157,9 @@ export default function StarmoLivingLab() {
         flight.current = null; setTravel(0);
         setState(current => current === "walking" || current === "climbing" ? "idle" : current);
       };
+    } else if (travel > 0 && !dragging) {
+      setTravel(0);
+      setState(current => current === "walking" || current === "climbing" ? "idle" : current);
     }
     return () => { if (flight.current) {
       const painted = window.getComputedStyle(node).transform;
@@ -177,12 +188,12 @@ export default function StarmoLivingLab() {
   useEffect(() => {
     if (!automatic || quiet) return;
     const timer = window.setInterval(() => {
-      if (document.hidden || chat) return;
+      if (document.hidden || chat || suggestion || drag.current || flight.current) return;
       const idleSeconds = (Date.now() - lastInput.current) / 1000;
       setState(current => idleSeconds >= 25 ? nextLivingState({ state: current, idleSeconds }) : current);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [automatic, chat, quiet]);
+  }, [automatic, chat, quiet, suggestion]);
   useEffect(() => {
     if (state === "walking" || state === "climbing") {
       if (travel > 0) return;
@@ -201,7 +212,7 @@ export default function StarmoLivingLab() {
   function handlePoint(event) {
     if (event.pointerType === "touch" && event.type === "pointermove" && !drag.current) return;
     lastInput.current = Date.now();
-    if (quiet || dragging) return;
+    if (quiet || dragging || drag.current) return;
     if (automatic && state === "sleeping") choose("wake");
     else if (automatic && state === "sitting") choose("idle");
     const rect = petRef.current?.getBoundingClientRect();
@@ -226,7 +237,7 @@ export default function StarmoLivingLab() {
               const current = stopTravel();
               drag.current = { id:event.pointerId, x:event.clientX, position:labPositionForX(current.x, anchor), moved:false, state };
               event.currentTarget.setPointerCapture(event.pointerId);
-              setDragging(true);
+              setDragY(current.y); setDragging(true);
             }}
             onPointerMove={event => {
               const d=drag.current; if(!d || d.id !== event.pointerId)return;
@@ -235,13 +246,13 @@ export default function StarmoLivingLab() {
             }}
             onPointerUp={event => {
               const d=drag.current;if(!d || d.id !== event.pointerId)return;
-              drag.current=null;setDragging(false);
+              drag.current=null;setDragging(false);setDragY(null);
               if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);
               if(d.moved){choose("idle");return;}
               choose(d.state==="sleeping"?"wake":"looking");setSuggestion(false);setReply("");setChat(true);
             }}
-            onPointerCancel={() => {drag.current=null;setDragging(false);setState("idle");}}
-            onLostPointerCapture={() => {if(drag.current){drag.current=null;setDragging(false);setState("idle");}}}
+            onPointerCancel={() => {drag.current=null;setDragging(false);setDragY(null);choose("idle");}}
+            onLostPointerCapture={() => {if(drag.current){drag.current=null;setDragging(false);setDragY(null);choose("idle");}}}
             onKeyDown={event => {
               if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();choose("walking",{destination:event.key==="ArrowLeft"?0:1});}
               if(event.key==="Escape"){setChat(false);setSuggestion(false);choose("idle");}

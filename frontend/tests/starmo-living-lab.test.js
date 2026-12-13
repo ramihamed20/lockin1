@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLivingLabMotion, LIVING_STATES, nextLivingState, safeTrack, labAnchor, labTravelDuration, labPositionForX } from "../src/lib/starmoLivingLabMotion.js";
+import { createLivingLabMotion, LIVING_STATES, nextLivingState, safeTrack, labAnchor, labTravelDuration, labPositionForX, nearestLabRail } from "../src/lib/starmoLivingLabMotion.js";
 test("experimental poses remain finite for both original characters", () => {
   for (const character of ["boy", "girl"]) {
     const m = createLivingLabMotion(character);
@@ -45,4 +45,19 @@ test("quiet mode suppresses unsolicited actions but permits explicit interaction
   assert.equal(nextLivingState({event:"navigation",quiet:true}),"idle");
   assert.equal(nextLivingState({event:"tap",quiet:true,state:"sleeping"}),"wake");
   assert.equal(nextLivingState({event:"activity",state:"sleeping"}),"wake");
+});
+
+test("interrupted climbing settles onto the nearest ledge", () => {
+  const options={width:390,height:460,size:108};
+  assert.equal(nearestLabRail(200,options),"upper");
+  assert.equal(nearestLabRail(295,options),"bottom");
+});
+test("changing motion speed does not recreate or reset the timeline", () => {
+  const motion=createLivingLabMotion("boy");
+  motion.setState("walking");
+  motion.step(.05);
+  const time=motion.time;
+  motion.setSpeed(1.5);
+  motion.step(.05);
+  assert.ok(Math.abs(motion.time-time-.075)<1e-9);
 });
