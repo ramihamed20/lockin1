@@ -444,6 +444,56 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertEqual(resp.json()["state"], "auto_approved")
             self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 10_000)
 
+    @override_settings(WALLET2_LIBYANA_DEMO_CARDS_ENABLED=True, WALLET2_CODE_HMAC_KEY="test-manual-card-key-only-not-for-production")
+    def test_manual_card_is_encrypted_and_requires_independent_review(self):
+        from .transfers import request_libyana_card, reveal_libyana_card
+        code = "1234567890123"
+        with patch("apps.wallet2.transfers.notify_libyana_topup_created") as notify:
+            with self.captureOnCommitCallbacks(execute=True):
+                topup = request_libyana_card(account_id=self.account.pk, authenticated_user_id=self.student.pk,
+                    code=code, amount_millimes=10000, idempotency_key="card-test-0001")
+            notify.assert_called_once_with(topup.pk)
+        self.assertEqual(topup.status, "pending")
+        self.assertFalse(topup.sender_digest)
+        self.assertIsNone(topup.auto_verify_expires_at)
+        self.assertNotIn(code, topup.card_ciphertext)
+        self.assertFalse(WalletEntry.objects.filter(wallet__account=self.account).exists())
+        retry = request_libyana_card(account_id=self.account.pk, authenticated_user_id=self.student.pk,
+            code=code, amount_millimes=10000, idempotency_key="card-test-0001")
+        self.assertEqual(retry.pk, topup.pk)
+        with self.assertRaises(ValueError):
+            request_libyana_card(account_id=self.account.pk, authenticated_user_id=self.student.pk,
+                code=code, amount_millimes=10000, idempotency_key="card-test-0002")
+        with self.assertRaises(ValueError):
+            reveal_libyana_card(actor_id=self.student.pk, topup_id=topup.pk)
+        self.assertEqual(reveal_libyana_card(actor_id=self.operator_a.pk, topup_id=topup.pk), code)
+        from .libyana_autopay import format_libyana_topup_telegram_text
+        self.assertNotIn(code, format_libyana_topup_telegram_text(topup))
+        with self.assertRaises(ValueError):
+            approve_libyana_topup_telegram(actor_id=self.operator_a.pk, topup_id=topup.pk, reason="Test direct approval refused")
+        review_transfer(actor_id=self.operator_a.pk, topup_id=topup.pk,
+            reference=f"libyana:card:{topup.card_digest}", confirmed_amount_millimes=10000)
+        with self.assertRaises(ValueError):
+            approve_transfer(actor_id=self.operator_a.pk, topup_id=topup.pk)
+        with patch("apps.payments.telegram._call_json", return_value={"ok": True}):
+            entry = approve_transfer(actor_id=self.operator_b.pk, topup_id=topup.pk)
+        self.assertEqual(entry.amount_millimes, 10000)
+        topup.refresh_from_db()
+        self.assertEqual(topup.status, "credited")
+        self.assertEqual(topup.card_ciphertext, "")
+        self.assertEqual(WalletEntry.objects.filter(wallet__account=self.account).count(), 1)
+
+    def test_matched_transfer_sends_notification_without_approval(self):
+        from .libyana_autopay import notify_matched_libyana_transfer
+        with patch("apps.wallet2.transfers.notify_libyana_topup_created"):
+            topup = request_topup(account_id=self.account.pk, authenticated_user_id=self.student.pk,
+                channel="libyana", amount_millimes=10000, idempotency_key="matched-test-0001", sender_phone="0941234567")
+        with patch("apps.payments.telegram.notify_wallet_financial_event") as notify:
+            notify_matched_libyana_transfer(topup.pk)
+            notify.assert_called_once()
+            self.assertIn(str(topup.pk), notify.call_args.kwargs["text"])
+        self.assertFalse(WalletEntry.objects.filter(wallet__account=self.account).exists())
+
     def test_receiving_number_configuration_is_validated_and_authorized(self):
         from apps.system_configuration.services import get_configuration_value
         client = APIClient()
