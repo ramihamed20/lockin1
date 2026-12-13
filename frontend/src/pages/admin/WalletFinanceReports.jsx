@@ -26,7 +26,7 @@ const labels = {
     disableAuto: "Emergency Disable Auto-Approval", enableAuto: "Enable Auto-Approval Switch",
     switchSaved: "Emergency switch updated.", switchFailed: "Could not update emergency switch.",
     receivingTitle: "Libyana receiving number", receivingSave: "Save receiving number", receivingSaved: "Receiving number saved.", receivingFailed: "Could not save. Check the number, version and pending requests.", receivingHint: "Use the SIM installed in the registered gateway. Blank disables new transfer requests; resolve pending requests before changing the number.",
-    pendingPayments: "Pending Libyana payments",
+    pendingPayments: "Pending Libyana payments", cardTitle: "Libyana card", revealCard: "Reveal card securely", confirmCard: "Confirm carrier redemption and exact face value", approveCard: "Approve verified card", rejectCard: "Reject unused card", cardConfirm: "Confirm you verified this operation independently.", cardFailed: "Action unavailable; refresh and verify the review state.", cardHide: "Hide card",
     autoApprovedPayments: "Automatically approved payments",
     manualApprovedPayments: "Manually approved payments",
     gatewayErrors: "Gateway errors",
@@ -62,7 +62,7 @@ const labels = {
     disableAuto: "إيقاف طارئ للاعتماد التلقائي", enableAuto: "تفعيل مفتاح الاعتماد التلقائي",
     switchSaved: "تم تحديث مفتاح الطوارئ.", switchFailed: "تعذر تحديث مفتاح الطوارئ.",
     receivingTitle: "رقم استقبال تحويلات ليبيانا", receivingSave: "حفظ الرقم", receivingSaved: "تم حفظ رقم الاستقبال.", receivingFailed: "تعذر الحفظ. تحقق من الرقم والطلبات المعلّقة وأعد تحميل الصفحة.", receivingHint: "استخدم رقم الشريحة في هاتف البوابة المسجّل. ترك الحقل فارغًا يوقف الطلبات الجديدة؛ يجب تسوية الطلبات المعلّقة قبل تغيير الرقم.",
-    pendingPayments: "المدفوعات المعلّقة",
+    pendingPayments: "المدفوعات المعلّقة", cardTitle: "كرت ليبيانا", revealCard: "عرض الكرت بشكل آمن", confirmCard: "تأكيد شحن الكرت والتحقق من قيمته الفعلية", approveCard: "اعتماد الكرت المتحقق منه", rejectCard: "رفض الكرت غير المستخدم", cardConfirm: "أكد أنك تحققت من العملية بصورة مستقلة.", cardFailed: "تعذر التنفيذ؛ حدّث الصفحة وراجع حالة الطلب.", cardHide: "إخفاء الكرت",
     autoApprovedPayments: "المدفوعات المعتمدة تلقائيًا",
     manualApprovedPayments: "المدفوعات المعتمدة يدويًا",
     gatewayErrors: "أخطاء البوابة",
@@ -99,6 +99,9 @@ export default function WalletFinanceReports({ kind }) {
   const [receivingReason, setReceivingReason] = useState("");
   const [receivingBusy, setReceivingBusy] = useState(false);
   const [receivingNotice, setReceivingNotice] = useState("");
+  const [cardShown, setCardShown] = useState(null);
+  const [cardBusy, setCardBusy] = useState(false);
+  const [cardNotice, setCardNotice] = useState("");
   const path = kind === "trial" ? "trial-balance" : "gateway";
 
   useEffect(() => {
@@ -114,6 +117,7 @@ export default function WalletFinanceReports({ kind }) {
   }, [kind, path, query, revision, state]);
 
   function refresh() {
+    setCardShown(null);
     setFailed(false);
     setResult(null);
     setRevision(value => value + 1);
@@ -143,6 +147,22 @@ export default function WalletFinanceReports({ kind }) {
     } finally {
       setSwitchBusy(false);
     }
+  }
+
+  async function cardAction(item, action) {
+    if (cardBusy) return;
+    if (action !== "reveal_card" && !window.confirm(copy.cardConfirm)) return;
+    setCardBusy(true);
+    setCardNotice("");
+    try {
+      const payload = { action, topup_id: item.id, attested: true };
+      if (action === "review_card") payload.amount_millimes = item.amount_millimes;
+      if (action === "reject_card") payload.reason = "Rejected unused card after manual review";
+      const response = await request("/wallet-admin-pilot", { method: "POST", body: payload, retryable: false, allowOfflineQueue: false });
+      if (action === "reveal_card") setCardShown({ id: item.id, code: response.code });
+      else refresh();
+    } catch { setCardNotice(copy.cardFailed); }
+    finally { setCardBusy(false); }
   }
 
   async function saveReceivingPhone(event) {
@@ -248,10 +268,19 @@ export default function WalletFinanceReports({ kind }) {
       </li>)}</ul>
 
       <h3>{copy.pendingPayments}</h3>
+      {cardNotice && <p role="alert">{cardNotice}</p>}
       {!result.pending_payments?.length ? <p>{copy.empty}</p> : <ul className="wallet-list">
         {result.pending_payments.map(item => <li key={item.id}>
           <div><strong>{item.name}</strong><small><bdi>{item.id}</bdi></small>
-            <small>{item.within_auto_window ? copy.autoWindowActive : copy.autoWindowExpired}</small></div>
+            <small>{item.is_card ? copy.cardTitle : item.within_auto_window ? copy.autoWindowActive : copy.autoWindowExpired}</small>
+            {item.is_card && result.can_manage && item.owner_id !== result.actor_id && <div>
+              {item.status === "pending" && <>
+                <button type="button" disabled={cardBusy} onClick={() => cardShown?.id === item.id ? setCardShown(null) : cardAction(item, "reveal_card")}>{cardShown?.id === item.id ? copy.cardHide : copy.revealCard}</button>
+                {cardShown?.id === item.id && <><code dir="ltr">{cardShown.code}</code><button type="button" disabled={cardBusy} onClick={() => cardAction(item, "review_card")}>{copy.confirmCard}</button></>}
+                <button type="button" disabled={cardBusy} onClick={() => cardAction(item, "reject_card")}>{copy.rejectCard}</button>
+              </>}
+              {item.status === "review" && item.reviewed_by !== result.actor_id && <button type="button" disabled={cardBusy} onClick={() => cardAction(item, "approve_transfer")}>{copy.approveCard}</button>}
+            </div>}</div>
           <bdi>{formatLyd(item.amount_millimes)}</bdi>
         </li>)}
       </ul>}
