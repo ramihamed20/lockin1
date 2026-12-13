@@ -206,6 +206,8 @@ export function StarmoIntelligencePanel({
     : recs[0] || null;
   const hasInlineContent = Boolean(topRec || feedback || error || pendingPatch || appliedPatchId || requestedGuidance);
 
+  if (inlineChat && !hasInlineContent) return null;
+
   return (
     <section
       className={inlineChat ? `sp3-starmo-inline${hasInlineContent ? " study-companion-chat-msg is-assistant" : ""}` : `starmo-intel-box${compact ? " is-compact" : ""}`}
@@ -219,23 +221,9 @@ export function StarmoIntelligencePanel({
         </span>
       </div>}
 
-      {inlineChat && !hasInlineContent && <button type="button" className="btn btn-soft compact sp3-starmo-request" disabled={busy || loading} onClick={() => setRequestedGuidance(true)}>{tr("Suggest what to study", "اقترح لي ما أدرس")}</button>}
+
       {inlineChat && hasInlineContent && <span className="study-companion-chat-msg-meta">Starmo</span>}
-      {(!inlineChat || requestedGuidance) && <div className="starmo-mode-row" role="group" aria-label={tr("Companion autonomy mode", "وضع تفاعل الرفيق")}>
-        {["quiet", "balanced", "proactive"].map((modeKey) => (
-          <button
-            key={modeKey}
-            type="button"
-            className={`starmo-mode-btn${ctx.mode === modeKey ? " is-active" : ""}`}
-            aria-pressed={ctx.mode === modeKey}
-            disabled={busy}
-            data-testid={`starmo-mode-${modeKey}`}
-            onClick={() => void handleModeChange(modeKey)}
-          >
-            {isAr ? MODE_LABELS[modeKey][1] : MODE_LABELS[modeKey][0]}
-          </button>
-        ))}
-      </div>}
+
 
       {(!inlineChat || requestedGuidance) && ctx.mode === "quiet" && (
         <p className="starmo-intel-note" data-testid="starmo-quiet-mode-note">
