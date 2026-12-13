@@ -86,7 +86,8 @@ async function mountStudyPlanV3(page, { locale = "en" } = {}) {
     restoredIds: [],
     availabilitySaves: [],
     profileResets: 0,
-    replanCalls: 0
+    replanCalls: 0,
+    previews: []
   };
 
   await page.addInitScript((loc) => {
@@ -111,10 +112,15 @@ async function mountStudyPlanV3(page, { locale = "en" } = {}) {
       return send({
         count: 2,
         results: [
-          { slug: "oral-histology", title: "Oral Histology", sheets: [] },
-          { slug: "dental-anatomy", title: "Dental Anatomy", sheets: [] }
+          { id: "subj-1", slug: "oral-histology", title: "Oral Histology", sheets: [] },
+          { id: "subj-2", slug: "dental-anatomy", title: "Dental Anatomy", sheets: [] }
         ]
       });
+    }
+
+    if (path === "/api/v1/study-plan/v3/plans/preview-feasibility" && req.method() === "POST") {
+      calls.previews.push(req.postDataJSON());
+      return send({ days_available: 21, available_minutes: 2520, estimated_required_minutes: 1200, feasibility_ratio: .48, rescue_recommended: false });
     }
 
     if (path === "/api/v1/study-plan/v3/today") {
@@ -334,4 +340,32 @@ test("Study Plan 3.0 V3-enabled workspace renders cleanly in Arabic RTL at 390px
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+
+test("Study Plan 3.1 wizard separates goal, subjects and study style, preserving real capacity and preview payload", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const calls = await mountStudyPlanV3(page, { locale: "en" });
+  await page.goto("/#/study-plan");
+  await expect(page.locator(".sp3-day-hero")).toBeVisible();
+  await expect(page.locator(".sp3-progress-ring")).toContainText("0%");
+  await page.locator(".sp3-header-actions button").first().click();
+  const dialog = page.getByRole("dialog", { name: "Create Study Plan" });
+  await expect(dialog).toBeVisible();
+  await dialog.locator('input[name="sp3-wiz-goal"][value="custom_date"]').check();
+  await dialog.locator("#sp3-wiz-title").fill("Finals");
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(dialog.getByText("Oral Histology", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(dialog.locator(".sp3-capacity-summary")).toContainText("120");
+  await dialog.locator('input[name="sp3-wiz-mode"][value="beginning"]').check();
+  await dialog.locator('input[name="sp3-wiz-edition"][value="lockin"]').check();
+  await dialog.getByRole("button", { name: "Check Feasibility" }).click();
+  await expect.poll(() => calls.previews.length).toBe(1);
+  expect(calls.previews[0]).toMatchObject({ daily_minutes: 120, edition: "lockin" });
+  expect(calls.previews[0].scopes.length).toBeGreaterThan(0);
+  await expect(dialog.locator(".sp3-wizard-counter")).toContainText("4 / 4");
+  await dialog.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(dialog.locator('input[name="sp3-wiz-mode"][value="beginning"]')).toBeChecked();
+  await expect(dialog.locator('input[name="sp3-wiz-edition"][value="lockin"]')).toBeChecked();
 });

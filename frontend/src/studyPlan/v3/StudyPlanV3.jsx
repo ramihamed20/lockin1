@@ -1070,7 +1070,7 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
             <PlanWizardModal
               materials={materials}
               examPeriods={examPeriods}
-              dailyMinutes={availDraft.daily_minutes}
+              dailyMinutes={todayData?.availability?.daily_minutes ?? 120}
               onClose={() => setWizardOpen(false)}
               onCreated={(plan) => {
                 setWizardOpen(false);
