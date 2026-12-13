@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Maximize2, Minimize2, X } from "lucide-react";
 import { useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
@@ -23,7 +24,9 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
   const drawerRef = useRef(null);
   const closeRef = useRef(null);
   const [closing, setClosing] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const mobile = useMediaQuery("(max-width: 600px)");
+  const sizeLabel = locale === "ar" ? (expanded ? "تصغير النافذة" : "توسيع النافذة") : (expanded ? "Minimize window" : "Expand window");
   const presence = usePresence(!closing, 390);
   const requestClose = useCallback(() => setClosing(true), []);
   useEffect(() => {
@@ -147,7 +150,7 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
   return createPortal(
     <div ref={mergeRefs(backdropRef, presence.ref)} {...presence.attrs} className="sp3-drawer-backdrop sp3-assistant-overlay" data-motion6-overlay={mobile ? "sheet" : "dialog"} role="presentation"
       onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
-      <div ref={drawerRef} className="sp3-drawer sp3-starmo-drawer" role="dialog" aria-modal="true" aria-labelledby="sp3-assistant-title">
+      <div ref={drawerRef} className="sp3-drawer sp3-starmo-drawer" data-size={mobile && !expanded ? "compact" : "expanded"} role="dialog" aria-modal="true" aria-labelledby="sp3-assistant-title">
         {mobile && <div className="sp3-assistant-grabber" aria-hidden="true"><span /></div>}
         <header className="sp3-drawer-head">
           <img src={starmoAvatar} alt="" className="sp3-starmo-avatar" />
@@ -156,7 +159,12 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
             <small>{tr("starmoPlanContext")}</small>
             {assistantEnabled && <small>{tr("assistantQuota", { remaining: quota.remaining, limit: quota.limit })}</small>}
           </div>
-          <button type="button" ref={closeRef} className="btn btn-soft compact" onClick={requestClose} aria-label={tr("closeLabel")}>✕</button>
+          <div className="sp3-assistant-header-controls" data-no-sheet-drag>
+            {mobile && <button type="button" className="sp3-assistant-icon-button" data-testid="sp3-assistant-resize" aria-label={sizeLabel} title={sizeLabel} aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>
+              {expanded ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
+            </button>}
+            <button type="button" ref={closeRef} className="sp3-assistant-icon-button" onClick={requestClose} aria-label={tr("closeLabel")} title={tr("closeLabel")}><X size={19} aria-hidden="true" /></button>
+          </div>
         </header>
         <div className="sp3-starmo-content" data-no-sheet-drag>
           {error && <div className="sp3-banner error" role="alert">{error}</div>}
