@@ -232,6 +232,8 @@ class TransferTopup(models.Model):
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     approval_mode = models.CharField(max_length=12, choices=ApprovalMode.choices, blank=True, default="")
     sender_digest = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    card_digest = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
+    card_ciphertext = models.TextField(blank=True, default="", editable=False)
     auto_verify_expires_at = models.DateTimeField(null=True, blank=True)
     evidence_required = models.BooleanField(default=False)
     settlement = models.OneToOneField(
