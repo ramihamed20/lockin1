@@ -126,8 +126,7 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
   const chips = [
     tr("assistantChipExplain"),
     tr("assistantChipPull"),
-    tr("assistantChipDefer"),
-    tr("assistantChipReplan")
+    tr("assistantChipDefer")
   ];
 
   const quotaExhausted = quota.remaining <= 0;

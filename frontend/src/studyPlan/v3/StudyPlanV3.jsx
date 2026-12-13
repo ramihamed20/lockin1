@@ -452,18 +452,13 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
               {rollout.shadow_mode && <span className="sp3-pill warn">{tr("shadowBadge")}</span>}
             </div>
             <p>{tr("subtitle")}</p>
+            {plans.some((plan) => (plan.status === "active" || plan.status === "rescue_active") && plan.auto_replan_enabled !== false) && (
+              <p className="sp3-reason">{tr("autoReplanNotice")}</p>
+            )}
           </div>
           <div className="sp3-header-actions">
             <button type="button" className="btn btn-primary" onClick={() => setWizardOpen(true)}>
               + {tr("newPlanBtn")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-soft"
-              disabled={Boolean(busyKey) || todayData?.offline}
-              onClick={() => runAction("replan", () => studyPlanV3Api.replan(), { reloadPlan: true })}
-            >
-              {busyKey === "replan" ? tr("replanning") : tr("replanBtn")}
             </button>
             <button
               type="button"

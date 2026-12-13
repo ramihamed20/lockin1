@@ -40,6 +40,7 @@ from .models import StudyEvidence, StudyPlanItem, StudyPlanProfile
 from .serializers import study_plan_item_payload
 from .services import PlanChanged, plan_today, profile_for
 from .v3_models import (
+    AUTO_REPLAN_INTERVAL_HOURS,
     CohortRolloutRule,
     PlannerConfigVersion,
     PlanRevision,
@@ -155,7 +156,10 @@ def active_planner_config(
     defaults = default_planner_config()
     if version is None:
         return defaults, None
-    return _deep_merge(defaults, dict(version.config or {})), version
+    effective = _deep_merge(defaults, dict(version.config or {}))
+    # Cadence is a product policy, not a historical cohort-config override.
+    effective["auto_replan_interval_hours"] = AUTO_REPLAN_INTERVAL_HOURS
+    return effective, version
 
 
 def validate_planner_config(config: dict[str, Any]) -> dict[str, Any]:
@@ -182,7 +186,7 @@ def validate_planner_config(config: dict[str, Any]) -> dict[str, Any]:
     if isinstance(max_pool, bool) or not isinstance(max_pool, int) or not (20 <= max_pool <= 200):
         errors["max_active_task_pool_size"] = "Must be an integer between 20 and 200."
 
-    replan_hours = merged.get("auto_replan_interval_hours", 48)
+    replan_hours = merged.get("auto_replan_interval_hours", AUTO_REPLAN_INTERVAL_HOURS)
     if (
         isinstance(replan_hours, bool)
         or not isinstance(replan_hours, int)
@@ -229,6 +233,8 @@ def validate_planner_config(config: dict[str, Any]) -> dict[str, Any]:
 
     if errors:
         raise ValidationError(errors)
+    # Accept valid historical configs on republish, but normalize their cadence.
+    merged["auto_replan_interval_hours"] = AUTO_REPLAN_INTERVAL_HOURS
     return merged
 
 
@@ -801,11 +807,8 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
     if target_date < today:
         raise ValidationError({"target_date": "Target date must be today or later."})
 
-    # Stagger automatic 48h replans across accounts deterministically using user UUID hash.
-    cfg, _ = active_planner_config(user)
-    replan_hours = int(cfg.get("auto_replan_interval_hours", 48))
-    offset_minutes = int(uuid.UUID(str(user.pk)).int % 360)
-    next_replan = timezone.now() + timedelta(hours=replan_hours, minutes=offset_minutes % 60)
+    # The initial immediate schedule and each later replan establish a new 12h due time.
+    next_replan = timezone.now() + timedelta(hours=AUTO_REPLAN_INTERVAL_HOURS)
 
     plan = StudyPlan.objects.create(
         user=user,

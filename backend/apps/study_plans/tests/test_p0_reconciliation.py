@@ -3,7 +3,7 @@
 Verifies:
 - 80-task active pool cap with `CURRICULUM_BACKLOG` overflow
 - Automatic promotion from `CURRICULUM_BACKLOG` on task completion and dismissal
-- 48-hour automatic rebalancing cadence (`AUTO_48H`) and config validation
+- 12-hour automatic rebalancing cadence (`AUTO_12H`) and config validation
 - Universal full-subscription eligibility across universities/programs/cohorts (D19)
 """
 
@@ -34,6 +34,7 @@ from ..v3_models import (
     default_planner_config,
 )
 from ..v3_services import (
+    active_planner_config,
     complete_manual_task,
     create_study_plan,
     dismiss_task,
@@ -51,14 +52,14 @@ pytestmark = pytest.mark.django_db
 def test_p0d_config_defaults_and_validation():
     defaults = default_planner_config()
     assert defaults["max_active_task_pool_size"] == 80
-    assert defaults["auto_replan_interval_hours"] == 48
+    assert defaults["auto_replan_interval_hours"] == 12
     assert defaults["universal_premium_rollout"] is False
 
     merged = validate_planner_config(
         {"max_active_task_pool_size": 80, "auto_replan_interval_hours": 48}
     )
     assert merged["max_active_task_pool_size"] == 80
-    assert merged["auto_replan_interval_hours"] == 48
+    assert merged["auto_replan_interval_hours"] == 12
 
     with pytest.raises(ValidationError):
         validate_planner_config({"max_active_task_pool_size": 10})
@@ -164,7 +165,7 @@ def test_p0d_80_task_active_pool_cap_and_automatic_backlog_promotion(curriculum)
     )
 
 
-def test_p0d_48h_rebalancing_cadence(curriculum):
+def test_p0d_12h_rebalancing_cadence(curriculum):
     user = curriculum["user"]
     subject = curriculum["subject"]
     CohortRolloutRule.objects.update_or_create(cohort=user.cohort, defaults={"enabled": True})
@@ -173,15 +174,15 @@ def test_p0d_48h_rebalancing_cadence(curriculum):
     created = create_study_plan(
         user,
         {
-            "title": "P0D 48h Cadence Plan",
+            "title": "P0D 12h Cadence Plan",
             "target_date": today + timedelta(days=12),
             "scopes": [{"catalog_subject_id": subject.pk}],
         },
     )
     plan = StudyPlan.objects.get(pk=created["id"])
     assert plan.next_replan_at is not None
-    # Initial next_replan_at is ~48h ahead (plus deterministic stagger).
-    assert plan.next_replan_at > timezone.now() + timedelta(hours=47)
+    # Initial next_replan_at is ~12h ahead (plus deterministic stagger).
+    assert plan.next_replan_at > timezone.now() + timedelta(hours=11)
 
     plan.next_replan_at = timezone.now() - timedelta(minutes=2)
     plan.save(update_fields=["next_replan_at"])
@@ -191,8 +192,8 @@ def test_p0d_48h_rebalancing_cadence(curriculum):
     assert stats["errors"] == 0
     plan.refresh_from_db()
     assert plan.next_replan_at is not None
-    assert plan.next_replan_at > timezone.now() + timedelta(hours=47)
-    assert PlanRevision.objects.filter(user=user, trigger=PlanRevision.Trigger.AUTO_48H).exists()
+    assert plan.next_replan_at > timezone.now() + timedelta(hours=11)
+    assert PlanRevision.objects.filter(user=user, trigger=PlanRevision.Trigger.AUTO_12H).exists()
 
 
 def test_p0d_universal_full_subscription_eligibility_across_universities(settings):
@@ -299,17 +300,17 @@ def test_p0d_universal_full_subscription_eligibility_across_universities(setting
     cfg_ver.delete()
 
 
-def test_p0d_48h_rebalancing_preserves_locked_tasks_and_disabled_auto_replan(curriculum):
+def test_p0d_12h_rebalancing_preserves_locked_tasks_and_disabled_auto_replan(curriculum):
     user = curriculum["user"]
     subject = curriculum["subject"]
     CohortRolloutRule.objects.update_or_create(cohort=user.cohort, defaults={"enabled": True})
     today = timezone.localdate()
 
-    # Plan 1: auto_replan_enabled=True, due for 48h rebalance.
+    # Plan 1: auto_replan_enabled=True, due for 12h rebalance.
     p1_data = create_study_plan(
         user,
         {
-            "title": "Auto 48h Active Plan",
+            "title": "Auto 12h Active Plan",
             "target_date": today + timedelta(days=14),
             "scopes": [{"catalog_subject_id": subject.pk}],
         },
@@ -333,7 +334,7 @@ def test_p0d_48h_rebalancing_preserves_locked_tasks_and_disabled_auto_replan(cur
     plan_manual.next_replan_at = original_manual_replan
     plan_manual.save(update_fields=["next_replan_at"])
 
-    # User-locked & pinned task on today+2 must survive 48h rebalancing unchanged.
+    # User-locked & pinned task on today+2 must survive 12h rebalancing unchanged.
     locked_date = today + timedelta(days=2)
     locked_item = StudyPlanItem.objects.create(
         user=user,
@@ -359,8 +360,8 @@ def test_p0d_48h_rebalancing_preserves_locked_tasks_and_disabled_auto_replan(cur
     plan_auto.refresh_from_db()
     plan_manual.refresh_from_db()
     assert plan_auto.next_replan_at is not None
-    assert plan_auto.next_replan_at > timezone.now() + timedelta(hours=47)
-    # Opt-out plan was not rebalanced by the 48h tick.
+    assert plan_auto.next_replan_at > timezone.now() + timedelta(hours=11)
+    # Opt-out plan was not rebalanced by the 12h tick.
     assert plan_manual.next_replan_at == original_manual_replan
 
 
@@ -482,3 +483,20 @@ def test_p0d_concurrent_80_task_pool_cap_and_backlog_promotion():
     assert dismissed_count == 4
     assert active_count == 80
     assert backlog_count == 12
+
+
+def test_p0d_historical_config_cannot_override_12h_policy(curriculum):
+    user = curriculum["user"]
+    old = PlannerConfigVersion.objects.create(
+        version_number=100,
+        status=PlannerConfigVersion.Status.PUBLISHED,
+        config={"auto_replan_interval_hours": 48},
+    )
+    CohortRolloutRule.objects.update_or_create(
+        cohort=user.cohort, defaults={"enabled": True, "config_version": old}
+    )
+    effective, version = active_planner_config(user)
+    assert version == old
+    assert effective["auto_replan_interval_hours"] == 12
+    old.refresh_from_db()
+    assert old.config["auto_replan_interval_hours"] == 48

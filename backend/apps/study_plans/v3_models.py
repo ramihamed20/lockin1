@@ -29,6 +29,9 @@ def map_legacy_difficulty(level_1_to_5: int) -> str:
     return LEGACY_TO_V3_DIFFICULTY.get(int(level_1_to_5), "medium")
 
 
+AUTO_REPLAN_INTERVAL_HOURS = 12
+
+
 def default_planner_config() -> dict[str, Any]:
     return {
         "difficulty_factors": {
@@ -80,7 +83,7 @@ def default_planner_config() -> dict[str, Any]:
         "daily_technical_cap_minutes": 960,
         "session_max_minutes": 480,
         "max_active_task_pool_size": 80,
-        "auto_replan_interval_hours": 48,
+        "auto_replan_interval_hours": AUTO_REPLAN_INTERVAL_HOURS,
         "universal_premium_rollout": False,
         "assistant_daily_quota": 5,
         "assistant_retention_days": 90,
@@ -571,6 +574,7 @@ class PlanRevision(models.Model):
 
     class Trigger(models.TextChoices):
         MANUAL_APPLY = "manual_apply", "Manual apply"
+        AUTO_12H = "auto_12h", "Automatic 12h replan"
         AUTO_24H = "auto_24h", "Automatic 24h replan"
         AUTO_48H = "auto_48h", "Automatic 48h replan"
         WELCOME_BACK = "welcome_back", "Welcome-back rebalance"

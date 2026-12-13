@@ -1,4 +1,4 @@
-"""Study Plan 3.0 replan runner, staggered 24h tick, and early-finish pull (SP16)."""
+"""Study Plan 3.0 replan runner, staggered 12h tick, and early-finish pull (SP16)."""
 
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ from .scheduler_v3 import (
 )
 from .services import beginner_progress, plan_today, profile_for
 from .v3_models import (
+    AUTO_REPLAN_INTERVAL_HOURS,
     PlanRevision,
     PlanTaskLink,
     StudentLearningProfile,
@@ -55,6 +56,7 @@ _OPEN_POOL_STATES = (
 
 
 _AUTO_REPLAN_TRIGGERS = (
+    PlanRevision.Trigger.AUTO_12H,
     PlanRevision.Trigger.AUTO_48H,
     PlanRevision.Trigger.AUTO_24H,
 )
@@ -463,9 +465,8 @@ def replan_user_v3(
         preserve_pool_ids=protected_pool_ids,
     )
 
-    # Update staggered next_replan_at (+48h default) and rescue state across active plans.
-    replan_hours = int(cfg.get("auto_replan_interval_hours", 48))
-    next_due = now + timedelta(hours=replan_hours)
+    # Advance the automatic due time from this successful calculation.
+    next_due = now + timedelta(hours=AUTO_REPLAN_INTERVAL_HOURS)
     new_status = StudyPlan.Status.RESCUE_ACTIVE if result.rescue_active else StudyPlan.Status.ACTIVE
     StudyPlan.objects.filter(pk__in=[p.pk for p in plans_to_replan]).update(
         rescue_active=result.rescue_active,
@@ -635,7 +636,7 @@ def pull_next_available_task(user: User) -> dict[str, Any]:
 
 
 def run_replan_tick(*, batch_size: int = 25, max_seconds: float = 20.0) -> dict[str, Any]:
-    """Bounded staggered 48h auto-replan tick using skip_locked (safe in operations-scheduler)."""
+    """Bounded staggered 12h auto-replan tick using skip_locked (safe in operations-scheduler)."""
     started = time.monotonic()
     now = timezone.now()
     processed = 0
@@ -664,7 +665,7 @@ def run_replan_tick(*, batch_size: int = 25, max_seconds: float = 20.0) -> dict[
             break
         try:
             user = User.objects.get(pk=uid)
-            result = replan_user_v3(user, trigger=PlanRevision.Trigger.AUTO_48H)
+            result = replan_user_v3(user, trigger=PlanRevision.Trigger.AUTO_12H)
             if result["replanned"]:
                 processed += 1
         except Exception:  # noqa: BLE001

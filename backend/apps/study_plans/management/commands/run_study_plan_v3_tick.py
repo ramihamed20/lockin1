@@ -1,4 +1,4 @@
-"""Management command for staggered 24h Study Plan 3.0 auto-replan tick."""
+"""Management command for staggered 12h Study Plan 3.0 auto-replan tick."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from apps.study_plans.runner_v3 import run_replan_tick
 
 
 class Command(BaseCommand):
-    help = "Run a bounded staggered 24h Study Plan 3.0 auto-replan tick."
+    help = "Run a bounded staggered 12h Study Plan 3.0 auto-replan tick."
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--batch-size", type=int, default=25)
