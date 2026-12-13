@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 from django.core.cache import cache
@@ -54,7 +55,10 @@ def validate_configuration_value(*, definition: ConfigurationDefinition, value: 
     if definition.value_type == "string":
         if not isinstance(value, str) or len(value) > 500:
             raise ConfigurationError("This configuration requires a string up to 500 characters.")
-        return value.strip()
+        value = value.strip()
+        if definition.key == "wallet.libyana_receiving_phone" and value and not re.fullmatch(r"09[24][0-9]{7}", value):
+            raise ConfigurationError("Enter a local Libyana number (092/094, 10 digits).")
+        return value
     raise ConfigurationError("The configuration type is unsupported.")
 
 
@@ -97,6 +101,12 @@ def update_configuration(
     if entry.version != expected_version:
         raise ConfigurationError("Configuration changed since it was loaded.")
     previous = entry.value
+    if key == "wallet.libyana_receiving_phone" and previous and previous != validated:
+        from django.apps import apps
+        if apps.is_installed("apps.wallet2"):
+            topups = apps.get_model("wallet2", "TransferTopup")
+            if topups.objects.filter(channel="libyana", status__in=("pending", "review")).exists():
+                raise ConfigurationError("Resolve pending Libyana requests before changing the receiving number.")
     entry.value = validated
     entry.value_type = definition.value_type
     entry.version += 1
