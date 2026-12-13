@@ -532,7 +532,7 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
                 const index = event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : (TABS.indexOf(key) + direction + TABS.length) % TABS.length;
                 selectTab(TABS[index]);
                 tabsRef.current?.querySelectorAll('[role="tab"]')[index]?.focus();
-              }
+              }}
               onClick={() => selectTab(key)}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className="sp3-tab-icon">
