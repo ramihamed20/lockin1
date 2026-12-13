@@ -6,6 +6,7 @@ import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
 import java.security.Signature;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class GatewayProtocol {
@@ -13,8 +14,9 @@ final class GatewayProtocol {
     static final byte[] HEARTBEAT = "{\"type\":\"heartbeat\"}".getBytes(StandardCharsets.UTF_8);
     private static final String EVENT_PATH = "/api/v1/wallet-gateway-pilot/events";
     private static final Pattern ACK = Pattern.compile(
-        "\\{\\s*\"state\"\\s*:\\s*\"(heartbeat|test)\"\\s*,\\s*"
-            + "\"created\"\\s*:\\s*(true|false)\\s*\\}\\s*");
+        "\\{\\s*\"state\"\\s*:\\s*\"(heartbeat|test|unmatched|review|duplicate|matched|auto_approved|manual_approved)\""
+            + "\\s*,\\s*\"created\"\\s*:\\s*(true|false)\\s*\\}\\s*");
+    private static final Pattern CARRIER_REF = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{3,63}");
     private static final char[] HEX = "0123456789abcdef".toCharArray();
 
     private GatewayProtocol() {}
@@ -42,6 +44,32 @@ final class GatewayProtocol {
             .getBytes(StandardCharsets.UTF_8);
     }
 
+    static byte[] transfer(
+        UUID event,
+        String senderPhone,
+        int amountMillimes,
+        long observedAt,
+        String carrierReference
+    ) {
+        String normalized = LibyanaParser.normalizePhone(senderPhone);
+        if (normalized == null || amountMillimes < 1000 || amountMillimes > 50000) {
+            throw new IllegalArgumentException("Invalid transfer payload");
+        }
+        StringBuilder json = new StringBuilder(160);
+        json.append("{\"type\":\"transfer\",\"event_id\":\"").append(event)
+            .append("\",\"sender\":\"").append(normalized)
+            .append("\",\"amount_millimes\":").append(amountMillimes)
+            .append(",\"occurred_at\":").append(observedAt);
+        if (carrierReference != null && !carrierReference.isEmpty()) {
+            if (!CARRIER_REF.matcher(carrierReference).matches()) {
+                throw new IllegalArgumentException("Invalid carrier reference");
+            }
+            json.append(",\"carrier_reference\":\"").append(carrierReference).append('"');
+        }
+        json.append('}');
+        return json.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
     static String sign(PrivateKey key, UUID device, long issuedAt, byte[] body)
         throws GeneralSecurityException {
         Signature signer = Signature.getInstance("SHA256withECDSA");
@@ -62,9 +90,19 @@ final class GatewayProtocol {
     }
 
     static boolean acknowledged(int status, byte[] payload, String expectedState) {
-        if (status != 200 && status != 201) return false;
-        var match = ACK.matcher(new String(payload, StandardCharsets.UTF_8));
-        return match.matches() && match.group(1).equals(expectedState)
-            && match.group(2).equals(status == 201 ? "true" : "false");
+        String state = acknowledgedState(status, payload);
+        if (state == null) return false;
+        if (expectedState != null) {
+            return state.equals(expectedState);
+        }
+        return !"heartbeat".equals(state) && !"test".equals(state);
+    }
+
+    static String acknowledgedState(int status, byte[] payload) {
+        if (status != 200 && status != 201) return null;
+        Matcher match = ACK.matcher(new String(payload, StandardCharsets.UTF_8));
+        if (!match.matches()) return null;
+        if (!match.group(2).equals(status == 201 ? "true" : "false")) return null;
+        return match.group(1);
     }
 }

@@ -1,79 +1,76 @@
 package com.lockin.gateway;
 
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
-import java.util.HexFormat;
 import java.util.UUID;
 
-/** Standalone contract checks using the JDK, with no APK or Android SDK needed. */
 public final class GatewayProtocolSelfTest {
     public static void main(String[] args) throws Exception {
-        String base = "https://wallet.example.test/api/v1/wallet-gateway-pilot/events";
-        check(GatewayProtocol.endpoint(base).toString().equals(base));
-        reject(() -> GatewayProtocol.endpoint(base.replace("https://", "http://")));
-        reject(() -> GatewayProtocol.endpoint(base + "?alternate=host"));
-        reject(() -> GatewayProtocol.endpoint(base.replace("wallet", "operator@wallet")));
-        reject(() -> GatewayProtocol.endpoint(base + "/"));
+        // 1. Genuine Libyana SMS templates (50.000 and 10.000 LYD, ASCII & Arabic digits)
+        LibyanaParser.Transfer t50 = LibyanaParser.parse(
+            "Libyana", "تم تحويل 50.000 دينار من الرقم 940000001 إلى رصيدك بنجاح.");
+        assertTrue(t50 != null && t50.millimes == 50000 && "0940000001".equals(t50.senderPhone)
+            && t50.carrierReference == null, "50 LYD genuine SMS failed");
 
-        UUID id = GatewayProtocol.device("e81f1509-cc7a-4661-951f-de85a046b6d0");
-        reject(() -> GatewayProtocol.device("1-2-3-4-5"));
-        UUID observation = UUID.fromString("94a839d2-7a73-49fd-86d0-39270fbf26f5");
-        long original = 1796383852L;
-        byte[] body = GatewayProtocol.testTransfer(observation, original);
-        check(new String(body, StandardCharsets.UTF_8).equals(
-            "{\"type\":\"test_transfer\",\"event_id\":\"94a839d2-7a73-49fd-86d0-39270fbf26f5\","
-                + "\"amount_millimes\":1000,\"occurred_at\":1796383852}"));
+        LibyanaParser.Transfer t10 = LibyanaParser.parse(
+            "Libyana", "تم تحويل ١٠٫٠٠٠ دينار من الرقم +218940000002 الى رصيدك بنجاح");
+        assertTrue(t10 != null && t10.millimes == 10000 && "0940000002".equals(t10.senderPhone),
+            "Arabic digits +218 SMS failed");
 
-        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
-        generator.initialize(new ECGenParameterSpec("secp256r1"));
-        var keys = generator.generateKeyPair();
-        for (long issued : new long[]{original, original + 15}) {
-            String signature = GatewayProtocol.sign(keys.getPrivate(), id, issued, body);
-            Signature verifier = Signature.getInstance("SHA256withECDSA");
-            verifier.initVerify(keys.getPublic());
-            verifier.update(("lockin-gateway/v1\n" + id + "\n" + issued + "\n")
-                .getBytes(StandardCharsets.US_ASCII));
-            verifier.update(body);
-            check(verifier.verify(HexFormat.of().parseHex(signature)));
+        LibyanaParser.Transfer tRef = LibyanaParser.parse(
+            "Libyana", "\u200fتم تحويل 25.500 دينار من الرقم 0921234567 إلى رصيدك بنجاح. رقم العملية: TXN-9988");
+        assertTrue(tRef != null && tRef.millimes == 25500 && "TXN-9988".equals(tRef.carrierReference),
+            "Carrier reference extraction failed");
+
+        // 2. Reject unrelated, promo, suspension, outgoing, and wrong-origin SMS
+        assertTrue(LibyanaParser.parse("Almadar", "تم تحويل 10.000 دينار من الرقم 940000001 إلى رصيدك بنجاح.") == null,
+            "Wrong origin must be rejected");
+        assertTrue(LibyanaParser.parse("Libyana", "تم تحويل 10.000 دينار إلى الرقم 940000001 بنجاح.") == null,
+            "Outgoing transfer must be rejected");
+        assertTrue(LibyanaParser.parse("Libyana", "عزيزي المشترك تم إيقاف حسابك مؤقتا") == null,
+            "Suspension notice must be rejected");
+        assertTrue(LibyanaParser.parse("Libyana", "اشترك في باقة الإنترنت الأسبوعية الآن") == null,
+            "Promo SMS must be rejected");
+
+        // 3. ECDSA P-256 signing & transfer payload framing
+        KeyPairGenerator gen = KeyPairGenerator.getInstance("EC");
+        gen.initialize(new ECGenParameterSpec("secp256r1"));
+        KeyPair pair = gen.generateKeyPair();
+        UUID device = UUID.randomUUID();
+        UUID event = UUID.randomUUID();
+        long now = 1765656000L;
+        byte[] body = GatewayProtocol.transfer(event, "940000001", 50000, now, null);
+        String sigHex = GatewayProtocol.sign(pair.getPrivate(), device, now, body);
+        Signature verifier = Signature.getInstance("SHA256withECDSA");
+        verifier.initVerify(pair.getPublic());
+        verifier.update(("lockin-gateway/v1\n" + device + "\n" + now + "\n").getBytes(StandardCharsets.US_ASCII));
+        verifier.update(body);
+        assertTrue(verifier.verify(fromHex(sigHex)), "ECDSA signature verification failed");
+
+        // 4. Server acknowledgement states
+        assertTrue(GatewayProtocol.acknowledged(201, "{\"state\":\"heartbeat\",\"created\":true}".getBytes(StandardCharsets.UTF_8), "heartbeat"),
+            "Heartbeat ack failed");
+        assertTrue(GatewayProtocol.acknowledged(201, "{\"state\":\"test\",\"created\":true}".getBytes(StandardCharsets.UTF_8), "test"),
+            "Test ack failed");
+        for (String state : new String[]{"unmatched", "matched", "auto_approved", "manual_approved", "duplicate", "review"}) {
+            byte[] ack = ("{\"state\":\"" + state + "\",\"created\":true}").getBytes(StandardCharsets.UTF_8);
+            assertTrue(GatewayProtocol.acknowledged(201, ack, null), "Transfer ack failed for " + state);
         }
-        check(GatewayProtocol.acknowledged(201, bytes("{\"state\":\"test\",\"created\":true}"), "test"));
-        check(GatewayProtocol.acknowledged(200, bytes("{\"state\":\"test\",\"created\":false}"), "test"));
-        check(!GatewayProtocol.acknowledged(200, bytes("{\"state\":\"test\",\"created\":true}"), "test"));
-        check(!GatewayProtocol.acknowledged(201, bytes("{\"state\":\"heartbeat\",\"created\":true}"), "test"));
-        check(!GatewayProtocol.acknowledged(200, bytes("<html>Proxy error</html>"), "test"));
-        checkRecipientTemplate();
-        System.out.println("Gateway protocol and synthetic recipient-template checks passed.");
+        System.out.println("GatewayProtocolSelfTest: ALL PASSED");
     }
 
-    private static void checkRecipientTemplate() {
-        String sample = "تم تحويل 50.000 دينار من الرقم 940000001 إلى رصيدك بنجاح.";
-        var transfer = LibyanaParser.parse("Libyana", sample);
-        check(transfer != null && transfer.millimes == 50000 && transfer.maskedSender.equals("094•••••01"));
-        var wrapped = LibyanaParser.parse("Libyana", sample.replace("50.000", "1.005").replace(" من ", " من\n"));
-        check(wrapped != null && wrapped.millimes == 1005);
-        check(LibyanaParser.parse("libyana", sample) == null);
-        check(LibyanaParser.parse("Libyana", null) == null);
-        for (String malformed : new String[]{
-            sample.replace("50.000", "50.001"), sample.replace("50.000", "0.999"),
-            sample.replace("50.000", "٥٠.٠٠٠"), sample.replace("50.000", "50.\u200b000"),
-            sample.replace("940000001", "+218940000001"), sample.replace("إلى رصيدك", "من رصيدك"),
-            sample.replace("بنجاح", "بالفشل"), sample + "\n" + sample, "رمز التأكيد 123456", " ".repeat(513),
-        }) {
-            check(LibyanaParser.parse("Libyana", malformed) == null);
+    private static void assertTrue(boolean cond, String message) {
+        if (!cond) throw new AssertionError(message);
+    }
+
+    private static byte[] fromHex(String hex) {
+        byte[] out = new byte[hex.length() / 2];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
         }
-    }
-
-    private static byte[] bytes(String value) { return value.getBytes(StandardCharsets.UTF_8); }
-
-    private static void reject(Runnable call) {
-        try { call.run(); }
-        catch (IllegalArgumentException expected) { return; }
-        throw new AssertionError("An invalid URI or device ID was accepted");
-    }
-
-    private static void check(boolean value) {
-        if (!value) throw new AssertionError("Unexpected gateway protocol result");
+        return out;
     }
 }

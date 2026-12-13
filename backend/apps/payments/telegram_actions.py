@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+from django.apps import apps
 from django.conf import settings
 
 from apps.accounts.models import User
@@ -27,10 +28,12 @@ from apps.administration.permissions import has_operational_capability
 from .manual_services import ManualPaymentError, review_manual_recharge
 from .models import ManualRechargeSubmission, TelegramPaymentOperator
 from .telegram import (
+    TOPUP_CALLBACK_VERSION,
     TelegramCallbackError,
     answer_callback_query,
     authorized_chat_ids,
     parse_callback_data,
+    parse_topup_callback_data,
     resolve_payment_message,
 )
 
@@ -136,20 +139,33 @@ def handle_callback_query(*, callback_query: dict[str, Any]) -> CallbackOutcome:
         raise TelegramAuthorizationError("Update carries no Telegram sender.", code="no_sender")
     operator = resolve_operator(telegram_user_id=telegram_user_id)
 
-    try:
-        action, payment_id = parse_callback_data(_text(callback_query.get("data"), 64))
-    except TelegramCallbackError as error:
-        # A button signed by a previous deployment lands here: the signing key is
-        # derived from the bot token, webhook secret and SECRET_KEY, so rotating
-        # any of them invalidates every button already sitting in the chat.
-        raise TelegramAuthorizationError(str(error), code="callback_signature") from error
+    raw_data = _text(callback_query.get("data"), 64)
+    if raw_data.startswith(f"{TOPUP_CALLBACK_VERSION}:"):
+        try:
+            action, topup_id = parse_topup_callback_data(raw_data)
+        except TelegramCallbackError as error:
+            raise TelegramAuthorizationError(str(error), code="callback_signature") from error
+        outcome = _review_hybrid_topup(
+            topup_id=topup_id,
+            action=action,
+            operator=operator,
+            reviewer=_reviewer_label(operator),
+        )
+    else:
+        try:
+            action, payment_id = parse_callback_data(raw_data)
+        except TelegramCallbackError as error:
+            # A button signed by a previous deployment lands here: the signing key is
+            # derived from the bot token, webhook secret and SECRET_KEY, so rotating
+            # any of them invalidates every button already sitting in the chat.
+            raise TelegramAuthorizationError(str(error), code="callback_signature") from error
 
-    outcome = _review(
-        payment_id=payment_id,
-        action=action,
-        operator=operator,
-        reviewer=_reviewer_label(operator),
-    )
+        outcome = _review(
+            payment_id=payment_id,
+            action=action,
+            operator=operator,
+            reviewer=_reviewer_label(operator),
+        )
 
     if callback_id:
         answer_callback_query(callback_query_id=callback_id, text=outcome.message)
@@ -206,6 +222,52 @@ def _review(
         )
     verb = "approved" if action == "approve" else "rejected"
     return CallbackOutcome(handled=True, message=f"Payment {verb}.", changed=True)
+
+
+def _review_hybrid_topup(
+    *, topup_id: UUID, action: str, operator: TelegramPaymentOperator, reviewer: str
+) -> CallbackOutcome:
+    if not apps.is_installed("apps.wallet2"):
+        return CallbackOutcome(handled=True, message="Wallet service is not enabled.")
+    from apps.wallet2.models import TransferTopup
+    from apps.wallet2.services import WalletUnavailable
+    from apps.wallet2.transfers import (
+        approve_libyana_topup_telegram,
+        reject_libyana_topup_telegram,
+    )
+
+    reason = f"{action.title()}d from Telegram by {reviewer}."
+    try:
+        if action == "approve":
+            topup, changed = approve_libyana_topup_telegram(
+                actor_id=operator.user.pk,
+                topup_id=topup_id,
+                reason=reason,
+                source=TELEGRAM_REVIEW_SOURCE,
+            )
+        else:
+            topup, changed = reject_libyana_topup_telegram(
+                actor_id=operator.user.pk,
+                topup_id=topup_id,
+                reason=reason,
+                source=TELEGRAM_REVIEW_SOURCE,
+            )
+    except TransferTopup.DoesNotExist:
+        logger.warning(
+            "Telegram top-up review referenced an unknown request",
+            extra={"topup_id": str(topup_id), "action": action},
+        )
+        return CallbackOutcome(handled=True, message="This request is no longer available.")
+    except (WalletUnavailable, ValueError) as error:
+        return CallbackOutcome(handled=True, message=str(error)[:200])
+
+    if not changed:
+        return CallbackOutcome(
+            handled=True,
+            message=f"Already {topup.status}. No change was made.",
+        )
+    verb = "approved" if action == "approve" else "rejected"
+    return CallbackOutcome(handled=True, message=f"Libyana top-up {verb}.", changed=True)
 
 
 def webhook_secret() -> str:

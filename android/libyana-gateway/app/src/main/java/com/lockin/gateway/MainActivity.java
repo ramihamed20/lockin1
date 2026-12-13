@@ -73,8 +73,8 @@ public final class MainActivity extends Activity {
             return insets;
         });
         add(root, label("Lock-in Gateway", 28, 0xff10233e, true), 6);
-        add(root, label("ليبيانا • وضع الاختبار المحلي", 16, 0xff52657a, false), 18);
-        add(root, label("هذا التطبيق يحفظ رصد رسائل التحويل محليًا. قناة الاختبار ترسل رصدًا اصطناعيًا فقط.", 15, 0xff263b54, false), 18);
+        add(root, label("ليبيانا • بوابة الدفع الهجين (Staging)", 16, 0xff52657a, false), 14);
+        add(root, label("يعمل التطبيق بخفة في الخلفية ولا يقرأ أو يحفظ أو يرسل أي رسائل شخصية غير رسائل تحويل رصيد ليبيانا الواردة.", 14, 0xff263b54, false), 14);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(16), dp(16), dp(16));
@@ -82,7 +82,7 @@ public final class MainActivity extends Activity {
         bg.setColor(Color.WHITE); bg.setCornerRadius(dp(18)); panel.setBackground(bg);
         status = label("", 18, 0xff173e6d, true); add(panel, status, 10);
         count = label("", 16, 0xff263b54, false); add(panel, count, 10);
-        toggle = button("تفعيل الالتقاط"); add(panel, toggle, 0);
+        toggle = button("تفعيل الالتقاط"); add(panel, toggle, 8);
         toggle.setOnClickListener(v -> {
             if (prefs.getBoolean("armed", false)) {
                 prefs.edit().putBoolean("armed", false).commit(); refresh(); return;
@@ -93,12 +93,16 @@ public final class MainActivity extends Activity {
             }
             arm();
         });
+        Button battery = button("إعدادات تحسين البطارية (موصى به للهاتف الشخصي)");
+        battery.setOnClickListener(v -> openBatterySettings());
+        add(panel, battery, 6);
+        add(panel, label("التعليمات: 1) امنح صلاحية استقبال SMS. 2) استثنِ Lock-in Gateway من تحسين البطارية لضمان الإرسال التلقائي بعد إعادة التشغيل.", 13, 0xff52657a, false), 0);
         add(root, panel, 20);
         add(root, label("التحويلات المرصودة (آخر 100)", 18, 0xff10233e, true), 8);
         history = label("", 15, 0xff263b54, false);
         history.setLineSpacing(dp(4), 1);
         add(root, history, 16);
-        add(root, label("المبالغ المعروضة رصد محلي يحتاج إلى إثبات تسوية.", 13, 0xff52657a, false), 8);
+        add(root, label("المبالغ المعروضة رصد محلي يحتاج إلى إثبات تسوية مستقل.", 13, 0xff52657a, false), 8);
         if (!BuildConfig.GATEWAY_ENDPOINT.isEmpty()) {
             lab = new GatewaySetupView(this);
             add(root, lab, 16);
@@ -108,6 +112,19 @@ public final class MainActivity extends Activity {
     }
     private boolean hasPermission() {
         return checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED;
+    }
+    private boolean isBatteryExempt() {
+        android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+    private void openBatterySettings() {
+        try {
+            startActivity(new android.content.Intent(
+                android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+            ));
+        } catch (RuntimeException ignored) {
+            // Fallback silently on devices without this settings intent.
+        }
     }
     private void arm() {
         if (hasPermission()) prefs.edit().putBoolean("armed", true).remove("capture_error").commit();
@@ -138,6 +155,7 @@ public final class MainActivity extends Activity {
         }
         String state = !permission ? "صلاحية استقبال SMS غير متاحة" :
             armed ? "الالتقاط المحلي مفعّل" : "الالتقاط متوقف";
+        state += isBatteryExempt() ? "\nالبطارية: مستثنى من التقييد ✓" : "\nالبطارية: يُنصح بالاستثناء من تحسين البطارية";
         if (prefs.getBoolean("capture_error", false)) state += "\nحدث خطأ سابق أثناء الالتقاط";
         status.setText(state);
         toggle.setText(armed ? "إيقاف الالتقاط" : "تفعيل الالتقاط");
@@ -148,7 +166,7 @@ public final class MainActivity extends Activity {
                 int amount = observation.amount();
                 output.append(String.format(Locale.US, "%d.%03d LYD", amount / 1000, amount % 1000))
                     .append("  |  ").append(observation.maskedSender()).append("\n")
-                    .append(date.format(new Date(observation.receivedAt()))).append("  •  غير مؤكد\n\n");
+                    .append(date.format(new Date(observation.receivedAt()))).append("  •  رصد محلي\n\n");
             }
             count.setText("المشاهدات المحفوظة: " + store.count());
             history.setText(output.length() == 0 ? "لا توجد تحويلات مرصودة بعد." : output.toString());

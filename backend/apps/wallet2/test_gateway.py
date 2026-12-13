@@ -160,6 +160,7 @@ class GatewayTests(TestCase):
         client.force_authenticate(operator)
         self.assertEqual(client.get("/api/v1/wallet-admin-pilot/gateway").status_code, 403)
         OperationalCapabilityAssignment.objects.create(user=operator, capability=view)
+        client.force_authenticate(get_user_model().objects.get(pk=operator.pk))
         response = client.get("/api/v1/wallet-admin-pilot/gateway")
         self.assertEqual(response.status_code, 200)
         self.assertEqual([item["state"] for item in response.json()["observations"]], ["unmatched"])

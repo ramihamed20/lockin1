@@ -13,9 +13,21 @@ import javax.net.ssl.HttpsURLConnection;
 final class GatewayTransport {
     enum Result { ACCEPTED, UNREACHABLE, NEEDS_REVIEW }
 
+    static final class Response {
+        final Result result;
+        final String state;
+        final String autoCreditStatus;
+
+        Response(Result result, String state, String autoCreditStatus) {
+            this.result = result;
+            this.state = state;
+            this.autoCreditStatus = autoCreditStatus;
+        }
+    }
+
     private GatewayTransport() {}
 
-    static Result send(URI endpoint, UUID device, PrivateKey key, byte[] body, String expectedState)
+    static Response send(URI endpoint, UUID device, PrivateKey key, byte[] body, String expectedState)
         throws GeneralSecurityException {
         long issued = System.currentTimeMillis() / 1000L;
         String signature = GatewayProtocol.sign(key, device, issued, body);
@@ -36,14 +48,22 @@ final class GatewayTransport {
             connection.setFixedLengthStreamingMode(body.length);
             try (OutputStream output = connection.getOutputStream()) { output.write(body); }
             int status = connection.getResponseCode();
-            if (status == 429 || status >= 500) return Result.UNREACHABLE;
-            if (status != 200 && status != 201) return Result.NEEDS_REVIEW;
+            String autoCredit = connection.getHeaderField("X-Wallet-Gateway-Auto-Credit");
+            if (status == 429 || status >= 500) {
+                return new Response(Result.UNREACHABLE, null, autoCredit);
+            }
+            if (status != 200 && status != 201) {
+                return new Response(Result.NEEDS_REVIEW, null, autoCredit);
+            }
             try (InputStream input = connection.getInputStream()) {
-                return GatewayProtocol.acknowledged(status, acknowledgement(input), expectedState)
-                    ? Result.ACCEPTED : Result.NEEDS_REVIEW;
+                byte[] ack = acknowledgement(input);
+                if (!GatewayProtocol.acknowledged(status, ack, expectedState)) {
+                    return new Response(Result.NEEDS_REVIEW, null, autoCredit);
+                }
+                return new Response(Result.ACCEPTED, GatewayProtocol.acknowledgedState(status, ack), autoCredit);
             }
         } catch (IOException networkFailure) {
-            return Result.UNREACHABLE;
+            return new Response(Result.UNREACHABLE, null, null);
         } finally {
             if (connection != null) connection.disconnect();
         }

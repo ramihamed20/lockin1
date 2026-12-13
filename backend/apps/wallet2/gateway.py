@@ -18,9 +18,12 @@ from django.views.decorators.debug import sensitive_variables
 from apps.audit.models import AuditRecord
 from platform_core.wallet_environment import staging_wallet_environment
 
+from .libyana_autopay import AUTO_VERIFY_WINDOW, process_gateway_observation
+from .libyana_sms import normalize_libyana_phone
 from .models import GatewayDevice, GatewayObservation
 
 _PHONE = re.compile(r"09[24][0-9]{7}", re.ASCII)
+_CARRIER_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{3,63}", re.ASCII)
 _SECONDS = re.compile(r"[1-9][0-9]{9}", re.ASCII)
 _SIGNATURE = re.compile(r"(?:[0-9a-f]{2}){8,72}", re.ASCII)
 _PUBLIC_KEY = re.compile(r"04[0-9a-f]{128}", re.ASCII)
@@ -67,6 +70,33 @@ def _digest(namespace: str, value: bytes) -> str:
     if not isinstance(key, str) or len(key.encode()) < 32:
         raise GatewayRejected("Gateway privacy key is unavailable.")
     return hmac.new(key.encode(), namespace.encode() + b"\0" + value, hashlib.sha256).hexdigest()
+
+
+@sensitive_variables("normalized_phone")
+def hash_sender_phone(normalized_phone: str) -> str:
+    """Compute keyed HMAC-SHA256 digest of a normalized Libyana sender number."""
+    if not _PHONE.fullmatch(normalized_phone):
+        raise GatewayRejected("Invalid Libyana sender number.")
+    return _digest("sender", normalized_phone.encode("ascii"))
+
+
+def record_gateway_error(*, device_id: UUID, code: str) -> None:
+    """Record a non-sensitive gateway rejection code for Admin Panel diagnostics."""
+    safe_code = re.sub(r"[^a-z0-9_.-]", "", code.lower())[:64] or "rejected"
+    updated = GatewayDevice.objects.filter(pk=device_id, revoked_at=None).update(
+        last_error_at=timezone.now(),
+        last_error_code=safe_code,
+    )
+    if updated:
+        AuditRecord.objects.create(
+            action="wallet3.gateway_device_error",
+            domain="wallet2",
+            target_type="gateway_device",
+            target_id=str(device_id),
+            reason=safe_code,
+            source="wallet2.gateway",
+            metadata={"error_code": safe_code},
+        )
 
 
 def _public_key(encoded: str) -> ec.EllipticCurvePublicKey:
@@ -202,31 +232,50 @@ def receive_event(
         return "heartbeat", False
 
     kind = payload.get("type")
-    fields = {"type", "event_id", "amount_millimes", "occurred_at"}
+    required_fields = {"type", "event_id", "amount_millimes", "occurred_at"}
+    optional_fields: set[str] = set()
     synthetic = kind == "test_transfer"
     isolated_test = getattr(settings, "ENVIRONMENT", "") == "testing"
+    staging_transfers = (
+        getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False) is True
+        and staging_wallet_environment()
+    )
     if synthetic:
         if (
             isolated_test
             and getattr(settings, "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED", False) is not True
         ):
             raise GatewayRejected("Synthetic device observations are disabled.")
-    elif kind == "transfer" and isolated_test:
-        fields.add("sender")
+    elif kind == "transfer" and (isolated_test or staging_transfers):
+        required_fields.add("sender")
+        optional_fields.add("carrier_reference")
     else:
         raise GatewayRejected("Unexpected gateway event type.")
-    if set(payload) != fields:
+    payload_keys = set(payload)
+    if not required_fields <= payload_keys or not payload_keys <= (required_fields | optional_fields):
         raise GatewayRejected("Unexpected gateway fields.")
-    identifier, sender, amount, occurred_at = (
+    identifier, raw_sender, amount, occurred_at = (
         payload["event_id"],
         payload.get("sender"),
         payload["amount_millimes"],
         payload["occurred_at"],
     )
+    normalized_sender: str | None = None
+    if not synthetic:
+        if not isinstance(raw_sender, str):
+            raise GatewayRejected("Invalid transfer fields.")
+        normalized_sender = normalize_libyana_phone(raw_sender)
+        if normalized_sender is None:
+            raise GatewayRejected("Invalid transfer fields.")
+    carrier_ref_raw = payload.get("carrier_reference", "")
+    carrier_reference = ""
+    if carrier_ref_raw:
+        if not isinstance(carrier_ref_raw, str) or not _CARRIER_REF.fullmatch(carrier_ref_raw):
+            raise GatewayRejected("Invalid carrier reference.")
+        carrier_reference = carrier_ref_raw
     if (
         not isinstance(identifier, str)
         or len(identifier) != 36
-        or (not synthetic and (not isinstance(sender, str) or not _PHONE.fullmatch(sender)))
         or type(amount) is not int
         or not 1000 <= amount <= 50000
         or type(occurred_at) is not int
@@ -250,7 +299,7 @@ def receive_event(
     sender_digest = (
         _digest("test-sender", b"android-probe")
         if synthetic
-        else _digest("sender", sender.encode("ascii"))
+        else hash_sender_phone(normalized_sender or "")
     )
     transfer_tuple = f"{device.recipient_digest}:{sender_digest}:{amount}:{occurred_at}".encode(
         "ascii"
@@ -265,16 +314,19 @@ def receive_event(
         state = GatewayObservation.State.UNMATCHED
         if GatewayObservation.objects.filter(transfer_digest=transfer_digest).exists():
             state = GatewayObservation.State.DUPLICATE
-        elif not timedelta(0) <= now - observation_at <= timedelta(minutes=10):
+        elif not timedelta(0) <= now - observation_at <= AUTO_VERIFY_WINDOW:
             state = GatewayObservation.State.REVIEW
-    GatewayObservation.objects.create(
+    observation = GatewayObservation.objects.create(
         device=device,
         event_id=event_id,
         payload_digest=payload_digest,
         transfer_digest=transfer_digest,
         sender_digest=sender_digest,
+        carrier_reference=carrier_reference,
         observation_at=observation_at,
         amount_millimes=amount,
         state=state,
     )
+    if not synthetic and state == GatewayObservation.State.UNMATCHED:
+        state = process_gateway_observation(observation=observation, now=now)
     return state, True

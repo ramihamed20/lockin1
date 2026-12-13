@@ -107,9 +107,14 @@ final class GatewaySetupView extends LinearLayout {
         };
         long last = prefs.getLong("last_ack", 0);
         String lastSeen = last == 0 ? "" : "\nآخر استجابة " + DateFormat.getDateTimeInstance().format(new Date(last));
+        String autoCredit = prefs.getString("server_auto_credit", "");
+        String autoLine = autoCredit.isEmpty() ? "" :
+            ("\nالاعتماد التلقائي في الخادم: " + ("on".equals(autoCredit) ? "مفعّل" : "متوقف (يدوي فقط)"));
+        String lastEvent = prefs.getString("last_event_state", "");
+        String eventLine = lastEvent.isEmpty() ? "" : ("\nآخر حالة متزامنة: " + lastEvent);
         try (GatewayQueue queue = new GatewayQueue(getContext())) {
             queue.discardExpired(System.currentTimeMillis() / 1000L);
-            status.setText(state + lastSeen + "\nأحداث معلّقة " + queue.count());
+            status.setText(state + lastSeen + autoLine + eventLine + "\nأحداث معلّقة " + queue.count());
         } catch (RuntimeException error) {
             status.setText(state + "\nتعذر قراءة قائمة الأحداث.");
         }

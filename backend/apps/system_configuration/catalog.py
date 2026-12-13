@@ -161,6 +161,17 @@ DEFINITIONS = {
             default=True,
         ),
         ConfigurationDefinition(
+            key="wallet.libyana_autopay_enabled",
+            name="Libyana Hybrid AutoPay automatic approval",
+            description=(
+                "Emergency switch controlling automatic Libyana wallet approval. "
+                "Disabling this immediately halts automatic credit while preserving "
+                "manual Telegram and Admin Panel payment approvals. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
             key="intelligence_core",
             name="Lock-in Intelligence core pipeline",
             description=(

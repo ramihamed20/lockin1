@@ -9,13 +9,29 @@ const labels = {
     agreed: "Wallet and voucher liabilities reconcile.", differences: "Accounting differences require review.",
     debit: "Debit in millimes", credit: "Credit in millimes", account: "Account",
     missing: "Wallet entries without a journal", vouchers: "Issued vouchers without a journal",
-    devices: "Devices", observations: "Transfer observations", empty: "No records yet.",
+    devices: "Gateway devices", observations: "Unmatched, matched & duplicate transfers", empty: "No records yet.",
     tests: "Synthetic device tests", test: "Synthetic observation",
-    gatewayMode: "This staging gateway records synthetic probes. Automatic Libyana checkout is unavailable.",
-    lastHeartbeat: "Last heartbeat", refresh: "Refresh", search: "Event or device UUID",
+    gatewayMode: "Libyana Hybrid AutoPay monitor. Manual Telegram and Admin Panel approvals always remain available.",
+    lastHeartbeat: "Last heartbeat", lastError: "Last error", refresh: "Refresh", search: "Event or device UUID",
     state: "Observation state", all: "All states", stats: "Observations in the last seven days",
     online: "Online", offline: "Offline", revoked: "Revoked",
     unmatched: "Unmatched", duplicate: "Potential duplicate", review: "Review required",
+    matched: "Matched (awaiting verification)", auto_approved: "Auto-approved", manual_approved: "Manually approved",
+    emergencyTitle: "Emergency Auto-Approval Switch",
+    emergencyNote: "Disabling automatic approval immediately stops automatic wallet credits without disabling manual payments.",
+    serverGateOff: "Server-level automatic credit is locked OFF (LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=false).",
+    serverGateOn: "Server-level automatic credit gate is ON.",
+    runtimeOn: "Runtime switch: ENABLED", runtimeOff: "Runtime switch: DISABLED",
+    switchReason: "Operational reason (min 8 chars)",
+    disableAuto: "Emergency Disable Auto-Approval", enableAuto: "Enable Auto-Approval Switch",
+    switchSaved: "Emergency switch updated.", switchFailed: "Could not update emergency switch.",
+    pendingPayments: "Pending Libyana payments",
+    autoApprovedPayments: "Automatically approved payments",
+    manualApprovedPayments: "Manually approved payments",
+    gatewayErrors: "Gateway errors",
+    auditHistory: "Financial audit history",
+    autoWindowActive: "Auto-verify window active (30m)",
+    autoWindowExpired: "Manual approval only (30m elapsed)",
     bank_clearing: "Bank transfer clearing", deferred_subscription: "Deferred subscription revenue",
     libyana_clearing: "Libyana transfer clearing", paid_wallet: "Paid wallet balances",
     promotion_expense: "Promotion expense", promotional_wallet: "Promotional wallet balances",
@@ -28,13 +44,29 @@ const labels = {
     agreed: "أرصدة المحفظة والأكواد مطابقة للدفتر.", differences: "الفروق المحاسبية تحتاج إلى مراجعة.",
     debit: "مدين بالمليم", credit: "دائن بالمليم", account: "الحساب",
     missing: "حركات المحفظة بلا قيد", vouchers: "أكواد صادرة بلا قيد",
-    devices: "الأجهزة", observations: "الحوالات المرصودة", empty: "لا توجد سجلات بعد.",
+    devices: "أجهزة البوابة", observations: "التحويلات غير المطابقة والمتطابقة والمكررة", empty: "لا توجد سجلات بعد.",
     tests: "اختبارات الأجهزة الاصطناعية", test: "رصد اصطناعي",
-    gatewayMode: "تسجّل بوابة الاختبار أحداثًا اصطناعية. الدفع التلقائي عبر ليبيانا غير متاح.",
-    lastHeartbeat: "آخر إشارة اتصال", refresh: "تحديث", search: "معرّف الحدث أو الجهاز",
+    gatewayMode: "لوحة مراقبة ليبيانا الهجين. تبقى الموافقة اليدوية عبر تيليجرام ولوحة التحكم متاحة دائمًا.",
+    lastHeartbeat: "آخر إشارة اتصال", lastError: "آخر خطأ", refresh: "تحديث", search: "معرّف الحدث أو الجهاز",
     state: "حالة الرصد", all: "كل الحالات", stats: "عمليات الرصد في آخر سبعة أيام",
     online: "متصل", offline: "غير متصل", revoked: "ملغى",
     unmatched: "غير مطابق", duplicate: "تكرار محتمل", review: "يحتاج إلى مراجعة",
+    matched: "متطابق (بانتظار التحقق)", auto_approved: "معتمد تلقائيًا", manual_approved: "معتمد يدويًا",
+    emergencyTitle: "مفتاح الطوارئ للاعتماد التلقائي",
+    emergencyNote: "إيقاف الاعتماد التلقائي يوقف الإيداع التلقائي فورًا دون تعطيل الدفع اليدوي.",
+    serverGateOff: "الاعتماد التلقائي مقفول على مستوى الخادم (LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=false).",
+    serverGateOn: "بوابة الاعتماد التلقائي مفعّلة على مستوى الخادم.",
+    runtimeOn: "حالة المفتاح: مفعّل", runtimeOff: "حالة المفتاح: متوقف",
+    switchReason: "السبب التشغيلي (8 أحرف على الأقل)",
+    disableAuto: "إيقاف طارئ للاعتماد التلقائي", enableAuto: "تفعيل مفتاح الاعتماد التلقائي",
+    switchSaved: "تم تحديث مفتاح الطوارئ.", switchFailed: "تعذر تحديث مفتاح الطوارئ.",
+    pendingPayments: "المدفوعات المعلّقة",
+    autoApprovedPayments: "المدفوعات المعتمدة تلقائيًا",
+    manualApprovedPayments: "المدفوعات المعتمدة يدويًا",
+    gatewayErrors: "أخطاء البوابة",
+    auditHistory: "سجل التدقيق المالي",
+    autoWindowActive: "نافذة التحقق التلقائي نشطة (30 دقيقة)",
+    autoWindowExpired: "للاعتماد اليدوي فقط (انتهت 30 دقيقة)",
     bank_clearing: "مقاصة التحويلات المصرفية", deferred_subscription: "إيراد الاشتراكات المؤجل",
     libyana_clearing: "مقاصة حوالات ليبيانا", paid_wallet: "أرصدة المحفظة المدفوعة",
     promotion_expense: "مصروف العروض الترويجية", promotional_wallet: "أرصدة المحفظة الترويجية",
@@ -42,6 +74,12 @@ const labels = {
     vouchers_liability: "الأكواد المدفوعة غير المستخدمة",
   },
 };
+
+function formatLyd(millimes) {
+  if (typeof millimes !== "string" || !/^\d+$/.test(millimes)) return "—";
+  const n = BigInt(millimes);
+  return `${new Intl.NumberFormat("en-LY").format(n / 1000n)}.${String(n % 1000n).padStart(3, "0")} LYD`;
+}
 
 export default function WalletFinanceReports({ kind }) {
   const { locale, direction } = useI18n();
@@ -52,6 +90,9 @@ export default function WalletFinanceReports({ kind }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [state, setState] = useState("");
+  const [switchReason, setSwitchReason] = useState("");
+  const [switchBusy, setSwitchBusy] = useState(false);
+  const [switchNotice, setSwitchNotice] = useState("");
   const path = kind === "trial" ? "trial-balance" : "gateway";
 
   useEffect(() => {
@@ -72,6 +113,32 @@ export default function WalletFinanceReports({ kind }) {
     setRevision(value => value + 1);
   }
 
+  async function toggleEmergencySwitch(nextEnabled) {
+    if (switchBusy || switchReason.trim().length < 8) return;
+    setSwitchBusy(true);
+    setSwitchNotice("");
+    try {
+      await request("/wallet-admin-pilot/gateway", {
+        method: "POST",
+        body: {
+          action: "toggle_autopay",
+          enabled: nextEnabled,
+          reason: switchReason.trim(),
+          attested: true,
+        },
+        retryable: false,
+        allowOfflineQueue: false,
+      });
+      setSwitchReason("");
+      setSwitchNotice(copy.switchSaved);
+      refresh();
+    } catch {
+      setSwitchNotice(copy.switchFailed);
+    } finally {
+      setSwitchBusy(false);
+    }
+  }
+
   return <section className="wallet-panel" dir={direction}>
     <h2>{copy[kind]}</h2>
     {kind === "gateway" && <>
@@ -80,7 +147,9 @@ export default function WalletFinanceReports({ kind }) {
         <label>{copy.search} <input dir="ltr" maxLength={36} value={search} onChange={event => setSearch(event.target.value)} /></label>
         <label>{copy.state} <select value={state} onChange={event => { setState(event.target.value); refresh(); }}>
           <option value="">{copy.all}</option>
-          {["test", "unmatched", "review", "duplicate"].map(value => <option key={value} value={value}>{copy[value]}</option>)}
+          {["test", "unmatched", "matched", "auto_approved", "manual_approved", "review", "duplicate"].map(value =>
+            <option key={value} value={value}>{copy[value]}</option>
+          )}
         </select></label>
         <button type="submit">{copy.refresh}</button>
       </form>
@@ -103,27 +172,97 @@ export default function WalletFinanceReports({ kind }) {
       </table>
     </>}
     {result && kind === "gateway" && <>
+      {result.autopay_switch && <section className="wallet-panel" aria-label={copy.emergencyTitle}>
+        <h3>{copy.emergencyTitle}</h3>
+        <p>{copy.emergencyNote}</p>
+        <p><strong>{result.autopay_switch.server_enabled ? copy.serverGateOn : copy.serverGateOff}</strong></p>
+        <p>{result.autopay_switch.runtime_enabled ? copy.runtimeOn : copy.runtimeOff}</p>
+        {switchNotice && <p role="status">{switchNotice}</p>}
+        {result.can_manage && <form className="wallet-admin-form" onSubmit={event => {
+          event.preventDefault();
+          toggleEmergencySwitch(!result.autopay_switch.runtime_enabled);
+        }}>
+          <label>{copy.switchReason}
+            <input minLength={8} maxLength={300} required value={switchReason} onChange={event => setSwitchReason(event.target.value)} />
+          </label>
+          <button type="submit" disabled={switchBusy || switchReason.trim().length < 8}>
+            {result.autopay_switch.runtime_enabled ? copy.disableAuto : copy.enableAuto}
+          </button>
+        </form>}
+      </section>}
+
       <h3>{copy.stats}</h3>
       {Object.keys(result.last_seven_days).length ? <ul className="wallet-list">
         {Object.entries(result.last_seven_days).map(([status, count]) => <li key={status}>
-          <span>{copy[status]}</span><bdi>{count.toLocaleString(locale)}</bdi>
+          <span>{copy[status] || status}</span><bdi>{count.toLocaleString(locale)}</bdi>
         </li>)}
       </ul> : <p>{copy.empty}</p>}
+
       <h3>{copy.devices}</h3>
       {!result.devices.length && <p>{copy.empty}</p>}
       <ul className="wallet-list">{result.devices.map(device => <li key={device.id}>
         <div><strong>{device.label}</strong><small><bdi>{device.id}</bdi></small></div>
-        <div><span>{copy[device.status]}</span>{device.last_heartbeat_at && <small>{copy.lastHeartbeat}{" "}
-          <time dateTime={device.last_heartbeat_at}>{new Date(device.last_heartbeat_at).toLocaleString(locale)}</time>
-        </small>}</div>
+        <div>
+          <span>{copy[device.status]}</span>
+          {device.last_heartbeat_at && <small>{copy.lastHeartbeat}{" "}
+            <time dateTime={device.last_heartbeat_at}>{new Date(device.last_heartbeat_at).toLocaleString(locale)}</time>
+          </small>}
+          {device.last_error_code && <small>{copy.lastError}: <bdi>{device.last_error_code}</bdi></small>}
+        </div>
       </li>)}</ul>
+
+      <h3>{copy.pendingPayments}</h3>
+      {!result.pending_payments?.length ? <p>{copy.empty}</p> : <ul className="wallet-list">
+        {result.pending_payments.map(item => <li key={item.id}>
+          <div><strong>{item.name}</strong><small><bdi>{item.id}</bdi></small>
+            <small>{item.within_auto_window ? copy.autoWindowActive : copy.autoWindowExpired}</small></div>
+          <bdi>{formatLyd(item.amount_millimes)}</bdi>
+        </li>)}
+      </ul>}
+
+      <h3>{copy.autoApprovedPayments}</h3>
+      {!result.auto_approved_payments?.length ? <p>{copy.empty}</p> : <ul className="wallet-list">
+        {result.auto_approved_payments.map(item => <li key={item.id}>
+          <div><strong>{item.name}</strong><small><bdi>{item.id}</bdi></small>
+            <small>{new Date(item.created_at).toLocaleString(locale)}</small></div>
+          <bdi>{formatLyd(item.amount_millimes)}</bdi>
+        </li>)}
+      </ul>}
+
+      <h3>{copy.manualApprovedPayments}</h3>
+      {!result.manual_approved_payments?.length ? <p>{copy.empty}</p> : <ul className="wallet-list">
+        {result.manual_approved_payments.map(item => <li key={item.id}>
+          <div><strong>{item.name} ({item.approval_mode})</strong><small><bdi>{item.id}</bdi></small>
+            <small>{new Date(item.created_at).toLocaleString(locale)}</small></div>
+          <bdi>{formatLyd(item.amount_millimes)}</bdi>
+        </li>)}
+      </ul>}
+
       <h3>{copy.observations}</h3>
       {!result.observations.length && <p>{copy.empty}</p>}
       <ul className="wallet-list">{result.observations.map(event => <li key={event.device_id + event.event_id}>
-        <div><strong>{copy[event.state]}</strong><small><bdi>{event.event_id}</bdi></small>
+        <div><strong>{copy[event.state] || event.state}</strong><small><bdi>{event.event_id}</bdi></small>
           <small>{new Date(event.received_at).toLocaleString(locale)}</small></div>
-        <bdi>{event.amount_millimes}</bdi>
+        <bdi>{formatLyd(event.amount_millimes)}</bdi>
       </li>)}</ul>
+
+      <h3>{copy.gatewayErrors}</h3>
+      {!result.gateway_errors?.length ? <p>{copy.empty}</p> : <ul className="wallet-list">
+        {result.gateway_errors.map(err => <li key={err.id}>
+          <div><strong><bdi>{err.code}</bdi></strong><small><bdi>{err.device_id}</bdi></small></div>
+          <small>{new Date(err.occurred_at).toLocaleString(locale)}</small>
+        </li>)}
+      </ul>}
+
+      <h3>{copy.auditHistory}</h3>
+      {!result.audit_history?.length ? <p>{copy.empty}</p> : <ul className="wallet-list">
+        {result.audit_history.map(item => <li key={item.id}>
+          <div><strong><bdi>{item.action}</bdi></strong><small><bdi>{item.target_id}</bdi></small>
+            {item.reason && <small>{item.reason}</small>}</div>
+          <small>{new Date(item.occurred_at).toLocaleString(locale)}</small>
+        </li>)}
+      </ul>}
+
       {!!result.test_observations?.length && <>
         <h3>{copy.tests}</h3>
         <ul className="wallet-list">{result.test_observations.map(event => <li key={event.device_id + event.event_id}>

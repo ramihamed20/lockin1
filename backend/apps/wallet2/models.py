@@ -205,7 +205,7 @@ class FundingReference(models.Model):
 
 
 class TransferTopup(models.Model):
-    """Requested deposit; review is manual and separate from settlement."""
+    """Requested deposit; supports manual approval and verified hybrid AutoPay."""
     class Channel(models.TextChoices):
         LIBYANA = "libyana", "Libyana"
         BANK = "bank", "Bank transfer"
@@ -216,6 +216,11 @@ class TransferTopup(models.Model):
         CREDITED = "credited", "Credited"
         CANCELLED = "cancelled", "Cancelled"
 
+    class ApprovalMode(models.TextChoices):
+        MANUAL = "manual", "Manual"
+        TELEGRAM = "telegram", "Manual (Telegram)"
+        AUTOMATIC = "automatic", "Automatic"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     account = models.ForeignKey(
         "subscriptions.SubscriptionAccount", on_delete=models.PROTECT,
@@ -225,6 +230,9 @@ class TransferTopup(models.Model):
     amount_millimes = models.PositiveBigIntegerField()
     idempotency_key = models.CharField(max_length=100)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    approval_mode = models.CharField(max_length=12, choices=ApprovalMode.choices, blank=True, default="")
+    sender_digest = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    auto_verify_expires_at = models.DateTimeField(null=True, blank=True)
     evidence_required = models.BooleanField(default=False)
     settlement = models.OneToOneField(
         FundingReference, on_delete=models.PROTECT, null=True, blank=True,
@@ -242,6 +250,13 @@ class TransferTopup(models.Model):
         WalletEntry, on_delete=models.PROTECT, null=True, blank=True,
         related_name="transfer_topup",
     )
+    matched_observation = models.OneToOneField(
+        "GatewayObservation", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="matched_topup",
+    )
+    telegram_chat_id = models.CharField(max_length=32, blank=True, default="")
+    telegram_message_id = models.BigIntegerField(null=True, blank=True)
+    telegram_message_text = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -250,19 +265,38 @@ class TransferTopup(models.Model):
             models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet2_topup_amount_positive"),
             models.CheckConstraint(condition=Q(channel__in=("libyana", "bank")), name="wallet2_topup_channel_valid"),
             models.CheckConstraint(
+                condition=Q(approval_mode__in=("", "manual", "telegram", "automatic")),
+                name="wallet3_topup_approval_mode_valid",
+            ),
+            models.CheckConstraint(
                 condition=(
                     Q(status__in=("pending", "cancelled"), settlement__isnull=True,
-                      reviewed_by__isnull=True, approved_by__isnull=True, entry__isnull=True)
+                      reviewed_by__isnull=True, approved_by__isnull=True, entry__isnull=True,
+                      approval_mode="")
                     | Q(status="review", settlement__isnull=False, reviewed_by__isnull=False,
-                        approved_by__isnull=True, entry__isnull=True)
-                    | (Q(status="credited", settlement__isnull=False, reviewed_by__isnull=False,
+                        approved_by__isnull=True, entry__isnull=True, approval_mode="")
+                    | (Q(status="credited", approval_mode__in=("", "manual"),
+                         settlement__isnull=False, reviewed_by__isnull=False,
                          approved_by__isnull=False, entry__isnull=False)
                        & ~Q(reviewed_by=models.F("approved_by")))
+                    | Q(status="credited", approval_mode="telegram",
+                        settlement__isnull=False, reviewed_by__isnull=True,
+                        approved_by__isnull=False, entry__isnull=False)
+                    | Q(status="credited", approval_mode="automatic",
+                        settlement__isnull=False, reviewed_by__isnull=True,
+                        approved_by__isnull=True, entry__isnull=False,
+                        matched_observation__isnull=False)
                 ),
                 name="wallet2_topup_state_valid",
             ),
         ]
-        indexes = [models.Index(fields=("status", "created_at"), name="wallet2_topup_review_idx")]
+        indexes = [
+            models.Index(fields=("status", "created_at"), name="wallet2_topup_review_idx"),
+            models.Index(
+                fields=("channel", "status", "sender_digest", "amount_millimes"),
+                name="wallet3_topup_automatch_idx",
+            ),
+        ]
 
 
 class ProviderSettlement(models.Model):
@@ -458,7 +492,7 @@ class JournalLine(models.Model):
 
 
 class GatewayDevice(models.Model):
-    """Enrolled signing key for a dedicated test gateway."""
+    """Enrolled signing key for a Libyana Android gateway."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     label = models.CharField(max_length=80)
@@ -466,27 +500,33 @@ class GatewayDevice(models.Model):
     recipient_digest = models.CharField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
     last_heartbeat_at = models.DateTimeField(null=True)
+    last_error_at = models.DateTimeField(null=True, blank=True)
+    last_error_code = models.CharField(max_length=64, blank=True, default="")
     revoked_at = models.DateTimeField(null=True)
 
 
 class GatewayObservation(models.Model):
-    """Durable transfer evidence awaiting independent review."""
+    """Durable transfer evidence awaiting independent review or verified settlement."""
 
     class State(models.TextChoices):
         UNMATCHED = "unmatched", "Unmatched"
         REVIEW = "review", "Review required"
         DUPLICATE = "duplicate", "Potential duplicate"
         TEST = "test", "Synthetic device test"
+        MATCHED = "matched", "Matched awaiting verification"
+        AUTO_APPROVED = "auto_approved", "Automatically approved"
+        MANUAL_APPROVED = "manual_approved", "Manually approved"
 
     device = models.ForeignKey(GatewayDevice, on_delete=models.PROTECT, related_name="observations")
     event_id = models.UUIDField()
     payload_digest = models.CharField(max_length=64)
     transfer_digest = models.CharField(max_length=64, db_index=True)
     sender_digest = models.CharField(max_length=64)
+    carrier_reference = models.CharField(max_length=64, blank=True, default="")
     observation_at = models.DateTimeField()
     received_at = models.DateTimeField(auto_now_add=True)
     amount_millimes = models.PositiveIntegerField()
-    state = models.CharField(max_length=12, choices=State.choices)
+    state = models.CharField(max_length=16, choices=State.choices)
 
     class Meta:
         constraints = [
@@ -496,7 +536,17 @@ class GatewayObservation(models.Model):
                 name="wallet3_gateway_amount_range",
             ),
             models.CheckConstraint(
-                condition=Q(state__in=("unmatched", "review", "duplicate", "test")),
+                condition=Q(
+                    state__in=(
+                        "unmatched",
+                        "review",
+                        "duplicate",
+                        "test",
+                        "matched",
+                        "auto_approved",
+                        "manual_approved",
+                    )
+                ),
                 name="wallet3_gateway_state_valid",
             ),
         ]

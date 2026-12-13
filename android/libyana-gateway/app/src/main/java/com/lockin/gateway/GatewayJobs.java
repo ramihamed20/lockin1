@@ -38,6 +38,7 @@ public final class GatewayJobs extends JobService {
 
     static void start(Context context) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+        if (scheduler == null) return;
         if (scheduler.getPendingJob(HEARTBEAT_JOB) == null) {
             recordSchedule(context, scheduler.schedule(builder(context, HEARTBEAT_JOB)
                 .setPeriodic(JobInfo.getMinPeriodMillis()).build()));
@@ -47,6 +48,7 @@ public final class GatewayJobs extends JobService {
 
     static void deliver(Context context) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+        if (scheduler == null) return;
         if (scheduler.getPendingJob(DELIVERY_JOB) == null) {
             recordSchedule(context, scheduler.schedule(builder(context, DELIVERY_JOB)
                 .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL).build()));
@@ -56,8 +58,10 @@ public final class GatewayJobs extends JobService {
     static void pause(Context context) {
         preferences(context).edit().putBoolean("active", false).commit();
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        scheduler.cancel(HEARTBEAT_JOB);
-        scheduler.cancel(DELIVERY_JOB);
+        if (scheduler != null) {
+            scheduler.cancel(HEARTBEAT_JOB);
+            scheduler.cancel(DELIVERY_JOB);
+        }
     }
 
     private static void recordSchedule(Context context, int result) {
@@ -113,16 +117,35 @@ public final class GatewayJobs extends JobService {
             String binding = binding(endpoint, device);
             PrivateKey key = DeviceKeys.signer();
             queue.discardExpired(System.currentTimeMillis() / 1000L);
-            GatewayTransport.Result result = GatewayTransport.send(endpoint, device, key,
+            GatewayTransport.Response heartbeat = GatewayTransport.send(endpoint, device, key,
                 GatewayProtocol.HEARTBEAT, "heartbeat");
-            if (result != GatewayTransport.Result.ACCEPTED) return retain(prefs, result);
-            prefs.edit().putLong("last_ack", System.currentTimeMillis()).putString("status", "online").apply();
+            if (heartbeat.result != GatewayTransport.Result.ACCEPTED) {
+                return retain(prefs, heartbeat.result);
+            }
+            SharedPreferences.Editor editor = prefs.edit()
+                .putLong("last_ack", System.currentTimeMillis())
+                .putString("status", "online");
+            if (heartbeat.autoCreditStatus != null) {
+                editor.putString("server_auto_credit", heartbeat.autoCreditStatus);
+            }
+            editor.apply();
             for (int sent = 0; sent < DELIVERY_LIMIT && isActive(prefs); sent++) {
                 GatewayQueue.Item item = queue.next(binding);
                 if (item == null) return false;
-                result = GatewayTransport.send(endpoint, device, key, item.body, "test");
-                if (result != GatewayTransport.Result.ACCEPTED) return retain(prefs, result);
+                String expectedState = item.isSyntheticProbe() ? "test" : null;
+                GatewayTransport.Response response = GatewayTransport.send(
+                    endpoint, device, key, item.body, expectedState
+                );
+                if (response.result != GatewayTransport.Result.ACCEPTED) {
+                    return retain(prefs, response.result);
+                }
                 queue.delivered(binding, item.id);
+                SharedPreferences.Editor sync = prefs.edit();
+                if (response.state != null) sync.putString("last_event_state", response.state);
+                if (response.autoCreditStatus != null) {
+                    sync.putString("server_auto_credit", response.autoCreditStatus);
+                }
+                sync.apply();
             }
             return isActive(prefs) && queue.next(binding) != null;
         } catch (GeneralSecurityException | IOException | RuntimeException failure) {

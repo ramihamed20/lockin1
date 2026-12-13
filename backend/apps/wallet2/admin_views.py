@@ -28,6 +28,7 @@ from .accounting import accounting_enabled, accounting_snapshot
 from .bank_refunds import bank_refunds_enabled
 from .checkout import to_millimes
 from .gateway import gateway_enabled, heartbeat_timeout
+from .libyana_autopay import get_autopay_switch_state, set_autopay_emergency_switch
 from .refunds import complete_wallet_refund
 from .issuance import approve_funding, issue_voucher, request_funding
 from .models import BankRefundEvidence, GatewayDevice, GatewayObservation, PrepaidCode, ProviderSettlement, TransferTopup, VoucherBatch, VoucherFunding, Wallet, WalletEntry, WalletRestrictionEvent
@@ -95,6 +96,18 @@ class AdminActionSerializer(serializers.Serializer):
         return attrs
 
 
+class GatewaySwitchSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=("toggle_autopay",))
+    enabled = serializers.BooleanField(required=True)
+    reason = serializers.CharField(min_length=8, max_length=300, required=True)
+    attested = serializers.BooleanField(required=True)
+
+    def validate(self, attrs):
+        if attrs["attested"] is not True:
+            raise serializers.ValidationError("Explicit confirmation required.")
+        return attrs
+
+
 class WalletAdminPrivateView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -142,10 +155,11 @@ class WalletAccountingView(WalletAdminPrivateView):
 
 class WalletGatewayReviewView(WalletAdminPrivateView):
     def get(self, request):
-        operator(request)
+        user = operator(request)
         if not gateway_enabled():
             raise NotFound()
-        offline_before = timezone.now() - heartbeat_timeout()
+        now = timezone.now()
+        offline_before = now - heartbeat_timeout()
         devices = GatewayDevice.objects.order_by("label", "id")[:50]
         observations = GatewayObservation.objects.order_by("-received_at", "-id")
         state = request.query_params.get("state", "")
@@ -163,29 +177,115 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
         reviews = observations.exclude(state=GatewayObservation.State.TEST)[:50]
         tests = observations.filter(state=GatewayObservation.State.TEST)[:15]
 
+        libyana_topups = TransferTopup.objects.filter(
+            channel=TransferTopup.Channel.LIBYANA
+        ).select_related("account").order_by("-created_at", "-id")
+        pending_payments = libyana_topups.filter(
+            status__in=(TransferTopup.Status.PENDING, TransferTopup.Status.REVIEW)
+        )[:50]
+        auto_approved = libyana_topups.filter(
+            status=TransferTopup.Status.CREDITED,
+            approval_mode=TransferTopup.ApprovalMode.AUTOMATIC,
+        )[:50]
+        manual_approved = libyana_topups.filter(
+            status=TransferTopup.Status.CREDITED,
+            approval_mode__in=("", TransferTopup.ApprovalMode.MANUAL, TransferTopup.ApprovalMode.TELEGRAM),
+        )[:50]
+
+        gateway_errors = AuditRecord.objects.filter(
+            domain="wallet2", action="wallet3.gateway_device_error"
+        ).order_by("-occurred_at", "-id")[:50]
+
+        audit_history = (
+            AuditRecord.objects.filter(domain="wallet2").order_by("-occurred_at", "-id")[:50]
+            if has_operational_capability(user, "audit.view")
+            else []
+        )
+
         def rows(items):
             return [
                 {"event_id": str(item.event_id), "device_id": str(item.device_id), "state": item.state,
-                 "amount_millimes": str(item.amount_millimes), "received_at": item.received_at}
+                 "amount_millimes": str(item.amount_millimes), "received_at": item.received_at,
+                 "carrier_reference": item.carrier_reference or None}
                 for item in items
             ]
 
+        def payment_rows(items):
+            return [
+                {
+                    "id": str(t.pk),
+                    "name": t.account.display_name,
+                    "status": t.status,
+                    "approval_mode": t.approval_mode or "manual",
+                    "amount_millimes": str(t.amount_millimes),
+                    "created_at": t.created_at.isoformat(),
+                    "auto_verify_expires_at": (
+                        t.auto_verify_expires_at.isoformat() if t.auto_verify_expires_at else None
+                    ),
+                    "within_auto_window": bool(
+                        t.status == TransferTopup.Status.PENDING
+                        and t.auto_verify_expires_at
+                        and t.auto_verify_expires_at >= now
+                    ),
+                }
+                for t in items
+            ]
+
         return no_store({
+            "can_manage": has_operational_capability(user, "payments.manage"),
+            "autopay_switch": get_autopay_switch_state(),
             "devices": [
                 {"id": str(device.pk), "label": device.label,
                  "status": ("revoked" if device.revoked_at else
                             "online" if device.last_heartbeat_at and
                             device.last_heartbeat_at >= offline_before else "offline"),
-                 "last_heartbeat_at": device.last_heartbeat_at}
+                 "last_heartbeat_at": device.last_heartbeat_at,
+                 "last_error_at": device.last_error_at,
+                 "last_error_code": device.last_error_code or None}
                 for device in devices
             ],
             "observations": rows(reviews),
             "test_observations": rows(tests),
+            "pending_payments": payment_rows(pending_payments),
+            "auto_approved_payments": payment_rows(auto_approved),
+            "manual_approved_payments": payment_rows(manual_approved),
+            "gateway_errors": [
+                {"id": str(e.pk), "device_id": e.target_id, "code": e.reason,
+                 "occurred_at": e.occurred_at.isoformat()}
+                for e in gateway_errors
+            ],
+            "audit_history": [
+                {"id": str(a.pk), "action": a.action, "target_id": a.target_id,
+                 "reason": a.reason, "occurred_at": a.occurred_at.isoformat()}
+                for a in audit_history
+            ],
             "last_seven_days": dict(
-                GatewayObservation.objects.filter(received_at__gte=timezone.now() - timedelta(days=7))
+                GatewayObservation.objects.filter(received_at__gte=now - timedelta(days=7))
                 .order_by().values("state").annotate(total=Count("pk")).values_list("state", "total")
             ),
         })
+
+    def post(self, request):
+        user = operator(request, write=True)
+        if not gateway_enabled():
+            raise NotFound()
+        scope = "wallet2_gateway_switch"
+        key_hash = auth_attempt_fingerprint(scope=scope, identifier=str(user.pk), remote_address="")
+        if reserve_attempts([AttemptBudget(scope, key_hash, 300, 20)]) is None:
+            raise Throttled(wait=300)
+        serializer = GatewaySwitchSerializer(data=request.data)
+        if not serializer.is_valid():
+            raise ValidationError({"detail": "Invalid emergency switch action."})
+        d = serializer.validated_data
+        try:
+            state = set_autopay_emergency_switch(
+                actor=user,
+                enabled=d["enabled"],
+                reason=d["reason"],
+            )
+        except ValueError as error:
+            raise ValidationError({"detail": str(error)}) from None
+        return no_store({"autopay_switch": state})
 
 
 class WalletAdminPilotView(WalletAdminPrivateView):

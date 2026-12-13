@@ -8,7 +8,8 @@ from apps.accounts.rate_limits import AttemptBudget, reserve_attempts
 from apps.accounts.services import auth_attempt_fingerprint
 from platform_core.network import client_ip
 
-from .gateway import MAX_BODY_BYTES, gateway_enabled, receive_event
+from .gateway import MAX_BODY_BYTES, gateway_enabled, receive_event, record_gateway_error
+from .libyana_autopay import auto_credit_effective_enabled
 
 
 class GatewayEventView(APIView):
@@ -51,6 +52,12 @@ class GatewayEventView(APIView):
                 signature=request.headers.get("X-Wallet-Gateway-Signature", ""),
                 body=request.body,
             )
-        except ValueError:
+        except ValueError as error:
+            record_gateway_error(
+                device_id=device,
+                code=str(error).lower().replace(" ", "_")[:48],
+            )
             raise PermissionDenied("Gateway event refused.") from None
-        return Response({"state": state, "created": created}, status=201 if created else 200)
+        response = Response({"state": state, "created": created}, status=201 if created else 200)
+        response["X-Wallet-Gateway-Auto-Credit"] = "on" if auto_credit_effective_enabled() else "off"
+        return response

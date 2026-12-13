@@ -74,6 +74,7 @@ class ActionSerializer(serializers.Serializer):
     )
     wallet_contribution_millimes = serializers.RegexField(r"^(0|[1-9][0-9]{0,17})$", required=False)
     channel = serializers.ChoiceField(choices=("libyana", "bank"), required=False)
+    sender_phone = serializers.CharField(max_length=24, required=False, allow_blank=True, write_only=True)
     amount_millimes = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
     topup_id = serializers.UUIDField(required=False)
     plan_id = serializers.UUIDField(required=False)
@@ -102,6 +103,8 @@ class ActionSerializer(serializers.Serializer):
                   "consent_refund": {"claim_id", "approved_amount_minor", "consent_to_wallet"},
                   "withdraw_refund_consent": {"claim_id"}}
         allowed = fields[attrs["action"]] | {"action"}
+        if attrs["action"] == "request" and "sender_phone" in attrs:
+            allowed |= {"sender_phone"}
         funding = {"card_codes", "wallet_contribution_millimes"}
         if set(attrs) & funding and attrs["action"] in {
             "purchase", "renewal", "upgrade", "installments", "trial_conversion", "trial_installments",
@@ -205,6 +208,8 @@ class WalletPilotView(WalletPrivateView):
             "entries": [{"id": str(e.pk), "direction": e.direction, "source": e.source,
                          "amount_millimes": str(e.amount_millimes), "created_at": e.created_at.isoformat()} for e in entries],
             "topups": [{"id": str(t.pk), "channel": t.channel, "status": t.status,
+                        "approval_mode": t.approval_mode or None,
+                        "auto_verify_expires_at": t.auto_verify_expires_at.isoformat() if t.auto_verify_expires_at else None,
                         "bank_intent_reference": str(t.pk) if t.evidence_required or (bank_enabled and t.channel == "bank") else None,
                         "amount_millimes": str(t.amount_millimes), "created_at": t.created_at.isoformat()} for t in topups],
         })
@@ -231,8 +236,14 @@ class WalletPilotView(WalletPrivateView):
                 entry = redeem_prepaid_code(account_id=account.pk, authenticated_user_id=user.pk, code=data["code"])
                 return Response({"entry_id": str(entry.pk)})
             if data["action"] == "request":
-                topup = request_topup(account_id=account.pk, authenticated_user_id=user.pk,
-                    channel=data["channel"], amount_millimes=int(data["amount_millimes"]), idempotency_key=key)
+                topup = request_topup(
+                    account_id=account.pk,
+                    authenticated_user_id=user.pk,
+                    channel=data["channel"],
+                    amount_millimes=int(data["amount_millimes"]),
+                    idempotency_key=key,
+                    sender_phone=data.get("sender_phone", ""),
+                )
                 return Response({"topup_id": str(topup.pk), "status": topup.status})
             if data["action"] == "cancel":
                 topup = cancel_topup(account_id=account.pk, authenticated_user_id=user.pk, topup_id=data["topup_id"])

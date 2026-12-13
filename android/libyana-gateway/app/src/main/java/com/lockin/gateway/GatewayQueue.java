@@ -30,6 +30,27 @@ final class GatewayQueue extends SQLiteOpenHelper {
 
     boolean enqueue(String binding, long now) throws IOException, GeneralSecurityException {
         UUID id = UUID.randomUUID();
+        return enqueuePayload(binding, id, now, GatewayProtocol.testTransfer(id, now));
+    }
+
+    boolean enqueueTransfer(
+        String binding,
+        LibyanaParser.Transfer transfer,
+        long observedAtSeconds
+    ) throws IOException, GeneralSecurityException {
+        UUID id = UUID.randomUUID();
+        byte[] payload = GatewayProtocol.transfer(
+            id,
+            transfer.senderPhone,
+            transfer.millimes,
+            observedAtSeconds,
+            transfer.carrierReference
+        );
+        return enqueuePayload(binding, id, observedAtSeconds, payload);
+    }
+
+    private boolean enqueuePayload(String binding, UUID id, long now, byte[] plaintext)
+        throws IOException, GeneralSecurityException {
         Cipher cipher = Cipher.getInstance(CIPHER);
         cipher.init(Cipher.ENCRYPT_MODE, DeviceKeys.outboxKey(true));
         cipher.updateAAD(authenticatedContext(binding, id.toString()));
@@ -38,7 +59,7 @@ final class GatewayQueue extends SQLiteOpenHelper {
         values.put("binding", binding);
         values.put("created", now);
         values.put("nonce", cipher.getIV());
-        values.put("body", cipher.doFinal(GatewayProtocol.testTransfer(id, now)));
+        values.put("body", cipher.doFinal(plaintext));
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -89,5 +110,10 @@ final class GatewayQueue extends SQLiteOpenHelper {
         final byte[] body;
 
         Item(String id, byte[] body) { this.id = id; this.body = body; }
+
+        boolean isSyntheticProbe() {
+            String text = new String(body, StandardCharsets.UTF_8);
+            return text.contains("\"type\":\"test_transfer\"");
+        }
     }
 }
