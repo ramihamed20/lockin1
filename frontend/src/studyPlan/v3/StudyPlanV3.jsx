@@ -804,10 +804,10 @@ export default function StudyPlanV3({
               <div className="sp3-task-head">
                 <h2 style={{ margin: 0 }}>{tr("calendarWindow")}</h2>
                 <div className="sp3-task-actions">
-                  <button type="button" className="btn btn-soft compact" onClick={() => { calendarRequest.current?.abort(); setCalData(null); setCalStart((d) => shiftIsoDate(d, -14)); }}>
+                  <button type="button" className="btn btn-soft compact" onClick={() => { calendarRequest.current?.abort(); calendarFresh.current.at = 0; setCalData(null); setCalStart((d) => shiftIsoDate(d, -14)); }}>
                     {tr("prevWindow")}
                   </button>
-                  <button type="button" className="btn btn-soft compact" onClick={() => { calendarRequest.current?.abort(); setCalData(null); setCalStart((d) => shiftIsoDate(d, 14)); }}>
+                  <button type="button" className="btn btn-soft compact" onClick={() => { calendarRequest.current?.abort(); calendarFresh.current.at = 0; setCalData(null); setCalStart((d) => shiftIsoDate(d, 14)); }}>
                     {tr("nextWindow")}
                   </button>
                 </div>
