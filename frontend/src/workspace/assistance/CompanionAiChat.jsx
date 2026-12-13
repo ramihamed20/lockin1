@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { MessageCircle, RotateCcw, Send, Sparkles, X } from "lucide-react";
+import { RotateCcw, Send, Sparkles, X } from "lucide-react";
 import { intelligenceApi } from "../../api/intelligence.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
 
@@ -27,7 +27,6 @@ export function CompanionAiChat({
   page = 1,
   messages = [],
   onMessagesChange,
-  onShowIdea = null,
   onClose,
   onMotionPhase,
   planContext = false,
@@ -54,9 +53,15 @@ export function CompanionAiChat({
   const requestIdRef = useRef(0);
 
   useEffect(() => {
-    inputRef.current?.focus({ preventScroll: true });
+    if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus({ preventScroll: true });
   }, []);
 
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight + 2, 120) + "px";
+  }, [draft]);
   useEffect(() => {
     const node = threadRef.current;
     if (node) node.scrollTop = node.scrollHeight;
@@ -135,7 +140,7 @@ export function CompanionAiChat({
   }
 
   function handleKeyDown(event) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
       event.preventDefault();
       void sendText(draft);
     }
@@ -143,7 +148,7 @@ export function CompanionAiChat({
 
   return (
     <section
-      className="study-companion-panel study-companion-chat"
+      className={`study-companion-panel study-companion-chat${embedded ? "" : " is-reader-chat"}`}
       role={embedded ? "region" : "dialog"}
       aria-modal={embedded ? undefined : false}
       aria-labelledby={embedded ? undefined : headingId}
@@ -169,28 +174,8 @@ export function CompanionAiChat({
         </button>
       </header>}
 
-      {(!embedded || messages.length > 0) && <div className="study-companion-mode-tabs" role={embedded ? "group" : "tablist"} aria-label={t("studyCompanion.name")}>
-        {onShowIdea && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected="false"
-            onClick={onShowIdea}
-          >
-            <Sparkles size={14} aria-hidden="true" />
-            <span>{isAr ? "بطاقة الصفحة" : "Page Card"}</span>
-          </button>
-        )}
-        {!embedded && <button
-          type="button"
-          role="tab"
-          aria-selected="true"
-          className="is-active"
-        >
-          <MessageCircle size={14} aria-hidden="true" />
-          <span>{isAr ? `دردشة ${companionName}` : `${companionName} AI Chat`}</span>
-        </button>}
-        {messages.length > 0 && (
+      {messages.length > 0 && <div className="study-companion-mode-tabs study-companion-chat-tools" role="group">
+        {(
           <button
             type="button"
             className="study-companion-chat-clear"
@@ -271,8 +256,8 @@ export function CompanionAiChat({
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={
-            planContext ? (isAr ? `تحدث مع ${companionName} عن خطتك...` : `Talk to ${companionName} about your plan...`) : isAr
-              ? `اسأل ${companionName} عن الشيت...`
+            planContext ? (isAr ? "اكتب سؤالك عن خطتك…" : `Talk to ${companionName} about your plan...`) : isAr
+              ? "اكتب سؤالك عن الشيت…"
               : `Ask ${companionName} about this sheet...`
           }
           aria-label={
