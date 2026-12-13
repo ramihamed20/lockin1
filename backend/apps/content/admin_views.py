@@ -383,6 +383,7 @@ def serialize_sheet(
         ),
         "revision": sheet.revision,
         "block_file_export": sheet.block_file_export,
+        "exam_classification": sheet.exam_classification,
         "published_at": sheet.published_at,
         "archived_at": sheet.archived_at,
         "question_count": question_count,

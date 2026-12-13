@@ -571,6 +571,22 @@ def update_sheet(
 ) -> LearningObject:
     # A policy toggle must take effect immediately without creating a new
     # content version, unpublishing the sheet, or resetting saved student work.
+    if "exam_classification" in changes:
+        if len(changes) != 1 or not is_content_administrator(actor):
+            raise ContentRuleError("Administrator classification must be updated separately.")
+        current = LearningObject.objects.select_for_update().get(id=sheet_id)
+        if current.revision != expected_revision:
+            raise ContentConflictError("This sheet changed. Reload and try again.")
+        classification = str(changes["exam_classification"])
+        if classification not in ("unclassified", "midterm", "final", "both"):
+            raise ContentRuleError("Invalid exam classification.")
+        if current.exam_classification != classification:
+            before = {"exam_classification": current.exam_classification, "revision": current.revision}
+            current.exam_classification = classification
+            current.revision += 1
+            current.save(update_fields=("exam_classification", "revision", "updated_at"))
+            _audit(actor=actor, action="content.sheet_exam_classification_updated", sheet=current, previous=before)
+        return current
     if "block_file_export" in changes:
         if len(changes) != 1:
             raise ContentRuleError("Update the export restriction separately from sheet details.")

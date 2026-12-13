@@ -12,7 +12,7 @@ from apps.accounts.models import User
 from apps.assessments.models import QuizVersion
 from apps.content.added_subjects import student_subjects
 from apps.content.models import CatalogDocument, CatalogSubject, StudyAssistanceIdea
-from apps.content.planning import published_planning_sheets
+from apps.content.planning import published_planning_sheets, sheet_matches_exam
 from apps.focus.planning import checkpoint_targets
 from apps.questions.models import Question, QuestionVersion, WrittenExam, WrittenExamSession
 from apps.questions.written_exams import feature_enabled
@@ -222,7 +222,7 @@ def refresh_curriculum(
                     estimated_minutes=max(5, len(written_ids) * 4),
                 )
                 links_by_plan[plan.pk].add(written.pk)
-            eligible_sheets = {sheet.pk for sheet in grouped[subject.pk]} - excluded
+            eligible_sheets = {sheet.pk for sheet in grouped[subject.pk] if sheet_matches_exam(sheet, period.kind if period else None)} - excluded
             if explicit:
                 eligible_sheets &= explicit
             for written_exam in written_exams[subject.pk]:

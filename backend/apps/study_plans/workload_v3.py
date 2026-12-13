@@ -24,7 +24,7 @@ from apps.accounts.models import User
 from apps.content.added_subjects import student_subjects
 from apps.content.editions import UNIVERSITY, primary_role
 from apps.content.models import CatalogDocument, LearningObject, StudyAssistanceIdea
-from apps.content.planning import published_planning_sheets
+from apps.content.planning import published_planning_sheets, sheet_matches_exam
 from apps.files.models import ManagedFile
 from apps.files.services import managed_file_delivery_ready
 from apps.focus.planning import published_checkpoint_targets
@@ -319,6 +319,7 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     exam_deadlines: dict[UUID, date] = {}
     exam_capacity_pct: dict[date, int] = {}
     fallback_exam_deadline: date | None = None
+    period = None
     if period_id := data.get("exam_period_id"):
         period = student_exam_periods(user=user).filter(pk=period_id).first()
         if period is None:
@@ -394,6 +395,8 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
             scope = scopes[subj.pk]
             chosen = set(scope.get("sheet_ids") or [])
             for sheet in by_subject.get(subj.pk, []):
+                if not sheet_matches_exam(sheet, period.kind if period else None):
+                    continue
                 if sheet.pk in excluded_ids:
                     continue
                 if sheet.pk not in chosen and (

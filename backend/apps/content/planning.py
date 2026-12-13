@@ -85,3 +85,8 @@ def published_planning_sheets(
             if version.academic_node.path.startswith(path):
                 grouped[subject_id].append(sheet)
     return grouped
+
+
+def sheet_matches_exam(sheet: LearningObject, kind: str | None) -> bool:
+    """Unclassified sheets retain legacy eligibility; custom plans remain unrestricted."""
+    return kind not in ("midterm", "final") or sheet.exam_classification in ("unclassified", "both", kind)
