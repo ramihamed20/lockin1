@@ -796,3 +796,47 @@
     contain-intrinsic-size: auto 150px;
   }
 }
+
+/* Student-facing analytics: quiet overview and expandable subject details. */
+.sp3-analytics { display:grid; gap:20px; min-width:0; }
+.sp3-analytics :is(h2,h3,p) { margin:0; }
+.sp3-analytics h2 { font-size:1.1rem; font-weight:650; }
+.sp3-analytics h3 { font-size:.96rem; font-weight:600; overflow-wrap:anywhere; }
+.sp3-analytics-overview,.sp3-analytics-report,.sp3-analytics-subject { border:1px solid var(--border); background:var(--surface); border-radius:20px; min-width:0; }
+.sp3-analytics-overview,.sp3-analytics-report { padding:18px; display:grid; gap:18px; }
+.sp3-analytics-overview-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+.sp3-analytics-overview-heading > svg { flex:none; color:var(--sp3-accent); }
+.sp3-analytics-overview-heading p,.sp3-analytics-hero p,.sp3-analytics-section-heading small,.sp3-analytics-muted { color:var(--muted); font-size:.82rem; line-height:1.55; margin-top:5px; }
+.sp3-analytics-hero { display:flex; align-items:center; gap:18px; }
+.sp3-analytics-ring { width:104px; height:104px; flex:0 0 104px; display:grid; place-items:center; position:relative; }
+.sp3-analytics-ring svg { width:100%; height:100%; grid-area:1/1; fill:none; stroke:var(--surface-3,var(--border)); stroke-width:7; }
+.sp3-analytics-ring svg circle + circle { stroke:var(--sp3-accent); stroke-linecap:round; }
+.sp3-analytics-ring strong { grid-area:1/1; font-size:1.5rem; font-variant-numeric:tabular-nums; }
+.sp3-analytics-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; border-top:1px solid var(--border); padding-top:16px; }
+.sp3-analytics-stats > div { display:grid; justify-items:start; align-content:start; gap:6px; min-width:0; }
+.sp3-analytics-stats > div + div { border-inline-start:1px solid var(--border); padding-inline-start:10px; }
+.sp3-analytics-stats svg { color:var(--muted); }
+.sp3-analytics-stats strong { font-size:1.25rem; font-variant-numeric:tabular-nums; }
+.sp3-analytics-stats strong small,.sp3-analytics-stats span { font-size:.75rem; color:var(--muted); font-weight:400; overflow-wrap:anywhere; }
+.sp3-analytics-section-heading { display:grid; gap:2px; }
+.sp3-analytics-subjects { display:grid; gap:10px; }
+.sp3-analytics-subject summary { cursor:pointer; list-style:none; display:flex; align-items:flex-start; gap:12px; padding:15px; min-width:0; touch-action:manipulation; }
+.sp3-analytics-subject summary::-webkit-details-marker { display:none; }
+.sp3-analytics-subject summary > svg { margin-top:8px; flex:none; color:var(--muted); }
+.sp3-analytics-subject[open] summary > svg { transform:rotate(180deg); }
+.sp3-analytics-subject-icon { width:38px; height:38px; flex:0 0 38px; border-radius:12px; display:grid; place-items:center; background:var(--surface-2); color:var(--sp3-accent); }
+.sp3-analytics-subject-main { flex:1; min-width:0; display:grid; gap:7px; }
+.sp3-analytics-subject-main p { color:var(--muted); font-size:.78rem; overflow-wrap:anywhere; }
+.sp3-analytics-review-label { color:var(--text); }
+.sp3-analytics-progress { display:grid; gap:6px; min-width:0; }
+.sp3-analytics-progress > div:first-child { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:.78rem; }
+.sp3-analytics-progress > div:first-child span { color:var(--muted); }
+.sp3-analytics-progress strong { font-variant-numeric:tabular-nums; }
+.sp3-analytics-track { height:6px; background:var(--surface-3,var(--border)); border-radius:99px; overflow:hidden; }
+.sp3-analytics-track > span { display:block; height:100%; border-radius:inherit; background:var(--sp3-accent); }
+.sp3-analytics-subject-body { padding:14px 16px 16px; border-top:1px solid var(--border); display:grid; gap:14px; }
+.sp3-analytics-detail-row { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:.83rem; }
+.sp3-analytics-detail-row span { color:var(--muted); }
+.sp3-analytics-detail-row strong { white-space:nowrap; }
+.sp3-analytics-report ul { margin:0; padding-inline-start:20px; display:grid; gap:10px; font-size:.88rem; line-height:1.6; }
+@media(max-width:420px) { .sp3-analytics-overview,.sp3-analytics-report { padding:14px; } .sp3-analytics-ring { width:88px; height:88px; flex-basis:88px; } .sp3-analytics-subject summary { padding:12px; gap:9px; } }
