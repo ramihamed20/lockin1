@@ -44,7 +44,7 @@ public final class TransferReceiver extends BroadcastReceiver {
             long receivedAt = System.currentTimeMillis();
             if (carrierTime <= 0 || carrierTime > receivedAt + 300000L) return;
             try (TransferStore store = new TransferStore(context)) {
-                store.record(fingerprint.toString(), transfer, carrierTime, receivedAt);
+                store.record(fingerprint.toString(), transfer, receivedAt);
             }
         } catch (Exception ignored) {
             // Fail closed. Never log raw SMS, phone numbers or credentials.

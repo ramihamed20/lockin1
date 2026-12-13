@@ -1,16 +1,19 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from io import StringIO
+from threading import Barrier
 from unittest import skipUnless
+from unittest.mock import patch
 from uuid import uuid4
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from django.apps import apps
 from django.contrib.auth import get_user_model
-from django.core.management import call_command
-from django.db import IntegrityError, connection, transaction
-from django.test import TestCase, override_settings
+from django.core.management import CommandError, call_command
+from django.db import IntegrityError, connection, connections, transaction
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -18,7 +21,7 @@ if apps.is_installed("apps.wallet2"):
     from apps.administration.models import OperationalCapability, OperationalCapabilityAssignment
     from apps.audit.models import AuditRecord
 
-    from .gateway import enroll_device, heartbeat_timeout
+    from .gateway import enroll_device, heartbeat_timeout, receive_event
     from .models import GatewayDevice, GatewayObservation, WalletEntry
 
 
@@ -153,14 +156,20 @@ class GatewayTests(TestCase):
             email="gateway-reviewer@example.test", full_name="Synthetic Gateway Reviewer",
         )
         view, _ = OperationalCapability.objects.get_or_create(pk="payments.view")
-        OperationalCapabilityAssignment.objects.create(user=operator, capability=view)
         client = APIClient()
         client.force_authenticate(operator)
+        self.assertEqual(client.get("/api/v1/wallet-admin-pilot/gateway").status_code, 403)
+        OperationalCapabilityAssignment.objects.create(user=operator, capability=view)
         response = client.get("/api/v1/wallet-admin-pilot/gateway")
         self.assertEqual(response.status_code, 200)
         self.assertEqual([item["state"] for item in response.json()["observations"]], ["unmatched"])
         self.assertEqual([item["state"] for item in response.json()["test_observations"]], ["test"])
         self.assertEqual(response.json()["devices"][0]["status"], "online")
+        self.assertEqual(response.json()["last_seven_days"], {"unmatched": 1, "test": 1})
+        filtered = client.get("/api/v1/wallet-admin-pilot/gateway", {"q": self.message["event_id"], "state": "unmatched"})
+        self.assertEqual(filtered.status_code, 200)
+        self.assertEqual(filtered.json()["observations"][0]["event_id"], self.message["event_id"])
+        self.assertEqual(filtered.json()["test_observations"], [])
         with override_settings(WALLET3_GATEWAY_HEARTBEAT_TIMEOUT_SECONDS="2700"):
             self.assertEqual(heartbeat_timeout(), timedelta(minutes=5))
             response = client.get("/api/v1/wallet-admin-pilot/gateway")
@@ -185,3 +194,102 @@ class GatewayTests(TestCase):
         )
         with self.assertRaises(IntegrityError), transaction.atomic():
             GatewayDevice.objects.filter(pk=self.device.pk).update(revoked_at=None)
+
+    def test_duplicate_key_rotation_rolls_back_revocation_and_audit(self):
+        with self.assertRaises(CommandError):
+            call_command(
+                "rotate_wallet_gateway", device=self.device.pk, public_key=self.device.public_key,
+                reason="Synthetic credential rotation", stdout=StringIO(),
+            )
+        self.device.refresh_from_db()
+        self.assertIsNone(self.device.revoked_at)
+        self.assertFalse(AuditRecord.objects.filter(action="wallet3.gateway_device_revoked").exists())
+
+    def test_rotation_revokes_old_signer_without_losing_observation_history(self):
+        self.assertEqual(self.submit(self.message).status_code, 201)
+        key = ec.generate_private_key(ec.SECP256R1())
+        public_key = key.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+        ).hex()
+        output = StringIO()
+        call_command(
+            "rotate_wallet_gateway", device=self.device.pk, public_key=public_key,
+            reason="Synthetic credential rotation", stdout=output,
+        )
+        replacement = GatewayDevice.objects.get(pk=output.getvalue().strip())
+        self.assertEqual(self.submit({"type": "heartbeat"}).status_code, 403)
+        self.device = replacement
+        self.assertEqual(self.submit({"type": "heartbeat"}).status_code, 403)
+        self.key = key
+        self.assertEqual(self.submit({"type": "heartbeat"}).status_code, 201)
+        self.assertEqual(GatewayObservation.objects.count(), 1)
+
+    def test_invalid_device_ids_share_a_network_budget(self):
+        body = b'{"type":"heartbeat"}'
+        for _ in range(60):
+            response = APIClient().post(
+                self.path, body, content_type="application/json", secure=True,
+                HTTP_X_WALLET_GATEWAY_DEVICE=str(uuid4()),
+            )
+            self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.submit({"type": "heartbeat"}).status_code, 429)
+
+    @override_settings(
+        ENVIRONMENT="production",
+        LIBYANA_STAGING_GATEWAY_PROBES_ENABLED=True,
+        LIBYANA_STAGING_GATEWAY_PRIVACY_KEY="synthetic-staging-privacy-key-0123456789",  # noqa: S106
+        WALLET3_GATEWAY_ENABLED=False,
+    )
+    def test_staging_entry_requires_isolation_and_accepts_only_probes(self):
+        probe = {k: v for k, v in self.message.items() if k != "sender"}
+        probe["type"] = "test_transfer"
+        self.assertEqual(self.submit(probe).status_code, 404)
+        with patch("apps.wallet2.gateway.staging_wallet_environment", return_value=True):
+            self.assertEqual(self.submit(self.message).status_code, 403)
+            self.assertEqual(self.submit(probe).json(), {"state": "test", "created": True})
+            self.assertEqual(self.submit(probe).json(), {"state": "test", "created": False})
+            with override_settings(LIBYANA_STAGING_GATEWAY_PROBES_ENABLED=False):
+                self.assertEqual(self.submit(probe).status_code, 404)
+        self.assertFalse(WalletEntry.objects.exists())
+
+@skipUnless(
+    apps.is_installed("apps.wallet2") and connection.vendor == "postgresql",
+    "Requires PostgreSQL wallet migrations",
+)
+@override_settings(
+    WALLET2_ENABLED=True,
+    WALLET3_GATEWAY_ENABLED=True,
+    WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED=True,
+    WALLET3_GATEWAY_PRIVACY_KEY="synthetic-gateway-privacy-check-0123456789",  # noqa: S106
+)
+class GatewayConcurrencyTests(TransactionTestCase):
+    def test_simultaneous_retries_commit_one_observation(self):
+        key = ec.generate_private_key(ec.SECP256R1())
+        device = enroll_device(
+            label="Concurrency fixture",
+            public_key=key.public_key().public_bytes(
+                serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+            ).hex(),
+            recipient="0920000000",
+        )
+        stamp = int(timezone.now().timestamp())
+        body = json.dumps({
+            "type": "test_transfer", "event_id": str(uuid4()), "amount_millimes": 1000,
+            "occurred_at": stamp,
+        }).encode()
+        frame = f"lockin-gateway/v1\n{device.pk}\n{stamp}\n".encode()
+        signature = key.sign(frame + body, ec.ECDSA(hashes.SHA256())).hex()
+        start = Barrier(2)
+
+        def submit():
+            try:
+                start.wait(timeout=10)
+                return receive_event(device_id=device.pk, issued_at=str(stamp), signature=signature, body=body)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(submit) for _ in range(2)]
+            self.assertCountEqual([future.result(timeout=15) for future in futures], [("test", True), ("test", False)])
+        self.assertEqual(GatewayObservation.objects.count(), 1)
+        self.assertFalse(WalletEntry.objects.exists())

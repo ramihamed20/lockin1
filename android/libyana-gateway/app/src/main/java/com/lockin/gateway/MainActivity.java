@@ -5,7 +5,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -121,7 +120,13 @@ public final class MainActivity extends Activity {
             else refresh();
         }
     }
-    @Override protected void onResume() { super.onResume(); handler.post(refreshLoop); }
+    @Override protected void onResume() {
+        super.onResume();
+        if (lab != null && GatewayJobs.preferences(this).getBoolean("active", false)) {
+            GatewayJobs.start(this);
+        }
+        handler.post(refreshLoop);
+    }
     @Override protected void onPause() { handler.removeCallbacks(refreshLoop); super.onPause(); }
     private void refresh() {
         if (lab != null) lab.refresh();
@@ -136,16 +141,16 @@ public final class MainActivity extends Activity {
         if (prefs.getBoolean("capture_error", false)) state += "\nحدث خطأ سابق أثناء الالتقاط";
         status.setText(state);
         toggle.setText(armed ? "إيقاف الالتقاط" : "تفعيل الالتقاط");
-        try (TransferStore store = new TransferStore(this); Cursor c = store.recent()) {
-            count.setText("إجمالي المشاهدات: " + store.count());
+        try (TransferStore store = new TransferStore(this)) {
             StringBuilder output = new StringBuilder();
             SimpleDateFormat date = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
-            while (c.moveToNext()) {
-                int amount = c.getInt(0);
+            for (TransferStore.Observation observation : store.recent()) {
+                int amount = observation.amount();
                 output.append(String.format(Locale.US, "%d.%03d LYD", amount / 1000, amount % 1000))
-                    .append("  |  ").append(c.getString(1)).append("\n")
-                    .append(date.format(new Date(c.getLong(2)))).append("  •  غير مؤكد\n\n");
+                    .append("  |  ").append(observation.maskedSender()).append("\n")
+                    .append(date.format(new Date(observation.receivedAt()))).append("  •  غير مؤكد\n\n");
             }
+            count.setText("المشاهدات المحفوظة: " + store.count());
             history.setText(output.length() == 0 ? "لا توجد تحويلات مرصودة بعد." : output.toString());
         } catch (RuntimeException ignored) {
             count.setText("تعذر فتح السجل المحلي");

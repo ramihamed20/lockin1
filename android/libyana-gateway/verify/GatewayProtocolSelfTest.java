@@ -43,7 +43,26 @@ public final class GatewayProtocolSelfTest {
         check(!GatewayProtocol.acknowledged(200, bytes("{\"state\":\"test\",\"created\":true}"), "test"));
         check(!GatewayProtocol.acknowledged(201, bytes("{\"state\":\"heartbeat\",\"created\":true}"), "test"));
         check(!GatewayProtocol.acknowledged(200, bytes("<html>Proxy error</html>"), "test"));
-        System.out.println("Gateway protocol checks passed.");
+        checkRecipientTemplate();
+        System.out.println("Gateway protocol and synthetic recipient-template checks passed.");
+    }
+
+    private static void checkRecipientTemplate() {
+        String sample = "تم تحويل 50.000 دينار من الرقم 940000001 إلى رصيدك بنجاح.";
+        var transfer = LibyanaParser.parse("Libyana", sample);
+        check(transfer != null && transfer.millimes == 50000 && transfer.maskedSender.equals("094•••••01"));
+        var wrapped = LibyanaParser.parse("Libyana", sample.replace("50.000", "1.005").replace(" من ", " من\n"));
+        check(wrapped != null && wrapped.millimes == 1005);
+        check(LibyanaParser.parse("libyana", sample) == null);
+        check(LibyanaParser.parse("Libyana", null) == null);
+        for (String malformed : new String[]{
+            sample.replace("50.000", "50.001"), sample.replace("50.000", "0.999"),
+            sample.replace("50.000", "٥٠.٠٠٠"), sample.replace("50.000", "50.\u200b000"),
+            sample.replace("940000001", "+218940000001"), sample.replace("إلى رصيدك", "من رصيدك"),
+            sample.replace("بنجاح", "بالفشل"), sample + "\n" + sample, "رمز التأكيد 123456", " ".repeat(513),
+        }) {
+            check(LibyanaParser.parse("Libyana", malformed) == null);
+        }
     }
 
     private static byte[] bytes(String value) { return value.getBytes(StandardCharsets.UTF_8); }

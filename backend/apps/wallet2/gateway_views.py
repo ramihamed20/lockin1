@@ -1,8 +1,12 @@
 from uuid import UUID
 
-from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from apps.accounts.rate_limits import AttemptBudget, reserve_attempts
+from apps.accounts.services import auth_attempt_fingerprint
+from platform_core.network import client_ip
 
 from .gateway import MAX_BODY_BYTES, gateway_enabled, receive_event
 
@@ -30,6 +34,17 @@ class GatewayEventView(APIView):
             raise ValidationError({"detail": "Gateway events require application/json."})
         try:
             device = UUID(request.headers.get("X-Wallet-Gateway-Device", ""))
+        except ValueError:
+            raise PermissionDenied("Gateway event refused.") from None
+        # Budget the network before key lookup, so a stream of invented device IDs
+        # cannot bypass the limit or force an unbounded number of device lookups.
+        scope = "wallet_gateway"
+        address = auth_attempt_fingerprint(
+            scope=scope, identifier="", remote_address=client_ip(request)
+        )
+        if reserve_attempts([AttemptBudget(scope, address, 60, 60)]) is None:
+            raise Throttled(wait=60)
+        try:
             state, created = receive_event(
                 device_id=device,
                 issued_at=request.headers.get("X-Wallet-Gateway-Issued-At", ""),

@@ -11,6 +11,9 @@ const labels = {
     missing: "Wallet entries without a journal", vouchers: "Issued vouchers without a journal",
     devices: "Devices", observations: "Transfer observations", empty: "No records yet.",
     tests: "Synthetic device tests", test: "Synthetic observation",
+    gatewayMode: "This staging gateway records synthetic probes. Automatic Libyana checkout is unavailable.",
+    lastHeartbeat: "Last heartbeat", refresh: "Refresh", search: "Event or device UUID",
+    state: "Observation state", all: "All states", stats: "Observations in the last seven days",
     online: "Online", offline: "Offline", revoked: "Revoked",
     unmatched: "Unmatched", duplicate: "Potential duplicate", review: "Review required",
     bank_clearing: "Bank transfer clearing", deferred_subscription: "Deferred subscription revenue",
@@ -27,6 +30,9 @@ const labels = {
     missing: "حركات المحفظة بلا قيد", vouchers: "أكواد صادرة بلا قيد",
     devices: "الأجهزة", observations: "الحوالات المرصودة", empty: "لا توجد سجلات بعد.",
     tests: "اختبارات الأجهزة الاصطناعية", test: "رصد اصطناعي",
+    gatewayMode: "تسجّل بوابة الاختبار أحداثًا اصطناعية. الدفع التلقائي عبر ليبيانا غير متاح.",
+    lastHeartbeat: "آخر إشارة اتصال", refresh: "تحديث", search: "معرّف الحدث أو الجهاز",
+    state: "حالة الرصد", all: "كل الحالات", stats: "عمليات الرصد في آخر سبعة أيام",
     online: "متصل", offline: "غير متصل", revoked: "ملغى",
     unmatched: "غير مطابق", duplicate: "تكرار محتمل", review: "يحتاج إلى مراجعة",
     bank_clearing: "مقاصة التحويلات المصرفية", deferred_subscription: "إيراد الاشتراكات المؤجل",
@@ -43,15 +49,22 @@ export default function WalletFinanceReports({ kind }) {
   const [result, setResult] = useState(null);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [state, setState] = useState("");
   const path = kind === "trial" ? "trial-balance" : "gateway";
 
   useEffect(() => {
     const controller = new AbortController();
-    request("/wallet-admin-pilot/" + path, { signal: controller.signal })
+    const filters = new URLSearchParams();
+    if (kind === "gateway" && query) filters.set("q", query);
+    if (kind === "gateway" && state) filters.set("state", state);
+    const suffix = filters.size ? `?${filters}` : "";
+    request("/wallet-admin-pilot/" + path + suffix, { signal: controller.signal })
       .then(data => { if (!controller.signal.aborted) setResult(data); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [path, revision]);
+  }, [kind, path, query, revision, state]);
 
   function refresh() {
     setFailed(false);
@@ -61,6 +74,17 @@ export default function WalletFinanceReports({ kind }) {
 
   return <section className="wallet-panel" dir={direction}>
     <h2>{copy[kind]}</h2>
+    {kind === "gateway" && <>
+      <p>{copy.gatewayMode}</p>
+      <form className="wallet-admin-form" onSubmit={event => { event.preventDefault(); setQuery(search.trim()); refresh(); }}>
+        <label>{copy.search} <input dir="ltr" maxLength={36} value={search} onChange={event => setSearch(event.target.value)} /></label>
+        <label>{copy.state} <select value={state} onChange={event => { setState(event.target.value); refresh(); }}>
+          <option value="">{copy.all}</option>
+          {["test", "unmatched", "review", "duplicate"].map(value => <option key={value} value={value}>{copy[value]}</option>)}
+        </select></label>
+        <button type="submit">{copy.refresh}</button>
+      </form>
+    </>}
     {failed && <div role="alert"><p>{copy.failure}</p><button type="button" onClick={refresh}>{copy.retry}</button></div>}
     {!failed && !result && <p role="status">{copy.loading}</p>}
     {result && kind === "trial" && <>
@@ -79,21 +103,32 @@ export default function WalletFinanceReports({ kind }) {
       </table>
     </>}
     {result && kind === "gateway" && <>
+      <h3>{copy.stats}</h3>
+      {Object.keys(result.last_seven_days).length ? <ul className="wallet-list">
+        {Object.entries(result.last_seven_days).map(([status, count]) => <li key={status}>
+          <span>{copy[status]}</span><bdi>{count.toLocaleString(locale)}</bdi>
+        </li>)}
+      </ul> : <p>{copy.empty}</p>}
       <h3>{copy.devices}</h3>
       {!result.devices.length && <p>{copy.empty}</p>}
       <ul className="wallet-list">{result.devices.map(device => <li key={device.id}>
-        <strong>{device.label}</strong><span>{copy[device.status]}</span>
+        <div><strong>{device.label}</strong><small><bdi>{device.id}</bdi></small></div>
+        <div><span>{copy[device.status]}</span>{device.last_heartbeat_at && <small>{copy.lastHeartbeat}{" "}
+          <time dateTime={device.last_heartbeat_at}>{new Date(device.last_heartbeat_at).toLocaleString(locale)}</time>
+        </small>}</div>
       </li>)}</ul>
       <h3>{copy.observations}</h3>
       {!result.observations.length && <p>{copy.empty}</p>}
       <ul className="wallet-list">{result.observations.map(event => <li key={event.device_id + event.event_id}>
-        <div><strong>{copy[event.state]}</strong><small>{new Date(event.received_at).toLocaleString(locale)}</small></div>
+        <div><strong>{copy[event.state]}</strong><small><bdi>{event.event_id}</bdi></small>
+          <small>{new Date(event.received_at).toLocaleString(locale)}</small></div>
         <bdi>{event.amount_millimes}</bdi>
       </li>)}</ul>
       {!!result.test_observations?.length && <>
         <h3>{copy.tests}</h3>
         <ul className="wallet-list">{result.test_observations.map(event => <li key={event.device_id + event.event_id}>
-          <strong>{copy.test}</strong><small>{new Date(event.received_at).toLocaleString(locale)}</small>
+          <div><strong>{copy.test}</strong><small><bdi>{event.event_id}</bdi></small></div>
+          <small>{new Date(event.received_at).toLocaleString(locale)}</small>
         </li>)}</ul>
       </>}
     </>}

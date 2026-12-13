@@ -17,6 +17,7 @@ final class DeviceKeys {
     private static final String PROVIDER = "AndroidKeyStore";
     private static final String SIGNER = "lockin.gateway.lab.signer.v1";
     private static final String OUTBOX = "lockin.gateway.lab.outbox.v1";
+    private static final String HISTORY = "lockin.gateway.history.v1";
 
     private DeviceKeys() {}
 
@@ -40,17 +41,25 @@ final class DeviceKeys {
     }
 
     static synchronized SecretKey outboxKey(boolean create) throws GeneralSecurityException, IOException {
+        return aesKey(OUTBOX, create);
+    }
+
+    static synchronized SecretKey historyKey(boolean create) throws GeneralSecurityException, IOException {
+        return aesKey(HISTORY, create);
+    }
+
+    private static SecretKey aesKey(String alias, boolean create) throws GeneralSecurityException, IOException {
         KeyStore store = load();
-        if (create && !store.containsAlias(OUTBOX)) {
+        if (create && !store.containsAlias(alias)) {
             KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER);
-            generator.init(new KeyGenParameterSpec.Builder(OUTBOX,
+            generator.init(new KeyGenParameterSpec.Builder(alias,
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build());
             generator.generateKey();
         }
-        SecretKey key = (SecretKey) store.getKey(OUTBOX, null);
-        if (key == null) throw new GeneralSecurityException("Outbox key unavailable");
+        SecretKey key = (SecretKey) store.getKey(alias, null);
+        if (key == null) throw new GeneralSecurityException("Encryption key unavailable");
         return key;
     }
 

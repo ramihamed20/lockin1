@@ -16,6 +16,7 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from apps.audit.models import AuditRecord
+from platform_core.wallet_environment import staging_wallet_environment
 
 from .models import GatewayDevice, GatewayObservation
 
@@ -39,17 +40,30 @@ def heartbeat_timeout() -> timedelta:
 
 
 def gateway_enabled() -> bool:
+    key = _privacy_key()
     return (
-        getattr(settings, "ENVIRONMENT", "") == "testing"
-        and getattr(settings, "WALLET2_ENABLED", False) is True
-        and getattr(settings, "WALLET3_GATEWAY_ENABLED", False) is True
+        getattr(settings, "WALLET2_ENABLED", False) is True
         and connection.vendor == "postgresql"
+        and isinstance(key, str)
+        and len(key.encode()) >= 32
     )
+
+
+def _privacy_key() -> str:
+    if getattr(settings, "ENVIRONMENT", "") == "testing":
+        if getattr(settings, "WALLET3_GATEWAY_ENABLED", False) is True:
+            return getattr(settings, "WALLET3_GATEWAY_PRIVACY_KEY", "")
+    elif (
+        getattr(settings, "LIBYANA_STAGING_GATEWAY_PROBES_ENABLED", False) is True
+        and staging_wallet_environment()
+    ):
+        return getattr(settings, "LIBYANA_STAGING_GATEWAY_PRIVACY_KEY", "")
+    return ""
 
 
 @sensitive_variables("key", "value")
 def _digest(namespace: str, value: bytes) -> str:
-    key = getattr(settings, "WALLET3_GATEWAY_PRIVACY_KEY", "")
+    key = _privacy_key()
     if not isinstance(key, str) or len(key.encode()) < 32:
         raise GatewayRejected("Gateway privacy key is unavailable.")
     return hmac.new(key.encode(), namespace.encode() + b"\0" + value, hashlib.sha256).hexdigest()
@@ -65,17 +79,55 @@ def _public_key(encoded: str) -> ec.EllipticCurvePublicKey:
 
 
 @sensitive_variables("recipient")
-def enroll_device(*, label: str, public_key: str, recipient: str) -> GatewayDevice:
+@transaction.atomic
+def enroll_device(*, label: str, public_key: str, recipient: str = "") -> GatewayDevice:
     if not gateway_enabled():
         raise GatewayRejected("Gateway is disabled.")
     _public_key(public_key)
-    if not _PHONE.fullmatch(recipient) or not 1 <= len(label.strip()) <= 80:
+    if not 1 <= len(label.strip()) <= 80:
         raise GatewayRejected("Invalid gateway enrollment.")
-    return GatewayDevice.objects.create(
+    if getattr(settings, "ENVIRONMENT", "") == "testing":
+        if not _PHONE.fullmatch(recipient):
+            raise GatewayRejected("Invalid test recipient.")
+        recipient_digest = _digest("recipient", recipient.encode("ascii"))
+    else:
+        if recipient:
+            raise GatewayRejected("The staging probe does not use a recipient number.")
+        recipient_digest = _digest("recipient", b"staging-synthetic-gateway")
+    device = GatewayDevice.objects.create(
         label=label.strip(),
         public_key=public_key,
-        recipient_digest=_digest("recipient", recipient.encode("ascii")),
+        recipient_digest=recipient_digest,
     )
+    AuditRecord.objects.create(
+        action="wallet3.gateway_device_enrolled",
+        domain="wallet2",
+        target_type="gateway_device",
+        target_id=str(device.pk),
+        source="isolated_gateway_command",
+    )
+    return device
+
+
+@transaction.atomic
+def rotate_device(*, device_id: UUID, public_key: str, reason: str) -> GatewayDevice:
+    _public_key(public_key)
+    if not revoke_device(device_id=device_id, reason=reason):
+        raise GatewayRejected("Only an active device can be rotated.")
+    previous = GatewayDevice.objects.get(pk=device_id)
+    replacement = GatewayDevice.objects.create(
+        label=previous.label, public_key=public_key, recipient_digest=previous.recipient_digest
+    )
+    AuditRecord.objects.create(
+        action="wallet3.gateway_device_rotated",
+        domain="wallet2",
+        target_type="gateway_device",
+        target_id=str(replacement.pk),
+        reason=reason.strip(),
+        source="isolated_gateway_command",
+        metadata={"previous_device_id": str(previous.pk)},
+    )
+    return replacement
 
 
 @transaction.atomic
@@ -152,10 +204,14 @@ def receive_event(
     kind = payload.get("type")
     fields = {"type", "event_id", "amount_millimes", "occurred_at"}
     synthetic = kind == "test_transfer"
+    isolated_test = getattr(settings, "ENVIRONMENT", "") == "testing"
     if synthetic:
-        if getattr(settings, "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED", False) is not True:
+        if (
+            isolated_test
+            and getattr(settings, "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED", False) is not True
+        ):
             raise GatewayRejected("Synthetic device observations are disabled.")
-    elif kind == "transfer":
+    elif kind == "transfer" and isolated_test:
         fields.add("sender")
     else:
         raise GatewayRejected("Unexpected gateway event type.")

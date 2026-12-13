@@ -1,5 +1,7 @@
 """Bounded, test-only financial console; no direct balance editing."""
 import csv
+from datetime import timedelta
+from uuid import UUID
 
 from django.conf import settings
 from platform_core.wallet_environment import wallet_pilot_environment
@@ -146,6 +148,18 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
         offline_before = timezone.now() - heartbeat_timeout()
         devices = GatewayDevice.objects.order_by("label", "id")[:50]
         observations = GatewayObservation.objects.order_by("-received_at", "-id")
+        state = request.query_params.get("state", "")
+        if state:
+            if state not in GatewayObservation.State.values:
+                raise ValidationError({"state": "Unknown observation state."})
+            observations = observations.filter(state=state)
+        identifier = request.query_params.get("q", "").strip()
+        if identifier:
+            try:
+                observation_id = UUID(identifier)
+            except ValueError:
+                raise ValidationError({"q": "An event or device UUID is required."}) from None
+            observations = observations.filter(Q(event_id=observation_id) | Q(device_id=observation_id))
         reviews = observations.exclude(state=GatewayObservation.State.TEST)[:50]
         tests = observations.filter(state=GatewayObservation.State.TEST)[:15]
 
@@ -167,6 +181,10 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
             ],
             "observations": rows(reviews),
             "test_observations": rows(tests),
+            "last_seven_days": dict(
+                GatewayObservation.objects.filter(received_at__gte=timezone.now() - timedelta(days=7))
+                .order_by().values("state").annotate(total=Count("pk")).values_list("state", "total")
+            ),
         })
 
 

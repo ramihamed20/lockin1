@@ -12,6 +12,7 @@ from django.core.exceptions import ImproperlyConfigured
 from platform_core.wallet_environment import staging_wallet_environment
 
 from .production import *  # noqa: F403
+from .env import env_bool, secret_env
 
 DEPLOYMENT_ENVIRONMENT = "staging"
 STAGING_FEATURE_PARITY = True
@@ -23,6 +24,10 @@ WALLET3_GATEWAY_PRIVACY_KEY = ""
 WALLET3_VOUCHER_HMAC_KEYS = {}
 WALLET3_VOUCHER_PRIMARY_KEY_ID = "legacy"
 WALLET3_GATEWAY_HEARTBEAT_TIMEOUT_SECONDS = 300
+LIBYANA_STAGING_GATEWAY_PROBES_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED", False)
+LIBYANA_STAGING_GATEWAY_PRIVACY_KEY = secret_env("LIBYANA_STAGING_GATEWAY_PRIVACY_KEY")
+if LIBYANA_STAGING_GATEWAY_PROBES_ENABLED:
+    WALLET3_GATEWAY_HEARTBEAT_TIMEOUT_SECONDS = 2700
 
 # Validate the resolved database and security profile before loading wallet apps.
 if not staging_wallet_environment(SimpleNamespace(
