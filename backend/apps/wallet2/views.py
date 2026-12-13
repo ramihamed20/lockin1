@@ -3,6 +3,11 @@
 from uuid import UUID
 
 from django.conf import settings
+from django.db import transaction
+from apps.system_configuration.models import ConfigurationEntry
+from apps.system_configuration.services import get_configuration_value
+from .gateway import gateway_enabled
+from .libyana_sms import normalize_libyana_phone
 from platform_core.wallet_environment import wallet_pilot_environment
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
@@ -174,6 +179,11 @@ class WalletPilotView(WalletPrivateView):
             and (not wallet.frozen if wallet else demo_cards)
         )
         peers_enabled = peer_transfers_enabled()
+        receiving_phone = normalize_libyana_phone(get_configuration_value("wallet.libyana_receiving_phone"))
+        can_libyana_transfer = bool(account and not (wallet and wallet.frozen) and receiving_phone
+            and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False) and gateway_enabled()
+            and (getattr(settings, "ENVIRONMENT", "") == "testing" or
+                 getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False) is True))
         refunds = []
         if account and getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
             for claim in RefundClaim.objects.filter(user=user, payment__account=account, payment__method="wallet", status="approved", remedy="refund", kind__in=("voluntary", "platform_error")).select_related("payment", "wallet_consent")[:50]:
@@ -203,6 +213,7 @@ class WalletPilotView(WalletPrivateView):
             "checkout_codes_enabled": demo_cards,
             "can_redeem": bool(account and not (wallet and wallet.frozen)),
             "can_transfer": bool(account and not (wallet and wallet.frozen) and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
+            "can_libyana_transfer": can_libyana_transfer,
             "can_cancel_topup": bool(account and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
             "can_purchase": can_purchase,
             "entries": [{"id": str(e.pk), "direction": e.direction, "source": e.source,
@@ -235,6 +246,19 @@ class WalletPilotView(WalletPrivateView):
             if data["action"] == "redeem":
                 entry = redeem_prepaid_code(account_id=account.pk, authenticated_user_id=user.pk, code=data["code"])
                 return Response({"entry_id": str(entry.pk)})
+            if data["action"] == "request" and data["channel"] == "libyana" and getattr(settings, "ENVIRONMENT", "") != "testing":
+                with transaction.atomic():
+                    entry = ConfigurationEntry.objects.select_for_update().filter(key="wallet.libyana_receiving_phone").first()
+                    phone = normalize_libyana_phone(entry.value) if entry else None
+                    if not phone or not gateway_enabled() or not getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False):
+                        raise ValidationError({"detail": "Libyana transfers are unavailable."})
+                    if not normalize_libyana_phone(data.get("sender_phone", "")) or normalize_libyana_phone(data["sender_phone"]) == phone:
+                        raise ValidationError({"detail": "Enter a valid sender number different from the receiving number."})
+                    topup = request_topup(account_id=account.pk, authenticated_user_id=user.pk,
+                        channel="libyana", amount_millimes=int(data["amount_millimes"]),
+                        idempotency_key=key, sender_phone=data["sender_phone"])
+                    return Response({"topup_id": str(topup.pk), "status": topup.status,
+                        "receiving_phone": phone if topup.status in ("pending", "review") else None})
             if data["action"] == "request":
                 topup = request_topup(
                     account_id=account.pk,
@@ -244,7 +268,8 @@ class WalletPilotView(WalletPrivateView):
                     idempotency_key=key,
                     sender_phone=data.get("sender_phone", ""),
                 )
-                return Response({"topup_id": str(topup.pk), "status": topup.status})
+                return Response({"topup_id": str(topup.pk), "status": topup.status,
+                    "receiving_phone": normalize_libyana_phone(get_configuration_value("wallet.libyana_receiving_phone")) if topup.channel == "libyana" and topup.status in ("pending", "review") else None})
             if data["action"] == "cancel":
                 topup = cancel_topup(account_id=account.pk, authenticated_user_id=user.pk, topup_id=data["topup_id"])
                 return Response({"topup_id": str(topup.pk), "status": topup.status})
