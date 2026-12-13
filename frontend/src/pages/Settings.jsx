@@ -2,6 +2,7 @@ import "../styles/route-settings.css";
 import { CompanionCard } from "../components/profile/CompanionCard.jsx";
 import LearnFromOthersSettings from "../components/settings/LearnFromOthersSettings.jsx";
 import EmailChangeSettings from "../components/settings/EmailChangeSettings.jsx";
+import SettingsAction from "../components/settings/SettingsAction.jsx";
 import AccountDataExport from "../components/settings/AccountDataExport.jsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -62,6 +63,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
   const searchParameters = new URLSearchParams(location.search);
   const requestedSection = searchParameters.get("section") || "";
   const deletionToken = searchParameters.get("token") || "";
+  const focusedAction = searchParameters.get("focus") || "";
   const resolved = resolveSettingsSection(requestedSection, deletionToken, searchParameters.get("focus"));
   // With no section named, a phone shows the list; a wide screen shows the
   // list beside the default section. CSS decides which of the two is visible.
@@ -256,7 +258,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
 
           {activeSection === "account" && <section className="settings-v2-section" id="settings-account" aria-labelledby="settings-account-heading">
             <AccountSummary user={user} />
-            <UsernameCard user={user} onUserUpdate={onUserUpdate} />
+            <UsernameCard key={user?.id} user={user} onUserUpdate={onUserUpdate} initialOpen={focusedAction === "username"} />
             <div className="ui-group">
               {["security", "devices", "billing", "privacy"].map(id => <button type="button" className="ui-row" key={id} onClick={() => openSection(id)}>
                 <span className={`ui-row-icon settings-v2-icon settings-v2-icon--${id}`}><Icon name={SECTIONS.find(section => section.id === id).icon} size={18} /></span>
@@ -271,8 +273,8 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
           </section>}
 
           {activeSection === "security" && <section className="settings-v2-section" id="settings-security" aria-labelledby="settings-security-heading">
-            <PasswordCard id="settings-password" headingId="settings-password-heading" />
-            <EmailChangeSettings key={user?.id} email={user?.email} />
+            <PasswordCard key={user?.id} id="settings-password" headingId="settings-password-heading" initialOpen={focusedAction === "password"} />
+            <EmailChangeSettings key={user?.id} email={user?.email} initialOpen={focusedAction === "email"} />
           </section>}
 
           {activeSection === "devices" && <section className="settings-v2-section" id="settings-devices" aria-labelledby="settings-devices-heading">
@@ -430,7 +432,7 @@ function AccountSubscriptionGroup() {
   </div>;
 }
 
-function UsernameCard({ user, onUserUpdate }) {
+function UsernameCard({ user, onUserUpdate, initialOpen }) {
   const { t } = useI18n();
   const [username, setUsername] = useState(user?.username || "");
   const [saving, setSaving] = useState(false);
@@ -459,8 +461,7 @@ function UsernameCard({ user, onUserUpdate }) {
   const unchanged = username.trim() === (user?.username || "");
 
   return (
-    <div className="ui-group-block settings-v2-block" id="settings-username">
-      <h3 className="ui-group-title" id="settings-username-heading" tabIndex={-1}>{t("settings.changeUsername")}</h3>
+    <SettingsAction id="settings-username" title={t("settings.changeUsername")} icon="user" value={user?.username} initialOpen={initialOpen} busy={saving} onClose={() => { setUsername(user?.username || ""); setError(null); setMessage(""); }}>
       <form className="ui-group settings-v2-form" onSubmit={submit}>
         <label className="field">
           <span>{t("auth.username")}</span>
@@ -486,11 +487,11 @@ function UsernameCard({ user, onUserUpdate }) {
           </button>
         </div>
       </form>
-    </div>
+    </SettingsAction>
   );
 }
 
-function PasswordCard({ id, headingId }) {
+function PasswordCard({ id, headingId, initialOpen }) {
   const { t } = useI18n();
   const [form, setForm] = useState({ currentPassword: "", password: "", passwordConfirm: "" });
   const [saving, setSaving] = useState(false);
@@ -517,8 +518,7 @@ function PasswordCard({ id, headingId }) {
     }
   }
 
-  return <div className="ui-group-block settings-v2-block" id={id}>
-    <h3 className="ui-group-title" id={headingId} tabIndex={-1}>{t("settings.changePassword")}</h3>
+  return <SettingsAction id={id} headingId={headingId} title={t("settings.changePassword")} icon="lock" initialOpen={initialOpen} busy={saving} onClose={() => { setForm({ currentPassword: "", password: "", passwordConfirm: "" }); setError(null); setMessage(""); }}>
     <form className="ui-group settings-v2-form" onSubmit={submit}>
       <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" autoComplete="current-password" value={form.currentPassword} onChange={(event) => setForm((current) => ({ ...current, currentPassword: event.target.value }))} required {...fieldErrorAttributes(error, "current_password", "settings-current-password-error")} /><AccountFieldErrors error={error} field="current_password" id="settings-current-password-error" /></label>
       <label className="field"><span>{t("settings.newPassword")}</span><input type="password" autoComplete="new-password" value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} required {...fieldErrorAttributes(error, "new_password", "settings-new-password-error")} /><AccountFieldErrors error={error} field="new_password" id="settings-new-password-error" /></label>
@@ -529,7 +529,7 @@ function PasswordCard({ id, headingId }) {
         <button className="btn btn-primary compact" type="submit" aria-busy={saving || undefined} disabled={saving}>{saving ? t("settings.updatingPassword") : t("settings.updatePassword")}</button>
       </div>
     </form>
-  </div>;
+  </SettingsAction>;
 }
 
 function AccountDeletionCard({ confirmationToken, onConfirmationHandled }) {
