@@ -69,7 +69,7 @@ export default function PlanWizardModal({
     if (previousStep.current === step) return;
     const direction = Math.sign(step - previousStep.current) * (locale === "ar" ? -1 : 1);
     previousStep.current = step;
-    if (modalRef.current) modalRef.current.scrollTop = 0;
+    if (stageRef.current) stageRef.current.scrollTop = 0;
     const stage = stageRef.current;
     if (!stage) return;
     const frames = EXPRESSIVE_MOTION
@@ -101,9 +101,18 @@ export default function PlanWizardModal({
   const [selectedSubjectIds, setSelectedSubjectIds] = useState(() =>
     availableSubjects.slice(0, 4).map((m) => m.id)
   );
+  const [subjectQuery, setSubjectQuery] = useState("");
+  const selectionInitialized = useRef(availableSubjects.length > 0);
+  useEffect(() => {
+    if (!selectionInitialized.current && availableSubjects.length) {
+      selectionInitialized.current = true;
+      setSelectedSubjectIds(availableSubjects.slice(0, 4).map((mat) => mat.id));
+    }
+  }, [availableSubjects]);
   const [includeFuture, setIncludeFuture] = useState(true);
   const [excludedSheetIds, setExcludedSheetIds] = useState([]);
 
+  const visibleSubjects = availableSubjects.filter((mat) => String(mat.title || "").toLocaleLowerCase().includes(subjectQuery.trim().toLocaleLowerCase()));
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -129,7 +138,7 @@ export default function PlanWizardModal({
   }
 
   function buildScopes() {
-    return selectedSubjectIds.map((catalogSubjectId, index) => ({
+    return selectedSubjectIds.filter((id) => availableSubjects.some((mat) => mat.id === id)).map((catalogSubjectId, index) => ({
       catalog_subject_id: catalogSubjectId,
       include_future_sheets: includeFuture,
       priority_order: index
@@ -137,7 +146,8 @@ export default function PlanWizardModal({
   }
 
   function buildExclusions() {
-    return excludedSheetIds.map((sheetId) => ({
+    const eligible = new Set(candidateSheets.map((sheet) => sheet.id));
+    return excludedSheetIds.filter((id) => eligible.has(id)).map((sheetId) => ({
       sheet_id: sheetId,
       reason: "studied_externally"
     }));
@@ -217,7 +227,7 @@ export default function PlanWizardModal({
         if (s?.id) out.push({ id: s.id, title: s.title || s.slug || s.id, subjectTitle: mat.title });
       }
     }
-    return out.slice(0, 60);
+    return out;
   }, [availableSubjects, selectedSubjectIds]);
 
   if (!presence.mounted) return null;
@@ -237,9 +247,8 @@ export default function PlanWizardModal({
           </button>
         </div>
 
-        {error && <div className="sp3-banner error" role="alert">{error}</div>}
-
         <div ref={stageRef} className="sp3-wizard-stage-host" tabIndex={-1}>
+        {error && <div className="sp3-banner error" role="alert">{error}</div>}
         {step === 1 && (
           <div className="sp3-wizard-stage">
             <h3>{tr("workspaceGoal")}</h3>
@@ -291,12 +300,7 @@ export default function PlanWizardModal({
               )}
             </div>
 
-            <div className="sp3-task-actions" style={{ justifyContent: "flex-end" }}>
-              <button type="button" className="btn btn-soft" onClick={() => setOpen(false)}>{tr("cancelBtn")}</button>
-              <button type="button" className="btn btn-primary" disabled={goalType === "custom_date" ? !targetDate : !examPeriodId} onClick={() => setStep(2)}>
-                {tr("wizardNext")}
-              </button>
-            </div>
+
           </div>
         )}
 
@@ -308,8 +312,13 @@ export default function PlanWizardModal({
                 {tr(selectedSubjectIds.length === availableSubjects.length ? "workspaceClearSubjects" : "workspaceAllSubjects")}
               </button>
             </div>
+            <div className="sp3-field">
+              <label htmlFor="sp3-subject-search">{tr("workspaceFindSubject")}</label>
+              <input id="sp3-subject-search" type="search" value={subjectQuery} onChange={(e) => setSubjectQuery(e.target.value)} placeholder={tr("workspaceFindSubject")} />
+            </div>
+            {!visibleSubjects.length && <p className="sp3-reason">{tr("workspaceNoSubjects")}</p>}
             <div className="sp3-form-grid">
-              {availableSubjects.map((mat) => (
+              {visibleSubjects.map((mat) => (
                 <label key={mat.id} className="sp3-checkbox-row sp3-choice" data-selected={selectedSubjectIds.includes(mat.id)}>
                   <input
                     type="checkbox"
@@ -350,17 +359,7 @@ export default function PlanWizardModal({
               </details>
             )}
 
-            <div className="sp3-task-actions" style={{ justifyContent: "space-between" }}>
-              <button type="button" className="btn btn-soft" onClick={() => setStep(1)}>{tr("wizardBack")}</button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={busy || (goalType === "custom_date" && selectedSubjectIds.length === 0)}
-                onClick={() => setStep(3)}
-              >
-                {tr("wizardNext")}
-              </button>
-            </div>
+
           </div>
         )}
 
@@ -384,15 +383,23 @@ export default function PlanWizardModal({
               <input type="checkbox" checked={includeCompanion} onChange={(e) => setIncludeCompanion(e.target.checked)} />
               <span>{tr("wizardIncludeCompanion")}</span>
             </label>
-            <div className="sp3-task-actions" style={{ justifyContent: "space-between" }}>
-              <button type="button" className="btn btn-soft" disabled={busy} onClick={() => setStep(2)}>{tr("wizardBack")}</button>
-              <button type="button" className="btn btn-primary" disabled={busy} onClick={runPreview}>{busy ? "…" : tr("wizardPreviewBtn")}</button>
-            </div>
+
           </div>
         )}
 
         {step === 4 && (
           <div className="sp3-wizard-stage">
+            <div className="sp3-review-summary">
+              <h3>{tr("workspaceReviewPlan")}</h3>
+              <dl>
+                <div><dt>{tr("wizardPlanTitle")}</dt><dd>{title.trim() || (goalType === "exam_period" ? examPeriods.find((exam) => exam.id === examPeriodId)?.title || tr("goalExam") : tr("goalCustom"))}</dd></div>
+                <div><dt>{tr("wizardGoalType")}</dt><dd>{goalType === "exam_period" ? examPeriods.find((exam) => exam.id === examPeriodId)?.title || tr("goalExam") : targetDate}</dd></div>
+                <div><dt>{tr("wizardSelectSubjects")}</dt><dd>{selectedSubjectIds.length}</dd></div>
+                <div><dt>{tr("wizardMode")}</dt><dd>{tr("mode_" + mode)}</dd></div>
+                <div><dt>{tr("wizardIntensity")}</dt><dd>{tr("intensity_" + intensity)}</dd></div>
+                <div><dt>{tr("wizardEdition")}</dt><dd>{tr(edition === "lockin" ? "wizardEditionLockin" : "wizardEditionUni")}</dd></div>
+              </dl>
+            </div>
             {preview && (
               <>
                 <div className="sp3-kpis">
@@ -421,16 +428,16 @@ export default function PlanWizardModal({
               </>
             )}
 
-            <div className="sp3-task-actions" style={{ justifyContent: "space-between" }}>
-              <button type="button" className="btn btn-soft" onClick={() => setStep(3)} disabled={busy}>
-                {tr("wizardBack")}
-              </button>
-              <button type="button" className="btn btn-primary" onClick={handleCreate} disabled={busy}>
-                {busy ? tr("wizardCreating") : tr("wizardCreateBtn")}
-              </button>
-            </div>
+
           </div>
         )}
+        </div>
+        <div className="sp3-wizard-footer">
+          <button type="button" className="btn btn-soft" disabled={busy} onClick={() => step === 1 ? setOpen(false) : setStep(step - 1)}>{tr(step === 1 ? "cancelBtn" : "wizardBack")}</button>
+          <button type="button" className="btn btn-primary" disabled={busy || (step === 1 && (goalType === "custom_date" ? !targetDate : !examPeriodId)) || (step === 2 && goalType === "custom_date" && !selectedSubjectIds.length) || (step === 4 && !preview)}
+            onClick={() => step < 3 ? setStep(step + 1) : step === 3 ? runPreview() : handleCreate()}>
+            {busy ? (step === 4 ? tr("wizardCreating") : "…") : tr(step < 3 ? "wizardNext" : step === 3 ? "wizardPreviewBtn" : "wizardCreateBtn")}
+          </button>
         </div>
       </div>
     </div>

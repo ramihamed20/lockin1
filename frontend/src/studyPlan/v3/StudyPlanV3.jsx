@@ -74,6 +74,8 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
   // Lazy overlays
   const [wizardOpen, setWizardOpen] = useState(false);
   const [taskFilter, setTaskFilter] = useState("all");
+  const filterRef = useRef(null);
+  useGlide(filterRef, "[aria-pressed='true']", taskFilter);
   const [assistantOpen, setAssistantOpen] = useState(false);
 
   // Task action modals
@@ -92,6 +94,7 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
   const [calStart, setCalStart] = useState(() => initialToday?.today || new Date().toISOString().slice(0, 10));
   const [calData, setCalData] = useState(null);
   const [calLoading, setCalLoading] = useState(false);
+  const calendarRequest = useRef(null);
   const [revisions, setRevisions] = useState([]);
 
   // Pool tab
@@ -99,6 +102,8 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
   const [poolState, setPoolState] = useState("");
   const [poolData, setPoolData] = useState({ total: 0, results: [], offset: 0, limit: 50 });
   const [poolLoading, setPoolLoading] = useState(false);
+  const poolRequest = useRef(null);
+  useEffect(() => () => { calendarRequest.current?.abort(); poolRequest.current?.abort(); }, []);
 
   // Settings tab: shared availability form
   const [availDraft, setAvailDraft] = useState(() => ({
@@ -157,18 +162,23 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
   }, [busyKey, refreshToday]);
 
   const loadCalendarAndRevisions = useCallback(async () => {
+    calendarRequest.current?.abort();
+    const controller = new AbortController();
+    calendarRequest.current = controller;
+    const { signal } = controller;
     setCalLoading(true);
     try {
       const [cal, revs] = await Promise.all([
-        studyPlanV3Api.getCalendar({ from: calStart, to: shiftIsoDate(calStart, 13), user }),
-        studyPlanV3Api.getRevisions().catch(() => ({ results: [] }))
+        studyPlanV3Api.getCalendar({ from: calStart, to: shiftIsoDate(calStart, 13), user, signal }),
+        studyPlanV3Api.getRevisions({ signal }).catch(() => ({ results: [] }))
       ]);
+      if (signal.aborted) return;
       setCalData(cal);
       setRevisions(Array.isArray(revs?.results) ? revs.results : []);
     } catch (err) {
-      setBanner({ tone: "error", text: err?.message || "Could not load schedule." });
+      if (!signal.aborted) setBanner({ tone: "error", text: err?.message || "Could not load schedule." });
     } finally {
-      setCalLoading(false);
+      if (!signal.aborted) setCalLoading(false);
     }
   }, [calStart, user]);
 
@@ -177,6 +187,10 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
   }, [activeTab, loadCalendarAndRevisions]);
 
   const loadPool = useCallback(async (offset = 0, append = false) => {
+    poolRequest.current?.abort();
+    const controller = new AbortController();
+    poolRequest.current = controller;
+    const { signal } = controller;
     setPoolLoading(true);
     try {
       const res = await studyPlanV3Api.getPool({
@@ -184,16 +198,18 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
         state: poolState,
         limit: 50,
         offset,
-        user
+        user,
+        signal
       });
+      if (signal.aborted) return;
       setPoolData((prev) => ({
         ...res,
         results: append ? [...prev.results, ...(res.results || [])] : (res.results || [])
       }));
     } catch (err) {
-      setBanner({ tone: "error", text: err?.message || "Could not load task pool." });
+      if (!signal.aborted) setBanner({ tone: "error", text: err?.message || "Could not load task pool." });
     } finally {
-      setPoolLoading(false);
+      if (!signal.aborted) setPoolLoading(false);
     }
   }, [poolTier, poolState, user]);
 
@@ -362,6 +378,9 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
                 </button>
               </>
             )}
+            <details className="sp3-task-more">
+              <summary>{tr("workspaceMoreActions")} <span aria-hidden="true">⋯</span></summary>
+              <div className="sp3-task-more-body">
             <button
               type="button"
               className="btn btn-soft compact"
@@ -401,6 +420,8 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
             >
               {tr("dismissTask")}
             </button>
+              </div>
+            </details>
           </div>
         )}
       </article>
@@ -501,10 +522,27 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
               type="button"
               role="tab"
               aria-selected={activeTab === key}
+              tabIndex={activeTab === key ? 0 : -1}
               className="sp3-tab"
+              onKeyDown={(event) => {
+                const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+                const direction = event.key === "ArrowRight" ? (rtl ? -1 : 1) : event.key === "ArrowLeft" ? (rtl ? 1 : -1) : 0;
+                if (!direction && event.key !== "Home" && event.key !== "End") return;
+                event.preventDefault();
+                const index = event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : (TABS.indexOf(key) + direction + TABS.length) % TABS.length;
+                selectTab(TABS[index]);
+                tabsRef.current?.querySelectorAll('[role="tab"]')[index]?.focus();
+              }
               onClick={() => selectTab(key)}
             >
-              {label}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className="sp3-tab-icon">
+                {key === "today" ? <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></> :
+                  key === "plan" ? <><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5h2m3 0h2"/></> :
+                  key === "pool" ? <><path d="m3 6 2 2 3-4m3 3h10M3 13l2 2 3-4m3 3h10m-18 6h5m3 0h10"/></> :
+                  key === "analytics" ? <><path d="M4 20V4m0 16h16M9 16v-5m5 5V7m5 9V4"/></> :
+                  <><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="8"/></>}
+              </svg>
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -604,7 +642,7 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
               <>
                 <div className="sp3-today-heading">
                   <h2 className="sp3-section-title">{tr("workspaceToday")}</h2>
-                  <div className="sp3-task-filters" role="group" aria-label={tr("workspaceFilter")}>
+                  <div ref={filterRef} className="sp3-task-filters" role="group" aria-label={tr("workspaceFilter")}>
                     {["all", "pending", "done"].map((value) => (
                       <button key={value} type="button" aria-pressed={taskFilter === value} onClick={() => setTaskFilter(value)}>{tr("workspaceFilter_" + value)}</button>
                     ))}

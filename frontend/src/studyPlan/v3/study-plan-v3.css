@@ -567,3 +567,35 @@
 .sp3-wizard-overlay[data-exiting="true"] { pointer-events: none; }
 @media (max-width: 420px) { .sp3-week { gap: 3px; } .sp3-week-day { min-height: 56px; border-radius: 10px; } .sp3-week-day small { font-size: .65rem; } }
 @media (prefers-reduced-motion: reduce) { .sp3-ring-fill, .sp3-wizard-progress span, .sp3-choice, .sp3-week-day, .sp3-task-filters button { transition: none !important; } }
+
+/* Workspace polish: stable controls, compact actions and keyboard navigation. */
+.sp3-tab-icon { width: 19px; height: 19px; flex: 0 0 auto; }
+.sp3-tab { position: relative; z-index: 1; }
+.sp3-tabs[data-gliding] .sp3-tab[aria-selected="true"],
+.sp3-task-filters[data-gliding] button[aria-pressed="true"] { background: transparent; }
+.sp3-task-filters { position: relative; }
+.sp3-task-filters button { position: relative; z-index: 1; min-height: 44px; }
+.sp3-task-more { min-width: 0; }
+.sp3-task-more[open] { flex: 1 0 100%; }
+.sp3-task-more summary { list-style: none; cursor: pointer; min-height: 40px; display: inline-flex; align-items: center; gap: 6px; padding-inline: 10px; border-radius: 10px; color: var(--muted); font-size: .84rem; font-weight: 600; }
+.sp3-task-more summary::-webkit-details-marker { display: none; }
+.sp3-task-more summary span { font-size: 1.2rem; }
+.sp3-task-more-body { display: flex; flex-wrap: wrap; gap: 6px; padding-block: 8px; border-block-start: 1px solid var(--border); }
+.sp3-wizard { grid-template-rows: auto minmax(0,1fr) auto; overflow: hidden; max-height: min(88dvh, 820px); }
+.sp3-wizard-stage-host { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 2px 3px 12px; }
+.sp3-wizard-stage-host > .sp3-banner { margin-bottom: 12px; }
+.sp3-wizard-footer { display: flex; align-items: stretch; gap: 10px; padding-block-start: 12px; border-block-start: 1px solid var(--border); }
+.sp3-wizard-footer .btn { min-height: 46px; }
+.sp3-wizard-footer .btn-primary { flex: 1; }
+.sp3-review-summary { padding: 16px; border-radius: 16px; background: color-mix(in srgb,var(--accent) 6%,var(--surface)); }
+.sp3-review-summary dl { margin: 12px 0 0; display: grid; gap: 8px; }
+.sp3-review-summary dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+.sp3-review-summary dt { color: var(--muted); font-size: .82rem; }
+.sp3-review-summary dd { text-align: end; font-weight: 650; margin: 0; overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 600px) {
+  .sp3-tab { flex-direction: column; gap: 4px; padding: 8px 6px; flex: 1 0 auto; min-height: 58px; font-size: .74rem; }
+  .sp3-wizard-overlay { padding: 8px; padding-bottom: max(8px,env(safe-area-inset-bottom)); }
+  .sp3-wizard { max-height: min(94dvh, 820px); gap: 12px; padding: 14px; }
+  .sp3-task-more summary { min-height: 44px; }
+  .sp3-task-actions > .btn { min-height: 44px; }
+}

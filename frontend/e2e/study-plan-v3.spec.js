@@ -365,6 +365,8 @@ test("Study Plan 3.1 wizard separates goal, subjects and study style, preserving
   expect(calls.previews[0]).toMatchObject({ daily_minutes: 120, edition: "lockin" });
   expect(calls.previews[0].scopes.length).toBeGreaterThan(0);
   await expect(dialog.locator(".sp3-wizard-counter")).toContainText("4 / 4");
+  await expect(dialog.locator(".sp3-review-summary")).toContainText("Finals");
+  await expect(dialog.locator(".sp3-wizard-footer")).toBeVisible();
   await dialog.getByRole("button", { name: "Back", exact: true }).click();
   await expect(dialog.locator('input[name="sp3-wiz-mode"][value="beginning"]')).toBeChecked();
   await expect(dialog.locator('input[name="sp3-wiz-edition"][value="lockin"]')).toBeChecked();
@@ -389,5 +391,19 @@ test("Study Plan 3.1 filters actual tasks, reflects completion, and opens select
   const request = page.waitForRequest(req => new URL(req.url()).pathname.endsWith("/study-plan/v3/calendar"));
   await page.locator(".sp3-week-day").nth(1).click();
   await request;
+  await expect(page.getByRole("tab", { name: "Plan", exact: true })).toHaveAttribute("aria-selected", "true");
+});
+
+
+test("Study Plan 3.1 keyboard tabs and collapsed secondary task actions", async ({ page }) => {
+  await mountStudyPlanV3(page, { locale: "en" });
+  await page.goto("/#/study-plan");
+  const today = page.getByRole("tab", { name: "Today", exact: true });
+  await expect(today).toBeVisible();
+  await expect(page.locator(".sp3-task-more").first()).not.toHaveAttribute("open", "");
+  await page.locator(".sp3-task-more summary").first().click();
+  await expect(page.locator(".sp3-task-more").first()).toHaveAttribute("open", "");
+  await today.focus();
+  await today.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Plan", exact: true })).toHaveAttribute("aria-selected", "true");
 });
