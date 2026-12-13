@@ -47,7 +47,8 @@ def daily_plan_briefing(*, user: User, today: date) -> dict[str, Any] | None:
             ((p.target_date - today).days for p in active_plans if p.target_date >= today),
             default=None,
         )
-        if not rows and due_reviews == 0 and not has_recent_report:
+        deadline_near = upcoming_exam_days is not None and 0 <= upcoming_exam_days <= 3
+        if not rows and due_reviews == 0 and not has_recent_report and not deadline_near:
             return None
         return {
             "count": len(rows),
