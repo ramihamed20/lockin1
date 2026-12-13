@@ -246,11 +246,11 @@ class WalletPilotView(WalletPrivateView):
             if data["action"] == "redeem":
                 entry = redeem_prepaid_code(account_id=account.pk, authenticated_user_id=user.pk, code=data["code"])
                 return Response({"entry_id": str(entry.pk)})
-            if data["action"] == "request" and data["channel"] == "libyana" and getattr(settings, "ENVIRONMENT", "") != "testing":
+            if data["action"] == "request" and data["channel"] == "libyana" and (getattr(settings, "ENVIRONMENT", "") != "testing" or get_configuration_value("wallet.libyana_receiving_phone")):
                 with transaction.atomic():
                     entry = ConfigurationEntry.objects.select_for_update().filter(key="wallet.libyana_receiving_phone").first()
                     phone = normalize_libyana_phone(entry.value) if entry else None
-                    if not phone or not gateway_enabled() or not getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False):
+                    if not phone or not gateway_enabled() or (getattr(settings, "ENVIRONMENT", "") != "testing" and not getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False)):
                         raise ValidationError({"detail": "Libyana transfers are unavailable."})
                     if not normalize_libyana_phone(data.get("sender_phone", "")) or normalize_libyana_phone(data["sender_phone"]) == phone:
                         raise ValidationError({"detail": "Enter a valid sender number different from the receiving number."})
@@ -268,8 +268,7 @@ class WalletPilotView(WalletPrivateView):
                     idempotency_key=key,
                     sender_phone=data.get("sender_phone", ""),
                 )
-                return Response({"topup_id": str(topup.pk), "status": topup.status,
-                    "receiving_phone": normalize_libyana_phone(get_configuration_value("wallet.libyana_receiving_phone")) if topup.channel == "libyana" and topup.status in ("pending", "review") else None})
+                return Response({"topup_id": str(topup.pk), "status": topup.status})
             if data["action"] == "cancel":
                 topup = cancel_topup(account_id=account.pk, authenticated_user_id=user.pk, topup_id=data["topup_id"])
                 return Response({"topup_id": str(topup.pk), "status": topup.status})
