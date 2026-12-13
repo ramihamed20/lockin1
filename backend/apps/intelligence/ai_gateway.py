@@ -257,7 +257,7 @@ def discover_google_models(*, auto_verify: bool = True) -> dict[str, Any]:
             return {"ok": False, "reason": "gateway_disabled", "verified_models": []}
         path = "/v1beta/models?" + urllib.parse.urlencode(params)
         status_code, data = _google_http_json(method="GET", path=path)
-        models = data.get("models", [])
+        models = data.get("models") if isinstance(data, dict) else None
         if status_code != 200 or not isinstance(models, list):
             return {
                 "ok": False,

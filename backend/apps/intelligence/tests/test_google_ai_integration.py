@@ -287,6 +287,26 @@ def test_unified_gateway_operations_cache_discovery_and_educational_features(set
         "gemini-embedding-2",
     }
 
+    first_page = {"models": fake_models_resp["models"][:1], "nextPageToken": "next+page"}
+    second_page = {"models": fake_models_resp["models"][1:]}
+    with patch(
+        "apps.intelligence.ai_gateway._google_http_json",
+        side_effect=[(200, first_page), (200, second_page)],
+    ) as http:
+        assert set(discover_google_models()["verified_models"]) == set(disc["verified_models"])
+        assert http.call_args.kwargs["path"].endswith("&pageToken=next%2Bpage")
+
+    for incomplete_page in ({}, first_page):
+        with patch(
+            "apps.intelligence.ai_gateway._google_http_json",
+            side_effect=[(200, first_page), (200, incomplete_page)],
+        ):
+            assert discover_google_models()["ok"] is False
+        still_verified = AIModelRegistry.objects.filter(
+            model_id__in=disc["verified_models"], free_tier_verified=True
+        ).count()
+        assert still_verified == len(disc["verified_models"])
+
     AIModelRegistry.objects.filter(model_id__in=disc["verified_models"]).update(is_enabled=True)
     # Provisional primary model is gemini-3.5-flash-lite pending full VPS benchmarks
     assert (
