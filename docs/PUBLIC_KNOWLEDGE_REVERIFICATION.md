@@ -436,3 +436,17 @@ text-note verification date, then regenerated the public guide.
 ## 13 December 2026 — Optional Active Reading checkpoint
 
 Reviewed the Focus reader changes against the published notes, PDF and Active Study guidance. The change adds a Study menu item in Normal Study and uses the existing versioned help endpoint. The page navigator, annotation and export paths, and Active Study launch, resume and progression checks are outside the changed code. The new optional recall case passed in Chromium and WebKit, and the affected reader unit suites passed 72 checks. The evidence registry updates only the Focus reader source digest. The public guidance and route inventory keep their current scope.
+
+## 13 December 2026 — Starmo Living Lab (staging only)
+
+Reviewed App.jsx and Settings.jsx against the previously verified dddde92b
+baseline. Both baseline SHA-256 digests match the evidence registry. App adds
+only a lazy lab route guarded by MOTION_LAB; Settings adds its guarded entry
+and extends the lab search terms. The Vite production build excludes the lab
+unless it is a staging-tagged preview (development serve is also allowed).
+The affected published product, cohort availability, account, privacy and
+support claims and their routes remain unchanged. The lab uses simulated
+suggestions and is not a public product capability. Only these two evidence
+digests were updated; existing public copy, publication status and review dates
+remain unchanged. The full source, container and browser-related release
+checks must still complete in CI; this is a source review, not a device test.
