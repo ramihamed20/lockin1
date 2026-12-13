@@ -423,11 +423,12 @@ def send_hybrid_topup_notification(
     return None
 
 
-def notify_wallet_financial_event(*, text: str) -> bool:
+def notify_wallet_financial_event(*, text: str, pending: bool = False) -> bool:
     """Post-commit notification only; never carries voucher secrets or buttons."""
     if is_staging_environment() and not getattr(settings, "LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED", False):
         return False
-    if not _event_enabled(ManualPaymentTelegramMessage.Event.APPROVED):
+    event = ManualPaymentTelegramMessage.Event.NEW_SUBSCRIPTION if pending else ManualPaymentTelegramMessage.Event.APPROVED
+    if not _event_enabled(event):
         return False
     chat_id = configured_chat_id()
     if not chat_id:
