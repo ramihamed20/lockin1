@@ -165,6 +165,7 @@ test("filtering subjects animates the cards without moving search focus", async 
   await page.goto("/#/questions/categories/ai-sheet");
   const search = page.getByRole("searchbox");
   await expect(page.locator(".catalog-tile")).toHaveCount(titles.length);
+  await expect.poll(() => page.locator("#root").evaluate(node => node.inert), { timeout: 8000 }).toBe(false);
   await search.fill("Oral");
   await expect(search).toBeFocused();
   await expect(page.getByRole("link", { name: /Oral Histology/ })).toBeVisible();
