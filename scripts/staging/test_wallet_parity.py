@@ -68,10 +68,13 @@ class WalletParityTests(unittest.TestCase):
         staging = (ROOT / "backend/config/settings/staging.py").read_text()
         self.assertIn('ROOT_URLCONF = "config.urls_wallet_staging"', staging)
         self.assertIn('LIBYANA_STAGING_GATEWAY_PROBES_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED", False)', staging)
+        self.assertIn('LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False)', staging)
+        self.assertIn("LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED = False", staging)
         self.assertIn("WALLET3_GATEWAY_ENABLED = WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED = False", staging)
         self.assertIn("WALLET3_BANK_STATEMENTS_ENABLED = WALLET3_BANK_REFUNDS_ENABLED = False", staging)
         compose = (ROOT / "compose.staging.yaml").read_text()
         self.assertIn("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED: ${LIBYANA_STAGING_GATEWAY_PROBES_ENABLED:-false}", compose)
+        self.assertIn("LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED: ${LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED:-false}", compose)
         self.assertNotIn("complete-bank", routes)
         self.assertNotIn("bank-consent", routes)
 
