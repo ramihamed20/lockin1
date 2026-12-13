@@ -30,12 +30,19 @@ export function CompanionAiChat({
   onShowIdea = null,
   onClose,
   onMotionPhase,
+  planContext = false,
+  sendPlanMessage = null,
+  renderMessageActions = null,
+  disabledReason = "",
+  embedded = false,
 }) {
   const { t, locale } = useI18n();
   const isAr = locale === "ar";
   const companionKey = character === "girl" ? "starsea" : "starmo";
   const companionName = t(character === "girl" ? "studyCompanion.girl" : "studyCompanion.boy");
-  const prompts = STARTER_PROMPTS[isAr ? "ar" : "en"];
+  const prompts = planContext
+    ? (isAr ? ["اشرح خطتي اليوم", "أنهيت مبكرًا، اسحب المهمة التالية", "أجّل مهمتي إلى الغد"] : ["Explain today's plan", "I finished early — pull next task", "Defer my next task to tomorrow"])
+    : STARTER_PROMPTS[isAr ? "ar" : "en"];
 
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -55,12 +62,12 @@ export function CompanionAiChat({
   }, [messages.length, sending]);
 
   useEffect(() => {
-    onMotionPhase(sending ? "thinking" : messages.length ? "speaking" : "idle");
+    onMotionPhase?.(sending ? "thinking" : messages.length ? "speaking" : "idle");
   }, [sending, messages.length, onMotionPhase]);
 
   async function sendText(rawText) {
     const clean = String(rawText || "").trim();
-    if (!clean || sending) return;
+    if (!clean || sending || disabledReason) return;
     const reqId = ++requestIdRef.current;
     const history = messages.slice(-4).map((item) => ({
       role: item.role,
@@ -76,7 +83,7 @@ export function CompanionAiChat({
     setError("");
     setSending(true);
     try {
-      const res = await intelligenceApi.starmoMessage(clean, {
+      const res = planContext ? await sendPlanMessage(clean) : await intelligenceApi.starmoMessage(clean, {
         document_id: documentId || undefined,
         page: Number.isInteger(page) && page > 0 ? page : undefined,
         companion: companionKey,
@@ -97,6 +104,7 @@ export function CompanionAiChat({
           text: replyText,
           isAi: Boolean(res?.is_ai_generated),
           source: res?.source || "",
+          ...(planContext ? { planAction: res?.planAction } : {}),
         },
       ]);
     } catch (err) {
@@ -135,12 +143,13 @@ export function CompanionAiChat({
   return (
     <section
       className="study-companion-panel study-companion-chat"
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby={headingId}
+      role={embedded ? "region" : "dialog"}
+      aria-modal={embedded ? undefined : false}
+      aria-labelledby={embedded ? undefined : headingId}
+      aria-label={embedded ? companionName : undefined}
       data-testid="study-companion-ai-chat"
     >
-      <header>
+      {!embedded && <header>
         <span id={headingId} className="study-companion-chat-title">
           {avatar && <img src={avatar} alt="" className="study-companion-chat-avatar" />}
           <strong>{companionName}</strong>
@@ -157,7 +166,7 @@ export function CompanionAiChat({
         <button type="button" onClick={onClose} aria-label={t("studyCompanion.close")}>
           <X size={18} />
         </button>
-      </header>
+      </header>}
 
       <div className="study-companion-mode-tabs" role="tablist" aria-label={t("studyCompanion.name")}>
         {onShowIdea && (
@@ -202,7 +211,7 @@ export function CompanionAiChat({
         {messages.length === 0 ? (
           <div className="study-companion-chat-empty">
             <p dir="auto">
-              {isAr
+              {planContext ? (isAr ? "اسألني عن خطة اليوم، أو المهام القادمة، أو تعديل وقت دراستك." : "Ask me about today’s plan, upcoming tasks, or changing your study time.") : isAr
                 ? `اسأل ${companionName} عن أي مفهوم في هذا الشيت (صفحة ${page}) وسأشرحه لك ببساطة.`
                 : `Ask ${companionName} anything about this sheet (page ${page}) for a quick study explanation.`}
             </p>
@@ -211,7 +220,7 @@ export function CompanionAiChat({
                 <button
                   key={prompt}
                   type="button"
-                  disabled={sending}
+                  disabled={sending || Boolean(disabledReason)}
                   onClick={() => void sendText(prompt)}
                 >
                   {prompt}
@@ -231,9 +240,10 @@ export function CompanionAiChat({
                 <span className="study-companion-chat-msg-meta">
                   {msg.isAi
                     ? `${companionName} · AI`
-                    : `${companionName} · ${isAr ? "مرشد الشيت" : "Sheet guide"}`}
+                    : `${companionName} · ${planContext ? (isAr ? "الخطة الدراسية" : "Study plan") : (isAr ? "مرشد الشيت" : "Sheet guide")}`}
                 </span>
               )}
+              {renderMessageActions?.(msg)}
             </article>
           ))
         )}
@@ -250,6 +260,7 @@ export function CompanionAiChat({
         </p>
       )}
 
+      {disabledReason && <p className="study-companion-chat-error" role="status">{disabledReason}</p>}
       <form className="study-companion-chat-form" onSubmit={handleSubmit}>
         <textarea
           ref={inputRef}
@@ -258,7 +269,7 @@ export function CompanionAiChat({
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={
-            isAr
+            planContext ? (isAr ? `تحدث مع ${companionName} عن خطتك...` : `Talk to ${companionName} about your plan...`) : isAr
               ? `اسأل ${companionName} عن الشيت...`
               : `Ask ${companionName} about this sheet...`
           }
@@ -267,14 +278,14 @@ export function CompanionAiChat({
               ? `اكتب سؤالك لـ ${companionName}`
               : `Type your question for ${companionName}`
           }
-          disabled={sending}
+          disabled={sending || Boolean(disabledReason)}
           maxLength={600}
           dir="auto"
         />
         <button
           type="submit"
           className="btn btn-primary study-companion-chat-send"
-          disabled={sending || !draft.trim()}
+          disabled={sending || Boolean(disabledReason) || !draft.trim()}
           aria-label={isAr ? "إرسال" : "Send"}
         >
           <Send size={16} aria-hidden="true" />

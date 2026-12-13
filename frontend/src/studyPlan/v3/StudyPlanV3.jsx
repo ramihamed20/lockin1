@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import starmoAvatar from "../../assets/study-companion/boy.png";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { ContextualIntelligenceStrip } from "../../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { LoadingPanel, Page } from "../../components/ui/index.jsx";
@@ -462,10 +463,10 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
             </button>
             <button
               type="button"
-              className="btn btn-soft"
+              className="btn btn-soft sp3-starmo-trigger"
               onClick={() => setAssistantOpen(true)}
             >
-              {tr("assistantBtn")}
+              <img src={starmoAvatar} alt="" /> <span>{tr("assistantBtn")}</span>
             </button>
           </div>
         </header>
