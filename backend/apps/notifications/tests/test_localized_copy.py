@@ -23,3 +23,16 @@ class LocalizedNotificationCopyTests(SimpleTestCase):
             localized_notification_copy("content.sheet_published", "ar", "old", "Anatomy"),
             ("شيت جديد متاح", "Anatomy"),
         )
+
+    def test_new_study_notifications_have_both_languages(self):
+        for key in ("study.plan_ready", "study.streak.3", "study.streak.14", "study.streak.30"):
+            with self.subTest(key=key):
+                ar = localized_notification_copy(key, "ar", "", "")
+                en = localized_notification_copy(key, "en", "", "")
+                self.assertTrue(all(ar))
+                self.assertTrue(all(en))
+                self.assertNotEqual(ar, en)
+                self.assertLessEqual(len(ar[0]), 160)
+                self.assertLessEqual(len(ar[1]), 320)
+                self.assertLessEqual(len(en[0]), 160)
+                self.assertLessEqual(len(en[1]), 320)
