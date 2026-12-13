@@ -69,6 +69,7 @@ from apps.intelligence.events import emit_learning_event, event_emission_context
 from apps.intelligence.flags import clear_flag_cache, get_active_beta_v1_config
 from apps.intelligence.memory_model import EvidencePoint, compute_concept_state
 from apps.intelligence.models import (
+    BackfillJobCursor,
     ContentQualityFlag,
     LearnerConceptState,
     LearnerMemoryProfile,
@@ -502,6 +503,63 @@ def test_learn_from_others_contributes_to_concept_memory_without_polluting_prima
 # ---------------------------------------------------------------------------
 # Item 2: Complete Historical Data Reconciliation Across All 9 Sources
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_backfill_resumes_for_a_focus_session_completed_after_the_checkpoint(tmp_path: Path):
+    now = timezone.now()
+    student = _make_user("bf_late_focus@example.test")
+    late = FocusSession.objects.create(
+        user=student,
+        status=FocusSession.Status.ACTIVE,
+        started_at=now - timedelta(hours=2),
+        planned_duration_seconds=1800,
+    )
+    FocusSession.objects.create(
+        user=student,
+        status=FocusSession.Status.COMPLETED,
+        started_at=now - timedelta(hours=1),
+        ended_at=now - timedelta(minutes=30),
+        planned_duration_seconds=1800,
+    )
+    with override_settings(PRIVACY_SUPPRESSION_LEDGER_PATH=tmp_path / "late_focus.ndjson"):
+        _enable_all_p1_flags()
+        first = run_historical_backfill(sources=["focus_sessions"])
+        assert first["totals"]["emitted"] == 1
+
+        # Write the historical record directly to simulate a missing live event.
+        FocusSession.objects.filter(pk=late.pk).update(
+            status=FocusSession.Status.COMPLETED, ended_at=now
+        )
+        resumed = run_historical_backfill(sources=["focus_sessions"])
+        assert resumed["totals"]["emitted"] == 1
+        assert BackfillJobCursor.objects.get(source_name="focus_sessions").last_cursor_ts == now
+        assert run_historical_backfill(sources=["focus_sessions"])["totals"]["scanned"] == 0
+
+
+@pytest.mark.postgres
+@pytest.mark.django_db
+def test_backfill_busy_source_preserves_cursor_and_allows_read_only_preview(tmp_path: Path):
+    other_session = connection.copy()
+    try:
+        with other_session.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_lock(hashtextextended(%s, 0))",
+                ["lockin.intelligence.backfill:focus_sessions"],
+            )
+        with override_settings(PRIVACY_SUPPRESSION_LEDGER_PATH=tmp_path / "owned_source.ndjson"):
+            _enable_all_p1_flags()
+            held = run_historical_backfill(sources=["focus_sessions"])
+            assert held["sources"]["focus_sessions"]["busy"] is True
+            preview = run_historical_backfill(sources=["focus_sessions"], dry_run=True)
+            assert preview["sources"]["focus_sessions"]["completed"] is True
+            assert not BackfillJobCursor.objects.filter(source_name="focus_sessions").exists()
+    finally:
+        other_session.close()
+
+    with override_settings(PRIVACY_SUPPRESSION_LEDGER_PATH=tmp_path / "owned_source.ndjson"):
+        resumed = run_historical_backfill(sources=["focus_sessions"])
+        assert resumed["sources"]["focus_sessions"]["completed"] is True
 
 
 @pytest.mark.django_db
