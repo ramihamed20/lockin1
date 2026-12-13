@@ -35,7 +35,9 @@ from .refunds import complete_wallet_refund
 from .issuance import approve_funding, issue_voucher, request_funding
 from .models import BankRefundEvidence, GatewayDevice, GatewayObservation, PrepaidCode, ProviderSettlement, TransferTopup, VoucherBatch, VoucherFunding, Wallet, WalletEntry, WalletRestrictionEvent
 from .settlements import bank_review_rows, bank_statements_enabled, unclaimed_bank_credits
-from .transfers import approve_transfer, review_transfer
+from .transfers import approve_transfer, review_transfer, reveal_libyana_card, reject_libyana_topup_telegram
+from .libyana_autopay import sync_libyana_topup_telegram_resolved
+from django.db import transaction
 from .voucher_batches import MAX_BATCH_QUANTITY, approve_batch, issue_batch, request_batch, voucher_batches_enabled
 from .wallet_restrictions import wallet_restrictions_enabled
 
@@ -68,7 +70,7 @@ def no_store(data):
 
 
 class AdminActionSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=("review_transfer", "approve_transfer",
+    action = serializers.ChoiceField(choices=("reveal_card", "review_card", "reject_card", "review_transfer", "approve_transfer",
         "request_funding", "approve_funding", "issue_voucher", "complete_refund",
         "request_batch", "approve_batch", "issue_batch"))
     topup_id = serializers.UUIDField(required=False)
@@ -83,6 +85,9 @@ class AdminActionSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         required = {
+            "reveal_card": {"topup_id"},
+            "review_card": {"topup_id", "amount_millimes"},
+            "reject_card": {"topup_id", "reason"},
             "review_transfer": {"topup_id", "reference", "amount_millimes"},
             "approve_transfer": {"topup_id"},
             "request_funding": {"reference", "amount_millimes"},
@@ -237,6 +242,9 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
                     "name": t.account.display_name,
                     "status": t.status,
                     "approval_mode": t.approval_mode or "manual",
+                    "is_card": bool(t.card_digest),
+                    "reviewed_by": str(t.reviewed_by_id) if t.reviewed_by_id else None,
+                    "owner_id": str(t.account.primary_user_id),
                     "amount_millimes": str(t.amount_millimes),
                     "created_at": t.created_at.isoformat(),
                     "auto_verify_expires_at": (
@@ -255,6 +263,7 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
             "can_manage": has_operational_capability(user, "payments.manage"),
             "autopay_switch": get_autopay_switch_state(),
             "receiving_phone": receiving_phone_state(),
+            "actor_id": str(user.pk),
             "devices": [
                 {"id": str(device.pk), "label": device.label,
                  "status": ("revoked" if device.revoked_at else
@@ -427,7 +436,7 @@ class WalletAdminPilotView(WalletAdminPrivateView):
             } for w in wallet_rows.select_related("account").order_by("-created_at", "-id")[:50]],
             "topups": [{"id": str(t.pk), "account_id": str(t.account_id),
                 "owner_id": str(t.account.primary_user_id), "name": t.account.display_name,
-                "channel": t.channel, "status": t.status, "amount_millimes": str(t.amount_millimes),
+                "channel": t.channel, "is_card": bool(t.card_digest), "status": t.status, "amount_millimes": str(t.amount_millimes),
                 "reviewed_by": str(t.reviewed_by_id) if t.reviewed_by_id else None,
                 "reference": t.settlement_id if can_manage else None,
                 "statement_required": t.evidence_required or (bank_enabled and t.channel == "bank"),
@@ -446,7 +455,7 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                 if has_operational_capability(user, "audit.view") else [],
         })
 
-    @sensitive_variables("issued")
+    @sensitive_variables("issued", "code")
     def post(self, request):
         user = operator(request, write=True)
         scope = "wallet2_admin"
@@ -461,6 +470,25 @@ class WalletAdminPilotView(WalletAdminPrivateView):
             if d["action"] == "complete_refund":
                 entry = complete_wallet_refund(claim_id=d["claim_id"], actor_id=user.pk, reason=d["reason"])
                 return no_store({"entry_id": str(entry.pk)})
+            if d["action"] == "reveal_card":
+                code = reveal_libyana_card(actor_id=user.pk, topup_id=d["topup_id"])
+                return no_store({"code": code})
+            if d["action"] in ("review_card", "reject_card"):
+                card = TransferTopup.objects.filter(pk=d["topup_id"], card_digest__isnull=False).first()
+                if card is None:
+                    raise ValidationError({"detail": "Card request unavailable."})
+                if d["action"] == "review_card":
+                    item = review_transfer(actor_id=user.pk, topup_id=card.pk,
+                        reference=f"libyana:card:{card.card_digest}", confirmed_amount_millimes=int(d["amount_millimes"]))
+                    return no_store({"id": str(item.pk), "status": item.status})
+                if card.account.primary_user_id == user.pk:
+                    raise ValidationError({"detail": "Cannot review your own request."})
+                item, changed = reject_libyana_topup_telegram(actor_id=user.pk, topup_id=card.pk,
+                    reason=d["reason"], source="wallet2.admin_panel")
+                if changed:
+                    transaction.on_commit(lambda: sync_libyana_topup_telegram_resolved(
+                        topup_id=item.pk, outcome="reject", reviewer=user.username), robust=True)
+                return no_store({"id": str(item.pk), "status": item.status})
             if d["action"] == "review_transfer":
                 item = review_transfer(actor_id=user.pk, topup_id=d["topup_id"],
                     reference=d["reference"], confirmed_amount_millimes=int(d["amount_millimes"]))
