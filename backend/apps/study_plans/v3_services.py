@@ -674,6 +674,7 @@ def _serialize_plan(plan: StudyPlan) -> dict[str, Any]:
         "rescue_active": plan.rescue_active,
         "auto_replan_enabled": plan.auto_replan_enabled,
         "include_companion": plan.include_companion,
+        "include_lockin_summary": plan.include_lockin_summary,
         "next_replan_at": plan.next_replan_at,
         "last_replan_at": plan.last_replan_at,
         "revision": plan.revision,
@@ -853,6 +854,7 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
         edition=data.get("edition", "university"),
         status=StudyPlan.Status.ACTIVE,
         include_companion=bool(data.get("include_companion", False)),
+        include_lockin_summary=bool(data.get("include_lockin_summary", False)),
         next_replan_at=next_replan,
         client_request_id=client_request_id,
     )
@@ -935,6 +937,7 @@ def update_study_plan(user: User, plan_id: UUID, data: dict[str, Any]) -> dict[s
         "title",
         "edition",
         "include_companion",
+        "include_lockin_summary",
     ):
         if field in data:
             val = data[field].strip() if isinstance(data[field], str) else data[field]
@@ -965,6 +968,7 @@ def update_study_plan(user: User, plan_id: UUID, data: dict[str, Any]) -> dict[s
     schedule_fields = {
         "scopes",
         "exclusions",
+        "include_lockin_summary",
         "edition",
         "target_date",
         "status",

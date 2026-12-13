@@ -297,6 +297,7 @@ class StudyPlan(models.Model):
     rescue_active = models.BooleanField(default=False)
     auto_replan_enabled = models.BooleanField(default=True)
     include_companion = models.BooleanField(default=False)
+    include_lockin_summary = models.BooleanField(default=False)
     next_replan_at = models.DateTimeField(null=True, blank=True)
     last_replan_at = models.DateTimeField(null=True, blank=True)
     revision = models.PositiveIntegerField(default=1)

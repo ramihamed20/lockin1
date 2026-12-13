@@ -213,6 +213,26 @@ class PlanApplySerializer(ReadingPlanPreviewSerializer):
 def task_start_url(item: StudyPlanItem) -> str | None:
     from urllib.parse import quote
 
+    if (
+        item.activity == "manual" and item.pool_item_id and item.pool_item
+        and item.pool_item.canonical_key.startswith("curriculum:lockin-summary:")
+        and item.catalog_document_id and item.content_version_id and item.source_file_id
+    ):
+        from apps.files.services import managed_file_delivery_ready
+
+        doc = item.catalog_document
+        version = item.content_version
+        if (
+            doc and doc.is_active and doc.edition == "lockin"
+            and doc.version_id == version.pk
+            and version.learning_object.published_version_id == version.pk
+            and any(
+                asset.role == "lockin_summary" and asset.managed_file_id == item.source_file_id
+                and managed_file_delivery_ready(asset.managed_file)
+                for asset in version.assets.all()
+            )
+        ):
+            return f"/materials/catalog/{quote(doc.material_slug, safe='')}/sheets/{quote(doc.sheet_slug, safe='')}/summary"
     if item.activity == "review" and item.review_item_id:
         review = item.review_item
         if (

@@ -1099,6 +1099,7 @@ export default function StudyPlanV3({
             {(authorizedMaterials) => (
             <PlanWizardModal
               materials={authorizedMaterials}
+              examPeriods={examPeriods}
               availability={todayData?.availability}
               canSelectSubjects={canSelectSubjects}
               onClose={() => setWizardOpen(false)}

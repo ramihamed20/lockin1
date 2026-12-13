@@ -13,6 +13,7 @@ from apps.assessments.models import QuizVersion
 from apps.content.added_subjects import student_subjects
 from apps.content.models import CatalogDocument, CatalogSubject, StudyAssistanceIdea
 from apps.content.planning import published_planning_sheets, sheet_matches_exam
+from apps.files.services import managed_file_delivery_ready
 from apps.focus.planning import checkpoint_targets
 from apps.questions.models import Question, QuestionVersion, WrittenExam, WrittenExamSession
 from apps.questions.written_exams import feature_enabled
@@ -309,7 +310,7 @@ def refresh_curriculum(
                     links_by_plan[plan.pk].add(review_task.pk)
 
             for sheet in grouped.get(subject.pk, []):
-                if sheet.pk in excluded:
+                if sheet.pk in excluded or not sheet_matches_exam(sheet, period.kind if period else None):
                     continue
                 if sheet.pk not in explicit and (
                     not scope.include_future_sheets
@@ -352,6 +353,38 @@ def refresh_curriculum(
                     chunk_pages=chunk_pages,
                 )
                 links_by_plan[plan.pk].update(item.pk for item in items)
+                if plan.include_lockin_summary:
+                    summary = next(
+                        (asset.managed_file for asset in version.assets.all()
+                         if asset.role == "lockin_summary"
+                         and managed_file_delivery_ready(asset.managed_file)),
+                        None,
+                    )
+                    lockin_target = reading_target(sheet, "lockin")
+                    lockin_document = (
+                        documents.get((version.pk, "lockin", lockin_target.file.pk))
+                        if lockin_target else None
+                    )
+                    if summary and lockin_document:
+                        optional_summary, _, _ = upsert_pool_item(
+                            user,
+                            plan=plan,
+                            plan_deadline=deadline,
+                            canonical_key=f"curriculum:lockin-summary:{version.pk}:{summary.pk}",
+                            activity=TaskPoolItem.Activity.MANUAL,
+                            tier=TaskPoolItem.Tier.OPTIONAL,
+                            title=f"{version.title} — Lock-in Summary",
+                            catalog_subject=subject,
+                            sheet=sheet,
+                            content_version=version,
+                            source_file=summary,
+                            catalog_document=lockin_document,
+                            edition="lockin",
+                            estimated_minutes=max(5, min(30, (summary.pdf_page_count or 5) * 2)),
+                            is_required=False,
+                        )
+                        links_by_plan[plan.pk].add(optional_summary.pk)
+
                 if plan.include_companion and (version.pk, plan.edition) in companion_sources:
                     companion, _, _ = upsert_pool_item(
                         user,

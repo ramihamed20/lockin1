@@ -34,7 +34,7 @@ export function StudyAvailabilityFields({ locale, tr, draft, setDraft, busy }) {
   const ar = locale === "ar";
   const copy = (en, arabic) => ar ? arabic : en;
   const weekdays = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
-  const dates = Object.entries(draft.date_minutes).sort(([a], [b]) => a.localeCompare(b));
+  const dates = Object.entries(draft.date_minutes).filter(([, minutes]) => minutes === 0).sort(([a], [b]) => a.localeCompare(b));
   const update = (patch) => setDraft((previous) => {
     const next = { ...previous, ...patch };
     if (!overEightHours(previous) && overEightHours(next)) next.acknowledge_over_8h = false;
@@ -68,27 +68,21 @@ export function StudyAvailabilityFields({ locale, tr, draft, setDraft, busy }) {
       </div>
     </fieldset>
     <fieldset className="sp3-choice-group">
-      <legend>{copy("Unavailable dates and commitments", "الأيام غير المتاحة والالتزامات")}</legend>
+      <legend>{copy("Days off", "تواريخ عدم الدراسة")}</legend>
       <div className="sp3-form-grid">
         <div className="sp3-field">
           <label htmlFor={`${id}-date`}>{copy("Date", "التاريخ")}</label>
           <input id={`${id}-date`} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
         </div>
-        <button type="button" className="btn btn-soft" disabled={!date || date in draft.date_minutes || dates.length >= 90}
+        <button type="button" className="btn btn-soft" disabled={!date || draft.date_minutes[date] === 0 || Object.keys(draft.date_minutes).length >= 90}
           onClick={() => { update({ date_minutes: { ...draft.date_minutes, [date]: 0 } }); setDate(""); }}>
           {copy("Add date", "إضافة تاريخ")}
         </button>
       </div>
-      {dates.map(([key, minutes]) => (
-        <div className="sp3-form-grid" key={key}>
-          <div className="sp3-field">
-            <label htmlFor={`${id}-date-${key}`}>{key} · {copy("Available minutes (0 = unavailable)", "الدقائق المتاحة (٠ = غير متاح)")}</label>
-            <input id={`${id}-date-${key}`} type="number" min={0} max={960} value={minutes} required
-              onChange={(event) => update({ date_minutes: { ...draft.date_minutes, [key]: Number(event.target.value) } })} />
-          </div>
-          <button type="button" className="btn btn-soft" onClick={() => removeDate(key)} aria-label={`${copy("Remove date", "حذف التاريخ")} ${key}`}>
-            {copy("Remove", "حذف")}
-          </button>
+      {dates.map(([key]) => (
+        <div className="sp3-task-head" key={key}>
+          <span><bdi>{key}</bdi> · {copy("No study", "راحة")}</span>
+          <button type="button" className="btn btn-soft compact" onClick={() => removeDate(key)} aria-label={copy("Remove date", "حذف التاريخ") + " " + key}>{copy("Remove", "حذف")}</button>
         </div>
       ))}
     </fieldset>

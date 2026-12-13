@@ -113,6 +113,7 @@ class V3StudyPlanCreateSerializer(StrictSerializer):
     )
     auto_replan_enabled = serializers.BooleanField(required=False, default=True)
     include_companion = serializers.BooleanField(required=False, default=False)
+    include_lockin_summary = serializers.BooleanField(required=False, default=False)
     scopes = V3PlanScopeInputSerializer(many=True, required=False)
     exclusions = V3PlanExclusionInputSerializer(many=True, required=False, default=list)
 
@@ -130,6 +131,7 @@ class V3StudyPlanUpdateSerializer(StrictSerializer):
     )
     auto_replan_enabled = serializers.BooleanField(required=False)
     include_companion = serializers.BooleanField(required=False)
+    include_lockin_summary = serializers.BooleanField(required=False)
     scopes = V3PlanScopeInputSerializer(many=True, required=False)
     exclusions = V3PlanExclusionInputSerializer(many=True, required=False)
 
