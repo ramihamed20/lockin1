@@ -1180,3 +1180,21 @@ label.ui-row.offline-v2-choice { cursor: pointer; }
 
 @media (min-width:1100px) { .settings-v2 #settings-account > .ui-group { display: none; }
 }
+
+/* Settings editors share the native list surface instead of exposing forms on arrival. */
+.settings-action-group { min-inline-size: 0; }
+.settings-action-trigger { min-block-size: 60px; }
+.settings-action-trigger .ui-row-body { min-inline-size: 0; }
+.settings-action-trigger .ui-row-body > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-action-icon { color: var(--accent-text); background: var(--surface-3); }
+.settings-action-editor[hidden] { display: none; }
+.settings-action-editor { border-block-start: 1px solid var(--separator); min-inline-size: 0; padding: 14px; }
+.settings-action-editor > .settings-v2-form { background: transparent; border: 0; box-shadow: none; padding: 0; border-radius: 0; display: grid; gap: 16px; }
+.settings-action-editor .field { min-inline-size: 0; }
+.settings-action-editor .field input { inline-size: 100%; min-inline-size: 0; min-block-size: 46px; box-sizing: border-box; font-size: 16px; }
+.settings-action-editor .settings-v2-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.settings-action-editor .settings-v2-form-actions > [role="status"] { flex: 1 1 100%; }
+.settings-action-editor .settings-v2-form-actions > [role="status"]:empty { display: none; }
+@media (max-width: 639px) {
+  .settings-action-editor .settings-v2-form-actions > button { inline-size: 100%; min-block-size: 44px; }
+}
