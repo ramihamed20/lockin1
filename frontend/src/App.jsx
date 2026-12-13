@@ -27,6 +27,7 @@ import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
 // --- Lazy-loaded conditional surfaces (kept out of the initial entry bundle) ---
 const MotionLab = MOTION_LAB ? lazyWithRecovery(() => import("./components/motion-lab/MotionLab.jsx")) : null;
+const StarmoLivingLab = MOTION_LAB ? lazyWithRecovery(() => import("./components/starmo-lab/StarmoLivingLab.jsx")) : null;
 const MotionShowcase = MOTION_SHOWCASE ? lazyWithRecovery(() => import("./components/motion/MotionShowcase.jsx")) : null;
 const SubscriptionSessionProvider = lazyWithRecovery(() => import("./lib/SubscriptionSessionContext.jsx").then((m) => ({ default: m.SubscriptionSessionProvider })));
 const Shell = lazyWithRecovery(() => import("./components/layout/index.jsx").then((m) => ({ default: m.Shell })));
@@ -799,6 +800,12 @@ function App() {
         </SubscriptionSessionProvider>
       </Suspense>
     );
+  }
+
+  if (StarmoLivingLab && location.pathname === "/starmo-lab") {
+    return <Suspense fallback={<FullScreenState message="Opening Starmo Living Lab…" />}>
+      <StarmoLivingLab />
+    </Suspense>;
   }
 
   if (MotionLab && location.pathname === "/motion-lab") {

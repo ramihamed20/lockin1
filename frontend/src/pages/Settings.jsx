@@ -174,7 +174,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
   };
   const visibleSections = searchSettingsSections(SECTIONS.filter(section => section.id !== "subjects" || canAddSubjects(user)), query, t);
   const [motionError, setMotionError] = useState(false);
-  const showMotionLab = MOTION_LAB && (!query || "motion lab مختبر الحركة".includes(query.trim().toLowerCase()));
+  const showMotionLab = MOTION_LAB && (!query || "motion lab starmo living مختبر الحركة مختبر ستارمو".includes(query.trim().toLowerCase()));
   const sectionTitle = t(SECTIONS.find((entry) => entry.id === activeSection)?.labelKey || "settings.pageTitle");
 
   return (
@@ -195,6 +195,11 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
                 <Link className="ui-row" to="/motion-lab">
                   <span className="ui-row-icon settings-v2-icon"><Icon name="activity" size={17} /></span>
                   <span className="ui-row-body"><span>{locale === "ar" ? "مختبر الحركة" : "Motion Lab"}</span></span>
+                  <Icon className="ui-row-chevron" name="chevron-right" size={17} />
+                </Link>
+                <Link className="ui-row" to="/starmo-lab">
+                  <span className="ui-row-icon settings-v2-icon"><Icon name="activity" size={17} /></span>
+                  <span className="ui-row-body"><span>{locale === "ar" ? "مختبر ستارمو Living 3.0" : "Starmo Living Lab"}</span></span>
                   <Icon className="ui-row-chevron" name="chevron-right" size={17} />
                 </Link>
                 {STAGING_MOTION6 && <button type="button" className="ui-row" onClick={() => {
