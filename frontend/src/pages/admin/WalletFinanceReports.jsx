@@ -25,6 +25,7 @@ const labels = {
     switchReason: "Operational reason (min 8 chars)",
     disableAuto: "Emergency Disable Auto-Approval", enableAuto: "Enable Auto-Approval Switch",
     switchSaved: "Emergency switch updated.", switchFailed: "Could not update emergency switch.",
+    receivingTitle: "Libyana receiving number", receivingSave: "Save receiving number", receivingSaved: "Receiving number saved.", receivingFailed: "Could not save. Check the number, version and pending requests.", receivingHint: "Use the SIM installed in the registered gateway. Blank disables new transfer requests; resolve pending requests before changing the number.",
     pendingPayments: "Pending Libyana payments",
     autoApprovedPayments: "Automatically approved payments",
     manualApprovedPayments: "Manually approved payments",
@@ -60,6 +61,7 @@ const labels = {
     switchReason: "السبب التشغيلي (8 أحرف على الأقل)",
     disableAuto: "إيقاف طارئ للاعتماد التلقائي", enableAuto: "تفعيل مفتاح الاعتماد التلقائي",
     switchSaved: "تم تحديث مفتاح الطوارئ.", switchFailed: "تعذر تحديث مفتاح الطوارئ.",
+    receivingTitle: "رقم استقبال تحويلات ليبيانا", receivingSave: "حفظ الرقم", receivingSaved: "تم حفظ رقم الاستقبال.", receivingFailed: "تعذر الحفظ. تحقق من الرقم والطلبات المعلّقة وأعد تحميل الصفحة.", receivingHint: "استخدم رقم الشريحة في هاتف البوابة المسجّل. ترك الحقل فارغًا يوقف الطلبات الجديدة؛ يجب تسوية الطلبات المعلّقة قبل تغيير الرقم.",
     pendingPayments: "المدفوعات المعلّقة",
     autoApprovedPayments: "المدفوعات المعتمدة تلقائيًا",
     manualApprovedPayments: "المدفوعات المعتمدة يدويًا",
@@ -93,6 +95,10 @@ export default function WalletFinanceReports({ kind }) {
   const [switchReason, setSwitchReason] = useState("");
   const [switchBusy, setSwitchBusy] = useState(false);
   const [switchNotice, setSwitchNotice] = useState("");
+  const [receivingPhone, setReceivingPhone] = useState(null);
+  const [receivingReason, setReceivingReason] = useState("");
+  const [receivingBusy, setReceivingBusy] = useState(false);
+  const [receivingNotice, setReceivingNotice] = useState("");
   const path = kind === "trial" ? "trial-balance" : "gateway";
 
   useEffect(() => {
@@ -139,6 +145,26 @@ export default function WalletFinanceReports({ kind }) {
     }
   }
 
+  async function saveReceivingPhone(event) {
+    event.preventDefault();
+    if (receivingBusy || !result?.receiving_phone || receivingReason.trim().length < 8) return;
+    const phone = receivingPhone ?? result.receiving_phone.phone;
+    if (!/^(?:09[24][0-9]{7})?$/.test(phone)) return;
+    setReceivingBusy(true);
+    setReceivingNotice("");
+    try {
+      await request("/wallet-admin-pilot/gateway", { method: "POST", body: {
+        action: "set_receiving_phone", receiving_phone: phone, expected_version: result.receiving_phone.version,
+        reason: receivingReason.trim(), attested: true,
+      }, retryable: false, allowOfflineQueue: false });
+      setReceivingPhone(null);
+      setReceivingReason("");
+      setReceivingNotice(copy.receivingSaved);
+      refresh();
+    } catch { setReceivingNotice(copy.receivingFailed); }
+    finally { setReceivingBusy(false); }
+  }
+
   return <section className="wallet-panel" dir={direction}>
     <h2>{copy[kind]}</h2>
     {kind === "gateway" && <>
@@ -172,6 +198,16 @@ export default function WalletFinanceReports({ kind }) {
       </table>
     </>}
     {result && kind === "gateway" && <>
+      {result.receiving_phone && <section className="wallet-panel">
+        <h3>{copy.receivingTitle}</h3><p>{copy.receivingHint}</p>
+        <p dir="ltr"><bdi>{result.receiving_phone.phone || "—"}</bdi></p>
+        {receivingNotice && <p role="status">{receivingNotice}</p>}
+        {result.can_manage && <form className="wallet-admin-form" onSubmit={saveReceivingPhone}>
+          <label>{copy.receivingTitle}<input dir="ltr" inputMode="numeric" maxLength={10} value={receivingPhone ?? result.receiving_phone.phone} disabled={receivingBusy} onChange={event => setReceivingPhone(event.target.value)} /></label>
+          <label>{copy.switchReason}<input required minLength={8} maxLength={300} value={receivingReason} disabled={receivingBusy} onChange={event => setReceivingReason(event.target.value)} /></label>
+          <button type="submit" disabled={receivingBusy || receivingReason.trim().length < 8 || !/^(?:09[24][0-9]{7})?$/.test(receivingPhone ?? result.receiving_phone.phone)}>{copy.receivingSave}</button>
+        </form>}
+      </section>}
       {result.autopay_switch && <section className="wallet-panel" aria-label={copy.emergencyTitle}>
         <h3>{copy.emergencyTitle}</h3>
         <p>{copy.emergencyNote}</p>
