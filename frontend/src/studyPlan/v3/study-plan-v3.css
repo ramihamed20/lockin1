@@ -780,3 +780,10 @@
  .sp3-assistant-overlay .sp3-starmo-drawer { box-shadow:none; }
  .sp3-starmo-chat-slot .study-companion-chat-form textarea { font-size:16px; }
 }
+
+.sp3-tabs .sp3-tab[aria-selected="true"] { background:transparent; box-shadow:none; color:var(--accent); }
+.sp3-tabs .sp3-tab { flex:1 1 0; min-width:0; padding-inline:4px; }
+@media (min-width:601px) and (max-width:1366px) {
+ .sp3-assistant-overlay { align-items:center; justify-content:center; padding:24px; }
+ .sp3-assistant-overlay .sp3-starmo-drawer { width:min(520px,85vw); height:min(620px,76dvh); border-radius:24px; }
+}
