@@ -391,6 +391,20 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
     setIndex(next);
   }
 
+  useEffect(() => {
+    if (!started || finished) return;
+    const frame = requestAnimationFrame(() => {
+      const player = playerRef.current;
+      if (!player) return;
+      const card = player.querySelector(".question-player-card");
+      if (card) card.scrollTop = 0;
+      if (window.matchMedia("(max-width: 720px)").matches) {
+        player.scrollIntoView({ block: "start", behavior: "instant" });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [index, round, started, finished]);
+
   // Keyboard: letters or digits pick a choice, the arrows move (mirrored in
   // Arabic), and Enter advances once the current question is answered.
   useEffect(() => {
@@ -482,7 +496,6 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
           <QuestionRail questions={questions} answers={shown} current={index} />
         </div>
       </header>
-      {replay && <p className="save-hint question-replay-note" role="status">{t(pilotDestination ? "questions.pilotRestartNote" : "questions.restartNote")}</p>}
       <PracticeItem
         key={`${round}:${question.id}`}
         sheetId={question.sheet_id || sheetId}
