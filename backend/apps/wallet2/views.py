@@ -34,7 +34,7 @@ from .models import PeerTransfer, TransferTopup, Wallet, WalletEntry
 from .peer_transfers import peer_transfers_enabled, send_credit
 from .services import redeem_prepaid_code
 from .settlements import bank_statements_enabled
-from .transfers import cancel_topup, request_topup
+from .transfers import cancel_topup, request_topup, request_libyana_card
 
 
 def _user(request):
@@ -70,7 +70,7 @@ def _budget(request, user):
 
 
 class ActionSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=("redeem", "request", "cancel", "send_credit", "purchase", "renewal", "upgrade", "installments", "next_installment", "trial_conversion", "trial_installments", "consent_refund", "withdraw_refund_consent"))
+    action = serializers.ChoiceField(choices=("redeem", "request_card", "request", "cancel", "send_credit", "purchase", "renewal", "upgrade", "installments", "next_installment", "trial_conversion", "trial_installments", "consent_refund", "withdraw_refund_consent"))
     recipient_code = serializers.RegexField(r"\ALW-[0-9A-F]{32}\Z", required=False)
     code = serializers.CharField(max_length=29, required=False, trim_whitespace=False, write_only=True)
     card_codes = serializers.ListField(
@@ -96,7 +96,7 @@ class ActionSerializer(serializers.Serializer):
     consent_to_wallet = serializers.BooleanField(required=False)
 
     def validate(self, attrs):
-        fields = {"redeem": {"code"}, "request": {"channel", "amount_millimes"},
+        fields = {"redeem": {"code"}, "request_card": {"code", "amount_millimes"}, "request": {"channel", "amount_millimes"},
                   "send_credit": {"recipient_code", "amount_millimes"},
                   "cancel": {"topup_id"}, "purchase": {"plan_id", "price_id", "amount_millimes"},
                   "renewal": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
@@ -210,6 +210,7 @@ class WalletPilotView(WalletPrivateView):
             "balance_millimes": str(wallet.balance_millimes if wallet else 0),
             "frozen": bool(wallet and wallet.frozen),
             "libyana_demo_cards_enabled": demo_cards,
+            "can_request_libyana_card": bool(demo_cards and account and not (wallet and wallet.frozen) and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
             "checkout_codes_enabled": demo_cards,
             "can_redeem": bool(account and not (wallet and wallet.frozen)),
             "can_transfer": bool(account and not (wallet and wallet.frozen) and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
@@ -243,7 +244,13 @@ class WalletPilotView(WalletPrivateView):
                     user_id=user.pk, amount=int(data["amount_millimes"]), key=key,
                 )
                 return Response({"transfer_id": str(transfer.pk)})
+            if data["action"] == "request_card":
+                topup = request_libyana_card(account_id=account.pk, authenticated_user_id=user.pk,
+                    code=data["code"], amount_millimes=int(data["amount_millimes"]), idempotency_key=key)
+                return Response({"topup_id": str(topup.pk), "status": topup.status})
             if data["action"] == "redeem":
+                if getattr(settings, "ENVIRONMENT", "") != "testing" and len(data["code"]) == 13:
+                    raise ValidationError({"detail": "Submit Libyana cards for manual review."})
                 entry = redeem_prepaid_code(account_id=account.pk, authenticated_user_id=user.pk, code=data["code"])
                 return Response({"entry_id": str(entry.pk)})
             if data["action"] == "request" and data["channel"] == "libyana" and (getattr(settings, "ENVIRONMENT", "") != "testing" or get_configuration_value("wallet.libyana_receiving_phone")):
