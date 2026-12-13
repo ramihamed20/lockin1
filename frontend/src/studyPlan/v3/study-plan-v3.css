@@ -739,3 +739,22 @@
   .sp3-assistant-overlay, .sp3-assistant-overlay .sp3-starmo-drawer, .sp3-header-title-row .sp3-starmo-trigger { animation: none !important; transition: none !important; }
 }
 :root[data-lockin-motion="reduced"] :is(.sp3-assistant-overlay, .sp3-assistant-overlay .sp3-starmo-drawer, .sp3-header-title-row .sp3-starmo-trigger) { animation: none !important; transition: none !important; }
+
+/* Keep one chat instance while changing the sheet's available reading area. */
+.sp3-assistant-header-controls { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.sp3-assistant-icon-button { display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--text); cursor: pointer; }
+.sp3-assistant-icon-button svg { pointer-events: none; }
+.sp3-assistant-icon-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sp3-assistant-icon-button:active { transform: scale(.94); }
+@media (max-width: 600px) {
+  .sp3-assistant-overlay .sp3-starmo-drawer { transition: height 390ms cubic-bezier(.22,1,.36,1); }
+  .sp3-assistant-overlay .sp3-starmo-drawer[data-size="compact"] { height: min(62dvh, 100%); }
+  .sp3-assistant-overlay .sp3-starmo-drawer[data-sheet-dragging], .sp3-assistant-overlay[data-exiting] .sp3-starmo-drawer { transition: none; }
+  .sp3-assistant-overlay .sp3-drawer-head { gap: 7px; padding-inline: 12px; }
+  .sp3-assistant-overlay .sp3-starmo-avatar { width: 36px; height: 36px; }
+  .sp3-assistant-overlay .sp3-starmo-heading small { overflow-wrap: anywhere; }
+  .sp3-assistant-header-controls { gap: 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp3-assistant-icon-button, .sp3-assistant-overlay .sp3-starmo-drawer { transition: none !important; }
+}
