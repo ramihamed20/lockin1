@@ -512,7 +512,7 @@ def test_scenario_20_study_plan_adapter_invariants_80_cap_revision_lock_and_roll
 
 @pytest.mark.django_db
 def test_scenario_22_unified_starmo_modes_quiet_hours_actions_and_admin_console():
-    """Scenario 22: 3 modes, quiet hours, <=800 tok, 8 typed actions, cards, Admin 3.0."""
+    """Scenario 22 covers modes, quiet hours, the token budget and Admin 3.0."""
     _enable_all_p2_flags()
     _, node_resp = _make_cohort_tree("resp")
     admin = _make_user("st_admin@example.test", staff=True)
@@ -619,9 +619,8 @@ def test_scenario_22_unified_starmo_modes_quiet_hours_actions_and_admin_console(
     )
     assert r_exp["found"] is True and r_exp["ai_cost_usd"] == 0.0
 
-    r_cards = execute_starmo_typed_action(user=student, action="review_companion_cards")
-    assert r_cards["count"] == 1
-    assert r_cards["cards"][0]["saved"] is True
+    assert "review_companion_cards" not in ctx_pro["available_actions"]
+    assert SavedStudyAssistanceIdea.objects.filter(user=student).count() == 1
 
     r_bun = execute_starmo_typed_action(
         user=student,

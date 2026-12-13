@@ -11,7 +11,7 @@ Guarantees:
   * `balanced` (default): only surfaces suggestions with priority >= 0.72, max 2/day.
   * `proactive`: surfaces suggestions with priority >= 0.45, max 4/day, strictly respecting
     `StudyReminder` quiet hours and active distraction-free sessions (quiz/video/focus).
-- 8 typed deterministic actions routed through existing audited domain services ($0 AI).
+- Seven typed deterministic actions routed through existing audited domain services ($0 AI).
 """
 
 from __future__ import annotations
@@ -27,7 +27,6 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.content.models import SavedStudyAssistanceIdea, StudyAssistanceIdea
 from apps.entitlements.services import entitlement_decision
 from apps.notifications.models import StudyReminder
 from apps.study_plans.assistant_v3 import (
@@ -67,7 +66,6 @@ TYPED_STARMO_ACTIONS = frozenset(
         "explain_today_plan",
         "pull_next_task",
         "defer_today_task",
-        "review_companion_cards",
     }
 )
 
@@ -321,7 +319,6 @@ def build_starmo_context_packet(
     for row in LearnerConceptState.objects.filter(user=user).values_list("status", flat=True):
         status_counts[row] = status_counts.get(row, 0) + 1
 
-    saved_cards_count = SavedStudyAssistanceIdea.objects.filter(user=user).count()
     active_bundles_count = PersonalBundle.objects.filter(
         user=user, status=PersonalBundle.Status.ACTIVE
     ).count()
@@ -359,7 +356,6 @@ def build_starmo_context_packet(
             "plan_patch_mutations_enabled": plan_patch_mutations_enabled,
         },
         "memory_counts": status_counts,
-        "saved_companion_cards": saved_cards_count,
         "active_bundles": active_bundles_count,
         "pending_plan_patches": pending_patches_count if plan_patch_mutations_enabled else 0,
         "recommendations": visible_recs,
@@ -385,7 +381,7 @@ def execute_starmo_typed_action(
     args: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Execute one of the 8 allowlisted deterministic Starmo/Starsea typed actions ($0 AI).
+    """Execute one of the allowlisted deterministic Starmo/Starsea typed actions ($0 AI).
 
     Explicit on-demand actions remain available in `quiet` mode (which only suppresses
     proactive nudges). Strictly requires `content.premium`.
@@ -563,55 +559,7 @@ def execute_starmo_typed_action(
             "ai_cost_usd": 0.0,
         }
 
-    # review_companion_cards -> preserves existing StudyAssistanceIdea & SavedStudyAssistanceIdea!
-    saved_rows = list(
-        SavedStudyAssistanceIdea.objects.select_related("idea")
-        .filter(user=user)
-        .order_by("-created_at")[:5]
-    )
-    cards = [
-        {
-            "id": str(row.idea_id),
-            "question": row.idea.question[:160],
-            "kind": row.idea.kind,
-            "page": row.idea.page,
-            "saved": True,
-        }
-        for row in saved_rows
-    ]
-    if not cards and params.get("version_id"):
-        doc_ideas = StudyAssistanceIdea.objects.filter(
-            source_version_id=UUID(str(params["version_id"])),
-            is_published=True,
-        ).order_by("page", "position")[:3]
-        cards = [
-            {
-                "id": str(idea.pk),
-                "question": idea.question[:160],
-                "kind": idea.kind,
-                "page": idea.page,
-                "saved": False,
-            }
-            for idea in doc_ideas
-        ]
-    return {
-        "action": clean_action,
-        "cards": cards,
-        "count": len(cards),
-        "reply_en": (
-            f"Found {len(cards)} Study Companion card(s) ready for review."
-            if cards
-            else ("No saved Study Companion cards yet—save a card in Focus Workspace to review it.")
-        ),
-        "reply_ar": (
-            f"لديك {len(cards)} بطاقة من رفيق الدراسة جاهزة للمراجعة."
-            if cards
-            else (
-                "لا توجد بطاقات محفوظة بعد—احفظ بطاقة من رفيق الدراسة في مساحة التركيز لمراجعتها."
-            )
-        ),
-        "ai_cost_usd": 0.0,
-    }
+    raise ValueError(f"Unsupported Starmo action '{clean_action}'.")
 
 
 def route_starmo_deterministic_message(
@@ -619,14 +567,9 @@ def route_starmo_deterministic_message(
     user: User,
     message: str,
     now: datetime | None = None,
-    document_id: UUID | None = None,
-    page: int | None = None,
     companion: str = "starmo",
-    language: str | None = None,
-    history: list[dict[str, str]] | None = None,
-    surface: str = "",
 ) -> dict[str, Any]:
-    """Bilingual message router for unified Starmo/Starsea (sheet AI chat + deterministic tools)."""
+    """Bilingual message router for Starmo and Starsea outside the PDF reader."""
     _require_premium_entitlement(user)
     clean = str(message or "").strip()
     if not clean:
@@ -637,99 +580,6 @@ def route_starmo_deterministic_message(
     )
     companion_name = "Starsea" if companion_key == "starsea" else "Starmo"
     has_ar = any("\u0600" <= ch <= "\u06ff" for ch in clean)
-    resolved_lang = (
-        "ar"
-        if has_ar
-        else ("ar" if str(language or "").strip().lower() == "ar" else "en")
-    )
-
-    if surface == "sheet_chat" or document_id is not None:
-        from .ai_features import (
-            enhance_starmo_educational_reply,
-            resolve_authorized_sheet_grounding,
-        )
-
-        grounding = resolve_authorized_sheet_grounding(
-            user=user, document_id=document_id, page=page
-        )
-        sheet_title = grounding["title"] if grounding else ""
-        sheet_page = grounding["page"] if grounding else (page if page and page > 0 else None)
-        cards = grounding["cards"] if grounding else []
-        sheet_context = "\n".join(
-            f"- (p.{c['page'] or 'all'}) {c['question']}: {str(c['explanation'])[:220]}"
-            for c in cards
-        )
-        if cards:
-            lead = cards[0]
-            fallback_text = (
-                f"{lead['question']}\n{str(lead['explanation'])[:320]}"
-                if resolved_lang == "ar"
-                else f"{lead['question']}\n{str(lead['explanation'])[:320]}"
-            )
-        elif resolved_lang == "ar":
-            title_part = f" في «{sheet_title}»" if sheet_title else ""
-            page_part = f" (صفحة {sheet_page})" if sheet_page else ""
-            fallback_text = (
-                f"أنا {companion_name}. سؤالك{title_part}{page_part} وصل، "
-                "لكن الذكاء الاصطناعي غير مفعّل حالياً—راجع بطاقات رفيق الدراسة "
-                "لهذه الصفحة أو أعد المحاولة بعد قليل."
-            )
-        else:
-            title_part = f' in "{sheet_title}"' if sheet_title else ""
-            page_part = f" (page {sheet_page})" if sheet_page else ""
-            fallback_text = (
-                f"I'm {companion_name}. Your question{title_part}{page_part} was received, "
-                "but AI chat is currently unavailable—review this page's Study Companion "
-                "cards or try again shortly."
-            )
-        enriched = enhance_starmo_educational_reply(
-            user=user,
-            question_text=clean,
-            language=resolved_lang,
-            deterministic_fallback_text=fallback_text,
-            companion_name=companion_name,
-            sheet_title=sheet_title,
-            page_number=sheet_page,
-            sheet_context=sheet_context,
-            history=history,
-        )
-        reply_text = enriched["reply"]
-        reason = str(enriched.get("fallback_reason") or "")
-        if not enriched["is_ai_generated"] and not cards and reason:
-            if reason == "no_eligible_verified_model_or_quota_exhausted":
-                reply_text = (
-                    f"أنا {companion_name}. لم يتم تفعيل نموذج AI أو تم الوصول للحد اليومي مؤقتاً—"
-                    "جرّب مجدداً بعد قليل أو فعّل النماذج من لوحة إدارة الذكاء الاصطناعي."
-                    if resolved_lang == "ar"
-                    else f"I'm {companion_name}. No AI model is currently enabled or the daily "
-                    "quota was reached—please try again shortly."
-                )
-            elif reason.startswith("privacy_blocked:"):
-                reply_text = (
-                    f"أنا {companion_name}. أستطيع مساعدتك فقط في الأسئلة الدراسية الأكاديمية "
-                    "(بدون معلومات شخصية أو تشخيص طبي)."
-                    if resolved_lang == "ar"
-                    else f"I'm {companion_name}. I can only help with academic study questions "
-                    "(without personal info or clinical diagnosis)."
-                )
-        return {
-            "action": "sheet_chat",
-            "companion": companion_key,
-            "reply": reply_text,
-            "reply_en": reply_text,
-            "reply_ar": reply_text,
-            "source": enriched["source"],
-            "model_id": enriched["model_id"],
-            "is_ai_generated": enriched["is_ai_generated"],
-            "fallback_reason": reason,
-            "grounded_sheet": (
-                {"document_id": grounding["document_id"], "title": sheet_title, "page": sheet_page}
-                if grounding
-                else None
-            ),
-            "flags": all_intelligence_flags_status(),
-            "ai_cost_usd": 0.0,
-        }
 
     lower = clean.lower()
 
@@ -749,9 +599,6 @@ def route_starmo_deterministic_message(
                 now=now,
             )
         return execute_starmo_typed_action(user=user, action="explain_recommendation", now=now)
-
-    if any(tok in lower for tok in ("card", "بطاقة", "companion", "رفيق", "saved", "محفوظة")):
-        return execute_starmo_typed_action(user=user, action="review_companion_cards", now=now)
 
     if any(tok in lower for tok in ("strategy", "استراتيجية", "كيف أذاكر", "how should i study")):
         strat = compute_adaptive_strategy_profile(user=user)

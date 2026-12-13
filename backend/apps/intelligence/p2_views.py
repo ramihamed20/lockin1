@@ -10,7 +10,7 @@ from django.db.models import Max
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.exceptions import NotAuthenticated, NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -21,7 +21,9 @@ from apps.accounts.models import User
 from apps.administration.catalog import Capability
 from apps.administration.permissions import HasOperationalCapability, has_operational_capability
 from apps.audit.models import AuditRecord
+from apps.content.editions import EDITIONS, VIEWS
 from apps.content.models import LearningObject
+from apps.content.reader_page import resolve_reader_page
 from apps.entitlements.services import entitlement_decision
 from apps.knowledge.mapping_services import mapping_coverage_report
 from apps.knowledge.models import ContentAnchor
@@ -67,6 +69,7 @@ from .models import (
 )
 from .outbox import outbox_observability_snapshot
 from .privacy import get_or_create_memory_profile
+from .sheet_chat import respond_to_reader_page
 from .starmo import (
     build_starmo_context_packet,
     execute_starmo_typed_action,
@@ -576,6 +579,19 @@ class StudentStarmoActionView(APIView):
             raise ValidationError({"detail": str(exc)}) from exc
 
 
+class ReaderChatInput(serializers.Serializer):
+    message = serializers.CharField(max_length=1600)
+    document_id = serializers.UUIDField()
+    version_id = serializers.UUIDField()
+    file_id = serializers.UUIDField()
+    edition = serializers.ChoiceField(choices=EDITIONS)
+    view = serializers.ChoiceField(choices=VIEWS)
+    page = serializers.IntegerField(min_value=1)
+    companion = serializers.ChoiceField(choices=("starmo", "starsea"), default="starmo")
+    language = serializers.ChoiceField(choices=("en", "ar"), default="en")
+    thread_token = serializers.CharField(max_length=18_000, required=False, allow_blank=True)
+
+
 class StudentStarmoMessageView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -584,51 +600,35 @@ class StudentStarmoMessageView(APIView):
         user = _user(request)
         _require_premium(user)
         body = request.data if isinstance(request.data, dict) else {}
-        message = str(body.get("message", "")).strip()
-        doc_raw = body.get("document_id")
-        doc_id: UUID | None = None
-        if doc_raw:
-            try:
-                doc_id = UUID(str(doc_raw))
-            except ValueError as exc:
-                raise ValidationError({"document_id": "Invalid UUID."}) from exc
-        page_raw = body.get("page")
-        page: int | None = None
-        if page_raw is not None and str(page_raw).strip() != "":
-            try:
-                parsed_page = int(page_raw)
-            except (TypeError, ValueError) as exc:
-                raise ValidationError({"page": "Invalid page number."}) from exc
-            if parsed_page > 0:
-                page = parsed_page
-        companion = str(body.get("companion", "starmo")).strip().lower()[:16]
-        language_raw = str(body.get("language", "")).strip().lower()
-        language = language_raw if language_raw in ("ar", "en") else None
-        surface = str(body.get("surface", "")).strip().lower()[:32]
-        history_raw = body.get("history")
-        history: list[dict[str, str]] | None = None
-        if isinstance(history_raw, list):
-            cleaned_history: list[dict[str, str]] = []
-            for item in history_raw[-6:]:
-                if not isinstance(item, dict):
-                    continue
-                role = str(item.get("role", "")).strip().lower()
-                text = str(item.get("text", "")).strip()[:240]
-                if role in ("user", "assistant") and text:
-                    cleaned_history.append({"role": role, "text": text})
-            if cleaned_history:
-                history = cleaned_history
+        if body.get("surface") == "sheet_chat" or "document_id" in body:
+            serializer = ReaderChatInput(data=body)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            source = resolve_reader_page(
+                user=user,
+                document_id=data["document_id"],
+                version_id=data["version_id"],
+                file_id=data["file_id"],
+                edition=data["edition"],
+                view=data["view"],
+                page=data["page"],
+            )
+            message = data["message"]
+            language = "ar" if any("\u0600" <= char <= "\u06ff" for char in message) else "en"
+            if not any(char.isalpha() for char in message):
+                language = data["language"]
+            return Response(
+                respond_to_reader_page(
+                    user=user, source=source, message=message, language=language,
+                    companion=data["companion"], thread_token=data.get("thread_token", ""),
+                ),
+                headers={"Cache-Control": "private, no-store"},
+            )
         try:
             return Response(
                 route_starmo_deterministic_message(
-                    user=user,
-                    message=message,
-                    document_id=doc_id,
-                    page=page,
-                    companion=companion,
-                    language=language,
-                    history=history,
-                    surface=surface,
+                    user=user, message=str(body.get("message", "")),
+                    companion=str(body.get("companion", "starmo")),
                 )
             )
         except PermissionError as exc:

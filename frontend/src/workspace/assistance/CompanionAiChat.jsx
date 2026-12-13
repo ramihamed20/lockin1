@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { RotateCcw, Send, Sparkles, X } from "lucide-react";
 import { intelligenceApi } from "../../api/intelligence.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
+import { expressionDuration } from "../../lib/companionExpression.js";
 
 const STARTER_PROMPTS = {
   ar: [
@@ -23,7 +24,7 @@ const STARTER_PROMPTS = {
 export function CompanionAiChat({
   character = "boy",
   avatar = "",
-  documentId = "",
+  readerSource = null,
   page = 1,
   messages = [],
   onMessagesChange,
@@ -47,10 +48,28 @@ export function CompanionAiChat({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [pendingMessage, setPendingMessage] = useState(null);
   const headingId = useId();
   const inputRef = useRef(null);
   const threadRef = useRef(null);
   const requestIdRef = useRef(0);
+  const readerRequestRef = useRef(null);
+  const readerScope = readerSource
+    ? JSON.stringify([readerSource.documentId, readerSource.versionId, readerSource.fileId, readerSource.edition, readerSource.view, page, companionKey])
+    : "";
+  const visibleMessages = pendingMessage ? [...messages, pendingMessage] : messages;
+
+  useLayoutEffect(() => {
+    if (!readerScope) return undefined;
+    setPendingMessage(null);
+    setSending(false);
+    setError("");
+    return () => {
+      readerRequestRef.current?.abort();
+      readerRequestRef.current = null;
+      requestIdRef.current += 1;
+    };
+  }, [readerScope]);
 
   useEffect(() => {
     if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus({ preventScroll: true });
@@ -65,61 +84,82 @@ export function CompanionAiChat({
   useEffect(() => {
     const node = threadRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [messages.length, sending]);
+  }, [visibleMessages.length, sending]);
 
+  const reply = messages.at(-1);
   useEffect(() => {
-    onMotionPhase?.(sending ? "thinking" : messages.length ? "speaking" : "idle");
-  }, [sending, messages.length, onMotionPhase]);
+    if (!onMotionPhase) return undefined;
+    const speaking = reply?.role === "assistant" && (planContext || reply.page === page);
+    onMotionPhase(sending ? "thinking" : speaking ? "speaking" : "idle");
+    if (sending || !speaking) return undefined;
+    const timer = window.setTimeout(() => onMotionPhase("idle"), expressionDuration("speaking"));
+    return () => window.clearTimeout(timer);
+  }, [sending, reply, page, planContext, onMotionPhase]);
 
   async function sendText(rawText) {
     const clean = String(rawText || "").trim();
-    if (!clean || sending || disabledReason) return;
+    if (!clean || sending || disabledReason || readerRequestRef.current) return;
     const reqId = ++requestIdRef.current;
-    const history = messages.slice(-4).map((item) => ({
-      role: item.role,
-      text: item.text,
-    }));
+    const controller = planContext ? null : new AbortController();
+    readerRequestRef.current = controller;
     const userMsg = {
       id: `u-${Date.now()}-${reqId}`,
       role: "user",
       text: clean,
+      ...(readerSource ? { page } : {}),
     };
-    onMessagesChange((current) => [...current, userMsg]);
+    if (planContext) onMessagesChange((current) => [...current, userMsg]);
+    else setPendingMessage(userMsg);
     setDraft("");
     setError("");
     setSending(true);
     try {
       const res = planContext ? await sendPlanMessage(clean) : await intelligenceApi.starmoMessage(clean, {
-        document_id: documentId || undefined,
-        page: Number.isInteger(page) && page > 0 ? page : undefined,
+        document_id: readerSource.documentId,
+        version_id: readerSource.versionId,
+        file_id: readerSource.fileId,
+        edition: readerSource.edition,
+        view: readerSource.view,
+        page,
         companion: companionKey,
         language: isAr ? "ar" : "en",
-        history,
+        thread_token: messages.at(-1)?.threadToken,
         surface: "sheet_chat",
+        signal: controller.signal,
       });
       if (reqId !== requestIdRef.current) return;
+      if (!planContext && (res?.status !== "answered" || !res?.is_ai_generated)) {
+        setError(res?.reply || (isAr ? "الدردشة غير متاحة الآن. حاول مرة أخرى." : "AI chat is unavailable. Please try again."));
+        setDraft((current) => current || clean);
+        return;
+      }
       const replyText =
         res?.reply
         || (isAr ? res?.reply_ar || res?.reply_en : res?.reply_en || res?.reply_ar)
         || (isAr ? "لم أتمكن من توليد رد الآن، حاول مرة أخرى." : "Could not generate a reply right now. Please try again.");
       onMessagesChange((current) => [
         ...current,
+        ...(planContext ? [] : [userMsg]),
         {
           id: `a-${Date.now()}-${reqId}`,
           role: "assistant",
           text: replyText,
           isAi: Boolean(res?.is_ai_generated),
           source: res?.source || "",
+          ...(readerSource ? { page, threadToken: res?.thread_token } : {}),
           ...(planContext ? { planAction: res?.planAction } : {}),
         },
       ]);
     } catch (err) {
       if (reqId !== requestIdRef.current) return;
-      if (err?.status === 403) {
+      if (!planContext) setDraft((current) => current || clean);
+      if (!planContext && err?.status === 404) {
+        setError(isAr ? "الملف غير متاح أو تغيّر. أعد فتح الشيت وحاول مرة أخرى." : "This PDF changed or is unavailable. Reopen the sheet and try again.");
+      } else if (err?.status === 403) {
         setError(
           isAr
-            ? "دردشة الذكاء الاصطناعي متاحة مع اشتراكك المفعّل."
-            : "AI chat requires an active subscription."
+            ? "تحقق من اشتراكك وصلاحية الوصول إلى الشيت."
+            : "Check your subscription and access to this sheet."
         );
       } else {
         setError(
@@ -130,7 +170,11 @@ export function CompanionAiChat({
         );
       }
     } finally {
-      if (reqId === requestIdRef.current) setSending(false);
+      if (reqId === requestIdRef.current) {
+        readerRequestRef.current = null;
+        setPendingMessage(null);
+        setSending(false);
+      }
     }
   }
 
@@ -181,6 +225,9 @@ export function CompanionAiChat({
             className="study-companion-chat-clear"
             onClick={() => {
               requestIdRef.current += 1;
+              readerRequestRef.current?.abort();
+              readerRequestRef.current = null;
+              setPendingMessage(null);
               setSending(false);
               setError("");
               onMessagesChange([]);
@@ -194,7 +241,7 @@ export function CompanionAiChat({
       </div>}
 
       <div className="study-companion-chat-messages" ref={threadRef} role="log" aria-live="polite">
-        {messages.length === 0 ? (
+        {visibleMessages.length === 0 ? (
           <div className="study-companion-chat-empty">
             <p dir="auto">
               {planContext ? (isAr ? "اسألني عن خطة اليوم، أو المهام القادمة، أو تعديل وقت دراستك." : "Ask me about today’s plan, upcoming tasks, or changing your study time.") : isAr
@@ -215,7 +262,7 @@ export function CompanionAiChat({
             </div>
           </div>
         ) : (
-          messages.map((msg) => (
+          visibleMessages.map((msg) => (
             <article
               key={msg.id}
               className={`study-companion-chat-msg is-${msg.role}`}
@@ -225,8 +272,8 @@ export function CompanionAiChat({
               {msg.role === "assistant" && (
                 <span className="study-companion-chat-msg-meta">
                   {msg.isAi
-                    ? `${companionName} · AI`
-                    : `${companionName} · ${planContext ? (isAr ? "الخطة الدراسية" : "Study plan") : (isAr ? "مرشد الشيت" : "Sheet guide")}`}
+                    ? `${companionName} · AI${msg.page ? ` · ${isAr ? "صفحة" : "Page"} ${msg.page}` : ""}`
+                    : `${companionName} · ${isAr ? "الخطة الدراسية" : "Study plan"}`}
                 </span>
               )}
               {renderMessageActions?.(msg)}
@@ -266,7 +313,7 @@ export function CompanionAiChat({
               : `Type your question for ${companionName}`
           }
           disabled={sending || Boolean(disabledReason)}
-          maxLength={600}
+          maxLength={planContext ? 600 : 1600}
           dir="auto"
         />
         <button

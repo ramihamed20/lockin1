@@ -7229,8 +7229,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         </aside>
       </div>
       {!readingMode && !whiteboard && !personal && catalogDocument?.id && user?.id && <Suspense fallback={null}><StudyCompanion
-        key={[user.id, catalogDocument.id, documentScope?.edition, documentScope?.view].join("/")}
-        userId={user.id} documentId={catalogDocument.id} versionId={catalogDocument.versionId}
+        key={[user.id, catalogDocument.id, catalogDocument.versionId, catalogDocument.fileId, documentScope?.edition, documentScope?.view].join("/")}
+        userId={user.id} documentId={catalogDocument.id} versionId={catalogDocument.versionId} fileId={catalogDocument.fileId}
         edition={documentScope?.edition || "university"} view={documentScope?.view || "study"}
         page={activeVirtualPageId === null ? page : 0} pageStart={accessiblePageStart} pageLimit={accessiblePageCount}
         active={paneActive && workspaceReady && !activeQuiz && !modeDialogOpen && !activeExitOpen && !knowledgeOpen && !marksOpen && !sideOpen && !summaryDialogOpen && !openSurface && !exportBusy}

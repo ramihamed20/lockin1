@@ -365,6 +365,48 @@ test("switching away dismisses a picker without letting its Escape handler steal
 test("split screen shows two independent PDF sheets and resizes on iPad and phone", async ({ page }) => {
   test.setTimeout(90_000);
   await mockAuthenticatedWorkspace(page);
+  const chatRequests = [];
+  const documents = Object.fromEntries([1, 2].map((number) => [`vitamin-${number}`, {
+    id: `578ce4cf-ba96-4a2f-aa60-00000000000${number}`,
+    document_version_id: `578ce4cf-ba96-4a2f-aa61-00000000000${number}`,
+    file_id: `578ce4cf-ba96-4a2f-aa62-00000000000${number}`,
+  }]));
+  await page.addInitScript(() => localStorage.setItem(
+    "lock-in.study-companion.v1:tabs-student", JSON.stringify({ phoneAdded: true }),
+  ));
+  await page.route("**/api/v1/catalog/documents/biochemistry-1/vitamin-*", (route) => {
+    const sheet = new URL(route.request().url()).pathname.split("/").at(-1);
+    const document = documents[sheet];
+    return route.fulfill({ json: { document: {
+      ...document,
+      view_url: `/api/v1/files/${document.file_id}/view`,
+    } } });
+  });
+  await page.route("**/api/v1/auth/csrf", (route) => route.fulfill({ json: { csrf_token: "test" } }));
+  await page.route("**/api/v1/intelligence/starmo/message", (route) => {
+    const body = route.request().postDataJSON();
+    chatRequests.push(body);
+    return route.fulfill({ json: {
+      status: "answered", reply: body.file_id, is_ai_generated: true, thread_token: "pane-thread",
+    } });
+  });
+
+  async function chatWithActivePane(sheet) {
+    const document = documents[sheet];
+    const pet = page.locator(".study-companion-pet");
+    await expect(pet).toHaveCount(1);
+    await pet.click();
+    const chat = page.getByTestId("study-companion-ai-chat");
+    await chat.locator("textarea").fill("Explain the active PDF");
+    await chat.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(chat.locator("article.is-assistant")).toContainText(document.file_id);
+    expect(chatRequests.at(-1)).toMatchObject({
+      document_id: document.id, version_id: document.document_version_id, file_id: document.file_id, page: 1,
+    });
+    expect(chatRequests.at(-1).thread_token).toBeUndefined();
+    await chat.locator("header button").click();
+  }
+
   await page.setViewportSize({ width: 1180, height: 820 });
   await page.goto(ROUTE);
   await page.getByRole("button", { name: /Normal Study/ }).click();
@@ -424,9 +466,11 @@ test("split screen shows two independent PDF sheets and resizes on iPad and phon
   await expect(page.locator(".workspace-pane.is-secondary .workspace-v2-a4-canvas.is-visible").first()).toBeVisible();
 
   // Both panes retain separate scroll containers and can take focus.
+  await chatWithActivePane("vitamin-1");
   await page.locator(".workspace-pane.is-secondary .workspace-v2-document-stage").click({ position: { x: 25, y: 80 } });
   await expect(page.locator(".workspace-pane.is-secondary .workspace-v2")).toBeVisible();
   await expect(onScreen(page, ".workspace-v2")).toBeVisible();
+  await chatWithActivePane("vitamin-2");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(layout).toBeVisible();

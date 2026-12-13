@@ -284,18 +284,23 @@ export const intelligenceApi = {
     request("/intelligence/starmo/action", { method: "POST", body: { action, args } }),
   /**
    * @param {string} message
-   * @param {{ document_id?: string, page?: number, companion?: "starmo"|"starsea", language?: "ar"|"en", history?: Array<{ role: "user"|"assistant", text: string }>, surface?: string }} [options]
+   * @param {{ document_id?: string, version_id?: string, file_id?: string, edition?: string, view?: string, page?: number, companion?: "starmo"|"starsea", language?: "ar"|"en", thread_token?: string, surface?: string, signal?: AbortSignal }} [options]
    */
   starmoMessage: (message, options = {}) =>
     request("/intelligence/starmo/message", {
       method: "POST",
+      signal: options.signal,
       body: {
         message,
         ...(options.document_id ? { document_id: options.document_id } : {}),
+        ...(options.version_id ? { version_id: options.version_id } : {}),
+        ...(options.file_id ? { file_id: options.file_id } : {}),
+        ...(options.edition ? { edition: options.edition } : {}),
+        ...(options.view ? { view: options.view } : {}),
         ...(options.page ? { page: options.page } : {}),
         ...(options.companion ? { companion: options.companion } : {}),
         ...(options.language ? { language: options.language } : {}),
-        ...(Array.isArray(options.history) && options.history.length ? { history: options.history } : {}),
+        ...(options.thread_token ? { thread_token: options.thread_token } : {}),
         ...(options.surface ? { surface: options.surface } : {}),
       },
     }),

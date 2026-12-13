@@ -434,6 +434,12 @@ GOOGLE_AI_FREE_MODELS = frozenset(
 )
 # Keep closed until age, regional, provider and privacy review is complete.
 GOOGLE_AI_STUDENT_APPROVED = False
+# PDF text may leave Lock-in only for content licensed for the approved provider.
+STARMO_APPROVED_PDF_CHECKSUMS = frozenset(
+    checksum.strip().lower()
+    for checksum in env("STARMO_APPROVED_PDF_CHECKSUMS", "").split(",")
+    if checksum.strip()
+)
 GEMINI_API_KEY = secret_env("GEMINI_API_KEY", "")
 GOOGLE_AI_PROJECT_ID = env("GOOGLE_AI_PROJECT_ID", "lookin-yt")
 GOOGLE_AI_BASE_URL = env("GOOGLE_AI_BASE_URL", "https://generativelanguage.googleapis.com")

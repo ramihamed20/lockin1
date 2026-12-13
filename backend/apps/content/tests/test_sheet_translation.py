@@ -5,6 +5,7 @@ import pytest
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
+from django.utils import timezone
 from pypdf import PdfWriter
 from rest_framework.test import APIClient
 
@@ -13,6 +14,7 @@ from apps.administration.models import OperationalCapabilityAssignment
 from apps.audit.models import AuditRecord
 from apps.content.models import LearningObjectAsset, SheetPageTranslation
 from apps.education.tests.helpers import create_admin
+from apps.entitlements.models import EntitlementDefinition, EntitlementGrant
 from apps.files.models import ManagedFile
 from apps.files.services import create_managed_file
 
@@ -34,6 +36,13 @@ def sheet():
     document.managed_file.save(update_fields=["pdf_page_count"])
     student = create_user(email="translation@example.test", cohort=own)
     grant_focus(student)
+    EntitlementGrant.objects.create(
+        user=student,
+        entitlement=EntitlementDefinition.objects.get(code="content.premium"),
+        source_type=EntitlementGrant.SourceType.MANUAL,
+        source_id=uuid4(),
+        starts_at=timezone.now(),
+    )
     return document, student, create_admin(email="translator@example.test"), other
 
 

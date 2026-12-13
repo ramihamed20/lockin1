@@ -12,13 +12,14 @@ test("StudyCompanion exposes Starmo/Starsea AI chat wired to intelligenceApi.sta
 
   assert.match(companion, /import \{ CompanionAiChat \} from "\.\/CompanionAiChat\.jsx"/);
   assert.match(companion, /surface === "chat" && <CompanionAiChat/);
-  assert.match(companion, /data-testid="companion-open-ai-chat"/);
-  assert.match(companion, /data-testid="companion-bubble-ai-chat"/);
   assert.match(companion, /data-testid="companion-settings-ai-chat"/);
   assert.match(chat, /intelligenceApi\.starmoMessage\(/);
   assert.match(chat, /surface:\s*"sheet_chat"/);
   assert.match(chat, /companionKey = character === "girl" \? "starsea" : "starmo"/);
-  assert.match(chat, /document_id:\s*documentId \|\| undefined/);
+  assert.doesNotMatch(companion, /studyAssistanceApi|TypedExplanation|study-companion-saved/);
+  for (const field of ["documentId", "versionId", "fileId", "edition", "view"]) {
+    assert.ok(chat.includes("readerSource." + field));
+  }
   assert.match(api, /\/intelligence\/starmo\/message/);
   assert.match(api, /options\.document_id/);
   assert.match(api, /options\.companion/);

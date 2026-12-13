@@ -323,15 +323,6 @@ export function StarmoIntelligencePanel({
             type="button"
             className="btn btn-soft compact"
             disabled={busy}
-            data-testid="starmo-action-cards"
-            onClick={() => void runAction("review_companion_cards")}
-          >
-            {tr(`Companion Cards (${ctx.saved_companion_cards ?? 0})`, `بطاقات الرفيق (${ctx.saved_companion_cards ?? 0})`)}
-          </button>
-          <button
-            type="button"
-            className="btn btn-soft compact"
-            disabled={busy}
             data-testid="starmo-action-explain-plan"
             onClick={() => void runAction("explain_today_plan")}
           >
