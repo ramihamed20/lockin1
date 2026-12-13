@@ -67,7 +67,6 @@ export default function StudyPlanV3({
   const rawTab = searchParams.get("tab") || "today";
   const activeTab = TABS.includes(rawTab) ? rawTab : "today";
   const tabsRef = useRef(null);
-  useGlide(tabsRef, "[aria-selected='true']", activeTab);
 
   function selectTab(tab) {
     const next = new URLSearchParams(searchParams);
@@ -474,7 +473,6 @@ export default function StudyPlanV3({
 
             </div>
             {rollout.shadow_mode && <span className="sp3-pill warn">{tr("shadowBadge")}</span>}
-            <p>{tr("subtitle")}</p>
             {plans.some((plan) => (plan.status === "active" || plan.status === "rescue_active") && plan.auto_replan_enabled !== false) && (
               <p className="sp3-reason">{tr("autoReplanNotice")}</p>
             )}
