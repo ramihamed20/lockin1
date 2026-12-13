@@ -21,12 +21,16 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
   const tr = (key, params) => sp3Text(locale, key, params);
   const backdropRef = useRef(null);
   const drawerRef = useRef(null);
+  const closeRef = useRef(null);
   const [closing, setClosing] = useState(false);
   const mobile = useMediaQuery("(max-width: 600px)");
   const presence = usePresence(!closing, 390);
-  const requestClose = useCallback(() => {
-    setClosing(true);
-  }, [onClose]);
+  const requestClose = useCallback(() => setClosing(true), []);
+  useEffect(() => {
+    const trigger = document.activeElement;
+    closeRef.current?.focus({ preventScroll: true });
+    return () => { if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true }); };
+  }, []);
   useSheetDrag(drawerRef, { open: !closing, backdropRef, onClose: requestClose, disabled: !mobile });
   useEffect(() => {
     if (closing && !presence.mounted) onClose?.();
@@ -152,7 +156,7 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
             <small>{tr("starmoPlanContext")}</small>
             {assistantEnabled && <small>{tr("assistantQuota", { remaining: quota.remaining, limit: quota.limit })}</small>}
           </div>
-          <button type="button" className="btn btn-soft compact" onClick={requestClose} aria-label={tr("closeLabel")}>✕</button>
+          <button type="button" ref={closeRef} className="btn btn-soft compact" onClick={requestClose} aria-label={tr("closeLabel")}>✕</button>
         </header>
         <div className="sp3-starmo-content" data-no-sheet-drag>
           {error && <div className="sp3-banner error" role="alert">{error}</div>}
