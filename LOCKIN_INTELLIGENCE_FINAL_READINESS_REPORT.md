@@ -26,9 +26,9 @@ Each inventory row counts once, equally. V means fully implemented and verified 
 |P1|19|16/19 (84.2%)|12/19 (63.2%)|3|0|0|
 |P2|18|16/18 (88.9%)|10/18 (55.6%)|2|0|0|
 |P3|2|0/2 (0.0%)|0/2 (0.0%)|2|0|0|
-|P4|15|11/15 (73.3%)|2/15 (13.3%)|3|0|1|
+|P4|15|11/15 (73.3%)|3/15 (20.0%)|3|0|1|
 |P5|4|0/4 (0.0%)|0/4 (0.0%)|2|1|1|
-|Total|63|45/63 (71.4%)|26/63 (41.3%)|14|1|3|
+|Total|63|45/63 (71.4%)|27/63 (42.9%)|14|1|3|
 
 Deployment readiness is separately measured by the release gates below. Feature presence and the number of files carry no release credit.
 
@@ -94,7 +94,7 @@ Paths are relative to `backend/apps` unless otherwise indicated. Test stems refe
 |P4.07|V|Admin Google emergency disable and audit|test_google_ai_integration verifies flags and model shutdown. Cloudflare transport unchanged.|
 |P4.08|P|Personal Sheets, Questions and Flashcards on demand and automatically|generate_grounded_artifact supports drafts. Automatic delivery, review and lifecycle incomplete.|
 |P4.09|P|Scientific validation, deduplication and publication controls|Admin validation before publication and MCQ checks. No comprehensive scientific or semantic duplicate evaluation.|
-|P4.10|I|Authorized provenance and isolation of generated drafts|Published source selection, review checks and request epoch. No per-student durable ownership field on AIGeneratedArtifact.|
+|P4.10|V|Authorized provenance and isolation of generated drafts|Personal drafts persist an owner and published source version. PostgreSQL tests cover owner-only export and deletion, memory reset, generation epoch fencing and source provenance. Historical rows have no inferred owner or student access.|
 |P4.11|I|Unverified generations isolated from grades and authoritative memory|Draft creation does not emit scored evidence. Verify every downstream importer.|
 |P4.12|I|Smart Search lexical and semantic relevance|Published target checks, cohort filters and mocked embeddings. Evaluate recall, revocation and stale previews.|
 |P4.13|V|Mapping drafts and deterministic candidate binding|test_medical_dental_mapping_selection_and_abstention. No approval or auto-publication by ranking.|

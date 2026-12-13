@@ -12,6 +12,7 @@ from .ai_views import (
     AdminAIModelProbeView,
     AdminAIModelUpdateView,
     AdminAISuggestMappingsView,
+    StudentAIArtifactDeleteView,
     StudentAIExplainMistakeView,
     StudentAIGenerateArtifactView,
     StudentSmartSearchView,
@@ -232,6 +233,11 @@ urlpatterns = [
         "intelligence/ai/generate",
         StudentAIGenerateArtifactView.as_view(),
         name="intelligence-ai-generate",
+    ),
+    path(
+        "intelligence/ai/artifacts/<uuid:artifact_id>",
+        StudentAIArtifactDeleteView.as_view(),
+        name="intelligence-ai-artifact-delete",
     ),
     path(
         "intelligence/ai/explain-mistake",

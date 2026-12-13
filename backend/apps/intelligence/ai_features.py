@@ -17,6 +17,7 @@ import re
 from typing import Any
 from uuid import UUID
 
+from django.db import transaction
 from django.db.models import Q, QuerySet, TextField
 from django.db.models.functions import Cast
 from rest_framework.exceptions import NotFound
@@ -31,6 +32,7 @@ from apps.questions.selectors import published_questions
 from .ai_gateway import GatewayResult, invoke_ai
 from .ai_models import AIGeneratedArtifact, ContentSemanticEmbedding
 from .ai_privacy import PRIVACY_PUBLIC_CURRICULUM
+from .models import LearnerMemoryProfile
 from .privacy import get_or_create_memory_profile
 
 PROMPT_VERSION_STARMO = "starmo_edu_v1"
@@ -390,14 +392,6 @@ def generate_grounded_artifact(
         required_flag="google_ai_generation",
     )
 
-    # Memory epoch fence: if student reset memory mid-request, discard without saving!
-    profile.refresh_from_db(fields=["memory_epoch"])
-    if profile.memory_epoch != epoch_at_start:
-        return {
-            "discarded": True,
-            "reason": "memory_epoch_changed_during_generation",
-        }
-
     payload = (
         res.data.get("structured")
         if isinstance(res.data.get("structured"), dict)
@@ -411,21 +405,38 @@ def generate_grounded_artifact(
     if artifact_type == AIGeneratedArtifact.ArtifactType.PERSONAL_QUESTION:
         quality_checks.update(_validate_generated_mcq(payload, existing_prompts_norm))
 
-    artifact = AIGeneratedArtifact.objects.create(
-        artifact_type=artifact_type,
-        concept=concept,
-        source_learning_object_id=source_sheet.pk,
-        source_version_id=version.pk,
-        academic_node_id=version.academic_node_id,
-        language=language,
-        model_id=res.model_id,
-        prompt_version=PROMPT_VERSION_GEN,
-        payload_json=payload,
-        validation_status=AIGeneratedArtifact.ValidationStatus.DRAFT,
-        quality_checks_json=quality_checks,
-        memory_epoch_at_request=epoch_at_start,
-        is_ai_generated=res.source in {"google_ai", "cache"},
-    )
+    with transaction.atomic():
+        # Reset and account erasure take this same lock. The provider call stays outside it.
+        owner = User.objects.select_for_update().filter(pk=user.pk, is_active=True).first()
+        current_epoch = (
+            LearnerMemoryProfile.objects.filter(user_id=user.pk)
+            .values_list("memory_epoch", flat=True)
+            .first()
+        )
+        if owner is None or current_epoch != epoch_at_start:
+            return {"discarded": True, "reason": "memory_epoch_changed_during_generation"}
+        if (
+            not authorized_sheets(owner)
+            .filter(pk=source_sheet.pk, published_version_id=version.pk)
+            .exists()
+        ):
+            return {"discarded": True, "reason": "published_source_changed_during_generation"}
+        artifact = AIGeneratedArtifact.objects.create(
+            owner=owner,
+            artifact_type=artifact_type,
+            concept=concept,
+            source_learning_object_id=source_sheet.pk,
+            source_version_id=version.pk,
+            academic_node_id=version.academic_node_id,
+            language=language,
+            model_id=res.model_id,
+            prompt_version=PROMPT_VERSION_GEN,
+            payload_json=payload,
+            validation_status=AIGeneratedArtifact.ValidationStatus.DRAFT,
+            quality_checks_json=quality_checks,
+            memory_epoch_at_request=epoch_at_start,
+            is_ai_generated=res.source in {"google_ai", "cache"},
+        )
     return {
         "id": str(artifact.pk),
         "artifact_type": artifact.artifact_type,

@@ -1,5 +1,16 @@
 # Resume verification
 
+## Personal artifact ownership batch
+
+Based on `406918e8`. Migration `intelligence.0007_aigeneratedartifact_owner` adds a nullable owner link. Existing rows are left unassigned. Newly generated drafts record an owner and recheck the memory epoch and source version before saving. Owners can remove their own artifact without a subscription. Owned records participate in personal export, reset, erasure, and suppression replay. Unassigned personal records cannot newly reach published status.
+
+Three targeted PostgreSQL 18.4 tests passed for generation, deletion/reset and suppression replay. The expanded export isolation test passed on rerun. Model discovery and generation tests use provider mocks.
+
+```sh
+python -m pytest apps/intelligence/tests/test_google_ai_integration.py apps/intelligence/tests/test_p1_final_hardening.py --no-cov -q -k 'personal_artifact or unified_gateway_operations or automatic_external_suppression'
+python manage.py makemigrations --check --dry-run
+```
+
 ## Companion mapping batch
 
 Based on `7736acc0`. The admin mapping report counts only published cards on the current edition source and matches anchors by card ID and source version. Page-based suggestions skip superseded page sources. Current question versions are filtered before applying the scan limit. Two PostgreSQL 18.4 mapping tests passed.

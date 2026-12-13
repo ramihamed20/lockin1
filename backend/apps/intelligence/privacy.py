@@ -33,6 +33,7 @@ from apps.study_plans.v3_models import PlanPatchProposal, StudentLearningProfile
 
 from .memory_model import CALIBRATION_NOTICE_AR, CALIBRATION_NOTICE_EN
 from .models import (
+    AIGeneratedArtifact,
     DiagnosticHypothesis,
     DirtyConceptQueue,
     Intervention,
@@ -104,6 +105,7 @@ def reset_learning_memory(
         # Wipe P2 derived decision, strategy, bundle, nudge delivery, and dirty queue rows cleanly.
         deleted_dirty, _ = DirtyConceptQueue.objects.filter(user=locked_user).delete()
         deleted_bundles, _ = PersonalBundle.objects.filter(user=locked_user).delete()
+        AIGeneratedArtifact.objects.filter(owner=locked_user).delete()
         deleted_interventions, _ = Intervention.objects.filter(user=locked_user).delete()
         deleted_decisions, _ = LearningDecision.objects.filter(user=locked_user).delete()
         deleted_hypotheses, _ = DiagnosticHypothesis.objects.filter(user=locked_user).delete()

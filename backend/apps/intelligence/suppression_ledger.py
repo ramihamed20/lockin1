@@ -678,6 +678,7 @@ def _purge_p2_user_rows(
     from apps.study_plans.v3_models import PlanPatchProposal
 
     from .models import (
+        AIGeneratedArtifact,
         DiagnosticHypothesis,
         DirtyConceptQueue,
         Intervention,
@@ -687,6 +688,7 @@ def _purge_p2_user_rows(
     )
 
     if effective_at is None:
+        AIGeneratedArtifact.objects.filter(owner_id=user_id).delete()
         DirtyConceptQueue.objects.filter(user_id=user_id).delete()
         PersonalBundle.objects.filter(user_id=user_id).delete()
         Intervention.objects.filter(user_id=user_id).delete()
@@ -696,6 +698,7 @@ def _purge_p2_user_rows(
         StarmoNudgeDelivery.objects.filter(user_id=user_id).delete()
         PlanPatchProposal.objects.filter(user_id=user_id).delete()
     else:
+        AIGeneratedArtifact.objects.filter(owner_id=user_id, created_at__lte=effective_at).delete()
         DirtyConceptQueue.objects.filter(user_id=user_id, dirty_since__lte=effective_at).delete()
         PersonalBundle.objects.filter(user_id=user_id, created_at__lte=effective_at).delete()
         Intervention.objects.filter(user_id=user_id, created_at__lte=effective_at).delete()

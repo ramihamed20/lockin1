@@ -22,6 +22,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
+from apps.accounts.personal_data import personal_queries
 from apps.administration.catalog import Capability
 from apps.administration.models import OperationalCapability, OperationalCapabilityAssignment
 from apps.audit.models import AuditRecord
@@ -53,7 +54,7 @@ from apps.intelligence.flags import (
     clear_flag_cache,
     is_flag_enabled,
 )
-from apps.intelligence.privacy import get_or_create_memory_profile
+from apps.intelligence.privacy import get_or_create_memory_profile, reset_learning_memory
 from apps.intelligence.starmo import route_starmo_deterministic_message
 from apps.knowledge.graph_services import create_canonical_concept, publish_canonical_concept
 from apps.questions.models import Question, QuestionVersion
@@ -139,6 +140,39 @@ def _make_cohort_sheet(
     lo.published_version = ver
     lo.save(update_fields=["current_version", "published_version"])
     return cohort, node, lo, ver
+
+
+@pytest.mark.django_db
+def test_personal_artifact_deletion_requires_owner_even_without_subscription(settings, tmp_path):
+    settings.PRIVACY_SUPPRESSION_LEDGER_PATH = tmp_path / "artifact-reset.ndjson"
+    owner = _make_user("artifact-owner@example.test")
+    other = _make_user("artifact-other@example.test")
+
+    def artifact(account):
+        return AIGeneratedArtifact.objects.create(
+            owner=account, artifact_type=AIGeneratedArtifact.ArtifactType.PERSONAL_FLASHCARD
+        )
+
+    personal = artifact(owner)
+    stale_after_reset = artifact(owner)
+    unrelated = artifact(other)
+    unowned = artifact(None)
+    exported = personal_queries(owner)["intelligence.AIGeneratedArtifact"]
+    assert set(exported.values_list("pk", flat=True)) == {personal.pk, stale_after_reset.pk}
+    client = APIClient()
+    url = f"/api/v1/intelligence/ai/artifacts/{personal.pk}"
+    assert client.delete(url).status_code in (401, 403)
+    client.force_authenticate(other)
+    assert client.delete(url).status_code == 404
+    client.force_authenticate(owner)
+    assert client.delete(f"/api/v1/intelligence/ai/artifacts/{unowned.pk}").status_code == 404
+    assert client.delete(url).status_code == 204
+    assert not AIGeneratedArtifact.objects.filter(pk=personal.pk).exists()
+
+    reset_learning_memory(user=owner)
+    assert not AIGeneratedArtifact.objects.filter(pk=stale_after_reset.pk).exists()
+    assert AIGeneratedArtifact.objects.filter(pk=unowned.pk).exists()
+    assert AIGeneratedArtifact.objects.filter(pk=unrelated.pk).exists()
 
 
 @pytest.mark.django_db
@@ -393,6 +427,7 @@ def test_unified_gateway_operations_cache_discovery_and_educational_features(set
     assert mcq_art["is_ai_generated"] is True
     assert mcq_art["quality_checks"]["ready_for_scientific_review"] is True
     assert mcq_art["source_version_id"] == str(ver_a.pk)
+    assert AIGeneratedArtifact.objects.get(pk=mcq_art["id"]).owner_id == student_a.pk
 
     # Simulate memory reset mid-generation -> stale job discarded cleanly!
     prof = get_or_create_memory_profile(student_a)

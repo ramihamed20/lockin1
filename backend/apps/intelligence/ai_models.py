@@ -191,6 +191,13 @@ class AIGeneratedArtifact(models.Model):
         PUBLISHED = "published", "Published"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="owned_ai_artifacts",
+    )
     artifact_type = models.CharField(max_length=32, choices=ArtifactType.choices, db_index=True)
     concept = models.ForeignKey(
         "knowledge.CanonicalConcept",

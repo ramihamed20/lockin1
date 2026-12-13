@@ -108,6 +108,16 @@ class StudentAIGenerateArtifactView(APIView):
         return Response(result, status=status.HTTP_201_CREATED)
 
 
+class StudentAIArtifactDeleteView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses={204: None})
+    def delete(self, request: Request, artifact_id: UUID) -> Response:
+        artifact = get_object_or_404(AIGeneratedArtifact, pk=artifact_id, owner=_user(request))
+        artifact.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class StudentAIExplainMistakeView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -365,6 +375,19 @@ class AdminAIArtifactReviewView(APIView):
         states = AIGeneratedArtifact.ValidationStatus
         if decision == states.PUBLISHED and artifact.validation_status != states.VALIDATED:
             raise ValidationError({"validation_status": "Scientific validation required first."})
+        if (
+            decision == states.PUBLISHED
+            and artifact.owner_id is None
+            and artifact.artifact_type
+            in {
+                AIGeneratedArtifact.ArtifactType.PERSONAL_SHEET,
+                AIGeneratedArtifact.ArtifactType.PERSONAL_QUESTION,
+                AIGeneratedArtifact.ArtifactType.PERSONAL_FLASHCARD,
+            }
+        ):
+            raise ValidationError(
+                {"validation_status": "A personal artifact needs a verified owner."}
+            )
         if decision != states.REJECTED:
             if artifact.quality_checks_json.get("ready_for_scientific_review") is False:
                 raise ValidationError({"validation_status": "Failed content quality checks."})

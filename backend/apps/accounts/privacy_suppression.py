@@ -147,6 +147,9 @@ def apply_privacy_suppression_records(
             django_apps.get_model("intelligence.PersonalBundle").objects.filter(
                 user_id=uid
             ).delete()
+            django_apps.get_model("intelligence.AIGeneratedArtifact").objects.filter(
+                owner_id=uid
+            ).delete()
             django_apps.get_model("intelligence.Intervention").objects.filter(user_id=uid).delete()
             django_apps.get_model("intelligence.LearningDecision").objects.filter(
                 user_id=uid

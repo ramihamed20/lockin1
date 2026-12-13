@@ -110,7 +110,6 @@ NON_PERSONAL_USER_MODEL_CLASSIFICATIONS: dict[str, str] = {
     "files.ManagedFile": "erased_explicitly_if_unreferenced",
     "focus.LofiScene": "operator_metadata",
     "intelligence.AIGatewayAuditLog": "retained_security_audit",
-    "intelligence.AIGeneratedArtifact": "operator_metadata",
     "intelligence.AIModelRegistry": "operator_metadata",
     "intelligence.AIQuotaLedger": "operator_metadata",
     "intelligence.AIResponseCache": "operator_metadata",
@@ -204,6 +203,8 @@ def export_study_rows(label: str, query: QuerySet[Any]) -> list[dict[str, Any]]:
         excluded |= {"snapshot", "grades", "start_key"}
     if label == "questions.WrittenExamAIRequest":
         excluded |= {"assessments"}
+    if label == "intelligence.AIGeneratedArtifact":
+        excluded |= {"reviewed_by_id", "review_notes"}
     fields = [field.attname for field in query.model._meta.fields if field.name not in excluded]
     return list(query.values(*fields))
 
