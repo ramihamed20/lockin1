@@ -23,6 +23,8 @@ from uuid import UUID
 from django.conf import settings
 from django.db import connection, transaction
 
+from platform_core.wallet_environment import staging_wallet_environment
+
 from apps.accounts.models import User
 from apps.audit.models import AuditRecord
 from apps.subscriptions.models import SubscriptionAccount
@@ -34,6 +36,7 @@ from .models import (
     GatewayObservation,
     ProviderSettlement,
     TransferTopup,
+    Wallet,
 )
 
 logger = logging.getLogger("lockin.wallet2.libyana_autopay")
@@ -66,6 +69,28 @@ def auto_credit_effective_enabled() -> bool:
     )
 
 
+def staging_test_auto_credit_configured() -> bool:
+    """An explicit single-account/device pilot, never independent settlement."""
+    if (
+        not staging_wallet_environment()
+        or connection.vendor != "postgresql"
+        or auto_credit_server_enabled()
+        or not getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False)
+        or not getattr(settings, "LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED", False)
+    ):
+        return False
+    try:
+        UUID(str(settings.LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID))
+        UUID(str(settings.LIBYANA_STAGING_SMS_TEST_DEVICE_ID))
+    except (AttributeError, ValueError, TypeError):
+        return False
+    return True
+
+
+def staging_test_auto_credit_enabled() -> bool:
+    return staging_test_auto_credit_configured() and auto_credit_runtime_enabled()
+
+
 def get_autopay_switch_state() -> dict[str, Any]:
     """Return current emergency switch and server-gate status for Admin Panel 3.0."""
     entry = ConfigurationEntry.objects.filter(key=EMERGENCY_SWITCH_KEY).first()
@@ -76,6 +101,8 @@ def get_autopay_switch_state() -> dict[str, Any]:
         "server_enabled": server_enabled,
         "runtime_enabled": runtime_enabled,
         "effective_enabled": server_enabled and runtime_enabled,
+        "staging_test_configured": staging_test_auto_credit_configured(),
+        "staging_test_enabled": staging_test_auto_credit_configured() and runtime_enabled,
         "version": version,
         "updated_at": entry.updated_at.isoformat() if entry is not None else None,
     }
@@ -121,6 +148,8 @@ def set_autopay_emergency_switch(
         "server_enabled": auto_credit_server_enabled(),
         "runtime_enabled": bool(updated.value),
         "effective_enabled": auto_credit_server_enabled() and bool(updated.value),
+        "staging_test_configured": staging_test_auto_credit_configured(),
+        "staging_test_enabled": staging_test_auto_credit_configured() and bool(updated.value),
         "version": updated.version,
         "updated_at": updated.updated_at.isoformat(),
     }
@@ -264,6 +293,106 @@ def notify_matched_libyana_transfer(topup_id: UUID) -> None:
         logger.warning("Best-effort Libyana match notification failed for %s", topup_id)
 
 
+def notify_staging_test_credit(topup_id: UUID) -> None:
+    """Explicitly label synthetic credit; no approval callbacks."""
+    from apps.payments.telegram import notify_wallet_financial_event
+
+    try:
+        notify_wallet_financial_event(
+            text=f"STAGING TEST ONLY: 1 LYD synthetic credit. Request: {topup_id}. "
+                 "No independent provider settlement verified.",
+        )
+    except Exception:
+        logger.warning("Staging test credit notification failed for %s", topup_id)
+
+
+def _credit_staging_sms_test(*, account, topup, observation, now) -> bool:
+    """Called only for a freshly matched signed event under gateway/account locks."""
+    from .transfers import settle_topup_credit
+
+    if not staging_test_auto_credit_configured():
+        return False
+    if (
+        account.pk != UUID(str(settings.LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID))
+        or observation.device_id != UUID(str(settings.LIBYANA_STAGING_SMS_TEST_DEVICE_ID))
+        or topup.amount_millimes != 1000
+        or observation.amount_millimes != 1000
+        or observation.state != GatewayObservation.State.MATCHED
+        or topup.status != TransferTopup.Status.PENDING
+        or topup.channel != TransferTopup.Channel.LIBYANA
+        or topup.card_digest
+        or topup.evidence_required
+        or topup.matched_observation_id is not None
+        or not observation.sender_digest
+        or topup.sender_digest != observation.sender_digest
+        or not observation.transfer_digest
+        or topup.auto_verify_expires_at is None
+        or not topup.created_at - CLOCK_SKEW_TOLERANCE <= observation.observation_at
+        <= observation.received_at <= topup.auto_verify_expires_at
+        or not timedelta(0) <= now - observation.observation_at <= AUTO_VERIFY_WINDOW
+        or observation.received_at > now + CLOCK_SKEW_TOLERANCE
+    ):
+        return False
+    # A locked read of the existing emergency switch avoids stale cached flags.
+    switch = ConfigurationEntry.objects.select_for_update().filter(
+        key=EMERGENCY_SWITCH_KEY,
+    ).first()
+    if switch is None or switch.value is not True:
+        return False
+    # Include historical/credited requests: never guess between competing matches.
+    matches = TransferTopup.objects.filter(
+        channel=TransferTopup.Channel.LIBYANA,
+        sender_digest=observation.sender_digest,
+        amount_millimes=1000,
+        created_at__lte=observation.observation_at + CLOCK_SKEW_TOLERANCE,
+        auto_verify_expires_at__gte=observation.received_at,
+    )
+    if list(matches.values_list("pk", flat=True)[:2]) != [topup.pk]:
+        return False
+    if GatewayObservation.objects.filter(
+        transfer_digest=observation.transfer_digest,
+    ).exclude(pk=observation.pk).exists():
+        return False
+    if TransferTopup.objects.filter(matched_observation=observation).exists():
+        return False
+    if Wallet.objects.filter(account=account, frozen=True).exists():
+        return False
+
+    # Hard lifetime cap: at most ten 1-LYD synthetic credits per test account,
+    # including the earlier explicit replay. Account lock serializes the count.
+    prefix = "staging:libyana-sms-test:"
+    if TransferTopup.objects.filter(
+        account=account, status=TransferTopup.Status.CREDITED, settlement_id__startswith=prefix,
+    ).count() >= 10:
+        return False
+    reservation, created = FundingReference.objects.get_or_create(
+        reference=prefix + observation.transfer_digest,
+        defaults={"purpose": FundingReference.Purpose.TOPUP},
+    )
+    if not created:
+        return False
+    topup.settlement = reservation
+    settle_topup_credit(
+        account=account, topup=topup,
+        approval_mode=TransferTopup.ApprovalMode.AUTOMATIC, actor=None, observation=observation,
+    )
+    observation.state = GatewayObservation.State.AUTO_APPROVED
+    observation.save(update_fields=("state",))
+    AuditRecord.objects.create(
+        action="wallet3.libyana_staging_test_credit",
+        domain="wallet2", target_type="transfer_topup", target_id=str(topup.pk),
+        reason="Synthetic staging SMS pilot; no independent provider settlement verified.",
+        source="wallet2.staging_sms_autopay",
+        new_state={"test_only": True, "amount_millimes": 1000,
+                   "event_id": str(observation.event_id), "reference": reservation.reference},
+    )
+    transaction.on_commit(lambda: notify_staging_test_credit(topup.pk), robust=True)
+    transaction.on_commit(lambda: sync_libyana_topup_telegram_resolved(
+        topup_id=topup.pk, outcome="auto_approve", reviewer="STAGING TEST ONLY",
+    ), robust=True)
+    return True
+
+
 def process_gateway_observation(
     *,
     observation: GatewayObservation,
@@ -276,7 +405,9 @@ def process_gateway_observation(
     """
     from .transfers import settle_topup_credit
 
-    if observation.state in (GatewayObservation.State.TEST, GatewayObservation.State.DUPLICATE):
+    fresh = observation.state == GatewayObservation.State.UNMATCHED
+    if observation.state in (GatewayObservation.State.TEST, GatewayObservation.State.DUPLICATE,
+                             GatewayObservation.State.AUTO_APPROVED, GatewayObservation.State.MANUAL_APPROVED):
         return observation.state
 
     # Check candidates within the 30-minute automatic matching window.
@@ -351,6 +482,9 @@ def process_gateway_observation(
     observation.state = GatewayObservation.State.MATCHED
     observation.save(update_fields=("state",))
     transaction.on_commit(lambda: notify_matched_libyana_transfer(topup.pk), robust=True)
+
+    if fresh and _credit_staging_sms_test(account=account, topup=topup, observation=observation, now=now):
+        return observation.state
 
     if not auto_credit_effective_enabled():
         return observation.state
