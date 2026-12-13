@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Maximize2, Minimize2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
@@ -18,15 +18,13 @@ import { sp3Text } from "./studyPlanV3Copy.js";
  * and requires explicit confirm_token confirmation for large/destructive actions.
  */
 export default function AssistantDrawer({ assistantEnabled = true, onClose, onPlanMutated }) {
-  const { locale } = useI18n();
+  const { locale, direction } = useI18n();
   const tr = (key, params) => sp3Text(locale, key, params);
   const backdropRef = useRef(null);
   const drawerRef = useRef(null);
   const closeRef = useRef(null);
   const [closing, setClosing] = useState(false);
-  const [expanded, setExpanded] = useState(true);
   const mobile = useMediaQuery("(max-width: 600px)");
-  const sizeLabel = locale === "ar" ? (expanded ? "تصغير النافذة" : "توسيع النافذة") : (expanded ? "Minimize window" : "Expand window");
   const presence = usePresence(!closing, 390);
   const requestClose = useCallback(() => setClosing(true), []);
   useEffect(() => {
@@ -148,9 +146,9 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
   const disabledReason = !assistantEnabled ? tr("assistantDisabled") : quota.remaining <= 0 ? tr("assistantQuotaHit") : "";
   if (!presence.mounted) return null;
   return createPortal(
-    <div ref={mergeRefs(backdropRef, presence.ref)} {...presence.attrs} className="sp3-drawer-backdrop sp3-assistant-overlay" data-motion6-overlay={mobile ? "sheet" : "dialog"} role="presentation"
+    <div ref={mergeRefs(backdropRef, presence.ref)} {...presence.attrs} dir={direction} className="sp3-drawer-backdrop sp3-assistant-overlay" data-motion6-overlay={mobile ? "sheet" : "dialog"} role="presentation"
       onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
-      <div ref={drawerRef} className="sp3-drawer sp3-starmo-drawer" data-size={mobile && !expanded ? "compact" : "expanded"} role="dialog" aria-modal="true" aria-labelledby="sp3-assistant-title">
+      <div ref={drawerRef} className="sp3-drawer sp3-starmo-drawer" data-size="compact" role="dialog" aria-modal="true" aria-labelledby="sp3-assistant-title">
         {mobile && <div className="sp3-assistant-grabber" aria-hidden="true"><span /></div>}
         <header className="sp3-drawer-head">
           <img src={starmoAvatar} alt="" className="sp3-starmo-avatar" />
@@ -160,9 +158,6 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
             {assistantEnabled && <small>{tr("assistantQuota", { remaining: quota.remaining, limit: quota.limit })}</small>}
           </div>
           <div className="sp3-assistant-header-controls" data-no-sheet-drag>
-            {mobile && <button type="button" className="sp3-assistant-icon-button" data-testid="sp3-assistant-resize" aria-label={sizeLabel} title={sizeLabel} aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>
-              {expanded ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
-            </button>}
             <button type="button" ref={closeRef} className="sp3-assistant-icon-button" onClick={requestClose} aria-label={tr("closeLabel")} title={tr("closeLabel")}><X size={19} aria-hidden="true" /></button>
           </div>
         </header>
