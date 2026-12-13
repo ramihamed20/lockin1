@@ -183,6 +183,9 @@ class V3RevisionRollbackSerializer(StrictSerializer):
 
 
 class V3FeasibilityPreviewSerializer(StrictSerializer):
+    mode = serializers.ChoiceField(
+        choices=StudyPlan.Mode.choices, required=False, default=StudyPlan.Mode.NORMAL
+    )
     target_date = serializers.DateField(required=False)
     exam_period_id = serializers.UUIDField(required=False)
     daily_minutes = serializers.IntegerField(
