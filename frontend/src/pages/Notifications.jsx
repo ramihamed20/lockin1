@@ -1,7 +1,7 @@
 import "../styles/route-notifications.css";
 import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Check, CheckCheck, ChevronRight, RefreshCw, Settings } from "lucide-react";
+import { Check, CheckCheck, ChevronRight, Settings } from "lucide-react";
 import { notificationPresentation } from "../lib/notificationPresentation.js";
 import { Icon } from "../lib/icons.jsx";
 import { EmptyState, LoadingPanel, Page, Tab, TabList } from "../components/ui/index.jsx";
@@ -78,17 +78,12 @@ export default function Notifications() {
             <Tab value="unread">{unread ? t("notifications.unreadCount", { count }) : t("notifications.unread")}</Tab>
           </TabList>
           <div className="notifications-toolbar-actions">
-            <button className="notifications-refresh-link" type="button" onClick={refresh}
-              disabled={feed.loading || Boolean(busy)} aria-busy={feed.loading}
-              aria-label={t("notifications.refresh")} title={t("notifications.refresh")}>
-              <RefreshCw size={16} aria-hidden="true" />
-            </button>
-            <button className="notifications-v2-mark notification-mark-all" type="button"
+            {canMarkAll && <button className="notifications-v2-mark notification-mark-all" type="button"
               aria-disabled={Boolean(busy) || !canMarkAll} aria-busy={busy === "all"}
               onClick={() => { if (!busy && canMarkAll) void action.perform(); }}>
               <CheckCheck size={16} aria-hidden="true" />
               <span>{t(marked ? "notifications.allRead" : busy === "all" ? "notifications.marking" : "common.markAllRead")}</span>
-            </button>
+            </button>}
             <Link className="notifications-settings-link" to="/settings?section=notifications" aria-label={t("notifications.manage")}>
               <Settings size={16} aria-hidden="true" />
             </Link>
@@ -122,7 +117,7 @@ export default function Notifications() {
                             {item.body && <span className="notification-row-body" dir="auto">{item.body}</span>}
                             <span className="notification-item-meta">
                               <span>{t(presentation.labelKey)}</span>
-                              <time dateTime={item.created_at}>{formatDateTime(item.created_at, { dateStyle: undefined, timeStyle: "short" })}</time>
+                              <time dateTime={item.created_at}>{formatDateTime(item.created_at, { dateStyle: undefined, timeStyle: "short" }, locale)}</time>
                               {!read && <span className="visually-hidden">{t("notifications.unread")}</span>}
                             </span>
                           </span>
