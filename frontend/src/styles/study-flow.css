@@ -1120,3 +1120,15 @@ html.ix-hover .review-choice:not(.is-correct):not(.is-wrong):not(.is-selected):h
     display: none;
   }
 }
+
+/* Phone: keep navigation in normal flow, never over answer choices. */
+@media (max-width: 720px) {
+  .question-session-shell > .question-player[data-travel] { gap: 10px; scroll-margin-block-start: 12px; }
+  .question-session-shell > .question-player[data-travel] > .question-player-actions {
+    position: static; inset: auto; margin: 0; backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .question-session-shell > .question-player[data-travel] > .question-player-card { padding: 14px; gap: 12px; min-block-size: 0; overflow: visible; }
+  .question-session-shell > .question-player[data-travel] .choices { gap: 7px; }
+  .question-session-shell > .question-player[data-travel] .choices button { min-height: 44px; padding-block: 9px; }
+  .question-session-shell > .question-player[data-travel] .question-player-card > h2 { line-height: 1.35; }
+}
