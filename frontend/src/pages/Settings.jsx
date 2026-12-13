@@ -372,7 +372,9 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
           {activeSection === "notifications" && <section className="settings-v2-section" id="settings-notifications" aria-labelledby="settings-notifications-heading">
             <DevicePushSettings key={`push-${user?.id}`} userId={user?.id} />
             <StudyReminderSettings key={user?.id} userId={user?.id} />
-            <NotificationPreferences userId={user?.id} />
+            <SettingsAction id="settings-notification-preferences" title={t("settings.serverNotifications")} icon="bell">
+              <NotificationPreferences userId={user?.id} />
+            </SettingsAction>
           </section>}
 
           {activeSection === "offline" && user?.id && <OfflineSettings userId={user.id} />}
