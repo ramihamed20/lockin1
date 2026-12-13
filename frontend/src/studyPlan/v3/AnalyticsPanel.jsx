@@ -31,7 +31,7 @@ export default function AnalyticsPanel() {
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+
   const [error, setError] = useState(null);
 
   const load = useCallback(async (signal) => {
@@ -55,19 +55,6 @@ export default function AnalyticsPanel() {
     return () => controller.abort();
   }, [load]);
 
-  async function handleRefreshReport() {
-    if (refreshing) return;
-    setRefreshing(true);
-    setError(null);
-    try {
-      await studyPlanV3Api.refreshAnalytics();
-      await load();
-    } catch (err) {
-      setError(err);
-    } finally {
-      setRefreshing(false);
-    }
-  }
 
   if (loading) return <LoadingPanel />;
   if (error && !data) return <ErrorPanel message={error?.message || "Could not load analytics."} onRetry={() => load()} />;
@@ -81,11 +68,9 @@ export default function AnalyticsPanel() {
       <div className="sp3-task-head">
         <div>
           <h2 style={{ margin: 0 }}>{tr("analyticsTitle")}</h2>
-          <p className="sp3-reason" style={{ marginTop: 4 }}>{tr("analyticsDisclaimer")}</p>
+
         </div>
-        <button type="button" className="btn btn-primary" onClick={handleRefreshReport} disabled={refreshing}>
-          {refreshing ? tr("analyticsRefreshing") : tr("analyticsRefreshBtn")}
-        </button>
+
       </div>
 
       {error && <div className="sp3-banner error" role="alert">{error?.message}</div>}
@@ -107,11 +92,7 @@ export default function AnalyticsPanel() {
       <article className="sp3-card">
         <div className="sp3-task-head">
           <h3 style={{ margin: 0 }}>{tr("analyticsLastReport")}</h3>
-          {report && (
-            <span className={`sp3-pill ${report.fallback_used ? "warn" : "accent"}`}>
-              {report.fallback_used ? tr("analyticsFallbackBadge") : tr("analyticsAiBadge")}
-            </span>
-          )}
+
         </div>
         {reportOutput ? (
           <div style={{ display: "grid", gap: 10 }}>
@@ -141,6 +122,7 @@ export default function AnalyticsPanel() {
       </article>
 
       {/* Per-subject separated metrics */}
+      <h3>{locale === "ar" ? "تقدمك في كل مادة" : "Progress by subject"}</h3>
       <div className="sp3-subject-grid">
         {subjects.map((subj) => {
           const riskTone = subj.schedule_risk === "critical" || subj.schedule_risk === "at_risk"
@@ -152,9 +134,7 @@ export default function AnalyticsPanel() {
                 <div>
                   <h3 className="sp3-task-title">{subj.subject_title}</h3>
                   <div className="sp3-meta-row" style={{ marginTop: 4 }}>
-                    <span className="sp3-pill accent">{tr(`sheetState_${subj.sheet_state}`)}</span>
                     <span className={`sp3-pill ${riskTone}`}>{tr(`risk_${subj.schedule_risk}`)}</span>
-                    <span className="sp3-pill">{tr("analyticsSample", { n: subj.sample_size ?? 0 })}</span>
                   </div>
                 </div>
                 <strong>{subj.readiness_score != null ? `${subj.readiness_score}` : "—"}</strong>
