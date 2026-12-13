@@ -123,7 +123,8 @@ test("Phase 5 routes use server values and keep unsupported client authority dis
   assert.match(inbox, /error\.status === 410/);
   assert.match(inbox, /api\.notificationSummary/);
   assert.match(inbox, /result\.revision/);
-  assert.match(notifications, /notifications-refresh-link/);
+  assert.doesNotMatch(notifications, /notifications-refresh-link/);
+  assert.match(notifications, /onClick=\{refresh\}/);
   assert.match(layout, /streak\.freezeHint/);
   assert.match(progress, /motivationApi\.xpLedger/);
   assert.match(achievements, /motivationApi\.achievements/);
