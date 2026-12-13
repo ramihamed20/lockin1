@@ -369,3 +369,25 @@ test("Study Plan 3.1 wizard separates goal, subjects and study style, preserving
   await expect(dialog.locator('input[name="sp3-wiz-mode"][value="beginning"]')).toBeChecked();
   await expect(dialog.locator('input[name="sp3-wiz-edition"][value="lockin"]')).toBeChecked();
 });
+
+
+test("Study Plan 3.1 filters actual tasks, reflects completion, and opens selected calendar day", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const calls = await mountStudyPlanV3(page, { locale: "en" });
+  await page.goto("/#/study-plan");
+  const ring = page.getByRole("progressbar", { name: "Today's progress" });
+  await expect(ring).toHaveAttribute("aria-valuenow", "0");
+  await page.locator(".sp3-task-filters").getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByText("No tasks in this view.")).toBeVisible();
+  await page.locator(".sp3-task-filters").getByRole("button", { name: "To do", exact: true }).click();
+  await page.getByRole("button", { name: "Mark Done (Self-reported)" }).click();
+  await expect.poll(() => calls.completedManual).toBe(1);
+  await expect(ring).toHaveAttribute("aria-valuenow", "100");
+  await expect(page.getByText("No tasks in this view.")).toBeVisible();
+  await page.locator(".sp3-task-filters").getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByText("Oral Histology — Sheet 1")).toBeVisible();
+  const request = page.waitForRequest(req => new URL(req.url()).pathname.endsWith("/study-plan/v3/calendar"));
+  await page.locator(".sp3-week-day").nth(1).click();
+  await request;
+  await expect(page.getByRole("tab", { name: "Plan", exact: true })).toHaveAttribute("aria-selected", "true");
+});
