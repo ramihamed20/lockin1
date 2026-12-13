@@ -329,6 +329,16 @@ def build_starmo_context_packet(
         user=user, status=PlanPatchProposal.Status.PROPOSED
     ).count()
 
+    from django.conf import settings
+
+    plan_patch_mutations_enabled = bool(
+        getattr(settings, "INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED", False)
+    )
+    available_actions = sorted(
+        a
+        for a in TYPED_STARMO_ACTIONS
+        if plan_patch_mutations_enabled or a != "propose_study_plan_patch"
+    )
     packet: dict[str, Any] = {
         "schema_version": 1,
         "mode": mode,
@@ -341,17 +351,19 @@ def build_starmo_context_packet(
         "surfaced_today": surfaced_today,
         "local_date": local_day.isoformat(),
         "min_priority_threshold": min_priority,
+        "plan_patch_mutations_enabled": plan_patch_mutations_enabled,
         "flags": {
             "smart_recovery_v1": smart_recovery_flag,
             "personal_bundle_deterministic": bundle_flag,
             "starmo_proactive": proactive_flag,
+            "plan_patch_mutations_enabled": plan_patch_mutations_enabled,
         },
         "memory_counts": status_counts,
         "saved_companion_cards": saved_cards_count,
         "active_bundles": active_bundles_count,
-        "pending_plan_patches": pending_patches_count,
+        "pending_plan_patches": pending_patches_count if plan_patch_mutations_enabled else 0,
         "recommendations": visible_recs,
-        "available_actions": sorted(TYPED_STARMO_ACTIONS),
+        "available_actions": available_actions,
         "ai_cost_usd": 0.0,
     }
     if document_id is not None:
@@ -447,6 +459,12 @@ def execute_starmo_typed_action(
         }
 
     if clean_action == "propose_study_plan_patch":
+        from django.conf import settings
+
+        if not getattr(settings, "INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED", False):
+            raise PermissionError(
+                "Study Plan patch mutations are disabled in recommendation-only mode."
+            )
         iv_id_raw = params.get("intervention_id")
         iv = (
             Intervention.objects.select_related("concept")

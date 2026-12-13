@@ -84,9 +84,19 @@ def _tripoli_date(ts: datetime) -> date:
     return timezone.localtime(ts, TRIPOLI_TZ).date()
 
 
+_LEGACY_TARGET_TYPE_ALIASES: dict[str, str] = {
+    "active_study_question": ContentAnchor.TargetType.ACTIVE_STUDY_KEY,
+}
+
+
+def _normalize_target_type(raw: Any) -> str:
+    val = str(raw or "").strip()
+    return _LEGACY_TARGET_TYPE_ALIASES.get(val, val)
+
+
 def _event_target_tuple(event: LearningEvent) -> tuple[str | None, str, UUID | None]:
     payload = event.payload if isinstance(event.payload, dict) else {}
-    target_type_val = str(payload.get("target_type", "")).strip() or None
+    target_type_val = _normalize_target_type(payload.get("target_type", "")) or None
     target_id_val = (
         str(payload.get("target_id", "")).strip()
         or str(payload.get("item_key", "")).strip()
@@ -115,7 +125,7 @@ def _prefetch_batch_concepts(
         if event.content_version_id is not None:
             cv_ids.add(event.content_version_id)
         payload = event.payload if isinstance(event.payload, dict) else {}
-        t_type = str(payload.get("target_type", "")).strip()
+        t_type = _normalize_target_type(payload.get("target_type", ""))
         t_id = str(payload.get("target_id", "")).strip()
         if t_type and t_id:
             target_pairs.add((t_type, t_id))
@@ -193,7 +203,7 @@ def _resolve_event_concepts_prefetched(
     candidates: list[ContentAnchor] = []
     if event.content_version_id is not None:
         candidates.extend(anchors_by_cv.get(event.content_version_id, ()))
-    t_type = str(payload.get("target_type", "")).strip()
+    t_type = _normalize_target_type(payload.get("target_type", ""))
     t_id = str(payload.get("target_id", "")).strip()
     if t_type and t_id:
         candidates.extend(anchors_by_target.get((t_type, t_id), ()))
@@ -226,7 +236,7 @@ def _resolve_event_concepts(
     payload = event.payload if isinstance(event.payload, dict) else {}
     resolved: dict[UUID, tuple[CanonicalConcept, ContentAnchor | None]] = {}
 
-    target_type = str(payload.get("target_type", "")).strip()
+    target_type = _normalize_target_type(payload.get("target_type", ""))
     target_id = str(payload.get("target_id", "")).strip()
     anchor_q = Q()
     has_anchor_q = False

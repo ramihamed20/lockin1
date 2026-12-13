@@ -52,7 +52,13 @@ function formatIsoDay(iso) {
  * Five core sections (Today, Plan, Task Pool, Analytics, Settings) plus
  * lazy-loaded Creation Wizard and Assistant Drawer.
  */
-export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
+export default function StudyPlanV3({
+  user,
+  initialToday,
+  examPeriods = [],
+  examNotice = null,
+  onRetryExams = null,
+}) {
   const { locale } = useI18n();
   const tr = useCallback((key, params) => sp3Text(locale, key, params), [locale]);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -516,6 +522,26 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
             <button type="button" className="btn btn-soft compact" onClick={() => selectTab("settings")}>
               {tr("rescueAdjustBtn")}
             </button>
+          </div>
+        )}
+
+        {examNotice === "plan.examAccessError" && (
+          <div className="sp3-banner sp3-banner--warn" role="alert" data-testid="sp3-exam-error-banner">
+            <span>
+              {locale === "ar"
+                ? "تعذّر تحميل جدول الامتحانات الرسمية الآن. يمكنك إعادة المحاولة أو إنشاء خطة بتاريخ مخصّص."
+                : "Could not load published exam dates right now. You can retry or create a custom-date plan."}
+            </span>
+            {typeof onRetryExams === "function" && (
+              <button
+                type="button"
+                className="btn btn-soft compact"
+                data-testid="sp3-exam-retry-btn"
+                onClick={() => onRetryExams()}
+              >
+                {locale === "ar" ? "إعادة المحاولة" : "Retry"}
+              </button>
+            )}
           </div>
         )}
 

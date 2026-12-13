@@ -296,21 +296,23 @@ export function StarmoIntelligencePanel({
                 {tr("Recovery Bundle", "حزمة تعويض")}
               </button>
             )}
-            <button
-              type="button"
-              className="btn btn-soft compact"
-              disabled={busy}
-              data-testid="starmo-action-propose-patch"
-              onClick={() =>
-                void runAction("propose_study_plan_patch", {
-                  intervention_id: topRec.id,
-                  title: isAr ? topRec.title_ar : topRec.title_en,
-                  estimated_minutes: topRec.est_min || 15,
-                })
-              }
-            >
-              {tr("Add to Plan", "أضف للخطة")}
-            </button>
+            {ctx?.plan_patch_mutations_enabled === true && (
+              <button
+                type="button"
+                className="btn btn-soft compact"
+                disabled={busy}
+                data-testid="starmo-action-propose-patch"
+                onClick={() =>
+                  void runAction("propose_study_plan_patch", {
+                    intervention_id: topRec.id,
+                    title: isAr ? topRec.title_ar : topRec.title_en,
+                    estimated_minutes: topRec.est_min || 15,
+                  })
+                }
+              >
+                {tr("Add to Plan", "أضف للخطة")}
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-soft compact"

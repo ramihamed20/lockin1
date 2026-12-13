@@ -246,6 +246,39 @@ class StudentRecommendationsView(APIView):
         )
 
 
+def _parse_int_field(raw: Any, field: str, *, default: int | None = None) -> int | None:
+    if raw is None or raw == "":
+        return default
+    if isinstance(raw, bool):
+        raise ValidationError({field: f"Invalid integer for {field}."})
+    try:
+        return int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError({field: f"Invalid integer for {field}."}) from exc
+
+
+def _parse_uuid_field(raw: Any, field: str) -> UUID | None:
+    if raw is None or raw == "":
+        return None
+    try:
+        return UUID(str(raw))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValidationError({field: f"Invalid UUID for {field}."}) from exc
+
+
+def _plan_patch_mutations_enabled() -> bool:
+    from django.conf import settings
+
+    return bool(getattr(settings, "INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED", False))
+
+
+def _require_plan_patch_mutations_enabled() -> None:
+    if not _plan_patch_mutations_enabled():
+        raise PermissionDenied(
+            "Study Plan patch mutations are disabled in recommendation-only mode."
+        )
+
+
 class StudentRecommendationRespondView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -255,7 +288,8 @@ class StudentRecommendationRespondView(APIView):
         _require_premium(user)
         body = request.data if isinstance(request.data, dict) else {}
         action = str(body.get("action", "")).strip()
-        snooze_hours = int(body.get("snooze_hours", 24))
+        snooze_hours = _parse_int_field(body.get("snooze_hours", 24), "snooze_hours", default=24)
+        assert snooze_hours is not None
         try:
             iv = respond_to_intervention(
                 user=user,
@@ -417,6 +451,7 @@ class StudentPlanPatchListCreateView(APIView):
         return Response(
             {
                 "has_intelligence_entitlement": _has_premium(user),
+                "plan_patch_mutations_enabled": _plan_patch_mutations_enabled(),
                 "items": [serialize_patch_proposal(p) for p in rows],
             }
         )
@@ -425,6 +460,7 @@ class StudentPlanPatchListCreateView(APIView):
     def post(self, request: Request) -> Response:
         user = _user(request)
         _require_premium(user)
+        _require_plan_patch_mutations_enabled()
         if not is_flag_enabled("smart_recovery_v1"):
             raise PermissionDenied("smart_recovery_v1 feature flag is disabled.")
         body = request.data if isinstance(request.data, dict) else {}
@@ -432,25 +468,26 @@ class StudentPlanPatchListCreateView(APIView):
         if patch_type not in PlanPatchProposal.PatchType.values:
             raise ValidationError({"patch_type": "Invalid patch_type."})
         title = str(body.get("title", "Smart recovery task")).strip() or "Smart recovery task"
-        est_m = int(body.get("estimated_minutes", 15))
+        est_m = _parse_int_field(
+            body.get("estimated_minutes", 15), "estimated_minutes", default=15
+        )
+        assert est_m is not None
         proposal = propose_plan_patch(
             user=user,
             patch_type=patch_type,
             title=title,
             estimated_minutes=est_m,
-            plan_id=UUID(str(body["plan_id"])) if body.get("plan_id") else None,
-            source_intervention_id=(
-                UUID(str(body["source_intervention_id"]))
-                if body.get("source_intervention_id")
-                else None
+            plan_id=_parse_uuid_field(body.get("plan_id"), "plan_id"),
+            source_intervention_id=_parse_uuid_field(
+                body.get("source_intervention_id"), "source_intervention_id"
             ),
-            sheet_id=UUID(str(body["sheet_id"])) if body.get("sheet_id") else None,
-            catalog_subject_id=(
-                UUID(str(body["catalog_subject_id"])) if body.get("catalog_subject_id") else None
+            sheet_id=_parse_uuid_field(body.get("sheet_id"), "sheet_id"),
+            catalog_subject_id=_parse_uuid_field(
+                body.get("catalog_subject_id"), "catalog_subject_id"
             ),
             canonical_key=str(body.get("canonical_key", "")).strip() or None,
-            client_request_id=(
-                UUID(str(body["client_request_id"])) if body.get("client_request_id") else None
+            client_request_id=_parse_uuid_field(
+                body.get("client_request_id"), "client_request_id"
             ),
         )
         return Response(proposal, status=status.HTTP_201_CREATED)
@@ -463,10 +500,10 @@ class StudentPlanPatchApplyView(APIView):
     def post(self, request: Request, proposal_id: UUID) -> Response:
         user = _user(request)
         _require_premium(user)
+        _require_plan_patch_mutations_enabled()
         body = request.data if isinstance(request.data, dict) else {}
         token = str(body.get("confirm_token", "")).strip()
-        exp_rev_raw = body.get("expected_revision")
-        exp_rev = int(exp_rev_raw) if exp_rev_raw is not None else None
+        exp_rev = _parse_int_field(body.get("expected_revision"), "expected_revision", default=None)
         result = apply_plan_patch(
             user=user,
             proposal_id=proposal_id,
@@ -482,6 +519,8 @@ class StudentPlanPatchRollbackView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def post(self, request: Request, proposal_id: UUID) -> Response:
         user = _user(request)
+        _require_premium(user)
+        _require_plan_patch_mutations_enabled()
         return Response(rollback_plan_patch(user=user, proposal_id=proposal_id))
 
 

@@ -46,6 +46,7 @@ docker compose -f compose.production.yaml config > /dev/null
 
 # 2. Run focused Study Plan + Intelligence MVP backend tests on PG18.4
 python manage.py test \
+  apps.intelligence.tests.test_mvp_launch_quick_fixes \
   apps.study_plans.tests.test_pkg1_baseline \
   apps.study_plans.tests.test_pkg2_domain \
   apps.study_plans.tests.test_pkg3_scheduler \

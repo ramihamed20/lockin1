@@ -1,10 +1,12 @@
 # Lock-in Study Plan 3.0 & Intelligence — Emergency MVP Launch Readiness
 
 - **Branch:** `0.1.6`
-- **Assessment Baseline Commit:** `e6634cf` (Application code `7297c56`)
-- **Date:** `2026-12-13` (Pre-Launch Assessment)
+- **Assessment Baseline Commit:** `4984169` (Quick Fixes + Fences applied on top)
+- **Date:** `2026-12-13` (Pre-Launch Candidate Build)
 - **Program Status:** Exhaustive 62-package (`870`-item) verification program temporarily paused for tonight's MVP launch; all `870` items and `62` packages preserved intact for post-launch continuation.
-- **Application Code Modified:** **NONE** (awaiting owner approval of `LOCKIN_MVP_QUICK_FIXES.md`).
+- **Quick Fixes & Safety Fences Implemented:** `QF-01`, `QF-06`, `QF-02`, `QF-07`, `QF-03`, `QF-04`, `QF-05`, `QF-08` + Recommendation-Only Server/UI Fence (`INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED=False`) + Single-Active-Plan MVP Guard (`STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP=True`).
+- **Live Verification Evidence Executed Locally:** `63/63` focused Node tests PASS (incl. `frontend/tests/mvp-launch-quick-fixes.test.js`), `py_compile` PASS across all 9 Python files, `docker compose -f compose.production.yaml config --quiet` PASS.
+- **Pending / BLOCKED Before Production GO:** Live PostgreSQL 18.4 Django regression run (`test_mvp_launch_quick_fixes.py` + Gate A–C suites) and Staging Chromium/WebKit phone+iPad RTL/LTR browser smoke (`Gate D`) — unavailable inside this offline VM; must execute on isolated Staging before any Production deploy or flag enablement.
 
 ---
 

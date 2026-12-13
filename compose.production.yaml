@@ -90,6 +90,10 @@ x-backend-common: &backend-common
     FREE_ACCESS_V1_ENABLED: ${FREE_ACCESS_V1_ENABLED:-false}
     STUDY_PLAN_V2_ENABLED: ${STUDY_PLAN_V2_ENABLED:-false}
     STUDY_PLAN_V2_USER_IDS: ${STUDY_PLAN_V2_USER_IDS:-}
+    STUDY_PLAN_V3_ENABLED: ${STUDY_PLAN_V3_ENABLED:-false}
+    STUDY_PLAN_V3_USER_IDS: ${STUDY_PLAN_V3_USER_IDS:-}
+    STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP: ${STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP:-true}
+    INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED: ${INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED:-false}
     # Deliberately has no default: whether managed files require clean scan
     # evidence is a decision each deployment has to state. Set it false only
     # while the file-scanning profile is stopped, and true together with it.
@@ -399,6 +403,8 @@ services:
     depends_on:
       preflight:
         condition: service_completed_successfully
+    volumes:
+      - lockin_media:/app/media
     stop_grace_period: 30s
 
   file-scan-worker:

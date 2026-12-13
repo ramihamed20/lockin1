@@ -217,7 +217,7 @@ def build_active_study_answer_event_kwargs(answer: ActiveStudyAnswer) -> dict[st
     target_id = answer.question_uid or str(attempt.bank_version_id or attempt.pk)
     is_pilot = run.pilot_route_id is not None
     payload: dict[str, Any] = {
-        "target_type": "active_study_question",
+        "target_type": "active_study_key",
         "target_id": target_id[:160],
         "item_key": item_key[:180],
         "kind": str(attempt.kind),

@@ -784,6 +784,20 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
         if existing is not None:
             return _plan_creation_payload(existing.id, user)
 
+    if getattr(settings, "STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP", True):
+        if StudyPlan.objects.filter(user=user, status=StudyPlan.Status.ACTIVE).exists():
+            raise ValidationError(
+                {
+                    "detail": (
+                        "Only one active study plan is supported during the initial launch. "
+                        "Pause or delete your current active plan before creating a new one. / "
+                        "يُسمح بخطة دراسية نشطة واحدة فقط في الإطلاق الأولي. "
+                        "أوقف خطتك الحالية مؤقتًا أو احذفها قبل إنشاء خطة جديدة."
+                    )
+                },
+                code="single_active_plan_mvp",
+            )
+
     profile = profile_for(user)
     today = plan_today(profile)
     goal_type = data.get("goal_type", StudyPlan.GoalType.CUSTOM_DATE)

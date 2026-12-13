@@ -14,6 +14,7 @@ from uuid import UUID
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -171,14 +172,38 @@ class V3CalendarView(StudyPlanV3View):
         return Response(v3_calendar_payload(user, start, end))
 
 
+def _parse_uuid_param(raw: Any, field: str) -> UUID | None:
+    if raw is None or raw == "":
+        return None
+    try:
+        return UUID(str(raw))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValidationError({field: f"Invalid UUID for {field}."}) from exc
+
+
+def _parse_int_param(raw: Any, field: str, *, default: int) -> int:
+    if raw is None or raw == "":
+        return default
+    if isinstance(raw, bool):
+        raise ValidationError({field: f"Invalid integer for {field}."})
+    try:
+        return int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError({field: f"Invalid integer for {field}."}) from exc
+
+
 class V3PoolView(StudyPlanV3View):
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
         qp = request.query_params
-        plan_id = UUID(qp["plan_id"]) if qp.get("plan_id") else None
-        subject_id = UUID(qp["subject_id"]) if qp.get("subject_id") else None
-        limit = int(qp.get("limit", 50))
-        offset = int(qp.get("offset", 0))
+        plan_id = _parse_uuid_param(qp.get("plan_id"), "plan_id")
+        subject_id = _parse_uuid_param(qp.get("subject_id"), "subject_id")
+        limit = _parse_int_param(qp.get("limit"), "limit", default=50)
+        offset = _parse_int_param(qp.get("offset"), "offset", default=0)
+        if limit < 1 or limit > 200:
+            raise ValidationError({"limit": "Limit must be between 1 and 200."})
+        if offset < 0:
+            raise ValidationError({"offset": "Offset must be zero or positive."})
         return Response(
             v3_pool_payload(
                 _user(request),
@@ -362,8 +387,8 @@ class V3ReplanView(StudyPlanV3View):
     def post(self, request: Request) -> Response:
         from .runner_v3 import replan_user_v3
 
-        req_id_raw = request.data.get("client_request_id")
-        req_id = UUID(str(req_id_raw)) if req_id_raw else None
+        body = request.data if isinstance(request.data, dict) else {}
+        req_id = _parse_uuid_param(body.get("client_request_id"), "client_request_id")
         return Response(replan_user_v3(_user(request), client_request_id=req_id))
 
 

@@ -185,11 +185,26 @@ class StudyPlanItemDetailView(APIView):
             user=_user(request),
         )
 
+    @staticmethod
+    def _reject_v3_managed(item: StudyPlanItem) -> Response | None:
+        if item.pool_item_id is not None or item.plan_revision_id is not None:
+            return Response(
+                {
+                    "detail": "This task is managed by Study Plan 3.0 and cannot be modified via legacy endpoints.",
+                    "code": "v3_managed_task",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        return None
+
     @transaction.atomic
     def patch(self, request: Request, item_id: UUID) -> Response:
         user = _user(request)
         User.objects.select_for_update().get(pk=user.pk)
         item = self._item(request, item_id)
+        blocked = self._reject_v3_managed(item)
+        if blocked is not None:
+            return blocked
         serializer = StudyPlanItemUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         changes = dict(serializer.validated_data)
@@ -248,6 +263,9 @@ class StudyPlanItemDetailView(APIView):
     def delete(self, request: Request, item_id: UUID) -> Response:
         User.objects.select_for_update().get(pk=_user(request).pk)
         item = self._item(request, item_id)
+        blocked = self._reject_v3_managed(item)
+        if blocked is not None:
+            return blocked
         expected = request.query_params.get("revision")
         if expected is not None and expected != str(item.revision):
             raise PlanChanged()

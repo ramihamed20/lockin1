@@ -149,11 +149,14 @@ export function ProtectedRoute({ user, loading = false, operationsSession = null
   }
   // Question-only subscribers arrive at a usable bank rather than landing in
   // premium PDF/workspace screens that the server correctly refuses.
-  const questionsOnly = subscriptionSession.subscription?.plan_code?.startsWith("tripoli_y2_questions_");
-  const hasFullContentGrant = subscriptionSession.entitlements?.some((grant) => (
+  const hasFullContentGrant = Boolean(subscriptionSession.entitlements?.some((grant) => (
     grant.code === "content.premium"
-  ));
-  if (questionsOnly && !hasFullContentGrant && !subscriptionSession.accessExempt && subscriptionRequired
+  )));
+  const hasQuestionsGrant = Boolean(subscriptionSession.entitlements?.some((grant) => (
+    grant.code === "questions.access"
+  )));
+  const questionsOnly = hasQuestionsGrant && !hasFullContentGrant;
+  if (questionsOnly && !subscriptionSession.accessExempt && subscriptionRequired && !freeAccessRoute
       && !["/questions", "/review"].some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))) {
     return <Navigate to="/questions" replace />;
   }

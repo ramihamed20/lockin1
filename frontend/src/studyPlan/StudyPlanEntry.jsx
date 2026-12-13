@@ -73,10 +73,23 @@ export default function StudyPlanEntry({ user }) {
     return <LoadingPanel />;
   }
 
+  const examNotice = state.examStatus === "closed"
+    ? "plan.examDenied"
+    : state.examStatus === "error"
+      ? "plan.examAccessError"
+      : null;
+  const retryExams = () => setAttempt((current) => current + 1);
+
   if (state.status === "v3" && state.v3Today) {
     return (
       <Suspense fallback={<LoadingPanel />}>
-        <StudyPlanV3 user={user} initialToday={state.v3Today} examPeriods={state.exams || []} />
+        <StudyPlanV3
+          user={user}
+          initialToday={state.v3Today}
+          examPeriods={state.exams || []}
+          examNotice={examNotice}
+          onRetryExams={retryExams}
+        />
       </Suspense>
     );
   }
@@ -85,24 +98,19 @@ export default function StudyPlanEntry({ user }) {
     return (
       <section role="alert">
         <p>{locale === "ar" ? "تعذّر تحميل الخطة الدراسية." : "Could not load your study plan."}</p>
-        <button type="button" className="btn btn-soft" onClick={() => setAttempt((current) => current + 1)}>
+        <button type="button" className="btn btn-soft" onClick={retryExams}>
           {locale === "ar" ? "حاول مرة أخرى" : "Try again"}
         </button>
       </section>
     );
   }
 
-  const examNotice = state.examStatus === "closed"
-    ? "plan.examDenied"
-    : state.examStatus === "error"
-      ? "plan.examAccessError"
-      : null;
   return (
     <StudyPlan
       user={user}
       examPeriods={state.examStatus === "ready" ? state.exams : null}
       examNotice={examNotice}
-      onRetryExams={() => setAttempt((current) => current + 1)}
+      onRetryExams={retryExams}
     />
   );
 }
