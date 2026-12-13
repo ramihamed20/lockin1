@@ -30,6 +30,7 @@ class WalletParityTests(unittest.TestCase):
             ("SETTINGS_MODULE", "config.settings.production"),
             ("STAGING_FEATURE_PARITY", False), ("DEBUG", True),
             ("ALLOWED_HOSTS", ["lockin.ly"]), ("PAYMENT_PROVIDER", "fake"),
+            ("WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED", True),
             ("WALLET3_GATEWAY_ENABLED", True), ("WALLET3_BANK_STATEMENTS_ENABLED", True),
             ("WALLET3_BANK_REFUNDS_ENABLED", True), ("EMAIL_HOST", "smtp.example.org"),
             ("STORAGE_BACKEND", "s3"), ("TELEGRAM_BOT_TOKEN", "external"),
@@ -50,7 +51,27 @@ class WalletParityTests(unittest.TestCase):
         routes = (ROOT / "backend/config/urls_wallet_staging.py").read_text()
         self.assertIn("api/v1/wallet-pilot", routes)
         self.assertIn("api/v1/wallet-admin-pilot/trial-balance", routes)
-        self.assertNotIn("wallet-gateway-pilot", routes)
+        # Only the signed, synthetic staging transport and its operator monitor
+        # are permitted. Real settlement and bank refunds remain forbidden.
+        self.assertIn('path("api/v1/wallet-gateway-pilot/events", GatewayEventView.as_view()', routes)
+        self.assertIn('path("api/v1/wallet-admin-pilot/gateway", WalletGatewayReviewView.as_view()', routes)
+        self.assertEqual(routes.count("wallet-gateway-pilot"), 1)
+        self.assertEqual(routes.count("wallet-admin-pilot/gateway"), 1)
+        for path in ("backend/config/urls.py", "backend/platform_core/api/urls.py",
+                     "backend/config/settings/base.py", "backend/config/settings/production.py"):
+            with self.subTest(path=path):
+                source = (ROOT / path).read_text()
+                self.assertNotIn("urls_wallet_staging", source)
+                self.assertNotIn("wallet-gateway-pilot", source)
+                self.assertNotIn("wallet-admin-pilot/gateway", source)
+                self.assertNotIn("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED", source)
+        staging = (ROOT / "backend/config/settings/staging.py").read_text()
+        self.assertIn('ROOT_URLCONF = "config.urls_wallet_staging"', staging)
+        self.assertIn('LIBYANA_STAGING_GATEWAY_PROBES_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED", False)', staging)
+        self.assertIn("WALLET3_GATEWAY_ENABLED = WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED = False", staging)
+        self.assertIn("WALLET3_BANK_STATEMENTS_ENABLED = WALLET3_BANK_REFUNDS_ENABLED = False", staging)
+        compose = (ROOT / "compose.staging.yaml").read_text()
+        self.assertIn("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED: ${LIBYANA_STAGING_GATEWAY_PROBES_ENABLED:-false}", compose)
         self.assertNotIn("complete-bank", routes)
         self.assertNotIn("bank-consent", routes)
 
