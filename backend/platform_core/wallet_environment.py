@@ -13,6 +13,18 @@ def staging_wallet_environment(config=None):
     allowed_host = host == "staging.lockin.ly" or bool(re.fullmatch(
         r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.trycloudflare\.com", host
     ))
+    staging_telegram_notifications = (
+        getattr(config, "LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED", False) is True
+        and getattr(config, "LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED", False) is False
+    )
+    forbidden_flags = [
+        "WALLET3_GATEWAY_ENABLED", "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED",
+        "WALLET3_BANK_STATEMENTS_ENABLED", "WALLET3_BANK_REFUNDS_ENABLED",
+        "TELEGRAM_WEBHOOK_SECRET_TOKEN",
+        "GOOGLE_OAUTH_CLIENT_ID", "APPLE_OAUTH_SERVICES_ID", "WEB_PUSH_ENABLED",
+    ]
+    if not staging_telegram_notifications:
+        forbidden_flags.append("TELEGRAM_BOT_TOKEN")
     return (
         getattr(config, "SETTINGS_MODULE", "") == "config.settings.staging"
         and getattr(config, "DEPLOYMENT_ENVIRONMENT", "") == "staging"
@@ -29,12 +41,7 @@ def staging_wallet_environment(config=None):
         and getattr(config, "PAYMENT_PROVIDER", "") == "none"
         and getattr(config, "EMAIL_HOST", "") == "mailpit"
         and getattr(config, "STORAGE_BACKEND", "") == "filesystem"
-        and not any(getattr(config, flag, False) for flag in (
-            "WALLET3_GATEWAY_ENABLED", "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED",
-            "WALLET3_BANK_STATEMENTS_ENABLED", "WALLET3_BANK_REFUNDS_ENABLED",
-            "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET_TOKEN",
-            "GOOGLE_OAUTH_CLIENT_ID", "APPLE_OAUTH_SERVICES_ID", "WEB_PUSH_ENABLED",
-        ))
+        and not any(getattr(config, flag, False) for flag in forbidden_flags)
     )
 
 

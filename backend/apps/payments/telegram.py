@@ -84,36 +84,83 @@ class TelegramCallbackError(ValueError):
     """Callback data that is malformed, unsigned, or signed with the wrong key."""
 
 
+class TelegramEnvironmentMismatchError(TelegramCallbackError):
+    """Callback data originated in a different deployment environment."""
+
+
+STAGING_NOTIFICATION_PREFIX = "🧪 [STAGING TEST]"
+STAGING_MANUAL_APPROVAL_NOTE = (
+    "🔒 Staging test: manual approval is handled in Staging Admin Panel."
+)
+
 # Telegram caps callback_data at 64 bytes, so the payload carries an identifier
 # and nothing else. No recharge code, username, account id or token ever goes in
 # here: callback_data is echoed back by the client and is visible to anyone who
 # can read the bot's traffic.
 #
-#   p1:a:<32 hex payment id>:<10 hex signature>   -> 48 bytes
+#   Production: p1:a:<32 hex payment id>:<10 hex sig>  (48 bytes)
+#               t1:a:<32 hex topup id>:<10 hex sig>    (48 bytes)
+#   Staging:    sp1:a:<32 hex payment id>:<10 hex sig> (49 bytes)
+#               st1:a:<32 hex topup id>:<10 hex sig>   (49 bytes)
 #
-# The signature is not the authorisation -- the webhook independently checks the
-# chat, the operator and their capability -- it only proves the button came from
-# a message this deployment sent, so a stale button from another environment or
-# a tampered payload is refused before any lookup happens.
+# Staging and Production use distinct prefixes AND domain-separated HMAC keys so
+# callbacks can never cross environments, even if both share the same bot token.
 CALLBACK_VERSION = "p1"
+STAGING_CALLBACK_VERSION = "sp1"
 TOPUP_CALLBACK_VERSION = "t1"
+STAGING_TOPUP_CALLBACK_VERSION = "st1"
 CALLBACK_ACTIONS = {"a": "approve", "r": "reject"}
 _ACTION_CODES = {value: key for key, value in CALLBACK_ACTIONS.items()}
 _SIGNATURE_LENGTH = 10
+
+
+def is_staging_environment() -> bool:
+    return str(getattr(settings, "DEPLOYMENT_ENVIRONMENT", "")).strip().lower() == "staging"
+
+
+def staging_callbacks_enabled() -> bool:
+    """Staging inline buttons are OFF by default when sharing the Production webhook."""
+    return (
+        is_staging_environment()
+        and getattr(settings, "LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED", False) is True
+    )
+
+
+def format_environment_message(text: str) -> str:
+    """Prefix every Staging Telegram message with 🧪 [STAGING TEST]."""
+    cleaned = text.strip()
+    if not is_staging_environment():
+        return cleaned
+    if cleaned.startswith(STAGING_NOTIFICATION_PREFIX):
+        return cleaned
+    return f"{STAGING_NOTIFICATION_PREFIX}\n{cleaned}"
+
+
+def active_callback_version() -> str:
+    return STAGING_CALLBACK_VERSION if is_staging_environment() else CALLBACK_VERSION
+
+
+def active_topup_callback_version() -> str:
+    return STAGING_TOPUP_CALLBACK_VERSION if is_staging_environment() else TOPUP_CALLBACK_VERSION
 
 
 def _callback_signing_key() -> bytes:
     token = str(getattr(settings, "TELEGRAM_BOT_TOKEN", "")).strip()
     secret = str(getattr(settings, "TELEGRAM_WEBHOOK_SECRET_TOKEN", "")).strip()
     material = f"{token}|{secret}|{settings.SECRET_KEY}"
+    # Preserve the exact Production key derivation so live chat buttons remain valid;
+    # domain-separate Staging with an explicit environment namespace.
+    if is_staging_environment():
+        return hashlib.sha256(f"lockin:telegram-callback:v1:staging:{material}".encode()).digest()
     return hashlib.sha256(f"lockin:telegram-callback:v1:{material}".encode()).digest()
 
 
-def _sign_callback(action: str, payment_id: str, *, version: str = CALLBACK_VERSION) -> str:
+def _sign_callback(action: str, payment_id: str, *, version: str | None = None) -> str:
+    ver = version or active_callback_version()
     prefix = (
         f"{action}:{payment_id}"
-        if version == CALLBACK_VERSION
-        else f"{version}:{action}:{payment_id}"
+        if ver == CALLBACK_VERSION
+        else f"{ver}:{action}:{payment_id}"
     )
     digest = hmac.new(
         _callback_signing_key(), prefix.encode(), hashlib.sha256
@@ -126,7 +173,8 @@ def build_callback_data(*, action: str, payment_id: UUID | str) -> str:
     if code is None:
         raise TelegramCallbackError("Unsupported Telegram payment action.")
     identifier = UUID(str(payment_id)).hex
-    return f"{CALLBACK_VERSION}:{code}:{identifier}:{_sign_callback(action, identifier)}"
+    version = active_callback_version()
+    return f"{version}:{code}:{identifier}:{_sign_callback(action, identifier, version=version)}"
 
 
 def build_topup_callback_data(*, action: str, topup_id: UUID | str) -> str:
@@ -134,12 +182,13 @@ def build_topup_callback_data(*, action: str, topup_id: UUID | str) -> str:
     if code is None:
         raise TelegramCallbackError("Unsupported Telegram top-up action.")
     identifier = UUID(str(topup_id)).hex
-    sig = _sign_callback(action, identifier, version=TOPUP_CALLBACK_VERSION)
-    return f"{TOPUP_CALLBACK_VERSION}:{code}:{identifier}:{sig}"
+    version = active_topup_callback_version()
+    sig = _sign_callback(action, identifier, version=version)
+    return f"{version}:{code}:{identifier}:{sig}"
 
 
 def parse_callback_data(raw: str) -> tuple[str, UUID]:
-    """Return ``(action, payment_id)`` for well-formed, correctly signed data."""
+    """Return ``(action, payment_id)`` for well-formed, environment-matched, signed data."""
 
     if not isinstance(raw, str) or len(raw) > 64:
         raise TelegramCallbackError("Telegram callback data is malformed.")
@@ -147,7 +196,12 @@ def parse_callback_data(raw: str) -> tuple[str, UUID]:
     if len(parts) != 4:
         raise TelegramCallbackError("Telegram callback data is malformed.")
     version, code, identifier, signature = parts
-    if version != CALLBACK_VERSION:
+    expected_version = active_callback_version()
+    if version != expected_version:
+        if version in (CALLBACK_VERSION, STAGING_CALLBACK_VERSION):
+            raise TelegramEnvironmentMismatchError(
+                "Telegram callback belongs to a different environment."
+            )
         raise TelegramCallbackError("Telegram callback data is malformed.")
     action = CALLBACK_ACTIONS.get(code)
     if action is None:
@@ -156,13 +210,14 @@ def parse_callback_data(raw: str) -> tuple[str, UUID]:
         payment_id = UUID(hex=identifier)
     except (ValueError, AttributeError) as error:
         raise TelegramCallbackError("Telegram callback data is malformed.") from error
-    if not hmac.compare_digest(signature, _sign_callback(action, payment_id.hex)):
+    expected_sig = _sign_callback(action, payment_id.hex, version=expected_version)
+    if not hmac.compare_digest(signature, expected_sig):
         raise TelegramCallbackError("Telegram callback data failed verification.")
     return action, payment_id
 
 
 def parse_topup_callback_data(raw: str) -> tuple[str, UUID]:
-    """Return ``(action, topup_id)`` for a signed hybrid Libyana top-up button."""
+    """Return ``(action, topup_id)`` for an environment-matched signed hybrid top-up button."""
 
     if not isinstance(raw, str) or len(raw) > 64:
         raise TelegramCallbackError("Telegram callback data is malformed.")
@@ -170,7 +225,12 @@ def parse_topup_callback_data(raw: str) -> tuple[str, UUID]:
     if len(parts) != 4:
         raise TelegramCallbackError("Telegram callback data is malformed.")
     version, code, identifier, signature = parts
-    if version != TOPUP_CALLBACK_VERSION:
+    expected_version = active_topup_callback_version()
+    if version != expected_version:
+        if version in (TOPUP_CALLBACK_VERSION, STAGING_TOPUP_CALLBACK_VERSION):
+            raise TelegramEnvironmentMismatchError(
+                "Telegram top-up callback belongs to a different environment."
+            )
         raise TelegramCallbackError("Telegram callback data is malformed.")
     action = CALLBACK_ACTIONS.get(code)
     if action is None:
@@ -179,7 +239,7 @@ def parse_topup_callback_data(raw: str) -> tuple[str, UUID]:
         topup_id = UUID(hex=identifier)
     except (ValueError, AttributeError) as error:
         raise TelegramCallbackError("Telegram callback data is malformed.") from error
-    expected = _sign_callback(action, topup_id.hex, version=TOPUP_CALLBACK_VERSION)
+    expected = _sign_callback(action, topup_id.hex, version=expected_version)
     if not hmac.compare_digest(signature, expected):
         raise TelegramCallbackError("Telegram callback data failed verification.")
     return action, topup_id
@@ -310,11 +370,19 @@ def notify_manual_payment(message: ManualPaymentTelegramMessage) -> bool:
     chat_id = configured_chat_id()
     if not chat_id:
         return False
-    payload: dict[str, Any] = {"chat_id": chat_id, "text": message.render()}
-    if message.event in (
+    rendered = format_environment_message(message.render())
+    attach_buttons = message.event in (
         ManualPaymentTelegramMessage.Event.NEW_SUBSCRIPTION,
         ManualPaymentTelegramMessage.Event.EARLY_RENEWAL,
+    ) and (not is_staging_environment() or staging_callbacks_enabled())
+    if is_staging_environment() and not attach_buttons and message.event in (
+        ManualPaymentTelegramMessage.Event.NEW_SUBSCRIPTION,
+        ManualPaymentTelegramMessage.Event.EARLY_RENEWAL,
+        ManualPaymentTelegramMessage.Event.UPGRADE,
     ):
+        rendered = f"{rendered}\n{STAGING_MANUAL_APPROVAL_NOTE}"
+    payload: dict[str, Any] = {"chat_id": chat_id, "text": rendered[:4096]}
+    if attach_buttons:
         # Only a pending submission gets buttons. An approved or rejected
         # notification is a record of something already decided.
         #
@@ -328,18 +396,24 @@ def notify_manual_payment(message: ManualPaymentTelegramMessage) -> bool:
 def send_hybrid_topup_notification(
     *, topup_id: UUID | str, chat_id: str, text: str
 ) -> int | None:
-    """Send a Libyana hybrid top-up notification with manual Approve/Reject buttons.
+    """Send a Libyana hybrid top-up notification.
 
-    Returns the Telegram ``message_id`` when available so automatic or manual
-    settlement can update the original message in place.
+    On Staging sharing the Production bot webhook (``staging_callbacks_enabled()``
+    is False), sends a ``🧪 [STAGING TEST]`` notification without inline approval
+    buttons so manual approval remains safely in Staging Admin Panel.
     """
     if not _event_enabled(ManualPaymentTelegramMessage.Event.NEW_SUBSCRIPTION):
         return None
     if not chat_id:
         return None
-    payload: dict[str, Any] = {"chat_id": chat_id, "text": text[:4096]}
-    with contextlib.suppress(TelegramCallbackError, ValueError):
-        payload["reply_markup"] = topup_action_keyboard(topup_id)
+    rendered = format_environment_message(text)
+    attach_buttons = not is_staging_environment() or staging_callbacks_enabled()
+    if is_staging_environment() and not attach_buttons:
+        rendered = f"{rendered}\n{STAGING_MANUAL_APPROVAL_NOTE}"
+    payload: dict[str, Any] = {"chat_id": chat_id, "text": rendered[:4096]}
+    if attach_buttons:
+        with contextlib.suppress(TelegramCallbackError, ValueError):
+            payload["reply_markup"] = topup_action_keyboard(topup_id)
     result = _call_json("sendMessage", payload)
     if not isinstance(result, dict):
         return None
@@ -379,7 +453,9 @@ def resolve_payment_message(
         banner = "✅ Approved"
     else:
         banner = "❌ Rejected"
-    body = "\n".join((original_text.strip(), "", f"{banner} — {reviewer}"))
+    body = format_environment_message(
+        "\n".join((original_text.strip(), "", f"{banner} — {reviewer}"))
+    )
     return _call(
         "editMessageText",
         {

@@ -494,6 +494,146 @@ class LibyanaHybridAutoPayTests(TestCase):
             any(item["action"] == "wallet3.libyana_autopay_switch_updated" for item in body["audit_history"])
         )
 
+    def test_staging_notifications_carry_prefix_and_omit_buttons_by_default(self):
+        from apps.payments.telegram_actions import TelegramAuthorizationError
+
+        with override_settings(
+            DEPLOYMENT_ENVIRONMENT="staging",
+            LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED=True,
+            LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED=False,
+        ):
+            with (
+                patch(
+                    "apps.payments.telegram._call_json",
+                    return_value={"ok": True, "result": {"message_id": 901}},
+                ) as mock_send,
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                topup = request_topup(
+                    account_id=self.account.pk,
+                    authenticated_user_id=self.student.pk,
+                    channel="libyana",
+                    amount_millimes=10_000,
+                    idempotency_key="staging-notify-only-001",
+                    sender_phone="0941239999",
+                )
+            mock_send.assert_called_once()
+            method, payload = mock_send.call_args.args
+            self.assertEqual(method, "sendMessage")
+            self.assertTrue(payload["text"].startswith("🧪 [STAGING TEST]\n"))
+            self.assertIn("Staging Admin Panel", payload["text"])
+            self.assertNotIn("reply_markup", payload)
+
+            # Callbacks are refused while Staging shares Production's webhook
+            with self.assertRaises(TelegramAuthorizationError) as ctx:
+                handle_callback_query(
+                    callback_query={
+                        "id": "cb-staging-off",
+                        "from": {"id": "777001"},
+                        "data": build_topup_callback_data(action="approve", topup_id=topup.pk),
+                        "message": {
+                            "message_id": 901,
+                            "text": payload["text"],
+                            "chat": {"id": "-100999888"},
+                        },
+                    }
+                )
+            self.assertEqual(ctx.exception.code, "staging_callbacks_disabled")
+            self.assertFalse(WalletEntry.objects.exists())
+
+            # Manual approval in Staging Admin Panel credits once and edits Telegram with prefix
+            review_transfer(
+                actor_id=self.operator_a.pk,
+                topup_id=topup.pk,
+                reference="libyana:staging:manual-901",
+                confirmed_amount_millimes=10_000,
+            )
+            with (
+                patch("apps.payments.telegram._call_json", return_value={"ok": True}) as mock_edit,
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                approve_transfer(actor_id=self.operator_b.pk, topup_id=topup.pk)
+            mock_edit.assert_called_once()
+            edit_method, edit_payload = mock_edit.call_args.args
+            self.assertEqual(edit_method, "editMessageText")
+            self.assertTrue(edit_payload["text"].startswith("🧪 [STAGING TEST]\n"))
+            self.assertEqual(edit_payload["reply_markup"], {"inline_keyboard": []})
+            self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 10_000)
+
+    def test_staging_and_production_callbacks_are_strictly_isolated(self):
+        from apps.payments.telegram_actions import TelegramAuthorizationError
+
+        topup = request_topup(
+            account_id=self.account.pk,
+            authenticated_user_id=self.student.pk,
+            channel="libyana",
+            amount_millimes=50_000,
+            idempotency_key="env-iso-topup-001",
+            sender_phone="0948887766",
+        )
+        with override_settings(DEPLOYMENT_ENVIRONMENT="production"):
+            prod_cb = build_topup_callback_data(action="approve", topup_id=topup.pk)
+        with override_settings(DEPLOYMENT_ENVIRONMENT="staging"):
+            staging_cb = build_topup_callback_data(action="approve", topup_id=topup.pk)
+
+        self.assertTrue(prod_cb.startswith("t1:a:"))
+        self.assertTrue(staging_cb.startswith("st1:a:"))
+        self.assertNotEqual(prod_cb.split(":")[-1], staging_cb.split(":")[-1])
+
+        # 1. Production MUST reject Staging callback before DB mutation
+        with override_settings(DEPLOYMENT_ENVIRONMENT="production"):
+            with self.assertRaises(TelegramAuthorizationError) as prod_ctx:
+                handle_callback_query(
+                    callback_query={
+                        "id": "cb-cross-1",
+                        "from": {"id": "777001"},
+                        "data": staging_cb,
+                        "message": {"message_id": 1, "text": "test", "chat": {"id": "-100999888"}},
+                    }
+                )
+            self.assertEqual(prod_ctx.exception.code, "wrong_environment")
+        self.assertFalse(WalletEntry.objects.exists())
+
+        # 2. Staging MUST reject Production callback before DB mutation
+        with override_settings(
+            DEPLOYMENT_ENVIRONMENT="staging",
+            LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED=True,
+        ):
+            with self.assertRaises(TelegramAuthorizationError) as stg_ctx:
+                handle_callback_query(
+                    callback_query={
+                        "id": "cb-cross-2",
+                        "from": {"id": "777001"},
+                        "data": prod_cb,
+                        "message": {"message_id": 2, "text": "test", "chat": {"id": "-100999888"}},
+                    }
+                )
+            self.assertEqual(stg_ctx.exception.code, "wrong_environment")
+            self.assertFalse(WalletEntry.objects.exists())
+
+            # 3. Staging accepts its own st1: callback once; duplicate click is idempotent
+            with patch("apps.payments.telegram._call_json", return_value={"ok": True}):
+                first = handle_callback_query(
+                    callback_query={
+                        "id": "cb-stg-ok-1",
+                        "from": {"id": "777001"},
+                        "data": staging_cb,
+                        "message": {"message_id": 3, "text": "test", "chat": {"id": "-100999888"}},
+                    }
+                )
+                second = handle_callback_query(
+                    callback_query={
+                        "id": "cb-stg-ok-2",
+                        "from": {"id": "777001"},
+                        "data": staging_cb,
+                        "message": {"message_id": 3, "text": "test", "chat": {"id": "-100999888"}},
+                    }
+                )
+            self.assertTrue(first.changed)
+            self.assertFalse(second.changed)
+            self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 50_000)
+            self.assertEqual(WalletEntry.objects.count(), 1)
+
 
 @skipUnless(
     apps.is_installed("apps.wallet2") and connection.vendor == "postgresql",

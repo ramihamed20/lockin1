@@ -35,8 +35,14 @@ def validate(plan):
         assert env["EMAIL_HOST"] == "mailpit", "Real SMTP forbidden"
         assert env["STORAGE_BACKEND"] == "filesystem", "External storage forbidden"
         assert env["PAYMENT_PROVIDER"] == "none", "Real payment provider forbidden"
-        for key in ("TELEGRAM_BOT_TOKEN", "GOOGLE_OAUTH_CLIENT_ID", "APPLE_OAUTH_SERVICES_ID", "YOUTUBE_API_KEY"):
+        for key in ("TELEGRAM_WEBHOOK_SECRET_TOKEN", "GOOGLE_OAUTH_CLIENT_ID", "APPLE_OAUTH_SERVICES_ID", "YOUTUBE_API_KEY"):
             assert not env.get(key), f"External integration must be configured separately: {key}"
+        staging_tg_opt_in = str(env.get("LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED", "")).strip().lower() in {"1", "true", "yes", "on"}
+        if env.get("TELEGRAM_BOT_TOKEN"):
+            assert staging_tg_opt_in, "External integration must be configured separately: TELEGRAM_BOT_TOKEN"
+            assert env.get("TELEGRAM_PAYMENT_CHAT_ID") or env.get("TELEGRAM_ADMIN_CHAT_ID"), (
+                "Staging Telegram notifications require TELEGRAM_PAYMENT_CHAT_ID or TELEGRAM_ADMIN_CHAT_ID"
+            )
     for volume in plan.get("volumes", {}).values():
         assert not volume.get("external"), "External volume forbidden"
         assert volume.get("name", "").startswith("lockin-staging_"), "Non-staging volume"

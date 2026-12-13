@@ -28,13 +28,17 @@ from apps.administration.permissions import has_operational_capability
 from .manual_services import ManualPaymentError, review_manual_recharge
 from .models import ManualRechargeSubmission, TelegramPaymentOperator
 from .telegram import (
+    STAGING_TOPUP_CALLBACK_VERSION,
     TOPUP_CALLBACK_VERSION,
     TelegramCallbackError,
+    TelegramEnvironmentMismatchError,
     answer_callback_query,
     authorized_chat_ids,
+    is_staging_environment,
     parse_callback_data,
     parse_topup_callback_data,
     resolve_payment_message,
+    staging_callbacks_enabled,
 )
 
 logger = logging.getLogger("lockin.telegram")
@@ -139,10 +143,21 @@ def handle_callback_query(*, callback_query: dict[str, Any]) -> CallbackOutcome:
         raise TelegramAuthorizationError("Update carries no Telegram sender.", code="no_sender")
     operator = resolve_operator(telegram_user_id=telegram_user_id)
 
+    if is_staging_environment() and not staging_callbacks_enabled():
+        raise TelegramAuthorizationError(
+            "Staging Telegram callbacks are disabled; approve in Staging Admin Panel.",
+            code="staging_callbacks_disabled",
+        )
+
     raw_data = _text(callback_query.get("data"), 64)
-    if raw_data.startswith(f"{TOPUP_CALLBACK_VERSION}:"):
+    is_topup_callback = raw_data.startswith(
+        (f"{TOPUP_CALLBACK_VERSION}:", f"{STAGING_TOPUP_CALLBACK_VERSION}:")
+    )
+    if is_topup_callback:
         try:
             action, topup_id = parse_topup_callback_data(raw_data)
+        except TelegramEnvironmentMismatchError as error:
+            raise TelegramAuthorizationError(str(error), code="wrong_environment") from error
         except TelegramCallbackError as error:
             raise TelegramAuthorizationError(str(error), code="callback_signature") from error
         outcome = _review_hybrid_topup(
@@ -154,6 +169,8 @@ def handle_callback_query(*, callback_query: dict[str, Any]) -> CallbackOutcome:
     else:
         try:
             action, payment_id = parse_callback_data(raw_data)
+        except TelegramEnvironmentMismatchError as error:
+            raise TelegramAuthorizationError(str(error), code="wrong_environment") from error
         except TelegramCallbackError as error:
             # A button signed by a previous deployment lands here: the signing key is
             # derived from the bot token, webhook secret and SECRET_KEY, so rotating

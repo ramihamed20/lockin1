@@ -43,6 +43,18 @@ class WalletParityTests(unittest.TestCase):
             candidate = config()
             candidate.DATABASES["default"][key] = value
             self.assertFalse(wallet_pilot_environment(candidate))
+        # Narrow Staging Telegram notification opt-in: allowed ONLY when explicitly enabled
+        # and webhook callbacks remain disabled.
+        opted_in = config()
+        opted_in.LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED = True
+        opted_in.LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED = False
+        opted_in.TELEGRAM_BOT_TOKEN = "shared-bot-token"
+        self.assertTrue(wallet_pilot_environment(opted_in))
+        opted_in.TELEGRAM_WEBHOOK_SECRET_TOKEN = "webhook-secret-forbidden"
+        self.assertFalse(wallet_pilot_environment(opted_in))
+        opted_in.TELEGRAM_WEBHOOK_SECRET_TOKEN = ""
+        opted_in.LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED = True
+        self.assertFalse(wallet_pilot_environment(opted_in))
 
     def test_build_and_url_contract(self):
         self.assertIn("ARG VITE_WALLET_PILOT=false", (ROOT / "frontend/Dockerfile").read_text())
@@ -69,12 +81,14 @@ class WalletParityTests(unittest.TestCase):
         self.assertIn('ROOT_URLCONF = "config.urls_wallet_staging"', staging)
         self.assertIn('LIBYANA_STAGING_GATEWAY_PROBES_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED", False)', staging)
         self.assertIn('LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False)', staging)
+        self.assertIn("LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED = False", staging)
         self.assertIn("LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED = False", staging)
         self.assertIn("WALLET3_GATEWAY_ENABLED = WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED = False", staging)
         self.assertIn("WALLET3_BANK_STATEMENTS_ENABLED = WALLET3_BANK_REFUNDS_ENABLED = False", staging)
         compose = (ROOT / "compose.staging.yaml").read_text()
         self.assertIn("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED: ${LIBYANA_STAGING_GATEWAY_PROBES_ENABLED:-false}", compose)
         self.assertIn("LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED: ${LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED:-false}", compose)
+        self.assertIn("LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED: ${LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED:-false}", compose)
         self.assertNotIn("complete-bank", routes)
         self.assertNotIn("bank-consent", routes)
 

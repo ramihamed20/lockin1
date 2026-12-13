@@ -35,10 +35,17 @@ Add or verify these variables in `.env.staging` on the isolated Staging host (ge
 LIBYANA_STAGING_GATEWAY_PROBES_ENABLED=true
 LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED=true
 LIBYANA_STAGING_GATEWAY_PRIVACY_KEY=<64-hex-char-random-staging-secret>
+
+# Shared Production bot — notification-only mode on Staging (keeps Production webhook untouched)
+LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED=true
+TELEGRAM_BOT_TOKEN=<existing-production-bot-token>
+TELEGRAM_PAYMENT_CHAT_ID=<existing-telegram-chat-id>
+# Do NOT set TELEGRAM_WEBHOOK_SECRET_TOKEN on Staging (enforced by validate.py & wallet_environment.py)
 ```
 
 - `LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED` is hard-coded `False` in `backend/config/settings/staging.py` and cannot be bypassed by an env var.
-- `compose.staging.yaml` forwards all three `LIBYANA_STAGING_GATEWAY_*` variables into `release`, `preflight`, `backend`, and worker services.
+- `LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED` is hard-coded `False` in `backend/config/settings/staging.py`.
+- `compose.staging.yaml` forwards all `LIBYANA_STAGING_GATEWAY_*` and `LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED` variables into `release`, `preflight`, `backend`, and worker services.
 
 ### 2.2 Deploy Staging Build & Run Migrations
 After GitHub Actions (`.github/workflows/staging-images.yml`) builds the immutable `staging-<40-char-sha>` images for `0.1.6`:
@@ -58,7 +65,10 @@ sudo docker --context default compose -p lockin-staging --env-file .env.staging 
   exec backend python manage.py showmigrations wallet2
 ```
 
-> **Note on Telegram in Isolated Staging:** `platform_core/wallet_environment.py` and `scripts/staging/validate.py` intentionally forbid setting `TELEGRAM_BOT_TOKEN` on the isolated Staging profile so Staging can never accidentally message the Production Telegram channel. On isolated Staging, manual approval is exercised through **Admin Panel 3.0 -> Finance Center**; full Telegram webhook (`t1:` callbacks, `sendMessage`, `editMessageText`, failure resilience) is verified in automated PostgreSQL 18.4 tests. If live Staging Telegram testing is desired later, create a dedicated Staging-only bot and chat and explicitly allow it in `wallet_environment.py` / `validate.py`.
+> **Shared Telegram Bot Architecture & Callback Isolation:** Because Telegram allows only **one** active webhook per bot (and the Production webhook must not be changed or replaced), Staging runs in **notification-only mode**:
+> - Every Staging message is prefixed with `🧪 [STAGING TEST]` and carries **no** inline Approve/Reject buttons (preventing accidental clicks from hitting the Production webhook).
+> - Manual approvals on Staging are performed safely in **Staging Admin Panel 3.0 -> Finance Center**, which edits the `🧪 [STAGING TEST]` Telegram message in place on approval.
+> - Production and Staging callbacks are also cryptographically and structurally isolated (`p1:`/`t1:` vs `sp1:`/`st1:` + environment-domain-separated HMAC keys + pre-DB `wrong_environment` refusal).
 
 ---
 

@@ -27,6 +27,12 @@ WALLET3_GATEWAY_HEARTBEAT_TIMEOUT_SECONDS = 300
 LIBYANA_STAGING_GATEWAY_PROBES_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED", False)
 LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False)
 LIBYANA_STAGING_GATEWAY_PRIVACY_KEY = secret_env("LIBYANA_STAGING_GATEWAY_PRIVACY_KEY")
+LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED = env_bool(
+    "LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED", False
+)
+# One Telegram bot supports only one active webhook (Production). Keep Staging
+# inline callbacks OFF so approvals remain isolated in Staging Admin Panel.
+LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED = False
 # Automatic financial credit remains disabled until real-device testing,
 # independent settlement verification, and final owner approval.
 LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED = False
