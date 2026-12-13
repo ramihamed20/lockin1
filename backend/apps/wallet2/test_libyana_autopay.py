@@ -334,6 +334,70 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertEqual(WalletEntry.objects.filter(wallet__account=self.account).count(), 1)
             self.assertEqual(JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1)
 
+    @override_settings(LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED=True)
+    def test_staging_replay_is_dry_run_first_and_credits_only_once(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        topup = request_topup(
+            account_id=self.account.pk,
+            authenticated_user_id=self.student.pk,
+            channel="libyana",
+            amount_millimes=1000,
+            idempotency_key="staging-replay-test-001",
+            sender_phone="0941234567",
+        )
+        event_id = uuid4()
+        response = self._submit_gateway({
+            "type": "transfer",
+            "event_id": str(event_id),
+            "sender": "0941234567",
+            "amount_millimes": 1000,
+            "occurred_at": int(timezone.now().timestamp()),
+        })
+        self.assertEqual(response.json()["state"], "matched")
+        observation = GatewayObservation.objects.get(device=self.device, event_id=event_id)
+        # Simulate a timely observation replayed after the request expired.
+        offset = timedelta(minutes=35)
+        TransferTopup.objects.filter(pk=topup.pk).update(
+            created_at=topup.created_at - offset,
+            auto_verify_expires_at=topup.auto_verify_expires_at - offset,
+        )
+        GatewayObservation.objects.filter(pk=observation.pk).update(
+            observation_at=observation.observation_at - offset,
+            received_at=observation.received_at - offset,
+        )
+        args = (
+            "replay_libyana_staging_test", "--topup", str(topup.pk),
+            "--observation", str(event_id), "--device", str(self.device.pk),
+        )
+        with self.assertRaises(CommandError):
+            call_command(*args, "--apply-test-credit")
+        with patch(
+            "apps.wallet2.management.commands.replay_libyana_staging_test.staging_wallet_environment",
+            return_value=True,
+        ):
+            output = StringIO()
+            call_command(*args, stdout=output)
+            self.assertIn("DRY_RUN_OK", output.getvalue())
+            self.assertFalse(WalletEntry.objects.filter(wallet__account=self.account).exists())
+            with self.captureOnCommitCallbacks(execute=True):
+                call_command(*args, "--apply-test-credit", stdout=StringIO())
+            topup.refresh_from_db()
+            self.assertEqual(topup.status, TransferTopup.Status.CREDITED)
+            self.assertTrue(topup.settlement_id.startswith("staging:libyana-sms-test:"))
+            self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
+            self.assertFalse(ProviderSettlement.objects.exists())
+            self.assertTrue(AuditRecord.objects.filter(
+                action="wallet3.libyana_staging_test_credit", target_id=str(topup.pk),
+            ).exists())
+            output = StringIO()
+            call_command(*args, "--apply-test-credit", stdout=output)
+            self.assertIn("ALREADY_CREDITED_TEST_ONLY", output.getvalue())
+            self.assertEqual(WalletEntry.objects.filter(wallet__account=self.account).count(), 1)
+            self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
+
     def test_expired_30m_window_does_not_auto_credit_but_allows_manual_approval(self):
         with override_settings(LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True):
             set_autopay_emergency_switch(
