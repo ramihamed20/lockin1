@@ -41,13 +41,15 @@ export default function StudyReminderSettings({ userId }) {
   const toggle = (key, label) => <label className="ui-row study-alert-toggle"><input type="checkbox" checked={draft[key]} onChange={event => set(key, event.target.checked)} /><span>{t(label)}</span></label>;
   return <div className="ui-group-block settings-v2-block" id="settings-reminder">
     <h3 className="ui-group-title" id="settings-reminder-heading" tabIndex={-1}>{t("reminder.title")}</h3>
-    <p className="ui-group-footer">{t("reminder.intro")}</p>
     {state.loading && <p role="status">{t("common.loading")}</p>}
     {state.error && <ErrorPanel message={state.error} onRetry={state.reload} />}
     {draft && !state.error && <form className="ui-group settings-v2-form study-alert-form" onSubmit={event => { event.preventDefault(); void save(); }}>
       <fieldset disabled={busy} className="study-alert-fields">
         <legend className="sr-only">{t("reminder.title")}</legend>
         {toggle("enabled", "reminder.enabled")}
+        {draft.enabled && <label className="field study-alert-main-time"><span>{t("settings.reminderTime")}</span><input type="time" required value={draft.time} onChange={event => set("time", event.target.value)} /></label>}
+        <details className="study-alert-advanced"><summary>{t("reminder.advanced")}</summary>
+        <div className="study-alert-advanced-body">
         <fieldset className="study-alert-types">
           <legend>{t("reminder.types")}</legend>
           {toggle("study_enabled", "reminder.study")}
@@ -58,8 +60,7 @@ export default function StudyReminderSettings({ userId }) {
         <fieldset className="study-alert-days"><legend>{t("reminder.days")}</legend><div>{days.map(day => <button key={day.value} type="button" aria-pressed={draft.weekdays.includes(day.value)} onClick={() => set("weekdays", draft.weekdays.includes(day.value) ? draft.weekdays.filter(value => value !== day.value) : [...draft.weekdays, day.value].sort())}>{day.label}</button>)}</div></fieldset>
         <p className="ui-group-footer">{t("reminder.daysHint")}</p>
         <div className="study-alert-grid">
-          <label className="field"><span>{t("settings.reminderTime")}</span><input type="time" required value={draft.time} onChange={event => set("time", event.target.value)} /></label>
-          <label className="field"><span>{t("reminder.timezone")}</span><select value={draft.timezone} onChange={event => set("timezone", event.target.value)}>{[...new Set(["Africa/Tripoli", deviceZone, draft.timezone])].filter(Boolean).map(zone => <option key={zone} value={zone}>{zone === "Africa/Tripoli" ? t("reminder.libyaTimezone") : t("reminder.deviceTimezone", { zone })}</option>)}</select></label>
+          <label className="field"><span>{t("reminder.timezone")}</span><select value={draft.timezone} onChange={event => set("timezone", event.target.value)}>{[...new Set([deviceZone, draft.timezone])].filter(Boolean).map(zone => <option key={zone} value={zone}>{t(zone === deviceZone ? "reminder.localTimezone" : "reminder.savedTimezone")}</option>)}</select></label>
         </div>
         {toggle("skip_if_studied", "reminder.skipStudied")}
         {toggle("quiet_enabled", "reminder.quiet")}
@@ -69,13 +70,13 @@ export default function StudyReminderSettings({ userId }) {
           <p className="ui-group-footer">{t("reminder.quietHint")}</p>
         </div>}
         {toggle("push_preview", "reminder.preview")}
+        </div></details>
         <div className="settings-v2-form-actions study-alert-actions"><button type="submit" className="btn btn-primary compact">{t(busy ? "common.loading" : "common.save")}</button>
           {draft.enabled && <button type="button" className="btn btn-soft compact" onClick={() => void save(paused ? 0 : 24)}>{t(paused ? "reminder.resume" : "reminder.pause")}</button>}
         </div>
       </fieldset>
       {saved?.enabled && (paused ? <p className="study-alert-schedule">{t("reminder.pausedUntil", { date: scheduleDate(saved.paused_until) })}</p> : saved.next_due_at && <p className="study-alert-schedule">{t("reminder.nextDue", { date: scheduleDate(saved.next_due_at) })}</p>)}
     </form>}
-    <p className="ui-group-footer">{t("reminder.hint")}</p>
     {message && <p role="status">{message}</p>}
     {error && <div role="alert"><p>{error}</p><button type="button" className="btn btn-soft compact" onClick={state.reload} disabled={busy}>{t("reminder.reload")}</button></div>}
   </div>;
