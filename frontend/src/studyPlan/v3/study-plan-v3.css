@@ -722,7 +722,6 @@
   .sp3-header-title-row h1 { flex: 1 1 0; font-size: clamp(1.2rem, 5vw, 1.5rem); }
   .sp3-header-title-row .sp3-starmo-trigger { padding-inline: 7px 10px; }
   .sp3-header-title-row .sp3-starmo-trigger img { width: 28px; height: 28px; }
-  .sp3-header-title-row .sp3-pill { display: none; }
   .sp3-assistant-overlay { align-items: flex-end; justify-content: center; }
   .sp3-assistant-overlay .sp3-starmo-drawer {
     width: 100%; height: min(90dvh, calc(100dvh - env(safe-area-inset-top) - 12px));
@@ -733,7 +732,7 @@
   .sp3-assistant-overlay .sp3-drawer-head { padding-block-start: 4px; touch-action: none; }
   .sp3-assistant-grabber { display: grid; place-items: center; touch-action: none; cursor: grab; }
   .sp3-assistant-grabber span { width: 36px; height: 5px; border-radius: 8px; background: var(--muted); opacity: .45; }
-  .sp3-assistant-overlay .sp3-starmo-drawer:not([data-motion6-driven]):not([data-sheet-dragging]):not([data-sheet-dismissed]) { animation: sp3-assistant-rise 390ms cubic-bezier(.22,1,.36,1) both; }
+  .sp3-assistant-overlay .sp3-starmo-drawer:not([data-motion6-driven]) { animation: sp3-assistant-rise 390ms cubic-bezier(.22,1,.36,1) backwards; }
   .sp3-assistant-overlay[data-exiting] .sp3-starmo-drawer:not([data-motion6-driven]):not([data-sheet-dismissed]) { animation: sp3-assistant-drop 390ms cubic-bezier(.22,1,.36,1) both; }
 }
 @media (prefers-reduced-motion: reduce) {
