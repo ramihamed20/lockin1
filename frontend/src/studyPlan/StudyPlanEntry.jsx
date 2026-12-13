@@ -86,6 +86,7 @@ export default function StudyPlanEntry({ user }) {
         <StudyPlanV3
           user={user}
           initialToday={state.v3Today}
+          examPeriods={state.examStatus === "ready" ? (state.exams || []) : []}
           examNotice={examNotice}
           onRetryExams={retryExams}
         />

@@ -75,3 +75,23 @@ test("Admin 3.0 StudyPlanAdmin enforces manage and rollout capabilities on real 
   assert.match(adminPanel, /adminControlApi\.updateStudyPlanRollout/);
   assert.match(adminPanel, /adminControlApi\.updateStudyPlanAiControl/);
 });
+
+test("StudyPlanEntry passes examPeriods to StudyPlanV3 and PlanWizardModal without undefined reference", async () => {
+  const entry = await readFile(new URL("../src/studyPlan/StudyPlanEntry.jsx", import.meta.url), "utf8");
+  assert.match(entry, /<StudyPlanV3[\s\S]*?examPeriods=/);
+
+  const v3 = await readFile(new URL("../src/studyPlan/v3/StudyPlanV3.jsx", import.meta.url), "utf8");
+  assert.match(v3, /export default function StudyPlanV3\(\{[\s\S]*?examPeriods\s*=\s*\[\]/);
+  assert.match(v3, /<PlanWizardModal[\s\S]*?examPeriods=\{examPeriods\}/);
+});
+
+test("StudyPlanSettings strips hidden legacy weekly_minutes and non-zero date_minutes overrides", async () => {
+  const settingsSource = await readFile(
+    new URL("../src/studyPlan/v3/StudyPlanSettings.jsx", import.meta.url),
+    "utf8"
+  );
+  assert.match(settingsSource, /weekly_minutes:\s*\{\}/);
+  assert.match(settingsSource, /Number\(minutes\)\s*===\s*0/);
+  assert.match(settingsSource, /return Number\(draft\.daily_minutes\)\s*>\s*480/);
+});
+

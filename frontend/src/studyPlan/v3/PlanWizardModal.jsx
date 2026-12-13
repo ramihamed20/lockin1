@@ -34,7 +34,10 @@ export default function PlanWizardModal({ materials = [], examPeriods = [], avai
   const selectedIds = selected.map(m => m.id);
   const visible = materials.filter(m => m.id && String(m.title || "").toLowerCase().includes(query.trim().toLowerCase()));
   const exam = examPeriods.find(e => e.id === examId);
-  const effectiveTarget = goal === "exam_period" ? (exam?.ends_on || exam?.starts_on || "") : target;
+  const examDates = exam
+    ? [exam.ends_on || exam.starts_on, ...(exam.schedules || []).map(s => s.scheduled_on)].filter(Boolean).sort()
+    : [];
+  const effectiveTarget = goal === "exam_period" ? (examDates[examDates.length - 1] || "") : target;
   const unavailable = Object.entries(draft.date_minutes).filter(([, value]) => value === 0).map(([day]) => day).sort();
   const steps = [copy("Goal", "الهدف"), copy("Subjects", "المواد"), copy("Availability", "أيام الدراسة"), copy("Review", "مراجعة الخطة")];
 

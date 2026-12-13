@@ -11,6 +11,8 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.assessments.models import QuizVersion
 from apps.content.added_subjects import student_subjects
+from apps.content.edition_documents import edition_asset
+from apps.content.editions import SUMMARY
 from apps.content.models import CatalogDocument, CatalogSubject, StudyAssistanceIdea
 from apps.content.planning import published_planning_sheets, sheet_matches_exam
 from apps.files.services import managed_file_delivery_ready
@@ -187,9 +189,9 @@ def refresh_curriculum(
     )
     links_by_plan: dict[UUID, set[UUID]] = defaultdict(set)
     checkpoints: dict[tuple[UUID, str], list[dict[str, Any]]] = {}
+    today = plan_today(profile_for(user))
     continuous_exam_dates: dict[UUID, date] = {}
     if any(plan.goal_type == StudyPlan.GoalType.CONTINUOUS for plan in plans):
-        today = plan_today(profile_for(user))
         for schedule in student_exam_schedules_for_periods(
             user=user, periods=list(eligible_periods.values())
         ):
@@ -203,7 +205,11 @@ def refresh_curriculum(
 
         schedules: dict[UUID, date] = {}
         if period is not None:
-            for schedule in student_exam_schedules(user=user, period=period):
+            period_schedules = student_exam_schedules(user=user, period=period)
+            for schedule in period_schedules:
+                if schedule.scheduled_on >= today:
+                    schedules.setdefault(schedule.subject_id, schedule.scheduled_on)
+            for schedule in period_schedules:
                 schedules.setdefault(schedule.subject_id, schedule.scheduled_on)
         elif plan.goal_type == StudyPlan.GoalType.CONTINUOUS:
             schedules = continuous_exam_dates
@@ -218,7 +224,10 @@ def refresh_curriculum(
             if scope.subject_deadline:
                 deadlines.append(scope.subject_deadline)
             if period is not None:
-                deadlines.append(schedules.get(subject.pk, period.starts_on) - timedelta(days=1))
+                if subject.pk in schedules:
+                    deadlines.append(schedules[subject.pk] - timedelta(days=1))
+                elif period.starts_on > today:
+                    deadlines.append(period.starts_on - timedelta(days=1))
             elif subject.pk in schedules:
                 deadlines.append(schedules[subject.pk] - timedelta(days=1))
             deadline = min(deadlines)
@@ -310,7 +319,9 @@ def refresh_curriculum(
                     links_by_plan[plan.pk].add(review_task.pk)
 
             for sheet in grouped.get(subject.pk, []):
-                if sheet.pk in excluded or not sheet_matches_exam(sheet, period.kind if period else None):
+                if sheet.pk in excluded or not sheet_matches_exam(
+                    sheet, period.kind if period else None
+                ):
                     continue
                 if sheet.pk not in explicit and (
                     not scope.include_future_sheets
@@ -354,18 +365,24 @@ def refresh_curriculum(
                 )
                 links_by_plan[plan.pk].update(item.pk for item in items)
                 if plan.include_lockin_summary:
-                    summary = next(
-                        (asset.managed_file for asset in version.assets.all()
-                         if asset.role == "lockin_summary"
-                         and managed_file_delivery_ready(asset.managed_file)),
-                        None,
-                    )
                     lockin_target = reading_target(sheet, "lockin")
                     lockin_document = (
                         documents.get((version.pk, "lockin", lockin_target.file.pk))
-                        if lockin_target else None
+                        if lockin_target
+                        else None
                     )
-                    if summary and lockin_document:
+                    summary_doc = lockin_document or document
+                    summary_edition = "lockin" if lockin_document is not None else plan.edition
+                    summary_asset = edition_asset(
+                        version=version, edition=summary_edition, view=SUMMARY
+                    )[0]
+                    summary = (
+                        summary_asset.managed_file
+                        if summary_asset is not None
+                        and managed_file_delivery_ready(summary_asset.managed_file)
+                        else None
+                    )
+                    if summary and summary_doc:
                         optional_summary, _, _ = upsert_pool_item(
                             user,
                             plan=plan,
@@ -378,8 +395,8 @@ def refresh_curriculum(
                             sheet=sheet,
                             content_version=version,
                             source_file=summary,
-                            catalog_document=lockin_document,
-                            edition="lockin",
+                            catalog_document=summary_doc,
+                            edition=summary_edition,
                             estimated_minutes=max(5, min(30, (summary.pdf_page_count or 5) * 2)),
                             is_required=False,
                         )

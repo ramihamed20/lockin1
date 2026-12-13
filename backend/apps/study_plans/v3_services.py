@@ -1165,6 +1165,7 @@ def dismiss_task(
             status__in=_OPEN_ITEM_STATUSES,
         ).update(status=StudyPlanItem.Status.DISMISSED, status_changed_at=now, updated_at=now)
         promote_curriculum_backlog(user)
+        queue_progress_replan(user)
         return {
             "dismissed": True,
             "pool_item": _serialize_pool_item(pool_item),
@@ -1176,6 +1177,7 @@ def dismiss_task(
     item.status_changed_at = now
     item.revision += 1
     item.save(update_fields=["status", "status_changed_at", "revision", "updated_at"])
+    queue_progress_replan(user)
     return {"dismissed": True, "item": study_plan_item_payload(item)}
 
 
@@ -1207,6 +1209,7 @@ def restore_task(user: User, pool_item_id: UUID) -> dict[str, Any]:
     PlanTaskLink.objects.filter(pool_item=pool_item, suppressed_for_plan=True).update(
         suppressed_for_plan=False
     )
+    queue_progress_replan(user)
     return {
         "restored": True,
         "pool_item": _serialize_pool_item(
@@ -1243,6 +1246,7 @@ def defer_task(user: User, target_id: UUID, *, until_date: date) -> dict[str, An
                 "updated_at",
             ]
         )
+    queue_progress_replan(user)
     return {
         "deferred_until": until_date,
         "item": study_plan_item_payload(item) if item is not None else None,
@@ -1445,6 +1449,9 @@ def complete_manual_task(user: User, item_id: UUID) -> dict[str, Any]:
     if item.pool_item is not None:
         _update_declared_pool_progress(item, item.pool_item, minutes=0)
         queue_progress_replan(user)
+    StudentLearningProfile.objects.update_or_create(
+        user=user, defaults={"last_activity_at": now}
+    )
     from apps.intelligence.events import emit_learning_event
     from apps.intelligence.models import LearningEvent
 
@@ -1454,6 +1461,7 @@ def complete_manual_task(user: User, item_id: UUID) -> dict[str, Any]:
         source_system="study_plans",
         source_record_id=str(item.pk),
         idempotency_key=f"study_plans:manual_complete:{item.pk}",
+        content_version_id=item.content_version_id,
         occurred_at=now,
         payload={
             "target_type": "study_plan_item",
@@ -1578,6 +1586,27 @@ def record_v3_progress(
         result=json_payload,
         occurred_on=today,
     )
+    StudentLearningProfile.objects.update_or_create(
+        user=user, defaults={"last_activity_at": now}
+    )
+    if is_finished:
+        from apps.intelligence.events import emit_learning_event
+        from apps.intelligence.models import LearningEvent
+
+        emit_learning_event(
+            user=user,
+            event_type=LearningEvent.EventType.PLAN_TASK_COMPLETED,
+            source_system="study_plans",
+            source_record_id=str(item.pk),
+            idempotency_key=f"study_plans:task_complete:{item.pk}",
+            content_version_id=item.content_version_id,
+            occurred_at=now,
+            payload={
+                "target_type": "study_plan_item",
+                "target_id": str(item.pk),
+                "evidence_source": "self_reported",
+            },
+        )
     if pool is not None:
         queue_progress_replan(user)
     return json_payload
@@ -2015,6 +2044,7 @@ def v3_today_payload(user: User) -> dict[str, Any]:
             "review_item",
             "pool_item__quiz_version__quiz",
         )
+        .prefetch_related("content_version__assets__managed_file")
         .order_by("created_at", "id")
     )
     due_reviews = ReviewItem.objects.filter(
@@ -2083,6 +2113,7 @@ def v3_calendar_payload(user: User, start: date, end: date) -> dict[str, Any]:
             "review_item",
             "pool_item__quiz_version__quiz",
         )
+        .prefetch_related("content_version__assets__managed_file")
         .order_by("scheduled_date", "created_at", "id")
     )
     by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)

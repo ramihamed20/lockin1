@@ -897,3 +897,161 @@ def test_automatic_creation_reschedules_after_availability_and_progress(curricul
     assert result.status_code == 200, result.json()
     plan.refresh_from_db()
     assert plan.next_replan_at < original_due
+
+
+def test_optional_summary_resolves_sheet_summary_and_emits_intelligence_event(curriculum):
+    from apps.content.models import LearningObjectAsset
+    from apps.content.tests.helpers import published_pdf
+    from apps.intelligence.flags import clear_flag_cache
+    from apps.intelligence.models import LearningEvent
+    from apps.system_configuration.models import ConfigurationEntry
+
+    from ..v3_models import StudentLearningProfile
+
+    user, subject, sheet, admin = (
+        curriculum["user"],
+        curriculum["subject"],
+        curriculum["sheet"],
+        curriculum["admin"],
+    )
+    _enable_v3_for_user(user)
+    ConfigurationEntry.objects.update_or_create(
+        key="intelligence_core",
+        defaults={"value_type": ConfigurationEntry.ValueType.BOOLEAN, "value": True},
+    )
+    clear_flag_cache()
+    today = plan_today(setup_catalog_plan(curriculum, pages=4))
+    summary_source = published_pdf(
+        actor=admin, node=curriculum["lesson"], title="Sheet summary source"
+    )
+    summary_file = summary_source.published_version.assets.get(role="primary").managed_file
+    summary_file.pdf_page_count = 3
+    summary_file.save(update_fields=["pdf_page_count"])
+    LearningObjectAsset.objects.create(
+        version=sheet.published_version,
+        managed_file=summary_file,
+        role=LearningObjectAsset.Role.SUMMARY,
+    )
+
+    client = authenticated_client(user)
+    created = client.post(
+        f"{BASE}/plans",
+        {
+            "title": "With summary",
+            "goal_type": "custom_date",
+            "target_date": str(today + timedelta(days=7)),
+            "include_lockin_summary": True,
+            "scopes": [{"catalog_subject_id": str(subject.pk)}],
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.json()
+    summary_task = StudyPlanItem.objects.get(
+        user=user,
+        activity=StudyPlanItem.Activity.MANUAL,
+        pool_item__canonical_key__startswith="curriculum:lockin-summary:",
+    )
+    calendar = client.get(f"{BASE}/calendar").json()
+    serialized = next(
+        item
+        for day in calendar["days"]
+        for item in day["items"]
+        if item["id"] == str(summary_task.pk)
+    )
+    assert serialized["start_url"].endswith("/summary")
+
+    progress = client.post(
+        f"{BASE}/tasks/{summary_task.pk}/progress",
+        {"minutes": 6, "mark_completed": True},
+        format="json",
+    )
+    assert progress.status_code == 200, progress.json()
+    assert progress.json()["completed"] is True
+    event = LearningEvent.objects.get(
+        user=user,
+        event_type=LearningEvent.EventType.PLAN_TASK_COMPLETED,
+        source_record_id=str(summary_task.pk),
+    )
+    assert event.content_version_id == sheet.published_version_id
+    profile = StudentLearningProfile.objects.get(user=user)
+    assert profile.last_activity_at is not None
+
+
+def test_started_exam_period_and_past_schedule_do_not_drop_upcoming_tasks(curriculum):
+    from ..exam_models import ExamSchedule
+
+    user, subject, period = (curriculum[k] for k in ("user", "subject", "period"))
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=4))
+    period.starts_on = today - timedelta(days=2)
+    period.ends_on = today + timedelta(days=8)
+    period.save(update_fields=["starts_on", "ends_on"])
+    ExamSchedule.objects.create(
+        period=period,
+        subject=subject,
+        exam_type=ExamSchedule.ExamType.PRACTICAL,
+        scheduled_on=today - timedelta(days=1),
+    )
+    upcoming = ExamSchedule.objects.create(
+        period=period,
+        subject=subject,
+        exam_type=ExamSchedule.ExamType.THEORY,
+        scheduled_on=today + timedelta(days=5),
+    )
+
+    client = authenticated_client(user)
+    created = client.post(
+        f"{BASE}/plans",
+        {
+            "title": "Ongoing exam period",
+            "goal_type": "exam_period",
+            "exam_period_id": str(period.pk),
+            "scopes": [{"catalog_subject_id": str(subject.pk)}],
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.json()
+    assert created.json()["generation"]["status"] == "scheduled"
+    scheduled = StudyPlanItem.objects.filter(user=user, status=StudyPlanItem.Status.PLANNED)
+    assert scheduled.exists()
+    assert not scheduled.filter(scheduled_date__gte=upcoming.scheduled_on).exists()
+
+
+def test_task_dismiss_defer_and_restore_queue_automatic_replan(curriculum):
+    from ..v3_models import StudyPlan
+
+    user, subject = curriculum["user"], curriculum["subject"]
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=4))
+    client = authenticated_client(user)
+    created = client.post(
+        f"{BASE}/plans",
+        {
+            "title": "Auto replan actions",
+            "goal_type": "custom_date",
+            "target_date": str(today + timedelta(days=7)),
+            "scopes": [{"catalog_subject_id": str(subject.pk)}],
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.json()
+    plan = StudyPlan.objects.get(pk=created.json()["id"])
+    task = StudyPlanItem.objects.filter(user=user, status=StudyPlanItem.Status.PLANNED).first()
+    assert task is not None
+
+    original_due = plan.next_replan_at
+    deferred = client.post(
+        f"{BASE}/tasks/{task.pk}/defer",
+        {"until_date": str(today + timedelta(days=2))},
+        format="json",
+    )
+    assert deferred.status_code == 200, deferred.json()
+    plan.refresh_from_db()
+    assert plan.next_replan_at < original_due
+
+    StudyPlan.objects.filter(pk=plan.pk).update(next_replan_at=original_due)
+    restored = client.post(f"{BASE}/tasks/{task.pool_item_id}/restore", {}, format="json")
+    assert restored.status_code == 200, restored.json()
+    plan.refresh_from_db()
+    assert plan.next_replan_at < original_due
+

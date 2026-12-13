@@ -236,6 +236,26 @@ def _complete_matching_task(item: StudyPlanItem) -> None:
             "updated_at",
         ]
     )
+    StudentLearningProfile.objects.update_or_create(
+        user=item.user, defaults={"last_activity_at": now}
+    )
+    from apps.intelligence.events import emit_learning_event
+    from apps.intelligence.models import LearningEvent
+
+    emit_learning_event(
+        user=item.user,
+        event_type=LearningEvent.EventType.PLAN_TASK_COMPLETED,
+        source_system="study_plans",
+        source_record_id=str(item.pk),
+        idempotency_key=f"study_plans:task_complete:{item.pk}",
+        content_version_id=item.content_version_id,
+        occurred_at=now,
+        payload={
+            "target_type": "study_plan_item",
+            "target_id": str(item.pk),
+            "evidence_source": "objective",
+        },
+    )
     queue_progress_replan(item.user)
     pool = item.pool_item
     if pool is None or (
@@ -640,6 +660,7 @@ def _on_active_study_failure(event: ActiveStudyCheckpointFailed) -> None:
     links = pool.plan_links.filter(
         plan__status__in=_ACTIVE_PLAN_STATUSES, suppressed_for_plan=False
     ).select_related("plan")
+    created_remedial = False
     for link in links:
         for page in pages:
             upsert_pool_item(
@@ -661,3 +682,6 @@ def _on_active_study_failure(event: ActiveStudyCheckpointFailed) -> None:
                 estimated_minutes=5,
                 priority_reasons=["active_study_below_80"],
             )
+            created_remedial = True
+    if created_remedial:
+        queue_progress_replan(user)

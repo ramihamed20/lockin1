@@ -78,6 +78,7 @@ function formatIsoDay(iso) {
 export default function StudyPlanV3({
   user,
   initialToday,
+  examPeriods = [],
   examNotice = null,
   onRetryExams = null,
 }) {
@@ -1105,6 +1106,8 @@ export default function StudyPlanV3({
               onClose={() => setWizardOpen(false)}
               onCreated={(plan) => {
                 setWizardOpen(false);
+                calendarFresh.current.at = 0;
+                poolFresh.current.at = 0;
                 const status = plan?.generation?.status;
                 if (status === "no_work" || status === "awaiting_capacity") {
                   setBanner({ tone: "warning", text: tr(status === "no_work"
@@ -1115,6 +1118,7 @@ export default function StudyPlanV3({
                   if (fresh?.availability) setAvailDraft(availabilityDraft(fresh.availability));
                 });
                 if (activeTab === "plan") void loadCalendarAndRevisions();
+                if (activeTab === "pool") void loadPool(0, false);
               }}
             />
             )}
@@ -1129,8 +1133,11 @@ export default function StudyPlanV3({
               assistantEnabled={rollout.assistant_enabled !== false}
               onClose={() => setAssistantOpen(false)}
               onPlanMutated={() => {
+                calendarFresh.current.at = 0;
+                poolFresh.current.at = 0;
                 void refreshToday();
                 if (activeTab === "plan") void loadCalendarAndRevisions();
+                if (activeTab === "pool") void loadPool(0, false);
               }}
             />
           </Suspense>

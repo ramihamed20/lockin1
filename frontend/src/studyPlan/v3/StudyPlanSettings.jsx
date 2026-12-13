@@ -3,12 +3,20 @@ import { ConfirmDialog } from "../../components/shared/ConfirmDialog.jsx";
 
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 
+function dayOffDateMinutes(dateMinutes) {
+  return Object.fromEntries(
+    Object.entries(dateMinutes || {})
+      .filter(([, minutes]) => Number(minutes) === 0)
+      .map(([day]) => [day, 0])
+  );
+}
+
 export function availabilityDraft(availability) {
   return {
     daily_minutes: availability?.daily_minutes ?? 60,
     weekdays: availability?.weekdays ?? [0, 1, 2, 3, 4],
-    weekly_minutes: availability?.weekly_minutes ?? {},
-    date_minutes: availability?.date_minutes ?? {},
+    weekly_minutes: {},
+    date_minutes: dayOffDateMinutes(availability?.date_minutes),
     acknowledge_over_8h: Boolean(availability?.high_hours_acknowledged_at),
     revision: availability?.revision ?? 0
   };
@@ -19,13 +27,14 @@ export function availabilityInput(draft) {
     expected_revision: draft.revision,
     daily_minutes: Number(draft.daily_minutes),
     weekdays: draft.weekdays,
-    date_minutes: draft.date_minutes,
+    weekly_minutes: {},
+    date_minutes: dayOffDateMinutes(draft.date_minutes),
     acknowledge_over_8h: draft.acknowledge_over_8h
   };
 }
 
 function overEightHours(draft) {
-  return Math.max(draft.daily_minutes, ...Object.values(draft.weekly_minutes), ...Object.values(draft.date_minutes)) > 480;
+  return Number(draft.daily_minutes) > 480;
 }
 
 export function StudyAvailabilityFields({ locale, tr, draft, setDraft, busy }) {
