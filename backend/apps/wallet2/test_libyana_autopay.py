@@ -444,6 +444,21 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertEqual(resp.json()["state"], "auto_approved")
             self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 10_000)
 
+    def test_receiving_number_configuration_is_validated_and_authorized(self):
+        from apps.system_configuration.services import get_configuration_value
+        client = APIClient()
+        client.force_authenticate(self.student)
+        payload = {"action": "set_receiving_phone", "receiving_phone": "0920000001", "expected_version": 1,
+                   "reason": "Configure test SIM", "attested": True}
+        self.assertEqual(client.post("/api/v1/wallet-admin-pilot/gateway", payload, format="json").status_code, 403)
+        client.force_authenticate(self.operator_a)
+        self.assertEqual(client.post("/api/v1/wallet-admin-pilot/gateway", {**payload, "receiving_phone": "0910000001"}, format="json").status_code, 400)
+        response = client.post("/api/v1/wallet-admin-pilot/gateway", payload, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(get_configuration_value("wallet.libyana_receiving_phone"), "0920000001")
+        self.assertEqual(response.json()["receiving_phone"]["phone"], "0920000001")
+        self.assertEqual(client.post("/api/v1/wallet-admin-pilot/gateway", payload, format="json").status_code, 400)
+
     def test_admin_panel_gateway_dashboard_and_emergency_switch(self):
         # Trigger a gateway error first
         bad_resp = self._submit_gateway({"type": "unexpected_type"})
