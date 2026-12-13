@@ -471,12 +471,7 @@ export default function StudyPlanV3({
           <div className="sp3-header-title">
             <div className="sp3-header-title-row">
               <h1>{tr("workspaceTitle")}</h1>
-              <button type="button" className="sp3-starmo-trigger"
-                aria-label={tr("assistantBtn")} aria-haspopup="dialog" aria-expanded={assistantOpen}
-                onClick={() => setAssistantOpen(true)}>
-                <img src={starmoAvatar} alt="" />
-                <span>{tr("assistantBtn")}</span>
-              </button>
+
             </div>
             {rollout.shadow_mode && <span className="sp3-pill warn">{tr("shadowBadge")}</span>}
             <p>{tr("subtitle")}</p>
@@ -485,6 +480,12 @@ export default function StudyPlanV3({
             )}
           </div>
           <div className="sp3-header-actions">
+              <button type="button" className="sp3-starmo-trigger"
+                aria-label={tr("assistantBtn")} aria-haspopup="dialog" aria-expanded={assistantOpen}
+                onClick={() => setAssistantOpen(true)}>
+                <img src={starmoAvatar} alt="" />
+                <span>{tr("assistantBtn")}</span>
+              </button>
             <button type="button" className="btn btn-primary" onClick={() => setWizardOpen(true)}>
               + {tr("newPlanBtn")}
             </button>
@@ -606,7 +607,6 @@ export default function StudyPlanV3({
                   <span className="sp3-eyebrow">{formatIsoDay(todayData?.today || calStart)}</span>
                   <h2>{tr("workspaceWelcome")}</h2>
                   <p>{tr("noPlansBody")}</p>
-                  <button type="button" className="btn btn-primary" onClick={() => setWizardOpen(true)}>{tr("workspaceFirstPlan")}</button>
                 </div>
               </div>
             ) : (
