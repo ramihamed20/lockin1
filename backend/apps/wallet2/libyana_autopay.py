@@ -259,7 +259,7 @@ def notify_matched_libyana_transfer(topup_id: UUID) -> None:
                 "📱 وصل تحويل ليبيانا وتمت مطابقة الرسالة\n"
                 f"المبلغ: {amount} LYD\nالطلب: {topup.pk}\n"
                 "بانتظار المراجعة المالية — لم تتم إضافة الرصيد."
-            ))
+            ), pending=True)
     except Exception:
         logger.warning("Best-effort Libyana match notification failed for %s", topup_id)
 
