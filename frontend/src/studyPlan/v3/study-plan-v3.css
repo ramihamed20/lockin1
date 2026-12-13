@@ -787,3 +787,12 @@
  .sp3-assistant-overlay { align-items:center; justify-content:center; padding:24px; }
  .sp3-assistant-overlay .sp3-starmo-drawer { width:min(520px,85vw); height:min(620px,76dvh); border-radius:24px; }
 }
+
+/* Keep long task lists inexpensive on mobile; no changes to Motion 6.0. */
+@media (max-width: 720px) {
+  .sp3-tabs { touch-action: manipulation; }
+  .sp3-task-list > .sp3-task, .sp3-calendar-grid > .sp3-day-col, .sp3-subject-grid > .sp3-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 150px;
+  }
+}

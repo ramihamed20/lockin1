@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { ErrorPanel, LoadingPanel } from "../../components/ui/index.jsx";
 import { useI18n } from "../../components/I18nProvider.jsx";
@@ -29,35 +29,14 @@ export default function AnalyticsPanel() {
   const { locale } = useI18n();
   const tr = (key, params) => sp3Text(locale, key, params);
 
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const { data, loading, error, reload } = useAsyncData(
+    (signal) => studyPlanV3Api.getAnalytics({ signal }),
+    [],
+    { cacheKey: "study-plan:analytics", freshMs: 15000, maxAge: 60000 }
+  );
 
-  const [error, setError] = useState(null);
-
-  const load = useCallback(async (signal) => {
-    setLoading(true);
-    try {
-      const payload = await studyPlanV3Api.getAnalytics({ signal });
-      if (!signal?.aborted) {
-        setData(payload);
-        setError(null);
-      }
-    } catch (err) {
-      if (!signal?.aborted) setError(err);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
-  }, [load]);
-
-
-  if (loading) return <LoadingPanel />;
-  if (error && !data) return <ErrorPanel message={error?.message || "Could not load analytics."} onRetry={() => load()} />;
+  if (loading && !data) return <LoadingPanel />;
+  if (error && !data) return <ErrorPanel message={error} onRetry={reload} />;
 
   const subjects = Array.isArray(data?.subjects) ? data.subjects : [];
   const report = data?.latest_report || null;
@@ -73,7 +52,7 @@ export default function AnalyticsPanel() {
 
       </div>
 
-      {error && <div className="sp3-banner error" role="alert">{error?.message}</div>}
+      {error && <div className="sp3-banner error" role="alert">{error}</div>}
 
       <div className="sp3-kpis">
         <div className="sp3-kpi">

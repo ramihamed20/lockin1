@@ -1,6 +1,6 @@
 import { PRODUCT_ROLES } from "../../api/contracts.js";
 import { hasProductRole } from "../../lib/authz.js";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import starmoAvatar from "../../assets/study-companion/boy.png";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
@@ -20,6 +20,28 @@ import "./study-plan-v3.css";
 const PlanWizardModal = lazyWithRecovery(() => import("./PlanWizardModal.jsx"));
 const AnalyticsPanel = lazyWithRecovery(() => import("./AnalyticsPanel.jsx"));
 const AssistantDrawer = lazyWithRecovery(() => import("./AssistantDrawer.jsx"));
+
+// The full catalog is needed only for the wizard, not while switching tabs.
+function CatalogPlanWizard({ user, ...props }) {
+  const { materials, loading, error, reload } = useCatalogMaterials(user);
+  const selected = useMemo(() => materials.filter((material) => (
+    hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR) || material.added || (
+      user?.cohort?.code &&
+      user?.cohort?.program?.code &&
+      material.cohort?.cohort_code === user.cohort.code &&
+      material.cohort?.program_code === user.cohort.program.code
+    )
+  )), [materials, user]);
+  if (!selected.length && (loading || error)) {
+    return <div className="sp3-overlay" role="dialog" aria-modal="true" aria-label="Study plan">
+      <div className="sp3-card">
+        {loading ? <LoadingPanel /> : <button type="button" className="btn btn-soft" onClick={reload}>Retry / إعادة المحاولة</button>}
+        <button type="button" className="btn btn-soft" onClick={props.onClose}>Close / إغلاق</button>
+      </div>
+    </div>;
+  }
+  return <PlanWizardModal {...props} materials={selected} />;
+}
 
 const TABS = ["today", "plan", "pool", "analytics", "settings"];
 const TIERS = ["urgent", "core", "remedial", "review", "optional"];
@@ -64,16 +86,17 @@ export default function StudyPlanV3({
   const { locale } = useI18n();
   const tr = useCallback((key, params) => sp3Text(locale, key, params), [locale]);
   const [searchParams, setSearchParams] = useSearchParams();
-  const { materials } = useCatalogMaterials(user);
+  
 
   const rawTab = searchParams.get("tab") || "today";
   const activeTab = TABS.includes(rawTab) ? rawTab : "today";
   const tabsRef = useRef(null);
 
   function selectTab(tab) {
+    if (tab === activeTab) return;
     const next = new URLSearchParams(searchParams);
     next.set("tab", tab);
-    setSearchParams(next, { replace: true });
+    startTransition(() => setSearchParams(next, { replace: true }));
   }
 
   const [todayData, setTodayData] = useState(initialToday);
@@ -106,6 +129,7 @@ export default function StudyPlanV3({
   const [calData, setCalData] = useState(null);
   const [calLoading, setCalLoading] = useState(false);
   const calendarRequest = useRef(null);
+  const calendarFresh = useRef({ key: "", at: 0 });
   const [revisions, setRevisions] = useState([]);
 
   // Pool tab
@@ -114,6 +138,7 @@ export default function StudyPlanV3({
   const [poolData, setPoolData] = useState({ total: 0, results: [], offset: 0, limit: 50 });
   const [poolLoading, setPoolLoading] = useState(false);
   const poolRequest = useRef(null);
+  const poolFresh = useRef({ key: "", at: 0 });
   useEffect(() => () => { calendarRequest.current?.abort(); poolRequest.current?.abort(); }, []);
 
   // Settings tab: shared availability form
@@ -184,6 +209,7 @@ export default function StudyPlanV3({
         studyPlanV3Api.getRevisions({ signal }).catch(() => ({ results: [] }))
       ]);
       if (signal.aborted) return;
+      calendarFresh.current = { key: calStart, at: Date.now() };
       setCalData(cal);
       setRevisions(Array.isArray(revs?.results) ? revs.results : []);
     } catch (err) {
@@ -194,8 +220,11 @@ export default function StudyPlanV3({
   }, [calStart, user]);
 
   useEffect(() => {
-    if (activeTab === "plan") void loadCalendarAndRevisions();
-  }, [activeTab, loadCalendarAndRevisions]);
+    if (activeTab !== "plan") return undefined;
+    if (calendarFresh.current.key !== calStart || Date.now() - calendarFresh.current.at > 15000) void loadCalendarAndRevisions();
+    else setCalLoading(false);
+    return () => calendarRequest.current?.abort();
+  }, [activeTab, calStart, loadCalendarAndRevisions]);
 
   const loadPool = useCallback(async (offset = 0, append = false) => {
     poolRequest.current?.abort();
@@ -207,12 +236,13 @@ export default function StudyPlanV3({
       const res = await studyPlanV3Api.getPool({
         tier: poolTier,
         state: poolState,
-        limit: 50,
+        limit: 25,
         offset,
         user,
         signal
       });
       if (signal.aborted) return;
+      poolFresh.current = { key: JSON.stringify([poolTier, poolState]), at: Date.now() };
       setPoolData((prev) => ({
         ...res,
         results: append ? [...prev.results, ...(res.results || [])] : (res.results || [])
@@ -225,8 +255,11 @@ export default function StudyPlanV3({
   }, [poolTier, poolState, user]);
 
   useEffect(() => {
-    if (activeTab === "pool") void loadPool(0, false);
-  }, [activeTab, loadPool]);
+    if (activeTab !== "pool") return undefined;
+    if (poolFresh.current.key !== JSON.stringify([poolTier, poolState]) || Date.now() - poolFresh.current.at > 15000) void loadPool(0, false);
+    else setPoolLoading(false);
+    return () => poolRequest.current?.abort();
+  }, [activeTab, poolTier, poolState, loadPool]);
 
   async function runAction(key, fn, { reloadPlan = false, reloadPool = false } = {}) {
     if (busyKey) return;
@@ -234,6 +267,8 @@ export default function StudyPlanV3({
     setBanner(null);
     try {
       await fn();
+      calendarFresh.current.at = 0;
+      poolFresh.current.at = 0;
       await refreshToday();
       if (reloadPlan || activeTab === "plan") await loadCalendarAndRevisions();
       if (reloadPool || activeTab === "pool") await loadPool(0, false);
@@ -769,15 +804,15 @@ export default function StudyPlanV3({
               <div className="sp3-task-head">
                 <h2 style={{ margin: 0 }}>{tr("calendarWindow")}</h2>
                 <div className="sp3-task-actions">
-                  <button type="button" className="btn btn-soft compact" onClick={() => setCalStart((d) => shiftIsoDate(d, -14))}>
+                  <button type="button" className="btn btn-soft compact" onClick={() => { calendarRequest.current?.abort(); setCalData(null); setCalStart((d) => shiftIsoDate(d, -14)); }}>
                     {tr("prevWindow")}
                   </button>
-                  <button type="button" className="btn btn-soft compact" onClick={() => setCalStart((d) => shiftIsoDate(d, 14))}>
+                  <button type="button" className="btn btn-soft compact" onClick={() => { calendarRequest.current?.abort(); setCalData(null); setCalStart((d) => shiftIsoDate(d, 14)); }}>
                     {tr("nextWindow")}
                   </button>
                 </div>
               </div>
-              {calLoading ? (
+              {calLoading && (!calData || calendarFresh.current.key !== calStart) ? (
                 <LoadingPanel />
               ) : (calData?.days || []).length === 0 ? (
                 <p className="sp3-reason">{tr("noCalendarItems")}</p>
@@ -834,7 +869,7 @@ export default function StudyPlanV3({
             <div className="sp3-filters">
               <div className="sp3-field">
                 <label htmlFor="sp3-pool-tier">{tr("poolFilterTier")}</label>
-                <select id="sp3-pool-tier" value={poolTier} onChange={(e) => setPoolTier(e.target.value)}>
+                <select id="sp3-pool-tier" value={poolTier} onChange={(e) => { poolRequest.current?.abort(); poolFresh.current.at = 0; setPoolData({ total: 0, results: [], offset: 0, limit: 50 }); setPoolTier(e.target.value); }}>
                   <option value="">{tr("poolAllTiers")}</option>
                   {TIERS.map((tier) => (
                     <option key={tier} value={tier}>{tr(`tier_${tier}`)}</option>
@@ -843,7 +878,7 @@ export default function StudyPlanV3({
               </div>
               <div className="sp3-field">
                 <label htmlFor="sp3-pool-state">{tr("poolFilterState")}</label>
-                <select id="sp3-pool-state" value={poolState} onChange={(e) => setPoolState(e.target.value)}>
+                <select id="sp3-pool-state" value={poolState} onChange={(e) => { poolRequest.current?.abort(); poolFresh.current.at = 0; setPoolData({ total: 0, results: [], offset: 0, limit: 50 }); setPoolState(e.target.value); }}>
                   <option value="">{tr("state_all")}</option>
                   {POOL_STATES.map((st) => (
                     <option key={st} value={st}>{tr(`state_${st}`)}</option>
@@ -1055,15 +1090,8 @@ export default function StudyPlanV3({
         {/* Lazy-loaded Plan Creation Wizard */}
         {wizardOpen && (
           <Suspense fallback={<LoadingPanel />}>
-            <PlanWizardModal
-              materials={materials.filter((material) => (
-                hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR) || material.added || (
-                  user?.cohort?.code &&
-                  user?.cohort?.program?.code &&
-                  material.cohort?.cohort_code === user.cohort.code &&
-                  material.cohort?.program_code === user.cohort.program.code
-                )
-              ))}
+            <CatalogPlanWizard
+              user={user}
               examPeriods={examPeriods}
               dailyMinutes={todayData?.availability?.daily_minutes ?? 120}
               onClose={() => setWizardOpen(false)}
