@@ -461,6 +461,15 @@ class LibyanaHybridAutoPayTests(TestCase):
                 self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
                 self.assertFalse(self._submit_gateway(transfer).json()["created"])
                 self.assertEqual(WalletEntry.objects.filter(wallet__account=self.account).count(), 1)
+                # Competing same-sender requests must not be credited.
+                first = request("0941234573", "sms-test-ambiguous-first")
+                second = request("0941234573", "sms-test-ambiguous-second")
+                self.assertEqual(self._submit_gateway(payload("0941234573")).json()["state"], "review")
+                first.refresh_from_db()
+                second.refresh_from_db()
+                self.assertEqual(first.status, "pending")
+                self.assertEqual(second.status, "pending")
+
                 set_autopay_emergency_switch(
                     actor=self.operator_a, enabled=False, reason="Stop scoped staging SMS pilot"
                 )
