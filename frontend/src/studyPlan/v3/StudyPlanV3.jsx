@@ -1131,7 +1131,14 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
         {wizardOpen && (
           <Suspense fallback={<LoadingPanel />}>
             <PlanWizardModal
-              materials={materials}
+              materials={materials.filter((material) => (
+                material.added || (
+                  user?.cohort?.code &&
+                  user?.cohort?.program?.code &&
+                  material.cohort?.cohort_code === user.cohort.code &&
+                  material.cohort?.program_code === user.cohort.program.code
+                )
+              ))}
               examPeriods={examPeriods}
               dailyMinutes={todayData?.availability?.daily_minutes ?? 120}
               onClose={() => setWizardOpen(false)}
