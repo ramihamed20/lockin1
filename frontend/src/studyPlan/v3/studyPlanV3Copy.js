@@ -6,6 +6,15 @@
 
 const EN = {
   title: "Study Plan 3.0",
+  workspaceTitle: "My Study Plan",
+  workspaceWelcome: "Start with a plan, not pressure",
+  workspaceFirstPlan: "Create my first plan",
+  workspaceToday: "Today's schedule",
+  workspaceTodayProgress: "Today's progress",
+  workspaceStep: "Step",
+  workspaceGoal: "What is your study goal?",
+  workspaceStudyStyle: "How do you like to study?",
+  workspaceCapacity: "Daily study time from your availability settings",
   subtitle: "Adaptive daily execution across your subjects, exams, and reviews",
   tabToday: "Today",
   tabPlan: "Plan",
@@ -218,6 +227,15 @@ const EN = {
 
 const AR = {
   title: "خطة الدراسة 3.0",
+  workspaceTitle: "خطتي الدراسية",
+  workspaceWelcome: "ابدأ بخطة، وليس بالضغط",
+  workspaceFirstPlan: "إنشاء خطتي الأولى",
+  workspaceToday: "جدول اليوم",
+  workspaceTodayProgress: "تقدم اليوم",
+  workspaceStep: "الخطوة",
+  workspaceGoal: "ما هدفك الدراسي؟",
+  workspaceStudyStyle: "كيف تحب تدرس؟",
+  workspaceCapacity: "وقت الدراسة اليومي من إعدادات التوفر",
   subtitle: "تنفيذ يومي تكيفي عبر موادك وامتحاناتك ومراجعاتك",
   tabToday: "اليوم",
   tabPlan: "الخطة",

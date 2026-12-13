@@ -301,7 +301,8 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
         className={`sp3-task ${done ? "completed" : ""} ${task.pinned ? "pinned" : ""}`}
       >
         <div className="sp3-task-head">
-          <div style={{ minWidth: 0 }}>
+          <span className="sp3-task-symbol" aria-hidden="true">{done ? "✓" : "◷"}</span>
+          <div className="sp3-task-description" style={{ minWidth: 0 }}>
             <h3 className="sp3-task-title">{task.title}</h3>
             <div className="sp3-meta-row" style={{ marginTop: 4 }}>
               <span className="sp3-pill accent">{activityLabel}</span>
@@ -410,6 +411,11 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
   const summary = todayData?.summary || {};
   const rollout = todayData?.rollout || {};
   const over8h = Number(availDraft.daily_minutes) > 480;
+  const emptyWorkspace = plans.length === 0 && todayTasks.length === 0;
+  const dayTotal = Number(summary.total_tasks) || 0;
+  const dayCompleted = Number(summary.completed_tasks) || 0;
+  const dayPercent = dayTotal > 0 ? Math.min(100, Math.max(0, Math.round(dayCompleted / dayTotal * 100))) : 0;
+  const activePlan = plans.find((p) => p.status === "active" || p.status === "rescue_active");
 
   return (
     <Page title={tr("title")} headingHandled>
@@ -417,13 +423,13 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
         <header className="sp3-header">
           <div className="sp3-header-title">
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <h1>{tr("title")}</h1>
+              <h1>{tr("workspaceTitle")}</h1>
               {rollout.shadow_mode && <span className="sp3-pill warn">{tr("shadowBadge")}</span>}
             </div>
             <p>{tr("subtitle")}</p>
           </div>
           <div className="sp3-header-actions">
-            <button type="button" className="btn btn-soft" onClick={() => setWizardOpen(true)}>
+            <button type="button" className="btn btn-primary" onClick={() => setWizardOpen(true)}>
               + {tr("newPlanBtn")}
             </button>
             <button
@@ -436,7 +442,7 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
             </button>
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-soft"
               onClick={() => setAssistantOpen(true)}
             >
               {tr("assistantBtn")}
@@ -501,8 +507,43 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
 
         {/* TAB 1: TODAY */}
         {activeTab === "today" && (
-          <section style={{ display: "grid", gap: 16 }} aria-label={tr("tabToday")}>
-            <div className="sp3-kpis">
+          <section className="sp3-today" aria-label={tr("tabToday")}>
+            {emptyWorkspace ? (
+              <div className="sp3-welcome">
+                <svg className="sp3-welcome-art" viewBox="0 0 160 128" aria-hidden="true" focusable="false">
+                  <circle cx="80" cy="64" r="57" fill="currentColor" opacity=".1" />
+                  <g transform="translate(34 20) rotate(-8 46 43)">
+                    <rect width="92" height="86" rx="13" fill="var(--surface)" stroke="currentColor" strokeOpacity=".25" strokeWidth="2" />
+                    <path d="M0 13Q0 0 13 0H79Q92 0 92 13V26H0Z" fill="currentColor" />
+                    <path d="M23 -4V11M69 -4V11" stroke="var(--text)" strokeWidth="5" strokeLinecap="round" />
+                    {[0,1,2].map((row) => [0,1,2,3].map((col) => (
+                      <rect key={row * 4 + col} x={12 + col * 19} y={35 + row * 16} width="12" height="10" rx="3" fill="currentColor" opacity={row === 1 && col === 2 ? 1 : .16} />
+                    )))}
+                  </g>
+                  <circle cx="126" cy="96" r="20" fill="currentColor" stroke="var(--surface)" strokeWidth="3" />
+                  <path d="m116 96 7 7 13-15" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <div className="sp3-welcome-copy">
+                  <span className="sp3-eyebrow">{formatIsoDay(todayData?.today || calStart)}</span>
+                  <h2>{tr("workspaceWelcome")}</h2>
+                  <p>{tr("noPlansBody")}</p>
+                  <button type="button" className="btn btn-primary" onClick={() => setWizardOpen(true)}>{tr("workspaceFirstPlan")}</button>
+                </div>
+              </div>
+            ) : (
+              <div className="sp3-day-hero">
+                <div className="sp3-day-hero-copy">
+                  <span className="sp3-eyebrow">{formatIsoDay(todayData?.today || calStart)}</span>
+                  <h2>{activePlan?.title || tr("workspaceToday")}</h2>
+                  <p>{tr("workspaceTodayProgress")} · {dayCompleted} / {dayTotal}</p>
+                  <button type="button" className="btn btn-soft compact" onClick={() => selectTab("plan")}>{tr("tabPlan")}</button>
+                </div>
+                <div className="sp3-progress-ring" style={{ "--sp3-progress": dayPercent + "%" }} aria-label={tr("workspaceTodayProgress") + ": " + dayPercent + "%"}>
+                  <span>{dayPercent}%</span>
+                </div>
+              </div>
+            )}
+            <div className="sp3-kpis sp3-today-kpis">
               <div className="sp3-kpi">
                 <small>{tr("summaryPlanned")}</small>
                 <strong>{summary.planned_minutes ?? 0} {tr("minutesUnit")}</strong>
@@ -523,17 +564,7 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
               </div>
             </div>
 
-            {plans.length === 0 && todayTasks.length === 0 ? (
-              <div className="sp3-card" style={{ textAlign: "center", padding: 28 }}>
-                <h2 style={{ margin: 0 }}>{tr("noPlansTitle")}</h2>
-                <p className="sp3-reason">{tr("noPlansBody")}</p>
-                <div>
-                  <button type="button" className="btn btn-primary" onClick={() => setWizardOpen(true)}>
-                    + {tr("newPlanBtn")}
-                  </button>
-                </div>
-              </div>
-            ) : todayTasks.length === 0 ? (
+            {emptyWorkspace ? null : todayTasks.length === 0 ? (
               <div className="sp3-card" style={{ textAlign: "center", padding: 24 }}>
                 <h2 style={{ margin: 0 }}>{tr("noTodayTasksTitle")}</h2>
                 <p className="sp3-reason">{tr("noTodayTasksBody")}</p>
@@ -550,6 +581,7 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
               </div>
             ) : (
               <>
+                <h2 className="sp3-section-title">{tr("workspaceToday")}</h2>
                 <div className="sp3-task-list">
                   {todayTasks.map((task) => renderTaskCard(task))}
                 </div>

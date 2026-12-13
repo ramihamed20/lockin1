@@ -9,6 +9,22 @@ function defaultTargetDate(daysAhead = 14) {
   return d.toISOString().slice(0, 10);
 }
 
+function ChoiceCards({ legend, name, value, onChange, choices }) {
+  return (
+    <fieldset className="sp3-choice-group">
+      <legend>{legend}</legend>
+      <div className="sp3-choice-grid">
+        {choices.map((choice) => (
+          <label key={choice.value} className="sp3-choice" data-selected={value === choice.value}>
+            <input type="radio" name={name} value={choice.value} checked={value === choice.value} onChange={() => onChange(choice.value)} />
+            <span className="sp3-choice-copy"><strong>{choice.label}</strong>{choice.description && <small>{choice.description}</small>}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /**
  * Multi-step Study Plan 3.0 creation wizard (lazy-loaded chunk).
  * Supports both Exam Period and Custom Target Date without an ExamPeriod,
@@ -93,7 +109,7 @@ export default function PlanWizardModal({
         include_companion: includeCompanion
       });
       setPreview(result);
-      setStep(3);
+      setStep(4);
     } catch (err) {
       setError(err?.message || "Feasibility preview failed.");
     } finally {
@@ -157,14 +173,13 @@ export default function PlanWizardModal({
 
   return (
     <div className="sp3-overlay" role="dialog" aria-modal="true" aria-labelledby="sp3-wizard-heading">
-      <div className="sp3-modal">
-        <div className="sp3-task-head">
+      <div className="sp3-modal sp3-wizard">
+        <div className="sp3-task-head sp3-wizard-head">
           <div>
             <h2 id="sp3-wizard-heading" style={{ margin: 0 }}>{tr("wizardTitle")}</h2>
-            <div className="sp3-step-pills" style={{ marginTop: 8 }}>
-              <span className={`sp3-pill ${step === 1 ? "accent" : ""}`}>1. {tr("wizardStep1")}</span>
-              <span className={`sp3-pill ${step === 2 ? "accent" : ""}`}>2. {tr("wizardStep2")}</span>
-              <span className={`sp3-pill ${step === 3 ? "accent" : ""}`}>3. {tr("wizardStep3")}</span>
+            <p className="sp3-wizard-counter">{tr("workspaceStep")} {step} / 4 · {tr(["workspaceGoal", "wizardStep2", "wizardMode", "wizardStep3"][step - 1])}</p>
+            <div className="sp3-wizard-progress" aria-hidden="true">
+              {[1, 2, 3, 4].map((n) => <span key={n} data-complete={n <= step} />)}
             </div>
           </div>
           <button type="button" className="btn btn-soft compact" onClick={onClose} aria-label={tr("closeLabel")}>
@@ -175,7 +190,8 @@ export default function PlanWizardModal({
         {error && <div className="sp3-banner error" role="alert">{error}</div>}
 
         {step === 1 && (
-          <div style={{ display: "grid", gap: 12 }}>
+          <div className="sp3-wizard-stage">
+            <h3>{tr("workspaceGoal")}</h3>
             <div className="sp3-field">
               <label htmlFor="sp3-wiz-title">{tr("wizardPlanTitle")}</label>
               <input
@@ -188,15 +204,13 @@ export default function PlanWizardModal({
               />
             </div>
 
+            <ChoiceCards legend={tr("wizardGoalType")} name="sp3-wiz-goal" value={goalType} onChange={setGoalType}
+              choices={[
+                ...(examPeriods.length ? [{ value: "exam_period", label: tr("goalExam") }] : []),
+                { value: "custom_date", label: tr("goalCustom") }
+              ]}
+            />
             <div className="sp3-form-grid">
-              <div className="sp3-field">
-                <label htmlFor="sp3-wiz-goal">{tr("wizardGoalType")}</label>
-                <select id="sp3-wiz-goal" value={goalType} onChange={(e) => setGoalType(e.target.value)}>
-                  {examPeriods.length > 0 && <option value="exam_period">{tr("goalExam")}</option>}
-                  <option value="custom_date">{tr("goalCustom")}</option>
-                </select>
-              </div>
-
               {goalType === "exam_period" && examPeriods.length > 0 ? (
                 <div className="sp3-field">
                   <label htmlFor="sp3-wiz-exam">{tr("wizardExamSelect")}</label>
@@ -226,47 +240,9 @@ export default function PlanWizardModal({
               )}
             </div>
 
-            <div className="sp3-form-grid">
-              <div className="sp3-field">
-                <label htmlFor="sp3-wiz-mode">{tr("wizardMode")}</label>
-                <select id="sp3-wiz-mode" value={mode} onChange={(e) => setMode(e.target.value)}>
-                  <option value="beginning">{tr("mode_beginning")}</option>
-                  <option value="normal">{tr("mode_normal")}</option>
-                  <option value="custom">{tr("mode_custom")}</option>
-                </select>
-                <small style={{ color: "var(--muted)" }}>{tr(`modeDesc_${mode}`)}</small>
-              </div>
-
-              <div className="sp3-field">
-                <label htmlFor="sp3-wiz-intensity">{tr("wizardIntensity")}</label>
-                <select id="sp3-wiz-intensity" value={intensity} onChange={(e) => setIntensity(e.target.value)}>
-                  <option value="comfortable">{tr("intensity_comfortable")}</option>
-                  <option value="balanced">{tr("intensity_balanced")}</option>
-                  <option value="intensive">{tr("intensity_intensive")}</option>
-                </select>
-              </div>
-
-              <div className="sp3-field">
-                <label htmlFor="sp3-wiz-edition">{tr("wizardEdition")}</label>
-                <select id="sp3-wiz-edition" value={edition} onChange={(e) => setEdition(e.target.value)}>
-                  <option value="university">{tr("wizardEditionUni")}</option>
-                  <option value="lockin">{tr("wizardEditionLockin")}</option>
-                </select>
-              </div>
-            </div>
-
-            <label className="sp3-checkbox-row">
-              <input
-                type="checkbox"
-                checked={includeCompanion}
-                onChange={(e) => setIncludeCompanion(e.target.checked)}
-              />
-              <span>{tr("wizardIncludeCompanion")}</span>
-            </label>
-
             <div className="sp3-task-actions" style={{ justifyContent: "flex-end" }}>
               <button type="button" className="btn btn-soft" onClick={onClose}>{tr("cancelBtn")}</button>
-              <button type="button" className="btn btn-primary" onClick={() => setStep(2)}>
+              <button type="button" className="btn btn-primary" disabled={goalType === "custom_date" ? !targetDate : !examPeriodId} onClick={() => setStep(2)}>
                 {tr("wizardNext")}
               </button>
             </div>
@@ -274,11 +250,11 @@ export default function PlanWizardModal({
         )}
 
         {step === 2 && (
-          <div style={{ display: "grid", gap: 12 }}>
+          <div className="sp3-wizard-stage">
             <strong>{tr("wizardSelectSubjects")}</strong>
             <div className="sp3-form-grid">
               {availableSubjects.map((mat) => (
-                <label key={mat.id} className="sp3-checkbox-row sp3-card" style={{ padding: "8px 12px" }}>
+                <label key={mat.id} className="sp3-checkbox-row sp3-choice" data-selected={selectedSubjectIds.includes(mat.id)}>
                   <input
                     type="checkbox"
                     checked={selectedSubjectIds.includes(mat.id)}
@@ -324,16 +300,43 @@ export default function PlanWizardModal({
                 type="button"
                 className="btn btn-primary"
                 disabled={busy || (goalType === "custom_date" && selectedSubjectIds.length === 0)}
-                onClick={runPreview}
+                onClick={() => setStep(3)}
               >
-                {busy ? "…" : tr("wizardPreviewBtn")}
+                {tr("wizardNext")}
               </button>
             </div>
           </div>
         )}
 
         {step === 3 && (
-          <div style={{ display: "grid", gap: 12 }}>
+          <div className="sp3-wizard-stage">
+            <h3>{tr("workspaceStudyStyle")}</h3>
+            <div className="sp3-capacity-summary">
+              <strong>{dailyMinutes} {tr("minutesUnit")}</strong>
+              <span>{tr("workspaceCapacity")}</span>
+            </div>
+            <ChoiceCards legend={tr("wizardMode")} name="sp3-wiz-mode" value={mode} onChange={setMode}
+              choices={["beginning", "normal", "custom"].map((value) => ({ value, label: tr("mode_" + value), description: tr("modeDesc_" + value) }))}
+            />
+            <ChoiceCards legend={tr("wizardIntensity")} name="sp3-wiz-intensity" value={intensity} onChange={setIntensity}
+              choices={["comfortable", "balanced", "intensive"].map((value) => ({ value, label: tr("intensity_" + value) }))}
+            />
+            <ChoiceCards legend={tr("wizardEdition")} name="sp3-wiz-edition" value={edition} onChange={setEdition}
+              choices={[{ value: "university", label: tr("wizardEditionUni") }, { value: "lockin", label: tr("wizardEditionLockin") }]}
+            />
+            <label className="sp3-checkbox-row">
+              <input type="checkbox" checked={includeCompanion} onChange={(e) => setIncludeCompanion(e.target.checked)} />
+              <span>{tr("wizardIncludeCompanion")}</span>
+            </label>
+            <div className="sp3-task-actions" style={{ justifyContent: "space-between" }}>
+              <button type="button" className="btn btn-soft" disabled={busy} onClick={() => setStep(2)}>{tr("wizardBack")}</button>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={runPreview}>{busy ? "…" : tr("wizardPreviewBtn")}</button>
+            </div>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="sp3-wizard-stage">
             {preview && (
               <>
                 <div className="sp3-kpis">
@@ -363,7 +366,7 @@ export default function PlanWizardModal({
             )}
 
             <div className="sp3-task-actions" style={{ justifyContent: "space-between" }}>
-              <button type="button" className="btn btn-soft" onClick={() => setStep(2)} disabled={busy}>
+              <button type="button" className="btn btn-soft" onClick={() => setStep(3)} disabled={busy}>
                 {tr("wizardBack")}
               </button>
               <button type="button" className="btn btn-primary" onClick={handleCreate} disabled={busy}>
