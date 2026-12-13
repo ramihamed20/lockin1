@@ -13,7 +13,7 @@ import { lazyWithRecovery } from "../../lib/lazyWithRecovery.js";
 import { formatDate, formatDateTime } from "../../lib/i18n.js";
 import { useGlide } from "../../lib/motionGlide.js";
 import { sp3Text } from "./studyPlanV3Copy.js";
-import StudyPlanSettings from "./StudyPlanSettings.jsx";
+import StudyPlanSettings, { availabilityDraft, availabilityInput, OutsideStudyFields } from "./StudyPlanSettings.jsx";
 import "./study-plan-v3.css";
 
 // Heavy sub-views split into separate chunks so opening Today stays lean.
@@ -21,8 +21,7 @@ const PlanWizardModal = lazyWithRecovery(() => import("./PlanWizardModal.jsx"));
 const AnalyticsPanel = lazyWithRecovery(() => import("./AnalyticsPanel.jsx"));
 const AssistantDrawer = lazyWithRecovery(() => import("./AssistantDrawer.jsx"));
 
-// The full catalog is needed only for the wizard, not while switching tabs.
-function CatalogPlanWizard({ user, ...props }) {
+function CatalogPlanMaterials({ user, onClose, children }) {
   const { materials, loading, error, reload } = useCatalogMaterials(user);
   const selected = useMemo(() => materials.filter((material) => (
     hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR) || material.added || (
@@ -36,11 +35,11 @@ function CatalogPlanWizard({ user, ...props }) {
     return <div className="sp3-overlay" role="dialog" aria-modal="true" aria-label="Study plan">
       <div className="sp3-card">
         {loading ? <LoadingPanel /> : <button type="button" className="btn btn-soft" onClick={reload}>Retry / إعادة المحاولة</button>}
-        <button type="button" className="btn btn-soft" onClick={props.onClose}>Close / إغلاق</button>
+        <button type="button" className="btn btn-soft" onClick={onClose}>Close / إغلاق</button>
       </div>
     </div>;
   }
-  return <PlanWizardModal {...props} materials={selected} />;
+  return children(selected);
 }
 
 const TABS = ["today", "plan", "pool", "analytics", "settings"];
@@ -79,14 +78,13 @@ function formatIsoDay(iso) {
 export default function StudyPlanV3({
   user,
   initialToday,
-  examPeriods = [],
   examNotice = null,
   onRetryExams = null,
 }) {
   const { locale } = useI18n();
   const tr = useCallback((key, params) => sp3Text(locale, key, params), [locale]);
   const [searchParams, setSearchParams] = useSearchParams();
-  
+  const canSelectSubjects = hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR);
 
   const rawTab = searchParams.get("tab") || "today";
   const activeTab = TABS.includes(rawTab) ? rawTab : "today";
@@ -106,6 +104,7 @@ export default function StudyPlanV3({
 
   // Lazy overlays
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [outsidePlan, setOutsidePlan] = useState(null);
   const [taskFilter, setTaskFilter] = useState("all");
   const filterRef = useRef(null);
   useGlide(filterRef, "[aria-pressed='true']", taskFilter);
@@ -142,60 +141,18 @@ export default function StudyPlanV3({
   useEffect(() => () => { calendarRequest.current?.abort(); poolRequest.current?.abort(); }, []);
 
   // Settings tab: shared availability form
-  const [availDraft, setAvailDraft] = useState(() => ({
-    daily_minutes: initialToday?.availability?.daily_minutes ?? 120,
-    session_minutes: initialToday?.availability?.session_minutes ?? 45,
-    mode: initialToday?.availability?.mode ?? "normal",
-    study_rhythm: initialToday?.availability?.study_rhythm ?? "mixed",
-    timezone: initialToday?.availability?.timezone ?? "Africa/Tripoli",
-    post_exam_study_enabled: initialToday?.availability?.post_exam_study_enabled ?? true,
-    post_exam_capacity_pct: initialToday?.availability?.post_exam_capacity_pct ?? 40,
-    daily_review_share_pct: initialToday?.availability?.daily_review_share_pct ?? 20,
-    acknowledge_over_8h: Boolean(initialToday?.availability?.high_hours_acknowledged_at),
-    revision: initialToday?.availability?.revision ?? 0
-  }));
+  const [availDraft, setAvailDraft] = useState(() => availabilityDraft(initialToday?.availability));
 
   const refreshToday = useCallback(async () => {
     try {
       const fresh = await studyPlanV3Api.getToday({ user });
       setTodayData(fresh);
-      setConflict(false);
-      if (fresh.availability) {
-        setAvailDraft((prev) => ({
-          ...prev,
-          daily_minutes: fresh.availability.daily_minutes,
-          session_minutes: fresh.availability.session_minutes,
-          mode: fresh.availability.mode,
-          study_rhythm: fresh.availability.study_rhythm,
-          timezone: fresh.availability.timezone,
-          post_exam_study_enabled: fresh.availability.post_exam_study_enabled,
-          post_exam_capacity_pct: fresh.availability.post_exam_capacity_pct,
-          daily_review_share_pct: fresh.availability.daily_review_share_pct,
-          acknowledge_over_8h: Boolean(fresh.availability.high_hours_acknowledged_at),
-          revision: fresh.availability.revision
-        }));
-      }
       return fresh;
     } catch (err) {
       setBanner({ tone: "error", text: err?.message || "Refresh failed." });
       return null;
     }
   }, [user]);
-
-  // Refresh silently when returning to tab (immediate reflection after completing PDF/Quiz activity)
-  useEffect(() => {
-    const onFocus = () => {
-      if (document.visibilityState !== "hidden" && !busyKey) {
-        void refreshToday();
-      }
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
-    };
-  }, [busyKey, refreshToday]);
 
   const loadCalendarAndRevisions = useCallback(async () => {
     calendarRequest.current?.abort();
@@ -261,10 +218,28 @@ export default function StudyPlanV3({
     return () => poolRequest.current?.abort();
   }, [activeTab, poolTier, poolState, loadPool]);
 
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "hidden" || busyKey || wizardOpen || outsidePlan) return;
+      void refreshToday();
+      if (activeTab === "plan") void loadCalendarAndRevisions();
+      if (activeTab === "pool") void loadPool(0, false);
+    };
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [activeTab, busyKey, loadCalendarAndRevisions, loadPool, outsidePlan, refreshToday, wizardOpen]);
+
   async function runAction(key, fn, { reloadPlan = false, reloadPool = false } = {}) {
     if (busyKey) return;
     setBusyKey(key);
     setBanner(null);
+    setConflict(false);
     try {
       await fn();
       calendarFresh.current.at = 0;
@@ -274,6 +249,11 @@ export default function StudyPlanV3({
       if (reloadPool || activeTab === "pool") await loadPool(0, false);
     } catch (err) {
       if (err?.status === 409) {
+        const fresh = await refreshToday();
+        if (fresh?.availability && key === "save-avail") {
+          setAvailDraft((previous) => ({ ...previous, revision: fresh.availability.revision }));
+        }
+        if (key === "save-outside") setOutsidePlan(null);
         setConflict(true);
       } else {
         setBanner({ tone: "error", text: err?.message || "Action failed." });
@@ -348,22 +328,26 @@ export default function StudyPlanV3({
 
   async function handleSaveAvailability(e) {
     e.preventDefault();
-    const dailyM = Number(availDraft.daily_minutes);
     await runAction("save-avail", async () => {
-      await studyPlanV3Api.saveAvailability({
-        expected_revision: availDraft.revision,
-        daily_minutes: dailyM,
-        session_minutes: Number(availDraft.session_minutes),
-        mode: availDraft.mode,
-        study_rhythm: availDraft.study_rhythm,
-        timezone: availDraft.timezone,
-        post_exam_study_enabled: Boolean(availDraft.post_exam_study_enabled),
-        post_exam_capacity_pct: Number(availDraft.post_exam_capacity_pct),
-        daily_review_share_pct: Number(availDraft.daily_review_share_pct),
-        acknowledge_over_8h: dailyM > 480 ? Boolean(availDraft.acknowledge_over_8h) : false
-      });
+      const saved = await studyPlanV3Api.saveAvailability(availabilityInput(availDraft));
+      setAvailDraft(availabilityDraft(saved));
       setBanner({ tone: "success", text: tr("settingsSaved") });
     });
+  }
+
+  function saveOutsideStudy(event) {
+    event.preventDefault();
+    void runAction("save-outside", async () => {
+      await studyPlanV3Api.updatePlan(outsidePlan.plan.id, {
+        expected_revision: outsidePlan.plan.revision,
+        exclusions: [
+          ...(outsidePlan.plan.exclusions || []).filter((item) => item.reason !== "studied_externally")
+            .map(({ sheet_id, reason }) => ({ sheet_id, reason })),
+          ...outsidePlan.selected.map((sheet_id) => ({ sheet_id, reason: "studied_externally" }))
+        ]
+      });
+      setOutsidePlan(null);
+    }, { reloadPlan: true });
   }
 
   function renderTaskCard(task, { compact = false } = {}) {
@@ -536,9 +520,6 @@ export default function StudyPlanV3({
         {conflict && (
           <div className="sp3-banner conflict" role="alert">
             <span>{tr("conflictBanner")}</span>
-            <button type="button" className="btn btn-soft compact" onClick={refreshToday}>
-              {tr("refreshBtn")}
-            </button>
           </div>
         )}
         {banner && (
@@ -595,7 +576,7 @@ export default function StudyPlanV3({
               tabIndex={activeTab === key ? 0 : -1}
               className="sp3-tab"
               onKeyDown={(event) => {
-                const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+                  const rtl = window.getComputedStyle(event.currentTarget).direction === "rtl";
                 const direction = event.key === "ArrowRight" ? (rtl ? -1 : 1) : event.key === "ArrowLeft" ? (rtl ? 1 : -1) : 0;
                 if (!direction && event.key !== "Home" && event.key !== "End") return;
                 event.preventDefault();
@@ -759,12 +740,17 @@ export default function StudyPlanV3({
                             <span className={`sp3-pill ${p.status === "rescue_active" ? "warn" : p.status === "paused" ? "" : "ok"}`}>
                               {tr(`planStatus_${p.status}`)}
                             </span>
-                            <span className="sp3-pill">{tr(`mode_${p.mode}`)}</span>
-                            <span className="sp3-pill">{tr(`intensity_${p.intensity}`)}</span>
                             <span>{formatIsoDay(p.target_date)}</span>
                           </div>
                         </div>
                         <div className="sp3-task-actions">
+                          <button type="button" className="btn btn-soft compact" disabled={Boolean(busyKey)}
+                            onClick={() => setOutsidePlan({
+                              plan: p,
+                              selected: (p.exclusions || []).filter((item) => item.reason === "studied_externally").map((item) => item.sheet_id)
+                            })}>
+                            {tr("wizardExternalExclude")}
+                          </button>
                           {p.status === "paused" ? (
                             <button
                               type="button"
@@ -1087,13 +1073,34 @@ export default function StudyPlanV3({
           onConfirm={() => void handleDeletePlan()}
         />
 
+        {outsidePlan && (
+          <CatalogPlanMaterials user={user} onClose={() => setOutsidePlan(null)}>
+          {(authorizedMaterials) => (
+          <div className="sp3-overlay">
+            <form className="sp3-modal" role="dialog" aria-modal="true" aria-labelledby="sp3-outside-heading" onSubmit={saveOutsideStudy}>
+              <h2 id="sp3-outside-heading">{tr("wizardExternalExclude")}</h2>
+              <OutsideStudyFields materials={authorizedMaterials.filter((material) =>
+                outsidePlan.plan.scopes?.some((scope) => scope.catalog_subject_id === material.id))}
+                selected={outsidePlan.selected} onChange={(selected) => setOutsidePlan((current) => ({ ...current, selected }))} tr={tr} />
+              <div className="sp3-task-actions">
+                <button type="button" className="btn btn-soft" disabled={Boolean(busyKey)} onClick={() => setOutsidePlan(null)}>{tr("cancelBtn")}</button>
+                <button type="submit" className="btn btn-primary" disabled={Boolean(busyKey)}>{tr("settingsSaveBtn")}</button>
+              </div>
+            </form>
+          </div>
+          )}
+          </CatalogPlanMaterials>
+        )}
+
         {/* Lazy-loaded Plan Creation Wizard */}
         {wizardOpen && (
           <Suspense fallback={<LoadingPanel />}>
-            <CatalogPlanWizard
-              user={user}
-              examPeriods={examPeriods}
-              dailyMinutes={todayData?.availability?.daily_minutes ?? 120}
+            <CatalogPlanMaterials user={user} onClose={() => setWizardOpen(false)}>
+            {(authorizedMaterials) => (
+            <PlanWizardModal
+              materials={authorizedMaterials}
+              availability={todayData?.availability}
+              canSelectSubjects={canSelectSubjects}
               onClose={() => setWizardOpen(false)}
               onCreated={(plan) => {
                 setWizardOpen(false);
@@ -1103,10 +1110,14 @@ export default function StudyPlanV3({
                     ? "wizardNoWork"
                     : "wizardAwaitingCapacity") });
                 }
-                void refreshToday();
+                void refreshToday().then((fresh) => {
+                  if (fresh?.availability) setAvailDraft(availabilityDraft(fresh.availability));
+                });
                 if (activeTab === "plan") void loadCalendarAndRevisions();
               }}
             />
+            )}
+            </CatalogPlanMaterials>
           </Suspense>
         )}
 

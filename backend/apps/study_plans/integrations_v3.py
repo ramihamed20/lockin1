@@ -42,6 +42,7 @@ from .v3_services import (
     _ACTIVE_PLAN_STATUSES,
     is_v3_enabled_for_user,
     promote_curriculum_backlog,
+    queue_progress_replan,
     upsert_pool_item,
 )
 
@@ -155,6 +156,7 @@ def record_question_retry_zero_xp(
     StudentLearningProfile.objects.update_or_create(
         user=user, defaults={"last_activity_at": timezone.now()}
     )
+    queue_progress_replan(user)
     return {
         "recorded": True,
         "retry_log_id": str(log.id),
@@ -234,6 +236,7 @@ def _complete_matching_task(item: StudyPlanItem) -> None:
             "updated_at",
         ]
     )
+    queue_progress_replan(item.user)
     pool = item.pool_item
     if pool is None or (
         (pool.page_start, pool.page_end, pool.question_ids)
@@ -278,6 +281,7 @@ def reconcile_question_answer(*, user_id: UUID, answer_id: UUID) -> None:
     sheet = answer.version.source_learning_object if answer else None
     if answer is None or sheet is None or sheet.published_version_id is None:
         return
+    queue_progress_replan(user)
     tasks = list(
         _open_tasks(user, activity=StudyPlanItem.Activity.QUESTIONS)
         .filter(content_version_id=sheet.published_version_id)
@@ -350,6 +354,7 @@ def _on_review_answer(event: ReviewAnswerRecorded) -> None:
     answer = ReviewAnswerLog.objects.filter(pk=event.answer_id, user=user).first()
     if answer is None:
         return
+    queue_progress_replan(user)
     for task in _open_tasks(user, activity=StudyPlanItem.Activity.REVIEW).filter(
         review_item_id=answer.review_item_id,
         created_at__lte=answer.answered_at,

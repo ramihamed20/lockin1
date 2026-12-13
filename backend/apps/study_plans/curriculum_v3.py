@@ -24,8 +24,13 @@ from .curriculum_sources_v3 import (
     mastery_quiz_minutes,
     unattempted_written_questions,
 )
-from .learning_snapshot import student_exam_periods, student_exam_schedules
+from .learning_snapshot import (
+    student_exam_periods,
+    student_exam_schedules,
+    student_exam_schedules_for_periods,
+)
 from .question_sampler_v3 import sample_stratified_questions
+from .services import plan_today, profile_for
 from .v3_models import (
     PlanTaskLink,
     SheetDifficultyProfile,
@@ -147,7 +152,9 @@ def refresh_curriculum(
         if assessment_version is not None:
             mastery_assessments[assessment_version.academic_node_id].append(assessment_version)
     due_reviews: dict[UUID, list[ReviewItem]] = defaultdict(list)
-    for review_item in due_review_items(user).filter(subject_id__in=node_ids)[:80]:
+    for review_item in due_review_items(
+        user, through=timezone.now() + timedelta(days=7)
+    ).filter(subject_id__in=node_ids)[:80]:
         if review_item.subject_id:
             due_reviews[review_item.subject_id].append(review_item)
     companion_sources = (
@@ -172,11 +179,21 @@ def refresh_curriculum(
     }
     eligible_periods = (
         {period.pk: period for period in student_exam_periods(user=user)}
-        if any(plan.exam_period_id for plan in plans)
+        if any(
+            plan.exam_period_id or plan.goal_type == StudyPlan.GoalType.CONTINUOUS for plan in plans
+        )
         else {}
     )
     links_by_plan: dict[UUID, set[UUID]] = defaultdict(set)
     checkpoints: dict[tuple[UUID, str], list[dict[str, Any]]] = {}
+    continuous_exam_dates: dict[UUID, date] = {}
+    if any(plan.goal_type == StudyPlan.GoalType.CONTINUOUS for plan in plans):
+        today = plan_today(profile_for(user))
+        for schedule in student_exam_schedules_for_periods(
+            user=user, periods=list(eligible_periods.values())
+        ):
+            if schedule.scheduled_on >= today:
+                continuous_exam_dates.setdefault(schedule.subject_id, schedule.scheduled_on)
 
     for plan in plans:
         period = eligible_periods.get(plan.exam_period_id) if plan.exam_period_id else None
@@ -187,6 +204,8 @@ def refresh_curriculum(
         if period is not None:
             for schedule in student_exam_schedules(user=user, period=period):
                 schedules.setdefault(schedule.subject_id, schedule.scheduled_on)
+        elif plan.goal_type == StudyPlan.GoalType.CONTINUOUS:
+            schedules = continuous_exam_dates
 
         excluded = {entry.sheet_id for entry in plan.exclusions.all()}
         for scope in scopes_by_plan[plan.pk]:
@@ -199,6 +218,8 @@ def refresh_curriculum(
                 deadlines.append(scope.subject_deadline)
             if period is not None:
                 deadlines.append(schedules.get(subject.pk, period.starts_on) - timedelta(days=1))
+            elif subject.pk in schedules:
+                deadlines.append(schedules[subject.pk] - timedelta(days=1))
             deadline = min(deadlines)
             if subject.pk not in written_by_subject:
                 written_by_subject[subject.pk] = [
@@ -222,7 +243,11 @@ def refresh_curriculum(
                     estimated_minutes=max(5, len(written_ids) * 4),
                 )
                 links_by_plan[plan.pk].add(written.pk)
-            eligible_sheets = {sheet.pk for sheet in grouped[subject.pk] if sheet_matches_exam(sheet, period.kind if period else None)} - excluded
+            eligible_sheets = {
+                sheet.pk
+                for sheet in grouped[subject.pk]
+                if sheet_matches_exam(sheet, period.kind if period else None)
+            } - excluded
             if explicit:
                 eligible_sheets &= explicit
             for written_exam in written_exams[subject.pk]:
@@ -309,9 +334,7 @@ def refresh_curriculum(
                     config=config,
                 )
                 rate = max(1.0, estimate.reading_minutes / target.pages)
-                chunk_pages = max(
-                    1, int((10 if plan.mode == StudyPlan.Mode.BEGINNING else 25) / rate)
-                )
+                chunk_pages = max(1, int(60 / rate))
                 items = attach_reading_range_to_plan(
                     user,
                     plan=plan,

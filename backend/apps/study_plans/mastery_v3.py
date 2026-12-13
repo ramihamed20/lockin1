@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -102,6 +102,38 @@ def compute_bayesian_mastery(
         sample_size=n,
         student_level=level,
     )
+
+
+def recent_planning_mastery(
+    user: User, sheet_subjects: dict[UUID, str], *, now: datetime
+) -> dict[str, float]:
+    """Use the latest graded result per published question in the active curriculum."""
+    if not sheet_subjects:
+        return {}
+    attempts: dict[UUID, tuple[str, bool, datetime]] = {}
+    for model in (QuestionAnswer, QuestionRetryLog):
+        rows = model.objects.filter(
+            user=user,
+            version__source_learning_object_id__in=sheet_subjects,
+            version_id=F("question__published_version_id"),
+            question__retired_at__isnull=True,
+            answered_at__range=(now - timedelta(days=60), now),
+        ).values_list(
+            "question_id", "version__source_learning_object_id", "is_correct", "answered_at"
+        )
+        for question_id, sheet_id, correct, answered_at in rows.iterator(chunk_size=1000):
+            previous = attempts.get(question_id)
+            if previous is None or answered_at > previous[2]:
+                attempts[question_id] = (sheet_subjects[sheet_id], correct, answered_at)
+    outcomes: dict[str, list[tuple[bool, float]]] = defaultdict(list)
+    for subject, correct, answered_at in attempts.values():
+        outcomes[subject].append((correct, (now - answered_at).total_seconds() / 86400))
+    scores = {}
+    for subject, history in outcomes.items():
+        score = compute_bayesian_mastery(history).mastery_score
+        if score is not None:
+            scores[subject] = score
+    return scores
 
 
 def determine_sheet_state(

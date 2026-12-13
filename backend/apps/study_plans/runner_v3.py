@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from math import ceil
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.db.models import Exists, F, Min, OuterRef, Q, QuerySet, Sum
@@ -17,23 +18,24 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.entitlements.services import entitlement_decision
+from apps.intelligence.study_plan_policy import choose_study_plan_policy
 
 from .curriculum_v3 import refresh_curriculum
+from .integrations_v3 import reconcile_open_plan_evidence
 from .learning_snapshot import (
     exam_plan_target_date,
     student_exam_periods,
     student_exam_schedules_for_periods,
 )
-from .integrations_v3 import reconcile_open_plan_evidence
+from .mastery_v3 import recent_planning_mastery
 from .models import StudyPlanItem, StudyPlanProfile
 from .scheduler_v3 import (
     V3FixedWork,
     V3WorkUnit,
-    beginner_daily_cap,
     build_horizon_capacities,
     build_schedule_v3,
 )
-from .services import beginner_progress, plan_today, profile_for
+from .services import plan_today, profile_for
 from .v3_models import (
     AUTO_REPLAN_INTERVAL_HOURS,
     PlanRevision,
@@ -115,9 +117,15 @@ def replan_user_v3(
 
     for plan in active_plans:
         period = periods_by_id.get(plan.exam_period_id)
-        if period is None:
+        if period is not None:
+            target = exam_plan_target_date(period, student_exam_schedules(user=user, period=period))
+        elif (
+            plan.goal_type == StudyPlan.GoalType.CONTINUOUS
+            and plan.target_date < today + timedelta(days=28)
+        ):
+            target = today + timedelta(days=42)
+        else:
             continue
-        target = exam_plan_target_date(period, student_exam_schedules(user=user, period=period))
         if target != plan.target_date:
             StudyPlan.objects.filter(pk=plan.pk).update(
                 target_date=target, next_replan_at=now, revision=F("revision") + 1, updated_at=now
@@ -155,6 +163,8 @@ def replan_user_v3(
 
     # Exam schedule dates for exam-period plans.
     exam_days: dict[date, tuple[list[str], bool]] = {}
+    if any(plan.goal_type == StudyPlan.GoalType.CONTINUOUS for plan in active_plans):
+        periods = list(student_exam_periods(user=user))
     if periods:
         schedules = [
             schedule
@@ -180,6 +190,7 @@ def replan_user_v3(
         date_minutes=dict(profile.date_minutes or {}),
         exam_days=exam_days,
     )
+    unavailable_days = {day.day for day in capacities if day.minutes == 0}
 
     # Fixed/locked/completed work inside the horizon occupies daily capacity first.
     locked_items = list(
@@ -207,6 +218,12 @@ def replan_user_v3(
                 status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
                 pool_item_id__in=protected_pool_ids,
             )
+        )
+        .exclude(
+            scheduled_date__in=unavailable_days,
+            status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
+            auto_assigned=True,
+            pool_item__isnull=False,
         )
         .only(
             "id",
@@ -268,11 +285,17 @@ def replan_user_v3(
     exam_units: list[V3WorkUnit] = []
     checkpoint_units: list[V3WorkUnit] = []
     checkpoint_keys_by_version: dict[UUID, list[str]] = defaultdict(list)
-    for item in pool_qs.order_by(
+    local_zone = ZoneInfo(profile.timezone)
+    for item in pool_qs.select_related("review_item").order_by(
         "content_version_id", "source_file_id", "edition", "page_start", "id"
     ):
         deadline: date = getattr(item, "effective_deadline", None) or horizon_end
         earliest = max(today, item.deferred_until) if item.deferred_until else today
+        if item.review_item and item.review_item.next_review_at:
+            due = timezone.localdate(item.review_item.next_review_at, local_zone)
+            earliest = max(earliest, due)
+            if earliest > deadline:
+                continue
         common: dict[str, Any] = {
             "earliest": earliest,
             "deadline": deadline,
@@ -427,9 +450,47 @@ def replan_user_v3(
         status__in=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.IN_PROGRESS),
     ).exists()
 
-    primary_mode = plans_to_replan[0].mode
-    beg_days = (
-        beginner_progress(user, today)["completed_days"] if primary_mode == "beginning" else 0
+    sheet_subjects = {
+        sheet_id: str(subject_id)
+        for sheet_id, subject_id in PlanTaskLink.objects.filter(
+            plan__in=plans_to_replan,
+            suppressed_for_plan=False,
+            pool_item__sheet__isnull=False,
+            pool_item__catalog_subject__isnull=False,
+        ).values_list("pool_item__sheet_id", "pool_item__catalog_subject_id").distinct()
+    }
+    occupied: dict[date, int] = defaultdict(int)
+    for fixed in fixed_work:
+        occupied[fixed.day] += fixed.minutes
+    planned_capacity = {
+        day.day: max(
+            0,
+            (
+                round(day.minutes * profile.post_exam_capacity_pct / 100)
+                if day.exam_has_ends_at and profile.post_exam_study_enabled else
+                0 if day.exam_subjects else day.minutes
+            ) - occupied[day.day],
+        )
+        for day in capacities
+    }
+    policy = choose_study_plan_policy(
+        work=units,
+        capacity=planned_capacity,
+        mastery=recent_planning_mastery(user, sheet_subjects, now=now),
+        observed=bool(learning and (learning.sample_counts or learning.last_activity_at)),
+        reading_speed=learning.u_reading if learning and learning.u_confidence >= 0.4 else 1.0,
+    )
+    units = [
+        replace(unit, priority=unit.priority + policy.priorities.get(unit.subject, 0))
+        for unit in units
+    ]
+    capacities = tuple(
+        replace(
+            day,
+            minutes=max(min(60, day.minutes), day.minutes * policy.capacity_pct // 100),
+        )
+        if not day.exam_subjects else day
+        for day in capacities
     )
     was_rescue = any(p.rescue_active for p in plans_to_replan)
 
@@ -437,14 +498,13 @@ def replan_user_v3(
         tuple(units),
         capacities,
         fixed_work,
-        mode=primary_mode,
-        beginner_completed_days=beg_days,
         was_rescue_active=was_rescue,
         rescue_enter=float(cfg.get("rescue_enter_feasibility", 0.90)),
         rescue_exit=float(cfg.get("rescue_exit_feasibility", 1.00)),
         post_exam_study_enabled=profile.post_exam_study_enabled,
         post_exam_capacity_pct=profile.post_exam_capacity_pct,
-        daily_review_share_pct=profile.daily_review_share_pct,
+        daily_review_share_pct=policy.review_share_pct,
+        max_slice_minutes=policy.session_minutes,
         days_since_last_activity=days_absent,
         has_missed_tasks=has_missed,
         silent_absence_days=int(cfg.get("silent_absence_days", 4)),
@@ -472,7 +532,7 @@ def replan_user_v3(
                 "scheduled_date": assign.day,
                 "duration_minutes": assign.minutes,
                 "slice_index": assign.slice_index,
-                "plan_mode": primary_mode,
+                "plan_mode": policy.mode,
                 "auto_assigned": True,
             }
         )
@@ -485,6 +545,7 @@ def replan_user_v3(
         config_version=cfg_version,
         client_request_id=client_request_id,
         preserve_pool_ids=protected_pool_ids,
+        unavailable_days=unavailable_days,
     )
 
     # Advance the automatic due time from this successful calculation.
@@ -493,6 +554,8 @@ def replan_user_v3(
     StudyPlan.objects.filter(pk__in=[p.pk for p in plans_to_replan]).update(
         rescue_active=result.rescue_active,
         status=new_status,
+        mode=policy.mode,
+        intensity=policy.intensity,
         last_replan_at=now,
         next_replan_at=next_due,
         updated_at=now,
@@ -537,9 +600,6 @@ def available_study_minutes(
         if not profile.post_exam_study_enabled or any(exam.ends_at is None for exam in exams):
             return 0
         capacity = capacity * profile.post_exam_capacity_pct // 100
-    if plans.order_by("target_date", "id").values_list("mode", flat=True).first() == "beginning":
-        completed_days = beginner_progress(profile.user, plan_today(profile))["completed_days"]
-        capacity = min(capacity, beginner_daily_cap(completed_days))
     return capacity
 
 

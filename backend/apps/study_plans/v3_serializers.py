@@ -24,7 +24,6 @@ class V3AvailabilityWriteSerializer(StrictSerializer):
     )
     weekdays = serializers.ListField(
         child=serializers.IntegerField(min_value=0, max_value=6),
-        min_length=1,
         max_length=7,
         required=False,
     )
@@ -66,7 +65,8 @@ class V3AvailabilityWriteSerializer(StrictSerializer):
             raise serializers.ValidationError("Too many date overrides (max 90).")
         for key in value:
             try:
-                date.fromisoformat(key)
+                if date.fromisoformat(key).isoformat() != key:
+                    raise ValueError
             except ValueError as exc:
                 raise serializers.ValidationError(f"Invalid ISO date: {key}") from exc
         return value
@@ -93,12 +93,13 @@ class V3PlanExclusionInputSerializer(StrictSerializer):
 
 class V3StudyPlanCreateSerializer(StrictSerializer):
     client_request_id = serializers.UUIDField(required=False)
-    title = serializers.CharField(max_length=180, trim_whitespace=True)
+    availability = V3AvailabilityWriteSerializer(required=False)
+    title = serializers.CharField(max_length=180, trim_whitespace=True, required=False)
     mode = serializers.ChoiceField(
         choices=StudyPlan.Mode.choices, required=False, default=StudyPlan.Mode.NORMAL
     )
     goal_type = serializers.ChoiceField(
-        choices=StudyPlan.GoalType.choices, required=False, default=StudyPlan.GoalType.CUSTOM_DATE
+        choices=StudyPlan.GoalType.choices, required=False
     )
     exam_period_id = serializers.UUIDField(required=False, allow_null=True)
     target_date = serializers.DateField(required=False, allow_null=True)
@@ -112,7 +113,7 @@ class V3StudyPlanCreateSerializer(StrictSerializer):
     )
     auto_replan_enabled = serializers.BooleanField(required=False, default=True)
     include_companion = serializers.BooleanField(required=False, default=False)
-    scopes = V3PlanScopeInputSerializer(many=True, required=False, default=list)
+    scopes = V3PlanScopeInputSerializer(many=True, required=False)
     exclusions = V3PlanExclusionInputSerializer(many=True, required=False, default=list)
 
 

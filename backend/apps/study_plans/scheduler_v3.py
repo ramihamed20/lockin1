@@ -279,8 +279,8 @@ def build_schedule_v3(
             past_rank,
             u.deadline,
             0 if u.is_past_years else 1,
-            -round(pressure, 4),
             -u.priority,
+            -round(pressure, 4),
             u.key,
         )
 
@@ -424,7 +424,7 @@ def build_schedule_v3(
                     d_idx = _find_next_open(d_idx + 1)
                 else:
                     # Divisible activity: take bounded slice (at least min_slice unless finishing).
-                    take = min(avail_today, remaining, max_slice_minutes)
+                    take = min(avail_today, remaining, max(max_slice_minutes, u.minutes_per_page))
                     if u.minutes_per_page:
                         take -= take % u.minutes_per_page
                     minimum_slice = u.minutes_per_page or min_slice_minutes
@@ -549,14 +549,14 @@ def build_horizon_capacities(
     for offset in range(total_days):
         day = start + timedelta(days=offset)
         iso = day.isoformat()
-        if iso in dm:
+        if day.weekday() not in wd:
+            mins = 0
+        elif iso in dm:
             mins = int(dm[iso])
         elif str(day.weekday()) in wm:
             mins = int(wm[str(day.weekday())])
-        elif day.weekday() in wd:
-            mins = int(daily_minutes)
         else:
-            mins = 0
+            mins = int(daily_minutes)
         ex_subjs, has_end = exams.get(day, ([], False))
         result.append(
             V3DayCapacity(

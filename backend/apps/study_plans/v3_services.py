@@ -268,7 +268,9 @@ def availability_payload(profile: StudyPlanProfile) -> dict[str, Any]:
 
 
 @transaction.atomic
-def save_availability(user: User, data: dict[str, Any]) -> dict[str, Any]:
+def save_availability(
+    user: User, data: dict[str, Any], *, replan: bool = True
+) -> dict[str, Any]:
     """Update student availability up to 960 min/day with mandatory confirmation above 480."""
     User.objects.select_for_update().get(pk=user.pk)
     profile = StudyPlanProfile.objects.filter(user=user).first()
@@ -349,7 +351,7 @@ def save_availability(user: User, data: dict[str, Any]) -> dict[str, Any]:
 
     profile.revision = current_rev + 1
     profile.save()
-    if StudyPlan.objects.filter(user=user, status__in=_ACTIVE_PLAN_STATUSES).exists():
+    if replan and StudyPlan.objects.filter(user=user, status__in=_ACTIVE_PLAN_STATUSES).exists():
         from .runner_v3 import replan_user_v3
 
         replan_user_v3(user, trigger=PlanRevision.Trigger.SETTINGS_CHANGE)
@@ -784,36 +786,52 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
         if existing is not None:
             return _plan_creation_payload(existing.id, user)
 
-    if getattr(settings, "STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP", True):
-        if StudyPlan.objects.filter(user=user, status=StudyPlan.Status.ACTIVE).exists():
-            raise ValidationError(
-                {
-                    "detail": (
-                        "Only one active study plan is supported during the initial launch. "
-                        "Pause or delete your current active plan before creating a new one. / "
-                        "يُسمح بخطة دراسية نشطة واحدة فقط في الإطلاق الأولي. "
-                        "أوقف خطتك الحالية مؤقتًا أو احذفها قبل إنشاء خطة جديدة."
-                    )
-                },
-                code="single_active_plan_mvp",
-            )
+    if (
+        getattr(settings, "STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP", True)
+        and StudyPlan.objects.filter(user=user, status__in=_ACTIVE_PLAN_STATUSES).exists()
+    ):
+        raise ValidationError(
+            {
+                "detail": (
+                    "Only one active study plan is supported during the initial launch. "
+                    "Pause or delete your current active plan before creating a new one. / "
+                    "يُسمح بخطة دراسية نشطة واحدة فقط في الإطلاق الأولي. "
+                    "أوقف خطتك الحالية مؤقتًا أو احذفها قبل إنشاء خطة جديدة."
+                )
+            },
+            code="single_active_plan_mvp",
+        )
 
+    if "availability" in data:
+        save_availability(user, data["availability"], replan=False)
     profile = profile_for(user)
     today = plan_today(profile)
-    goal_type = data.get("goal_type", StudyPlan.GoalType.CUSTOM_DATE)
+    goal_type = data.get("goal_type")
     exam_period: ExamPeriod | None = None
     target_date: date | None = data.get("target_date")
+    if goal_type is None:
+        if data.get("exam_period_id"):
+            goal_type = StudyPlan.GoalType.EXAM_PERIOD
+        elif target_date is not None:
+            goal_type = StudyPlan.GoalType.CUSTOM_DATE
+        else:
+            exam_period = student_exam_periods(user=user).order_by("starts_on", "id").first()
+            goal_type = (
+                StudyPlan.GoalType.EXAM_PERIOD if exam_period else StudyPlan.GoalType.CONTINUOUS
+            )
 
     if goal_type == StudyPlan.GoalType.EXAM_PERIOD:
-        period_id = data.get("exam_period_id")
-        if period_id is None:
-            raise ValidationError({"exam_period_id": "Exam period is required."})
-        exam_period = student_exam_periods(user=user).filter(pk=period_id).first()
+        if exam_period is None:
+            exam_period = (
+                student_exam_periods(user=user).filter(pk=data.get("exam_period_id")).first()
+            )
         if exam_period is None:
             raise ValidationError({"exam_period_id": "Exam period is not available for you."})
         target_date = exam_plan_target_date(
             exam_period, student_exam_schedules(user=user, period=exam_period)
         )
+    elif goal_type == StudyPlan.GoalType.CONTINUOUS:
+        target_date = today + timedelta(days=42)
     elif target_date is None:
         raise ValidationError({"target_date": "Target date is required for a custom plan."})
 
@@ -825,15 +843,15 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
 
     plan = StudyPlan.objects.create(
         user=user,
-        title=data["title"].strip(),
-        mode=data.get("mode", StudyPlan.Mode.NORMAL),
+        title=data.get("title") or (
+            exam_period.title if exam_period else
+            "خطة الدراسة" if user.preferred_language == "ar" else "Study plan"
+        ),
         goal_type=goal_type,
         exam_period=exam_period,
         target_date=target_date,
         edition=data.get("edition", "university"),
-        intensity=data.get("intensity", StudyPlan.Intensity.BALANCED),
         status=StudyPlan.Status.ACTIVE,
-        auto_replan_enabled=bool(data.get("auto_replan_enabled", True)),
         include_companion=bool(data.get("include_companion", False)),
         next_replan_at=next_replan,
         client_request_id=client_request_id,
@@ -842,6 +860,20 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
     scopes_data = data.get("scopes") or []
     if not scopes_data and exam_period is not None:
         scopes_data = exam_plan_default_scopes(user=user, period=exam_period)
+        if not scopes_data:
+            schedules = student_exam_schedules(user=user, period=exam_period)
+            scopes_data = [
+                {"catalog_subject_id": subject_id}
+                for subject_id in dict.fromkeys(schedule.subject_id for schedule in schedules)
+            ]
+    scope_was_automatic = "scopes" not in data
+    if not scopes_data and scope_was_automatic:
+        scopes_data = [
+            {"catalog_subject_id": subject_id}
+            for subject_id in student_subjects(user).filter(
+                Q(cohort_id=user.cohort_id) | Q(student_additions__user=user)
+            ).values_list("pk", flat=True).distinct()
+        ]
     _apply_scopes_and_exclusions(user, plan, scopes_data, data.get("exclusions", []))
     StudentLearningProfile.objects.get_or_create(user=user)
     from .runner_v3 import replan_user_v3
@@ -901,18 +933,15 @@ def update_study_plan(user: User, plan_id: UUID, data: dict[str, Any]) -> dict[s
     today = plan_today(profile_for(user))
     for field in (
         "title",
-        "mode",
         "edition",
-        "intensity",
-        "auto_replan_enabled",
         "include_companion",
     ):
         if field in data:
             val = data[field].strip() if isinstance(data[field], str) else data[field]
             setattr(plan, field, val)
     if "target_date" in data:
-        if plan.goal_type == StudyPlan.GoalType.EXAM_PERIOD:
-            raise ValidationError({"target_date": "The exam schedule determines this plan's target date."})
+        if plan.goal_type != StudyPlan.GoalType.CUSTOM_DATE:
+            raise ValidationError({"target_date": "This plan's target date is set automatically."})
         if data["target_date"] < today:
             raise ValidationError({"target_date": "Target date must be today or later."})
         plan.target_date = data["target_date"]
@@ -936,9 +965,7 @@ def update_study_plan(user: User, plan_id: UUID, data: dict[str, Any]) -> dict[s
     schedule_fields = {
         "scopes",
         "exclusions",
-        "mode",
         "edition",
-        "intensity",
         "target_date",
         "status",
     }
@@ -1413,6 +1440,7 @@ def complete_manual_task(user: User, item_id: UUID) -> dict[str, Any]:
     )
     if item.pool_item is not None:
         _update_declared_pool_progress(item, item.pool_item, minutes=0)
+        queue_progress_replan(user)
     from apps.intelligence.events import emit_learning_event
     from apps.intelligence.models import LearningEvent
 
@@ -1546,7 +1574,17 @@ def record_v3_progress(
         result=json_payload,
         occurred_on=today,
     )
+    if pool is not None:
+        queue_progress_replan(user)
     return json_payload
+
+
+def queue_progress_replan(user: User) -> None:
+    """Coalesce progress changes for the existing operations scheduler."""
+    due = timezone.now() + timedelta(minutes=5)
+    StudyPlan.objects.filter(
+        user=user, status__in=_ACTIVE_PLAN_STATUSES, auto_replan_enabled=True
+    ).filter(Q(next_replan_at__isnull=True) | Q(next_replan_at__gt=due)).update(next_replan_at=due)
 
 
 def _snapshot_item(item: StudyPlanItem) -> dict[str, Any]:
@@ -1589,6 +1627,7 @@ def commit_plan_revision(
     client_request_id: UUID | None = None,
     algorithm_version: str = "v3.0",
     preserve_pool_ids: set[UUID] | None = None,
+    unavailable_days: set[date] | None = None,
 ) -> PlanRevision:
     """Atomically commit a new future schedule while preserving completed/past/locked work."""
     User.objects.select_for_update().get(pk=user.pk)
@@ -1608,8 +1647,10 @@ def commit_plan_revision(
             scheduled_date__gte=today,
             status__in=_OPEN_ITEM_STATUSES,
             auto_assigned=True,
-            locked_by_user=False,
-            pinned=False,
+        )
+        .filter(
+            Q(locked_by_user=False, pinned=False)
+            | Q(scheduled_date__in=unavailable_days or (), pool_item__isnull=False)
         )
         .filter(Q(plan_revision__isnull=False) | Q(pool_item__isnull=False))
         .exclude(pool_item_id__in=preserve_pool_ids or ())
@@ -2134,7 +2175,9 @@ def _release_unneeded_pool_capacity(user: User) -> int:
     now = timezone.now()
     return TaskPoolItem.objects.filter(
         user=user, auto_assigned=True, locked_by_user=False,
-        state__in=(TaskPoolItem.State.POOL_READY, TaskPoolItem.State.SCHEDULED, TaskPoolItem.State.DEFERRED),
+        state__in=(
+            TaskPoolItem.State.POOL_READY, TaskPoolItem.State.SCHEDULED, TaskPoolItem.State.DEFERRED
+        ),
     ).filter(
         Q(canonical_key__startswith="curriculum:") | Q(canonical_key__startswith="remedial:")
     ).filter(~Exists(active_links), ~Exists(fixed)).update(

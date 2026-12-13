@@ -2,6 +2,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from django.test import override_settings
 
 from apps.content.models import CatalogDocument
 
@@ -77,6 +78,7 @@ def test_create_schedules_published_reading_and_retries_without_duplication(curr
     assert legacy.status == StudyPlanItem.Status.PLANNED
 
 
+@override_settings(STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP=False)
 def test_create_reports_excluded_and_unavailable_editions_without_tasks(curriculum):
     user = curriculum["user"]
     _enable_v3_for_user(user)
@@ -678,6 +680,7 @@ def test_comprehensive_task_uses_published_subject_mastery_assessment(
     assert task.evidence_source == "objective"
 
 
+@override_settings(STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP=False)
 def test_automatic_replan_preserves_a_disabled_plans_scheduled_work(curriculum):
     from django.utils import timezone
 
@@ -712,7 +715,6 @@ def test_automatic_replan_preserves_a_disabled_plans_scheduled_work(curriculum):
                 "title": "Plan for " + sheet.published_version.title,
                 "goal_type": "custom_date",
                 "target_date": str(today + timedelta(days=6)),
-                "auto_replan_enabled": enabled,
                 "scopes": [
                     {
                         "catalog_subject_id": str(subject.pk),
@@ -724,7 +726,10 @@ def test_automatic_replan_preserves_a_disabled_plans_scheduled_work(curriculum):
             format="json",
         )
         assert response.status_code == 201, response.json()
-        plans.append(StudyPlan.objects.get(pk=response.json()["id"]))
+        plan = StudyPlan.objects.get(pk=response.json()["id"])
+        if not enabled:
+            StudyPlan.objects.filter(pk=plan.pk).update(auto_replan_enabled=False)
+        plans.append(plan)
 
     disabled, due = plans
     due.next_replan_at = timezone.now() - timedelta(minutes=1)
@@ -759,6 +764,7 @@ def test_automatic_replan_preserves_a_disabled_plans_scheduled_work(curriculum):
     ).exists()
 
 
+@override_settings(STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP=False)
 def test_archive_plan_releases_exclusive_pool_and_preserves_shared_work(curriculum):
     user = curriculum["user"]
     _enable_v3_for_user(user)
@@ -824,7 +830,7 @@ def test_exam_target_follows_administrator_reschedule(curriculum):
     assert not plan.task_links.filter(plan_deadline__gte=schedule.scheduled_on).exists()
 
 
-def test_beginning_preview_uses_beginner_daily_cap(curriculum):
+def test_feasibility_preview_does_not_use_manual_mode(curriculum):
     user = curriculum["user"]
     _enable_v3_for_user(user)
     today = plan_today(setup_catalog_plan(curriculum, pages=4))
@@ -839,5 +845,55 @@ def test_beginning_preview_uses_beginner_daily_cap(curriculum):
         f"{BASE}/plans/preview-feasibility", body | {"mode": "beginning"}, format="json"
     )
     assert normal.status_code == beginner.status_code == 200
-    assert beginner.json()["available_minutes"] <= 10 * beginner.json()["days_available"]
-    assert beginner.json()["available_minutes"] < normal.json()["available_minutes"]
+    assert beginner.json()["available_minutes"] == normal.json()["available_minutes"]
+
+
+def test_automatic_creation_reschedules_after_availability_and_progress(curriculum):
+    from ..v3_models import StudyPlan
+
+    user = curriculum["user"]
+    _enable_v3_for_user(user)
+    profile = setup_catalog_plan(curriculum, pages=8)
+    today = plan_today(profile)
+    client = authenticated_client(user)
+    created = client.post(
+        f"{BASE}/plans",
+        {
+            "mode": "custom",
+            "intensity": "intensive",
+            "auto_replan_enabled": False,
+            "availability": {
+                "expected_revision": profile.revision,
+                "daily_minutes": 60,
+                "weekdays": [day for day in range(7) if day != today.weekday()],
+                "date_minutes": {str(today): 180, str(today + timedelta(days=1)): 0},
+            },
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.json()
+    plan = StudyPlan.objects.get(pk=created.json()["id"])
+    assert plan.auto_replan_enabled and plan.mode != "custom" and plan.intensity != "intensive"
+    assert plan.scopes.filter(catalog_subject=curriculum["subject"]).exists()
+    tasks = StudyPlanItem.objects.filter(user=user, auto_assigned=True, status="planned")
+    first = tasks.earliest("scheduled_date")
+    assert first.scheduled_date > today + timedelta(days=1)
+    first.pinned = True
+    first.save(update_fields=["pinned"])
+
+    changed = client.put(
+        f"{BASE}/availability",
+        {"daily_minutes": 60, "date_minutes": {str(first.scheduled_date): 0}},
+        format="json",
+    )
+    assert changed.status_code == 200, changed.json()
+    first.refresh_from_db()
+    assert first.status == StudyPlanItem.Status.SUPERSEDED
+    assert not tasks.filter(scheduled_date=first.scheduled_date).exists()
+    replacement = tasks.earliest("scheduled_date")
+    plan.refresh_from_db()
+    original_due = plan.next_replan_at
+    result = client.post(f"{BASE}/tasks/{replacement.id}/complete-manual", {}, format="json")
+    assert result.status_code == 200, result.json()
+    plan.refresh_from_db()
+    assert plan.next_replan_at < original_due

@@ -1,5 +1,6 @@
 """Shared activity inventory for generation and workload preview."""
 
+from datetime import datetime
 from math import ceil
 
 from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet
@@ -45,11 +46,11 @@ def mastery_quiz_minutes(duration_seconds: int | None, question_count: int) -> i
     return max(5, question_count * 2)
 
 
-def due_review_items(user: User) -> QuerySet[ReviewItem]:
+def due_review_items(user: User, *, through: datetime | None = None) -> QuerySet[ReviewItem]:
     return ReviewItem.objects.filter(
         user=user,
         state=ReviewItem.State.ACTIVE,
-        next_review_at__lte=timezone.now(),
+        next_review_at__lte=through or timezone.now(),
     ).order_by("next_review_at", "id")
 
 

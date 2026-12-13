@@ -43,8 +43,7 @@ from .learning_snapshot import (
     student_exam_schedules,
 )
 from .models import StudySheetDifficulty
-from .services import beginner_progress, plan_today, profile_for
-from .scheduler_v3 import beginner_daily_cap
+from .services import plan_today, profile_for
 from .v3_models import (
     SheetDifficultyProfile,
     StudentLearningProfile,
@@ -270,7 +269,6 @@ def _count_study_days(
     weekly_minutes: dict[str, int],
     date_minutes: dict[str, int],
     exam_capacity_pct: dict[date, int],
-    beginner_cap: int | None = None,
 ) -> tuple[int, int]:
     """Return `(active_days, total_available_minutes)` over `[start, end]` inclusive."""
     total_days = max(1, (end - start).days + 1)
@@ -279,16 +277,14 @@ def _count_study_days(
     for offset in range(total_days):
         day = start + timedelta(days=offset)
         iso = day.isoformat()
-        if iso in date_minutes:
+        if day.weekday() not in weekdays:
+            cap = 0
+        elif iso in date_minutes:
             cap = int(date_minutes[iso])
         elif str(day.weekday()) in weekly_minutes:
             cap = int(weekly_minutes[str(day.weekday())])
-        elif day.weekday() in weekdays:
-            cap = daily_minutes
         else:
-            cap = 0
-        if beginner_cap is not None:
-            cap = min(cap, beginner_cap)
+            cap = daily_minutes
         cap = round(cap * exam_capacity_pct.get(day, 100) / 100)
         if cap > 0:
             active_days += 1
@@ -308,10 +304,6 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     today = plan_today(profile)
     target_date: date | None = data.get("target_date")
     daily_m = int(data.get("daily_minutes") or profile.daily_minutes)
-    beginner_cap = (
-        beginner_daily_cap(beginner_progress(user, today)["completed_days"])
-        if data.get("mode") == "beginning" else None
-    )
     edition = str(data.get("edition") or UNIVERSITY)
     include_companion = bool(data.get("include_companion", False))
     scopes_input: list[dict[str, Any]] = list(data.get("scopes") or [])
@@ -582,7 +574,6 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
             weekly_minutes=profile.weekly_minutes or {},
             date_minutes=profile.date_minutes or {},
             exam_capacity_pct=exam_capacity_pct,
-            beginner_cap=beginner_cap,
         )
 
     active_days, available_minutes = capacity_through(target_date)

@@ -9,6 +9,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.content.models import CatalogDocument
+from apps.intelligence.study_plan_policy import choose_study_plan_policy
 from apps.operations_integrations.management.commands.run_operations_scheduler import JOBS
 
 from ..models import StudyPlanItem
@@ -42,6 +43,25 @@ from .test_reading_preview import setup_plan
 
 curriculum = fixtures.curriculum
 TODAY = date(2026, 5, 1)
+
+
+def test_automatic_policy_responds_to_work_deadlines_and_mastery():
+    work = (V3WorkUnit("reading", 100, TODAY, TODAY, "reading"),)
+    relaxed = choose_study_plan_policy(
+        work=work, capacity={TODAY: 300}, mastery={}, observed=False, reading_speed=1.0
+    )
+    pressured = choose_study_plan_policy(
+        work=work,
+        capacity={TODAY: 90, TODAY + timedelta(days=1): 180},
+        mastery={"weak": 40.0, "strong": 85.0},
+        observed=True,
+        reading_speed=1.0,
+    )
+    assert relaxed.intensity == "relaxed"
+    assert pressured.intensity == "intensive"
+    assert pressured.session_minutes > relaxed.session_minutes
+    assert pressured.review_share_pct > relaxed.review_share_pct
+    assert pressured.priorities["weak"] > pressured.priorities["strong"]
 
 
 def test_sp12_decomposed_workload_residual_delta_h_and_bayesian_u():

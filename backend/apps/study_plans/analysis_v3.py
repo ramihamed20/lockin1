@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -383,25 +385,15 @@ def run_ai_analysis_tick(*, batch_size: int = 15, max_seconds: float = 20.0) -> 
     processed = 0
     errors = 0
 
-    active_user_ids = list(
-        StudyPlan.objects.filter(
-            status__in=(StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE)
-        )
-        .values_list("user_id", flat=True)
-        .distinct()[: batch_size * 2]
+    active_plans = StudyPlan.objects.filter(
+        user_id=OuterRef("user_id"),
+        status__in=(StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE),
     )
     due_profiles = list(
-        StudentLearningProfile.objects.filter(user_id__in=active_user_ids)
-        .filter(next_ai_analysis_at__lte=now)
-        .order_by("next_ai_analysis_at")[:batch_size]
+        StudentLearningProfile.objects.filter(Exists(active_plans))
+        .filter(Q(next_ai_analysis_at__lte=now) | Q(next_ai_analysis_at__isnull=True))
+        .order_by(Coalesce("next_ai_analysis_at", "updated_at"), "user_id")[:batch_size]
     )
-    if len(due_profiles) < batch_size:
-        unscheduled = list(
-            StudentLearningProfile.objects.filter(
-                user_id__in=active_user_ids, next_ai_analysis_at__isnull=True
-            )[: batch_size - len(due_profiles)]
-        )
-        due_profiles.extend(unscheduled)
 
     for prof in due_profiles:
         if time.monotonic() - started >= max_seconds:

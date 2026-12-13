@@ -250,6 +250,7 @@ class StudyPlan(models.Model):
     class GoalType(models.TextChoices):
         EXAM_PERIOD = "exam_period", "Exam period"
         CUSTOM_DATE = "custom_date", "Custom target date"
+        CONTINUOUS = "continuous", "Continuous study"
 
     class Intensity(models.TextChoices):
         RELAXED = "relaxed", "Relaxed"
@@ -307,7 +308,7 @@ class StudyPlan(models.Model):
         ordering = ("target_date", "created_at", "id")
         constraints = [
             models.CheckConstraint(
-                condition=Q(goal_type="custom_date")
+                condition=Q(goal_type__in=("custom_date", "continuous"))
                 | Q(goal_type="exam_period", exam_period__isnull=False),
                 name="sp3_plan_goal_exam_valid",
             ),

@@ -90,7 +90,7 @@ async function mountStudyPlanV3(page, { locale = "en" } = {}) {
     availabilitySaves: [],
     profileResets: 0,
     replanCalls: 0,
-    previews: []
+    creations: []
   };
 
   await page.addInitScript((loc) => {
@@ -115,15 +115,16 @@ async function mountStudyPlanV3(page, { locale = "en" } = {}) {
       return send({
         count: 2,
         results: [
-          { id: "subj-1", slug: "oral-histology", title: "Oral Histology", sheets: [] },
+          { id: "subj-1", slug: "oral-histology", title: "Oral Histology", added: true,
+            sheets: [{ learningObjectId: "sheet-a", slug: "sheet-a", title: "Sheet A" }] },
           { id: "subj-2", slug: "dental-anatomy", title: "Dental Anatomy", sheets: [] }
         ]
       });
     }
 
-    if (path === "/api/v1/study-plan/v3/plans/preview-feasibility" && req.method() === "POST") {
-      calls.previews.push(req.postDataJSON());
-      return send({ days_available: 21, available_minutes: 2520, estimated_required_minutes: 1200, feasibility_ratio: .48, rescue_recommended: false });
+    if (path === "/api/v1/study-plan/v3/plans" && req.method() === "POST") {
+      calls.creations.push(req.postDataJSON());
+      return send({ ...plans[0], generation: { status: "scheduled" } }, 201);
     }
 
     if (path === "/api/v1/study-plan/v3/today") {
@@ -229,7 +230,7 @@ async function mountStudyPlanV3(page, { locale = "en" } = {}) {
           fallback_used: true,
           output: {
             summary: "Deterministic 48h schedule summary: steady core coverage.",
-            recommendations: ["Complete Sheet 1 questions after reading"],
+            recommended_actions: ["Complete Sheet 1 questions after reading"],
             weak_areas: ["Oral Histology"]
           }
         },
@@ -245,7 +246,8 @@ async function mountStudyPlanV3(page, { locale = "en" } = {}) {
             task_completion_pct: 80,
             mastery_score: 72,
             declared_external_pct: 0,
-            confidence: "moderate"
+            confidence: "moderate",
+            breakdown: { total_sheets: 3, verified_sheets: 1, due_reviews: 4 }
           }
         ]
       });
@@ -307,14 +309,14 @@ test("Study Plan 3.0 V3-enabled workspace covers Today, Plan (auto_48h), Pool (c
   await page.getByRole("button", { name: "Restore" }).click();
   await expect.poll(() => calls.restoredIds).toEqual(["pool-dismissed-1"]);
 
-  // Analytics tab: lazy-loaded separated metrics + deterministic fallback report
-  await page.getByRole("tab", { name: "Analytics", exact: true }).click();
-  await expect(page.getByText("76 / 100")).toBeVisible();
-  await expect(page.getByText("Deterministic 48h schedule summary: steady core coverage.")).toBeVisible();
+  // Progress tab: study metrics and automatically generated recommendations.
+  await page.getByRole("tab", { name: "Progress", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your study progress" })).toBeVisible();
+  await expect(page.getByText("Complete Sheet 1 questions after reading")).toBeVisible();
 
   // Settings tab: save availability + reset learning profile
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
-  await page.locator("#sp3-daily-min").fill("150");
+  await page.getByLabel("Default daily minutes").fill("150");
   await page.getByRole("button", { name: "Save Availability" }).click();
   await expect.poll(() => calls.availabilitySaves.length).toBe(1);
   expect(calls.availabilitySaves[0].daily_minutes).toBe(150);
@@ -350,33 +352,31 @@ test("Study Plan 3.0 V3-enabled workspace renders cleanly in Arabic RTL at 390px
 });
 
 
-test("Study Plan 3.1 wizard separates goal, subjects and study style, preserving real capacity and preview payload", async ({ page }) => {
+test("automatic Study Plan creation asks only for availability and outside study", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const calls = await mountStudyPlanV3(page, { locale: "en" });
   await page.goto("/#/study-plan");
   await expect(page.locator(".sp3-day-hero")).toBeVisible();
   await expect(page.locator(".sp3-progress-ring")).toContainText("0%");
-  await page.locator(".sp3-header-actions button").first().click();
+  await page.getByRole("button", { name: "+ New Plan", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Create Study Plan" });
   await expect(dialog).toBeVisible();
-  await dialog.locator('input[name="sp3-wiz-goal"][value="custom_date"]').check();
-  await dialog.locator("#sp3-wiz-title").fill("Finals");
-  await dialog.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(dialog.getByText("Oral Histology", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(dialog.locator(".sp3-capacity-summary")).toContainText("120");
-  await dialog.locator('input[name="sp3-wiz-mode"][value="beginning"]').check();
-  await dialog.locator('input[name="sp3-wiz-edition"][value="lockin"]').check();
-  await dialog.getByRole("button", { name: "Check Feasibility" }).click();
-  await expect.poll(() => calls.previews.length).toBe(1);
-  expect(calls.previews[0]).toMatchObject({ daily_minutes: 120, edition: "lockin" });
-  expect(calls.previews[0].scopes.length).toBeGreaterThan(0);
-  await expect(dialog.locator(".sp3-wizard-counter")).toContainText("4 / 4");
-  await expect(dialog.locator(".sp3-review-summary")).toContainText("Finals");
-  await expect(dialog.locator(".sp3-wizard-footer")).toBeVisible();
-  await dialog.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(dialog.locator('input[name="sp3-wiz-mode"][value="beginning"]')).toBeChecked();
-  await expect(dialog.locator('input[name="sp3-wiz-edition"][value="lockin"]')).toBeChecked();
+  await dialog.getByLabel("Default daily minutes").fill("150");
+  await dialog.getByRole("checkbox", { name: "Mon", exact: true }).check();
+  await dialog.getByLabel("Date", { exact: true }).fill("2026-12-20");
+  await dialog.getByRole("button", { name: "Add date" }).click();
+  await dialog.getByText("Studied outside Lock-in (0)", { exact: true }).click();
+  await dialog.getByRole("checkbox", { name: "Oral Histology · Sheet A" }).check();
+  await dialog.getByRole("button", { name: "Create & Schedule Plan" }).click();
+  await expect.poll(() => calls.creations.length).toBe(1);
+  expect(calls.creations[0]).toEqual({
+    client_request_id: expect.any(String),
+    availability: {
+      expected_revision: 1, daily_minutes: 150, weekdays: [1, 2, 3, 4],
+      date_minutes: { "2026-12-20": 0 }, acknowledge_over_8h: false
+    },
+    exclusions: [{ sheet_id: "sheet-a", reason: "studied_externally" }]
+  });
 });
 
 
@@ -472,24 +472,28 @@ test("Starmo quiet mode shows suggestions only on request", async ({ page }) => 
   expect(delivered).toBe(0);
 });
 
-test("Study Plan settings quick controls preserve availability payload and confirmation", async ({page}) => {
+test("automatic Study Plan settings save rest and commitment time with confirmation", async ({page}) => {
   await page.setViewportSize({width:390,height:844});
   const calls = await mountStudyPlanV3(page,{locale:"en"});
-  await page.goto("/#/study-plan?tab=settings");
+  await page.goto("/#/study-plan");
+  await page.getByRole("tab", { name: "Settings", exact: true }).click();
   const settings = page.locator(".sp3-settings");
   await expect(settings).toBeVisible();
-  await settings.getByRole("group",{name:"Daily time presets"}).getByRole("button",{name:"3 h",exact:true}).click();
-  await expect(settings.locator("#sp3-daily-min")).toHaveValue("180");
-  await settings.getByRole("group",{name:"Session length presets"}).getByRole("button",{name:"25 min",exact:true}).click();
-  await settings.locator('.sp3-settings-choice:has(input[name="sp3-mode"][value="custom"])').click();
-  await settings.locator('.sp3-settings-choice:has(input[name="sp3-rhythm"][value="fragmented"])').click();
-  await settings.locator(".sp3-settings-switch-row").click();
-  await expect(settings.locator("#sp3-post-exam-pct")).toHaveCount(0);
-  await settings.locator("#sp3-daily-min").fill("500");
-  await expect(settings.getByRole("button",{name:"Save Availability"})).toBeDisabled();
-  await settings.locator("#sp3-daily-min").fill("180");
+  const minutes = settings.getByLabel("Default daily minutes");
+  await minutes.fill("500");
+  await expect(minutes).toHaveValue("500");
+  await expect(settings.getByRole("checkbox", { name: /confirm I intentionally/ })).toBeVisible();
+  expect(await settings.locator("form").evaluate((form) => form.checkValidity())).toBe(false);
+  await minutes.fill("180");
+  await settings.getByRole("checkbox", { name: "Wed", exact: true }).check();
+  await settings.getByLabel("Date", { exact: true }).fill("2026-12-22");
+  await settings.getByRole("button", { name: "Add date" }).click();
+  await settings.getByLabel(/2026-12-22.*Available minutes/).fill("45");
   await settings.getByRole("button",{name:"Save Availability"}).click();
   await expect.poll(()=>calls.availabilitySaves.length).toBe(1);
-  expect(calls.availabilitySaves[0]).toMatchObject({daily_minutes:180,session_minutes:25,mode:"custom",study_rhythm:"fragmented",post_exam_study_enabled:false});
+  expect(calls.availabilitySaves[0]).toEqual({
+    expected_revision: 1, daily_minutes: 180, weekdays: [0, 1, 3, 4],
+    date_minutes: { "2026-12-22": 45 }, acknowledge_over_8h: false
+  });
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });

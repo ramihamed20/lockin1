@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { ErrorPanel, LoadingPanel } from "../../components/ui/index.jsx";
@@ -54,8 +55,17 @@ export default function AnalyticsPanel() {
   const { data, loading, error, reload } = useAsyncData(
     (signal) => studyPlanV3Api.getAnalytics({ signal }),
     [],
-    { cacheKey: "study-plan:analytics", freshMs: 15000, maxAge: 60000 }
+    { cacheKey: "study-plan:analytics", freshMs: 15000, maxAge: 60000, keepPreviousData: true, retainOnError: true }
   );
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState !== "hidden") reload(); };
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [reload]);
   if (loading && !data) return <LoadingPanel />;
   if (error && !data) return <ErrorPanel message={error} onRetry={reload} />;
 
@@ -66,7 +76,8 @@ export default function AnalyticsPanel() {
   const coverage = total ? percent(subjects.reduce((sum, s) => sum + number(s.verified_coverage_pct) * number(s.breakdown?.total_sheets), 0) / total) : null;
   const report = data?.latest_report;
   const output = report?.output;
-  const actions = Array.isArray(output?.recommended_actions) ? output.recommended_actions.filter(x => typeof x === "string" && x.trim()) : [];
+  const recommendations = output?.recommended_actions ?? output?.recommendations;
+  const actions = Array.isArray(recommendations) ? recommendations.filter(x => typeof x === "string" && x.trim()) : [];
   return <section className="sp3-analytics" aria-label={ar ? "تقدمي الدراسي" : "My study progress"}>
     {error && <div className="sp3-banner error" role="alert">{error}</div>}
     <article className="sp3-analytics-overview">
