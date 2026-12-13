@@ -164,6 +164,7 @@ export default function PlanWizardModal({
           ? { exam_period_id: examPeriodId }
           : { target_date: targetDate }),
         daily_minutes: dailyMinutes,
+        mode,
         edition,
         scopes: buildScopes(),
         exclusions: buildExclusions(),
