@@ -12,14 +12,18 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Exists, Min, OuterRef, Q, QuerySet, Sum
+from django.db.models import Exists, F, Min, OuterRef, Q, QuerySet, Sum
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.entitlements.services import entitlement_decision
 
 from .curriculum_v3 import refresh_curriculum
-from .exam_models import ExamSchedule
+from .learning_snapshot import (
+    exam_plan_target_date,
+    student_exam_periods,
+    student_exam_schedules_for_periods,
+)
 from .integrations_v3 import reconcile_open_plan_evidence
 from .models import StudyPlanItem, StudyPlanProfile
 from .scheduler_v3 import (
@@ -101,6 +105,26 @@ def replan_user_v3(
     )
     if not active_plans:
         return {"replanned": False, "reason": "no_active_plans"}
+    # The administrator's current exam dates are authoritative, not the
+    # snapshot captured when the plan was created.
+    periods = list(student_exam_periods(user=user).filter(
+        pk__in=[p.exam_period_id for p in active_plans if p.exam_period_id]
+    ))
+    periods_by_id = {period.pk: period for period in periods}
+    from .learning_snapshot import student_exam_schedules
+
+    for plan in active_plans:
+        period = periods_by_id.get(plan.exam_period_id)
+        if period is None:
+            continue
+        target = exam_plan_target_date(period, student_exam_schedules(user=user, period=period))
+        if target != plan.target_date:
+            StudyPlan.objects.filter(pk=plan.pk).update(
+                target_date=target, next_replan_at=now, revision=F("revision") + 1, updated_at=now
+            )
+            plan.target_date = target
+            plan.next_replan_at = now
+    active_plans.sort(key=lambda plan: (plan.target_date, str(plan.pk)))
     plans_to_replan = active_plans
     protected_pool_ids: set[UUID] = set()
     if trigger in _AUTO_REPLAN_TRIGGERS:
@@ -130,15 +154,13 @@ def replan_user_v3(
     horizon_end = min(horizon_end, today + timedelta(days=365))
 
     # Exam schedule dates for exam-period plans.
-    period_ids = [p.exam_period_id for p in active_plans if p.exam_period_id is not None]
     exam_days: dict[date, tuple[list[str], bool]] = {}
-    if period_ids:
-        schedules = ExamSchedule.objects.filter(
-            period_id__in=period_ids,
-            scheduled_on__gte=today,
-            scheduled_on__lte=horizon_end,
-            status__in=("tentative", "confirmed"),
-        ).select_related("subject")
+    if periods:
+        schedules = [
+            schedule
+            for schedule in student_exam_schedules_for_periods(user=user, periods=periods)
+            if today <= schedule.scheduled_on <= horizon_end
+        ]
         by_day: dict[date, list[str]] = defaultdict(list)
         has_end_by_day: dict[date, bool] = {}
         for sched in schedules:
@@ -490,6 +512,14 @@ def replan_user_v3(
     }
 
 
+def _exams_on_day(user: User, plans: QuerySet[StudyPlan], day: date) -> list[Any]:
+    periods = list(student_exam_periods(user=user).filter(pk__in=plans.values("exam_period_id")))
+    return [
+        exam for exam in student_exam_schedules_for_periods(user=user, periods=periods)
+        if exam.scheduled_on == day
+    ]
+
+
 def available_study_minutes(
     profile: StudyPlanProfile, *, day: date, plans: QuerySet[StudyPlan]
 ) -> int:
@@ -502,13 +532,9 @@ def available_study_minutes(
         weekly_minutes=profile.weekly_minutes,
         date_minutes=profile.date_minutes,
     )[0].minutes
-    exams = ExamSchedule.objects.filter(
-        period_id__in=plans.values("exam_period_id"),
-        scheduled_on=day,
-        status__in=("confirmed", "tentative"),
-    )
-    if exams.exists():
-        if not profile.post_exam_study_enabled or exams.filter(ends_at__isnull=True).exists():
+    exams = _exams_on_day(profile.user, plans, day)
+    if exams:
+        if not profile.post_exam_study_enabled or any(exam.ends_at is None for exam in exams):
             return 0
         capacity = capacity * profile.post_exam_capacity_pct // 100
     if plans.order_by("target_date", "id").values_list("mode", flat=True).first() == "beginning":
@@ -528,11 +554,7 @@ def pull_next_available_task(user: User) -> dict[str, Any]:
     )
     if not active.exists():
         return {"pulled": False, "item_id": None}
-    if ExamSchedule.objects.filter(
-        period_id__in=active.values("exam_period_id"),
-        scheduled_on=today,
-        status__in=("confirmed", "tentative"),
-    ).exists():
+    if _exams_on_day(user, active, today):
         return {"pulled": False, "item_id": None, "reason": "exam_day"}
 
     capacity = available_study_minutes(profile, day=today, plans=active)
