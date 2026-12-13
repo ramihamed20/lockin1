@@ -164,6 +164,10 @@ def verify_independent_libyana_settlement(
 
 def format_libyana_topup_telegram_text(topup: TransferTopup) -> str:
     """Format the Telegram notification message for a Libyana hybrid top-up request."""
+    if topup.card_digest:
+        return "\n".join(("🔔 طلب شحن بكرت ليبيانا", f"Account: {topup.account.display_name}",
+            f"القيمة المصرح بها: {topup.amount_millimes // 1000}.{topup.amount_millimes % 1000:03d} LYD",
+            f"Request: #{topup.pk}", "بانتظار التحقق اليدوي في المركز المالي. رمز الكرت محفوظ مشفرًا وليس في Telegram."))
     whole = topup.amount_millimes // 1000
     frac = topup.amount_millimes % 1000
     expires = (
@@ -203,6 +207,7 @@ def notify_libyana_topup_created(topup_id: UUID) -> None:
             topup_id=topup.pk,
             chat_id=chat_id,
             text=text,
+            allow_buttons=not bool(topup.card_digest),
         )
         if message_id is not None:
             TransferTopup.objects.filter(pk=topup.pk).update(
