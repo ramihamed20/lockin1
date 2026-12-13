@@ -62,6 +62,7 @@ for (const [device, width, height] of [["phone", 320, 640], ["iPad landscape", 1
       await mockAccount(page, state);
       await page.goto("/#/settings?section=security");
       const password = page.locator("#settings-password");
+      await password.locator(".settings-action-trigger").click();
       const current = password.locator("input").nth(0);
       const confirmation = password.locator("input").nth(2);
       // Password managers may fill several fields before React commits a
