@@ -1,3 +1,5 @@
+import { PRODUCT_ROLES } from "../../api/contracts.js";
+import { hasProductRole } from "../../lib/authz.js";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import starmoAvatar from "../../assets/study-companion/boy.png";
@@ -473,9 +475,6 @@ export default function StudyPlanV3({
 
             </div>
             {rollout.shadow_mode && <span className="sp3-pill warn">{tr("shadowBadge")}</span>}
-            {plans.some((plan) => (plan.status === "active" || plan.status === "rescue_active") && plan.auto_replan_enabled !== false) && (
-              <p className="sp3-reason">{tr("autoReplanNotice")}</p>
-            )}
           </div>
           <div className="sp3-header-actions">
               <button type="button" className="sp3-starmo-trigger"
@@ -1058,7 +1057,7 @@ export default function StudyPlanV3({
           <Suspense fallback={<LoadingPanel />}>
             <PlanWizardModal
               materials={materials.filter((material) => (
-                material.added || (
+                hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR) || material.added || (
                   user?.cohort?.code &&
                   user?.cohort?.program?.code &&
                   material.cohort?.cohort_code === user.cohort.code &&
