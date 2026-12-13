@@ -459,6 +459,28 @@ class LibyanaHybridAutoPayTests(TestCase):
         self.assertEqual(response.json()["receiving_phone"]["phone"], "0920000001")
         self.assertEqual(client.post("/api/v1/wallet-admin-pilot/gateway", payload, format="json").status_code, 400)
 
+    @override_settings(WALLET2_STUDENT_API_ENABLED=True)
+    def test_configured_student_transfer_returns_destination_without_credit(self):
+        from apps.system_configuration.services import update_configuration
+        update_configuration(key="wallet.libyana_receiving_phone", value="0920000001",
+            expected_version=1, actor=self.operator_a, reason="Configure test SIM", source="test")
+        client = APIClient()
+        client.force_authenticate(self.student)
+        path = "/api/v1/wallet-pilot"
+        self.assertTrue(client.get(path).json()["can_libyana_transfer"])
+        payload = {"action": "request", "channel": "libyana", "amount_millimes": "1000",
+                   "sender_phone": "0941234567"}
+        response = client.post(path, payload, format="json", HTTP_IDEMPOTENCY_KEY="test-topup-0001")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["receiving_phone"], "0920000001")
+        self.assertEqual(response.json()["status"], "pending")
+        retry = client.post(path, payload, format="json", HTTP_IDEMPOTENCY_KEY="test-topup-0001")
+        self.assertEqual(retry.json()["topup_id"], response.json()["topup_id"])
+        self.assertEqual(TransferTopup.objects.filter(account=self.account).count(), 1)
+        self.assertFalse(WalletEntry.objects.filter(wallet__account=self.account).exists())
+        self.assertEqual(client.post(path, {**payload, "sender_phone": "0920000001"},
+            format="json", HTTP_IDEMPOTENCY_KEY="test-topup-0002").status_code, 400)
+
     def test_admin_panel_gateway_dashboard_and_emergency_switch(self):
         # Trigger a gateway error first
         bad_resp = self._submit_gateway({"type": "unexpected_type"})
