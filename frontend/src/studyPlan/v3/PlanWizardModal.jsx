@@ -156,6 +156,7 @@ export default function PlanWizardModal({
 
   async function runPreview() {
     setError("");
+    setPreview(null);
     setBusy(true);
     try {
       const result = await studyPlanV3Api.previewFeasibility({
@@ -375,7 +376,7 @@ export default function PlanWizardModal({
               choices={["beginning", "normal", "custom"].map((value) => ({ value, label: tr("mode_" + value), description: tr("modeDesc_" + value) }))}
             />
             <ChoiceCards legend={tr("wizardIntensity")} name="sp3-wiz-intensity" value={intensity} onChange={setIntensity}
-              choices={["comfortable", "balanced", "intensive"].map((value) => ({ value, label: tr("intensity_" + value) }))}
+              choices={["relaxed", "balanced", "intensive"].map((value) => ({ value, label: tr("intensity_" + value) }))}
             />
             <ChoiceCards legend={tr("wizardEdition")} name="sp3-wiz-edition" value={edition} onChange={setEdition}
               choices={[{ value: "university", label: tr("wizardEditionUni") }, { value: "lockin", label: tr("wizardEditionLockin") }]}
@@ -423,6 +424,7 @@ export default function PlanWizardModal({
                     </strong>
                   </div>
                 </div>
+                {Number(preview.unavailable_sheets_count) > 0 && <div className="sp3-banner warning" role="status">{locale === "ar" ? `هناك ${preview.unavailable_sheets_count} شيتات بلا نسخة قابلة للجدولة؛ تقدير الجدوى لا يشملها.` : `${preview.unavailable_sheets_count} sheets cannot be scheduled in this edition; the estimate excludes them.`}</div>}
                 <div className={`sp3-banner ${preview.rescue_recommended ? "rescue" : "success"}`}>
                   <span>{preview.rescue_recommended ? tr("feasRescueWarn") : tr("feasHealthy")}</span>
                 </div>
