@@ -91,6 +91,9 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
     test("notification channels are grouped and required security alerts stay enabled", async ({ page }) => {
       await server(page, config.locale);
       await page.goto("/#/settings?section=notifications");
+      const preferences = page.locator("#settings-notification-preferences");
+      await expect(preferences.locator(".settings-notification-category")).toHaveCount(0);
+      await preferences.locator(".settings-action-trigger").click();
       await expect(page.locator(".settings-notification-category")).toHaveCount(2);
       const switches = page.locator(".settings-notification-category").first().getByRole("switch");
       await expect(switches.first()).toHaveAttribute("aria-checked", "true");
@@ -98,6 +101,8 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       await expect(switches.first()).toHaveAttribute("aria-checked", "false");
       await expect(page.locator(".settings-notification-category").last().getByRole("switch")).toBeDisabled();
       await expect(page.locator("#settings-reminder").getByRole("checkbox").first()).not.toBeChecked();
+      await expect(page.locator(".study-alert-advanced")).not.toHaveAttribute("open", "");
+      await expect(page.locator("#settings-device-push")).not.toContainText(/Send a test notification|إرسال إشعار تجريبي/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `test-results/settings-preview/${config.name}-notifications.png`, fullPage: true });
     });
