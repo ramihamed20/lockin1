@@ -1,12 +1,12 @@
 # Lock-in Intelligence readiness audit
 
-**Decision — hold production rollout.** Baseline `origin/0.1.6` at `8fdc83c3bafea9bf05742d44d9a803d348698653`. Latest audited code commit `3a3301a542e7761d99c3e62943beb61fd9a1b1b0` on the same branch. Audit date 13 December 2026 in Tripoli. No external student calls, real imports, remote flag changes, deployments or main merge performed.
+**Decision — hold production rollout.** The original audit started at `8fdc83c3`. This update covers the local checks through commit `236210e9` on `0.1.6`, including the concurrent Study Plan update at `ca9f0088`. Audit date 13 December 2026 in Tripoli. No external student calls, real imports, remote flag changes, deployments or main merge performed.
 
 ## Owner scope update
 
 The owner deferred all courses and video-related work from the current release, including course authoring, the interactive video player and timelines, video assessments and recommendations, and their exclusive licensing requirements. Existing code is retained. P3 acceptance covers optional Active Reading, adaptive Smart Sessions and integration of existing educational activities without video dependencies. The non-video portion of T03 retains optional interaction, skip semantics, progress continuity and reader compatibility.
 
-Three existing rows are excluded from the denominator. The mixed P0.04 and P3.04 rows remain in scope with their video clauses removed. Status counts below describe the prior readiness audit under the revised scope. New release work stopped at the owner's direction. See [completion handoff](docs/intelligence-readiness/completion-handoff.md) for current validation.
+Three existing rows are excluded from the denominator. The mixed P0.04 and P3.04 rows remain in scope with their video clauses removed. Counts below reflect complete requirements only. See the [baseline handoff](docs/intelligence-readiness/completion-handoff.md) and the [resume evidence](docs/intelligence-readiness/resume-verification.md).
 
 ## Evidence boundary
 
@@ -54,16 +54,16 @@ Paths are relative to `backend/apps` unless otherwise indicated. Test stems refe
 |P1.09|I|Question, sheet, page and companion mapping coverage|test_p1_final_hardening bulk import, suggestion and coverage. No representative precision audit.|
 |P1.10|P|Flashcard mapping|Companion links exist. Dedicated flashcard inventory and source-version coverage unresolved.|
 |P1.11|V|Quality quarantine, evidence invalidation, restoration and overlap|test_wp02b_content_quality and test_p1_final_hardening.|
-|P1.12|I|Ten historical sources, matching live payloads|backfill builders, test_full_platform_integration and test_p1_final_hardening. No fixture for every source mutation or late completion.|
+|P1.12|I|Ten historical sources, matching live payloads|Written Exams and Focus now scan on completion time. A PostgreSQL regression verifies late Focus completion beyond a saved cursor. Other late completion and replay paths still need direct fixtures.|
 |P1.13|V|Read-only scan, duplicate prevention, resume and suppression|test_wp03 and test_p1_final_hardening. Admin writes a separate audit receipt.|
 |P1.14|V|Scoped account replay and Focus participant isolation|test_wp03 and test_p1_final_hardening. Scoped runs replay from start.|
 |P1.15|V|Bounded global batches, saved progress and between-batch disable|test_wp03 interruption and resume. In-flight transaction can finish.|
-|P1.16|P|Resource-aware throttling and concurrent backfill ownership|Static batch caps. No adaptive load governor or proven parallel cursor ownership.|
+|P1.16|P|Resource-aware throttling and concurrent backfill ownership|Backfill adjusts batch size against a transaction-time target and takes a per-source PostgreSQL session lock. An independent-session test proves contention preserves the cursor and permits read-only preview. Resource-envelope testing remains open.|
 |P1.17|D|Historical imports on Staging|config/settings/staging.py hard-off. No bulk run.|
 |P1.18|I|Admin progress and bounded preview|views.py cursor counters, p2_views.py single-batch preview, mocked Admin UI. No live worker reconciliation.|
 |P1.19|V|Configuration persistence, DAG and cache invalidation|test_p2_final_hardening_audit §2 and test_staging_google_ai_flags.|
 |P2.01|V|Personalization from evidence, mistakes and cautious diagnosis|decision_engine and test_p2_decision_engine_scenarios 01–13.|
-|P2.02|P|Exam urgency and deadline relevance|_exam_urgency_for_user uses active plans. Validate concept-specific exam relevance across simultaneous subjects.|
+|P2.02|P|Exam urgency and deadline relevance|The evaluator uses approved, visible concept anchors to find matching subject deadlines and respects the learner's timezone. Direct simultaneous-exam tests and legacy-plan priority behavior still need verification.|
 |P2.03|V|Calendar budget, zero-day protection and manual patch confirmation|available_study_minutes, scenario 20 in test_p2_study_plan_bundles_starmo.|
 |P2.04|V|Retention, stale evidence and delayed unseen verification|test_p2_final_hardening_audit §3.|
 |P2.05|P|Adaptive task difficulty and dynamic prioritization|Decision types and planner priorities exist. No complete calibrated mastery-to-difficulty progression for every activity.|
@@ -85,7 +85,7 @@ Paths are relative to `backend/apps` unless otherwise indicated. Test stems refe
 |P3.03|P|Optional Active Reading and saved multi-device progress|Preference and passive reading events exist. End-to-end optional interaction triggers unverified.|
 |P3.04|P|Editable adaptive Smart Session using existing educational activities|Active Study, Focus and recovery activities exist. No complete mixed session workflow identified.|
 |P3.05|DEFERRED_OUT_OF_CURRENT_SCOPE|Human-selected clips and permissions|Course and video licensing deferred by the owner.|
-|P4.01|I|Google discovery, capabilities and approved free models|ai_gateway plus mocked discovery. Candidate methods and availability require live project proof.|
+|P4.01|I|Google discovery, capabilities and approved free models|Discovery follows every page before reconciling models. Mocked checks cover page tokens and preservation of verification on incomplete responses. Live model capabilities, quotas and eligibility still require authorized project evidence.|
 |P4.02|I|RPM, TPM, RPD, reserve, shared pools and per-user limits|ai_quota, retry and probe reservations. No live limit reconciliation or concurrent Google quota stress.|
 |P4.03|I|Health, latency routing, circuit recovery and failover|ai_router and mocked test_google_ai_integration. No provider performance evidence.|
 |P4.04|I|Response caching and privacy filtering|ai_privacy, scoped keys and mocked cache. Free text is not proven anonymous.|
@@ -175,14 +175,14 @@ Throughput plateaued while latency increased. 196 outbox entries and 39 dirty co
 
 ## Deployment gates
 
-**3/10 passed (30%)** for this audit's release checklist, not an estimate of v3 approval. All gates are required for broad activation.
+**4/10 passed (40%)** on this audit's release checklist. All gates are required for broad activation.
 
 |Gate|Outcome|
 |---|---|
 |PostgreSQL migrations and drift|Pass|
-|Focused backend regression including locks, privacy and journey|Pass|
-|Targeted frontend and both browser engines in local fixtures|Pass on rerun, investigate the initial timeout|
-|Complete frontend release tests and artifact build|Fail|
+|Focused backend regression including locks, privacy and journey|Pass. Full Django regression remains open. The reused database showed missing seed data and the run was interrupted.|
+|Targeted frontend and both browser engines in local fixtures|Pass. 78/78 targeted Chromium and WebKit tests at 236210e9. The full browser matrix remains open.|
+|Complete frontend release tests and artifact build|Pass. 1,051 release tests and the production build passed at ca9f0088.|
 |Isolated Staging deployment identity, permissions and effective flag smoke test|Open|
 |Production-equivalent load, latency, backlog and resource limits|Open|
 |Authorized historical reconciliation, recovery and backup restore drill|Open|
