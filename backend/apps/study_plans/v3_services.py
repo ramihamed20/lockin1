@@ -847,7 +847,26 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
     from .runner_v3 import replan_user_v3
 
     replan_user_v3(user)
-    return _plan_creation_payload(plan.id, user)
+    payload = _plan_creation_payload(plan.id, user)
+    if payload["generation"]["status"] == "scheduled":
+        # Notifications are optional side effects; a delivery failure cannot
+        # roll back a successfully created plan.
+        from apps.notifications.models import Notification
+        from apps.notifications.services import create_notification
+
+        transaction.on_commit(
+            lambda: create_notification(
+                recipient_id=user.id,
+                category=Notification.Category.LEARNING,
+                template_key="study.plan_ready",
+                title="Study plan ready",
+                body="Your tasks are scheduled. Open your plan to get started.",
+                deduplication_key=f"study-plan-ready:{plan.id}",
+                target_route="/study-plan",
+            ),
+            robust=True,
+        )
+    return payload
 
 
 def _plan_creation_payload(plan_id: UUID, user: User) -> dict[str, Any]:
