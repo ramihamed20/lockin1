@@ -1,5 +1,15 @@
 # Resume verification
 
+## Exam urgency batch
+
+Based on `a62f8344`. Active scoped exams use the nearest deadline for an approved, visible concept mapping. The account-wide legacy fallback applies only when there are no upcoming scoped deadlines. Local PostgreSQL 18.4 reported two passes with five deselected, including the existing preventive-review scenario.
+
+```sh
+python -m pytest apps/intelligence/tests/test_p2_decision_engine_scenarios.py --no-cov -q -k 'exam_urgency or scenarios_07_to_13'
+```
+
+## Earlier release verification
+
 Local checks ran on Windows with PostgreSQL 18.4 and synthetic accounts. The release branch includes the concurrent Study Plan changes through `ca9f0088`. The Google discovery change is `20d12f35`.
 
 | Check | Result |

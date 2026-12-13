@@ -33,7 +33,7 @@ Validates:
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -44,8 +44,11 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import PrivacySuppressionRecord, User
+from apps.content.models import CatalogSubject
+from apps.education.models import AcademicProgram, EducationNode, StudentCohort
 from apps.entitlements.models import EntitlementDefinition, EntitlementGrant
 from apps.intelligence.decision_engine import (
+    _exam_urgency_for_user,
     compute_adaptive_strategy_profile,
     evaluate_concept_for_user,
     process_dirty_concepts_batch,
@@ -89,7 +92,7 @@ from apps.knowledge.graph_services import (
 )
 from apps.knowledge.models import CanonicalConcept, ConceptRelation, ContentAnchor
 from apps.study_plans.models import StudyPlanProfile
-from apps.study_plans.v3_models import StudyPlan
+from apps.study_plans.v3_models import PlanScope, StudyPlan
 from apps.system_configuration.models import ConfigurationEntry
 
 
@@ -101,6 +104,79 @@ def _make_user(email: str, *, staff: bool = False) -> User:
         is_staff=staff,
         is_superuser=staff,
     )
+
+
+@pytest.mark.django_db
+def test_exam_urgency_uses_only_matching_upcoming_subjects_and_local_day():
+    now = datetime(2026, 12, 13, 22, 30, tzinfo=UTC)
+    today = now.date() + timedelta(days=1)
+    student = _make_user("subject-urgency@example.test")
+    program = AcademicProgram.objects.create(code="exam-urgency")
+    cohort = StudentCohort.objects.create(program=program, code="exam-urgency")
+    student.cohort = cohort
+    student.save(update_fields=["cohort"])
+    StudyPlanProfile.objects.create(user=student, timezone="Africa/Tripoli")
+    _grant_entitlement(student, "content.premium")
+    concept = _publish_concept(
+        _make_user("exam-urgency-admin@example.test", staff=True),
+        "subject-urgency",
+        "Synthetic concept",
+        "مفهوم",
+    )
+
+    def subject(key, days, *, approved=True):
+        node = EducationNode.objects.create(
+            kind=EducationNode.Kind.SUBJECT,
+            slug=key,
+            path=f"/{key}/",
+            status=EducationNode.Status.PUBLISHED,
+            is_discoverable=True,
+        )
+        cohort.content_nodes.add(node)
+        catalog = CatalogSubject.objects.create(
+            cohort=cohort,
+            source_node=node,
+            slug=key,
+            material_slug=key,
+        )
+        ContentAnchor.objects.create(
+            concept=concept,
+            target_type=ContentAnchor.TargetType.SHEET_PAGE,
+            target_id=key,
+            academic_node=node,
+            review_status=(
+                ContentAnchor.ReviewStatus.APPROVED
+                if approved
+                else ContentAnchor.ReviewStatus.DRAFT
+            ),
+        )
+        return PlanScope.objects.create(
+            plan=StudyPlan.objects.create(
+                user=student,
+                title=key,
+                target_date=today + timedelta(days=21),
+            ),
+            catalog_subject=catalog,
+            subject_deadline=today + timedelta(days=days),
+        )
+
+    StudyPlan.objects.create(user=student, title="Legacy target", target_date=today)
+    get_urgency = lambda: _exam_urgency_for_user(  # noqa: E731
+        user=student,
+        concept_id=concept.pk,
+        now=now,
+        window_days=14,
+    )
+    assert get_urgency() == (1.0, 0)
+    subject("exam-draft-mapping", 1, approved=False)
+    assert get_urgency() == (0.15, None)
+    subject("exam-later-match", 9)
+    earlier = subject("exam-closest-match", 4)
+    subject("exam-past-match", -1)
+    assert get_urgency() == (0.85, 4)
+    earlier.plan.status = StudyPlan.Status.PAUSED
+    earlier.plan.save(update_fields=["status"])
+    assert get_urgency() == (0.65, 9)
 
 
 def _grant_entitlement(user: User, code: str) -> EntitlementGrant:

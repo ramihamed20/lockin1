@@ -187,33 +187,38 @@ def _exam_urgency_for_user(
     plans = StudyPlan.objects.filter(
         user=user, status__in=(StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE)
     )
-    scopes = PlanScope.objects.filter(plan__in=plans)
-    node_paths = {
-        anchor.academic_node.path
-        for anchor in _filter_unquarantined_anchors(
-            authorized_anchors_for_student(user=user, concept_id=concept_id)
-        )
-        if anchor.academic_node is not None
-    }
-    scoped_dates = [
-        deadline
-        for path, deadline in scopes.annotate(
+    upcoming_scopes = list(
+        PlanScope.objects.filter(plan__in=plans).annotate(
             deadline=Coalesce("subject_deadline", "plan__target_date")
         )
         .filter(deadline__gte=today)
+        .order_by("deadline")
         .values_list("catalog_subject__source_node__path", "deadline")
-        if path and any(node_path.startswith(path) for node_path in node_paths)
-    ]
-    # Old plans without a declared subject retain their account-level urgency.
-    legacy_date = (
-        plans.filter(scopes__isnull=True, target_date__gte=today)
-        .order_by("target_date")
-        .values_list("target_date", flat=True)
-        .first()
     )
-    if legacy_date:
-        scoped_dates.append(legacy_date)
-    nearest_date = min(scoped_dates, default=None)
+    if upcoming_scopes:
+        node_paths = {
+            anchor.academic_node.path
+            for anchor in _filter_unquarantined_anchors(
+                authorized_anchors_for_student(user=user, concept_id=concept_id)
+            )
+            if anchor.academic_node is not None
+        }
+        nearest_date = next(
+            (
+                deadline
+                for path, deadline in upcoming_scopes
+                if path and any(node_path.startswith(path) for node_path in node_paths)
+            ),
+            None,
+        )
+    else:
+        # Unscoped plans can supply urgency where no upcoming subject deadline is known.
+        nearest_date = (
+            plans.filter(scopes__isnull=True, target_date__gte=today)
+            .order_by("target_date")
+            .values_list("target_date", flat=True)
+            .first()
+        )
     if nearest_date is None:
         return 0.15, None
     days_left = max(0, (nearest_date - today).days)

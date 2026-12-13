@@ -24,11 +24,11 @@ Each inventory row counts once, equally. V means fully implemented and verified 
 |---|---:|---:|---:|---:|---:|---:|
 |P0|5|2/5 (40.0%)|2/5 (40.0%)|2|0|1|
 |P1|19|16/19 (84.2%)|12/19 (63.2%)|3|0|0|
-|P2|18|15/18 (83.3%)|9/18 (50.0%)|3|0|0|
+|P2|18|16/18 (88.9%)|10/18 (55.6%)|2|0|0|
 |P3|2|0/2 (0.0%)|0/2 (0.0%)|2|0|0|
 |P4|15|11/15 (73.3%)|2/15 (13.3%)|3|0|1|
 |P5|4|0/4 (0.0%)|0/4 (0.0%)|2|1|1|
-|Total|63|44/63 (69.8%)|25/63 (39.7%)|15|1|3|
+|Total|63|45/63 (71.4%)|26/63 (41.3%)|14|1|3|
 
 Deployment readiness is separately measured by the release gates below. Feature presence and the number of files carry no release credit.
 
@@ -63,7 +63,7 @@ Paths are relative to `backend/apps` unless otherwise indicated. Test stems refe
 |P1.18|I|Admin progress and bounded preview|views.py cursor counters, p2_views.py single-batch preview, mocked Admin UI. No live worker reconciliation.|
 |P1.19|V|Configuration persistence, DAG and cache invalidation|test_p2_final_hardening_audit §2 and test_staging_google_ai_flags.|
 |P2.01|V|Personalization from evidence, mistakes and cautious diagnosis|decision_engine and test_p2_decision_engine_scenarios 01–13.|
-|P2.02|P|Exam urgency and deadline relevance|The evaluator uses approved, visible concept anchors to find matching subject deadlines and respects the learner's timezone. Direct simultaneous-exam tests and legacy-plan priority behavior still need verification.|
+|P2.02|V|Exam urgency and deadline relevance|PostgreSQL tests exercise multiple upcoming deadlines, unrelated and draft mappings, paused and past exams, local date, and legacy plan fallback. Legacy targets cannot override upcoming scoped exams.|
 |P2.03|V|Calendar budget, zero-day protection and manual patch confirmation|available_study_minutes, scenario 20 in test_p2_study_plan_bundles_starmo.|
 |P2.04|V|Retention, stale evidence and delayed unseen verification|test_p2_final_hardening_audit §3.|
 |P2.05|P|Adaptive task difficulty and dynamic prioritization|Decision types and planner priorities exist. No complete calibrated mastery-to-difficulty progression for every activity.|
