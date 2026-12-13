@@ -33,7 +33,6 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
 
   const [quota, setQuota] = useState({ used: 0, limit: 5, remaining: 5 });
   const [messages, setMessages] = useState([]);
-  const [view, setView] = useState("chat");
   const [confirmingToken, setConfirmingToken] = useState("");
   const [ackOver8h, setAckOver8h] = useState({});
   const [error, setError] = useState("");
@@ -153,21 +152,16 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
           </div>
           <button type="button" className="btn btn-soft compact" onClick={requestClose} aria-label={tr("closeLabel")}>✕</button>
         </header>
-        <div className="sp3-starmo-tabs" role="group" aria-label={tr("assistantTitle")}>
-          <button type="button" aria-pressed={view === "chat"} onClick={() => setView("chat")}>{tr("starmoChat")}</button>
-          <button type="button" aria-pressed={view === "guide"} onClick={() => setView("guide")}>{tr("starmoGuide")}</button>
-        </div>
         <div className="sp3-starmo-content" data-sheet-scroll>
           {error && <div className="sp3-banner error" role="alert">{error}</div>}
-          <div hidden={view !== "chat"} className="sp3-starmo-chat-slot">
+          <div className="sp3-starmo-chat-slot">
             <CompanionAiChat character="boy" avatar={starmoAvatar} page={null} messages={messages}
               onMessagesChange={setMessages} onClose={requestClose} planContext embedded
-              sendPlanMessage={sendPlanMessage} renderMessageActions={renderMessageActions} disabledReason={disabledReason} />
+              sendPlanMessage={sendPlanMessage} renderMessageActions={renderMessageActions} disabledReason={disabledReason}
+              guidance={<StarmoIntelligencePanel activeActivity="study_plan" compact inlineChat
+                onPlanMutated={onPlanMutated}
+                onOpenBundle={(bundleId) => { window.location.hash = `#/bundles/${bundleId}`; requestClose(); }} />} />
           </div>
-          {view === "guide" && <div className="sp3-drawer-body">
-            <StarmoIntelligencePanel activeActivity="study_plan" compact onPlanMutated={onPlanMutated}
-              onOpenBundle={(bundleId) => { window.location.hash = `#/bundles/${bundleId}`; onClose?.(); }} />
-          </div>}
         </div>
       </div>
     </div>

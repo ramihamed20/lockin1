@@ -410,3 +410,60 @@ test("Study Plan 3.1 keyboard tabs and collapsed secondary task actions", async 
   await today.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Plan", exact: true })).toHaveAttribute("aria-selected", "true");
 });
+
+
+test("Starmo Study Plan recommendations appear within one conversation and obey confirmation", async ({ page }) => {
+  await mountStudyPlanV3(page, { locale: "en" });
+  const recommendation = { id: "iv-1", concept_id: "concept-1", title_en: "Review Oral Histology", title_ar: "راجع الهستو", priority: .9, proactive_eligible: true, est_min: 15 };
+  let delivered = 0, applied = 0;
+  await page.route("**/api/v1/intelligence/starmo/context?*", route => route.fulfill({ json: {
+    mode: "balanced", can_surface_proactively: true, recommendations: [recommendation],
+    flags: { personal_bundle_deterministic: true },
+  }}));
+  await page.route("**/api/v1/intelligence/starmo/nudge-surface", route => {
+    delivered++;
+    return route.fulfill({ json: { allowed: true } });
+  });
+  await page.route("**/api/v1/intelligence/starmo/action", route => route.fulfill({ json: {
+    reply_en: "Add a 15-minute review?", proposal: { id: "patch-1", confirm_token: "token", expected_revision: 1, summary_en: "Add a 15-minute review?" },
+  }}));
+  await page.route("**/api/v1/intelligence/plan-patches/patch-1/apply", route => {
+    applied++;
+    return route.fulfill({ json: { id: "patch-1" } });
+  });
+  await page.goto("/#/study-plan");
+  await page.getByRole("button", { name: "Starmo", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Starmo" });
+  const thread = dialog.getByRole("log");
+  await expect(thread.getByText("Review Oral Histology", { exact: true })).toBeVisible();
+  await expect(dialog.locator(".sp3-starmo-tabs")).toHaveCount(0);
+  expect(delivered).toBe(1);
+  await thread.getByRole("button", { name: "Add to Plan", exact: true }).click();
+  await expect(thread.getByTestId("starmo-patch-confirm")).toBeVisible();
+  expect(applied).toBe(0);
+  await thread.getByTestId("starmo-patch-confirm-btn").click();
+  await expect.poll(() => applied).toBe(1);
+  await expect(thread.getByTestId("starmo-patch-undo-btn")).toBeVisible();
+});
+
+test("Starmo quiet mode shows suggestions only on request", async ({ page }) => {
+  await mountStudyPlanV3(page, { locale: "en" });
+  let delivered = 0;
+  await page.route("**/api/v1/intelligence/starmo/context?*", route => route.fulfill({ json: {
+    mode: "quiet", can_surface_proactively: false, flags: {}, recommendations: [
+      { id: "iv-1", title_en: "Review Oral Histology", proactive_eligible: false },
+    ],
+  }}));
+  await page.route("**/api/v1/intelligence/starmo/nudge-surface", route => {
+    delivered++;
+    return route.fulfill({ json: { allowed: false } });
+  });
+  await page.goto("/#/study-plan");
+  await page.getByRole("button", { name: "Starmo", exact: true }).click();
+  const thread = page.getByRole("dialog", { name: "Starmo" }).getByRole("log");
+  await expect(thread.getByRole("button", { name: "Suggest what to study" })).toBeVisible();
+  await expect(thread.getByText("Review Oral Histology", { exact: true })).toHaveCount(0);
+  await thread.getByRole("button", { name: "Suggest what to study" }).click();
+  await expect(thread.getByText("Review Oral Histology", { exact: true })).toBeVisible();
+  expect(delivered).toBe(0);
+});

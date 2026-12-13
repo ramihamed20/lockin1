@@ -603,17 +603,24 @@
 /* Shared companion chat embedded in the Study Plan surface. */
 .sp3-starmo-trigger { display: inline-flex; gap: 8px; align-items: center; }
 .sp3-starmo-trigger img { width: 27px; height: 27px; object-fit: contain; }
-.sp3-starmo-drawer { grid-template-rows: auto auto minmax(0,1fr); width: min(480px,100vw); min-height: 0; }
+.sp3-starmo-drawer { grid-template-rows: auto minmax(0,1fr); width: min(480px,100vw); min-height: 0; }
 .sp3-starmo-avatar { width: 46px; height: 46px; object-fit: contain; flex: 0 0 auto; }
 .sp3-starmo-heading { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .sp3-starmo-heading h2 { margin: 0; font-size: 1.1rem; }
 .sp3-starmo-heading small { color: var(--muted); }
-.sp3-starmo-tabs { display: flex; gap: 5px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
-.sp3-starmo-tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 12px; color: var(--muted); background: transparent; font: inherit; cursor: pointer; }
-.sp3-starmo-tabs button[aria-pressed="true"] { background: color-mix(in srgb,var(--accent) 12%,var(--surface)); color: var(--accent-text,var(--accent)); }
 .sp3-starmo-content { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .sp3-starmo-chat-slot { display: flex; flex: 1; min-height: 0; }
 .sp3-starmo-chat-slot[hidden] { display: none; }
 .sp3-starmo-chat-slot > .study-companion-chat { position: static; inset: auto; inline-size: 100%; max-inline-size: none; block-size: 100%; max-block-size: none; min-block-size: 0; border: 0; border-radius: 0; box-shadow: none; animation: none; }
 .sp3-starmo-chat-slot .study-companion-chat-messages { flex: 1; min-height: 0; overflow-y: auto; }
 .sp3-starmo-content > .sp3-drawer-body { flex: 1; min-height: 0; }
+
+/* Study Plan suggestions live in the shared conversation, not a second tab. */
+.sp3-starmo-inline { display: grid; gap: 10px; min-width: 0; align-self: flex-start; max-width: 100%; }
+.sp3-starmo-inline .starmo-rec-card { display: grid; gap: 8px; border: 0; background: transparent; padding: 0; }
+.sp3-starmo-inline .starmo-rec-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.sp3-starmo-inline .starmo-rec-actions button { min-height: 40px; white-space: normal; }
+.sp3-starmo-inline .starmo-rec-head { overflow-wrap: anywhere; }
+.sp3-starmo-inline .study-companion-chat-msg-body { margin: 0; }
+.sp3-starmo-inline .starmo-mode-row { flex-wrap: wrap; }
+.sp3-starmo-request { justify-self: start; }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { intelligenceApi } from "../../api/intelligence.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
 
@@ -17,6 +17,7 @@ export function StarmoIntelligencePanel({
   activeActivity = "idle",
   documentId = "",
   compact = false,
+  inlineChat = false,
   onPlanMutated = null,
   onOpenBundle = null,
 }) {
@@ -31,6 +32,9 @@ export function StarmoIntelligencePanel({
   const [error, setError] = useState("");
   const [pendingPatch, setPendingPatch] = useState(null);
   const [appliedPatchId, setAppliedPatchId] = useState("");
+  const [requestedGuidance, setRequestedGuidance] = useState(false);
+  const [automaticId, setAutomaticId] = useState("");
+  const autoAttempted = useRef(false);
 
   const loadContext = useCallback(async () => {
     setLoading(true);
@@ -59,6 +63,22 @@ export function StarmoIntelligencePanel({
     window.addEventListener("lockin:starmo-state-changed", handleExternalSync);
     return () => window.removeEventListener("lockin:starmo-state-changed", handleExternalSync);
   }, [loadContext]);
+
+  // One automatic suggestion per opening, only after the server records delivery.
+  // On-demand suggestions are always allowed by the existing context policy.
+  useEffect(() => {
+    if (!inlineChat || !ctx?.can_surface_proactively || requestedGuidance || autoAttempted.current) return;
+    const candidate = (ctx.recommendations || []).find((item) => item.proactive_eligible);
+    if (!candidate) return;
+    autoAttempted.current = true;
+    intelligenceApi.starmoNudgeSurface({
+      intervention_id: candidate.id,
+      surface: "study_plan_chat",
+      active_activity: activeActivity,
+    }).then((res) => {
+      if (res?.allowed) setAutomaticId(candidate.id);
+    }).catch(() => {});
+  }, [inlineChat, ctx, requestedGuidance, activeActivity]);
 
   function notifyStarmoSync(detail = {}) {
     window.dispatchEvent(new window.CustomEvent("lockin:starmo-state-changed", { detail }));
@@ -168,6 +188,8 @@ export function StarmoIntelligencePanel({
     }
   }
 
+  if (inlineChat && !ctx) return null;
+
   if (loading && !ctx) {
     return (
       <div className="starmo-intel-box" data-testid="starmo-intel-loading">
@@ -179,22 +201,27 @@ export function StarmoIntelligencePanel({
   if (!ctx) return null;
 
   const recs = ctx.recommendations || [];
-  const topRec = recs[0] || null;
+  const topRec = inlineChat
+    ? (requestedGuidance ? recs[0] : (ctx.mode !== "quiet" && !ctx.quiet_hours_active && !ctx.distraction_free ? recs.find((rec) => rec.id === automaticId) : null)) || null
+    : recs[0] || null;
+  const hasInlineContent = Boolean(topRec || feedback || error || pendingPatch || appliedPatchId || requestedGuidance);
 
   return (
     <section
-      className={`starmo-intel-box${compact ? " is-compact" : ""}`}
+      className={inlineChat ? `sp3-starmo-inline${hasInlineContent ? " study-companion-chat-msg is-assistant" : ""}` : `starmo-intel-box${compact ? " is-compact" : ""}`}
       data-testid="starmo-intelligence-panel"
       aria-label={tr("Starmo & Starsea Smart Guidance", "توجيه ستارمو وستارسي الذكي")}
     >
-      <div className="starmo-intel-head">
+      {!inlineChat && <div className="starmo-intel-head">
         <strong>{tr("Starmo & Starsea · Deterministic Guide", "ستارمو وستارسي · المرشد الحتمي")}</strong>
         <span className="starmo-intel-badge" data-testid="starmo-tokens-badge">
           {ctx.estimated_tokens ?? 0} tok · $0 AI
         </span>
-      </div>
+      </div>}
 
-      <div className="starmo-mode-row" role="group" aria-label={tr("Companion autonomy mode", "وضع تفاعل الرفيق")}>
+      {inlineChat && !hasInlineContent && <button type="button" className="btn btn-soft compact sp3-starmo-request" disabled={busy || loading} onClick={() => setRequestedGuidance(true)}>{tr("Suggest what to study", "اقترح لي ما أدرس")}</button>}
+      {inlineChat && hasInlineContent && <span className="study-companion-chat-msg-meta">Starmo</span>}
+      {(!inlineChat || requestedGuidance) && <div className="starmo-mode-row" role="group" aria-label={tr("Companion autonomy mode", "وضع تفاعل الرفيق")}>
         {["quiet", "balanced", "proactive"].map((modeKey) => (
           <button
             key={modeKey}
@@ -208,9 +235,9 @@ export function StarmoIntelligencePanel({
             {isAr ? MODE_LABELS[modeKey][1] : MODE_LABELS[modeKey][0]}
           </button>
         ))}
-      </div>
+      </div>}
 
-      {ctx.mode === "quiet" && (
+      {(!inlineChat || requestedGuidance) && ctx.mode === "quiet" && (
         <p className="starmo-intel-note" data-testid="starmo-quiet-mode-note">
           {tr(
             "Quiet mode: proactive nudges are off; on-demand actions remain available.",
@@ -219,7 +246,7 @@ export function StarmoIntelligencePanel({
         </p>
       )}
 
-      {ctx.quiet_hours_active && (
+      {(!inlineChat || requestedGuidance) && ctx.quiet_hours_active && (
         <p className="starmo-intel-note" data-testid="starmo-quiet-hours">
           {tr("Quiet hours active — proactive nudges paused.", "ساعات الهدوء مفعّلة — التذكيرات الاستباقية متوقفة مؤقتاً.")}
         </p>
@@ -238,9 +265,10 @@ export function StarmoIntelligencePanel({
 
       {topRec ? (
         <div className="starmo-rec-card" data-testid="starmo-top-rec">
+          {inlineChat && <p className="study-companion-chat-msg-body">{tr("I have a study suggestion based on your progress:", "عندي اقتراح دراسي بناءً على تقدمك:")}</p>}
           <div className="starmo-rec-head">
             <strong dir="auto">{isAr ? topRec.title_ar : topRec.title_en}</strong>
-            <span>{Math.round(Number(topRec.priority || 0) * 100)}%</span>
+            {!inlineChat && <span>{Math.round(Number(topRec.priority || 0) * 100)}%</span>}
           </div>
           <div className="starmo-rec-actions">
             <button
@@ -295,11 +323,11 @@ export function StarmoIntelligencePanel({
                 })
               }
             >
-              {tr("Dismiss (48h)", "تجاهل (48س)")}
+              {inlineChat ? tr("Not now", "ليس الآن") : tr("Dismiss (48h)", "تجاهل (48س)") }
             </button>
           </div>
         </div>
-      ) : (
+      ) : inlineChat ? (requestedGuidance && !feedback && !pendingPatch && !appliedPatchId && <p className="study-companion-chat-msg-body">{tr("No study suggestions right now. Keep going with your plan!", "ما عندي اقتراحات جديدة الآن. واصل دراستك حسب خطتك!")}</p>) : (
         <div className="starmo-quick-actions">
           <button
             type="button"

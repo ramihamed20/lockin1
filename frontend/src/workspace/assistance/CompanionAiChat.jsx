@@ -35,6 +35,7 @@ export function CompanionAiChat({
   renderMessageActions = null,
   disabledReason = "",
   embedded = false,
+  guidance = null,
 }) {
   const { t, locale } = useI18n();
   const isAr = locale === "ar";
@@ -168,7 +169,7 @@ export function CompanionAiChat({
         </button>
       </header>}
 
-      <div className="study-companion-mode-tabs" role="tablist" aria-label={t("studyCompanion.name")}>
+      {(!embedded || messages.length > 0) && <div className="study-companion-mode-tabs" role={embedded ? "group" : "tablist"} aria-label={t("studyCompanion.name")}>
         {onShowIdea && (
           <button
             type="button"
@@ -180,7 +181,7 @@ export function CompanionAiChat({
             <span>{isAr ? "بطاقة الصفحة" : "Page Card"}</span>
           </button>
         )}
-        <button
+        {!embedded && <button
           type="button"
           role="tab"
           aria-selected="true"
@@ -188,7 +189,7 @@ export function CompanionAiChat({
         >
           <MessageCircle size={14} aria-hidden="true" />
           <span>{isAr ? `دردشة ${companionName}` : `${companionName} AI Chat`}</span>
-        </button>
+        </button>}
         {messages.length > 0 && (
           <button
             type="button"
@@ -205,7 +206,7 @@ export function CompanionAiChat({
             <RotateCcw size={14} aria-hidden="true" />
           </button>
         )}
-      </div>
+      </div>}
 
       <div className="study-companion-chat-messages" ref={threadRef} role="log" aria-live="polite">
         {messages.length === 0 ? (
@@ -247,6 +248,7 @@ export function CompanionAiChat({
             </article>
           ))
         )}
+        {guidance}
         {sending && (
           <div className="study-companion-chat-msg is-assistant is-typing" role="status">
             <span>{isAr ? `${companionName} يفكّر...` : `${companionName} is thinking...`}</span>
