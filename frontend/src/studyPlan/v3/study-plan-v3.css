@@ -758,3 +758,25 @@
 @media (prefers-reduced-motion: reduce) {
   .sp3-assistant-icon-button, .sp3-assistant-overlay .sp3-starmo-drawer { transition: none !important; }
 }
+
+/* Compact assistant and unified header actions across touch devices. */
+.sp3-header-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.sp3-header-actions .sp3-starmo-trigger { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; padding:6px 12px; border:1px solid var(--separator); border-radius:14px; background:var(--surface); color:var(--text); font:inherit; font-weight:600; }
+.sp3-header-actions .sp3-starmo-trigger img { width:30px; height:30px; object-fit:contain; }
+.sp3-assistant-overlay .sp3-starmo-drawer { grid-template-rows:auto minmax(0,1fr); }
+.sp3-starmo-chat-slot > .study-companion-chat { display:flex; flex-direction:column; min-width:0; }
+.sp3-starmo-chat-slot .study-companion-chat-messages { flex:1 1 0; max-block-size:none; min-block-size:0; }
+.sp3-starmo-chat-slot .study-companion-chat-form { flex:0 0 auto; }
+@media (min-width:601px) and (max-width:1199px) {
+ .sp3-assistant-overlay { align-items:flex-end; padding:16px; box-sizing:border-box; }
+ .sp3-assistant-overlay .sp3-starmo-drawer { width:min(440px,48vw); height:min(620px,72dvh); border:1px solid var(--separator); border-radius:22px; }
+ .sp3-header { flex-wrap:wrap; }
+ .sp3-header-actions { flex:0 0 auto; }
+}
+@media (max-width:600px) {
+ .sp3-header-actions { width:100%; display:grid; grid-template-columns:1fr 1fr; }
+ .sp3-assistant-overlay .sp3-starmo-drawer[data-size="compact"] { height:min(68dvh, calc(100dvh - env(safe-area-inset-top) - 16px)); grid-template-rows:26px auto minmax(0,1fr); transition:none; }
+ .sp3-assistant-overlay .sp3-drawer-head { padding-block-start:4px; }
+ .sp3-assistant-overlay .sp3-starmo-drawer { box-shadow:none; }
+ .sp3-starmo-chat-slot .study-companion-chat-form textarea { font-size:16px; }
+}
