@@ -4,6 +4,7 @@ import starmoAvatar from "../../assets/study-companion/boy.png";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { ContextualIntelligenceStrip } from "../../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { LoadingPanel, Page } from "../../components/ui/index.jsx";
+import { ConfirmDialog } from "../../components/shared/ConfirmDialog.jsx";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { useCatalogMaterials } from "../../hooks/useCatalogMaterials.js";
 import { lazyWithRecovery } from "../../lib/lazyWithRecovery.js";
@@ -88,6 +89,7 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
   const [deferTarget, setDeferTarget] = useState(null);
   const [deferDate, setDeferDate] = useState("");
 
+  const [deletePlanTarget, setDeletePlanTarget] = useState(null);
   const [dismissTarget, setDismissTarget] = useState(null);
   const [dismissReason, setDismissReason] = useState("");
 
@@ -286,6 +288,19 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
     setDismissTarget(null);
     setDismissReason("");
     await runAction(`dismiss-${targetId}`, () => studyPlanV3Api.dismissTask(targetId, { reason }), { reloadPool: true });
+  }
+
+  async function handleDeletePlan() {
+    if (!deletePlanTarget || busyKey) return;
+    const plan = deletePlanTarget;
+    await runAction(`delete-plan-${plan.id}`, async () => {
+      await studyPlanV3Api.updatePlan(plan.id, {
+        expected_revision: plan.revision,
+        status: "archived"
+      });
+      setDeletePlanTarget(null);
+      setBanner({ tone: "success", text: locale === "ar" ? "تم حذف الخطة الدراسية." : "Study plan deleted." });
+    }, { reloadPlan: true, reloadPool: true });
   }
 
   async function handleSaveAvailability(e) {
@@ -711,6 +726,14 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
                               {tr("pausePlan")}
                             </button>
                           )}
+                          <button
+                            type="button"
+                            className="btn btn-danger compact"
+                            disabled={Boolean(busyKey) || Boolean(todayData?.offline)}
+                            onClick={() => setDeletePlanTarget(p)}
+                          >
+                            {locale === "ar" ? "حذف الخطة" : "Delete plan"}
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -1126,6 +1149,19 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
             </form>
           </div>
         )}
+
+        <ConfirmDialog
+          open={Boolean(deletePlanTarget)}
+          busy={Boolean(busyKey)}
+          title={locale === "ar" ? "حذف الخطة الدراسية؟" : "Delete study plan?"}
+          message={locale === "ar"
+            ? `سيتم حذف «${deletePlanTarget?.title || ""}» من خططك وإيقاف مهامها التلقائية غير المثبتة. سيبقى تقدمك الدراسي والمهام المشتركة والمثبتة محفوظًا.`
+            : `“${deletePlanTarget?.title || ""}” will be removed from your plans and its unpinned automatic tasks withdrawn. Study progress, pinned tasks and shared work will be preserved.`}
+          confirmLabel={locale === "ar" ? "حذف الخطة" : "Delete plan"}
+          cancelLabel={tr("cancelBtn")}
+          onCancel={() => setDeletePlanTarget(null)}
+          onConfirm={() => void handleDeletePlan()}
+        />
 
         {/* Lazy-loaded Plan Creation Wizard */}
         {wizardOpen && (
