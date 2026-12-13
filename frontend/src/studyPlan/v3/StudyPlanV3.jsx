@@ -471,7 +471,6 @@ export default function StudyPlanV3({
           <div className="sp3-header-title">
             <div className="sp3-header-title-row">
               <h1>{tr("workspaceTitle")}</h1>
-              {rollout.shadow_mode && <span className="sp3-pill warn">{tr("shadowBadge")}</span>}
               <button type="button" className="sp3-starmo-trigger"
                 aria-label={tr("assistantBtn")} aria-haspopup="dialog" aria-expanded={assistantOpen}
                 onClick={() => setAssistantOpen(true)}>
@@ -479,6 +478,7 @@ export default function StudyPlanV3({
                 <span>{tr("assistantBtn")}</span>
               </button>
             </div>
+            {rollout.shadow_mode && <span className="sp3-pill warn">{tr("shadowBadge")}</span>}
             <p>{tr("subtitle")}</p>
             {plans.some((plan) => (plan.status === "active" || plan.status === "rescue_active") && plan.auto_replan_enabled !== false) && (
               <p className="sp3-reason">{tr("autoReplanNotice")}</p>
