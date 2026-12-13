@@ -2031,14 +2031,22 @@ def v3_pool_payload(
     offset: int = 0,
 ) -> dict[str, Any]:
     """Pure read-only paginated shared Task Pool view."""
-    linked = PlanTaskLink.objects.filter(pool_item_id=OuterRef("pk"))
+    linked = PlanTaskLink.objects.filter(
+        pool_item_id=OuterRef("pk"), plan__user=user,
+        plan__status__in=(*_ACTIVE_PLAN_STATUSES, StudyPlan.Status.PAUSED),
+        suppressed_for_plan=False,
+    )
+    fixed = StudyPlanItem.objects.filter(
+        user=user, pool_item_id=OuterRef("pk"), status__in=_OPEN_ITEM_STATUSES,
+    ).filter(Q(pinned=True) | Q(locked_by_user=True) | Q(auto_assigned=False))
     qs = (
         TaskPoolItem.objects.filter(user=user)
         .exclude(state=TaskPoolItem.State.ARCHIVED)
         .filter(
-            ~Q(canonical_key__startswith="curriculum:")
+            ~(Q(canonical_key__startswith="curriculum:") | Q(canonical_key__startswith="remedial:"))
             | Q(state__in=(TaskPoolItem.State.COMPLETED, TaskPoolItem.State.DISMISSED))
             | Exists(linked)
+            | Exists(fixed)
         )
     )
     if tier:
@@ -2048,7 +2056,11 @@ def v3_pool_payload(
     if subject_id is not None:
         qs = qs.filter(catalog_subject_id=subject_id)
     if plan_id is not None:
-        qs = qs.filter(plan_links__plan_id=plan_id, plan_links__suppressed_for_plan=False)
+        qs = qs.filter(
+            plan_links__plan_id=plan_id, plan_links__plan__user=user,
+            plan_links__plan__status__in=(*_ACTIVE_PLAN_STATUSES, StudyPlan.Status.PAUSED),
+            plan_links__suppressed_for_plan=False,
+        )
 
     qs = qs.annotate(
         effective_deadline=Min(
