@@ -139,4 +139,14 @@ def redeem_prepaid_code(*, account_id, authenticated_user_id, code: str) -> Wall
     voucher.save(update_fields=("redeemed_entry",))
     post_event(JournalEntry.Kind.VOUCHER_REDEEM, voucher.pk)
     notify_wallet(authenticated_user_id, "voucher_redeemed", voucher.pk)
+    method = "Lock-in Code" if code.startswith("LK-") else "Libyana demo card"
+    amount = entry.amount_millimes
+    def notify_redeemed():
+        from apps.payments.telegram import notify_wallet_financial_event
+        notify_wallet_financial_event(text=(
+            f"✅ تم استخدام {method}\n"
+            f"المبلغ: {amount // 1000}.{amount % 1000:03d} LYD\n"
+            f"العملية: {entry.pk}"
+        ))
+    transaction.on_commit(notify_redeemed, robust=True)
     return entry
