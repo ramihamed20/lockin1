@@ -43,7 +43,8 @@ from .learning_snapshot import (
     student_exam_schedules,
 )
 from .models import StudySheetDifficulty
-from .services import plan_today, profile_for
+from .services import beginner_progress, plan_today, profile_for
+from .scheduler_v3 import beginner_daily_cap
 from .v3_models import (
     SheetDifficultyProfile,
     StudentLearningProfile,
@@ -269,6 +270,7 @@ def _count_study_days(
     weekly_minutes: dict[str, int],
     date_minutes: dict[str, int],
     exam_capacity_pct: dict[date, int],
+    beginner_cap: int | None = None,
 ) -> tuple[int, int]:
     """Return `(active_days, total_available_minutes)` over `[start, end]` inclusive."""
     total_days = max(1, (end - start).days + 1)
@@ -285,7 +287,9 @@ def _count_study_days(
             cap = daily_minutes
         else:
             cap = 0
-        cap = cap * exam_capacity_pct.get(day, 100) // 100
+        if beginner_cap is not None:
+            cap = min(cap, beginner_cap)
+        cap = round(cap * exam_capacity_pct.get(day, 100) / 100)
         if cap > 0:
             active_days += 1
             total_minutes += cap
@@ -304,6 +308,10 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     today = plan_today(profile)
     target_date: date | None = data.get("target_date")
     daily_m = int(data.get("daily_minutes") or profile.daily_minutes)
+    beginner_cap = (
+        beginner_daily_cap(beginner_progress(user, today)["completed_days"])
+        if data.get("mode") == "beginning" else None
+    )
     edition = str(data.get("edition") or UNIVERSITY)
     include_companion = bool(data.get("include_companion", False))
     scopes_input: list[dict[str, Any]] = list(data.get("scopes") or [])
@@ -316,7 +324,7 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
         if period is None:
             raise ValidationError({"exam_period_id": "Exam period is not available for you."})
         schedules = student_exam_schedules(user=user, period=period)
-        target_date = target_date or exam_plan_target_date(period, schedules)
+        target_date = exam_plan_target_date(period, schedules)
         scopes_input = scopes_input or exam_plan_default_scopes(user=user, period=period)
         fallback_exam_deadline = period.starts_on - timedelta(days=1)
         for exam in schedules:
@@ -331,6 +339,8 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     if target_date is None:
         raise ValidationError({"target_date": "Choose a date or exam period."})
 
+    if target_date < today:
+        raise ValidationError({"target_date": "Target date must be today or later."})
     scopes = {scope["catalog_subject_id"]: scope for scope in scopes_input}
     written_counts = (
         unattempted_written_questions(user)
@@ -569,6 +579,7 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
             weekly_minutes=profile.weekly_minutes or {},
             date_minutes=profile.date_minutes or {},
             exam_capacity_pct=exam_capacity_pct,
+            beginner_cap=beginner_cap,
         )
 
     active_days, available_minutes = capacity_through(target_date)
