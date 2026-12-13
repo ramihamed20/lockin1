@@ -319,7 +319,11 @@ test("Study Plan 3.0 V3-enabled workspace covers Today, Plan (auto_48h), Pool (c
   await expect.poll(() => calls.availabilitySaves.length).toBe(1);
   expect(calls.availabilitySaves[0].daily_minutes).toBe(150);
 
-  await page.getByRole("button", { name: "Reset Learning Profile" }).click();
+  await page.getByRole("button", { name: "Reset Learning Profile", exact: true }).click();
+  const resetDialog = page.getByRole("alertdialog", { name: "Reset your learning profile?" });
+  await expect(resetDialog).toBeVisible();
+  expect(calls.profileResets).toBe(0);
+  await resetDialog.getByRole("button", { name: "Reset Learning Profile", exact: true }).click();
   await expect.poll(() => calls.profileResets).toBe(1);
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -466,4 +470,26 @@ test("Starmo quiet mode shows suggestions only on request", async ({ page }) => 
   await thread.getByRole("button", { name: "Suggest what to study" }).click();
   await expect(thread.getByText("Review Oral Histology", { exact: true })).toBeVisible();
   expect(delivered).toBe(0);
+});
+
+test("Study Plan settings quick controls preserve availability payload and confirmation", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  const calls = await mountStudyPlanV3(page,{locale:"en"});
+  await page.goto("/#/study-plan?tab=settings");
+  const settings = page.locator(".sp3-settings");
+  await expect(settings).toBeVisible();
+  await settings.getByRole("group",{name:"Daily time presets"}).getByRole("button",{name:"3 h",exact:true}).click();
+  await expect(settings.locator("#sp3-daily-min")).toHaveValue("180");
+  await settings.getByRole("group",{name:"Session length presets"}).getByRole("button",{name:"25 min",exact:true}).click();
+  await settings.locator('.sp3-settings-choice:has(input[name="sp3-mode"][value="custom"])').click();
+  await settings.locator('.sp3-settings-choice:has(input[name="sp3-rhythm"][value="fragmented"])').click();
+  await settings.locator(".sp3-settings-switch-row").click();
+  await expect(settings.locator("#sp3-post-exam-pct")).toHaveCount(0);
+  await settings.locator("#sp3-daily-min").fill("500");
+  await expect(settings.getByRole("button",{name:"Save Availability"})).toBeDisabled();
+  await settings.locator("#sp3-daily-min").fill("180");
+  await settings.getByRole("button",{name:"Save Availability"}).click();
+  await expect.poll(()=>calls.availabilitySaves.length).toBe(1);
+  expect(calls.availabilitySaves[0]).toMatchObject({daily_minutes:180,session_minutes:25,mode:"custom",study_rhythm:"fragmented",post_exam_study_enabled:false});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });

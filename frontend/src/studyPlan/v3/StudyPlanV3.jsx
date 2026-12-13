@@ -11,6 +11,7 @@ import { lazyWithRecovery } from "../../lib/lazyWithRecovery.js";
 import { formatDate, formatDateTime } from "../../lib/i18n.js";
 import { useGlide } from "../../lib/motionGlide.js";
 import { sp3Text } from "./studyPlanV3Copy.js";
+import StudyPlanSettings from "./StudyPlanSettings.jsx";
 import "./study-plan-v3.css";
 
 // Heavy sub-views split into separate chunks so opening Today stays lean.
@@ -448,7 +449,6 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
   const todayTasks = Array.isArray(todayData?.today_tasks) ? todayData.today_tasks : [];
   const summary = todayData?.summary || {};
   const rollout = todayData?.rollout || {};
-  const over8h = Number(availDraft.daily_minutes) > 480;
   const emptyWorkspace = plans.length === 0 && todayTasks.length === 0;
   const dayTotal = Number(summary.total_tasks) || 0;
   const dayCompleted = Number(summary.completed_tasks) || 0;
@@ -900,152 +900,18 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
 
         {/* TAB 5: SETTINGS */}
         {activeTab === "settings" && (
-          <section style={{ display: "grid", gap: 18 }} aria-label={tr("tabSettings")}>
-            <form className="sp3-card" onSubmit={handleSaveAvailability}>
-              <div>
-                <h2 style={{ margin: 0 }}>{tr("settingsAvailTitle")}</h2>
-                <p className="sp3-reason" style={{ marginTop: 4 }}>{tr("settingsAvailHint")}</p>
-              </div>
-
-              <div className="sp3-form-grid">
-                <div className="sp3-field">
-                  <label htmlFor="sp3-daily-min">{tr("settingsDailyMinutes")}</label>
-                  <input
-                    id="sp3-daily-min"
-                    type="number"
-                    min={10}
-                    max={960}
-                    step={5}
-                    value={availDraft.daily_minutes}
-                    onChange={(e) => setAvailDraft((d) => ({ ...d, daily_minutes: Number(e.target.value) }))}
-                  />
-                </div>
-                <div className="sp3-field">
-                  <label htmlFor="sp3-session-min">{tr("settingsSessionMinutes")}</label>
-                  <input
-                    id="sp3-session-min"
-                    type="number"
-                    min={10}
-                    max={120}
-                    step={5}
-                    value={availDraft.session_minutes}
-                    onChange={(e) => setAvailDraft((d) => ({ ...d, session_minutes: Number(e.target.value) }))}
-                  />
-                </div>
-                <div className="sp3-field">
-                  <label htmlFor="sp3-mode">{tr("wizardMode")}</label>
-                  <select
-                    id="sp3-mode"
-                    value={availDraft.mode}
-                    onChange={(e) => setAvailDraft((d) => ({ ...d, mode: e.target.value }))}
-                  >
-                    <option value="beginning">{tr("mode_beginning")}</option>
-                    <option value="normal">{tr("mode_normal")}</option>
-                    <option value="custom">{tr("mode_custom")}</option>
-                  </select>
-                </div>
-                <div className="sp3-field">
-                  <label htmlFor="sp3-rhythm">{tr("settingsRhythm")}</label>
-                  <select
-                    id="sp3-rhythm"
-                    value={availDraft.study_rhythm}
-                    onChange={(e) => setAvailDraft((d) => ({ ...d, study_rhythm: e.target.value }))}
-                  >
-                    <option value="mixed">{tr("rhythm_mixed")}</option>
-                    <option value="fragmented">{tr("rhythm_fragmented")}</option>
-                    <option value="continuous">{tr("rhythm_continuous")}</option>
-                  </select>
-                </div>
-                <div className="sp3-field">
-                  <label htmlFor="sp3-tz">{tr("settingsTimezone")}</label>
-                  <input
-                    id="sp3-tz"
-                    type="text"
-                    value={availDraft.timezone}
-                    onChange={(e) => setAvailDraft((d) => ({ ...d, timezone: e.target.value }))}
-                  />
-                </div>
-                <div className="sp3-field">
-                  <label htmlFor="sp3-review-share">{tr("settingsReviewShare")}</label>
-                  <input
-                    id="sp3-review-share"
-                    type="number"
-                    min={5}
-                    max={50}
-                    value={availDraft.daily_review_share_pct}
-                    onChange={(e) => setAvailDraft((d) => ({ ...d, daily_review_share_pct: Number(e.target.value) }))}
-                  />
-                </div>
-              </div>
-
-              <label className="sp3-checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={availDraft.post_exam_study_enabled}
-                  onChange={(e) => setAvailDraft((d) => ({ ...d, post_exam_study_enabled: e.target.checked }))}
-                />
-                <span>{tr("settingsPostExam")}</span>
-              </label>
-
-              {availDraft.post_exam_study_enabled && (
-                <div className="sp3-field" style={{ maxWidth: 240 }}>
-                  <label htmlFor="sp3-post-exam-pct">{tr("settingsPostExamPct")}</label>
-                  <input
-                    id="sp3-post-exam-pct"
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={availDraft.post_exam_capacity_pct}
-                    onChange={(e) => setAvailDraft((d) => ({ ...d, post_exam_capacity_pct: Number(e.target.value) }))}
-                  />
-                </div>
-              )}
-
-              {over8h && (
-                <div className="sp3-banner rescue" role="alert">
-                  <div style={{ display: "grid", gap: 8 }}>
-                    <strong>{tr("settingsOver8hWarning")}</strong>
-                    <label className="sp3-checkbox-row" style={{ minHeight: 36 }}>
-                      <input
-                        type="checkbox"
-                        checked={availDraft.acknowledge_over_8h}
-                        onChange={(e) => setAvailDraft((d) => ({ ...d, acknowledge_over_8h: e.target.checked }))}
-                      />
-                      <span>{tr("settingsOver8hAck")}</span>
-                    </label>
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={busyKey === "save-avail" || (over8h && !availDraft.acknowledge_over_8h)}
-                >
-                  {busyKey === "save-avail" ? tr("settingsSaving") : tr("settingsSaveBtn")}
-                </button>
-              </div>
-            </form>
-
-            <div className="sp3-card">
-              <h2 style={{ margin: 0 }}>{tr("settingsPrivacyTitle")}</h2>
-              <p className="sp3-reason">{tr("settingsPrivacyDesc")}</p>
-              <div>
-                <button
-                  type="button"
-                  className="btn btn-soft"
-                  disabled={Boolean(busyKey)}
-                  onClick={() => runAction("reset-profile", async () => {
-                    await studyPlanV3Api.resetLearningProfile();
-                    setBanner({ tone: "success", text: tr("settingsResetDone") });
-                  })}
-                >
-                  {tr("settingsResetProfileBtn")}
-                </button>
-              </div>
-            </div>
-          </section>
+          <StudyPlanSettings
+            locale={locale}
+            tr={tr}
+            draft={availDraft}
+            setDraft={setAvailDraft}
+            busyKey={busyKey}
+            onSave={handleSaveAvailability}
+            onReset={() => runAction("reset-profile", async () => {
+              await studyPlanV3Api.resetLearningProfile();
+              setBanner({ tone: "success", text: tr("settingsResetDone") });
+            })}
+          />
         )}
 
         {/* Partial Progress Modal */}
