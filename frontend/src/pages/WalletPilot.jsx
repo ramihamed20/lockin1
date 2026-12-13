@@ -14,6 +14,7 @@ const langs = {
   ar: {
     title: "محفظتي", subscriptions: "الاشتراكات", preview: "رصيد تجريبي",
     balance: "الرصيد المتاح", refresh: "تحديث الرصيد", topup: "شحن الرصيد",
+    libyanaTransfer: "تحويل رصيد ليبيانا", transferSender: "رقم الشريحة المرسلة", transferStart: "إنشاء طلب شحن تجريبي", transferInstructions: "بعد إنشاء الطلب، حوّل المبلغ المحدد من الرقم الذي أدخلته إلى رقم الاستقبال الظاهر أدناه. الرصيد لا يضاف إلا بعد المراجعة.", transferDestination: "رقم الاستقبال", transferPending: "طلب الشحن قيد المراجعة", transferUnavailable: "التحويل غير متاح حاليًا.", transferFailed: "تعذر إنشاء الطلب. راجع البيانات أو أعد المحاولة بنفس التفاصيل.", transferCopy: "نسخ رقم الاستقبال", transferTest: "بيئة اختبار فقط. لا تحول رصيدًا إلا بتنسيق مع مسؤول الاختبار.",
     methods: "اختر طريقة الشحن", libyana: "كرت ليبيانا", lockin: "كود Lock-in",
     available: "متاح الآن", libyanaHint: "أدخل 13 رقمًا من كرت المعاينة.",
     lockinHint: "أدخل كود Lock-in المدفوع مسبقًا.", code: "رمز الشحن", add: "إضافة الرصيد",
@@ -32,6 +33,7 @@ const langs = {
   en: {
     title: "My wallet", subscriptions: "Subscriptions", preview: "Preview balance",
     balance: "Available balance", refresh: "Refresh balance", topup: "Top up",
+    libyanaTransfer: "Libyana balance transfer", transferSender: "Sender SIM number", transferStart: "Create test top-up request", transferInstructions: "After creating the request, transfer the exact amount from the entered number to the receiving number below. Wallet credit requires review.", transferDestination: "Receiving number", transferPending: "Top-up awaiting review", transferUnavailable: "Transfers are unavailable.", transferFailed: "Could not create request. Check the details or retry with the same details.", transferCopy: "Copy receiving number", transferTest: "Test environment only. Do not transfer balance unless coordinated with the test operator.",
     methods: "Choose how to top up", libyana: "Libyana card", lockin: "Lock-in code",
     available: "Available now", libyanaHint: "Enter all 13 digits of your preview card.",
     lockinHint: "Enter your prepaid Lock-in code.", code: "Top-up code", add: "Add balance",
@@ -60,6 +62,12 @@ export default function WalletPilot() {
   const [panel, setPanel] = useState("");
   const [method, setMethod] = useState("");
   const [code, setCode] = useState("");
+  const [topupSender, setTopupSender] = useState("");
+  const [topupAmount, setTopupAmount] = useState("");
+  const [topupReceipt, setTopupReceipt] = useState(null);
+  const [topupError, setTopupError] = useState(false);
+  const [topupCopied, setTopupCopied] = useState(false);
+  const topupAttempt = useRef(null);
   const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("");
   const [review, setReview] = useState(false);
@@ -74,6 +82,8 @@ export default function WalletPilot() {
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 
   const amountMinor = walletMillimes(amount);
+  const topupMinor = walletMillimes(topupAmount);
+  const validTopup = data?.can_libyana_transfer && /^09[24][0-9]{7}$/.test(topupSender) && topupMinor >= 1000n && topupMinor <= 50000n;
   const codeValid = method === "libyana" ? /^[0-9]{13}$/.test(code) : /^LK-[A-Z2-7]{26}$/.test(code);
   const canSend = data?.can_send_credit && recipientPattern.test(recipient) && recipient !== data.wallet_code
     && amountMinor > 0n && amountMinor <= BigInt(data.balance_millimes);
@@ -138,6 +148,25 @@ export default function WalletPilot() {
     }
   }
 
+  async function createLibyanaTopup(event) {
+    event.preventDefault();
+    if (running.current || !validTopup || topupReceipt) return;
+    if (!topupAttempt.current) topupAttempt.current = { key: generateIdempotencyKey(), body: { action: "request", channel: "libyana", sender_phone: topupSender, amount_millimes: String(topupMinor) } };
+    const attempt = topupAttempt.current;
+    running.current = true;
+    setBusy(true);
+    setTopupError(false);
+    try {
+      const receipt = await walletApi.action(attempt.body, attempt.key);
+      setTopupReceipt({ ...receipt, amount: attempt.body.amount_millimes });
+      topupAttempt.current = null;
+      summary.reload();
+    } catch (error) {
+      if ([400, 403, 404, 409].includes(error?.status)) topupAttempt.current = null;
+      setTopupError(true);
+    } finally { running.current = false; setBusy(false); }
+  }
+
   return <section className="page wallet-pilot wallet-student" dir={direction} aria-labelledby="wallet-heading">
     <header className="wallet-pilot-header">
       <h1 id="wallet-heading">{t.title}</h1>
@@ -176,15 +205,30 @@ export default function WalletPilot() {
       {panel === "topup" && <section className="wallet-panel wallet-reveal">
         <div className="wallet-panel-title"><h2>{t.methods}</h2><button className="wallet-icon-button" aria-label={t.close} type="button" onClick={closePanel} disabled={busy}><X size={18} aria-hidden="true" /></button></div>
         <div className="wallet-brands" role="group" aria-label={t.methods}>
-          {[[ "libyana", "/icons/libyana-mark.svg"], ["lockin", "/icons/lockin-logo-transparent.svg"]]
-            .filter(([value]) => value !== "libyana" || data.libyana_demo_cards_enabled)
+          {[[ "libyana", "/icons/libyana-mark.svg"], ["libyanaTransfer", "/icons/libyana-mark.svg"], ["lockin", "/icons/lockin-logo-transparent.svg"]]
+            .filter(([value]) => value === "libyanaTransfer" ? data.can_libyana_transfer : value !== "libyana" || data.libyana_demo_cards_enabled)
             .map(([value, logo]) => <button className="wallet-brand" type="button" key={value} aria-pressed={method === value} disabled={busy} onClick={() => { setMethod(value); setCode(""); setMessage(""); }}>
               <span className={"wallet-brand-logo " + value}><img src={logo} alt="" width="32" height="32" /></span>
               <span><strong>{t[value]}</strong>{value === "libyana" && <small>{t.available}</small>}</span>
               <span className="wallet-brand-selection">{method === value ? <Check size={17} aria-hidden="true" /> : <ChevronRight className="wallet-chevron" size={17} aria-hidden="true" />}</span>
             </button>)}
         </div>
-        {method && <form className="wallet-form wallet-reveal" key={method} onSubmit={event => { event.preventDefault(); if (codeValid) run({ action: "redeem", code }); }}>
+        {method === "libyanaTransfer" && <section className="wallet-form wallet-reveal">
+          <p>{t.transferTest}</p>
+          {!topupReceipt ? <form className="wallet-form" onSubmit={createLibyanaTopup}>
+            <label className="field"><span>{t.transferSender}</span><input dir="ltr" inputMode="tel" maxLength={10} required value={topupSender} disabled={busy || !!topupAttempt.current} onChange={event => setTopupSender(normalizeWalletDigits(event.target.value))} /></label>
+            <label className="field"><span>{t.amount} (1–50)</span><input dir="ltr" inputMode="decimal" maxLength={7} required value={topupAmount} disabled={busy || !!topupAttempt.current} onChange={event => setTopupAmount(event.target.value)} /></label>
+            {topupError && <p role="alert">{t.transferFailed}</p>}
+            <button className="btn btn-primary" type="submit" disabled={!validTopup || busy}>{busy ? t.busy : t.transferStart}</button>
+          </form> : <>
+            <p role="status">{t.transferPending}</p>
+            {topupReceipt.receiving_phone && <><p>{t.transferInstructions}</p><strong dir="ltr">{walletAmount(topupReceipt.amount, ar)}</strong>
+              <div className="wallet-code-row"><span>{t.transferDestination}</span><code dir="ltr">{topupReceipt.receiving_phone}</code>
+                <button type="button" className="wallet-icon-button" aria-label={t.transferCopy} onClick={async () => { try { await navigator.clipboard.writeText(topupReceipt.receiving_phone); setTopupCopied(true); } catch { setTopupCopied(false); } }}>{topupCopied ? <Check size={18} /> : <Copy size={18} />}</button></div></>}
+            <button type="button" className="btn btn-soft" onClick={() => { setTopupReceipt(null); setTopupSender(""); setTopupAmount(""); setTopupCopied(false); }}>{t.close}</button>
+          </>}
+        </section>}
+        {method && method !== "libyanaTransfer" && <form className="wallet-form wallet-reveal" key={method} onSubmit={event => { event.preventDefault(); if (codeValid) run({ action: "redeem", code }); }}>
           <label className="field"><span>{t.code}</span>
             <input type="text" inputMode={method === "libyana" ? "numeric" : "text"} dir="ltr" autoComplete="off" spellCheck={false}
               maxLength={method === "libyana" ? 13 : 29} value={code} disabled={busy} required aria-describedby="wallet-code-hint"
