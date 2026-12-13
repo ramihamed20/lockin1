@@ -542,3 +542,28 @@
   .sp3-wizard { max-height: 90dvh; }
   .sp3-day-hero { gap: 12px; }
 }
+
+/* Interactive workspace: compositor-friendly local feedback, no route delays. */
+.sp3-tabs { position: relative; }
+.sp3-progress-ring { position: relative; padding: 0; background: none; }
+.sp3-progress-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sp3-ring-track, .sp3-ring-fill { fill: none; stroke-width: 7; }
+.sp3-ring-track { stroke: var(--ring); }
+.sp3-ring-fill { stroke: var(--sp3-accent); stroke-linecap: round; transition: stroke-dashoffset 390ms cubic-bezier(.22,1,.36,1); }
+.sp3-progress-ring span { position: relative; width: 72%; height: 72%; }
+.sp3-week { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 6px; }
+.sp3-week-day { display: grid; justify-items: center; gap: 6px; min-width: 0; min-height: 64px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 14px; padding: 8px 3px; font: inherit; cursor: pointer; }
+.sp3-week-day small { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.sp3-week-day[aria-current="date"] { color: var(--accent-text,var(--accent)); border-color: var(--sp3-accent); background: var(--accent-soft,color-mix(in srgb,var(--accent) 12%,var(--surface))); }
+.sp3-week-day[aria-current="date"] small { color: inherit; }
+.sp3-today-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.sp3-task-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; background: var(--surface); border-radius: 12px; }
+.sp3-task-filters button { background: transparent; color: var(--muted); font: inherit; font-size: .82rem; font-weight: 600; border: 0; border-radius: 9px; min-height: 38px; padding: 6px 12px; cursor: pointer; }
+.sp3-task-filters button[aria-pressed="true"] { background: var(--accent-soft,color-mix(in srgb,var(--accent) 12%,var(--surface))); color: var(--accent-text,var(--accent)); }
+.sp3-choice, .sp3-week-day, .sp3-task-filters button { transition: background-color 185ms cubic-bezier(.22,1,.36,1),border-color 185ms cubic-bezier(.22,1,.36,1),color 185ms cubic-bezier(.22,1,.36,1); }
+.sp3-choice:active, .sp3-week-day:active, .sp3-task-filters button:active { filter: brightness(.96); }
+.sp3-wizard-stage-host { min-width: 0; outline: none; }
+.sp3-wizard-progress span { transition: background-color 185ms cubic-bezier(.22,1,.36,1); }
+.sp3-wizard-overlay[data-exiting="true"] { pointer-events: none; }
+@media (max-width: 420px) { .sp3-week { gap: 3px; } .sp3-week-day { min-height: 56px; border-radius: 10px; } .sp3-week-day small { font-size: .65rem; } }
+@media (prefers-reduced-motion: reduce) { .sp3-ring-fill, .sp3-wizard-progress span, .sp3-choice, .sp3-week-day, .sp3-task-filters button { transition: none !important; } }

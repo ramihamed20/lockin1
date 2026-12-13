@@ -73,6 +73,7 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
 
   // Lazy overlays
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [taskFilter, setTaskFilter] = useState("all");
   const [assistantOpen, setAssistantOpen] = useState(false);
 
   // Task action modals
@@ -416,6 +417,9 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
   const dayCompleted = Number(summary.completed_tasks) || 0;
   const dayPercent = dayTotal > 0 ? Math.min(100, Math.max(0, Math.round(dayCompleted / dayTotal * 100))) : 0;
   const activePlan = plans.find((p) => p.status === "active" || p.status === "rescue_active");
+  const todayIso = todayData?.today || initialToday?.today || new Date().toISOString().slice(0, 10);
+  const weekDates = Array.from({ length: 7 }, (_, i) => shiftIsoDate(todayIso, i));
+  const filteredTasks = todayTasks.filter((task) => taskFilter === "all" || (taskFilter === "done" ? task.status === "completed" : task.status !== "completed"));
 
   return (
     <Page title={tr("title")} headingHandled>
@@ -536,9 +540,14 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
                   <span className="sp3-eyebrow">{formatIsoDay(todayData?.today || calStart)}</span>
                   <h2>{activePlan?.title || tr("workspaceToday")}</h2>
                   <p>{tr("workspaceTodayProgress")} · {dayCompleted} / {dayTotal}</p>
-                  <button type="button" className="btn btn-soft compact" onClick={() => selectTab("plan")}>{tr("tabPlan")}</button>
+                  {activePlan?.target_date && <p>{tr("wizardTargetDate")} · {formatIsoDay(activePlan.target_date)}</p>}
+                  <button type="button" className="btn btn-soft compact" onClick={() => { setCalStart(todayIso); selectTab("plan"); }}>{tr("tabPlan")}</button>
                 </div>
-                <div className="sp3-progress-ring" style={{ "--sp3-progress": dayPercent + "%" }} aria-label={tr("workspaceTodayProgress") + ": " + dayPercent + "%"}>
+                <div className="sp3-progress-ring" role="progressbar" aria-label={tr("workspaceTodayProgress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={dayPercent}>
+                  <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+                    <circle className="sp3-ring-track" cx="50" cy="50" r="42" />
+                    <circle className="sp3-ring-fill" cx="50" cy="50" r="42" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - dayPercent} transform="rotate(-90 50 50)" />
+                  </svg>
                   <span>{dayPercent}%</span>
                 </div>
               </div>
@@ -564,6 +573,18 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
               </div>
             </div>
 
+            {!emptyWorkspace && (
+              <div className="sp3-week" aria-label={tr("workspaceWeek")}>
+                {weekDates.map((date, index) => (
+                  <button key={date} type="button" className="sp3-week-day" aria-current={index === 0 ? "date" : undefined}
+                    aria-label={formatIsoDay(date)} onClick={() => { setCalStart(date); selectTab("plan"); }}>
+                    <small>{formatDate(new Date(date + "T12:00:00Z"), { weekday: "short" })}</small>
+                    <strong>{Number(date.slice(-2))}</strong>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {emptyWorkspace ? null : todayTasks.length === 0 ? (
               <div className="sp3-card" style={{ textAlign: "center", padding: 24 }}>
                 <h2 style={{ margin: 0 }}>{tr("noTodayTasksTitle")}</h2>
@@ -581,9 +602,17 @@ export default function StudyPlanV3({ user, initialToday, examPeriods = [] }) {
               </div>
             ) : (
               <>
-                <h2 className="sp3-section-title">{tr("workspaceToday")}</h2>
+                <div className="sp3-today-heading">
+                  <h2 className="sp3-section-title">{tr("workspaceToday")}</h2>
+                  <div className="sp3-task-filters" role="group" aria-label={tr("workspaceFilter")}>
+                    {["all", "pending", "done"].map((value) => (
+                      <button key={value} type="button" aria-pressed={taskFilter === value} onClick={() => setTaskFilter(value)}>{tr("workspaceFilter_" + value)}</button>
+                    ))}
+                  </div>
+                </div>
                 <div className="sp3-task-list">
-                  {todayTasks.map((task) => renderTaskCard(task))}
+                  {filteredTasks.map((task) => renderTaskCard(task))}
+                  {!filteredTasks.length && <p className="sp3-reason sp3-card">{tr("workspaceNoFilteredTasks")}</p>}
                 </div>
                 <div className="sp3-task-actions">
                   <button

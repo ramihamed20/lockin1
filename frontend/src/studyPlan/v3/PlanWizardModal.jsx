@@ -1,4 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createMotionController, usePresence } from "../../lib/motion.js";
+import { DASHBOARD_ROUTE_MOTION, navigationEntranceKeyframes } from "../../lib/expressiveMotion.js";
+import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
+import { motionTokens, MOTION_CHANGE } from "../../lib/motionPolicy.js";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { sp3Text } from "./studyPlanV3Copy.js";
@@ -42,6 +46,44 @@ export default function PlanWizardModal({
   const tr = (key, params) => sp3Text(locale, key, params);
 
   const [step, setStep] = useState(1);
+  const [open, setOpen] = useState(true);
+  const presence = usePresence(open);
+  const modalRef = useRef(null);
+  const stageRef = useRef(null);
+  const previousStep = useRef(1);
+  const controller = useRef(null);
+  useLayoutEffect(() => {
+    const player = createMotionController();
+    controller.current = player;
+    const cancel = () => player.cancelAll();
+    window.addEventListener(MOTION_CHANGE, cancel);
+    document.addEventListener("visibilitychange", cancel);
+    return () => {
+      window.removeEventListener(MOTION_CHANGE, cancel);
+      document.removeEventListener("visibilitychange", cancel);
+      player.dispose();
+      controller.current = null;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (previousStep.current === step) return;
+    const direction = Math.sign(step - previousStep.current) * (locale === "ar" ? -1 : 1);
+    previousStep.current = step;
+    if (modalRef.current) modalRef.current.scrollTop = 0;
+    const stage = stageRef.current;
+    if (!stage) return;
+    const frames = EXPRESSIVE_MOTION
+      ? navigationEntranceKeyframes().map(({ offset, opacity }) => ({
+        offset, opacity: .72 + .28 * opacity,
+        transform: "translate3d(" + (direction * 14 * (1 - opacity)) + "px,0,0)"
+      }))
+      : [{ opacity: .72, transform: "translate3d(" + direction * 14 + "px,0,0)" }, { opacity: 1, transform: "translate3d(0,0,0)" }];
+    controller.current?.play(stage, frames, { duration: EXPRESSIVE_MOTION ? DASHBOARD_ROUTE_MOTION.enterDuration : motionTokens.tab, easing: EXPRESSIVE_MOTION ? "linear" : motionTokens.easeOut });
+    stage.focus({ preventScroll: true });
+  }, [step, locale]);
+  useEffect(() => {
+    if (!presence.mounted) onClose?.();
+  }, [presence.mounted, onClose]);
   const [title, setTitle] = useState("");
   const [goalType, setGoalType] = useState(examPeriods.length ? "exam_period" : "custom_date");
   const [examPeriodId, setExamPeriodId] = useState(examPeriods[0]?.id || "");
@@ -66,6 +108,13 @@ export default function PlanWizardModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const attempt = useRef(null);
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape" && !busy) { event.preventDefault(); setOpen(false); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy]);
 
   function toggleSubject(subjectId) {
     setSelectedSubjectIds((prev) =>
@@ -171,9 +220,10 @@ export default function PlanWizardModal({
     return out.slice(0, 60);
   }, [availableSubjects, selectedSubjectIds]);
 
+  if (!presence.mounted) return null;
   return (
-    <div className="sp3-overlay" role="dialog" aria-modal="true" aria-labelledby="sp3-wizard-heading">
-      <div className="sp3-modal sp3-wizard">
+    <div ref={presence.ref} {...presence.attrs} className="sp3-overlay sp3-wizard-overlay" data-motion6-overlay="dialog">
+      <div ref={modalRef} className="sp3-modal sp3-wizard" role="dialog" aria-modal="true" aria-labelledby="sp3-wizard-heading">
         <div className="sp3-task-head sp3-wizard-head">
           <div>
             <h2 id="sp3-wizard-heading" style={{ margin: 0 }}>{tr("wizardTitle")}</h2>
@@ -182,13 +232,14 @@ export default function PlanWizardModal({
               {[1, 2, 3, 4].map((n) => <span key={n} data-complete={n <= step} />)}
             </div>
           </div>
-          <button type="button" className="btn btn-soft compact" onClick={onClose} aria-label={tr("closeLabel")}>
+          <button type="button" className="btn btn-soft compact" onClick={() => setOpen(false)} disabled={busy} aria-label={tr("closeLabel")}>
             ✕
           </button>
         </div>
 
         {error && <div className="sp3-banner error" role="alert">{error}</div>}
 
+        <div ref={stageRef} className="sp3-wizard-stage-host" tabIndex={-1}>
         {step === 1 && (
           <div className="sp3-wizard-stage">
             <h3>{tr("workspaceGoal")}</h3>
@@ -241,7 +292,7 @@ export default function PlanWizardModal({
             </div>
 
             <div className="sp3-task-actions" style={{ justifyContent: "flex-end" }}>
-              <button type="button" className="btn btn-soft" onClick={onClose}>{tr("cancelBtn")}</button>
+              <button type="button" className="btn btn-soft" onClick={() => setOpen(false)}>{tr("cancelBtn")}</button>
               <button type="button" className="btn btn-primary" disabled={goalType === "custom_date" ? !targetDate : !examPeriodId} onClick={() => setStep(2)}>
                 {tr("wizardNext")}
               </button>
@@ -251,7 +302,12 @@ export default function PlanWizardModal({
 
         {step === 2 && (
           <div className="sp3-wizard-stage">
-            <strong>{tr("wizardSelectSubjects")}</strong>
+            <div className="sp3-today-heading">
+              <strong>{tr("wizardSelectSubjects")} ({selectedSubjectIds.length})</strong>
+              <button type="button" className="btn btn-soft compact" onClick={() => setSelectedSubjectIds(selectedSubjectIds.length === availableSubjects.length ? [] : availableSubjects.map((mat) => mat.id))}>
+                {tr(selectedSubjectIds.length === availableSubjects.length ? "workspaceClearSubjects" : "workspaceAllSubjects")}
+              </button>
+            </div>
             <div className="sp3-form-grid">
               {availableSubjects.map((mat) => (
                 <label key={mat.id} className="sp3-checkbox-row sp3-choice" data-selected={selectedSubjectIds.includes(mat.id)}>
@@ -375,6 +431,7 @@ export default function PlanWizardModal({
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );
