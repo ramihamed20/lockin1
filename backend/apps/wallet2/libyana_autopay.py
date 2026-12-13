@@ -242,6 +242,23 @@ def sync_libyana_topup_telegram_resolved(
         logger.warning("Best-effort Telegram update failed for topup %s", topup_id)
 
 
+def notify_matched_libyana_transfer(topup_id: UUID) -> None:
+    """A matched SMS is a notification, not a settlement or approval."""
+    from apps.payments.telegram import notify_wallet_financial_event
+
+    try:
+        topup = TransferTopup.objects.filter(pk=topup_id, status=TransferTopup.Status.PENDING).first()
+        if topup:
+            amount = f"{topup.amount_millimes // 1000}.{topup.amount_millimes % 1000:03d}"
+            notify_wallet_financial_event(text=(
+                "📱 وصل تحويل ليبيانا وتمت مطابقة الرسالة\n"
+                f"المبلغ: {amount} LYD\nالطلب: {topup.pk}\n"
+                "بانتظار المراجعة المالية — لم تتم إضافة الرصيد."
+            ))
+    except Exception:
+        logger.warning("Best-effort Libyana match notification failed for %s", topup_id)
+
+
 def process_gateway_observation(
     *,
     observation: GatewayObservation,
@@ -328,6 +345,7 @@ def process_gateway_observation(
 
     observation.state = GatewayObservation.State.MATCHED
     observation.save(update_fields=("state",))
+    transaction.on_commit(lambda: notify_matched_libyana_transfer(topup.pk), robust=True)
 
     if not auto_credit_effective_enabled():
         return observation.state
