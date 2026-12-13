@@ -398,6 +398,78 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertEqual(WalletEntry.objects.filter(wallet__account=self.account).count(), 1)
             self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
 
+    def test_live_staging_sms_test_pilot_is_scoped_and_idempotent(self):
+        from .libyana_autopay import get_autopay_switch_state
+
+        def request(sender, key, amount=1000):
+            return request_topup(
+                account_id=self.account.pk, authenticated_user_id=self.student.pk,
+                channel="libyana", amount_millimes=amount,
+                idempotency_key=key, sender_phone=sender,
+            )
+
+        def payload(sender, amount=1000):
+            return {
+                "type": "transfer", "event_id": str(uuid4()), "sender": sender,
+                "amount_millimes": amount, "occurred_at": int(timezone.now().timestamp()),
+            }
+
+        with override_settings(
+            LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED=True,
+            LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED=True,
+            LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID=str(self.account.pk),
+            LIBYANA_STAGING_SMS_TEST_DEVICE_ID=str(self.device.pk),
+        ):
+            set_autopay_emergency_switch(
+                actor=self.operator_a, enabled=True, reason="Test scoped staging SMS pilot"
+            )
+            # Even opt-in flags cannot enable SMS-only credit outside staging.
+            topup = request("0941234567", "sms-test-outside-staging")
+            self.assertEqual(self._submit_gateway(payload("0941234567")).json()["state"], "matched")
+            topup.refresh_from_db()
+            self.assertEqual(topup.status, "pending")
+
+            with patch("apps.wallet2.libyana_autopay.staging_wallet_environment", return_value=True):
+                self.assertTrue(get_autopay_switch_state()["staging_test_enabled"])
+                self.assertFalse(get_autopay_switch_state()["effective_enabled"])
+                with override_settings(LIBYANA_STAGING_SMS_TEST_DEVICE_ID=str(uuid4())):
+                    wrong_device = request("0941234568", "sms-test-wrong-device")
+                    self.assertEqual(self._submit_gateway(payload("0941234568")).json()["state"], "matched")
+                    wrong_device.refresh_from_db()
+                    self.assertEqual(wrong_device.status, "pending")
+                with override_settings(LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID=str(uuid4())):
+                    wrong_account = request("0941234569", "sms-test-wrong-account")
+                    self.assertEqual(self._submit_gateway(payload("0941234569")).json()["state"], "matched")
+                    wrong_account.refresh_from_db()
+                    self.assertEqual(wrong_account.status, "pending")
+
+                wrong_amount = request("0941234570", "sms-test-wrong-amount", 2000)
+                self.assertEqual(self._submit_gateway(payload("0941234570", 2000)).json()["state"], "matched")
+                wrong_amount.refresh_from_db()
+                self.assertEqual(wrong_amount.status, "pending")
+                approved = request("0941234571", "sms-test-approved")
+                transfer = payload("0941234571")
+                with patch("apps.wallet2.libyana_autopay.notify_staging_test_credit") as notify:
+                    with self.captureOnCommitCallbacks(execute=True):
+                        response = self._submit_gateway(transfer)
+                    notify.assert_called_once_with(approved.pk)
+                self.assertEqual(response.json()["state"], "auto_approved")
+                approved.refresh_from_db()
+                self.assertEqual(approved.status, "credited")
+                self.assertTrue(approved.settlement_id.startswith("staging:libyana-sms-test:"))
+                self.assertFalse(ProviderSettlement.objects.exists())
+                self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
+                self.assertFalse(self._submit_gateway(transfer).json()["created"])
+                self.assertEqual(WalletEntry.objects.filter(wallet__account=self.account).count(), 1)
+                set_autopay_emergency_switch(
+                    actor=self.operator_a, enabled=False, reason="Stop scoped staging SMS pilot"
+                )
+                stopped = request("0941234572", "sms-test-stopped")
+                self.assertEqual(self._submit_gateway(payload("0941234572")).json()["state"], "matched")
+                stopped.refresh_from_db()
+                self.assertEqual(stopped.status, "pending")
+                self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
+
     def test_expired_30m_window_does_not_auto_credit_but_allows_manual_approval(self):
         with override_settings(LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True):
             set_autopay_emergency_switch(
