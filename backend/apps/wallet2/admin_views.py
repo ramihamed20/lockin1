@@ -22,6 +22,8 @@ from apps.accounts.services import auth_attempt_fingerprint
 from apps.administration.catalog import Capability
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
+from apps.system_configuration.models import ConfigurationEntry
+from apps.system_configuration.services import update_configuration
 
 from apps.refunds.models import RefundClaim
 from .accounting import accounting_enabled, accounting_snapshot
@@ -106,6 +108,24 @@ class GatewaySwitchSerializer(serializers.Serializer):
         if attrs["attested"] is not True:
             raise serializers.ValidationError("Explicit confirmation required.")
         return attrs
+
+
+class GatewayRecipientSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=("set_receiving_phone",))
+    receiving_phone = serializers.RegexField(r"\\A(?:09[24][0-9]{7})?\\Z", allow_blank=True, max_length=10)
+    expected_version = serializers.IntegerField(min_value=1)
+    reason = serializers.CharField(min_length=8, max_length=300)
+    attested = serializers.BooleanField()
+
+    def validate(self, attrs):
+        if attrs["attested"] is not True:
+            raise serializers.ValidationError("Explicit confirmation required.")
+        return attrs
+
+
+def receiving_phone_state():
+    entry = ConfigurationEntry.objects.filter(key="wallet.libyana_receiving_phone").first()
+    return {"phone": entry.value if entry else "", "version": entry.version if entry else 1}
 
 
 class WalletAdminPrivateView(APIView):
@@ -234,6 +254,7 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
         return no_store({
             "can_manage": has_operational_capability(user, "payments.manage"),
             "autopay_switch": get_autopay_switch_state(),
+            "receiving_phone": receiving_phone_state(),
             "devices": [
                 {"id": str(device.pk), "label": device.label,
                  "status": ("revoked" if device.revoked_at else
@@ -273,6 +294,17 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
         key_hash = auth_attempt_fingerprint(scope=scope, identifier=str(user.pk), remote_address="")
         if reserve_attempts([AttemptBudget(scope, key_hash, 300, 20)]) is None:
             raise Throttled(wait=300)
+        if request.data.get("action") == "set_receiving_phone":
+            serializer = GatewayRecipientSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            try:
+                update_configuration(key="wallet.libyana_receiving_phone", value=data["receiving_phone"],
+                    expected_version=data["expected_version"], actor=user, reason=data["reason"],
+                    source="wallet2.admin_panel")
+            except ValueError as error:
+                raise ValidationError({"detail": str(error)}) from None
+            return no_store({"receiving_phone": receiving_phone_state()})
         serializer = GatewaySwitchSerializer(data=request.data)
         if not serializer.is_valid():
             raise ValidationError({"detail": "Invalid emergency switch action."})
