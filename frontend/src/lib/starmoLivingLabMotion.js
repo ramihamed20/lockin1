@@ -33,14 +33,14 @@ export function createLivingLabMotion(character = "boy", speed = 1) {
       elapsed += dt;
       const pose = original.step(dt);
       const wave = Math.sin(elapsed * Math.PI * 4);
-      const goal = { y: 0, tilt: 0, sx: 0, sy: 0, head: 0, armL: 0, armR: 0, tail: 0 };
+      const goal = { y: 0, offsetX: 0, tilt: 0, sx: 0, sy: 0, head: 0, armL: 0, armR: 0, tail: 0 };
       if (state === "walking") {
         goal.y = -Math.abs(wave) * 5; goal.tilt = wave * 2.2;
         goal.armL = wave * 16; goal.armR = -wave * 16; goal.tail = -wave * 5;
       } else if (state === "sitting") {
         goal.y = 4; goal.sy = -.13; goal.sx = .035; goal.armL = 11; goal.armR = -11;
       } else if (state === "sleeping") {
-        goal.y = 5; goal.tilt = -72; goal.sy = -.08; goal.head = 5;
+        goal.y = 8; goal.offsetX = 92; goal.tilt = -72; goal.sy = -.08; goal.head = 5;
         goal.armL = 12; goal.armR = -12;
       } else if (state === "climbing") {
         goal.y = -Math.abs(wave) * 4; goal.armL = 22 + wave * 18; goal.armR = -22 + wave * 18; goal.tilt = -5;
@@ -51,7 +51,7 @@ export function createLivingLabMotion(character = "boy", speed = 1) {
       const mix = u * u * (3 - 2 * u);
       for (const k of Object.keys(goal)) {
         offsets[k] = (previous[k] || 0) * (1 - mix) + goal[k] * mix;
-        pose[k] += offsets[k];
+        pose[k] = (pose[k] || 0) + offsets[k];
       }
       if (state === "sleeping") pose.eyeOpen = Math.min(pose.eyeOpen, 1 - mix * .98);
       return pose;

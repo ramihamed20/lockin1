@@ -14,28 +14,34 @@ const labels = {
 const SIZE = 108;
 
 function LabRig({ character, state, speed, fps, reduced, pointRef }) {
-  const canvas = useRef(null), player = useRef(null), latest = useRef(state);
+  const canvas = useRef(null), player = useRef(null), latest = useRef(state), pauseTimer = useRef(null);
   const [ready, setReady] = useState(false);
   const src = companionCharacters[character].still;
   useEffect(() => {
     latest.current = state;
+    window.clearTimeout(pauseTimer.current);
     const p = player.current;
     p?.setState(state);
     p?.setRunning(!document.hidden);
     // Hold the final closed-eye pose rather than render an endless sleep loop.
-    if (state !== "sleeping") return;
-    const timer = window.setTimeout(() => p?.setRunning(false), 1000 / speed);
-    return () => window.clearTimeout(timer);
+    if (state === "sleeping" && !document.hidden) {
+      pauseTimer.current = window.setTimeout(() => {
+        if (latest.current === "sleeping") p?.setRunning(false);
+      }, 1000 / speed);
+    }
+    return () => window.clearTimeout(pauseTimer.current);
   }, [state, speed]);
   useEffect(() => {
     setReady(false);
     if (reduced) return;
-    let disposed = false, renderer, timer;
+    let disposed = false, renderer;
     const img = new window.Image();
     const sync = () => {
-      window.clearTimeout(timer);
+      window.clearTimeout(pauseTimer.current);
       renderer?.setRunning(!document.hidden);
-      if (!document.hidden && latest.current === "sleeping") timer = window.setTimeout(() => renderer?.setRunning(false), 1000 / speed);
+      if (!document.hidden && latest.current === "sleeping") pauseTimer.current = window.setTimeout(() => {
+        if (latest.current === "sleeping") renderer?.setRunning(false);
+      }, 1000 / speed);
     };
     img.onload = async () => {
       try {
@@ -55,7 +61,7 @@ function LabRig({ character, state, speed, fps, reduced, pointRef }) {
     img.src = src;
     document.addEventListener("visibilitychange", sync);
     return () => {
-      disposed = true; img.onload = null; window.clearTimeout(timer);
+      disposed = true; img.onload = null; window.clearTimeout(pauseTimer.current);
       document.removeEventListener("visibilitychange", sync);
       renderer?.destroy(); player.current = null; pointRef.current = null;
     };
@@ -95,8 +101,16 @@ export default function StarmoLivingLab() {
     setLog(prev => [next, ...prev].slice(0, 6));
   }
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(stageRef.current);
+    const node = stageRef.current;
+    if (!node) return;
+    const measure = () => setWidth(node.clientWidth);
+    measure();
+    if (typeof ResizeObserver !== "function") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
@@ -144,9 +158,9 @@ export default function StarmoLivingLab() {
           <button type="button" className="sl-pet" data-testid="starmo-lab-character" data-state={state} data-moving={state === "walking" || state === "climbing"}
             style={{left: x, "--sl-travel": reduced ? "0ms" : `${2200 / speed}ms`}}
             aria-label={name + " " + tr("interact", "تفاعل")}
-            onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); drag.current = { x:event.clientX, position, moved:false }; }}
+            onPointerDown={event => { const rect = event.currentTarget.getBoundingClientRect(); const stageRect = stageRef.current.getBoundingClientRect(); const actual = Math.max(0, Math.min(1, (rect.left - stageRect.left - track.min) / Math.max(1,track.max-track.min))); event.currentTarget.setPointerCapture(event.pointerId); drag.current = { x:event.clientX, position:actual, moved:false, state }; setPosition(actual); if (state === "walking" || state === "climbing") setState("idle"); }}
             onPointerMove={event => { const d=drag.current; if(!d)return; const delta=event.clientX-d.x; if(Math.abs(delta)>6)d.moved=true; if(d.moved)setPosition(Math.max(0,Math.min(1,d.position+delta/Math.max(1,track.max-track.min)))); }}
-            onPointerUp={event => {const d=drag.current;drag.current=null;if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);if(d?.moved){choose("idle");return;}choose(state==="sleeping"?"wake":"looking");setChat(true);}}
+            onPointerUp={event => {const d=drag.current;drag.current=null;if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);if(d?.moved){choose("idle");return;}choose((d?.state || state)==="sleeping"?"wake":"looking");setChat(true);}}
             onPointerCancel={() => {drag.current=null;}}
             onClick={event => {if(event.detail===0){choose(state==="sleeping"?"wake":"looking");setChat(true);}}}>
             <LabRig character={character} state={state} fps={fps} speed={speed} reduced={reduced} pointRef={pointRef}/>

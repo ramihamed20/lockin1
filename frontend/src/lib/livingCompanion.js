@@ -23,7 +23,7 @@ export function createLivingPlayer(canvas,image,character,{fps=30,onError=()=>{}
   function render(pose){
     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.imageSmoothingEnabled=false;
-    ctx.save();ctx.scale(canvas.width/400,canvas.height/400);ctx.translate(195,330+pose.y);ctx.rotate(pose.tilt*Math.PI/180);ctx.scale(pose.sx,pose.sy);ctx.translate(-195,-330);
+    ctx.save();ctx.scale(canvas.width/400,canvas.height/400);ctx.translate(195+(pose.offsetX||0),330+pose.y);ctx.rotate(pose.tilt*Math.PI/180);ctx.scale(pose.sx,pose.sy);ctx.translate(-195,-330);
     for(const {piece,sprite,dx,dy} of parts){
       const p=samplePart(piece,motion.time,pose);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rotation);ctx.scale(.315,.315);
       // Small secondary deformation at the pivot; no artificial facial paint.
