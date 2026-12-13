@@ -161,6 +161,13 @@ DEFINITIONS = {
             default=True,
         ),
         ConfigurationDefinition(
+            key="wallet.libyana_receiving_phone",
+            name="Libyana receiving number",
+            description="Staging transfer destination. Leave blank to disable new student transfer requests.",
+            value_type="string",
+            default="",
+        ),
+        ConfigurationDefinition(
             key="wallet.libyana_autopay_enabled",
             name="Libyana Hybrid AutoPay automatic approval",
             description=(
