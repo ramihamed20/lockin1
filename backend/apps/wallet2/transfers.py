@@ -6,6 +6,7 @@ import hmac
 import secrets
 from uuid import UUID
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from django.views.decorators.debug import sensitive_variables
 
@@ -222,8 +223,11 @@ def reveal_libyana_card(*, actor_id: UUID, topup_id: UUID) -> str:
     topup = TransferTopup.objects.select_related("account").get(pk=topup_id)
     if not topup.card_digest or not topup.card_ciphertext or topup.status != TransferTopup.Status.PENDING or actor.pk == topup.account.primary_user_id:
         raise WalletUnavailable("Card unavailable.")
-    raw = base64.urlsafe_b64decode(topup.card_ciphertext)
-    result = AESGCM(_manual_card_key(b"encryption")).decrypt(raw[:12], raw[12:], topup.card_digest.encode("ascii")).decode("ascii")
+    try:
+        raw = base64.urlsafe_b64decode(topup.card_ciphertext)
+        result = AESGCM(_manual_card_key(b"encryption")).decrypt(raw[:12], raw[12:], topup.card_digest.encode("ascii")).decode("ascii")
+    except (InvalidTag, ValueError):
+        raise WalletUnavailable("Card unavailable.") from None
     AuditRecord.objects.create(actor=actor, domain="wallet2", action="wallet3.manual_card_revealed",
         target_type="transfer_topup", target_id=str(topup.pk), source="wallet2.admin_panel")
     return result
@@ -261,7 +265,7 @@ def request_topup(
         raise WalletUnavailable("Wallet unavailable.")
     topup = TransferTopup.objects.filter(account=account, idempotency_key=idempotency_key).first()
     if topup is not None:
-        if topup.channel != channel or topup.amount_millimes != amount_millimes:
+        if topup.card_digest is not None or topup.channel != channel or topup.amount_millimes != amount_millimes:
             raise ValueError("Request key conflict.")
         return topup
     if Wallet.objects.filter(account=account, frozen=True).exists():
