@@ -35,7 +35,20 @@ class StudyPlanV2View(APIView):
     permission_classes = (*APIView.permission_classes, StudyPlanV2Permission)
 
 
+class StudentExamListPermission(StudyPlanV2Permission):
+    """The shared exam directory is available to either planner generation."""
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        if super().has_permission(request, view):
+            return True
+        from .v3_services import is_v3_enabled_for_user
+
+        return is_v3_enabled_for_user(request.user)[0]
+
+
 class StudentExamListView(StudyPlanV2View):
+    permission_classes = (*APIView.permission_classes, StudentExamListPermission)
+
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
         periods = student_exam_periods(user=_user(request))[:50]
