@@ -251,3 +251,23 @@ html.ix-hover .notification-mark-one:hover:not([aria-disabled="true"]) { backgro
 :root[data-lockin-motion="reduced"] .notifications-refresh-link[aria-busy="true"] svg {
   animation: none;
 }
+
+/* Quiet inbox surfaces, consistent with the native settings design. */
+.notifications-inbox-refined .notifications-v2-bar { border: 0; padding-block-end: 4px; }
+.notifications-toolbar-actions { gap: 4px; }
+.notifications-toolbar-actions .notifications-v2-mark { color: var(--accent-text); white-space: nowrap; }
+.notifications-inbox-refined .notification-day ul { border: 1px solid var(--separator); border-radius: var(--radius-lg); overflow: hidden; background: var(--surface); }
+.notifications-inbox-refined .notification-feed-row { border-radius: 0; }
+.notifications-inbox-refined .notification-feed-row[data-unread] { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.notifications-inbox-refined .notification-feed-row .notification-row { padding-block: 15px; gap: 12px; min-block-size: 76px; align-items: center; }
+.notifications-inbox-refined .notification-feed-row[data-target]:not([data-unread]) .notification-row { padding-inline-end: 12px; }
+.notifications-inbox-refined .notification-row-copy { gap: 5px; }
+.notifications-inbox-refined .notification-row-copy strong { font-size: var(--text-base); font-weight: var(--weight-semibold); line-height: 1.4; }
+.notifications-inbox-refined .notification-row-body { font-size: var(--text-sm); line-height: 1.55; }
+.notifications-inbox-refined .notification-item-meta { display: flex; flex-wrap: wrap; gap: 4px 9px; font-size: var(--text-xs); color: var(--muted); }
+.notifications-inbox-refined .notification-mark-one { color: var(--muted); inset-block-start: 12px; }
+.notifications-inbox-refined .notification-day h2 { padding: 0 4px 8px; font-size: var(--text-sm); }
+@media (max-width: 420px) {
+  .notifications-toolbar-actions .notification-mark-all span { max-inline-size: 120px; white-space: normal; }
+  .notifications-inbox-refined .notification-feed-row .notification-row { gap: 10px; padding-inline-start: 10px; }
+}
