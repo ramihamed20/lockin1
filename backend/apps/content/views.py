@@ -601,6 +601,7 @@ class CatalogMaterialListView(APIView):
                 )
             results.append(
                 {
+                    "id": str(subject.pk),
                     "slug": subject.material_slug,
                     "title": subject.title,
                     "sheets": sheets,
