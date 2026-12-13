@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract, studentSession } from "./fixtures/productionApi.js";
 
+// These API fixtures require page.route to intercept requests after navigation.
+test.use({ serviceWorkers: "block" });
+
 const TODAY = "2026-10-16";
 
 async function mountStudyPlanV3(page, { locale = "en" } = {}) {

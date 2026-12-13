@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { studentSession } from "./fixtures/productionApi.js";
 
+// These API fixtures require page.route to intercept requests after navigation.
+test.use({ serviceWorkers: "block" });
+
 /**
  * A student answering the questions an administrator published.
  *
