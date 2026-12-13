@@ -757,3 +757,87 @@ def test_automatic_replan_preserves_a_disabled_plans_scheduled_work(curriculum):
     assert StudyPlanItem.objects.filter(
         user=user, content_version=version, status="planned"
     ).exists()
+
+
+def test_archive_plan_releases_exclusive_pool_and_preserves_shared_work(curriculum):
+    user = curriculum["user"]
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=4))
+    client = authenticated_client(user)
+    body = {
+        "goal_type": "custom_date",
+        "target_date": str(today + timedelta(days=10)),
+        "scopes": [{"catalog_subject_id": str(curriculum["subject"].pk)}],
+        "intensity": "relaxed",
+    }
+    first = client.post(f"{BASE}/plans", body | {"title": "First"}, format="json")
+    second = client.post(f"{BASE}/plans", body | {"title": "Second"}, format="json")
+    assert first.status_code == second.status_code == 201
+    for response in (first, second):
+        plan_id = response.json()["id"]
+        archived = client.patch(
+            f"{BASE}/plans/{plan_id}", {"status": "archived"}, format="json"
+        )
+        assert archived.status_code == 200, archived.json()
+        assert archived.json()["next_replan_at"] is None
+        if response is first:
+            assert StudyPlanItem.objects.filter(user=user, status="planned").exists()
+    assert client.get(f"{BASE}/today").json()["plans"] == []
+    assert not StudyPlanItem.objects.filter(user=user, status="planned").exists()
+    assert client.get(f"{BASE}/pool").json()["total"] == 0
+    assert not TaskPoolItem.objects.filter(
+        user=user, state__in=("pool_ready", "scheduled", "deferred")
+    ).exists()
+
+
+def test_exam_target_follows_administrator_reschedule(curriculum):
+    from ..exam_models import ExamSchedule
+    from ..runner_v3 import replan_user_v3
+    from ..v3_models import StudyPlan
+
+    user, subject, period = (curriculum[k] for k in ("user", "subject", "period"))
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=4))
+    period.starts_on = today + timedelta(days=2)
+    period.save(update_fields=["starts_on"])
+    schedule = ExamSchedule.objects.create(
+        period=period, subject=subject, scheduled_on=today + timedelta(days=6)
+    )
+    client = authenticated_client(user)
+    created = client.post(
+        f"{BASE}/plans",
+        {
+            "title": "Exam target",
+            "goal_type": "exam_period",
+            "exam_period_id": str(period.pk),
+            "target_date": str(today + timedelta(days=30)),
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.json()
+    assert created.json()["target_date"] == str(schedule.scheduled_on)
+    schedule.scheduled_on = today + timedelta(days=9)
+    schedule.save(update_fields=["scheduled_on"])
+    replan_user_v3(user)
+    plan = StudyPlan.objects.get(pk=created.json()["id"])
+    assert plan.target_date == schedule.scheduled_on
+    assert not plan.task_links.filter(plan_deadline__gte=schedule.scheduled_on).exists()
+
+
+def test_beginning_preview_uses_beginner_daily_cap(curriculum):
+    user = curriculum["user"]
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=4))
+    client = authenticated_client(user)
+    body = {
+        "target_date": str(today + timedelta(days=10)),
+        "daily_minutes": 120,
+        "scopes": [{"catalog_subject_id": str(curriculum["subject"].pk)}],
+    }
+    normal = client.post(f"{BASE}/plans/preview-feasibility", body, format="json")
+    beginner = client.post(
+        f"{BASE}/plans/preview-feasibility", body | {"mode": "beginning"}, format="json"
+    )
+    assert normal.status_code == beginner.status_code == 200
+    assert beginner.json()["available_minutes"] <= 10 * beginner.json()["days_available"]
+    assert beginner.json()["available_minutes"] < normal.json()["available_minutes"]
