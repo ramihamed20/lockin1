@@ -280,6 +280,60 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertEqual(payload["reply_markup"], {"inline_keyboard": []})
             self.assertIn("Auto-approved", payload["text"])
 
+    def test_matched_one_dinar_can_be_reprocessed_after_verified_settlement_once(self):
+        """Use a fresh test database, never a live staging settlement record."""
+        from django.db import transaction
+        from .libyana_autopay import process_gateway_observation
+
+        with override_settings(LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True):
+            set_autopay_emergency_switch(
+                actor=self.operator_a, enabled=True, reason="Verify delayed settlement test"
+            )
+            topup = request_topup(
+                account_id=self.account.pk,
+                authenticated_user_id=self.student.pk,
+                channel="libyana",
+                amount_millimes=1000,
+                idempotency_key="hybrid-one-dinar-delayed",
+                sender_phone="0941234567",
+            )
+            event_id = uuid4()
+            payload = {
+                "type": "transfer",
+                "event_id": str(event_id),
+                "sender": "0941234567",
+                "amount_millimes": 1000,
+                "occurred_at": int(timezone.now().timestamp()),
+            }
+            response = self._submit_gateway(payload)
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(response.json()["state"], "matched")
+            topup.refresh_from_db()
+            self.assertEqual(topup.status, TransferTopup.Status.PENDING)
+            self.assertFalse(WalletEntry.objects.filter(wallet__account=self.account).exists())
+
+            # Independent evidence is synthesized only inside Django's test DB.
+            self._create_provider_settlement(topup)
+            with transaction.atomic():
+                observation = GatewayObservation.objects.select_for_update().get(
+                    device=self.device, event_id=event_id
+                )
+                result = process_gateway_observation(observation=observation, now=timezone.now())
+            self.assertEqual(result, GatewayObservation.State.AUTO_APPROVED)
+            topup.refresh_from_db()
+            self.assertEqual(topup.status, TransferTopup.Status.CREDITED)
+            self.assertEqual(topup.approval_mode, TransferTopup.ApprovalMode.AUTOMATIC)
+            self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
+
+            # Replay the same signed transfer through the actual gateway API.
+            response = self._submit_gateway(payload)
+            self.assertIn(response.status_code, (200, 201))
+            self.assertEqual(response.json()["state"], "auto_approved")
+            self.assertFalse(response.json()["created"])
+            self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
+            self.assertEqual(WalletEntry.objects.filter(wallet__account=self.account).count(), 1)
+            self.assertEqual(JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1)
+
     def test_expired_30m_window_does_not_auto_credit_but_allows_manual_approval(self):
         with override_settings(LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True):
             set_autopay_emergency_switch(
