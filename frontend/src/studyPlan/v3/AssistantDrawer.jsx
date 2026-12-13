@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { mergeRefs, usePresence } from "../../lib/motion.js";
-import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
 import { useSheetDrag } from "../../lib/motionGestures.js";
 import { CompanionAiChat } from "../../workspace/assistance/CompanionAiChat.jsx";
 import starmoAvatar from "../../assets/study-companion/boy.png";
@@ -21,12 +22,12 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
   const backdropRef = useRef(null);
   const drawerRef = useRef(null);
   const [closing, setClosing] = useState(false);
-  const presence = usePresence(EXPRESSIVE_MOTION && !closing);
+  const mobile = useMediaQuery("(max-width: 600px)");
+  const presence = usePresence(!closing, 390);
   const requestClose = useCallback(() => {
-    if (EXPRESSIVE_MOTION) setClosing(true);
-    else onClose?.();
+    setClosing(true);
   }, [onClose]);
-  useSheetDrag(drawerRef, { open: !closing, backdropRef, onClose: requestClose });
+  useSheetDrag(drawerRef, { open: !closing, backdropRef, onClose: requestClose, disabled: !mobile });
   useEffect(() => {
     if (closing && !presence.mounted) onClose?.();
   }, [closing, onClose, presence.mounted]);
@@ -138,11 +139,12 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
   }
 
   const disabledReason = !assistantEnabled ? tr("assistantDisabled") : quota.remaining <= 0 ? tr("assistantQuotaHit") : "";
-  if (EXPRESSIVE_MOTION && !presence.mounted) return null;
-  return (
-    <div ref={mergeRefs(backdropRef, presence.ref)} {...presence.attrs} className="sp3-drawer-backdrop" role="presentation"
+  if (!presence.mounted) return null;
+  return createPortal(
+    <div ref={mergeRefs(backdropRef, presence.ref)} {...presence.attrs} className="sp3-drawer-backdrop sp3-assistant-overlay" data-motion6-overlay={mobile ? "sheet" : "dialog"} role="presentation"
       onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
       <div ref={drawerRef} className="sp3-drawer sp3-starmo-drawer" role="dialog" aria-modal="true" aria-labelledby="sp3-assistant-title">
+        {mobile && <div className="sp3-assistant-grabber" aria-hidden="true"><span /></div>}
         <header className="sp3-drawer-head">
           <img src={starmoAvatar} alt="" className="sp3-starmo-avatar" />
           <div className="sp3-starmo-heading">
@@ -152,7 +154,7 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
           </div>
           <button type="button" className="btn btn-soft compact" onClick={requestClose} aria-label={tr("closeLabel")}>✕</button>
         </header>
-        <div className="sp3-starmo-content" data-sheet-scroll>
+        <div className="sp3-starmo-content" data-no-sheet-drag>
           {error && <div className="sp3-banner error" role="alert">{error}</div>}
           <div className="sp3-starmo-chat-slot">
             <CompanionAiChat character="boy" avatar={starmoAvatar} page={null} messages={messages}
@@ -164,6 +166,6 @@ export default function AssistantDrawer({ assistantEnabled = true, onClose, onPl
           </div>
         </div>
       </div>
-    </div>
+    </div>, document.body
   );
 }
