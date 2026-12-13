@@ -1,6 +1,10 @@
 """Localized copy for system-owned notifications; custom announcements stay intact."""
 
 _COPY = {
+    "study.plan_ready": (("Study plan ready", "Your tasks are scheduled. Open your plan to get started."), ("خطتك الدراسية جاهزة", "تمت جدولة مهامك. افتح خطتك للبدء.")),
+    "study.streak.3": (("Three days of progress", "You have studied for 3 consecutive days. Keep building your routine."), ("ثلاثة أيام من التقدّم", "درست لثلاثة أيام متتالية. واصل بناء عادتك الدراسية.")),
+    "study.streak.14": (("Two weeks of consistent study", "You have studied for 14 consecutive days. Great progress."), ("أسبوعان من الدراسة المنتظمة", "درست لمدة 14 يومًا متتاليًا. تقدّم رائع.")),
+    "study.streak.30": (("30-day study milestone", "You have completed 30 consecutive study days. Take a moment to review your progress."), ("30 يومًا من الدراسة", "أكملت 30 يومًا متتاليًا من الدراسة. اطّلع على تقدّمك.")),
     "account.email_verified": (("Account ready", "Your account is ready. You can start studying."), ("حسابك جاهز", "تم تفعيل حسابك. يمكنك بدء الدراسة.")),
     "community.reply": (("New discussion reply", "Someone replied to a discussion you follow."), ("رد جديد على نقاش", "لديك رد جديد في أحد النقاشات التي تتابعها.")),
     "moderation.action": (("Moderation update", "A decision was recorded for reported content."), ("تحديث بشأن المحتوى", "تم اتخاذ قرار بشأن المحتوى المبلّغ عنه.")),
