@@ -227,19 +227,21 @@ class LibyanaHybridAutoPayTests(TestCase):
             set_autopay_emergency_switch(
                 actor=self.operator_a, enabled=True, reason="Enable for verification test"
             )
-            with patch(
-                "apps.payments.telegram._call_json",
-                return_value={"ok": True, "result": {"message_id": 501}},
+            with (
+                patch(
+                    "apps.payments.telegram._call_json",
+                    return_value={"ok": True, "result": {"message_id": 501}},
+                ),
+                self.captureOnCommitCallbacks(execute=True),
             ):
-                with self.captureOnCommitCallbacks(execute=True):
-                    topup = request_topup(
-                        account_id=self.account.pk,
-                        authenticated_user_id=self.student.pk,
-                        channel="libyana",
-                        amount_millimes=50_000,
-                        idempotency_key="hybrid-sms-only-001",
-                        sender_phone="941234567",
-                    )
+                topup = request_topup(
+                    account_id=self.account.pk,
+                    authenticated_user_id=self.student.pk,
+                    channel="libyana",
+                    amount_millimes=50_000,
+                    idempotency_key="hybrid-sms-only-001",
+                    sender_phone="941234567",
+                )
             resp = self._submit_gateway(
                 {
                     "type": "transfer",
@@ -260,34 +262,38 @@ class LibyanaHybridAutoPayTests(TestCase):
             set_autopay_emergency_switch(
                 actor=self.operator_a, enabled=True, reason="Enable verified auto-credit test"
             )
-            with patch(
-                "apps.payments.telegram._call_json",
-                return_value={"ok": True, "result": {"message_id": 777}},
+            with (
+                patch(
+                    "apps.payments.telegram._call_json",
+                    return_value={"ok": True, "result": {"message_id": 777}},
+                ),
+                self.captureOnCommitCallbacks(execute=True),
             ):
-                with self.captureOnCommitCallbacks(execute=True):
-                    topup = request_topup(
-                        account_id=self.account.pk,
-                        authenticated_user_id=self.student.pk,
-                        channel="libyana",
-                        amount_millimes=10_000,
-                        idempotency_key="hybrid-auto-ok-001",
-                        sender_phone="941112233",
-                    )
+                topup = request_topup(
+                    account_id=self.account.pk,
+                    authenticated_user_id=self.student.pk,
+                    channel="libyana",
+                    amount_millimes=10_000,
+                    idempotency_key="hybrid-auto-ok-001",
+                    sender_phone="941112233",
+                )
             topup.refresh_from_db()
             self.assertEqual(topup.telegram_message_id, 777)
             self._create_provider_settlement(topup)
 
-            with patch("apps.payments.telegram._call_json", return_value={"ok": True}) as mock_tg:
-                with self.captureOnCommitCallbacks(execute=True):
-                    resp = self._submit_gateway(
-                        {
-                            "type": "transfer",
-                            "event_id": str(uuid4()),
-                            "sender": "941112233",
-                            "amount_millimes": 10_000,
-                            "occurred_at": int(timezone.now().timestamp()),
-                        }
-                    )
+            with (
+                patch("apps.payments.telegram._call_json", return_value={"ok": True}) as mock_tg,
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                resp = self._submit_gateway(
+                    {
+                        "type": "transfer",
+                        "event_id": str(uuid4()),
+                        "sender": "941112233",
+                        "amount_millimes": 10_000,
+                        "occurred_at": int(timezone.now().timestamp()),
+                    }
+                )
             self.assertEqual(resp.status_code, 201)
             self.assertEqual(resp.json(), {"state": "auto_approved", "created": True})
             self.assertEqual(resp.headers["X-Wallet-Gateway-Auto-Credit"], "on")
@@ -756,7 +762,7 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertTrue(outcome.changed)
             self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 50_000)
 
-            # Now late SMS arrives from Android Gateway -> must NOT double credit & syncs as manual_approved
+            # Late gateway SMS must not double credit and syncs as manual_approved.
             resp = self._submit_gateway(
                 {
                     "type": "transfer",
@@ -776,28 +782,32 @@ class LibyanaHybridAutoPayTests(TestCase):
             set_autopay_emergency_switch(
                 actor=self.operator_a, enabled=True, reason="Test Telegram outage resilience"
             )
-            with patch("apps.payments.telegram._call_json", side_effect=OSError("Telegram down")):
-                with self.captureOnCommitCallbacks(execute=True):
-                    topup = request_topup(
-                        account_id=self.account.pk,
-                        authenticated_user_id=self.student.pk,
-                        channel="libyana",
-                        amount_millimes=10_000,
-                        idempotency_key="hybrid-tg-fail-001",
-                        sender_phone="0946667788",
-                    )
+            with (
+                patch("apps.payments.telegram._call_json", side_effect=OSError("Telegram down")),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                topup = request_topup(
+                    account_id=self.account.pk,
+                    authenticated_user_id=self.student.pk,
+                    channel="libyana",
+                    amount_millimes=10_000,
+                    idempotency_key="hybrid-tg-fail-001",
+                    sender_phone="0946667788",
+                )
             self._create_provider_settlement(topup)
-            with patch("apps.payments.telegram._call_json", side_effect=OSError("Telegram down")):
-                with self.captureOnCommitCallbacks(execute=True):
-                    resp = self._submit_gateway(
-                        {
-                            "type": "transfer",
-                            "event_id": str(uuid4()),
-                            "sender": "0946667788",
-                            "amount_millimes": 10_000,
-                            "occurred_at": int(timezone.now().timestamp()),
-                        }
-                    )
+            with (
+                patch("apps.payments.telegram._call_json", side_effect=OSError("Telegram down")),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                resp = self._submit_gateway(
+                    {
+                        "type": "transfer",
+                        "event_id": str(uuid4()),
+                        "sender": "0946667788",
+                        "amount_millimes": 10_000,
+                        "occurred_at": int(timezone.now().timestamp()),
+                    }
+                )
             self.assertEqual(resp.status_code, 201)
             self.assertEqual(resp.json()["state"], "auto_approved")
             self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 10_000)
@@ -1278,5 +1288,5 @@ class LibyanaHybridConcurrencyTests(TransactionTestCase):
         self.assertEqual(JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1)
         topup.refresh_from_db()
         self.assertEqual(topup.status, TransferTopup.Status.CREDITED)
-        # Exactly one winner: either auto won (manual changed=False) or manual won (auto state=manual_approved)
+        # Exactly one winner: automatic approval or manual approval.
         self.assertNotEqual(auto_result[0] == "auto_approved", manual_result[1])

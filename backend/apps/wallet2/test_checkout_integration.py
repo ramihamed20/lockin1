@@ -117,12 +117,14 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assert_unchanged()
 
     def test_invoice_failure_rolls_back(self):
-        with patch(
-            "apps.wallet2.checkout.issue_paid_invoice",
-            side_effect=RuntimeError("synthetic failure"),
+        with (
+            patch(
+                "apps.wallet2.checkout.issue_paid_invoice",
+                side_effect=RuntimeError("synthetic failure"),
+            ),
+            self.assertRaises(RuntimeError),
         ):
-            with self.assertRaises(RuntimeError):
-                self.buy()
+            self.buy()
         self.assert_unchanged()
 
     def test_changed_quote_rejected(self):
@@ -251,15 +253,17 @@ class WalletCheckoutIntegrationTests(TestCase):
         consent_to_wallet_refund(
             claim_id=claim.pk, authenticated_user_id=self.user.pk, approved_amount_minor=25000
         )
-        with patch("apps.wallet2.refunds.has_operational_capability", return_value=True):
-            with patch(
+        with (
+            patch("apps.wallet2.refunds.has_operational_capability", return_value=True),
+            patch(
                 "apps.wallet2.refunds.apply_invoice_refund",
                 side_effect=RuntimeError("Synthetic failure"),
-            ):
-                with self.assertRaises(RuntimeError):
-                    complete_wallet_refund(
-                        claim_id=claim.pk, actor_id=approver.pk, reason="Synthetic settlement"
-                    )
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            complete_wallet_refund(
+                claim_id=claim.pk, actor_id=approver.pk, reason="Synthetic settlement"
+            )
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance_millimes, 25000)
         self.assertFalse(WalletEntry.objects.filter(source="reversal").exists())
@@ -334,12 +338,14 @@ class WalletCheckoutIntegrationTests(TestCase):
     def test_renewal_invoice_failure_does_not_extend_or_debit(self):
         sub = self.renewal_fixture()
         original_end = sub.current_period_ends_at
-        with patch(
-            "apps.wallet2.checkout.issue_paid_invoice",
-            side_effect=RuntimeError("Synthetic failure"),
+        with (
+            patch(
+                "apps.wallet2.checkout.issue_paid_invoice",
+                side_effect=RuntimeError("Synthetic failure"),
+            ),
+            self.assertRaises(RuntimeError),
         ):
-            with self.assertRaises(RuntimeError):
-                self.renew(sub)
+            self.renew(sub)
         sub.refresh_from_db()
         self.wallet.refresh_from_db()
         self.assertEqual(sub.current_period_ends_at, original_end)

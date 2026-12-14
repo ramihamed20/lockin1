@@ -104,9 +104,11 @@ class VoucherIssuanceTests(TestCase):
             self.request(1234)
 
     def test_permission_denied(self):
-        with patch("apps.wallet2.issuance.has_operational_capability", return_value=False):
-            with self.assertRaises(WalletUnavailable):
-                self.request()
+        with (
+            patch("apps.wallet2.issuance.has_operational_capability", return_value=False),
+            self.assertRaises(WalletUnavailable),
+        ):
+            self.request()
         self.assertFalse(VoucherFunding.objects.exists())
 
     @override_settings(WALLET2_ISSUANCE_ENABLED=False)
