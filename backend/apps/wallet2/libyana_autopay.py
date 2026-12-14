@@ -362,7 +362,7 @@ def _credit_staging_sms_test(*, account, topup, observation, now) -> bool:
     # including the earlier explicit replay. Account lock serializes the count.
     prefix = "staging:libyana-sms-test:"
     if TransferTopup.objects.filter(
-        account=account, status=TransferTopup.Status.CREDITED, settlement_id__startswith=prefix,
+        account=account, status=TransferTopup.Status.CREDITED, settlement__reference__startswith=prefix,
     ).count() >= 10:
         return False
     reservation, created = FundingReference.objects.get_or_create(
