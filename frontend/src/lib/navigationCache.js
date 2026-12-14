@@ -102,7 +102,11 @@ export function createNavigationCache({ now = Date.now } = {}) {
       };
     },
     reload(key, read, policy) {
-      run(get(key), read, { ...policy, force: true });
+      const entry = get(key);
+      // An explicit newer retry supersedes an older in-flight read, even if
+      // its underlying transport ignores cancellation.
+      cancel(entry);
+      run(entry, read, { ...policy, force: true });
     },
     prefetch(key, read, policy) {
       const entry = get(key);

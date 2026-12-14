@@ -1,3 +1,6 @@
+import { clearStoreThemeOverrides, readBootCachedTheme } from "./storeThemeState.js";
+export { clearStoreThemeOverrides, readAccountThemeCache, writeAccountThemeCache, clearActiveAccountThemePointer } from "./storeThemeState.js";
+
 /** Lightweight theme runtime for the initial app shell.
  * Catalog descriptions and preview metadata remain in the lazy settings/store chunk.
  * Retain compact palette fallbacks for legacy cached code-only themes.
@@ -27,25 +30,6 @@ function fallbackTheme(code) {
   const [color_scheme, background, surface, text, muted, accent, onAccent] = row;
   return { color_scheme, palette: { background, surface, text, muted, accent, onAccent } };
 }
-
-const MANAGED_CSS_VARS = [
-  "--bg",
-  "--surface",
-  "--surface-2",
-  "--surface-3",
-  "--border",
-  "--border-strong",
-  "--text",
-  "--muted",
-  "--soft",
-  "--accent",
-  "--on-accent",
-  "--accent-soft",
-  "--material"
-];
-
-const ACTIVE_ACCOUNT_KEY = "lock-in.theme.active-account";
-const ACCOUNT_PREFIX = "lock-in.theme.account.";
 
 function hexToRgb(hex) {
   const clean = String(hex || "").replace("#", "");
@@ -98,15 +82,6 @@ export function deriveThemeCssVars(palette, colorScheme = "dark") {
   };
 }
 
-export function clearStoreThemeOverrides(root = typeof document !== "undefined" ? document.documentElement : null) {
-  if (!root) return;
-  for (const prop of MANAGED_CSS_VARS) {
-    root.style.removeProperty(prop);
-  }
-  root.style.removeProperty("color-scheme");
-  delete root.dataset.storeTheme;
-}
-
 export function applyStoreThemeToDocument(theme, root = typeof document !== "undefined" ? document.documentElement : null) {
   if (!root) return;
   if (!theme || !theme.code || FREE_THEME_CODES.has(theme.code) || theme.code === "light") {
@@ -135,56 +110,8 @@ export function applyStoreThemeToDocument(theme, root = typeof document !== "und
   }
 }
 
-export function readAccountThemeCache(userId) {
-  if (!userId || typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(`${ACCOUNT_PREFIX}${userId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-export function writeAccountThemeCache(userId, payload) {
-  if (!userId || typeof window === "undefined") return;
-  try {
-    const existing = readAccountThemeCache(userId) || {};
-    const next = {
-      ...existing,
-      ...payload,
-      updatedAt: Date.now()
-    };
-    window.localStorage.setItem(`${ACCOUNT_PREFIX}${userId}`, JSON.stringify(next));
-    window.localStorage.setItem(ACTIVE_ACCOUNT_KEY, String(userId));
-  } catch {
-    // Storage quota or private mode; server state remains authoritative.
-  }
-}
-
-export function clearActiveAccountThemePointer() {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.removeItem(ACTIVE_ACCOUNT_KEY);
-  } catch {
-    // Ignore storage errors.
-  }
-}
-
 export function applyBootCachedTheme(root = typeof document !== "undefined" ? document.documentElement : null) {
-  if (typeof window === "undefined" || !root) return null;
-  try {
-    const accountId = window.localStorage.getItem(ACTIVE_ACCOUNT_KEY);
-    if (!accountId) return null;
-    const cache = readAccountThemeCache(accountId);
-    if (cache?.activeTheme?.source === "store" && cache.activeTheme.code) {
-      applyStoreThemeToDocument(cache.activeTheme, root);
-      return cache.activeTheme;
-    }
-  } catch {
-    // Ignore boot cache errors.
-  }
-  return null;
+  const theme = readBootCachedTheme(root);
+  if (theme) applyStoreThemeToDocument(theme, root);
+  return theme;
 }

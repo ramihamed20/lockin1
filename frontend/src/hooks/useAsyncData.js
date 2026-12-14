@@ -50,7 +50,7 @@ export function useAsyncData(loader, deps = [], { keepPreviousData = false, reta
   const subscribe = useCallback((listener) => cache?.subscribe(cacheKey, listener, read, { freshMs, maxAge }) ?? (() => {}), [cache, cacheKey, freshMs, maxAge, read]);
   const snapshot = useCallback(() => cache?.snapshot(cacheKey) ?? EMPTY_READ, [cache, cacheKey]);
   const shared = useSyncExternalStore(subscribe, snapshot, snapshot);
-  const [state, setState] = useState({ ...EMPTY_READ, data: /** @type {any} */ (null), errorDetails: /** @type {any} */ (null) });
+  const [state, setState] = useState({ ...EMPTY_READ, data: /** @type {any} */ (null), errorDetails: /** @type {any} */ (null), ownerDeps: /** @type {unknown[] | null} */ (null) });
   const [reloadVersion, setReloadVersion] = useState(0);
   const lastRun = useRef({ deps: /** @type {unknown[] | null} */ (null), reloadVersion: 0 });
 
@@ -69,20 +69,21 @@ export function useAsyncData(loader, deps = [], { keepPreviousData = false, reta
       const keep = prev.data !== null
         && (reloadOnly || (keepPreviousData && (!prev.error || retainOnError)));
       return keep
-        ? { ...prev, loading: false, refreshing: true }
-        : { ...prev, loading: true, refreshing: false, error: "", errorDetails: null };
+        ? { ...prev, ownerDeps: deps, loading: false, refreshing: true }
+        : { ...EMPTY_READ, ownerDeps: deps, loading: true, refreshing: false, error: "", errorDetails: null };
     });
     Promise.resolve()
       .then(() => loader(controller?.signal))
       .then((data) => {
         if (!active) return;
-        setState({ loading: false, refreshing: false, error: "", errorDetails: /** @type {any} */ (null), data });
+        setState({ ownerDeps: deps, loading: false, refreshing: false, error: "", errorDetails: /** @type {any} */ (null), data });
       })
       .catch((error) => {
         // A cancelled request is not a failure the reader should see: it was
         // this hook that cancelled it, and whatever replaced it owns the screen.
         if (!active || error?.code === "aborted" || error?.name === "AbortError") return;
         setState((prev) => ({
+          ownerDeps: deps,
           loading: false,
           refreshing: false,
           error: normalizeUserError(error?.message, "This information could not be loaded."),
@@ -105,8 +106,14 @@ export function useAsyncData(loader, deps = [], { keepPreviousData = false, reta
     else if (!scopedRead) setReloadVersion((current) => current + 1);
   }, [cache, cacheKey, freshMs, maxAge, read, scopedRead]);
 
+  // A prop change commits before the passive loader effect runs. Do not
+  // expose the preceding record in that render (unless explicitly retaining
+  // an in-place filtered list). Scope-bound consumers use the shared cache.
+  const currentRecord = state.ownerDeps?.length === deps.length
+    && state.ownerDeps.every((value, index) => Object.is(value, deps[index]));
+  const current = currentRecord || keepPreviousData ? state : EMPTY_READ;
   return {
-    ...(scopedRead ? shared : state),
+    ...(scopedRead ? shared : current),
     reload
   };
 }

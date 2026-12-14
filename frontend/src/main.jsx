@@ -24,7 +24,7 @@ import React, { Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App.jsx";
-import { applyBootCachedTheme } from "./lib/themes/storeThemeRuntime.js";
+import { readBootCachedTheme } from "./lib/themes/storeThemeState.js";
 import { EXPRESSIVE_MOTION, STAGING_MOTION6 } from "./lib/motionVariant.js";
 import { prepareMotionLaunch } from "./lib/motionLaunch.js";
 import { installStartupHandoff } from "./lib/startupHandoff.js";
@@ -46,7 +46,12 @@ const PwaUpdatePrompt = React.lazy(() =>
 );
 
 if (STAGING_MOTION6) document.documentElement.dataset.lockinMotionVersion = EXPRESSIVE_MOTION ? "6.0" : "5.2";
-applyBootCachedTheme();
+const cachedStoreTheme = readBootCachedTheme();
+const storeThemeReady = cachedStoreTheme
+  ? import("./lib/themes/storeThemeRuntime.js")
+      .then(({ applyStoreThemeToDocument }) => applyStoreThemeToDocument(cachedStoreTheme))
+      .catch(() => undefined)
+  : Promise.resolve();
 const handoffStartup = prepareMotionLaunch();
 installInteractionRuntime();
 // Installed before the first render so the keyboard token already has a value
@@ -63,8 +68,7 @@ window.__LOCKIN_BUILD__ = BUILD_INFO;
 // cannot arrive at all, render anyway rather than hold the startup screen.
 startEarlySessionCheck(authApi.me);
 if (!getSessionMarker() && navigator.onLine !== false) prefetchSignInData();
-loadLocaleMessages(initialAppLocale())
-  .catch(() => undefined)
+Promise.all([loadLocaleMessages(initialAppLocale()).catch(() => undefined), storeThemeReady])
   .then(render);
 
 function render() {

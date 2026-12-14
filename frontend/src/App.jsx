@@ -22,12 +22,11 @@ import { useI18n } from "./components/I18nProvider.jsx";
 import { NavigationDataProvider } from "./hooks/navigationData.js";
 import { CURRENT_USER_KEY } from "./offline/sessionScope.js";
 import {
-  applyStoreThemeToDocument,
   clearActiveAccountThemePointer,
   clearStoreThemeOverrides,
   readAccountThemeCache,
   writeAccountThemeCache
-} from "./lib/themes/storeThemeRuntime.js";
+} from "./lib/themes/storeThemeState.js";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
 // --- Lazy-loaded conditional surfaces (kept out of the initial entry bundle) ---
@@ -198,7 +197,7 @@ function App() {
   const resumedSessionRef = useRef(Boolean(user));
   const [storeCartCount, setStoreCartCount] = useState(0);
   const [lockBalance, setLockBalance] = useState(0);
-  const [activeStoreTheme, setActiveStoreTheme] = useState(null);
+  const [activeStoreTheme, setActiveStoreTheme] = useState(() => readAccountThemeCache(user?.id)?.activeTheme ?? null);
   const activeTheme = themeSettings.autoTheme
     ? autoThemeBucket
     : themeSettings.theme;
@@ -395,8 +394,11 @@ function App() {
   }, [activeUserId, online, verifiedNavigationId, onboardingRequired, welcomeRequired]);
 
   useEffect(() => {
+    let cancelled = false;
     if (activeStoreTheme?.source === "store") {
-      applyStoreThemeToDocument(activeStoreTheme);
+      void import("./lib/themes/storeThemeRuntime.js").then(({ applyStoreThemeToDocument }) => {
+        if (!cancelled && userRef.current?.id === activeUserId) applyStoreThemeToDocument(activeStoreTheme);
+      }).catch(() => {});
     } else {
       clearStoreThemeOverrides();
       document.documentElement.dataset.theme = activeTheme;
@@ -406,7 +408,8 @@ function App() {
     document.documentElement.dataset.appIcon = themeSettings.appIcon;
     localStorage.setItem("lock-in.theme", activeTheme);
     localStorage.setItem("lock-in.theme.settings", JSON.stringify(themeSettings));
-  }, [activeStoreTheme, activeTheme, themeSettings]);
+    return () => { cancelled = true; };
+  }, [activeStoreTheme, activeTheme, themeSettings, activeUserId]);
 
   useEffect(() => {
     const selectedIcon = appIconOptions.find((option) => option.id === themeSettings.appIcon) || appIconOptions[0];

@@ -113,3 +113,26 @@ test("the cache bounds the number of inactive records even under rapid switching
   assert.equal(remaining.length, 32);
   assert.deepEqual(remaining.at(-1).data, [69]);
 });
+
+test("an explicit reload cancels a previous same-key read and discards its late result", async () => {
+  const cache = createNavigationCache();
+  const pending = [];
+  const read = signal => new Promise(resolve => pending.push({ signal, resolve }));
+  const unsubscribe = cache.subscribe("catalog:full", noRender, read);
+  await settle();
+  pending[0].resolve(["original"]);
+  await settle();
+
+  cache.reload("catalog:full", read);
+  await settle();
+  cache.reload("catalog:full", read);
+  await settle();
+  assert.equal(pending.length, 3);
+  assert.equal(pending[1].signal.aborted, true);
+  pending[2].resolve(["latest"]);
+  await settle();
+  pending[1].resolve(["obsolete"]);
+  await settle();
+  assert.deepEqual(cache.snapshot("catalog:full").data, ["latest"]);
+  unsubscribe();
+});

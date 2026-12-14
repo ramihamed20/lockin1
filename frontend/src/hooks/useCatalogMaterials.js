@@ -52,5 +52,5 @@ export function useCatalogMaterials(user, { summary = false, materialSlug = "", 
     // Sheet metadata includes entitlement flags. Revalidate on every entry.
     summary ? { cacheKey: key } : { cacheKey: key, freshMs: 0, maxAge: 15_000 }
   );
-  return { materials: data ?? fixtureMaterials, loading, error, reload };
+  return { materials: data ?? fixtureMaterials, loading, error, reload, refresh: reload };
 }
