@@ -89,7 +89,9 @@ def test_inventory_only_shows_current_users_owned_active_or_retired_items(client
     response = client.get(INVENTORY)
     assert response.status_code == 200
     assert {row["id"] for row in response.data["results"]} == {str(active.pk), str(retired.pk)}
-    assert all("source_reference" not in row and "user" not in row for row in response.data["results"])
+    assert all(
+        "source_reference" not in row and "user" not in row for row in response.data["results"]
+    )
 
 
 def test_patch_equip_and_reset_owned_cosmetic_without_subscription(client, student):

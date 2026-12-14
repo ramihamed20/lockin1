@@ -194,8 +194,7 @@ def test_status_redirects_sitemap_and_host_indexing(settings):
         en_url = "https://lockin.ly/en" + route
         for url in (ar_url, en_url):
             assert {
-                link.get("hreflang"): link.get("href")
-                for link in by_url[url].findall("{*}link")
+                link.get("hreflang"): link.get("href") for link in by_url[url].findall("{*}link")
             } == {"ar": ar_url, "en": en_url, "x-default": ar_url}
 
 
@@ -445,7 +444,9 @@ def test_learning_hub_articles_are_public_bilingual_and_cited(settings):
             html = article.content.decode()
             assert 'id="references-title"' in html
             assert 'id="section-1"' in html
-            schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1])
+            schema = json.loads(
+                re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1]
+            )
             assert any(item["@type"] == "Article" for item in schema["@graph"])
             md_path = path.rstrip("/") + ".md"
             md = client.get(md_path)
@@ -458,7 +459,9 @@ def test_learning_hub_articles_are_public_bilingual_and_cited(settings):
                 assert source["label"] in html or source["url"].split("?")[0] in html
             assert client.get(path.rstrip("/") + "?src=test")["Location"] == path + "?src=test"
             assert client.get(path + "index.html")["Location"] == path
-            assert client.get(path, HTTP_HOST="staging.lockin.ly")["X-Robots-Tag"].startswith("noindex")
+            assert client.get(path, HTTP_HOST="staging.lockin.ly")["X-Robots-Tag"].startswith(
+                "noindex"
+            )
         assert client.get(hub + "unknown/").status_code == 404
         assert client.get(hub + "unknown.md").status_code == 404
 
@@ -468,8 +471,11 @@ def test_learning_article_visibility_and_draft_isolation(settings):
     key = "learn-active-recall"
     path = page_path(key)
     page = PublicPage.objects.create(
-        key=key, language="ar", draft={"lead": "PRIVATE_LEARNING_DRAFT"},
-        published={"lead": "PUBLISHED_LEARNING_ARTICLE"}, visible=True,
+        key=key,
+        language="ar",
+        draft={"lead": "PRIVATE_LEARNING_DRAFT"},
+        published={"lead": "PUBLISHED_LEARNING_ARTICLE"},
+        visible=True,
     )
     assert b"PUBLISHED_LEARNING_ARTICLE" in client.get(path).content
     assert b"PRIVATE_LEARNING_DRAFT" not in client.get(path.rstrip("/") + ".md").content
@@ -485,7 +491,11 @@ def test_learning_article_visibility_and_draft_isolation(settings):
 def test_expanded_feature_guides_are_discoverable(settings):
     client = production(settings)
     for language in LANGUAGES:
-        for slug, parent in (("annotations", "study-tools"), ("editions", "study-tools"), ("weekly-recall", "features")):
+        for slug, parent in (
+            ("annotations", "study-tools"),
+            ("editions", "study-tools"),
+            ("weekly-recall", "features"),
+        ):
             key = "tool-" + slug
             canonical = page_path(key, language)
             response = client.get(canonical)
@@ -516,7 +526,9 @@ def test_llms_index_and_full_follow_public_visibility(settings):
         assert staging["X-Robots-Tag"].startswith("noindex, nofollow")
         assert "no-store" in staging["Cache-Control"]
     page = PublicPage.objects.create(
-        key="learn-verify-ai", language="ar", visible=True,
+        key="learn-verify-ai",
+        language="ar",
+        visible=True,
         draft={"lead": "PRIVATE_DRAFT_INDEX_MARKER"},
         published={"lead": "PUBLISHED_INDEX_MARKER"},
     )
@@ -546,10 +558,19 @@ def test_public_feature_names_are_stable_across_representations(settings):
             if key == "updates" or is_held_page(key):
                 continue
             copy = json.dumps(page, ensure_ascii=False)
-            assert not re.search(r"(?:Study Plan|Written Questions|Written Exams|الخطة الدراسية|الأسئلة الكتابية)\s+\d+\.\d+", copy, re.I)
+            assert not re.search(
+                r"(?:Study Plan|Written Questions|Written Exams|الخطة الدراسية|الأسئلة الكتابية)\s+\d+\.\d+",
+                copy,
+                re.I,
+            )
     row = PublicPage.objects.create(
-        key="tool-plan", language="en", visible=True,
-        published={"heading": "Study Plan 3.0", "lead": "Use Study Plan 3.0 in a 2.5 hour session."},
+        key="tool-plan",
+        language="en",
+        visible=True,
+        published={
+            "heading": "Study Plan 3.0",
+            "lead": "Use Study Plan 3.0 in a 2.5 hour session.",
+        },
     )
     for path in ("/en/study-tools/plan/", "/en/study-tools/plan.md", "/llms.txt", "/llms-full.txt"):
         body = client.get(path).content.decode()
@@ -563,7 +584,9 @@ def test_public_feature_names_are_stable_across_representations(settings):
 def test_public_listing_names_and_hidden_navigation(settings):
     client = production(settings)
     PublicPage.objects.create(
-        key="tool-plan", language="en", visible=True,
+        key="tool-plan",
+        language="en",
+        visible=True,
         published={"lead": "Study Plan 3.0 with Lock-in Intelligence P1/P2. Study for 2.5 hours."},
     )
     listing = client.get("/en/study-tools/").content.decode()
@@ -575,7 +598,10 @@ def test_public_listing_names_and_hidden_navigation(settings):
     assert missing.status_code == 404
     assert 'href="/en/learn/"' not in missing.content.decode()
     assert "no-store" in missing["Cache-Control"]
-    assert "no-store" in client.get("/en/study-tools/plan/", HTTP_HOST="staging.lockin.ly")["Cache-Control"]
+    assert (
+        "no-store"
+        in client.get("/en/study-tools/plan/", HTTP_HOST="staging.lockin.ly")["Cache-Control"]
+    )
 
 
 def test_founder_profile_identity_and_discovery(settings):
@@ -588,7 +614,9 @@ def test_founder_profile_identity_and_discovery(settings):
         body = profile.content.decode()
         assert name in body
         assert f'href="{path}"' in client.get(page_path("about", language)).content.decode()
-        graph = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', body)[1])["@graph"]
+        graph = json.loads(
+            re.search(r'<script type="application/ld\+json">(.*?)</script>', body)[1]
+        )["@graph"]
         person = next(node for node in graph if node["@type"] == "Person")
         organization = next(node for node in graph if node["@type"] == "Organization")
         webpage = next(node for node in graph if node["@type"] == "ProfilePage")

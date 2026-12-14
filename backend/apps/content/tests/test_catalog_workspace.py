@@ -199,7 +199,10 @@ def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio()
     assert other_directory.json()["results"][0]["id"] == str(other_catalog_subject.pk)
     assert other_directory.json()["results"][0]["sheets"] == []
     # A targeted lookup must not expand the student's authorized scope.
-    for query in ({"material": own_subject.material_slug}, {"material": own_subject.material_slug, "view": "paper"}):
+    for query in (
+        {"material": own_subject.material_slug},
+        {"material": own_subject.material_slug, "view": "paper"},
+    ):
         denied_projection = client_for(other_student).get("/api/v1/catalog/materials", query)
         assert denied_projection.status_code == 200
         assert denied_projection.json() == {"count": 0, "results": []}

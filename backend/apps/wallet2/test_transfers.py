@@ -1,4 +1,5 @@
 """Opt-in transfer tests; no actual provider or payment is contacted."""
+
 from unittest import skipUnless
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ from django.utils import timezone
 
 if apps.is_installed("apps.wallet2"):
     from apps.subscriptions.models import SubscriptionAccount
+
     from .models import FundingReference, TransferTopup, Wallet, WalletEntry
     from .services import WalletUnavailable
     from .transfers import approve_transfer, cancel_topup, request_topup, review_transfer
@@ -22,14 +24,17 @@ class TransferTests(TestCase):
         users = get_user_model().objects
         now = timezone.now()
         self.owner = users.create_user(
-            email="transfer-owner@example.test", full_name="Owner",
-            email_verified_at=now, policy_accepted_at=now,
+            email="transfer-owner@example.test",
+            full_name="Owner",
+            email_verified_at=now,
+            policy_accepted_at=now,
             policy_version=settings.ACCOUNT_POLICY_VERSION,
         )
         self.a = users.create_user(email="transfer-reviewer@example.test", full_name="Reviewer")
         self.b = users.create_user(email="transfer-approver@example.test", full_name="Approver")
         self.account, _ = SubscriptionAccount.objects.get_or_create(
-            primary_user=self.owner, kind=SubscriptionAccount.Kind.INDIVIDUAL,
+            primary_user=self.owner,
+            kind=SubscriptionAccount.Kind.INDIVIDUAL,
             defaults={"display_name": self.owner.full_name},
         )
         guard = patch("apps.wallet2.transfers.has_operational_capability", return_value=True)
@@ -37,13 +42,21 @@ class TransferTests(TestCase):
         self.addCleanup(guard.stop)
 
     def request(self, key="transfer-test-001", amount=10000, user=None):
-        return request_topup(account_id=self.account.pk,
-            authenticated_user_id=(user or self.owner).pk, channel="libyana",
-            amount_millimes=amount, idempotency_key=key)
+        return request_topup(
+            account_id=self.account.pk,
+            authenticated_user_id=(user or self.owner).pk,
+            channel="libyana",
+            amount_millimes=amount,
+            idempotency_key=key,
+        )
 
     def review(self, topup, reference="libyana:test:1", amount=10000):
-        return review_transfer(actor_id=self.a.pk, topup_id=topup.pk,
-            reference=reference, confirmed_amount_millimes=amount)
+        return review_transfer(
+            actor_id=self.a.pk,
+            topup_id=topup.pk,
+            reference=reference,
+            confirmed_amount_millimes=amount,
+        )
 
     def test_request_and_replay(self):
         self.assertEqual(self.request().pk, self.request().pk)
@@ -101,8 +114,9 @@ class TransferTests(TestCase):
 
     def test_cancel_pending(self):
         topup = self.request()
-        result = cancel_topup(account_id=self.account.pk,
-            authenticated_user_id=self.owner.pk, topup_id=topup.pk)
+        result = cancel_topup(
+            account_id=self.account.pk, authenticated_user_id=self.owner.pk, topup_id=topup.pk
+        )
         self.assertEqual(result.status, TransferTopup.Status.CANCELLED)
         with self.assertRaises(WalletUnavailable):
             self.review(topup)

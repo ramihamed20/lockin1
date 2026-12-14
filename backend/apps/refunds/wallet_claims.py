@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.conf import settings
-from platform_core.wallet_environment import wallet_pilot_environment
 from django.db.models import QuerySet
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -16,6 +15,7 @@ from apps.payments.models import PARTIAL_COLLECTION_FAILURE_CODE, InstallmentAgr
 from apps.product_catalog.models import PlanVersion
 from apps.subscriptions.models import Subscription, SubscriptionTransition
 from apps.subscriptions.services import transition_subscription
+from platform_core.wallet_environment import wallet_pilot_environment
 
 from .models import RefundClaim
 

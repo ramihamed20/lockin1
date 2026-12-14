@@ -191,9 +191,13 @@ class BankRefundTests(AccountingFixture, TestCase):
         self.approve_purchase()
         self.select_destination()
         import_bank_refund_evidence(**self.evidence())
-        with patch(
-            "apps.wallet2.refunds.apply_invoice_refund", side_effect=RuntimeError("Invoice failure")
-        ), self.assertRaisesRegex(RuntimeError, "Invoice failure"):
+        with (
+            patch(
+                "apps.wallet2.refunds.apply_invoice_refund",
+                side_effect=RuntimeError("Invoice failure"),
+            ),
+            self.assertRaisesRegex(RuntimeError, "Invoice failure"),
+        ):
             self.settle()
         self.refund.refresh_from_db()
         self.claim.refresh_from_db()

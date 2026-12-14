@@ -1,10 +1,10 @@
 """Internal voucher funding workflow. No routes or production activation."""
-from dataclasses import dataclass, field
+
 import re
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from django.conf import settings
-from platform_core.wallet_environment import wallet_pilot_environment
 from django.db import transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
@@ -12,6 +12,7 @@ from django.views.decorators.debug import sensitive_variables
 from apps.accounts.models import User
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
+from platform_core.wallet_environment import wallet_pilot_environment
 
 from .accounting import post_event
 from .models import FundingReference, JournalEntry, PrepaidCode, VoucherFunding
@@ -45,12 +46,18 @@ def _operator(actor_id: UUID) -> User:
 
 def _audit(actor: User, funding: VoucherFunding, action: str) -> None:
     AuditRecord.objects.create(
-        actor=actor, action=action, domain="wallet2", target_type="voucher_funding",
-        target_id=str(funding.pk), reason="External funding review",
+        actor=actor,
+        action=action,
+        domain="wallet2",
+        target_type="voucher_funding",
+        target_id=str(funding.pk),
+        reason="External funding review",
         source="wallet2_internal",
-        new_state={"amount_millimes": funding.amount_millimes,
-                   "approved": funding.approved_at is not None,
-                   "issued": funding.voucher_id is not None},
+        new_state={
+            "amount_millimes": funding.amount_millimes,
+            "approved": funding.approved_at is not None,
+            "issued": funding.voucher_id is not None,
+        },
     )
 
 
@@ -64,7 +71,8 @@ def request_funding(*, actor_id: UUID, reference: str, amount_millimes: int) -> 
     if type(amount_millimes) is not int or amount_millimes not in DENOMINATIONS:
         raise ValueError("Unsupported voucher denomination.")
     reservation, _ = FundingReference.objects.get_or_create(
-        reference=reference, defaults={"purpose": FundingReference.Purpose.VOUCHER},
+        reference=reference,
+        defaults={"purpose": FundingReference.Purpose.VOUCHER},
     )
     if reservation.purpose != FundingReference.Purpose.VOUCHER:
         raise WalletUnavailable("Funding reference is already reserved.")
@@ -120,7 +128,9 @@ def issue_funded_voucher(funding: VoucherFunding) -> IssuedVoucher:
     """The caller has locked and validated the funding inside its transaction."""
     raw = generate_code()
     voucher = PrepaidCode.objects.create(
-        digest=code_digest(raw), hmac_key_id=voucher_key_id(), amount_millimes=funding.amount_millimes,
+        digest=code_digest(raw),
+        hmac_key_id=voucher_key_id(),
+        amount_millimes=funding.amount_millimes,
         funding_reference=funding.reference,
     )
     funding.voucher = voucher

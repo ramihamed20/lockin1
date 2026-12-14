@@ -55,8 +55,15 @@ class CosmeticProduct(models.Model):
             models.CheckConstraint(
                 condition=Q(
                     kind__in=(
-                        "theme", "frame", "banner", "avatar", "icon",
-                        "effect", "scene", "timer", "companion",
+                        "theme",
+                        "frame",
+                        "banner",
+                        "avatar",
+                        "icon",
+                        "effect",
+                        "scene",
+                        "timer",
+                        "companion",
                     )
                 ),
                 name="cosmetic_product_kind_valid",
@@ -105,9 +112,7 @@ class CosmeticOwnership(models.Model):
     class Meta:
         ordering = ("-granted_at", "id")
         constraints = [
-            models.UniqueConstraint(
-                fields=("user", "product"), name="cosmetic_user_product_once"
-            ),
+            models.UniqueConstraint(fields=("user", "product"), name="cosmetic_user_product_once"),
             models.UniqueConstraint(
                 fields=("source", "source_reference", "product"),
                 name="cosmetic_grant_product_once",
@@ -120,9 +125,7 @@ class CosmeticOwnership(models.Model):
                 condition=~Q(source_reference=""), name="cosmetic_ownership_ref_set"
             ),
         ]
-        indexes = [
-            models.Index(fields=("user", "-granted_at"), name="cosmetic_inventory_time_idx")
-        ]
+        indexes = [models.Index(fields=("user", "-granted_at"), name="cosmetic_inventory_time_idx")]
 
     def __str__(self) -> str:
         return f"{self.user_id}:{self.product_id}"
@@ -171,8 +174,15 @@ class CosmeticEquipment(models.Model):
             models.CheckConstraint(
                 condition=Q(
                     slot__in=(
-                        "theme", "frame", "banner", "avatar", "icon",
-                        "effect", "scene", "timer", "companion",
+                        "theme",
+                        "frame",
+                        "banner",
+                        "avatar",
+                        "icon",
+                        "effect",
+                        "scene",
+                        "timer",
+                        "companion",
                     )
                 ),
                 name="cosmetic_slot_valid",
@@ -433,4 +443,3 @@ class ThemePurchase(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user_id}:{self.product_id}:{self.price_coins}"
-

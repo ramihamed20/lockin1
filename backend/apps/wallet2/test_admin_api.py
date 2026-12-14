@@ -1,4 +1,5 @@
 """Permission and response-boundary tests for the admin wallet pilot."""
+
 from unittest import skipUnless
 from unittest.mock import patch
 
@@ -18,7 +19,8 @@ class WalletAdminApiTests(APITestCase):
 
     def setUp(self):
         self.user = get_user_model().objects.create_user(
-            email="wallet-admin-test@example.test", full_name="Operator",
+            email="wallet-admin-test@example.test",
+            full_name="Operator",
         )
         self.client.force_authenticate(user=self.user)
 
@@ -27,11 +29,21 @@ class WalletAdminApiTests(APITestCase):
             self.assertEqual(self.client.get(self.path).status_code, 403)
 
     def test_read_only_cannot_write(self):
-        with patch("apps.wallet2.admin_views.has_operational_capability",
-                   side_effect=lambda user, cap: cap == "payments.view"):
+        with patch(
+            "apps.wallet2.admin_views.has_operational_capability",
+            side_effect=lambda user, cap: cap == "payments.view",
+        ):
             self.assertEqual(self.client.get(self.path).status_code, 200)
-            response = self.client.post(self.path, {"action": "request_funding",
-                "reference": "bank:test:1", "amount_millimes": "25000", "attested": True}, format="json")
+            response = self.client.post(
+                self.path,
+                {
+                    "action": "request_funding",
+                    "reference": "bank:test:1",
+                    "amount_millimes": "25000",
+                    "attested": True,
+                },
+                format="json",
+            )
             self.assertEqual(response.status_code, 403)
         self.assertFalse(VoucherFunding.objects.exists())
 
@@ -49,16 +61,26 @@ class WalletAdminApiTests(APITestCase):
 
     def test_confirmation_required(self):
         with patch("apps.wallet2.admin_views.has_operational_capability", return_value=True):
-            response = self.client.post(self.path, {"action": "request_funding",
-                "reference": "bank:test:1", "amount_millimes": "25000", "attested": False}, format="json")
+            response = self.client.post(
+                self.path,
+                {
+                    "action": "request_funding",
+                    "reference": "bank:test:1",
+                    "amount_millimes": "25000",
+                    "attested": False,
+                },
+                format="json",
+            )
             self.assertEqual(response.status_code, 400)
         self.assertFalse(VoucherFunding.objects.exists())
 
     def test_read_no_code_digest_or_cache(self):
-        code = PrepaidCode.objects.create(digest="a" * 64, amount_millimes=25000,
-            funding_reference="synthetic:test:code")
-        VoucherFunding.objects.create(reference=code.funding_reference,
-            amount_millimes=25000, requested_by=self.user)
+        code = PrepaidCode.objects.create(
+            digest="a" * 64, amount_millimes=25000, funding_reference="synthetic:test:code"
+        )
+        VoucherFunding.objects.create(
+            reference=code.funding_reference, amount_millimes=25000, requested_by=self.user
+        )
         with patch("apps.wallet2.admin_views.has_operational_capability", return_value=True):
             response = self.client.get(self.path)
         self.assertEqual(response.status_code, 200)

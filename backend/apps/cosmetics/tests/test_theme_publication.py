@@ -9,16 +9,25 @@ from apps.cosmetics.publication import contrast_ratio, validate_palette
 pytestmark = pytest.mark.django_db
 
 PALETTE = {
-    "background": "#110e24", "surface": "#282044", "text": "#f1ebff",
-    "muted": "#c8bce7", "accent": "#b6a0ff", "onAccent": "#1b1335",
+    "background": "#110e24",
+    "surface": "#282044",
+    "text": "#f1ebff",
+    "muted": "#c8bce7",
+    "accent": "#b6a0ff",
+    "onAccent": "#1b1335",
 }
 
 
 def test_palette_contract():
     assert contrast_ratio("#000000", "#ffffff") == 21
     assert validate_palette(PALETTE) == PALETTE
-    for patch in [{"accent": "url(x)"}, {"text": "#fff"}, {"text": PALETTE["surface"]},
-                  {"other": "#ffffff"}, {"onAccent": PALETTE["accent"]}]:
+    for patch in [
+        {"accent": "url(x)"},
+        {"text": "#fff"},
+        {"text": PALETTE["surface"]},
+        {"other": "#ffffff"},
+        {"onAccent": PALETTE["accent"]},
+    ]:
         with pytest.raises(ValidationError):
             validate_palette({**PALETTE, **patch})
 
@@ -42,8 +51,10 @@ def test_publish_permissions_versions_and_owned_retired_visibility():
     assert client.post(url, body, format="json").status_code == 201
     assert client.post(url, body, format="json").status_code == 409
     changed = {**PALETTE, "text": "#ffffff"}
-    assert client.post(url, {"expected_version": 1, "palette": changed},
-                       format="json").status_code == 201
+    assert (
+        client.post(url, {"expected_version": 1, "palette": changed}, format="json").status_code
+        == 201
+    )
     assert ThemeRelease.objects.get(product=item, version=1).palette == PALETTE
     client.force_authenticate(user=student)
     result = client.get(read).data["results"][0]

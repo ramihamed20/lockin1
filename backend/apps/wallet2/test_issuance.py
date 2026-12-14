@@ -1,4 +1,5 @@
 """Opt-in database tests; permission boundary mocked explicitly."""
+
 from unittest import skipUnless
 from unittest.mock import patch
 
@@ -7,10 +8,11 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
 if apps.is_installed("apps.wallet2"):
+    from apps.subscriptions.models import SubscriptionAccount
+
     from .issuance import approve_funding, issue_voucher, request_funding
     from .models import PrepaidCode, VoucherFunding
     from .services import WalletUnavailable, code_digest, redeem_prepaid_code
-    from apps.subscriptions.models import SubscriptionAccount
 
 
 @skipUnless(apps.is_installed("apps.wallet2"), "Wallet pilot is not installed")
@@ -24,12 +26,16 @@ class VoucherIssuanceTests(TestCase):
         users = get_user_model().objects
         self.a = users.create_user(email="issuer-a@example.test", full_name="Issuer")
         self.b = users.create_user(email="issuer-b@example.test", full_name="Reviewer")
-        self.permission = patch("apps.wallet2.issuance.has_operational_capability", return_value=True)
+        self.permission = patch(
+            "apps.wallet2.issuance.has_operational_capability", return_value=True
+        )
         self.permission.start()
         self.addCleanup(self.permission.stop)
 
     def request(self, amount=25000):
-        return request_funding(actor_id=self.a.pk, reference="test:funding:1", amount_millimes=amount)
+        return request_funding(
+            actor_id=self.a.pk, reference="test:funding:1", amount_millimes=amount
+        )
 
     def approve(self, funding):
         return approve_funding(actor_id=self.b.pk, funding_id=funding.pk)
@@ -71,21 +77,25 @@ class VoucherIssuanceTests(TestCase):
         self.approve(funding)
         old = self.issue(funding)
         account, _ = SubscriptionAccount.objects.get_or_create(
-            primary_user=self.a, kind=SubscriptionAccount.Kind.INDIVIDUAL,
+            primary_user=self.a,
+            kind=SubscriptionAccount.Kind.INDIVIDUAL,
             defaults={"display_name": self.a.full_name},
         )
         with override_settings(
             WALLET3_VOUCHER_PRIMARY_KEY_ID="next",
             WALLET3_VOUCHER_HMAC_KEYS={"next": "synthetic-rotation-key-one-0123456789"},
         ):
-            funding = request_funding(actor_id=self.a.pk, reference="test:funding:next",
-                                      amount_millimes=5000)
+            funding = request_funding(
+                actor_id=self.a.pk, reference="test:funding:next", amount_millimes=5000
+            )
             self.approve(funding)
             current = self.issue(funding)
             self.assertEqual(PrepaidCode.objects.get(pk=current.voucher_id).hmac_key_id, "next")
             for issued in (old, current):
                 received = redeem_prepaid_code(
-                    account_id=account.pk, authenticated_user_id=self.a.pk, code=issued.code,
+                    account_id=account.pk,
+                    authenticated_user_id=self.a.pk,
+                    code=issued.code,
                 )
                 self.assertEqual(received.source_reference, str(issued.voucher_id))
 

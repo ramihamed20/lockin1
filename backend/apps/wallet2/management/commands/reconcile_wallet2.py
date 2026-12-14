@@ -1,4 +1,5 @@
 """Read-only diagnostic; never repair balances automatically."""
+
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction

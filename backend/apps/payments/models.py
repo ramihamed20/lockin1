@@ -517,4 +517,3 @@ class LockinCodeRedemption(models.Model):
 
     def __str__(self) -> str:
         return f"{self.lockin_code_id}:{self.user_id}:{self.status}"
-

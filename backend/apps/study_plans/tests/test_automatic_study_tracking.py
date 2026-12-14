@@ -149,9 +149,7 @@ def _setup_reading_plan(
     if tomorrow_pages is not None:
         pool_tomorrow = TaskPoolItem.objects.create(
             user=user,
-            canonical_key=(
-                f"reading:{sheet.pk}:{edition}:{tomorrow_pages[0]}-{tomorrow_pages[1]}"
-            ),
+            canonical_key=(f"reading:{sheet.pk}:{edition}:{tomorrow_pages[0]}-{tomorrow_pages[1]}"),
             activity=TaskPoolItem.Activity.READING,
             title=f"Read pages {tomorrow_pages[0]}-{tomorrow_pages[1]}",
             sheet=sheet,
@@ -581,9 +579,7 @@ def test_10_rapid_scroll_and_hidden_tab_do_not_complete_pages(curriculum):
     )
     assert res["qualified_pages"] == []
     assert res["completed_task_ids"] == []
-    assert not PageLearningEvidence.objects.filter(
-        user=ctx["user"], reading_covered=True
-    ).exists()
+    assert not PageLearningEvidence.objects.filter(user=ctx["user"], reading_covered=True).exists()
 
 
 # 11 & 12. Multiple devices / split-screen overlapping time never double-counts
@@ -657,7 +653,9 @@ def test_13_offline_sync_and_duplicate_replay_idempotent(curriculum):
 
 # 14. Different PDF editions (`university` vs `lockin`) never transfer coverage
 def test_14_different_pdf_editions_strictly_isolated(curriculum):
-    ctx = _setup_reading_plan(curriculum, today_pages=(1, 3), tomorrow_pages=None, edition="university")
+    ctx = _setup_reading_plan(
+        curriculum, today_pages=(1, 3), tomorrow_pages=None, edition="university"
+    )
     admin = curriculum["admin"]
     lockin_file = ManagedFile.objects.create(
         owner=admin,

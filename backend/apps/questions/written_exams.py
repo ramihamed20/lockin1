@@ -327,9 +327,7 @@ def complete(session: WrittenExamSession) -> None:
 
         if is_flag_enabled("intelligence_core"):
             questions = (
-                session.snapshot.get("questions")
-                if isinstance(session.snapshot, dict)
-                else []
+                session.snapshot.get("questions") if isinstance(session.snapshot, dict) else []
             )
             if isinstance(questions, list):
                 for q_idx in range(len(questions)):

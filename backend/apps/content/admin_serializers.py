@@ -35,7 +35,9 @@ class AdminSheetUpdateSerializer(StrictSerializer):
     summary = serializers.CharField(max_length=6000, trim_whitespace=True, required=False)
     position = serializers.IntegerField(min_value=0, max_value=1_000_000, required=False)
     block_file_export = serializers.BooleanField(required=False)
-    exam_classification = serializers.ChoiceField(choices=("unclassified", "midterm", "final", "both"), required=False)
+    exam_classification = serializers.ChoiceField(
+        choices=("unclassified", "midterm", "final", "both"), required=False
+    )
 
     def validate(self, attrs):  # type: ignore[no-untyped-def]
         if len(attrs) == 1:

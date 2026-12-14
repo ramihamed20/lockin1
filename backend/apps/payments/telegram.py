@@ -89,9 +89,7 @@ class TelegramEnvironmentMismatchError(TelegramCallbackError):
 
 
 STAGING_NOTIFICATION_PREFIX = "🧪 [STAGING TEST]"
-STAGING_MANUAL_APPROVAL_NOTE = (
-    "🔒 Staging test: manual approval is handled in Staging Admin Panel."
-)
+STAGING_MANUAL_APPROVAL_NOTE = "🔒 Staging test: manual approval is handled in Staging Admin Panel."
 
 # Telegram caps callback_data at 64 bytes, so the payload carries an identifier
 # and nothing else. No recharge code, username, account id or token ever goes in
@@ -157,14 +155,8 @@ def _callback_signing_key() -> bytes:
 
 def _sign_callback(action: str, payment_id: str, *, version: str | None = None) -> str:
     ver = version or active_callback_version()
-    prefix = (
-        f"{action}:{payment_id}"
-        if ver == CALLBACK_VERSION
-        else f"{ver}:{action}:{payment_id}"
-    )
-    digest = hmac.new(
-        _callback_signing_key(), prefix.encode(), hashlib.sha256
-    ).hexdigest()
+    prefix = f"{action}:{payment_id}" if ver == CALLBACK_VERSION else f"{ver}:{action}:{payment_id}"
+    digest = hmac.new(_callback_signing_key(), prefix.encode(), hashlib.sha256).hexdigest()
     return digest[:_SIGNATURE_LENGTH]
 
 
@@ -289,9 +281,7 @@ def _event_enabled(event: str) -> bool:
         ManualPaymentTelegramMessage.Event.EARLY_RENEWAL: (
             "telegram.new_payment_notifications_enabled"
         ),
-        ManualPaymentTelegramMessage.Event.UPGRADE: (
-            "telegram.new_payment_notifications_enabled"
-        ),
+        ManualPaymentTelegramMessage.Event.UPGRADE: ("telegram.new_payment_notifications_enabled"),
         ManualPaymentTelegramMessage.Event.APPROVED: "telegram.approval_notifications_enabled",
         ManualPaymentTelegramMessage.Event.REJECTED: "telegram.rejection_notifications_enabled",
     }[event]
@@ -375,10 +365,15 @@ def notify_manual_payment(message: ManualPaymentTelegramMessage) -> bool:
         ManualPaymentTelegramMessage.Event.NEW_SUBSCRIPTION,
         ManualPaymentTelegramMessage.Event.EARLY_RENEWAL,
     ) and (not is_staging_environment() or staging_callbacks_enabled())
-    if is_staging_environment() and not attach_buttons and message.event in (
-        ManualPaymentTelegramMessage.Event.NEW_SUBSCRIPTION,
-        ManualPaymentTelegramMessage.Event.EARLY_RENEWAL,
-        ManualPaymentTelegramMessage.Event.UPGRADE,
+    if (
+        is_staging_environment()
+        and not attach_buttons
+        and message.event
+        in (
+            ManualPaymentTelegramMessage.Event.NEW_SUBSCRIPTION,
+            ManualPaymentTelegramMessage.Event.EARLY_RENEWAL,
+            ManualPaymentTelegramMessage.Event.UPGRADE,
+        )
     ):
         rendered = f"{rendered}\n{STAGING_MANUAL_APPROVAL_NOTE}"
     payload: dict[str, Any] = {"chat_id": chat_id, "text": rendered[:4096]}
@@ -425,15 +420,23 @@ def send_hybrid_topup_notification(
 
 def notify_wallet_financial_event(*, text: str, pending: bool = False) -> bool:
     """Post-commit notification only; never carries voucher secrets or buttons."""
-    if is_staging_environment() and not getattr(settings, "LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED", False):
+    if is_staging_environment() and not getattr(
+        settings, "LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED", False
+    ):
         return False
-    event = ManualPaymentTelegramMessage.Event.NEW_SUBSCRIPTION if pending else ManualPaymentTelegramMessage.Event.APPROVED
+    event = (
+        ManualPaymentTelegramMessage.Event.NEW_SUBSCRIPTION
+        if pending
+        else ManualPaymentTelegramMessage.Event.APPROVED
+    )
     if not _event_enabled(event):
         return False
     chat_id = configured_chat_id()
     if not chat_id:
         return False
-    return _call("sendMessage", {"chat_id": chat_id, "text": format_environment_message(text)[:4096]})
+    return _call(
+        "sendMessage", {"chat_id": chat_id, "text": format_environment_message(text)[:4096]}
+    )
 
 
 def answer_callback_query(*, callback_query_id: str, text: str, alert: bool = False) -> bool:

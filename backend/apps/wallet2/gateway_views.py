@@ -59,5 +59,7 @@ class GatewayEventView(APIView):
             )
             raise PermissionDenied("Gateway event refused.") from None
         response = Response({"state": state, "created": created}, status=201 if created else 200)
-        response["X-Wallet-Gateway-Auto-Credit"] = "on" if auto_credit_effective_enabled() else "off"
+        response["X-Wallet-Gateway-Auto-Credit"] = (
+            "on" if auto_credit_effective_enabled() else "off"
+        )
         return response

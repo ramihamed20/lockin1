@@ -239,7 +239,16 @@ class LearningObject(models.Model):
     # Stored on the logical sheet, so replacing or uploading a PDF cannot
     # silently restore exports.
     block_file_export = models.BooleanField(default=False)
-    exam_classification = models.CharField(max_length=12, choices=[("unclassified", "Unclassified"), ("midterm", "Midterm"), ("final", "Final"), ("both", "Both")], default="unclassified")
+    exam_classification = models.CharField(
+        max_length=12,
+        choices=[
+            ("unclassified", "Unclassified"),
+            ("midterm", "Midterm"),
+            ("final", "Final"),
+            ("both", "Both"),
+        ],
+        default="unclassified",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

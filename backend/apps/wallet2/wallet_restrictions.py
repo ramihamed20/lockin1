@@ -4,7 +4,6 @@ import re
 from uuid import UUID
 
 from django.conf import settings
-from platform_core.wallet_environment import wallet_pilot_environment
 from django.db import DatabaseError, connection, transaction
 from django.views.decorators.debug import sensitive_variables
 
@@ -13,6 +12,7 @@ from apps.administration.catalog import Capability
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 from apps.subscriptions.models import SubscriptionAccount
+from platform_core.wallet_environment import wallet_pilot_environment
 
 from .models import Wallet, WalletRestrictionEvent
 from .notifications import notify_wallet

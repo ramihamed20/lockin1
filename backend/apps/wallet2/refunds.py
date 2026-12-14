@@ -156,8 +156,11 @@ def consent_to_wallet_refund(*, claim_id, authenticated_user_id, approved_amount
     consent, changed = WalletRefundConsent.objects.get_or_create(
         claim=claim, defaults={"user_id": authenticated_user_id, "amount_minor": amount}
     )
-    if (consent.user_id != authenticated_user_id or consent.amount_minor != amount
-            or consent.bank_destination is not None):
+    if (
+        consent.user_id != authenticated_user_id
+        or consent.amount_minor != amount
+        or consent.bank_destination is not None
+    ):
         raise WalletUnavailable("Consent requires review.")
     if consent.withdrawn_at is not None:
         consent.accepted_at = timezone.now()
@@ -224,7 +227,9 @@ def _settle_allocation(*, claim, payment, amount, wallet, now, bank_evidence=Non
                 and credit is None
                 and invoice.amount_refunded_minor == payment.refunded_amount_minor
                 and JournalEntry.objects.filter(
-                    kind=JournalEntry.Kind.BANK_REFUND, source_id=refund.pk, sealed=True,
+                    kind=JournalEntry.Kind.BANK_REFUND,
+                    source_id=refund.pk,
+                    sealed=True,
                 ).exists()
             ):
                 return refund, bank_evidence

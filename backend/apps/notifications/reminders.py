@@ -199,11 +199,16 @@ def _briefing(reminder: StudyReminder, now: datetime) -> dict[str, str] | None:
         return {
             "template_key": "study.review",
             "title": "مراجعتك جاهزة" if arabic else "Your review is ready",
-            "body": " ".join(part for part in (
-                f"عدد الأسئلة الجاهزة للمراجعة: {count}. افتح بنك المراجعة."
-                if arabic else f"Questions ready for review: {count}. Open your Review Bank.",
-                deadline,
-            ) if part),
+            "body": " ".join(
+                part
+                for part in (
+                    f"عدد الأسئلة الجاهزة للمراجعة: {count}. افتح بنك المراجعة."
+                    if arabic
+                    else f"Questions ready for review: {count}. Open your Review Bank.",
+                    deadline,
+                )
+                if part
+            ),
             "target_route": "/review",
         }
     if not reminder.study_enabled or already_studied:
@@ -212,11 +217,16 @@ def _briefing(reminder: StudyReminder, now: datetime) -> dict[str, str] | None:
         return {
             "template_key": "study.reminder",
             "title": "خطتك الدراسية اليوم" if arabic else "Your study plan today",
-            "body": " ".join(part for part in (
-                f"المهام المتبقية اليوم: {plan['count']}، والوقت المقدّر {plan['minutes']} دقيقة."
-                if arabic else f"Remaining tasks today: {plan['count']}. Estimated time: {plan['minutes']} min.",
-                deadline,
-            ) if part),
+            "body": " ".join(
+                part
+                for part in (
+                    f"المهام المتبقية اليوم: {plan['count']}، والوقت المقدّر {plan['minutes']} دقيقة."
+                    if arabic
+                    else f"Remaining tasks today: {plan['count']}. Estimated time: {plan['minutes']} min.",
+                    deadline,
+                )
+                if part
+            ),
             "target_route": "/study-plan",
         }
     if deadline:

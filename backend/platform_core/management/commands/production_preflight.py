@@ -3,13 +3,12 @@ import socket
 from pathlib import Path
 from typing import Any
 
-from django.conf import settings
 from django.apps import apps
-from django.urls import resolve
-from platform_core.wallet_environment import staging_wallet_environment
+from django.conf import settings
 from django.core.management import BaseCommand, CommandError, call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from django.urls import resolve
 
 from apps.content.catalog_subjects import cohorts_without_branches
 from apps.files.models import ManagedFile
@@ -19,6 +18,7 @@ from platform_core.production.database import (
     collect_database_evidence,
     evidence_as_dict,
 )
+from platform_core.wallet_environment import staging_wallet_environment
 
 
 def scanner_is_reachable() -> bool:
@@ -60,20 +60,38 @@ class Command(BaseCommand):
         if getattr(settings, "DEPLOYMENT_ENVIRONMENT", "") == "staging":
             if not staging_wallet_environment() or not apps.is_installed("apps.wallet2"):
                 raise CommandError("Staging wallet profile is not active.")
-            if not all(getattr(settings, flag, False) is True for flag in (
-                "WALLET2_ENABLED", "WALLET2_STUDENT_API_ENABLED",
-                "WALLET2_ADMIN_API_ENABLED", "WALLET2_CHECKOUT_ENABLED", "WALLET3_LEDGER_ENABLED",
-            )):
+            if not all(
+                getattr(settings, flag, False) is True
+                for flag in (
+                    "WALLET2_ENABLED",
+                    "WALLET2_STUDENT_API_ENABLED",
+                    "WALLET2_ADMIN_API_ENABLED",
+                    "WALLET2_CHECKOUT_ENABLED",
+                    "WALLET3_LEDGER_ENABLED",
+                )
+            ):
                 raise CommandError("Staging wallet feature flags are incomplete.")
             for route in ("/api/v1/wallet-pilot", "/api/v1/wallet-admin-pilot/trial-balance"):
                 resolve(route)
             with connection.cursor() as cursor:
-                for signature in ("public.wallet3_post(text,uuid)", "public.wallet3_post_peer_transfer(uuid)"):
-                    cursor.execute("SELECT has_function_privilege(current_user, %s, 'EXECUTE')", [signature])
+                for signature in (
+                    "public.wallet3_post(text,uuid)",
+                    "public.wallet3_post_peer_transfer(uuid)",
+                ):
+                    cursor.execute(
+                        "SELECT has_function_privilege(current_user, %s, 'EXECUTE')", [signature]
+                    )
                     if not cursor.fetchone()[0]:
                         raise CommandError("Staging runtime lacks a wallet posting grant.")
-                for table in ("wallet2_ledgeraccount", "wallet2_journalentry", "wallet2_journalline"):
-                    cursor.execute("SELECT has_table_privilege(current_user, %s, 'INSERT, UPDATE, DELETE, TRUNCATE')", [table])
+                for table in (
+                    "wallet2_ledgeraccount",
+                    "wallet2_journalentry",
+                    "wallet2_journalline",
+                ):
+                    cursor.execute(
+                        "SELECT has_table_privilege(current_user, %s, 'INSERT, UPDATE, DELETE, TRUNCATE')",
+                        [table],
+                    )
                     if cursor.fetchone()[0]:
                         raise CommandError("Staging runtime can modify protected wallet journals.")
         # Scan evidence is only meaningful where the deployment enforces it.

@@ -214,9 +214,13 @@ def task_start_url(item: StudyPlanItem) -> str | None:
     from urllib.parse import quote
 
     if (
-        item.activity == "manual" and item.pool_item_id and item.pool_item
+        item.activity == "manual"
+        and item.pool_item_id
+        and item.pool_item
         and item.pool_item.canonical_key.startswith("curriculum:lockin-summary:")
-        and item.catalog_document_id and item.content_version_id and item.source_file_id
+        and item.catalog_document_id
+        and item.content_version_id
+        and item.source_file_id
     ):
         from apps.content.edition_documents import edition_asset
         from apps.content.editions import SUMMARY
@@ -230,7 +234,9 @@ def task_start_url(item: StudyPlanItem) -> str | None:
             else None
         )
         if (
-            doc and version and doc.is_active
+            doc
+            and version
+            and doc.is_active
             and doc.version_id == version.pk
             and version.learning_object.published_version_id == version.pk
             and summary_asset is not None

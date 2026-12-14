@@ -645,9 +645,7 @@ def route_starmo_deterministic_message(
             "reply": enriched["reply"],
             "reply_en": enriched["reply"] if not has_ar else sp_reply,
             "reply_ar": (
-                enriched["reply"]
-                if has_ar
-                else "يمكنني مساعدتك بشرح دراسي مبسط لهذا المفهوم."
+                enriched["reply"] if has_ar else "يمكنني مساعدتك بشرح دراسي مبسط لهذا المفهوم."
             ),
             "source": enriched["source"],
             "model_id": enriched["model_id"],

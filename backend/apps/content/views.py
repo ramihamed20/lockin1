@@ -331,7 +331,9 @@ def _published_sheet_counts_by_subject(
     subjects: list[CatalogSubject],
 ) -> dict[UUID, int]:
     """Count published learning objects without loading editions or question banks."""
-    scoped = [(subject, subject.source_node) for subject in subjects if subject.source_node is not None]
+    scoped = [
+        (subject, subject.source_node) for subject in subjects if subject.source_node is not None
+    ]
     counts: dict[UUID, set[UUID]] = {subject.id: set() for subject in subjects}
     if not scoped:
         return {subject.id: 0 for subject in subjects}
@@ -341,14 +343,17 @@ def _published_sheet_counts_by_subject(
             material_slug=subject.material_slug,
             version__academic_node__path__startswith=node.path,
         )
-    rows = CatalogDocument.objects.filter(
-        condition,
-        is_active=True,
-        version__learning_object__published_version_id=models.F("version_id"),
-        version__learning_object__archived_at__isnull=True,
-    ).order_by().values_list(
-        "material_slug", "version__academic_node__path", "version__learning_object_id"
-    ).distinct()
+    rows = (
+        CatalogDocument.objects.filter(
+            condition,
+            is_active=True,
+            version__learning_object__published_version_id=models.F("version_id"),
+            version__learning_object__archived_at__isnull=True,
+        )
+        .order_by()
+        .values_list("material_slug", "version__academic_node__path", "version__learning_object_id")
+        .distinct()
+    )
     for slug, path, sheet_id in rows:
         for subject, node in scoped:
             if subject.material_slug == slug and path.startswith(node.path):
@@ -439,7 +444,9 @@ def _paper_material_directory(branches: list[CatalogSubject]) -> dict[str, objec
         for document in documents_by_subject.get(subject.id, []):
             sheet_id = document.version.learning_object_id
             previous = by_sheet.get(sheet_id)
-            if previous is None or (previous.edition != UNIVERSITY and document.edition == UNIVERSITY):
+            if previous is None or (
+                previous.edition != UNIVERSITY and document.edition == UNIVERSITY
+            ):
                 by_sheet[sheet_id] = document
         if not by_sheet:
             continue
@@ -461,7 +468,9 @@ def _paper_material_directory(branches: list[CatalogSubject]) -> dict[str, objec
                 {
                     "learningObjectId": str(document.version.learning_object_id),
                     "title": document.version.title,
-                    "pageCount": page_count if isinstance(page_count, int) and page_count > 0 else None,
+                    "pageCount": page_count
+                    if isinstance(page_count, int) and page_count > 0
+                    else None,
                     "hasActiveStudy": _edition_has_active_study(document),
                     "editions": [{"edition": document.edition}],
                 }
@@ -523,8 +532,11 @@ class CatalogMaterialListView(APIView):
             has_full_study_access,
             resolve_free_sheet_ids_for_subjects,
         )
-
-        from apps.questions.written_exams import feature_enabled, published_question_counts, visible_sheets
+        from apps.questions.written_exams import (
+            feature_enabled,
+            published_question_counts,
+            visible_sheets,
+        )
 
         documents_by_subject = _published_documents_by_subject(branches)
         eligible_written = set()
@@ -585,7 +597,8 @@ class CatalogMaterialListView(APIView):
                         **(
                             {
                                 "writtenQuestions": {
-                                    "subjectId": str(subject.pk), "count": written_count
+                                    "subjectId": str(subject.pk),
+                                    "count": written_count,
                                 }
                             }
                             if written_count and (subject.pk, sheet_lo_id) in eligible_written

@@ -55,9 +55,7 @@ class FreeCodeRedemptionResult:
 def normalize_lockin_code(raw: str) -> str:
     code = str(raw or "").strip().upper()
     if not CODE_PATTERN.fullmatch(code):
-        raise LockinCodeError(
-            "Enter a valid Lock-in code (4 to 40 letters, numbers, or hyphens)."
-        )
+        raise LockinCodeError("Enter a valid Lock-in code (4 to 40 letters, numbers, or hyphens).")
     return code
 
 
@@ -176,9 +174,7 @@ def preview_lockin_code(
 
     code = normalize_lockin_code(raw_code)
     lockin_code = (
-        LockinCode.objects.select_related("plan__current_version")
-        .filter(code=code)
-        .first()
+        LockinCode.objects.select_related("plan__current_version").filter(code=code).first()
     )
     if lockin_code is None:
         raise LockinCodeError("Lock-in code not found.")
@@ -267,11 +263,7 @@ def lock_and_validate_discount_code(
     now: datetime,
 ) -> LockinCode:
     code = normalize_lockin_code(raw_code)
-    lockin_code = (
-        LockinCode.objects.select_for_update()
-        .filter(code=code)
-        .first()
-    )
+    lockin_code = LockinCode.objects.select_for_update().filter(code=code).first()
     if lockin_code is None:
         raise LockinCodeError("Lock-in code not found.")
     validate_lockin_code_for_user(
@@ -355,11 +347,7 @@ def redeem_free_subscription_code(
             created=False,
         )
 
-    lockin_code = (
-        LockinCode.objects.select_for_update()
-        .filter(code=code)
-        .first()
-    )
+    lockin_code = LockinCode.objects.select_for_update().filter(code=code).first()
     if lockin_code is None:
         raise LockinCodeError("Lock-in code not found.")
     now = timezone.now()

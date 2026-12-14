@@ -3,10 +3,19 @@
 HTML and Markdown use the same repository content and published editor overrides.
 Never export drafts, held features, entitlement data or personal study content.
 """
+
 from django.http import HttpRequest, HttpResponse
 from django.views.decorators.http import require_safe
 
-from .content import FOUNDER_LINKEDIN, LANGUAGES, ORIGIN, feature_registry, page_path, pages, public_page_copy
+from .content import (
+    FOUNDER_LINKEDIN,
+    LANGUAGES,
+    ORIGIN,
+    feature_registry,
+    page_path,
+    pages,
+    public_page_copy,
+)
 from .views import NOINDEX, _editions, _visible, is_indexable_host, legacy_search_paths
 
 
@@ -32,7 +41,7 @@ def _markdown(key, language, editions):
     if page.get("sources"):
         lines.extend(["", "## المصادر / References", ""])
         for source in page["sources"]:
-            lines.append(f'- [{source["label"]}]({source["url"]})')
+            lines.append(f"- [{source['label']}]({source['url']})")
     return "\n".join(lines) + "\n"
 
 
@@ -60,7 +69,9 @@ def feature_markdown(request: HttpRequest, slug: str, language: str = "ar") -> H
     editions = _editions(language)
     if key not in _feature_keys() or key not in pages(language) or not _visible(key, editions):
         return _response(request, "Not found.\n", "text/plain", status=404)
-    response = _response(request, _markdown(key, language, editions), "text/markdown", language=language)
+    response = _response(
+        request, _markdown(key, language, editions), "text/markdown", language=language
+    )
     response.headers["Link"] = f'<{ORIGIN + page_path(key, language)}>; rel="canonical"'
     return response
 
@@ -71,16 +82,32 @@ def learning_markdown(request: HttpRequest, slug: str, language: str = "ar") -> 
     editions = _editions(language)
     if key not in pages(language) or not _visible(key, editions):
         return _response(request, "Not found.\n", "text/plain", status=404)
-    response = _response(request, _markdown(key, language, editions), "text/markdown", language=language)
+    response = _response(
+        request, _markdown(key, language, editions), "text/markdown", language=language
+    )
     response.headers["Link"] = f'<{ORIGIN + page_path(key, language)}>; rel="canonical"'
     return response
 
 
 def _published_keys(language, editions):
     return tuple(
-        key for key in pages(language)
-        if (key in _feature_keys() or key.startswith("learn-")
-            or key in ("features", "study-tools", "learn", "faq", "about", "founder", "pricing", "universities"))
+        key
+        for key in pages(language)
+        if (
+            key in _feature_keys()
+            or key.startswith("learn-")
+            or key
+            in (
+                "features",
+                "study-tools",
+                "learn",
+                "faq",
+                "about",
+                "founder",
+                "pricing",
+                "universities",
+            )
+        )
         and _visible(key, editions)
     )
 
@@ -106,11 +133,15 @@ def llms_index(request: HttpRequest) -> HttpResponse:
         parts.extend(["", "## " + ("العربية" if language == "ar" else "English")])
         for key in _published_keys(language, editions):
             default = pages(language)[key]
-            page = public_page_copy(key, {**default, **(editions[key].published if key in editions else {})})
+            page = public_page_copy(
+                key, {**default, **(editions[key].published if key in editions else {})}
+            )
             title = page["heading"].replace("\n", " ").replace("[", "(").replace("]", ")")
-            parts.append(f'- [{title}]({ORIGIN + page_path(key, language)}): {page["lead"]}')
+            parts.append(f"- [{title}]({ORIGIN + page_path(key, language)}): {page['lead']}")
             if key == "founder":
-                label = "حساب المؤسس على LinkedIn" if language == "ar" else "Founder’s LinkedIn profile"
+                label = (
+                    "حساب المؤسس على LinkedIn" if language == "ar" else "Founder’s LinkedIn profile"
+                )
                 parts.append(f"  - [{label}]({FOUNDER_LINKEDIN})")
     parts.extend(["", "## Support guides"])
     for path in legacy_search_paths():

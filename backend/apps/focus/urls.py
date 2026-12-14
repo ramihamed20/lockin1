@@ -80,8 +80,16 @@ urlpatterns = [
     path("focus/rescue/suggestions", RescueSuggestionsView.as_view()),
     path("focus/rescue/sessions/<uuid:session_id>", RescueSessionView.as_view()),
     path("focus/active-study/start", ActiveStudyStartView.as_view(), name="active-study-start"),
-    path("focus/active-study/<uuid:run_id>/quiz", ActiveStudyQuizView.as_view(), name="active-study-quiz"),
-    path("focus/active-study/<uuid:run_id>/continue", ActiveStudyContinueView.as_view(), name="active-study-continue"),
+    path(
+        "focus/active-study/<uuid:run_id>/quiz",
+        ActiveStudyQuizView.as_view(),
+        name="active-study-quiz",
+    ),
+    path(
+        "focus/active-study/<uuid:run_id>/continue",
+        ActiveStudyContinueView.as_view(),
+        name="active-study-continue",
+    ),
     path(
         "focus/managed-active-study/sheets/<uuid:sheet_id>",
         ManagedActiveStudyAvailabilityView.as_view(),
@@ -133,7 +141,11 @@ urlpatterns = [
         ManagedActiveStudyRunView.as_view(),
         name="managed-active-study-action",
     ),
-    path("focus/documents/<uuid:document_version_id>", FocusDocumentView.as_view(), name="focus-document"),
+    path(
+        "focus/documents/<uuid:document_version_id>",
+        FocusDocumentView.as_view(),
+        name="focus-document",
+    ),
     path(
         "focus/documents/<uuid:document_version_id>/annotations",
         FocusAnnotationsView.as_view(),

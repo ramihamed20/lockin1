@@ -12,9 +12,11 @@ class Wallet(models.Model):
     Integer millimes; the cached balance must reconcile with the journal.
     Only the posting service may mutate it.
     """
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     account = models.OneToOneField(
-        "subscriptions.SubscriptionAccount", on_delete=models.PROTECT,
+        "subscriptions.SubscriptionAccount",
+        on_delete=models.PROTECT,
         related_name="prepaid_wallet",
     )
     balance_millimes = models.PositiveBigIntegerField(default=0)
@@ -24,7 +26,9 @@ class Wallet(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=Q(balance_millimes__gte=0), name="wallet2_balance_nonnegative"),
+            models.CheckConstraint(
+                condition=Q(balance_millimes__gte=0), name="wallet2_balance_nonnegative"
+            ),
         ]
 
 
@@ -47,9 +51,15 @@ class WalletRestrictionEvent(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("wallet", "revision"), name="wallet3_restriction_revision_once"),
-            models.UniqueConstraint(fields=("wallet", "idempotency_key"), name="wallet3_restriction_request_once"),
-            models.CheckConstraint(condition=Q(revision__gt=0), name="wallet3_restriction_revision_positive"),
+            models.UniqueConstraint(
+                fields=("wallet", "revision"), name="wallet3_restriction_revision_once"
+            ),
+            models.UniqueConstraint(
+                fields=("wallet", "idempotency_key"), name="wallet3_restriction_request_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(revision__gt=0), name="wallet3_restriction_revision_positive"
+            ),
             models.CheckConstraint(
                 condition=Q(kind__in=("freeze", "request_release", "release")),
                 name="wallet3_restriction_kind_valid",
@@ -63,6 +73,7 @@ class WalletEntry(models.Model):
     No update/delete API. Database immutability protections must be added
     before deployment. Reversals are separate entries, never edits.
     """
+
     class Direction(models.TextChoices):
         CREDIT = "credit", "Credit"
         DEBIT = "debit", "Debit"
@@ -85,9 +96,15 @@ class WalletEntry(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("source", "source_reference"), name="wallet2_source_once"),
-            models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet2_entry_positive"),
-            models.CheckConstraint(condition=Q(balance_after_millimes__gte=0), name="wallet2_entry_nonnegative"),
+            models.UniqueConstraint(
+                fields=("source", "source_reference"), name="wallet2_source_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_millimes__gt=0), name="wallet2_entry_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(balance_after_millimes__gte=0), name="wallet2_entry_nonnegative"
+            ),
             models.CheckConstraint(
                 condition=Q(source__in=("prepaid_code", "transfer"), direction="credit")
                 | Q(source="purchase", direction="debit")
@@ -101,15 +118,25 @@ class WalletEntry(models.Model):
 class PeerTransfer(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     sender = models.ForeignKey(Wallet, on_delete=models.PROTECT, related_name="outgoing_transfers")
-    recipient = models.ForeignKey(Wallet, on_delete=models.PROTECT, related_name="incoming_transfers")
-    debit = models.OneToOneField(WalletEntry, on_delete=models.PROTECT, related_name="sent_transfer")
-    credit = models.OneToOneField(WalletEntry, on_delete=models.PROTECT, related_name="received_transfer")
+    recipient = models.ForeignKey(
+        Wallet, on_delete=models.PROTECT, related_name="incoming_transfers"
+    )
+    debit = models.OneToOneField(
+        WalletEntry, on_delete=models.PROTECT, related_name="sent_transfer"
+    )
+    credit = models.OneToOneField(
+        WalletEntry, on_delete=models.PROTECT, related_name="received_transfer"
+    )
     idempotency_key = models.CharField(max_length=100)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("sender", "idempotency_key"), name="wallet2_peer_key_once"),
-            models.CheckConstraint(condition=~Q(sender=models.F("recipient")), name="wallet2_peer_distinct_wallets"),
+            models.UniqueConstraint(
+                fields=("sender", "idempotency_key"), name="wallet2_peer_key_once"
+            ),
+            models.CheckConstraint(
+                condition=~Q(sender=models.F("recipient")), name="wallet2_peer_distinct_wallets"
+            ),
         ]
 
 
@@ -119,6 +146,7 @@ class PrepaidCode(models.Model):
     Only its keyed digest is retained here. Issuance, funding reconciliation,
     secure distribution and operator controls are not part of this pilot.
     """
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     hmac_key_id = models.CharField(max_length=24, default="legacy")
     digest = models.CharField(max_length=64, unique=True, editable=False)
@@ -127,56 +155,81 @@ class PrepaidCode(models.Model):
     expires_at = models.DateTimeField(null=True, blank=True)
     revoked_at = models.DateTimeField(null=True, blank=True)
     redeemed_entry = models.OneToOneField(
-        WalletEntry, on_delete=models.PROTECT, null=True, blank=True,
+        WalletEntry,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="redeemed_code",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet2_code_positive"),
-            models.CheckConstraint(condition=~Q(funding_reference=""), name="wallet2_code_funded_ref"),
+            models.CheckConstraint(
+                condition=Q(amount_millimes__gt=0), name="wallet2_code_positive"
+            ),
+            models.CheckConstraint(
+                condition=~Q(funding_reference=""), name="wallet2_code_funded_ref"
+            ),
         ]
 
 
 class VoucherFunding(models.Model):
     """One independently reviewed external funding record for one paid voucher."""
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     reference = models.CharField(max_length=160, unique=True)
     amount_millimes = models.PositiveBigIntegerField()
     batch = models.ForeignKey(
-        "VoucherBatch", on_delete=models.PROTECT, null=True, blank=True, related_name="fundings",
+        "VoucherBatch",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="fundings",
     )
     batch_position = models.PositiveSmallIntegerField(null=True, blank=True)
     requested_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
         related_name="wallet2_funding_requested",
     )
     approved_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="wallet2_funding_approved",
     )
     approved_at = models.DateTimeField(null=True, blank=True)
     voucher = models.OneToOneField(
-        PrepaidCode, on_delete=models.PROTECT, null=True, blank=True,
+        PrepaidCode,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="verified_funding",
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("batch", "batch_position"), name="wallet3_batch_position_once"),
+            models.UniqueConstraint(
+                fields=("batch", "batch_position"), name="wallet3_batch_position_once"
+            ),
             models.CheckConstraint(
                 condition=Q(batch__isnull=True, batch_position__isnull=True)
                 | Q(batch__isnull=False, batch_position__isnull=False, batch_position__gt=0),
                 name="wallet3_batch_position_valid",
             ),
-            models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet2_funding_positive"),
+            models.CheckConstraint(
+                condition=Q(amount_millimes__gt=0), name="wallet2_funding_positive"
+            ),
             models.CheckConstraint(condition=~Q(reference=""), name="wallet2_funding_ref_present"),
             models.CheckConstraint(
                 condition=Q(approved_by__isnull=True, approved_at__isnull=True)
-                | (Q(approved_by__isnull=False, approved_at__isnull=False)
-                   & ~Q(approved_by=models.F("requested_by"))),
+                | (
+                    Q(approved_by__isnull=False, approved_at__isnull=False)
+                    & ~Q(approved_by=models.F("requested_by"))
+                ),
                 name="wallet2_funding_two_actors",
             ),
             models.CheckConstraint(
@@ -188,6 +241,7 @@ class VoucherFunding(models.Model):
 
 class FundingReference(models.Model):
     """Shared exact-reference reservation across voucher funding and top-ups."""
+
     class Purpose(models.TextChoices):
         VOUCHER = "voucher", "Voucher"
         TOPUP = "topup", "Top-up"
@@ -199,13 +253,17 @@ class FundingReference(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=Q(purpose__in=("voucher", "topup", "batch")), name="wallet2_ref_purpose_valid"),
+            models.CheckConstraint(
+                condition=Q(purpose__in=("voucher", "topup", "batch")),
+                name="wallet2_ref_purpose_valid",
+            ),
             models.CheckConstraint(condition=~Q(reference=""), name="wallet2_ref_not_empty"),
         ]
 
 
 class TransferTopup(models.Model):
     """Requested deposit; supports manual approval and verified hybrid AutoPay."""
+
     class Channel(models.TextChoices):
         LIBYANA = "libyana", "Libyana"
         BANK = "bank", "Bank transfer"
@@ -223,37 +281,57 @@ class TransferTopup(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     account = models.ForeignKey(
-        "subscriptions.SubscriptionAccount", on_delete=models.PROTECT,
+        "subscriptions.SubscriptionAccount",
+        on_delete=models.PROTECT,
         related_name="wallet_topups",
     )
     channel = models.CharField(max_length=12, choices=Channel.choices)
     amount_millimes = models.PositiveBigIntegerField()
     idempotency_key = models.CharField(max_length=100)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
-    approval_mode = models.CharField(max_length=12, choices=ApprovalMode.choices, blank=True, default="")
+    approval_mode = models.CharField(
+        max_length=12, choices=ApprovalMode.choices, blank=True, default=""
+    )
     sender_digest = models.CharField(max_length=64, blank=True, default="", db_index=True)
-    card_digest = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
+    card_digest = models.CharField(
+        max_length=64, null=True, blank=True, unique=True, editable=False
+    )
     card_ciphertext = models.TextField(blank=True, default="", editable=False)
     auto_verify_expires_at = models.DateTimeField(null=True, blank=True)
     evidence_required = models.BooleanField(default=False)
     settlement = models.OneToOneField(
-        FundingReference, on_delete=models.PROTECT, null=True, blank=True,
+        FundingReference,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="transfer_topup",
     )
     reviewed_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="wallet2_topup_reviewed",
     )
     approved_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="wallet2_topup_approved",
     )
     entry = models.OneToOneField(
-        WalletEntry, on_delete=models.PROTECT, null=True, blank=True,
+        WalletEntry,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="transfer_topup",
     )
     matched_observation = models.OneToOneField(
-        "GatewayObservation", on_delete=models.PROTECT, null=True, blank=True,
+        "GatewayObservation",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="matched_topup",
     )
     telegram_chat_id = models.CharField(max_length=32, blank=True, default="")
@@ -263,31 +341,65 @@ class TransferTopup(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("account", "idempotency_key"), name="wallet2_topup_request_once"),
-            models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet2_topup_amount_positive"),
-            models.CheckConstraint(condition=Q(channel__in=("libyana", "bank")), name="wallet2_topup_channel_valid"),
+            models.UniqueConstraint(
+                fields=("account", "idempotency_key"), name="wallet2_topup_request_once"
+            ),
+            models.CheckConstraint(
+                condition=Q(amount_millimes__gt=0), name="wallet2_topup_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(channel__in=("libyana", "bank")), name="wallet2_topup_channel_valid"
+            ),
             models.CheckConstraint(
                 condition=Q(approval_mode__in=("", "manual", "telegram", "automatic")),
                 name="wallet3_topup_approval_mode_valid",
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(status__in=("pending", "cancelled"), settlement__isnull=True,
-                      reviewed_by__isnull=True, approved_by__isnull=True, entry__isnull=True,
-                      approval_mode="")
-                    | Q(status="review", settlement__isnull=False, reviewed_by__isnull=False,
-                        approved_by__isnull=True, entry__isnull=True, approval_mode="")
-                    | (Q(status="credited", approval_mode__in=("", "manual"),
-                         settlement__isnull=False, reviewed_by__isnull=False,
-                         approved_by__isnull=False, entry__isnull=False)
-                       & ~Q(reviewed_by=models.F("approved_by")))
-                    | Q(status="credited", approval_mode="telegram",
-                        settlement__isnull=False, reviewed_by__isnull=True,
-                        approved_by__isnull=False, entry__isnull=False)
-                    | Q(status="credited", approval_mode="automatic",
-                        settlement__isnull=False, reviewed_by__isnull=True,
-                        approved_by__isnull=True, entry__isnull=False,
-                        matched_observation__isnull=False)
+                    Q(
+                        status__in=("pending", "cancelled"),
+                        settlement__isnull=True,
+                        reviewed_by__isnull=True,
+                        approved_by__isnull=True,
+                        entry__isnull=True,
+                        approval_mode="",
+                    )
+                    | Q(
+                        status="review",
+                        settlement__isnull=False,
+                        reviewed_by__isnull=False,
+                        approved_by__isnull=True,
+                        entry__isnull=True,
+                        approval_mode="",
+                    )
+                    | (
+                        Q(
+                            status="credited",
+                            approval_mode__in=("", "manual"),
+                            settlement__isnull=False,
+                            reviewed_by__isnull=False,
+                            approved_by__isnull=False,
+                            entry__isnull=False,
+                        )
+                        & ~Q(reviewed_by=models.F("approved_by"))
+                    )
+                    | Q(
+                        status="credited",
+                        approval_mode="telegram",
+                        settlement__isnull=False,
+                        reviewed_by__isnull=True,
+                        approved_by__isnull=False,
+                        entry__isnull=False,
+                    )
+                    | Q(
+                        status="credited",
+                        approval_mode="automatic",
+                        settlement__isnull=False,
+                        reviewed_by__isnull=True,
+                        approved_by__isnull=True,
+                        entry__isnull=False,
+                        matched_observation__isnull=False,
+                    )
                 ),
                 name="wallet2_topup_state_valid",
             ),
@@ -317,9 +429,12 @@ class ProviderSettlement(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=Q(amount_millimes__gt=0), name="wallet3_settlement_amount_positive"),
             models.CheckConstraint(
-                condition=Q(purpose="topup") | Q(purpose="voucher_batch", intent_reference__isnull=True),
+                condition=Q(amount_millimes__gt=0), name="wallet3_settlement_amount_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(purpose="topup")
+                | Q(purpose="voucher_batch", intent_reference__isnull=True),
                 name="wallet3_provider_credit_purpose_valid",
             ),
         ]
@@ -333,15 +448,23 @@ class VoucherBatch(models.Model):
     amount_millimes = models.PositiveBigIntegerField()
     quantity = models.PositiveSmallIntegerField()
     requested_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="wallet3_batch_requests",
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="wallet3_batch_requests",
     )
     approved_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="wallet3_batch_approvals",
     )
     approved_at = models.DateTimeField(null=True, blank=True)
     issued_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="wallet3_batch_issuances",
     )
     issued_at = models.DateTimeField(null=True, blank=True)
@@ -350,21 +473,32 @@ class VoucherBatch(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=Q(amount_millimes__in=(5000, 10000, 20000, 25000, 50000, 100000),
-                            quantity__gte=1, quantity__lte=50),
+                condition=Q(
+                    amount_millimes__in=(5000, 10000, 20000, 25000, 50000, 100000),
+                    quantity__gte=1,
+                    quantity__lte=50,
+                ),
                 name="wallet3_batch_face_value_valid",
             ),
             models.CheckConstraint(
                 condition=Q(approved_by__isnull=True, approved_at__isnull=True)
-                | (Q(approved_by__isnull=False, approved_at__isnull=False)
-                   & ~Q(approved_by=models.F("requested_by"))),
+                | (
+                    Q(approved_by__isnull=False, approved_at__isnull=False)
+                    & ~Q(approved_by=models.F("requested_by"))
+                ),
                 name="wallet3_batch_independent_approval",
             ),
             models.CheckConstraint(
                 condition=Q(issued_by__isnull=True, issued_at__isnull=True)
-                | (Q(issued_by__isnull=False, issued_at__gte=models.F("approved_at"),
-                     issued_at__isnull=False, approved_at__isnull=False)
-                   & ~Q(issued_by=models.F("requested_by"))),
+                | (
+                    Q(
+                        issued_by__isnull=False,
+                        issued_at__gte=models.F("approved_at"),
+                        issued_at__isnull=False,
+                        approved_at__isnull=False,
+                    )
+                    & ~Q(issued_by=models.F("requested_by"))
+                ),
                 name="wallet3_batch_independent_issue",
             ),
         ]
@@ -372,8 +506,13 @@ class VoucherBatch(models.Model):
 
 class WalletRefundConsent(models.Model):
     """Owner choice for the exact approved claim amount and destination."""
-    claim = models.OneToOneField("refunds.RefundClaim", on_delete=models.PROTECT,
-                                primary_key=True, related_name="wallet_consent")
+
+    claim = models.OneToOneField(
+        "refunds.RefundClaim",
+        on_delete=models.PROTECT,
+        primary_key=True,
+        related_name="wallet_consent",
+    )
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     amount_minor = models.PositiveBigIntegerField()
     accepted_at = models.DateTimeField(auto_now_add=True)
@@ -382,7 +521,9 @@ class WalletRefundConsent(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=Q(amount_minor__gt=0), name="wallet2_consent_amount_positive"),
+            models.CheckConstraint(
+                condition=Q(amount_minor__gt=0), name="wallet2_consent_amount_positive"
+            ),
             models.CheckConstraint(
                 condition=Q(bank_destination__isnull=True) | Q(withdrawn_at__isnull=True),
                 name="wallet3_bank_selection_not_withdrawn",
@@ -403,9 +544,12 @@ class BankRefundEvidence(models.Model):
     statement_digest = models.CharField(max_length=64)
 
     class Meta:
-        constraints = [models.CheckConstraint(
-            condition=Q(amount_millimes__gt=0), name="wallet3_bank_refund_positive",
-        )]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount_millimes__gt=0),
+                name="wallet3_bank_refund_positive",
+            )
+        ]
 
 
 class LedgerAccount(models.Model):
@@ -444,26 +588,38 @@ class JournalEntry(models.Model):
     kind = models.CharField(max_length=16, choices=Kind.choices)
     source_id = models.UUIDField()
     wallet_entry = models.OneToOneField(
-        WalletEntry, on_delete=models.PROTECT, null=True, related_name="accounting_entry",
+        WalletEntry,
+        on_delete=models.PROTECT,
+        null=True,
+        related_name="accounting_entry",
     )
     reverses = models.ForeignKey(
-        "self", on_delete=models.PROTECT, null=True, related_name="reversals",
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        related_name="reversals",
     )
     posted_at = models.DateTimeField(auto_now_add=True)
     sealed = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("kind", "source_id"), name="wallet3_journal_source_once"),
             models.UniqueConstraint(
-                fields=("source_id",), condition=Q(kind__in=("refund", "bank_refund")),
+                fields=("kind", "source_id"), name="wallet3_journal_source_once"
+            ),
+            models.UniqueConstraint(
+                fields=("source_id",),
+                condition=Q(kind__in=("refund", "bank_refund")),
                 name="wallet3_journal_refund_channel_once",
             ),
             models.CheckConstraint(
                 condition=(
                     Q(kind="voucher_issue", wallet_entry__isnull=True, reverses__isnull=True)
-                    | Q(kind__in=("voucher_redeem", "transfer", "purchase", "peer_transfer"),
-                        wallet_entry__isnull=False, reverses__isnull=True)
+                    | Q(
+                        kind__in=("voucher_redeem", "transfer", "purchase", "peer_transfer"),
+                        wallet_entry__isnull=False,
+                        reverses__isnull=True,
+                    )
                     | Q(kind="refund", wallet_entry__isnull=False, reverses__isnull=False)
                     | Q(kind="bank_refund", wallet_entry__isnull=True, reverses__isnull=False)
                 ),
@@ -532,7 +688,9 @@ class GatewayObservation(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("device", "event_id"), name="wallet3_gateway_event_once"),
+            models.UniqueConstraint(
+                fields=("device", "event_id"), name="wallet3_gateway_event_once"
+            ),
             models.CheckConstraint(
                 condition=Q(amount_millimes__gte=1000, amount_millimes__lte=50000),
                 name="wallet3_gateway_amount_range",
@@ -552,4 +710,6 @@ class GatewayObservation(models.Model):
                 name="wallet3_gateway_state_valid",
             ),
         ]
-        indexes = [models.Index(fields=("state", "-received_at"), name="wallet3_gateway_review_idx")]
+        indexes = [
+            models.Index(fields=("state", "-received_at"), name="wallet3_gateway_review_idx")
+        ]

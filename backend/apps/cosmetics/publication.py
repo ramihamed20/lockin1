@@ -12,15 +12,19 @@ from .models import CosmeticProduct, ThemeRelease
 
 ROLES = ("background", "surface", "text", "muted", "accent", "onAccent")
 PAIRS = (
-    ("text", "background"), ("text", "surface"), ("muted", "background"),
-    ("muted", "surface"), ("accent", "background"), ("accent", "surface"),
+    ("text", "background"),
+    ("text", "surface"),
+    ("muted", "background"),
+    ("muted", "surface"),
+    ("accent", "background"),
+    ("accent", "surface"),
     ("onAccent", "accent"),
 )
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
 
 
 def luminance(color: str) -> float:
-    channels = [int(color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
+    channels = [int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
     red, green, blue = (
         value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
         for value in channels
@@ -58,13 +62,16 @@ def publish_theme(
 ) -> ThemeRelease:
     actor = User.objects.select_for_update().filter(pk=actor_id).first()
     if (
-        actor is None or not actor.is_superuser or not actor.is_active
+        actor is None
+        or not actor.is_superuser
+        or not actor.is_active
         or actor.status != User.Status.ACTIVE
     ):
         raise PermissionDenied("Theme publication requires an active superuser.")
     product = CosmeticProduct.objects.select_for_update().filter(pk=product_id).first()
     if (
-        product is None or product.kind != CosmeticProduct.Kind.THEME
+        product is None
+        or product.kind != CosmeticProduct.Kind.THEME
         or product.status == CosmeticProduct.Status.RETIRED
     ):
         raise ValidationError("Theme product is unavailable.")

@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from apps.accounts.models import User
 from platform_core.api.pagination import LockinPagination
 
-from .models import CosmeticProduct, CosmeticOwnership
+from .models import CosmeticOwnership, CosmeticProduct
 from .permissions import CosmeticsAccountPermission
 from .serializers import CosmeticOwnershipSerializer, CosmeticProductSerializer
 from .services import grant_cosmetic
@@ -33,7 +33,9 @@ class DraftThemeSerializer(serializers.Serializer[Any]):
 
     def to_internal_value(self, data: Any) -> Any:
         if not isinstance(data, dict) or set(data) != {"code", "title_en", "title_ar"}:
-            raise serializers.ValidationError({"non_field_errors": ["Supply code and both titles."]})
+            raise serializers.ValidationError(
+                {"non_field_errors": ["Supply code and both titles."]}
+            )
         return super().to_internal_value(data)
 
 
@@ -70,8 +72,15 @@ class GrantSerializer(serializers.Serializer[Any]):
     reason = serializers.CharField(max_length=300)
 
     def to_internal_value(self, data: Any) -> Any:
-        if not isinstance(data, dict) or set(data) != {"user_id", "product_id", "reference", "reason"}:
-            raise serializers.ValidationError({"non_field_errors": ["Supply recipient, product, reference and reason."]})
+        if not isinstance(data, dict) or set(data) != {
+            "user_id",
+            "product_id",
+            "reference",
+            "reason",
+        }:
+            raise serializers.ValidationError(
+                {"non_field_errors": ["Supply recipient, product, reference and reason."]}
+            )
         return super().to_internal_value(data)
 
 

@@ -151,6 +151,7 @@ export function analyzeScribbleGesture(points) {
  * pointerup. Fast handwriting, including dense overlapping letter shapes,
  * must always be stored as ink rather than deleting existing annotations.
  */
+/** @param {{ lastMoveAt?: number, releaseAt?: number, endDistancePx?: number }} [timing] */
 export function hasDeliberateScribbleRelease({ lastMoveAt, releaseAt, endDistancePx } = {}) {
   return Number.isFinite(lastMoveAt) && Number.isFinite(releaseAt)
     && releaseAt - lastMoveAt >= 500

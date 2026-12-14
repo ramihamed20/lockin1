@@ -6,22 +6,27 @@ import re
 def staging_wallet_environment(config=None):
     if config is None:
         from django.conf import settings
+
         config = settings
     database = getattr(config, "DATABASES", {}).get("default", {})
     hosts = getattr(config, "ALLOWED_HOSTS", [])
     host = hosts[0] if len(hosts) == 1 else ""
-    allowed_host = host == "staging.lockin.ly" or bool(re.fullmatch(
-        r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.trycloudflare\.com", host
-    ))
+    allowed_host = host == "staging.lockin.ly" or bool(
+        re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.trycloudflare\.com", host)
+    )
     staging_telegram_notifications = (
         getattr(config, "LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED", False) is True
         and getattr(config, "LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED", False) is False
     )
     forbidden_flags = [
-        "WALLET3_GATEWAY_ENABLED", "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED",
-        "WALLET3_BANK_STATEMENTS_ENABLED", "WALLET3_BANK_REFUNDS_ENABLED",
+        "WALLET3_GATEWAY_ENABLED",
+        "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED",
+        "WALLET3_BANK_STATEMENTS_ENABLED",
+        "WALLET3_BANK_REFUNDS_ENABLED",
         "TELEGRAM_WEBHOOK_SECRET_TOKEN",
-        "GOOGLE_OAUTH_CLIENT_ID", "APPLE_OAUTH_SERVICES_ID", "WEB_PUSH_ENABLED",
+        "GOOGLE_OAUTH_CLIENT_ID",
+        "APPLE_OAUTH_SERVICES_ID",
+        "WEB_PUSH_ENABLED",
     ]
     if not staging_telegram_notifications:
         forbidden_flags.append("TELEGRAM_BOT_TOKEN")
@@ -48,5 +53,6 @@ def staging_wallet_environment(config=None):
 def wallet_pilot_environment(config=None):
     if config is None:
         from django.conf import settings
+
         config = settings
     return getattr(config, "ENVIRONMENT", "") == "testing" or staging_wallet_environment(config)

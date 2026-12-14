@@ -1,4 +1,5 @@
 """PostgreSQL-only ledger constraint and concurrent posting tests."""
+
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest import skipUnless
@@ -10,6 +11,7 @@ from django.test import SimpleTestCase, TransactionTestCase
 
 if apps.is_installed("apps.wallet2"):
     from apps.subscriptions.models import SubscriptionAccount
+
     from .ledger import LedgerMismatch, assert_wallet_reconciled, reconcile_amount
     from .models import Wallet, WalletEntry
     from .services import next_balance
@@ -30,22 +32,29 @@ class LedgerArithmeticTests(SimpleTestCase):
                 reconcile_amount(*args)
 
 
-@skipUnless(apps.is_installed("apps.wallet2") and connection.vendor == "postgresql",
-            "Requires PostgreSQL wallet migrations")
+@skipUnless(
+    apps.is_installed("apps.wallet2") and connection.vendor == "postgresql",
+    "Requires PostgreSQL wallet migrations",
+)
 class PostgresLedgerTests(TransactionTestCase):
     def setUp(self):
         user = get_user_model().objects.create_user(
-            email="ledger-fixture@example.test", full_name="Ledger test",
+            email="ledger-fixture@example.test",
+            full_name="Ledger test",
         )
         account, _ = SubscriptionAccount.objects.get_or_create(
-            primary_user=user, kind=SubscriptionAccount.Kind.INDIVIDUAL,
+            primary_user=user,
+            kind=SubscriptionAccount.Kind.INDIVIDUAL,
             defaults={"display_name": "Ledger test"},
         )
         self.wallet = Wallet.objects.create(account=account)
         with transaction.atomic():
             self.entry = WalletEntry.objects.create(
-                wallet=self.wallet, direction="credit", source="transfer",
-                source_reference="synthetic:test:opening", amount_millimes=10000,
+                wallet=self.wallet,
+                direction="credit",
+                source="transfer",
+                source_reference="synthetic:test:opening",
+                amount_millimes=10000,
                 balance_after_millimes=10000,
             )
             self.wallet.balance_millimes = 10000
@@ -68,8 +77,11 @@ class PostgresLedgerTests(TransactionTestCase):
     def test_unpaired_entry_rejected(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
             WalletEntry.objects.create(
-                wallet=self.wallet, direction="credit", source="transfer",
-                source_reference="synthetic:test:unpaired", amount_millimes=1000,
+                wallet=self.wallet,
+                direction="credit",
+                source="transfer",
+                source_reference="synthetic:test:unpaired",
+                amount_millimes=1000,
                 balance_after_millimes=11000,
             )
         self.assertEqual(WalletEntry.objects.filter(wallet=self.wallet).count(), 1)
@@ -91,8 +103,11 @@ class PostgresLedgerTests(TransactionTestCase):
                     except ValueError:
                         return False
                     WalletEntry.objects.create(
-                        wallet=wallet, direction="debit", source="purchase",
-                        source_reference=reference, amount_millimes=7000,
+                        wallet=wallet,
+                        direction="debit",
+                        source="purchase",
+                        source_reference=reference,
+                        amount_millimes=7000,
                         balance_after_millimes=balance,
                     )
                     wallet.balance_millimes = balance
@@ -106,4 +121,6 @@ class PostgresLedgerTests(TransactionTestCase):
         self.assertEqual(sorted(results), [False, True])
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance_millimes, 3000)
-        self.assertEqual(WalletEntry.objects.filter(wallet=self.wallet, direction="debit").count(), 1)
+        self.assertEqual(
+            WalletEntry.objects.filter(wallet=self.wallet, direction="debit").count(), 1
+        )

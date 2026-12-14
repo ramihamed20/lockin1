@@ -122,7 +122,16 @@ IMAGES = {
 }
 PRIMARY = ("features", "learn", "how-it-works", "pricing", "universities")
 FEATURE_GROUPS = {
-    "features": ("active", "customize", "pomodoro", "questions", "written", "review", "weekly-recall", "xp"),
+    "features": (
+        "active",
+        "customize",
+        "pomodoro",
+        "questions",
+        "written",
+        "review",
+        "weekly-recall",
+        "xp",
+    ),
     "study-tools": (
         "reader",
         "annotations",
@@ -208,8 +217,11 @@ def public_page_copy(key: str, page: dict[str, Any]) -> dict[str, Any]:
             result[field] = public_feature_text(result[field])
     if "blocks" in result:
         result["blocks"] = [
-            {**block, "heading": public_feature_text(block["heading"]),
-             "text": public_feature_text(block["text"])}
+            {
+                **block,
+                "heading": public_feature_text(block["heading"]),
+                "text": public_feature_text(block["text"]),
+            }
             for block in result["blocks"]
         ]
     return result

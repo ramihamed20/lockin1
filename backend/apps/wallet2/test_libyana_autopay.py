@@ -43,7 +43,12 @@ if apps.is_installed("apps.wallet2"):
         Wallet,
         WalletEntry,
     )
-    from .transfers import approve_libyana_topup_telegram, approve_transfer, request_topup, review_transfer
+    from .transfers import (
+        approve_libyana_topup_telegram,
+        approve_transfer,
+        request_topup,
+        review_transfer,
+    )
 
 
 class LibyanaSmsParserTests(SimpleTestCase):
@@ -76,8 +81,12 @@ class LibyanaSmsParserTests(SimpleTestCase):
         self.assertEqual(parsed.amount_millimes, 50_000)
         self.assertEqual(parsed.sender_phone, "0941234567")
 
-        msg_eastern = "تم تحويل ۱۰.۵۰۰ دينار من الرقم 00218921112233 إلى رصيدك بنجاح. رقم العملية: LBY-9001"
-        parsed_ref = parse_libyana_sms(origin="Libyana", body=msg_eastern, received_at=self.received_at)
+        msg_eastern = (
+            "تم تحويل ۱۰.۵۰۰ دينار من الرقم 00218921112233 إلى رصيدك بنجاح. رقم العملية: LBY-9001"
+        )
+        parsed_ref = parse_libyana_sms(
+            origin="Libyana", body=msg_eastern, received_at=self.received_at
+        )
         self.assertIsNotNone(parsed_ref)
         assert parsed_ref is not None
         self.assertEqual(parsed_ref.amount_millimes, 10_500)
@@ -145,8 +154,12 @@ class LibyanaHybridAutoPayTests(TestCase):
         )
         for cap_code in ("payments.view", "payments.manage", "audit.view"):
             cap, _ = OperationalCapability.objects.get_or_create(pk=cap_code)
-            OperationalCapabilityAssignment.objects.get_or_create(user=self.operator_a, capability=cap)
-            OperationalCapabilityAssignment.objects.get_or_create(user=self.operator_b, capability=cap)
+            OperationalCapabilityAssignment.objects.get_or_create(
+                user=self.operator_a, capability=cap
+            )
+            OperationalCapabilityAssignment.objects.get_or_create(
+                user=self.operator_b, capability=cap
+            )
 
         self.tg_operator = TelegramPaymentOperator.objects.create(
             user=self.operator_a,
@@ -190,7 +203,9 @@ class LibyanaHybridAutoPayTests(TestCase):
             HTTP_X_WALLET_GATEWAY_SIGNATURE=sig,
         )
 
-    def _create_provider_settlement(self, topup: TransferTopup, *, reference: str | None = None, intent=None):
+    def _create_provider_settlement(
+        self, topup: TransferTopup, *, reference: str | None = None, intent=None
+    ):
         return ProviderSettlement.objects.create(
             reference=reference or f"libyana:carrier:TXN-{topup.pk.hex[:8]}",
             intent_reference=intent or topup.pk,
@@ -208,7 +223,10 @@ class LibyanaHybridAutoPayTests(TestCase):
             set_autopay_emergency_switch(
                 actor=self.operator_a, enabled=True, reason="Enable for verification test"
             )
-            with patch("apps.payments.telegram._call_json", return_value={"ok": True, "result": {"message_id": 501}}):
+            with patch(
+                "apps.payments.telegram._call_json",
+                return_value={"ok": True, "result": {"message_id": 501}},
+            ):
                 with self.captureOnCommitCallbacks(execute=True):
                     topup = request_topup(
                         account_id=self.account.pk,
@@ -238,7 +256,10 @@ class LibyanaHybridAutoPayTests(TestCase):
             set_autopay_emergency_switch(
                 actor=self.operator_a, enabled=True, reason="Enable verified auto-credit test"
             )
-            with patch("apps.payments.telegram._call_json", return_value={"ok": True, "result": {"message_id": 777}}):
+            with patch(
+                "apps.payments.telegram._call_json",
+                return_value={"ok": True, "result": {"message_id": 777}},
+            ):
                 with self.captureOnCommitCallbacks(execute=True):
                     topup = request_topup(
                         account_id=self.account.pk,
@@ -271,7 +292,9 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertEqual(topup.approval_mode, TransferTopup.ApprovalMode.AUTOMATIC)
             self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 10_000)
             self.assertEqual(WalletEntry.objects.count(), 1)
-            self.assertEqual(JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1)
+            self.assertEqual(
+                JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1
+            )
             # Verify Telegram original message was edited and buttons removed
             mock_tg.assert_called_once()
             method, payload = mock_tg.call_args.args
@@ -283,6 +306,7 @@ class LibyanaHybridAutoPayTests(TestCase):
     def test_matched_one_dinar_can_be_reprocessed_after_verified_settlement_once(self):
         """Use a fresh test database, never a live staging settlement record."""
         from django.db import transaction
+
         from .libyana_autopay import process_gateway_observation
 
         with override_settings(LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True):
@@ -332,11 +356,14 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertFalse(response.json()["created"])
             self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
             self.assertEqual(WalletEntry.objects.filter(wallet__account=self.account).count(), 1)
-            self.assertEqual(JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1)
+            self.assertEqual(
+                JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1
+            )
 
     @override_settings(LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED=True)
     def test_staging_replay_is_dry_run_first_and_credits_only_once(self):
         from io import StringIO
+
         from django.core.management import call_command
         from django.core.management.base import CommandError
 
@@ -349,13 +376,15 @@ class LibyanaHybridAutoPayTests(TestCase):
             sender_phone="0941234567",
         )
         event_id = uuid4()
-        response = self._submit_gateway({
-            "type": "transfer",
-            "event_id": str(event_id),
-            "sender": "0941234567",
-            "amount_millimes": 1000,
-            "occurred_at": int(timezone.now().timestamp()),
-        })
+        response = self._submit_gateway(
+            {
+                "type": "transfer",
+                "event_id": str(event_id),
+                "sender": "0941234567",
+                "amount_millimes": 1000,
+                "occurred_at": int(timezone.now().timestamp()),
+            }
+        )
         self.assertEqual(response.json()["state"], "matched")
         observation = GatewayObservation.objects.get(device=self.device, event_id=event_id)
         # Simulate a timely observation replayed after the request expired.
@@ -369,8 +398,13 @@ class LibyanaHybridAutoPayTests(TestCase):
             received_at=observation.received_at - offset,
         )
         args = (
-            "replay_libyana_staging_test", "--topup", str(topup.pk),
-            "--observation", str(event_id), "--device", str(self.device.pk),
+            "replay_libyana_staging_test",
+            "--topup",
+            str(topup.pk),
+            "--observation",
+            str(event_id),
+            "--device",
+            str(self.device.pk),
         )
         with self.assertRaises(CommandError):
             call_command(*args, "--apply-test-credit")
@@ -389,9 +423,12 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertTrue(topup.settlement_id.startswith("staging:libyana-sms-test:"))
             self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
             self.assertFalse(ProviderSettlement.objects.exists())
-            self.assertTrue(AuditRecord.objects.filter(
-                action="wallet3.libyana_staging_test_credit", target_id=str(topup.pk),
-            ).exists())
+            self.assertTrue(
+                AuditRecord.objects.filter(
+                    action="wallet3.libyana_staging_test_credit",
+                    target_id=str(topup.pk),
+                ).exists()
+            )
             output = StringIO()
             call_command(*args, "--apply-test-credit", stdout=output)
             self.assertIn("ALREADY_CREDITED_TEST_ONLY", output.getvalue())
@@ -403,15 +440,21 @@ class LibyanaHybridAutoPayTests(TestCase):
 
         def request(sender, key, amount=1000):
             return request_topup(
-                account_id=self.account.pk, authenticated_user_id=self.student.pk,
-                channel="libyana", amount_millimes=amount,
-                idempotency_key=key, sender_phone=sender,
+                account_id=self.account.pk,
+                authenticated_user_id=self.student.pk,
+                channel="libyana",
+                amount_millimes=amount,
+                idempotency_key=key,
+                sender_phone=sender,
             )
 
         def payload(sender, amount=1000):
             return {
-                "type": "transfer", "event_id": str(uuid4()), "sender": sender,
-                "amount_millimes": amount, "occurred_at": int(timezone.now().timestamp()),
+                "type": "transfer",
+                "event_id": str(uuid4()),
+                "sender": sender,
+                "amount_millimes": amount,
+                "occurred_at": int(timezone.now().timestamp()),
             }
 
         with override_settings(
@@ -429,22 +472,30 @@ class LibyanaHybridAutoPayTests(TestCase):
             topup.refresh_from_db()
             self.assertEqual(topup.status, "pending")
 
-            with patch("apps.wallet2.libyana_autopay.staging_wallet_environment", return_value=True):
+            with patch(
+                "apps.wallet2.libyana_autopay.staging_wallet_environment", return_value=True
+            ):
                 self.assertTrue(get_autopay_switch_state()["staging_test_enabled"])
                 self.assertFalse(get_autopay_switch_state()["effective_enabled"])
                 with override_settings(LIBYANA_STAGING_SMS_TEST_DEVICE_ID=str(uuid4())):
                     wrong_device = request("0941234568", "sms-test-wrong-device")
-                    self.assertEqual(self._submit_gateway(payload("0941234568")).json()["state"], "matched")
+                    self.assertEqual(
+                        self._submit_gateway(payload("0941234568")).json()["state"], "matched"
+                    )
                     wrong_device.refresh_from_db()
                     self.assertEqual(wrong_device.status, "pending")
                 with override_settings(LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID=str(uuid4())):
                     wrong_account = request("0941234569", "sms-test-wrong-account")
-                    self.assertEqual(self._submit_gateway(payload("0941234569")).json()["state"], "matched")
+                    self.assertEqual(
+                        self._submit_gateway(payload("0941234569")).json()["state"], "matched"
+                    )
                     wrong_account.refresh_from_db()
                     self.assertEqual(wrong_account.status, "pending")
 
                 wrong_amount = request("0941234570", "sms-test-wrong-amount", 2000)
-                self.assertEqual(self._submit_gateway(payload("0941234570", 2000)).json()["state"], "matched")
+                self.assertEqual(
+                    self._submit_gateway(payload("0941234570", 2000)).json()["state"], "matched"
+                )
                 wrong_amount.refresh_from_db()
                 self.assertEqual(wrong_amount.status, "pending")
                 approved = request("0941234571", "sms-test-approved")
@@ -460,11 +511,15 @@ class LibyanaHybridAutoPayTests(TestCase):
                 self.assertFalse(ProviderSettlement.objects.exists())
                 self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
                 self.assertFalse(self._submit_gateway(transfer).json()["created"])
-                self.assertEqual(WalletEntry.objects.filter(wallet__account=self.account).count(), 1)
+                self.assertEqual(
+                    WalletEntry.objects.filter(wallet__account=self.account).count(), 1
+                )
                 # Competing same-sender requests must not be credited.
                 first = request("0941234573", "sms-test-ambiguous-first")
                 second = request("0941234573", "sms-test-ambiguous-second")
-                self.assertEqual(self._submit_gateway(payload("0941234573")).json()["state"], "review")
+                self.assertEqual(
+                    self._submit_gateway(payload("0941234573")).json()["state"], "review"
+                )
                 first.refresh_from_db()
                 second.refresh_from_db()
                 self.assertEqual(first.status, "pending")
@@ -474,47 +529,71 @@ class LibyanaHybridAutoPayTests(TestCase):
                     actor=self.operator_a, enabled=False, reason="Stop scoped staging SMS pilot"
                 )
                 stopped = request("0941234572", "sms-test-stopped")
-                self.assertEqual(self._submit_gateway(payload("0941234572")).json()["state"], "matched")
+                self.assertEqual(
+                    self._submit_gateway(payload("0941234572")).json()["state"], "matched"
+                )
                 stopped.refresh_from_db()
                 self.assertEqual(stopped.status, "pending")
                 self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
 
     @override_settings(
-        LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True, WALLET2_STUDENT_API_ENABLED=True,
-        TELEGRAM_BOT_TOKEN="", TELEGRAM_CHAT_ID="",
+        LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True,
+        WALLET2_STUDENT_API_ENABLED=True,
+        TELEGRAM_BOT_TOKEN="",
+        TELEGRAM_CHAT_ID="",
     )
     def test_exact_match_and_request_must_exist_when_transfer_arrives(self):
         from .libyana_autopay import process_gateway_observation
 
-        set_autopay_emergency_switch(actor=self.operator_a, enabled=True, reason="Test exact matching")
+        set_autopay_emergency_switch(
+            actor=self.operator_a, enabled=True, reason="Test exact matching"
+        )
         stamp = int(timezone.now().timestamp()) - 5
-        external = {"type": "transfer", "event_id": str(uuid4()), "sender": "0941234570",
-                    "amount_millimes": 2000, "occurred_at": stamp}
+        external = {
+            "type": "transfer",
+            "event_id": str(uuid4()),
+            "sender": "0941234570",
+            "amount_millimes": 2000,
+            "occurred_at": stamp,
+        }
         self.assertEqual(self._submit_gateway(external).json()["state"], "unmatched")
         with self.captureOnCommitCallbacks(execute=True):
             topup = request_topup(
-                account_id=self.account.pk, authenticated_user_id=self.student.pk,
-                channel="libyana", amount_millimes=2000, idempotency_key="exact-match-request",
+                account_id=self.account.pk,
+                authenticated_user_id=self.student.pk,
+                channel="libyana",
+                amount_millimes=2000,
+                idempotency_key="exact-match-request",
                 sender_phone="0941234570",
             )
         self._create_provider_settlement(topup)
         observation = GatewayObservation.objects.get(event_id=external["event_id"])
         self.assertEqual(
-            process_gateway_observation(observation=observation, now=timezone.now()), "unmatched",
+            process_gateway_observation(observation=observation, now=timezone.now()),
+            "unmatched",
         )
 
         for sender, amount in (("0941234571", 2000), ("0941234570", 1000), ("0941234570", 3000)):
             event = {
-                **external, "event_id": str(uuid4()), "sender": sender, "amount_millimes": amount,
+                **external,
+                "event_id": str(uuid4()),
+                "sender": sender,
+                "amount_millimes": amount,
                 "occurred_at": int(timezone.now().timestamp()),
             }
             self.assertEqual(self._submit_gateway(event).json()["state"], "unmatched")
         # A provider reference explicitly bound to another request cannot be claimed.
         self._create_provider_settlement(
-            topup, reference="libyana:carrier:OTHER-INTENT", intent=uuid4(),
+            topup,
+            reference="libyana:carrier:OTHER-INTENT",
+            intent=uuid4(),
         )
-        exact = {**external, "event_id": str(uuid4()), "carrier_reference": "OTHER-INTENT",
-                 "occurred_at": int(timezone.now().timestamp())}
+        exact = {
+            **external,
+            "event_id": str(uuid4()),
+            "carrier_reference": "OTHER-INTENT",
+            "occurred_at": int(timezone.now().timestamp()),
+        }
         self.assertEqual(self._submit_gateway(exact).json()["state"], "matched")
         duplicate = self._submit_gateway({**exact, "event_id": str(uuid4())})
         self.assertEqual(duplicate.json()["state"], "duplicate")
@@ -526,13 +605,19 @@ class LibyanaHybridAutoPayTests(TestCase):
         # even with Telegram credentials missing.
         with self.captureOnCommitCallbacks(execute=True):
             approved = request_topup(
-                account_id=self.account.pk, authenticated_user_id=self.student.pk,
-                channel="libyana", amount_millimes=3000, idempotency_key="exact-match-approved",
+                account_id=self.account.pk,
+                authenticated_user_id=self.student.pk,
+                channel="libyana",
+                amount_millimes=3000,
+                idempotency_key="exact-match-approved",
                 sender_phone="0941234572",
             )
         self._create_provider_settlement(approved)
         valid = {
-            **external, "event_id": str(uuid4()), "sender": "0941234572", "amount_millimes": 3000,
+            **external,
+            "event_id": str(uuid4()),
+            "sender": "0941234572",
+            "amount_millimes": 3000,
             "occurred_at": int(timezone.now().timestamp()),
         }
         with self.captureOnCommitCallbacks(execute=True):
@@ -713,35 +798,63 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertEqual(resp.json()["state"], "auto_approved")
             self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 10_000)
 
-    @override_settings(WALLET2_LIBYANA_DEMO_CARDS_ENABLED=True, WALLET2_CODE_HMAC_KEY="test-manual-card-key-only-not-for-production")  # noqa: S106
+    @override_settings(
+        WALLET2_LIBYANA_DEMO_CARDS_ENABLED=True,
+        WALLET2_CODE_HMAC_KEY="test-manual-card-key-only-not-for-production",
+    )  # noqa: S106
     def test_manual_card_is_encrypted_and_requires_independent_review(self):
         from .transfers import request_libyana_card, reveal_libyana_card
+
         code = "1234567890123"
         with patch("apps.wallet2.transfers.notify_libyana_topup_created") as notify:
             with self.captureOnCommitCallbacks(execute=True):
-                topup = request_libyana_card(account_id=self.account.pk, authenticated_user_id=self.student.pk,
-                    code=code, amount_millimes=10000, idempotency_key="card-test-0001")
+                topup = request_libyana_card(
+                    account_id=self.account.pk,
+                    authenticated_user_id=self.student.pk,
+                    code=code,
+                    amount_millimes=10000,
+                    idempotency_key="card-test-0001",
+                )
             notify.assert_called_once_with(topup.pk)
         self.assertEqual(topup.status, "pending")
         self.assertFalse(topup.sender_digest)
         self.assertIsNone(topup.auto_verify_expires_at)
         self.assertNotIn(code, topup.card_ciphertext)
         self.assertFalse(WalletEntry.objects.filter(wallet__account=self.account).exists())
-        retry = request_libyana_card(account_id=self.account.pk, authenticated_user_id=self.student.pk,
-            code=code, amount_millimes=10000, idempotency_key="card-test-0001")
+        retry = request_libyana_card(
+            account_id=self.account.pk,
+            authenticated_user_id=self.student.pk,
+            code=code,
+            amount_millimes=10000,
+            idempotency_key="card-test-0001",
+        )
         self.assertEqual(retry.pk, topup.pk)
         with self.assertRaises(ValueError):
-            request_libyana_card(account_id=self.account.pk, authenticated_user_id=self.student.pk,
-                code=code, amount_millimes=10000, idempotency_key="card-test-0002")
+            request_libyana_card(
+                account_id=self.account.pk,
+                authenticated_user_id=self.student.pk,
+                code=code,
+                amount_millimes=10000,
+                idempotency_key="card-test-0002",
+            )
         with self.assertRaises(ValueError):
             reveal_libyana_card(actor_id=self.student.pk, topup_id=topup.pk)
         self.assertEqual(reveal_libyana_card(actor_id=self.operator_a.pk, topup_id=topup.pk), code)
         from .libyana_autopay import format_libyana_topup_telegram_text
+
         self.assertNotIn(code, format_libyana_topup_telegram_text(topup))
         with self.assertRaises(ValueError):
-            approve_libyana_topup_telegram(actor_id=self.operator_a.pk, topup_id=topup.pk, reason="Test direct approval refused")
-        review_transfer(actor_id=self.operator_a.pk, topup_id=topup.pk,
-            reference=f"libyana:card:{topup.card_digest}", confirmed_amount_millimes=10000)
+            approve_libyana_topup_telegram(
+                actor_id=self.operator_a.pk,
+                topup_id=topup.pk,
+                reason="Test direct approval refused",
+            )
+        review_transfer(
+            actor_id=self.operator_a.pk,
+            topup_id=topup.pk,
+            reference=f"libyana:card:{topup.card_digest}",
+            confirmed_amount_millimes=10000,
+        )
         with self.assertRaises(ValueError):
             approve_transfer(actor_id=self.operator_a.pk, topup_id=topup.pk)
         with patch("apps.payments.telegram._call_json", return_value={"ok": True}):
@@ -754,9 +867,16 @@ class LibyanaHybridAutoPayTests(TestCase):
 
     def test_matched_transfer_sends_notification_without_approval(self):
         from .libyana_autopay import notify_matched_libyana_transfer
+
         with patch("apps.wallet2.transfers.notify_libyana_topup_created"):
-            topup = request_topup(account_id=self.account.pk, authenticated_user_id=self.student.pk,
-                channel="libyana", amount_millimes=10000, idempotency_key="matched-test-0001", sender_phone="0941234567")
+            topup = request_topup(
+                account_id=self.account.pk,
+                authenticated_user_id=self.student.pk,
+                channel="libyana",
+                amount_millimes=10000,
+                idempotency_key="matched-test-0001",
+                sender_phone="0941234567",
+            )
         with patch("apps.payments.telegram.notify_wallet_financial_event") as notify:
             notify_matched_libyana_transfer(topup.pk)
             notify.assert_called_once()
@@ -765,24 +885,50 @@ class LibyanaHybridAutoPayTests(TestCase):
 
     def test_receiving_number_configuration_is_validated_and_authorized(self):
         from apps.system_configuration.services import get_configuration_value
+
         client = APIClient()
         client.force_authenticate(self.student)
-        payload = {"action": "set_receiving_phone", "receiving_phone": "0920000001", "expected_version": 1,
-                   "reason": "Configure test SIM", "attested": True}
-        self.assertEqual(client.post("/api/v1/wallet-admin-pilot/gateway", payload, format="json").status_code, 403)
+        payload = {
+            "action": "set_receiving_phone",
+            "receiving_phone": "0920000001",
+            "expected_version": 1,
+            "reason": "Configure test SIM",
+            "attested": True,
+        }
+        self.assertEqual(
+            client.post("/api/v1/wallet-admin-pilot/gateway", payload, format="json").status_code,
+            403,
+        )
         client.force_authenticate(self.operator_a)
-        self.assertEqual(client.post("/api/v1/wallet-admin-pilot/gateway", {**payload, "receiving_phone": "0910000001"}, format="json").status_code, 400)
+        self.assertEqual(
+            client.post(
+                "/api/v1/wallet-admin-pilot/gateway",
+                {**payload, "receiving_phone": "0910000001"},
+                format="json",
+            ).status_code,
+            400,
+        )
         response = client.post("/api/v1/wallet-admin-pilot/gateway", payload, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(get_configuration_value("wallet.libyana_receiving_phone"), "0920000001")
         self.assertEqual(response.json()["receiving_phone"]["phone"], "0920000001")
-        self.assertEqual(client.post("/api/v1/wallet-admin-pilot/gateway", payload, format="json").status_code, 400)
+        self.assertEqual(
+            client.post("/api/v1/wallet-admin-pilot/gateway", payload, format="json").status_code,
+            400,
+        )
 
     @override_settings(WALLET2_STUDENT_API_ENABLED=True)
     def test_configured_student_transfer_returns_destination_without_credit(self):
         from apps.system_configuration.services import update_configuration
-        update_configuration(key="wallet.libyana_receiving_phone", value="0920000001",
-            expected_version=1, actor=self.operator_a, reason="Configure test SIM", source="test")
+
+        update_configuration(
+            key="wallet.libyana_receiving_phone",
+            value="0920000001",
+            expected_version=1,
+            actor=self.operator_a,
+            reason="Configure test SIM",
+            source="test",
+        )
         client = APIClient()
         client.force_authenticate(self.student)
         path = "/api/v1/wallet-pilot"
@@ -790,8 +936,12 @@ class LibyanaHybridAutoPayTests(TestCase):
         self.assertFalse(client.get(path).json()["libyana_gateway_online"])
         self.assertEqual(self._submit_gateway({"type": "heartbeat"}).status_code, 201)
         self.assertTrue(client.get(path).json()["libyana_gateway_online"])
-        payload = {"action": "request", "channel": "libyana", "amount_millimes": "1000",
-                   "sender_phone": "0941234567"}
+        payload = {
+            "action": "request",
+            "channel": "libyana",
+            "amount_millimes": "1000",
+            "sender_phone": "0941234567",
+        }
         response = client.post(path, payload, format="json", HTTP_IDEMPOTENCY_KEY="test-topup-0001")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["receiving_phone"], "0920000001")
@@ -799,12 +949,26 @@ class LibyanaHybridAutoPayTests(TestCase):
         self.assertTrue(response.json()["auto_verify_expires_at"])
         retry = client.post(path, payload, format="json", HTTP_IDEMPOTENCY_KEY="test-topup-0001")
         self.assertEqual(retry.json()["topup_id"], response.json()["topup_id"])
-        self.assertEqual(client.post(path, {**payload, "sender_phone": "0941234568"},
-            format="json", HTTP_IDEMPOTENCY_KEY="test-topup-0001").status_code, 400)
+        self.assertEqual(
+            client.post(
+                path,
+                {**payload, "sender_phone": "0941234568"},
+                format="json",
+                HTTP_IDEMPOTENCY_KEY="test-topup-0001",
+            ).status_code,
+            400,
+        )
         self.assertEqual(TransferTopup.objects.filter(account=self.account).count(), 1)
         self.assertFalse(WalletEntry.objects.filter(wallet__account=self.account).exists())
-        self.assertEqual(client.post(path, {**payload, "sender_phone": "0920000001"},
-            format="json", HTTP_IDEMPOTENCY_KEY="test-topup-0002").status_code, 400)
+        self.assertEqual(
+            client.post(
+                path,
+                {**payload, "sender_phone": "0920000001"},
+                format="json",
+                HTTP_IDEMPOTENCY_KEY="test-topup-0002",
+            ).status_code,
+            400,
+        )
 
     def test_admin_panel_gateway_dashboard_and_emergency_switch(self):
         # Trigger a gateway error first
@@ -853,7 +1017,10 @@ class LibyanaHybridAutoPayTests(TestCase):
         self.assertIn("audit_history", body)
         self.assertGreaterEqual(len(body["gateway_errors"]), 1)
         self.assertTrue(
-            any(item["action"] == "wallet3.libyana_autopay_switch_updated" for item in body["audit_history"])
+            any(
+                item["action"] == "wallet3.libyana_autopay_switch_updated"
+                for item in body["audit_history"]
+            )
         )
 
     def test_staging_notifications_carry_prefix_and_omit_buttons_by_default(self):

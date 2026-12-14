@@ -781,9 +781,7 @@ def test_archive_plan_releases_exclusive_pool_and_preserves_shared_work(curricul
     assert first.status_code == second.status_code == 201
     for response in (first, second):
         plan_id = response.json()["id"]
-        archived = client.patch(
-            f"{BASE}/plans/{plan_id}", {"status": "archived"}, format="json"
-        )
+        archived = client.patch(f"{BASE}/plans/{plan_id}", {"status": "archived"}, format="json")
         assert archived.status_code == 200, archived.json()
         assert archived.json()["next_replan_at"] is None
         if response is first:
@@ -1054,4 +1052,3 @@ def test_task_dismiss_defer_and_restore_queue_automatic_replan(curriculum):
     assert restored.status_code == 200, restored.json()
     plan.refresh_from_db()
     assert plan.next_replan_at < original_due
-

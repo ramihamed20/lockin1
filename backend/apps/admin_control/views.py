@@ -1038,9 +1038,7 @@ class AdminLockinCodeListView(APIView):
             "total": all_codes.count(),
             "active": all_codes.filter(status=LockinCode.Status.ACTIVE).count(),
             "discount": all_codes.filter(kind=LockinCode.Kind.DISCOUNT).count(),
-            "free_subscription": all_codes.filter(
-                kind=LockinCode.Kind.FREE_SUBSCRIPTION
-            ).count(),
+            "free_subscription": all_codes.filter(kind=LockinCode.Kind.FREE_SUBSCRIPTION).count(),
             "total_redemptions": int(
                 all_codes.aggregate(total=Sum("uses_count")).get("total") or 0
             ),
@@ -1125,4 +1123,3 @@ class AdminLockinCodeActionView(APIView):
             id=updated.id
         )
         return Response(_serialize_lockin_code(hydrated, include_redemptions=True))
-

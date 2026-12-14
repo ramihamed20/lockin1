@@ -1,4 +1,5 @@
 """Voucher format helper only. Does not create, fund or activate a voucher."""
+
 import base64
 import secrets
 

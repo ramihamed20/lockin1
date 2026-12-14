@@ -186,7 +186,8 @@ def test_assessments_written_exams_and_focus_live_hooks_match_backfill_idempoten
         page_end=5,
     )
     review_content_anchor(
-        actor=admin, review_status=ContentAnchor.ReviewStatus.APPROVED, anchor_id=sheet_anchor.pk)
+        actor=admin, review_status=ContentAnchor.ReviewStatus.APPROVED, anchor_id=sheet_anchor.pk
+    )
 
     # 1) Assessments live hook -> emits QUIZ_QUESTION_ANSWERED, backfill sees 100% duplicate
     q = Question.objects.create(
@@ -205,12 +206,8 @@ def test_assessments_written_exams_and_focus_live_hooks_match_backfill_idempoten
         explanation="Enamel covers the anatomical crown.",
         created_by=admin,
     )
-    opt_ok = QuestionOption.objects.create(
-        version=qv, text="Enamel", is_correct=True, position=1
-    )
-    QuestionOption.objects.create(
-        version=qv, text="Cementum", is_correct=False, position=2
-    )
+    opt_ok = QuestionOption.objects.create(version=qv, text="Enamel", is_correct=True, position=1)
+    QuestionOption.objects.create(version=qv, text="Cementum", is_correct=False, position=2)
     q.current_version = qv
     q.published_version = qv
     q.save(update_fields=["current_version", "published_version"])
@@ -223,7 +220,8 @@ def test_assessments_written_exams_and_focus_live_hooks_match_backfill_idempoten
         academic_node_id=node.pk,
     )
     review_content_anchor(
-        actor=admin, review_status=ContentAnchor.ReviewStatus.APPROVED, anchor_id=q_anchor.pk)
+        actor=admin, review_status=ContentAnchor.ReviewStatus.APPROVED, anchor_id=q_anchor.pk
+    )
 
     quiz = Quiz.objects.create(
         owner=admin,
@@ -240,9 +238,7 @@ def test_assessments_written_exams_and_focus_live_hooks_match_backfill_idempoten
         result_release=QuizVersion.ResultRelease.IMMEDIATE,
         created_by=admin,
     )
-    QuizVersionQuestion.objects.create(
-        quiz_version=quiz_ver, question_version=qv, position=1
-    )
+    QuizVersionQuestion.objects.create(quiz_version=quiz_ver, question_version=qv, position=1)
     quiz.current_version = quiz_ver
     quiz.published_version = quiz_ver
     quiz.save(update_fields=["current_version", "published_version"])
@@ -259,9 +255,12 @@ def test_assessments_written_exams_and_focus_live_hooks_match_backfill_idempoten
         client_revision=attempt.server_revision,
     )
     submit_attempt(user=student, attempt_id=attempt.pk, idempotency_key=uuid4())
-    assert LearningEvent.objects.filter(
-        user=student, source_system="assessments", source_record_id=str(aq.pk)
-    ).count() == 1
+    assert (
+        LearningEvent.objects.filter(
+            user=student, source_system="assessments", source_record_id=str(aq.pk)
+        ).count()
+        == 1
+    )
 
     # 2) Written Questions 2.0 live hook -> emits GRADE_FINALIZED (rubric_graded, zero raw text)
     csubj, _ = CatalogSubject.objects.get_or_create(
@@ -314,9 +313,14 @@ def test_assessments_written_exams_and_focus_live_hooks_match_backfill_idempoten
         status=FocusSession.Status.ACTIVE,
     )
     complete_focus_session(session_id=solo_session.pk, active_duration_seconds=1500)
-    assert LearningEvent.objects.filter(
-        user=student, source_system="focus_session", source_record_id=f"session:{solo_session.pk}"
-    ).count() == 1
+    assert (
+        LearningEvent.objects.filter(
+            user=student,
+            source_system="focus_session",
+            source_record_id=f"session:{solo_session.pk}",
+        ).count()
+        == 1
+    )
 
     team = FocusTeam.objects.create(owner=student, name="Study Squad")
     FocusTeamMembership.objects.create(team=team, user=student)
@@ -334,11 +338,14 @@ def test_assessments_written_exams_and_focus_live_hooks_match_backfill_idempoten
         session=team_session, user=teammate, active_microseconds=1_200_000_000
     )
     complete_focus_session(session_id=team_session.pk, active_duration_seconds=1800)
-    assert LearningEvent.objects.filter(
-        user=teammate,
-        source_system="focus_participant",
-        source_record_id=f"participant:{participant.pk}",
-    ).count() == 1
+    assert (
+        LearningEvent.objects.filter(
+            user=teammate,
+            source_system="focus_participant",
+            source_record_id=f"participant:{participant.pk}",
+        ).count()
+        == 1
+    )
 
     # 4) Backfill over live-emitted assessments, written_exams, focus_sessions -> 100% duplicates!
     bf = run_historical_backfill(
@@ -382,7 +389,8 @@ def test_passive_reading_summary_and_companion_never_inflate_mastery() -> None:
         page_end=3,
     )
     review_content_anchor(
-        actor=admin, review_status=ContentAnchor.ReviewStatus.APPROVED, anchor_id=anchor.pk)
+        actor=admin, review_status=ContentAnchor.ReviewStatus.APPROVED, anchor_id=anchor.pk
+    )
 
     from apps.files.models import ManagedFile
 
@@ -480,7 +488,8 @@ def test_contextual_recommendations_scoping_and_admin_backfill_dry_run() -> None
         academic_node_id=node.pk,
     )
     review_content_anchor(
-        actor=admin, review_status=ContentAnchor.ReviewStatus.APPROVED, anchor_id=anchor.pk)
+        actor=admin, review_status=ContentAnchor.ReviewStatus.APPROVED, anchor_id=anchor.pk
+    )
 
     dec = LearningDecision.objects.create(
         user=student,
@@ -500,9 +509,7 @@ def test_contextual_recommendations_scoping_and_admin_backfill_dry_run() -> None
         title_en="Review Dental Pulp",
         title_ar="راجع لب السن",
     )
-    DirtyConceptQueue.objects.create(
-        user=student, concept=concept, dirty_since=timezone.now()
-    )
+    DirtyConceptQueue.objects.create(user=student, concept=concept, dirty_since=timezone.now())
 
     client = APIClient()
     client.force_authenticate(user=student)

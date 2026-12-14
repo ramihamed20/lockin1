@@ -8,7 +8,9 @@ from apps.wallet2.gateway import GatewayRejected, enroll_device, gateway_enabled
 
 
 class Command(BaseCommand):
-    help = "Enroll a dedicated synthetic gateway. A recipient is used only for isolated test fixtures."
+    help = (
+        "Enroll a dedicated synthetic gateway. A recipient is used only for isolated test fixtures."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument("--label", required=True)
@@ -18,9 +20,12 @@ class Command(BaseCommand):
         if not gateway_enabled():
             raise CommandError("The isolated wallet gateway is disabled.")
         try:
-            recipient = getpass("Synthetic recipient number: ") if settings.ENVIRONMENT == "testing" else ""
+            recipient = (
+                getpass("Synthetic recipient number: ") if settings.ENVIRONMENT == "testing" else ""
+            )
             device = enroll_device(
-                label=options["label"], public_key=options["public_key"],
+                label=options["label"],
+                public_key=options["public_key"],
                 recipient=recipient,
             )
         except (GatewayRejected, IntegrityError):

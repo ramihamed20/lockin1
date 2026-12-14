@@ -95,8 +95,11 @@ def test_recharge_pause_preserves_review_and_retry(settings):
 
     admin = create_user(email="recharge-pause-admin@example.com", is_superuser=True)
     review_manual_recharge(
-        payment_id=payment_id, actor=admin, decision="approve",
-        reason="Verified synthetic recharge", idempotency_key="manual-recharge-pause-review",
+        payment_id=payment_id,
+        actor=admin,
+        decision="approve",
+        reason="Verified synthetic recharge",
+        idempotency_key="manual-recharge-pause-review",
     )
     assert Payment.objects.get(pk=payment_id).status == Payment.Status.SUCCEEDED
     settings.LEGACY_RECHARGE_NEW_PURCHASES_PAUSED = False
