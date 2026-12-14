@@ -1,7 +1,7 @@
 import "../styles/route-notifications.css";
 import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Check, CheckCheck, ChevronRight, Settings } from "lucide-react";
+import { Check, CheckCheck, ChevronRight, RefreshCw, Settings } from "lucide-react";
 import { notificationPresentation } from "../lib/notificationPresentation.js";
 import { Icon } from "../lib/icons.jsx";
 import { EmptyState, LoadingPanel, Page, Tab, TabList } from "../components/ui/index.jsx";
@@ -77,6 +77,11 @@ export default function Notifications() {
             <Tab value="unread">{unread ? t("notifications.unreadCount", { count }) : t("notifications.unread")}</Tab>
           </TabList>
           <div className="notifications-toolbar-actions">
+            <button className="notifications-refresh-link" type="button"
+              aria-label={t("notifications.refresh")} title={t("notifications.refresh")}
+              aria-busy={feed.loading} disabled={feed.loading || feed.adding || Boolean(busy)} onClick={refresh}>
+              <RefreshCw size={16} aria-hidden="true" />
+            </button>
             {canMarkAll && <button className="notifications-v2-mark notification-mark-all" type="button"
               aria-disabled={Boolean(busy) || !canMarkAll} aria-busy={busy === "all"}
               onClick={() => { if (!busy && canMarkAll) void action.perform(); }}>

@@ -271,3 +271,7 @@ html.ix-hover .notification-mark-one:hover:not([aria-disabled="true"]) { backgro
   .notifications-toolbar-actions .notification-mark-all span { max-inline-size: 120px; white-space: normal; }
   .notifications-inbox-refined .notification-feed-row .notification-row { gap: 10px; padding-inline-start: 10px; }
 }
+
+/* A manual refresh remains compact, with a distinct busy state; restrict the
+   selected-tab transition to the compositor property rather than all styles. */
+.notification-filter-actions .ix-glider { transition-property: transform; }
