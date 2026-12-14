@@ -1874,7 +1874,7 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "c9af9a0aea81be4ade97c07c3a581335121e27bf46b25802f4bd69d5f611ffa6",
+    "frontend/src/App.jsx": "7328a2dc55dc4b5bdcb5f0b0df314a46f648ce3e8eb6000586b462d40d71faa7",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
     "frontend/tests/materials-catalog.test.js": "96234e60d88ceddbabe15fdb604b45b12c963d72f7fe3bb5c0d9cbe17b9b2454",
     "frontend/src/lib/i18n.js": "5498531bce83ec7fbb63d924ca49d76b7337fdd281ec97c934fe0e0917db5903",

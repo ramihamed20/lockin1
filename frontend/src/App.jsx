@@ -12,7 +12,6 @@ import { MOTION_LAB } from "./components/motion-lab/labAvailability.js";
 import { MOTION_SHOWCASE } from "./lib/motionPolicy.js";
 import { appIconOptions } from "./lib/constants.js";
 import { FullScreenState, StartupPending } from "./components/shared/index.jsx";
-import { ConfirmDialog } from "./components/shared/ConfirmDialog.jsx";
 import { OFFLINE_PENDING_LOGOUT_KEY, bootFailureMessage, bootRetryDelayMs, shouldRetryBootAutomatically, takeEarlySessionCheck } from "./lib/sessionBootstrap.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { setSessionMarker } from "./api/client.js";
@@ -20,12 +19,13 @@ import { loadNavigationRoute } from "./lib/navigationRoute.js";
 import { lazyWithRecovery } from "./lib/lazyWithRecovery.js";
 import { browserReportsOffline, getConnectionSnapshot, isDefinitelyOffline, reportBrowserOffline, reportConnectionFailure, retryConnectionNow, subscribeConnection } from "./lib/connectionState.js";
 import { useI18n } from "./components/I18nProvider.jsx";
-import { NotificationInboxProvider } from "./components/notifications/NotificationInboxProvider.jsx";
 import { NavigationDataProvider } from "./hooks/navigationData.js";
 import { CURRENT_USER_KEY } from "./offline/sessionScope.js";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
 // --- Lazy-loaded conditional surfaces (kept out of the initial entry bundle) ---
+const ConfirmDialog = lazyWithRecovery(() => import("./components/shared/ConfirmDialog.jsx").then((m) => ({ default: m.ConfirmDialog })));
+const NotificationInboxProvider = lazyWithRecovery(() => import("./components/notifications/NotificationInboxProvider.jsx").then((m) => ({ default: m.NotificationInboxProvider })));
 const MotionLab = MOTION_LAB ? lazyWithRecovery(() => import("./components/motion-lab/MotionLab.jsx")) : null;
 const StarmoLivingLab = MOTION_LAB ? lazyWithRecovery(() => import("./components/starmo-lab/StarmoLivingLab.jsx")) : null;
 const MotionShowcase = MOTION_SHOWCASE ? lazyWithRecovery(() => import("./components/motion/MotionShowcase.jsx")) : null;
@@ -275,12 +275,24 @@ function App() {
       queuedTimer = window.setTimeout(() => sync(true), 2_000);
     };
     // Account cleanup finishes before the first download captures its owner.
+    // Defer the initial background sync slightly so cold startup prioritizes
+    // first paint and dashboard interactivity on low-end mobile devices.
+    let initialSyncTimer = 0;
+    let initialSyncIdle = 0;
     if (!browserReportsOffline() && userRef.current) {
       const snapshot = userRef.current;
-      void import("./offline/profile.js")
-        .then(({ rememberOfflineUser }) => rememberOfflineUser(snapshot))
-        .then(() => sync(true))
-        .catch(() => undefined);
+      const runInitialSync = () => {
+        if (disposed || browserReportsOffline()) return;
+        void import("./offline/profile.js")
+          .then(({ rememberOfflineUser }) => rememberOfflineUser(snapshot))
+          .then(() => sync(true))
+          .catch(() => undefined);
+      };
+      if (typeof window.requestIdleCallback === "function") {
+        initialSyncIdle = window.requestIdleCallback(runInitialSync, { timeout: 1_500 });
+      } else {
+        initialSyncTimer = window.setTimeout(runInitialSync, 800);
+      }
     }
     // Discover newly published sheets while visible; pause in background tabs.
     const contentTimer = window.setInterval(() => {
@@ -299,6 +311,8 @@ function App() {
     return () => {
       disposed = true;
       unsubscribe();
+      if (initialSyncIdle && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(initialSyncIdle);
+      window.clearTimeout(initialSyncTimer);
       window.clearTimeout(queuedTimer);
       window.clearInterval(contentTimer);
       window.removeEventListener("online", reconnect);

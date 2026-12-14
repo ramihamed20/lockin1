@@ -19,7 +19,7 @@ import "./styles/motion-expressive.css";
 // Shared loading system is intentionally last within the system cascade layer.
 import "./styles/apple-skeleton.css";
 
-import React from "react";
+import React, { Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App.jsx";
@@ -29,7 +29,6 @@ import { installStartupHandoff } from "./lib/startupHandoff.js";
 import { MotionProvider } from "./components/motion/MotionProvider.jsx";
 import { I18nProvider, initialAppLocale } from "./components/I18nProvider.jsx";
 import { RouteMetadataSync } from "./components/RouteMetadataSync.jsx";
-import { PwaUpdatePrompt } from "./components/shared/PwaUpdatePrompt.jsx";
 import { PwaLifecycleProvider } from "./pwa/PwaLifecycleProvider.jsx";
 import { BUILD_INFO } from "./pwa/buildInfo.js";
 import { installInteractionRuntime } from "./lib/interaction.js";
@@ -39,6 +38,10 @@ import { loadLocaleMessages } from "./lib/i18n.js";
 import { authApi, prefetchSignInData } from "./lib/api.js";
 import { getSessionMarker } from "./api/client.js";
 import { startEarlySessionCheck } from "./lib/sessionBootstrap.js";
+
+const PwaUpdatePrompt = React.lazy(() =>
+  import("./components/shared/PwaUpdatePrompt.jsx").then((m) => ({ default: m.PwaUpdatePrompt }))
+);
 
 if (STAGING_MOTION6) document.documentElement.dataset.lockinMotionVersion = EXPRESSIVE_MOTION ? "6.0" : "5.2";
 const handoffStartup = prepareMotionLaunch();
@@ -77,7 +80,9 @@ function render() {
             <PwaLifecycleProvider>
               <RouteMetadataSync />
               <App />
-              <PwaUpdatePrompt />
+              <Suspense fallback={null}>
+                <PwaUpdatePrompt />
+              </Suspense>
             </PwaLifecycleProvider>
           </MotionProvider>
         </I18nProvider>

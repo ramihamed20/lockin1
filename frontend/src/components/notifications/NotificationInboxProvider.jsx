@@ -63,7 +63,12 @@ export function NotificationInboxProvider({ children, userId }) {
     return result;
   }, [inbox, userId]);
 
-  return <InboxContext.Provider value={{ inbox, act, enabled: Boolean(userId) }}>{children}</InboxContext.Provider>;
+  const contextValue = useMemo(
+    () => ({ inbox, act, enabled: Boolean(userId) }),
+    [inbox, act, userId]
+  );
+
+  return <InboxContext.Provider value={contextValue}>{children}</InboxContext.Provider>;
 }
 
 export function useNotificationInbox(mode, active = true) {

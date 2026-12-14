@@ -356,7 +356,22 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/activeStudy-*",
           "assets/LearningMemory-*",
           "assets/SearchableDirectory-*",
-          "assets/allQuestionsPrompt-*"
+          "assets/allQuestionsPrompt-*",
+          "assets/WalletAdminPilot-*",
+          "assets/WalletPilot-*",
+          "assets/CompanionCharacter-*",
+          "assets/PaperSession-*",
+          "assets/DecisionEngineAdmin-*",
+          "assets/FreeAccessManagement-*",
+          "assets/LockinCodesConsole-*",
+          "assets/AIManagementAdmin-*",
+          "assets/StarmoIntelligencePanel-*",
+          "assets/AdminAutomationHub-*",
+          "assets/PersonalBundleView-*",
+          "assets/PlanWizardModal-*",
+          "assets/PwaUpdatePrompt-*",
+          "assets/PwaLaunchScreen-*",
+          "assets/updateManager-*"
         ]
       }
     })
