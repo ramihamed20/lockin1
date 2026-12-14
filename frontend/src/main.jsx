@@ -24,7 +24,7 @@ import React, { Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App.jsx";
-import { applyBootCachedTheme } from "./lib/themes/storeThemeEngine.js";
+import { applyBootCachedTheme } from "./lib/themes/storeThemeRuntime.js";
 import { EXPRESSIVE_MOTION, STAGING_MOTION6 } from "./lib/motionVariant.js";
 import { prepareMotionLaunch } from "./lib/motionLaunch.js";
 import { installStartupHandoff } from "./lib/startupHandoff.js";

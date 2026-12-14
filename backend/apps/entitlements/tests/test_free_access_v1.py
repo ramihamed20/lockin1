@@ -330,9 +330,9 @@ def test_legacy_active_trial_and_paid_subscriber_and_expiry_fallback() -> None:
     sheet2, doc2, _ = sheets[1]
 
     student = _make_user("sub-student@example.test", cohort=cohort)
-    product, _ = Product.objects.get_or_create(code="lockin", defaults={"name": "Lock-in"})
+    product, _ = Product.objects.get_or_create(code="lockin", defaults={"title": "Lock-in"})
     plan, _ = Plan.objects.get_or_create(
-        code="lockin_monthly", defaults={"product": product, "name": "Monthly", "status": "active"}
+        code="lockin_monthly", defaults={"product": product, "status": "active"}
     )
     pv, _ = PlanVersion.objects.get_or_create(
         plan=plan, version=99, defaults={"title": "Monthly", "trial_days": 7}
@@ -350,7 +350,7 @@ def test_legacy_active_trial_and_paid_subscriber_and_expiry_fallback() -> None:
         current_period_ends_at=now + timedelta(days=3),
     )
     for code in ("content.premium", "focus.workspace"):
-        defn, _ = EntitlementDefinition.objects.get_or_create(code=code, defaults={"name": code})
+        defn, _ = EntitlementDefinition.objects.get_or_create(code=code, defaults={"title": code})
         EntitlementGrant.objects.create(
             user=student,
             entitlement=defn,
@@ -477,7 +477,7 @@ def test_admin_free_access_management_permissions_warning_audit_and_analytics() 
         Capability.ANALYTICS_VIEW,
     ):
         cap, _ = OperationalCapability.objects.get_or_create(
-            code=cap_code, defaults={"name": cap_code, "domain": "subscriptions"}
+            code=cap_code, defaults={"name": cap_code, "description": cap_code}
         )
         role.capabilities.add(cap)
     OperationalRoleAssignment.objects.create(user=operator, role=role)

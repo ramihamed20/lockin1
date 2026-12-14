@@ -21,14 +21,13 @@ import { browserReportsOffline, getConnectionSnapshot, isDefinitelyOffline, repo
 import { useI18n } from "./components/I18nProvider.jsx";
 import { NavigationDataProvider } from "./hooks/navigationData.js";
 import { CURRENT_USER_KEY } from "./offline/sessionScope.js";
-import { storeApi } from "./api/store.js";
 import {
   applyStoreThemeToDocument,
   clearActiveAccountThemePointer,
   clearStoreThemeOverrides,
   readAccountThemeCache,
   writeAccountThemeCache
-} from "./lib/themes/storeThemeEngine.js";
+} from "./lib/themes/storeThemeRuntime.js";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
 // --- Lazy-loaded conditional surfaces (kept out of the initial entry bundle) ---
@@ -365,12 +364,14 @@ function App() {
       setActiveStoreTheme(null);
       clearStoreThemeOverrides();
     }
-    if (!online) return undefined;
+    if (!online || verifiedNavigationId !== activeUserId || onboardingRequired || welcomeRequired) return undefined;
     const controller = new AbortController();
     (async () => {
       try {
+        const { storeApi } = await import("./api/store.js");
+        if (controller.signal.aborted) return;
         if (cached?.pendingThemeCode) {
-          const applied = await storeApi.applyTheme(cached.pendingThemeCode, false);
+          const applied = await storeApi.applyTheme(cached.pendingThemeCode, false, controller.signal);
           if (controller.signal.aborted) return;
           setActiveStoreTheme(applied.active_theme);
           writeAccountThemeCache(activeUserId, {
@@ -391,7 +392,7 @@ function App() {
       }
     })();
     return () => controller.abort();
-  }, [activeUserId, online]);
+  }, [activeUserId, online, verifiedNavigationId, onboardingRequired, welcomeRequired]);
 
   useEffect(() => {
     if (activeStoreTheme?.source === "store") {
