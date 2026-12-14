@@ -7,7 +7,7 @@ import {
   eraserSpaceScale,
   strokeIntersectsEraserPath
 } from "../src/workspace/ink/strokeModel.js";
-import { analyzeLineIntent, recognizeHeldStroke, straightenedInkStroke } from "../src/workspace/ink/inkGestureRecognition.js";
+import { analyzeLineIntent, hasDeliberateScribbleRelease, recognizeHeldStroke, straightenedInkStroke } from "../src/workspace/ink/inkGestureRecognition.js";
 import { createEraserSession } from "../src/workspace/ink/eraserSession.js";
 import { shapeIntersectsEraserPath } from "../src/workspace/ink/shapeHitTesting.js";
 import { paintInkErasures } from "../src/workspace/ink/inkErasures.js";
@@ -227,4 +227,13 @@ test("while scrolling, only the page being read and blank neighbours keep raster
   assert.equal(deferDuringScroll(10, painted), true, "a page that already shows a bitmap waits");
   assert.equal(deferDuringScroll(20, blank), true, "off-screen overscan waits for the scroll to settle");
   assert.equal(deferDuringScroll(31, null), true);
+});
+
+test("fast handwriting cannot authorize destructive scribble recognition", () => {
+  for (const pause of [0, 16, 120, 499]) {
+    assert.equal(hasDeliberateScribbleRelease({ lastMoveAt: 1000, releaseAt: 1000 + pause, endDistancePx: 0 }), false);
+  }
+  assert.equal(hasDeliberateScribbleRelease({ lastMoveAt: 1000, releaseAt: 1600, endDistancePx: 9 }), false);
+  assert.equal(hasDeliberateScribbleRelease({ lastMoveAt: 1000, releaseAt: 1600, endDistancePx: 2 }), true);
+  assert.equal(hasDeliberateScribbleRelease({ releaseAt: 1600, endDistancePx: 0 }), false);
 });

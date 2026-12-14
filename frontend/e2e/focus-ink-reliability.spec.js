@@ -892,3 +892,43 @@ test('dense precision previews keep native pixels and exact one-step history', a
   await page.getByRole('button',{name:'Redo (Ctrl+Shift+Z)'}).click();
   await expect.poll(()=>savedAnnotations(page)).toEqual(committed);
 });
+
+test("rapid overlapping handwriting stays saved even with scribble erase enabled", async ({ page }) => {
+  await mockAuthenticatedWorkspace(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("lock-in.catalog-workspace.settings.v1", JSON.stringify({
+      scribbleToErase: true, drawAndHold: false, circleToErase: false
+    }));
+  });
+  await openWorkspace(page);
+  const stage = page.locator(".workspace-v2-document-stage");
+  const bounds = await firstPageBox(page);
+  const x = bounds.x + bounds.width * .30;
+  const y = bounds.y + bounds.height * .33;
+  // Keep all successive down/move/up sequences inside one browser task.
+  // React may not have rendered the previous committed stroke yet.
+  await stage.evaluate((node, { x, y }) => {
+    const send = (type, pointerId, clientX, clientY) => node.dispatchEvent(new PointerEvent(type, {
+      pointerId, pointerType: "pen", isPrimary: true, clientX, clientY,
+      button: 0, buttons: type === "pointerup" ? 0 : 1,
+      pressure: type === "pointerup" ? 0 : .5, width: 2, height: 2,
+      bubbles: true, cancelable: true
+    }));
+    for (let stroke = 0; stroke < 12; stroke += 1) {
+      const id = 810 + stroke;
+      const points = Array.from({ length: 36 }, (_, index) => ({
+        x: x + Math.sin(index * .57) * 23 + stroke * 2,
+        y: y + Math.sin(index * 1.12) * 14 + stroke * 2
+      }));
+      send("pointerdown", id, points[0].x, points[0].y);
+      for (const point of points.slice(1)) send("pointermove", id, point.x, point.y);
+      send("pointerup", id, points.at(-1).x, points.at(-1).y);
+    }
+  }, { x, y });
+  await expect.poll(async () => (await savedAnnotations(page)).filter(item => item.type === "pen").length).toBe(12);
+  const saved = await savedAnnotations(page);
+  expect(new Set(saved.map(item => item.id)).size).toBe(12);
+  await page.reload();
+  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await expect.poll(async () => (await savedAnnotations(page)).filter(item => item.type === "pen").length).toBe(12);
+});

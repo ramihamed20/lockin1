@@ -146,6 +146,17 @@ export function analyzeScribbleGesture(points) {
   return { recognized, confidence, bounds, signals: { length, diagonal, direct, density, changes, intersections, compactness } };
 }
 
+/**
+ * Destructive gestures require positive intent: a stationary end pause before
+ * pointerup. Fast handwriting, including dense overlapping letter shapes,
+ * must always be stored as ink rather than deleting existing annotations.
+ */
+export function hasDeliberateScribbleRelease({ lastMoveAt, releaseAt, endDistancePx } = {}) {
+  return Number.isFinite(lastMoveAt) && Number.isFinite(releaseAt)
+    && releaseAt - lastMoveAt >= 500
+    && Number.isFinite(endDistancePx) && endDistancePx <= 8;
+}
+
 export function analyzeClosedGesture(points, { unitsPerCssPixel = 1 } = {}) {
   const source = Array.isArray(points) ? points : [];
   const bounds = gestureBounds(source);

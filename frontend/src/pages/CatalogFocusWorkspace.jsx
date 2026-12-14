@@ -151,6 +151,7 @@ import { createPrecisionEraser } from "../workspace/ink/precisionEraser.js";
 import {
   analyzeClosedGesture,
   analyzeScribbleGesture,
+  hasDeliberateScribbleRelease,
   gestureBounds,
   recognizeHeldStroke,
   equalSidedEnd,
@@ -772,7 +773,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const [shapeSnapGrid, setShapeSnapGrid] = useState(storedWorkspaceSettings.shapeSnapGrid === true);
   const [shapeAngle, setShapeAngle] = useState(Number(storedWorkspaceSettings.shapeAngle) || 0);
   const [lassoMode, setLassoMode] = useState("freeform");
-  const [scribbleToErase, setScribbleToErase] = useState(storedWorkspaceSettings.scribbleToErase !== false);
+  const [scribbleToErase, setScribbleToErase] = useState(storedWorkspaceSettings.scribbleToErase === true);
   const [drawAndHold, setDrawAndHold] = useState(storedWorkspaceSettings.drawAndHold !== false);
   const [eraserSize, setEraserSize] = useState(() => Math.max(6, Math.min(48, Number(storedWorkspaceSettings.eraserSize) || 8)));
   const [eraserMode, setEraserMode] = useState(() => ERASER_MODES.has(storedWorkspaceSettings.eraserMode) ? storedWorkspaceSettings.eraserMode : ERASER_MODE.PRECISION);
@@ -1202,15 +1203,14 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   usePageTitle(sheet ? `${sheet.title} · ${summaryMode ? t("materials.sheetSummary") : t("focus.workspace")}` : t("route.focus"));
 
   const updateAnnotations = useCallback((updater) => {
-    setAnnotations((current) => {
-      const next = typeof updater === "function" ? updater(current) : updater;
-      annotationsRef.current = next;
-      return next;
-    });
+    // Pointer events and reconciliation can run before React commits its
+    // queued render. The ref is the authoritative latest local command state.
+    const next = typeof updater === "function" ? updater(annotationsRef.current) : updater;
+    annotationsRef.current = next;
+    setAnnotations(next);
   }, []);
 
   useEffect(() => {
-    annotationsRef.current = annotations;
     performanceMonitorRef.current.annotationSnapshot(annotations);
   }, [annotations]);
   useEffect(() => {
@@ -2883,14 +2883,16 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (!handoff) return undefined;
     if (annotations.some((annotation) => annotation.id === handoff.id)) {
       inkHandoffRef.current = null;
-      liveStrokeCanvasRef.current?.clear();
+      // A newer stroke may already own the canvas before this render lands.
+      if (!draftRef.current && liveStrokeCanvasRef.current?.pageNumber === handoff.page) liveStrokeCanvasRef.current.clear();
       return undefined;
     }
     // The stroke never arrived (undo, or a gesture claimed it). Do not strand
     // pixels the workspace can no longer account for.
     const timer = window.setTimeout(() => {
+      if (inkHandoffRef.current !== handoff) return;
       inkHandoffRef.current = null;
-      liveStrokeCanvasRef.current?.clear();
+      if (!draftRef.current && liveStrokeCanvasRef.current?.pageNumber === handoff.page) liveStrokeCanvasRef.current.clear();
     }, 1_200);
     return () => window.clearTimeout(timer);
   }, [annotations]);
@@ -3158,8 +3160,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     }, HOLD_RECOGNITION_MS);
   }
 
-  function scribbleEraseTargets(stroke) {
-    if (!scribbleToErase || stroke?.type !== "pen") return [];
+  function scribbleEraseTargets(stroke, deliberateRelease) {
+    if (!scribbleToErase || !deliberateRelease || stroke?.type !== "pen") return [];
     const analysis = analyzeScribbleGesture(stroke.points);
     if (!analysis.recognized || !analysis.bounds) return [];
     const radius = Math.max(5, stroke.width * 1.25);
@@ -3170,9 +3172,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       height: analysis.bounds.height + radius * 2
     });
     return candidates.filter((annotation) => {
-      if (!["pen", "pencil", "highlighter"].includes(annotation.type)) return false;
+      if (annotation.locked || !["pen", "pencil", "highlighter"].includes(annotation.type)) return false;
       const coverage = strokeEraseCoverage(annotation, stroke.points, radius);
-      return coverage.coverage >= .12 || coverage.intersectionRuns >= 2;
+      return coverage.coverage >= .30 && coverage.intersectionRuns >= 2;
     });
   }
 
@@ -3338,7 +3340,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       runCommand({ type: "replace", before: [gesture.holdRawStroke], after: [draft] });
       return;
     }
-    if (!isLiveStroke(draft) || draft.points?.length < 2) return;
+    if (!isLiveStroke(draft) || !draft.points?.length) return;
     runCommand({
       type: "add",
       items: [{ ...draft, points: [...draft.points] }]
@@ -3354,6 +3356,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     gesture.drawingPointerId = event.pointerId;
     gesture.drawingPointerType = event.pointerType;
     gesture.annotationPage = annotationPage;
+    gesture.lastInkMoveAt = event.timeStamp;
     gesture.predictedStrokePoints = [];
     gesture.holdRawStroke = null;
     gesture.holdRecognition = null;
@@ -4690,6 +4693,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       // The controller owns the mutable gesture-local buffer; React only sees
       // the finished annotation command.
       const nativeEvent = event.nativeEvent || event;
+      gesture.lastInkMoveAt = event.timeStamp;
       if (inkInputControllerRef.current.hasActivePointer(event.pointerId)) {
         inkInputControllerRef.current.append(nativeEvent);
         gesture.predictedStrokePoints = inkInputControllerRef.current.predicted(nativeEvent);
@@ -4830,6 +4834,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       applyHeldRecognition(draftRef.current?.id);
     }
     const activeDraft = draftRef.current;
+    const lastInkPoint = activeDraft?.points?.at(-1);
+    const releasedAt = isLiveStroke(activeDraft) && lastInkPoint
+      ? documentPoint(event.clientX, event.clientY, activeDraft.page) : null;
+    const deliberateScribbleRelease = hasDeliberateScribbleRelease({
+      lastMoveAt: gesture.lastInkMoveAt,
+      releaseAt: event.timeStamp,
+      endDistancePx: releasedAt && lastInkPoint
+        ? pagePointScreenDistance(releasedAt, lastInkPoint, activeDraft.page) : Infinity
+    });
     if (isLiveStroke(activeDraft) && !gesture.holdRecognition && inkInputControllerRef.current.hasActivePointer(event.pointerId)) {
       inkInputControllerRef.current.finish(event.nativeEvent || event);
       gesture.predictedStrokePoints = [];
@@ -4884,7 +4897,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         const recognition = isLiveStroke(committed) && drawAndHold && !gesture.holdRecognition && committed.points.length >= 2
           ? recognizeHeldStroke(committed.points, { unitsPerCssPixel: pageUnitsPerCssPixel(committed.page), aspect }) : null;
         const decorative = ["star", "zigzag"].includes(recognition?.kind) && committed.type !== "highlighter";
-        const scribbled = isLiveStroke(committed) && !decorative ? scribbleEraseTargets(draft) : [];
+        const scribbled = isLiveStroke(committed) && !decorative ? scribbleEraseTargets(draft, deliberateScribbleRelease) : [];
         let recognizedShape = null;
         if (!scribbled.length && recognition) {
           if (recognition?.kind === "line") {
