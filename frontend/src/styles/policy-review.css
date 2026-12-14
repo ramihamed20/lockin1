@@ -3,6 +3,53 @@
     box-sizing: border-box;
     line-height: 1.7;
     overflow-wrap: anywhere;
+    max-inline-size: 920px;
+    inline-size: min(100%, 920px);
+  }
+
+  .policy-review .public-info-header {
+    border-block-end: 2px solid #d5a346;
+    padding-block-end: 1.25rem;
+  }
+
+  .policy-review-revision-note {
+    font-size: .875rem;
+    opacity: .85;
+  }
+
+  .policy-review .public-info-section h2 {
+    display: flex;
+    align-items: baseline;
+    gap: .65rem;
+  }
+
+  .policy-clause-number {
+    font-variant-numeric: tabular-nums;
+    font-size: .8em;
+    font-weight: 700;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: #d5a346;
+    text-underline-offset: .25em;
+  }
+
+  .policy-clause {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: .55rem;
+    align-items: baseline;
+  }
+
+  .policy-clause-id {
+    font-size: .8rem;
+    font-variant-numeric: tabular-nums;
+    opacity: .75;
+  }
+
+  .policy-review .policy-review-index {
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
   }
 
   .policy-review h2 {

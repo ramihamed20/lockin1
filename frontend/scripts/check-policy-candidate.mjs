@@ -21,7 +21,7 @@ for (const engine of [chromium, webkit]) {
       assert.equal(await page.locator("html").getAttribute("lang"), lang);
       assert.equal(await page.locator("main").getAttribute("dir"), dir);
       assert.deepEqual(await page.locator(".public-info-section h2").allTextContents(),
-        CANDIDATE_SECTIONS.map(({ title }) => title[lang]));
+        CANDIDATE_SECTIONS.map(({ title }, index) => `${String(index + 1).padStart(2, "0")}${title[lang]}`));
       assert.equal(await page.locator("input, button, form").count(), 0);
 
       for (const viewport of viewports) {
@@ -43,13 +43,11 @@ for (const engine of [chromium, webkit]) {
           outline: true,
         });
       }
-      const downloadUrl = await page.locator("a[download]").getAttribute("href");
-      const pdf = await page.request.get(new URL(downloadUrl, base).href);
-      assert(pdf.ok());
-      assert((await pdf.body()).subarray(0, 5).equals(Buffer.from("%PDF-")));
+      assert.equal(await page.locator("a[download]").count(), 0, "Older PDFs must not be presented as the revised web candidate");
+      assert.equal(await page.locator(".policy-clause").count(), CANDIDATE_SECTIONS.reduce((total, section) => total + section.paragraphs.length, 0));
       await page.locator(`.policy-review-language a[lang="${lang === "ar" ? "en" : "ar"}"]`).click();
       await page.locator(`html[lang="${lang === "ar" ? "en" : "ar"}"] h1`).waitFor();
-      console.log(`${engine.name()} ${lang}: three viewports, section links, language switch and PDF passed`);
+      console.log(`${engine.name()} ${lang}: three viewports, section links, numbered clauses and language switch passed`);
     }
   } finally {
     await browser.close();

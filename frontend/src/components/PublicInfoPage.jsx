@@ -29,6 +29,7 @@ export function PublicInfoPage({ page }) {
           <h1 id="public-info-title">{title}</h1>
           <p>{arabic ? "إصدار" : "Version"}: {POLICY_VERSION} · 16 October 2026</p>
           <a href={POLICY_PDF} download>{arabic ? "تنزيل السياسات كاملة بصيغة PDF" : "Download the complete Arabic policies (PDF)"}</a>
+          {__LOCKIN_MOTION6_STAGING__ && <p><a href={`/policy-review.html?lang=${arabic ? "ar" : "en"}`}>{arabic ? "معاينة مسودة سياسات 2026.12 (غير سارية)" : "Preview the 2026.12 draft policies (not effective)"}</a></p>}
         </header>
         <div lang="ar" dir="rtl">
           {effectiveAt && <p className="public-info-meta">تاريخ بدء السريان المعلن: <time dateTime={effectiveAt}>{new Date(effectiveAt).toLocaleString("ar-LY", { timeZone: "Africa/Tripoli" })}</time> (توقيت ليبيا).</p>}

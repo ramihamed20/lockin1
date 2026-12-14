@@ -170,13 +170,16 @@ export default defineConfig(async ({ mode, command }) => {
   build: {
     sourcemap: false,
     rollupOptions: {
-      ...(process.env.LOCKIN_E2E_CATALOG === "1" ? {
+      ...(process.env.LOCKIN_E2E_CATALOG === "1" || /^staging-[0-9a-f]{40}$/i.test(appVersion) ? {
         input: {
           app: fileURLToPath(new URL("./index.html", import.meta.url)),
-          ...Object.fromEntries(["companion-ready", "companion-import", "profile-companion"].map(name => [
+          ...(process.env.LOCKIN_E2E_CATALOG === "1" ? Object.fromEntries(["companion-ready", "companion-import", "profile-companion"].map(name => [
             `e2e/fixtures/${name}/index`,
             fileURLToPath(new URL(`./e2e/fixtures/${name}/index.html`, import.meta.url))
-          ]))
+          ])) : {}),
+          ...(/^staging-[0-9a-f]{40}$/i.test(appVersion) ? {
+            "policy-review": fileURLToPath(new URL("./policy-review.html", import.meta.url))
+          } : {})
         }
       } : {}),
       output: {
@@ -302,6 +305,7 @@ export default defineConfig(async ({ mode, command }) => {
           )
         })],
         globIgnores: [
+          "assets/policy-review-*",
           "assets/pdf.worker*",
           "assets/pdf-*",
           "assets/CatalogFocusWorkspace-*",
