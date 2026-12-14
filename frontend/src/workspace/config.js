@@ -5,7 +5,8 @@ export const WORKSPACE_ZOOM = Object.freeze({
   maximum: 5,
   catalogMaximum: 5,
   pinchSensitivity: .48,
-  wheelSensitivity: 0.00011,
+  wheelSensitivity: 0.0007,
+  wheelMaximumDelta: 240,
   wheelSettleMs: 120
 });
 

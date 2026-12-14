@@ -5299,7 +5299,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     }
     gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : event.clientX;
     gesture.pinch.currentFocalY = event.clientY;
-    const zoomDelta = Math.max(-60, Math.min(60, event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 60 : 1)));
+    const wheelLimit = WORKSPACE_ZOOM.wheelMaximumDelta;
+    const deltaPixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? wheelLimit : 1);
+    const zoomDelta = Math.max(-wheelLimit, Math.min(wheelLimit, deltaPixels));
     const baseRaw = Number.isFinite(gesture.pinch.rawScale) ? gesture.pinch.rawScale : gesture.pinch.currentScale;
     const rawScale = Math.max(MIN_FOCUS_ZOOM * .2, Math.min(MAX_FOCUS_ZOOM * 4, baseRaw * Math.exp(-zoomDelta * WORKSPACE_ZOOM.wheelSensitivity)));
     gesture.pinch.rawScale = rawScale;
