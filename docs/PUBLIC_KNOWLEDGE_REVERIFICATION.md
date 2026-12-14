@@ -1,3 +1,17 @@
+## 14 December 2026 — Wheel input and zoom-lock source review (pre-deployment)
+
+Compared the complete watched reader file against the preceding verified evidence.
+The only changes are bounded wheel delta normalization, an early zoom-lock guard,
+and passing the existing zoom-lock state to the two zoom control components.
+No annotation persistence, ownership, original PDF bytes, content entitlement,
+Active Study readiness, grading, question inventory, or Pomodoro logic changed.
+The published notes, eraser, privacy, PDF-original and conditional Active Study
+help claims therefore retain their existing scope. Only the watched reader digest
+was refreshed to `147d63b4ae2d608697ae5f9a4fb2540f0a885976c602617240f1426ba4b49543` (UTF-8, normalized LF). Wheel sensitivity remains
+within the existing motion unit-test ceiling. This is an exact source-diff review,
+not a browser test pass or certification of production. The evidence verifier and
+all mandatory CI gates remain in force; browser verification is still pending.
+
 ## 20 November 2026 — Per-sheet download/export administration (pre-deployment)
 
 Reviewed the new logical-sheet `LearningObject.block_file_export` policy and the

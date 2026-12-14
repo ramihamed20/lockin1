@@ -87,6 +87,8 @@ test("zoom sensitivity stays controlled and workspace source preserves post-zoom
   const fs = await import("node:fs");
   const { WORKSPACE_ZOOM } = await import("../src/workspace/config.js");
   assert.ok(WORKSPACE_ZOOM.wheelSensitivity <= 0.0004, `expected controlled wheelSensitivity, got ${WORKSPACE_ZOOM.wheelSensitivity}`);
+  const wheelStep = Math.exp(Math.min(120, WORKSPACE_ZOOM.wheelMaximumDelta) * WORKSPACE_ZOOM.wheelSensitivity);
+  assert.ok(wheelStep > 1.02 && wheelStep < 1.08, "a conventional wheel step must be responsive without jumping");
   const workspace = fs.readFileSync(new URL("../src/pages/CatalogFocusWorkspace.jsx", import.meta.url), "utf8");
   assert.match(workspace, /function flushPendingZoom\(/);
   assert.match(workspace, /if \(stage && pinch\.active\)/);
