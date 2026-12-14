@@ -20,8 +20,12 @@ from apps.assessments.events import QuizAttemptSubmitted
 from apps.assessments.models import Attempt, AttemptResult
 from apps.content.models import CatalogSubject, LearningObject, StudyAssistanceIdea
 from apps.entitlements.services import entitlement_decision
-from apps.focus.events import ActiveStudyCheckpointFailed, ActiveStudyExamPassed
-from apps.focus.models import ActiveStudyAttempt
+from apps.focus.events import (
+    ActiveStudyCheckpointFailed,
+    ActiveStudyExamPassed,
+    FocusSessionCompleted,
+)
+from apps.focus.models import ActiveStudyAttempt, FocusSession
 from apps.questions.events import QuestionAnswerRecorded, WrittenAttemptGraded, WrittenExamCompleted
 from apps.questions.models import (
     Question,
@@ -265,6 +269,7 @@ def register_learning_subscribers() -> None:
     domain_events.subscribe(WrittenExamCompleted, _on_written_exam_completed)
     domain_events.subscribe(ActiveStudyExamPassed, _on_active_study_pass)
     domain_events.subscribe(ActiveStudyCheckpointFailed, _on_active_study_failure)
+    domain_events.subscribe(FocusSessionCompleted, _on_focus_session_completed)
 
     from django.db.models.signals import post_delete, post_save
 
@@ -402,7 +407,7 @@ def _complete_matching_task(item: StudyPlanItem) -> None:
 
 @transaction.atomic
 def reconcile_question_answer(*, user_id: UUID, answer_id: UUID) -> None:
-    """Complete a question task only once every ID in its issued batch was graded."""
+    """Reconcile question answers: update page evidence, partial batch progress, and completions."""
     user = _eligible_student(user_id)
     if user is None:
         return
@@ -412,24 +417,57 @@ def reconcile_question_answer(*, user_id: UUID, answer_id: UUID) -> None:
             user=user,
             version_id=F("question__published_version_id"),
         )
-        .select_related("version__source_learning_object")
+        .select_related("version__source_learning_object__published_version")
         .first()
     )
     sheet = answer.version.source_learning_object if answer else None
     if answer is None or sheet is None or sheet.published_version_id is None:
         return
+    from .tracking_v3 import (
+        record_activity_slice_from_domain_event,
+        record_question_page_evidence,
+    )
+    from .v3_models import StudyActivitySlice
+
+    if sheet.published_version is not None:
+        record_question_page_evidence(
+            user=user,
+            content_version=sheet.published_version,
+            source_page=answer.version.source_page,
+            is_correct=answer.is_correct,
+            difficulty=str(answer.version.difficulty or ""),
+        )
     queue_progress_replan(user)
     tasks = list(
         _open_tasks(user, activity=StudyPlanItem.Activity.QUESTIONS)
         .filter(content_version_id=sheet.published_version_id)
         .select_related("content_version__learning_object")
     )
-    _complete_question_batches(
-        user, [task for task in tasks if str(answer.question_id) in task.question_ids]
+    matching = [task for task in tasks if str(answer.question_id) in task.question_ids]
+    completed_ids = _complete_question_batches(user, matching)
+    classification = (
+        StudyActivitySlice.Classification.SCHEDULED
+        if matching
+        else StudyActivitySlice.Classification.ADDITIONAL
+    )
+    record_activity_slice_from_domain_event(
+        user=user,
+        event_seed=f"question_answer:{answer.pk}",
+        activity=StudyActivitySlice.Activity.QUESTIONS,
+        classification=classification,
+        started_at=answer.answered_at,
+        ended_at=answer.answered_at,
+        reported_active_seconds=0,
+        sheet=sheet,
+        content_version=sheet.published_version,
+        completed_task_ids=completed_ids,
     )
 
 
-def _complete_question_batches(user: User, tasks: list[StudyPlanItem]) -> None:
+def _complete_question_batches(user: User, tasks: list[StudyPlanItem]) -> list[str]:
+    completed_ids: list[str] = []
+    if not tasks:
+        return completed_ids
     graded_questions = {
         str(question_id): (str(version_id), sheet_id)
         for question_id, version_id, sheet_id in QuestionAnswer.objects.filter(
@@ -440,6 +478,7 @@ def _complete_question_batches(user: User, tasks: list[StudyPlanItem]) -> None:
             version_id=F("question__published_version_id"),
         ).values_list("question_id", "version_id", "version__source_learning_object_id")
     }
+    now = timezone.now()
     for task in tasks:
         version = task.content_version
         if (
@@ -456,6 +495,49 @@ def _complete_question_batches(user: User, tasks: list[StudyPlanItem]) -> None:
         pinned = task.pool_item.question_version_ids if task.pool_item else {}
         if graded.keys() == set(task.question_ids) and (not pinned or graded == pinned):
             _complete_matching_task(task)
+            completed_ids.append(str(task.pk))
+        elif graded:
+            # Record partial batch progress without completing the task prematurely.
+            if task.status == StudyPlanItem.Status.PLANNED:
+                task.status = StudyPlanItem.Status.IN_PROGRESS
+                task.status_changed_at = now
+                task.evidence_source = "objective"
+                task.revision += 1
+                task.save(
+                    update_fields=[
+                        "status",
+                        "status_changed_at",
+                        "evidence_source",
+                        "revision",
+                        "updated_at",
+                    ]
+                )
+            pool = task.pool_item
+            if (
+                pool is not None
+                and pool.question_ids
+                and pool.state != TaskPoolItem.State.COMPLETED
+            ):
+                total_q = len(pool.question_ids)
+                remaining_q = max(0, total_q - len(graded))
+                pool.remaining_minutes = max(
+                    1, round(pool.estimated_minutes * remaining_q / max(1, total_q))
+                )
+                pool.completed_minutes = max(0, pool.estimated_minutes - pool.remaining_minutes)
+                pool.state = TaskPoolItem.State.IN_PROGRESS
+                pool.evidence_source = TaskPoolItem.EvidenceSource.OBJECTIVE
+                pool.revision += 1
+                pool.save(
+                    update_fields=[
+                        "remaining_minutes",
+                        "completed_minutes",
+                        "state",
+                        "evidence_source",
+                        "revision",
+                        "updated_at",
+                    ]
+                )
+    return completed_ids
 
 
 def _on_question_answer(event: QuestionAnswerRecorded) -> None:
@@ -467,20 +549,45 @@ def _on_mastery_exam_submitted(event: QuizAttemptSubmitted) -> None:
     user = _eligible_student(event.user_id)
     if user is None:
         return
-    result = AttemptResult.objects.filter(
-        pk=event.result_id,
-        attempt_id=event.attempt_id,
-        attempt__user=user,
-        attempt__quiz_version_id=event.quiz_version_id,
-        attempt__status=Attempt.Status.SUBMITTED,
-        answered_count__gt=0,
-    ).first()
+    result = (
+        AttemptResult.objects.filter(
+            pk=event.result_id,
+            attempt_id=event.attempt_id,
+            attempt__user=user,
+            attempt__quiz_version_id=event.quiz_version_id,
+            attempt__status=Attempt.Status.SUBMITTED,
+            answered_count__gt=0,
+        )
+        .select_related("attempt")
+        .first()
+    )
     if result is None:
         return
+    completed_ids: list[str] = []
     for task in _open_tasks(user, activity=StudyPlanItem.Activity.COMPREHENSIVE_EXAM).filter(
         pool_item__quiz_version_id=event.quiz_version_id, created_at__lte=result.submitted_at
     ):
         _complete_matching_task(task)
+        completed_ids.append(str(task.pk))
+    from .tracking_v3 import record_activity_slice_from_domain_event
+    from .v3_models import StudyActivitySlice
+
+    started = result.attempt.started_at or result.submitted_at
+    duration_secs = max(0, int((result.submitted_at - started).total_seconds()))
+    record_activity_slice_from_domain_event(
+        user=user,
+        event_seed=f"quiz_attempt:{result.attempt_id}",
+        activity=StudyActivitySlice.Activity.COMPREHENSIVE_EXAM,
+        classification=(
+            StudyActivitySlice.Classification.SCHEDULED
+            if completed_ids
+            else StudyActivitySlice.Classification.ADDITIONAL
+        ),
+        started_at=started,
+        ended_at=result.submitted_at,
+        reported_active_seconds=duration_secs,
+        completed_task_ids=completed_ids,
+    )
 
 
 @transaction.atomic
@@ -492,11 +599,45 @@ def _on_review_answer(event: ReviewAnswerRecorded) -> None:
     if answer is None:
         return
     queue_progress_replan(user)
+    completed_ids: list[str] = []
     for task in _open_tasks(user, activity=StudyPlanItem.Activity.REVIEW).filter(
         review_item_id=answer.review_item_id,
         created_at__lte=answer.answered_at,
     ):
         _complete_matching_task(task)
+        completed_ids.append(str(task.pk))
+    from datetime import timedelta
+
+    from .tracking_v3 import (
+        record_activity_slice_from_domain_event,
+        update_practice_speed_profile,
+    )
+    from .v3_models import StudyActivitySlice
+
+    active_secs = max(0, int(answer.active_seconds or 0))
+    if active_secs > 0:
+        update_practice_speed_profile(
+            user=user, active_seconds=active_secs, question_count=1, now=answer.answered_at
+        )
+    is_weekly = str(answer.context or "").lower().startswith("weekly")
+    record_activity_slice_from_domain_event(
+        user=user,
+        event_seed=f"review_answer:{answer.pk}",
+        activity=(
+            StudyActivitySlice.Activity.WEEKLY_RECALL
+            if is_weekly
+            else StudyActivitySlice.Activity.REVIEW
+        ),
+        classification=(
+            StudyActivitySlice.Classification.SCHEDULED
+            if completed_ids
+            else StudyActivitySlice.Classification.ADDITIONAL
+        ),
+        started_at=answer.answered_at - timedelta(seconds=active_secs),
+        ended_at=answer.answered_at,
+        reported_active_seconds=active_secs,
+        completed_task_ids=completed_ids,
+    )
 
 
 @transaction.atomic
@@ -591,7 +732,10 @@ def _complete_written_batches(user: User, tasks: list[StudyPlanItem]) -> None:
 
 
 def reconcile_open_plan_evidence(user: User) -> None:
-    """Recover persisted grades before replacing projections, under the account lock."""
+    """Recover persisted grades and objective reading evidence before replacing projections."""
+    from .tracking_v3 import reconcile_open_reading_evidence
+
+    reconcile_open_reading_evidence(user)
     activity = StudyPlanItem.Activity
     review_answer = ReviewAnswerLog.objects.filter(
         user=user,
@@ -706,10 +850,50 @@ def _on_active_study_pass(event: ActiveStudyExamPassed) -> None:
     user = _eligible_student(event.user_id)
     if user is None:
         return
+    attempt = ActiveStudyAttempt.objects.filter(
+        pk=event.attempt_id,
+        run_id=event.run_id,
+        run__user=user,
+        run__sheet_id=event.sheet_id,
+        passed=True,
+        submitted_at__isnull=False,
+    ).first()
+    completed_ids: list[str] = []
     for task in _matching_checkpoint_tasks(
         user, attempt_id=event.attempt_id, run_id=event.run_id, sheet_id=event.sheet_id, passed=True
     ):
         _complete_checkpoint(task)
+        completed_ids.append(str(task.pk))
+    if attempt is not None:
+        from .tracking_v3 import (
+            record_active_study_page_evidence,
+            record_activity_slice_from_domain_event,
+        )
+        from .v3_models import StudyActivitySlice
+
+        page_res = record_active_study_page_evidence(
+            user=user,
+            attempt=attempt,
+            passed=True,
+        )
+        completed_ids.extend(page_res.get("completed_reading_tasks", []))
+        started = attempt.created_at
+        ended = attempt.submitted_at or timezone.now()
+        duration_secs = max(0, int((ended - started).total_seconds()))
+        record_activity_slice_from_domain_event(
+            user=user,
+            event_seed=f"active_study_pass:{attempt.pk}",
+            activity=StudyActivitySlice.Activity.ACTIVE_STUDY,
+            classification=(
+                StudyActivitySlice.Classification.SCHEDULED
+                if completed_ids
+                else StudyActivitySlice.Classification.ADDITIONAL
+            ),
+            started_at=started,
+            ended_at=ended,
+            reported_active_seconds=duration_secs,
+            completed_task_ids=completed_ids,
+        )
 
 
 def _complete_checkpoint(task: StudyPlanItem) -> None:
@@ -737,10 +921,26 @@ def _complete_checkpoint(task: StudyPlanItem) -> None:
 @transaction.atomic
 def _on_active_study_failure(event: ActiveStudyCheckpointFailed) -> None:
     user = _eligible_student(event.user_id)
-    if (
-        user is None
-        or StudyEvidence.objects.filter(user=user, client_request_id=event.attempt_id).exists()
-    ):
+    if user is None:
+        return
+    attempt = ActiveStudyAttempt.objects.filter(
+        pk=event.attempt_id,
+        run_id=event.run_id,
+        run__user=user,
+        run__sheet_id=event.sheet_id,
+        passed=False,
+        submitted_at__isnull=False,
+    ).first()
+    if attempt is not None:
+        from .tracking_v3 import record_active_study_page_evidence
+
+        record_active_study_page_evidence(
+            user=user,
+            attempt=attempt,
+            passed=False,
+            weak_pages=list(event.weak_pages),
+        )
+    if StudyEvidence.objects.filter(user=user, client_request_id=event.attempt_id).exists():
         return
     match = _matching_checkpoint_tasks(
         user,
@@ -802,3 +1002,29 @@ def _on_active_study_failure(event: ActiveStudyCheckpointFailed) -> None:
             created_remedial = True
     if created_remedial:
         queue_progress_replan(user)
+
+
+@transaction.atomic
+def _on_focus_session_completed(event: FocusSessionCompleted) -> None:
+    """Record Focus/Pomodoro session time without completing reading or assessment tasks."""
+    user = _eligible_student(event.user_id)
+    if user is None or event.active_duration_seconds <= 0:
+        return
+    session = FocusSession.objects.filter(pk=event.session_id, user=user).first()
+    if session is None:
+        return
+    from .tracking_v3 import record_activity_slice_from_domain_event
+    from .v3_models import StudyActivitySlice
+
+    started = session.started_at
+    ended = session.ended_at or timezone.now()
+    record_activity_slice_from_domain_event(
+        user=user,
+        event_seed=f"focus_session:{session.pk}",
+        activity=StudyActivitySlice.Activity.FOCUS,
+        classification=StudyActivitySlice.Classification.ADDITIONAL,
+        started_at=started,
+        ended_at=ended,
+        reported_active_seconds=int(event.active_duration_seconds),
+        completed_task_ids=[],
+    )

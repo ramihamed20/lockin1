@@ -1025,3 +1025,276 @@ class PlanPatchProposal(models.Model):
 
     def __str__(self) -> str:
         return f"PlanPatchProposal({self.user_id}, {self.patch_type}, {self.status})"
+
+
+class PageLearningEvidence(models.Model):
+    """Per-page learning dimensions strictly scoped to (user, version, file, edition, page).
+
+    Maintains independent dimensions so a failed assessment never erases valid reading
+    coverage, and page coverage never transfers across editions or unverified versions.
+    """
+
+    class ReadingSource(models.TextChoices):
+        NONE = "", "Not recorded"
+        AUTOMATIC = "automatic", "Automatic reading tracking"
+        ACTIVE_STUDY = "active_study", "Active Study evidence"
+        VERSION_MAPPED = "version_mapped", "Verified version page map"
+        SELF_REPORTED = "self_reported", "Self-reported fallback"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="page_learning_evidence",
+    )
+    sheet = models.ForeignKey(
+        "content.LearningObject",
+        on_delete=models.CASCADE,
+        related_name="page_learning_evidence",
+    )
+    catalog_subject = models.ForeignKey(
+        "content.CatalogSubject",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="page_learning_evidence",
+    )
+    content_version = models.ForeignKey(
+        "content.LearningObjectVersion",
+        on_delete=models.CASCADE,
+        related_name="page_learning_evidence",
+    )
+    source_file = models.ForeignKey(
+        "files.ManagedFile",
+        on_delete=models.CASCADE,
+        related_name="page_learning_evidence",
+    )
+    edition = models.CharField(max_length=16, default="university")
+    physical_page = models.PositiveIntegerField()
+    logical_page_label = models.CharField(max_length=32, blank=True, default="")
+    bank_revision = models.PositiveIntegerField(null=True, blank=True)
+    difficulty = models.CharField(max_length=16, blank=True, default="")
+
+    # Dimension 1: Reading coverage
+    reading_covered = models.BooleanField(default=False)
+    reading_covered_at = models.DateTimeField(null=True, blank=True)
+    reading_active_seconds = models.PositiveIntegerField(default=0)
+    reading_interaction_count = models.PositiveIntegerField(default=0)
+    reading_sessions_count = models.PositiveIntegerField(default=0)
+    reading_source = models.CharField(
+        max_length=20,
+        choices=ReadingSource.choices,
+        default=ReadingSource.NONE,
+        blank=True,
+    )
+
+    # Dimension 2: Assessment attempted & passed
+    assessment_attempted = models.BooleanField(default=False)
+    assessment_attempts_count = models.PositiveIntegerField(default=0)
+    assessment_correct_count = models.PositiveIntegerField(default=0)
+    assessment_passed = models.BooleanField(default=False)
+    assessment_passed_at = models.DateTimeField(null=True, blank=True)
+
+    # Dimension 3: Mastery established
+    mastery_established = models.BooleanField(default=False)
+    mastery_established_at = models.DateTimeField(null=True, blank=True)
+
+    # Dimension 4: Review / remediation required
+    review_required = models.BooleanField(default=False)
+    review_required_reason = models.CharField(max_length=48, blank=True, default="")
+
+    last_tracked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("physical_page",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "content_version", "source_file", "edition", "physical_page"),
+                name="sp3_page_evidence_unique",
+            ),
+            models.CheckConstraint(
+                condition=Q(physical_page__gte=1),
+                name="sp3_page_evidence_page_gte_1",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("user", "content_version", "edition", "reading_covered"),
+                name="sp3_page_ev_ver_cov_idx",
+            ),
+            models.Index(
+                fields=("user", "sheet", "edition"),
+                name="sp3_page_ev_sheet_ed_idx",
+            ),
+            models.Index(
+                fields=("user", "review_required"),
+                name="sp3_page_ev_review_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"PageLearningEvidence({self.user_id}, {self.content_version_id}, "
+            f"{self.edition}:p{self.physical_page}, {self.learning_state})"
+        )
+
+    @property
+    def learning_state(self) -> str:
+        """Primary derived summary state without erasing underlying independent dimensions."""
+        if self.review_required:
+            return "review_required"
+        if self.mastery_established:
+            return "mastery_established"
+        if self.assessment_passed:
+            return "assessment_passed"
+        if self.assessment_attempted:
+            return "assessment_attempted"
+        if self.reading_covered:
+            return "reading_covered"
+        return "not_studied"
+
+
+class StudyActivitySlice(models.Model):
+    """Idempotent, overlap-deduplicated ledger of observed and reconciled study activity.
+
+    Captures scheduled progress, additional study beyond today's plan, early future task
+    completion, repeated practice, and eligible outside-plan study without double-counting
+    overlapping time across devices, tabs, or split-screen panes.
+    """
+
+    class Activity(models.TextChoices):
+        READING = "reading", "Normal reading"
+        ACTIVE_READING = "active_reading", "Active reading"
+        ACTIVE_STUDY = "active_study", "Active Study"
+        QUESTIONS = "questions", "Questions"
+        WRITTEN = "written", "Written questions"
+        COMPREHENSIVE_EXAM = "comprehensive_exam", "Final / comprehensive exam"
+        REVIEW = "review", "Daily review"
+        WEEKLY_RECALL = "weekly_recall", "Weekly recall"
+        FOCUS = "focus", "Focus / Pomodoro session"
+
+    class Classification(models.TextChoices):
+        SCHEDULED = "scheduled", "Scheduled daily plan"
+        ADDITIONAL = "additional", "Additional study beyond daily plan"
+        EARLY_FUTURE = "early_future", "Future task completed early"
+        REPEATED_PRACTICE = "repeated_practice", "Repeated practice"
+        OUTSIDE_PLAN = "outside_plan", "Eligible material outside active plan"
+
+    class Provenance(models.TextChoices):
+        LIVE = "live", "Live"
+        OFFLINE_REPLAY = "offline_replay", "Offline replay"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="study_activity_slices",
+    )
+    client_event_id = models.UUIDField()
+    device_id = models.CharField(max_length=64, blank=True, default="")
+    session_id = models.UUIDField(null=True, blank=True)
+    activity = models.CharField(max_length=24, choices=Activity.choices, default=Activity.READING)
+    classification = models.CharField(
+        max_length=24,
+        choices=Classification.choices,
+        default=Classification.SCHEDULED,
+    )
+    provenance = models.CharField(
+        max_length=16,
+        choices=Provenance.choices,
+        default=Provenance.LIVE,
+    )
+
+    sheet = models.ForeignKey(
+        "content.LearningObject",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="study_activity_slices",
+    )
+    catalog_subject = models.ForeignKey(
+        "content.CatalogSubject",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="study_activity_slices",
+    )
+    content_version = models.ForeignKey(
+        "content.LearningObjectVersion",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="study_activity_slices",
+    )
+    source_file = models.ForeignKey(
+        "files.ManagedFile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="study_activity_slices",
+    )
+    catalog_document = models.ForeignKey(
+        "content.CatalogDocument",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="study_activity_slices",
+    )
+    edition = models.CharField(max_length=16, blank=True, default="university")
+
+    physical_pages = models.JSONField(default=list, blank=True)
+    qualified_pages = models.JSONField(default=list, blank=True)
+    logical_page_labels = models.JSONField(default=dict, blank=True)
+
+    started_at = models.DateTimeField()
+    ended_at = models.DateTimeField()
+    reported_active_seconds = models.PositiveIntegerField(default=0)
+    credited_active_seconds = models.PositiveIntegerField(default=0)
+    occurred_on = models.DateField()
+
+    completed_task_ids = models.JSONField(default=list, blank=True)
+    updated_task_ids = models.JSONField(default=list, blank=True)
+    additional_pages_count = models.PositiveIntegerField(default=0)
+    replan_queued = models.BooleanField(default=False)
+    xp_awarded = models.PositiveSmallIntegerField(default=0)
+    feedback = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-ended_at", "-created_at")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "client_event_id"),
+                name="sp3_activity_slice_event_unique",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_at__gte=F("started_at")),
+                name="sp3_activity_slice_window_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(xp_awarded=0),
+                name="sp3_activity_slice_zero_xp",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("user", "occurred_on", "classification"),
+                name="sp3_slice_user_day_cls_idx",
+            ),
+            models.Index(
+                fields=("user", "started_at", "ended_at"),
+                name="sp3_slice_user_window_idx",
+            ),
+            models.Index(
+                fields=("user", "activity", "occurred_on"),
+                name="sp3_slice_user_act_day_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"StudyActivitySlice({self.user_id}, {self.activity}, "
+            f"{self.classification}, {self.credited_active_seconds}s)"
+        )

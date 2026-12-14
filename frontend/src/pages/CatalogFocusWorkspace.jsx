@@ -83,6 +83,7 @@ import { useSheetSummaries } from "../workspace/summary/useSheetSummaries.js";
 import { sheetSummariesApi } from "../api/sheetSummaries.js";
 import { buildSummaryPdf, SUMMARY_COLORS } from "../workspace/summary/summaryPdf.js";
 import { useReadingSession } from "../hooks/useReadingSession.js";
+import { useAutomaticReadingTracker } from "../hooks/useAutomaticReadingTracker.js";
 import { subscribeConnection } from "../lib/connectionState.js";
 import { createCatalogServerSync } from "../workspace/catalog/catalogServerSync.js";
 import { SearchHighlights, SearchNavigator, useDocumentSearch } from "../workspace/catalog/DocumentSearchPanel.jsx";
@@ -686,6 +687,17 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const [virtualPages, setVirtualPages] = useState([]);
   const [activeVirtualPageId, setActiveVirtualPageId] = useState(null);
   const activePageKey = activeVirtualPageId ?? page;
+  useAutomaticReadingTracker({
+    enabled: Boolean(!summaryMode && !whiteboard && !personal && catalogDocument?.versionId && pdfDocumentReady),
+    userId: user?.id || null,
+    contentVersionId: catalogDocument?.versionId || "",
+    sourceFileId: catalogDocument?.fileId || "",
+    edition: sheetEdition?.edition || "university",
+    physicalPage: activeVirtualPageId ? 0 : page,
+    logicalPageLabel: activeVirtualPageId ? "" : String(page),
+    paneActive,
+    activity: "reading"
+  });
   const [zoom, setZoom] = useState(() => {
     if (!sheet?.pdfUrl) return 1.3;
     // Only vertical page flow is exposed; ignore a previously saved sideways mode.

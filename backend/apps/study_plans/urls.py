@@ -34,6 +34,7 @@ from .v3_views import (
     V3PoolView,
     V3ProfilePrivacyResetView,
     V3PullNextView,
+    V3ReadingTrackingView,
     V3ReplanView,
     V3RevisionListView,
     V3RevisionRollbackView,
@@ -152,6 +153,11 @@ urlpatterns = [
         "study-plan/v3/tasks/<uuid:task_id>/progress",
         V3TaskProgressView.as_view(),
         name="v3-task-progress",
+    ),
+    path(
+        "study-plan/v3/tracking/reading",
+        V3ReadingTrackingView.as_view(),
+        name="v3-reading-tracking",
     ),
     path("study-plan/v3/revisions", V3RevisionListView.as_view(), name="v3-revisions"),
     path(

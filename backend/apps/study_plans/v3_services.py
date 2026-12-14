@@ -2143,6 +2143,9 @@ def v3_today_payload(user: User) -> dict[str, Any]:
     completed_minutes = sum(
         i.duration_minutes for i in today_items if i.status == StudyPlanItem.Status.COMPLETED
     )
+    from .tracking_v3 import today_tracking_summary
+
+    tracking = today_tracking_summary(user, today)
     avail = availability_payload(profile)
     return {
         "enabled": enabled,
@@ -2157,10 +2160,16 @@ def v3_today_payload(user: User) -> dict[str, Any]:
         "availability": avail,
         "plans": [_serialize_plan(p) for p in plans],
         "today_tasks": [study_plan_item_payload(item) for item in today_items],
+        "additional_study": tracking["additional_items"],
         "due_reviews_count": due_reviews,
         "summary": {
             "planned_minutes": planned_minutes,
             "completed_minutes": completed_minutes,
+            "actual_study_minutes": tracking["actual_study_minutes"],
+            "actual_study_seconds": tracking["actual_study_seconds"],
+            "additional_study_minutes": tracking["additional_study_minutes"],
+            "additional_pages_count": tracking["additional_pages_count"],
+            "additional_activities_count": tracking["additional_activities_count"],
             "total_tasks": len(today_items),
             "completed_tasks": sum(
                 1 for i in today_items if i.status == StudyPlanItem.Status.COMPLETED

@@ -36,6 +36,7 @@ from .scheduler_v3 import (
     build_schedule_v3,
 )
 from .services import plan_today, profile_for
+from .tracking_v3 import covered_reading_ranges_for_pool
 from .v3_models import (
     AUTO_REPLAN_INTERVAL_HOURS,
     PlanRevision,
@@ -47,7 +48,6 @@ from .v3_models import (
 from .v3_services import (
     active_planner_config,
     commit_plan_revision,
-    declared_reading_ranges,
     is_v3_enabled_for_user,
     uncovered_page_intervals,
 )
@@ -357,7 +357,9 @@ def replan_user_v3(
         pages = item.page_end - item.page_start + 1
         page_minutes = max(5, ceil(item.estimated_minutes / pages))
         reported = (
-            declared_reading_ranges(item.pk) if item.state == TaskPoolItem.State.IN_PROGRESS else []
+            covered_reading_ranges_for_pool(user, item)
+            if item.state == TaskPoolItem.State.IN_PROGRESS or item.content_version_id is not None
+            else []
         )
         anchor = item.content_version_id, item.source_file_id, item.edition
         for first, last in uncovered_page_intervals(item.page_start, item.page_end, reported):

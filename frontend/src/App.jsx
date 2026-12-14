@@ -40,6 +40,7 @@ const PolicyNotice = lazyWithRecovery(() => import("./components/PolicyNotice.js
 const WeeklyReadyToast = lazyWithRecovery(() => import("./components/biweekly/WeeklyReadyToast.jsx").then((m) => ({ default: m.WeeklyReadyToast })));
 const WhatsNew = lazyWithRecovery(() => import("./components/WhatsNew.jsx").then((m) => ({ default: m.WhatsNew })));
 const ReminderToast = lazyWithRecovery(() => import("./components/shared/ReminderToast.jsx").then((m) => ({ default: m.ReminderToast })));
+const StudyTrackingFeedbackToast = lazyWithRecovery(() => import("./components/shared/StudyTrackingFeedbackToast.jsx").then((m) => ({ default: m.StudyTrackingFeedbackToast })));
 const FeatureComingSoon = lazyWithRecovery(() => import("./components/FeatureComingSoon.jsx").then((m) => ({ default: m.FeatureComingSoon })));
 const RouteLoadingBoundary = lazyWithRecovery(() => import("./components/ui/index.jsx").then((m) => ({ default: m.RouteLoadingBoundary })));
 const NotFoundPage = lazyWithRecovery(() => import("./components/ui/index.jsx").then((m) => ({ default: m.NotFoundPage })));
@@ -949,6 +950,11 @@ function App() {
       {!inLockInMode && !inFocusWorkspace && sessionNotice && (
         <Suspense fallback={null}>
           <ReminderToast title="Session" icon="alert-triangle" message={sessionNotice} onDismiss={() => setSessionNotice("")} />
+        </Suspense>
+      )}
+      {user && (
+        <Suspense fallback={null}>
+          <StudyTrackingFeedbackToast />
         </Suspense>
       )}
       {logoutConfirmDialog}

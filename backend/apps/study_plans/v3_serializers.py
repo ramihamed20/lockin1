@@ -109,9 +109,7 @@ class V3StudyPlanCreateSerializer(StrictSerializer):
     mode = serializers.ChoiceField(
         choices=StudyPlan.Mode.choices, required=False, default=StudyPlan.Mode.NORMAL
     )
-    goal_type = serializers.ChoiceField(
-        choices=StudyPlan.GoalType.choices, required=False
-    )
+    goal_type = serializers.ChoiceField(choices=StudyPlan.GoalType.choices, required=False)
     exam_period_id = serializers.UUIDField(required=False, allow_null=True)
     target_date = serializers.DateField(required=False, allow_null=True)
     edition = serializers.ChoiceField(
@@ -216,3 +214,34 @@ class V3FeasibilityPreviewSerializer(StrictSerializer):
         if "target_date" not in attrs and "exam_period_id" not in attrs:
             raise serializers.ValidationError({"target_date": "Choose a date or exam period."})
         return attrs
+
+
+class V3ReadingTrackingPageSerializer(StrictSerializer):
+    physical_page = serializers.IntegerField(min_value=1, max_value=10000)
+    logical_page_label = serializers.CharField(
+        max_length=32, required=False, allow_blank=True, default=""
+    )
+    active_seconds = serializers.IntegerField(min_value=0, max_value=1800)
+    interaction_count = serializers.IntegerField(
+        min_value=0, max_value=500, required=False, default=0
+    )
+    visible = serializers.BooleanField(required=False, default=True)
+
+
+class V3ReadingTrackingSerializer(StrictSerializer):
+    client_event_id = serializers.UUIDField()
+    device_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+    session_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    content_version_id = serializers.UUIDField()
+    source_file_id = serializers.UUIDField(required=False, allow_null=True, default=None)
+    edition = serializers.ChoiceField(
+        choices=("university", "lockin"), required=False, default="university"
+    )
+    activity = serializers.ChoiceField(
+        choices=("reading", "active_reading", "active_study"),
+        required=False,
+        default="reading",
+    )
+    started_at = serializers.DateTimeField()
+    ended_at = serializers.DateTimeField()
+    pages = V3ReadingTrackingPageSerializer(many=True)

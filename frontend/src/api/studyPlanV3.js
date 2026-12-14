@@ -225,6 +225,19 @@ export const studyPlanV3Api = {
     );
   },
 
+  async recordReadingTracking(payload, { keepalive = false } = {}) {
+    return objectPayload(
+      await request("/study-plan/v3/tracking/reading", {
+        method: "POST",
+        body: payload,
+        retryable: !keepalive,
+        allowOfflineQueue: true,
+        keepalive
+      }),
+      "Could not record reading progress."
+    );
+  },
+
   /** @param {{ signal?: AbortSignal }} [options] */
   async getRevisions({ signal } = {}) {
     return objectPayload(await request("/study-plan/v3/revisions", { signal }), "Could not load revision history.");

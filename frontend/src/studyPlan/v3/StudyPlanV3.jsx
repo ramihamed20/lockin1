@@ -3,6 +3,7 @@ import { hasProductRole } from "../../lib/authz.js";
 import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
+import { STUDY_TRACKING_FEEDBACK_EVENT } from "../../offline/studyTracking.js";
 import { ContextualIntelligenceStrip } from "../../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { LoadingPanel, Page } from "../../components/ui/index.jsx";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog.jsx";
@@ -145,6 +146,14 @@ export default function StudyPlanV3({
       return null;
     }
   }, [user]);
+
+  useEffect(() => {
+    const onTracked = () => {
+      void refreshToday();
+    };
+    window.addEventListener(STUDY_TRACKING_FEEDBACK_EVENT, onTracked);
+    return () => window.removeEventListener(STUDY_TRACKING_FEEDBACK_EVENT, onTracked);
+  }, [refreshToday]);
 
   const loadCalendar = useCallback(async () => {
     calendarRequest.current?.abort();
@@ -635,21 +644,57 @@ export default function StudyPlanV3({
                 <small>{tr("summaryPlanned")}</small>
                 <strong>{summary.planned_minutes ?? 0} {tr("minutesUnit")}</strong>
               </div>
+              <div className="sp3-kpi" data-testid="sp3-actual-study-kpi">
+                <small>{tr("summaryActualStudy")}</small>
+                <strong>{summary.actual_study_minutes ?? 0} {tr("minutesUnit")}</strong>
+              </div>
               <div className="sp3-kpi">
                 <small>{tr("summaryCompleted")}</small>
                 <strong>
                   {summary.completed_tasks ?? 0} / {summary.total_tasks ?? 0}
                 </strong>
               </div>
-              <Link to="/review/daily" className="sp3-kpi" style={{ textDecoration: "none", color: "inherit" }}>
-                <small>{tr("summaryReviews")}</small>
-                <strong>{todayData?.due_reviews_count ?? 0}</strong>
-              </Link>
-              <div className="sp3-kpi">
-                <small>{tr("summaryActivePlans")}</small>
-                <strong>{plans.filter((p) => p.status === "active" || p.status === "rescue_active").length}</strong>
-              </div>
+              {((summary.additional_pages_count ?? 0) > 0 || (summary.additional_study_minutes ?? 0) > 0) ? (
+                <div className="sp3-kpi" data-testid="sp3-additional-study-kpi">
+                  <small>{tr("summaryAdditionalStudy")}</small>
+                  <strong>
+                    {(summary.additional_pages_count ?? 0) > 0
+                      ? `+${summary.additional_pages_count} ${tr("pagesUnit")}`
+                      : `${summary.additional_study_minutes ?? 0} ${tr("minutesUnit")}`}
+                  </strong>
+                </div>
+              ) : (
+                <Link to="/review/daily" className="sp3-kpi" style={{ textDecoration: "none", color: "inherit" }}>
+                  <small>{tr("summaryReviews")}</small>
+                  <strong>{todayData?.due_reviews_count ?? 0}</strong>
+                </Link>
+              )}
             </div>
+
+            {Array.isArray(todayData?.additional_study) && todayData.additional_study.length > 0 && (
+              <div className="sp3-card sp3-additional-study" data-testid="sp3-additional-study-card">
+                <div className="sp3-section-head">
+                  <strong>{tr("additionalStudyHeading")}</strong>
+                  <span className="sp3-muted">
+                    {summary.additional_pages_count > 0 ? `+${summary.additional_pages_count} ${tr("pagesUnit")} · ` : ""}
+                    {summary.additional_study_minutes ?? 0} {tr("minutesUnit")}
+                  </span>
+                </div>
+                <div className="sp3-task-list">
+                  {todayData.additional_study.slice(0, 4).map((entry) => (
+                    <div key={entry.id} className="sp3-task-row is-done">
+                      <div className="sp3-task-main">
+                        <strong>{entry.sheet_title || entry.subject_name || entry.activity}</strong>
+                        <span className="sp3-muted">
+                          {entry.pages_count > 0 ? `${entry.pages_count} ${tr("pagesUnit")} · ` : ""}
+                          {entry.minutes} {tr("minutesUnit")}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {!emptyWorkspace && (
               <div className="sp3-week" aria-label={tr("workspaceWeek")}>

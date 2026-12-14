@@ -24,7 +24,8 @@ const CSRF_COOKIE_NAMES = ["__Host-lockin_csrf", "csrftoken"];
  *   signal?: AbortSignal,
  *   timeoutMs?: number,
  *   retryable?: boolean,
- *   allowOfflineQueue?: boolean
+ *   allowOfflineQueue?: boolean,
+ *   keepalive?: boolean
  * }} ApiRequestOptions
  */
 
@@ -498,7 +499,17 @@ export async function request(path, options = {}) {
     for (let attempt = 0; ; attempt += 1) {
       try {
         requestSent = true;
-        response = await withinSignal(fetch(apiPath(path), { method, headers, body: /** @type {BodyInit | null | undefined} */ (body), credentials: "include", signal }), signal);
+        response = await withinSignal(
+          fetch(apiPath(path), {
+            method,
+            headers,
+            body: /** @type {BodyInit | null | undefined} */ (body),
+            credentials: "include",
+            ...(options.keepalive ? { keepalive: true } : {}),
+            signal
+          }),
+          signal
+        );
         reportConnectionSuccess();
         break;
       } catch (error) {

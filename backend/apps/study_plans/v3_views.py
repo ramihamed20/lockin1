@@ -433,3 +433,30 @@ class V3AnalysisRefreshView(StudyPlanV3View):
         from .analysis_v3 import run_student_analysis_48h
 
         return Response(run_student_analysis_48h(_user(request), force=False))
+
+
+class V3ReadingTrackingView(StudyPlanV3View):
+    """Server-authoritative passive reading activity ingestion and reconciliation."""
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request) -> Response:
+        from .tracking_v3 import record_reading_tracking_batch
+        from .v3_serializers import V3ReadingTrackingSerializer
+
+        serializer = V3ReadingTrackingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        result = record_reading_tracking_batch(
+            user=_user(request),
+            client_event_id=data["client_event_id"],
+            content_version_id=data["content_version_id"],
+            source_file_id=data.get("source_file_id"),
+            edition=data.get("edition", "university"),
+            started_at=data["started_at"],
+            ended_at=data["ended_at"],
+            pages=list(data["pages"]),
+            device_id=data.get("device_id", ""),
+            session_id=data.get("session_id"),
+            activity=data.get("activity", "reading"),
+        )
+        return Response(result, status=status.HTTP_200_OK)
