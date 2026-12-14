@@ -31,7 +31,8 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["line"]] : "list",
   use: {
     baseURL,
-    contextOptions: { reducedMotion: "reduce" },
+    // Match real browser defaults. Accessibility specs opt into reduced motion
+    // explicitly; forcing it globally suppresses gesture settlement and motion.
     trace: "on-first-retry"
   },
   projects: webkitRequested
