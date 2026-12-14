@@ -10,10 +10,12 @@ import { useLabNavigation } from "./useLabNavigation.js";
 import LabCharacter from "./LabCharacter.jsx";
 import LabOverlay from "./LabOverlay.jsx";
 
+/** @type {Array<[string, string, any]>} */
 const nav = [
   ["dashboard", "Today", House], ["materials", "Materials", BookOpen],
   ["plan", "Plan", CalendarDays], ["companions", "Companions", Sparkles]
 ];
+/** @type {Array<[string, string, any]>} */
 const tools = [["pen", "Pen", Pencil], ["highlighter", "Highlight", Highlighter], ["note", "Note", StickyNote]];
 
 function movingIndicator(container, indicator, attribute, selected, spec) {
@@ -70,7 +72,7 @@ function useIndicator(selected, spec, attribute) {
   return { container, indicator };
 }
 
-function Cover({ size, children }) {
+function Cover({ size, children = null }) {
   return <div className={`ml-cover ml-cover--${size}`} data-lab-cover>
     <Layers3 size={32} strokeWidth={1.6} aria-hidden="true" />{children}
   </div>;

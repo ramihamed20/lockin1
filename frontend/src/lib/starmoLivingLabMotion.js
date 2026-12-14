@@ -33,6 +33,7 @@ export function createLivingLabMotion(character = "boy", speed = 1) {
     step(delta) {
       const dt = Math.min(.1, clamp(delta, 0, .1) * rate);
       elapsed += dt;
+      /** @type {any} */
       const pose = original.step(dt);
       const wave = Math.sin(elapsed * Math.PI * 4);
       const goal = { y: 0, offsetX: 0, tilt: 0, sx: 0, sy: 0, head: 0, armL: 0, armR: 0, tail: 0 };

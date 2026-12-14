@@ -175,8 +175,8 @@ export default function MotionLab() {
         case "back": go(value, { replace: true, back: true }); break;
         default: go(command, { replace: true });
       }
-    }, 100 + at * multiplier));
-    replayTimers.current.push(window.setTimeout(stop, 850 + commands.at(-1)[0] * multiplier));
+    }, 100 + Number(at) * multiplier));
+    replayTimers.current.push(window.setTimeout(stop, 850 + Number(commands.at(-1)[0]) * multiplier));
   }
 
   function act(action) {
@@ -226,7 +226,7 @@ export default function MotionLab() {
       {reduced && <p className="ml-accessibility" role="status">Reduced motion is active on this device.</p>}
       <div className="ml-previews" data-compare={compareActive}>
         <LabPreview active={active} direction={direction} spec={spec} primary demo={demo} actions={actions} />
-        {compareActive && <LabPreview active={active} direction={direction} spec={mirror} demo={demo} actions={actions} />}
+        {compareActive && <LabPreview active={active} direction={direction} spec={mirror} primary={false} demo={demo} actions={actions} />}
       </div>
       <details className="ml-controls">
         <summary><SlidersHorizontal size={18} /> Motion settings</summary>

@@ -10,13 +10,15 @@ from apps.education.services import create_node, set_node_status
 
 def create_admin(*, email: str = "admin@example.com") -> User:
     user = create_user(email=email, full_name="Platform Admin")
-    Group.objects.get(name=Role.ADMINISTRATOR.value).user_set.add(user)
+    group, _ = Group.objects.get_or_create(name=Role.ADMINISTRATOR.value)
+    group.user_set.add(user)
     return user
 
 
 def create_creator(*, email: str = "creator@example.com") -> User:
     user = create_user(email=email, full_name="Content Creator")
-    Group.objects.get(name=Role.CREATOR.value).user_set.add(user)
+    group, _ = Group.objects.get_or_create(name=Role.CREATOR.value)
+    group.user_set.add(user)
     return user
 
 

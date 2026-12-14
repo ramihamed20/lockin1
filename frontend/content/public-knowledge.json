@@ -1943,7 +1943,7 @@
     "backend/apps/study_plans/review_priorities.py": "2fb5bbc0a9768fd66e1f069f1789f31ffa09eab0ba20ecf5167fb8af9231f5a4",
     "frontend/src/review/MistakeReflection.jsx": "ec784becdba011cce4a992d88ed724a0f233f81dbe663aa4c4cba4932e03436c",
     "frontend/src/review/RecoveryPass.jsx": "6dd817301f447b99277ec1d833196c51586bd08c4fbc3dc4490b1a9af54c7e53",
-    "frontend/src/pages/MaterialsDirectory.jsx": "6a787f1a34f84a7a141d6b073b36199352ea87c1188729b343cc5d3376e1971b",
+    "frontend/src/pages/MaterialsDirectory.jsx": "2c339a71d2b596243d78b6d9b05d9574c0a521e910a08c16c290afcab3204037",
     "frontend/src/lib/navigationRoute.js": "b6d64632bbb551b52338cff6821640dfb5b7b1ed318f7512bb77aa3660630db7",
     "frontend/tests/catalog-visibility.test.js": "1670b38d35e2ec7c9f9cebd306b36630c47d3a08844a224f56b059abfdf76c1b"
   }

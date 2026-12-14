@@ -190,7 +190,7 @@ export default function StarmoLivingLab() {
     const timer = window.setInterval(() => {
       if (document.hidden || chat || suggestion || drag.current || flight.current) return;
       const idleSeconds = (Date.now() - lastInput.current) / 1000;
-      setState(current => idleSeconds >= 25 ? nextLivingState({ state: current, idleSeconds }) : current);
+      setState(current => idleSeconds >= 25 ? nextLivingState({ state: current, event: null, idleSeconds }) : current);
     }, 1000);
     return () => window.clearInterval(timer);
   }, [automatic, chat, quiet, suggestion]);
@@ -230,7 +230,7 @@ export default function StarmoLivingLab() {
           <div className="sl-upper-rail" aria-hidden="true"/>
           <div className="sl-rail" aria-hidden="true"><span>⌂</span><span>▤</span><span>✓</span><span>○</span></div>
           <button ref={petRef} type="button" className="sl-pet" data-testid="starmo-lab-character" data-state={state} data-moving={travel > 0} data-rail={rail}
-            style={{width:anchor.size,height:anchor.size,"--sl-facing":facing}}
+            style={/** @type {any} */ ({width:anchor.size,height:anchor.size,"--sl-facing":facing})}
             aria-label={name + " " + tr("interact", "تفاعل")}
             onPointerDown={event => {
               if (event.button !== 0) return;

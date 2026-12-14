@@ -165,7 +165,8 @@ def test_t11_availability_bounds_warning_and_confirmation(curriculum):
     assert r_bad_session.status_code == 400
 
 
-def test_t03_multi_plan_shared_pool_interval_dedup_and_earliest_deadline(curriculum):
+def test_t03_multi_plan_shared_pool_interval_dedup_and_earliest_deadline(curriculum, settings):
+    settings.STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP = False
     setup_plan(curriculum, pages=20)
     user = curriculum["user"]
     subject = curriculum["subject"]
@@ -234,7 +235,8 @@ def test_t03_multi_plan_shared_pool_interval_dedup_and_earliest_deadline(curricu
     assert effective_deadline_for_pool_item(shared_item) == p_a.target_date
 
 
-def test_t16_dismiss_single_plan_vs_global_and_explicit_restore(curriculum):
+def test_t16_dismiss_single_plan_vs_global_and_explicit_restore(curriculum, settings):
+    settings.STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP = False
     setup_plan(curriculum, pages=10)
     user = curriculum["user"]
     _enable_v3_for_user(user)

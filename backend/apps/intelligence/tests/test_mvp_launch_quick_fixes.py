@@ -1,4 +1,4 @@
-"""Focused regression tests for Tonight's MVP Quick Fixes (QF-01..QF-08) and temporary safety fences."""
+"""Focused regression tests for MVP Quick Fixes (QF-01..QF-08) and temporary safety fences."""
 
 from __future__ import annotations
 
@@ -9,35 +9,34 @@ from uuid import uuid4
 from django.conf import settings
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
-from apps.accounts.models import User
 from apps.intelligence.models import (
     LearnerConceptState,
-    LearningEvidence,
     LearningEvent,
+    LearningEvidence,
 )
 from apps.intelligence.outbox import _normalize_target_type, process_outbox_batch
 from apps.knowledge.models import CanonicalConcept, ContentAnchor
 from apps.study_plans.models import StudyPlanItem
-from apps.study_plans.v3_models import PlanPatchProposal, PlanRevision, StudyPlan, TaskPoolItem
+from apps.study_plans.v3_models import PlanPatchProposal, StudyPlan, TaskPoolItem
 from apps.study_plans.v3_services import create_study_plan
-from rest_framework.exceptions import ValidationError
 
 
 class MVPLaunchQuickFixesTest(TestCase):
     def setUp(self) -> None:
-        self.user = User.objects.create_user(
+        from apps.accounts.tests.helpers import create_user
+
+        self.user = create_user(
             email="mvp_student@example.com",
-            password="StrongPassword123!",
             full_name="MVP Student",
-            is_email_verified=True,
+            with_trial=True,
         )
-        self.other = User.objects.create_user(
+        self.other = create_user(
             email="mvp_other@example.com",
-            password="StrongPassword123!",
             full_name="Other Student",
-            is_email_verified=True,
+            with_trial=True,
         )
         self.client = APIClient()
         self.client.force_authenticate(user=self.user)
@@ -53,8 +52,8 @@ class MVPLaunchQuickFixesTest(TestCase):
         proposal = PlanPatchProposal.objects.create(
             user=self.user,
             patch_type=PlanPatchProposal.PatchType.INJECT_RECOVERY_TASK,
-            title="Recovery Task",
-            estimated_minutes=15,
+            summary_en="Recovery Task",
+            estimated_minutes_delta=15,
             status=PlanPatchProposal.Status.APPLIED,
         )
         with patch("apps.intelligence.p2_views._has_premium", return_value=False):
@@ -100,9 +99,7 @@ class MVPLaunchQuickFixesTest(TestCase):
             patch("apps.intelligence.p2_views._has_premium", return_value=True),
             patch("apps.intelligence.p2_views.is_flag_enabled", return_value=True),
             patch("apps.study_plans.v3_views.is_v3_enabled_for_user", return_value=(True, None)),
-            patch("apps.entitlements.access_permissions.subscription_access_decision") as mock_sub,
         ):
-            mock_sub.return_value.allowed = True
             r_pool = self.client.get("/api/v1/study-plan/v3/pool?plan_id=not-a-uuid&limit=abc")
             self.assertEqual(r_pool.status_code, 400)
 
@@ -130,16 +127,17 @@ class MVPLaunchQuickFixesTest(TestCase):
     def test_qf07_legacy_patch_and_delete_blocked_on_v3_managed_task(self) -> None:
         pool_item = TaskPoolItem.objects.create(
             user=self.user,
-            dedupe_key=f"mvp-qf07-{uuid4()}",
+            canonical_key=f"mvp-qf07-{uuid4()}",
             title="V3 Managed Reading",
-            activity=TaskPoolItem.Activity.READING,
+            activity=TaskPoolItem.Activity.MANUAL,
             estimated_minutes=20,
+            remaining_minutes=20,
         )
         v3_item = StudyPlanItem.objects.create(
             user=self.user,
             pool_item=pool_item,
             title="V3 Managed Reading",
-            activity=StudyPlanItem.Activity.READING,
+            activity=StudyPlanItem.Activity.MANUAL,
             scheduled_date=date.today(),
             duration_minutes=20,
         )
@@ -150,26 +148,24 @@ class MVPLaunchQuickFixesTest(TestCase):
             scheduled_date=date.today(),
             duration_minutes=25,
         )
-        with patch("apps.entitlements.access_permissions.subscription_access_decision") as mock_sub:
-            mock_sub.return_value.allowed = True
-            r_patch = self.client.patch(
-                f"/api/v1/study-plan/items/{v3_item.pk}",
-                {"title": "Tampered"},
-                format="json",
-            )
-            r_del = self.client.delete(f"/api/v1/study-plan/items/{v3_item.pk}")
-            self.assertEqual(r_patch.status_code, 409)
-            self.assertEqual(r_del.status_code, 409)
-            v3_item.refresh_from_db()
-            self.assertEqual(v3_item.title, "V3 Managed Reading")
+        r_patch = self.client.patch(
+            f"/api/v1/study-plan/items/{v3_item.pk}",
+            {"title": "Tampered"},
+            format="json",
+        )
+        r_del = self.client.delete(f"/api/v1/study-plan/items/{v3_item.pk}")
+        self.assertEqual(r_patch.status_code, 409)
+        self.assertEqual(r_del.status_code, 409)
+        v3_item.refresh_from_db()
+        self.assertEqual(v3_item.title, "V3 Managed Reading")
 
-            # Legitimate legacy item still works.
-            r_leg = self.client.patch(
-                f"/api/v1/study-plan/items/{legacy_item.pk}",
-                {"title": "Updated Legacy"},
-                format="json",
-            )
-            self.assertEqual(r_leg.status_code, 200)
+        # Legitimate legacy item still works.
+        r_leg = self.client.patch(
+            f"/api/v1/study-plan/items/{legacy_item.pk}",
+            {"title": "Updated Legacy"},
+            format="json",
+        )
+        self.assertEqual(r_leg.status_code, 200)
 
     @override_settings(STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP=True)
     def test_fence2_single_active_plan_mvp_blocks_second_plan_without_altering_first(self) -> None:
@@ -220,14 +216,17 @@ class MVPLaunchQuickFixesTest(TestCase):
         )
         from apps.intelligence.events import emit_learning_event
 
+        rec_id = f"legacy-{uuid4().hex[:8]}"
         with patch("apps.intelligence.flags.is_flag_enabled", return_value=True):
             # Legacy event target_type='active_study_question' still resolves via alias.
             emit_learning_event(
                 user=self.user,
                 event_type=LearningEvent.EventType.ACTIVE_STUDY_ANSWERED,
                 source_system="focus",
-                source_record_id=f"legacy-{uuid4().hex[:8]}",
+                source_record_id=rec_id,
+                idempotency_key=f"focus:{rec_id}",
                 occurred_at=timezone.now(),
+                bypass_flag_check=True,
                 payload={
                     "target_type": "active_study_question",
                     "target_id": anchor_key,

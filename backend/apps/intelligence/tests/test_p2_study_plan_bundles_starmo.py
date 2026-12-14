@@ -511,7 +511,8 @@ def test_scenario_20_study_plan_adapter_invariants_80_cap_revision_lock_and_roll
 
 
 @pytest.mark.django_db
-def test_scenario_22_unified_starmo_modes_quiet_hours_actions_and_admin_console():
+def test_scenario_22_unified_starmo_modes_quiet_hours_actions_and_admin_console(settings):
+    settings.INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED = True
     """Scenario 22 covers modes, quiet hours, the token budget and Admin 3.0."""
     _enable_all_p2_flags()
     _, node_resp = _make_cohort_tree("resp")

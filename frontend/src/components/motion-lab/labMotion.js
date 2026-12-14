@@ -49,7 +49,7 @@ export function createTrack(element, from = rest) {
     else write(next);
   }
 
-  function move(next, spec, { duration = spec.duration, easing = motionTokens.easeOut, velocity, done } = {}) {
+  function move(next, spec, { duration = spec.duration, easing = motionTokens.easeOut, velocity = undefined, done = undefined } = {}) {
     if (spec.reduced || document.hidden || duration === 0) {
       jump(next);
       done?.();

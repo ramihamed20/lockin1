@@ -2,7 +2,7 @@ import { useI18n } from "../I18nProvider.jsx";
 import { Icon } from "../../lib/icons.jsx";
 
 /** Shared presentation only: each question runtime retains its own grading and progress. */
-export function QuestionPlayerCard({ question, answer, selected, pending, error = "", recorded = null, onChoose, onSubmit, noteRef = null, headingId = undefined, disabled = false, explanation }) {
+export function QuestionPlayerCard({ question, answer, selected, pending, error = "", recorded = null, onChoose, onSubmit = undefined, noteRef = null, headingId = undefined, disabled = false, explanation }) {
   const { t } = useI18n();
   const multiple = question.question_type === "multiple_select";
   const choices = Array.isArray(question.choices) ? question.choices : [];

@@ -157,7 +157,10 @@ def _make_cohort_curriculum(
 
 
 @pytest.mark.django_db
-def test_full_e2e_student_journey_events_to_memory_decision_bundle_plan_and_starmo() -> None:
+def test_full_e2e_student_journey_events_to_memory_decision_bundle_plan_and_starmo(
+    settings,
+) -> None:
+    settings.INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED = True
     """Realistic E2E student journey across MCQ, Assessment, Written 2.0, FocusSession,
     SheetSummary -> Scheduler Lanes -> 4D Memory -> Decision Engine -> PersonalBundle ->
     Study Plan Patch (confirm + rollback) -> Unified Starmo/Starsea.

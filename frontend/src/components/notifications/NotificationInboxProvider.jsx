@@ -8,7 +8,6 @@ const SYNC_CHANNEL = "lock-in:notifications";
 export function NotificationInboxProvider({ children, userId }) {
   // Rotate feeds and unread state when a session is reverified or replaced.
   // The route subtree keeps its component state during that handoff.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const inbox = useMemo(createNotificationInbox, [userId]);
   const channel = useRef(null);
 

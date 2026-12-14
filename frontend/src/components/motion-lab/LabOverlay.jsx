@@ -90,7 +90,7 @@ export default function LabOverlay({ overlay, spec, actions, primary, stage }) {
     const wrapper = surface.current;
     if (previous && !wrapper.contains(previous)) wrapper.querySelector("[data-lab-close]").focus({ preventScroll: true });
     return () => {
-      if (previous?.isConnected && wrapper.contains(document.activeElement)) previous.focus({ preventScroll: true });
+      if (previous instanceof HTMLElement && previous.isConnected && wrapper.contains(document.activeElement)) previous.focus({ preventScroll: true });
     };
   }, [open, type, primary]);
 

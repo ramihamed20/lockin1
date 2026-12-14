@@ -120,7 +120,9 @@ function AcademicYearCard({ year, ar }) {
   );
 }
 
-const CatalogMaterialCard = memo(function CatalogMaterialCard({ material }) {
+const CatalogMaterialCard = memo(
+  /** @param {{ material: any }} props */
+  function CatalogMaterialCard({ material }) {
   const { t } = useI18n();
   const to = `/materials/catalog/${material.slug}`;
   const count = t("materials.sheetCount", { count: material.sheets?.length ?? material.sheetCount ?? 0 });

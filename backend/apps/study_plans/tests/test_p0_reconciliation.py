@@ -300,7 +300,8 @@ def test_p0d_universal_full_subscription_eligibility_across_universities(setting
     cfg_ver.delete()
 
 
-def test_p0d_12h_rebalancing_preserves_locked_tasks_and_disabled_auto_replan(curriculum):
+def test_p0d_12h_rebalancing_preserves_locked_tasks_and_disabled_auto_replan(curriculum, settings):
+    settings.STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP = False
     user = curriculum["user"]
     subject = curriculum["subject"]
     CohortRolloutRule.objects.update_or_create(cohort=user.cohort, defaults={"enabled": True})
@@ -331,8 +332,9 @@ def test_p0d_12h_rebalancing_preserves_locked_tasks_and_disabled_auto_replan(cur
     plan_auto.next_replan_at = timezone.now() - timedelta(minutes=5)
     plan_auto.save(update_fields=["next_replan_at"])
     original_manual_replan = timezone.now() - timedelta(hours=2)
+    plan_manual.auto_replan_enabled = False
     plan_manual.next_replan_at = original_manual_replan
-    plan_manual.save(update_fields=["next_replan_at"])
+    plan_manual.save(update_fields=["auto_replan_enabled", "next_replan_at"])
 
     # User-locked & pinned task on today+2 must survive 12h rebalancing unchanged.
     locked_date = today + timedelta(days=2)

@@ -789,8 +789,9 @@ export function ContinuousA4Pdf({
       resumeFrame = 0;
       setRenderSuspension("split", true);
     };
-    const end = event => {
-      if (!suspensionRef.current.split) return;
+    const suspension = suspensionRef.current;
+    const end = () => {
+      if (!suspension.split) return;
       // Do not resume while a new drag has already started. Let the
       // fit and stage viewport effects commit before waking the raster queue.
       if (resumeFrame) cancelAnimationFrame(resumeFrame);
@@ -810,7 +811,7 @@ export function ContinuousA4Pdf({
       if (resumeFrame) cancelAnimationFrame(resumeFrame);
       window.removeEventListener("workspace:splitresizestart", start);
       window.removeEventListener("workspace:splitresizeend", end);
-      if (suspensionRef.current.split) setRenderSuspension("split", false);
+      if (suspension.split) setRenderSuspension("split", false);
     };
   }, [notifyViewportSettled, setRenderSuspension, stageRef]);
 

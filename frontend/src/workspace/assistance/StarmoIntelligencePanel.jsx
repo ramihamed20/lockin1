@@ -32,7 +32,7 @@ export function StarmoIntelligencePanel({
   const [error, setError] = useState("");
   const [pendingPatch, setPendingPatch] = useState(null);
   const [appliedPatchId, setAppliedPatchId] = useState("");
-  const [requestedGuidance, setRequestedGuidance] = useState(false);
+  const [requestedGuidance, _setRequestedGuidance] = useState(false);
   const [automaticId, setAutomaticId] = useState("");
   const autoAttempted = useRef(false);
 
@@ -84,7 +84,7 @@ export function StarmoIntelligencePanel({
     window.dispatchEvent(new window.CustomEvent("lockin:starmo-state-changed", { detail }));
   }
 
-  async function handleModeChange(nextMode) {
+  async function _handleModeChange(nextMode) {
     setBusy(true);
     setError("");
     setFeedback("");

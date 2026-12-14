@@ -328,7 +328,7 @@ function DelayedRouteSkeleton({ startedAt, variant, label }) {
 export function RouteLoadingBoundary({ children }) {
   const location = useLocation();
   const { direction, enabled } = useMotionPolicy();
-  const startedAt = useMemo(() => ({ at: performance.now() }), [location]);
+  const startedAt = useMemo(() => ({ key: location.key, at: performance.now() }), [location.key]);
   const params = new URLSearchParams(location.search);
   const visit = location.pathname + (params.has("curriculum") || location.pathname === "/materials" && params.has("year") ? location.search : "");
   const content = <Suspense fallback={<RouteLoadingPage />}>{children}</Suspense>;

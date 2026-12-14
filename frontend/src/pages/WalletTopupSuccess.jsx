@@ -28,7 +28,9 @@ export default function WalletTopupSuccess({ ar, direction, amount, balance, onC
     return () => {
       element.close();
       release();
-      previousFocus?.focus({ preventScroll: true });
+      if (previousFocus instanceof HTMLElement) {
+        previousFocus.focus({ preventScroll: true });
+      }
     };
   }, []);
 
