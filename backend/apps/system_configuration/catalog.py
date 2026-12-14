@@ -265,5 +265,45 @@ DEFINITIONS = {
             value_type="boolean",
             default=False,
         ),
+        ConfigurationDefinition(
+            key="feature.store_v1_enabled",
+            name="Lock-in Store 1.0 availability",
+            description=(
+                "Controls access to the Lock-in Store 1.0 reward catalog. "
+                "Disabling never revokes owned themes or Lock Coin balances. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="feature.lock_coin_rewards_enabled",
+            name="Lock Coin study rewards",
+            description=(
+                "Controls automatic Lock Coin reward earning from verified study milestones. "
+                "Default OFF in production until owner approval."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="feature.paid_themes_enabled",
+            name="Store 1.0 theme purchases",
+            description=(
+                "Controls whether students can purchase themes using Lock Coin. "
+                "Disabling preserves all existing owned themes and balances. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="feature.curriculum_discovery_enabled",
+            name="Other colleges curriculum discovery",
+            description=(
+                "Controls visibility of same-specialty curricula from other colleges in "
+                "Settings and Materials. Visibility only; never bypasses cohort/entitlement rules. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
     )
 }

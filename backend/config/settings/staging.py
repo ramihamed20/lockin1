@@ -59,8 +59,12 @@ INSTALLED_APPS = [
     "apps.wallet2.apps.Wallet2Config",
     "apps.cosmetics.apps.CosmeticsConfig",
 ]
-# Isolated synthetic catalogue and ownership only; no checkout.
+# Store 1.0, Lock Coin rewards, paid themes, and curriculum discovery in staging.
 COSMETICS_API_ENABLED = True
+STORE_V1_ENABLED = env_bool("STORE_V1_ENABLED", True)
+LOCK_COIN_REWARDS_ENABLED = env_bool("LOCK_COIN_REWARDS_ENABLED", True)
+PAID_THEMES_ENABLED = env_bool("PAID_THEMES_ENABLED", True)
+CURRICULUM_DISCOVERY_ENABLED = env_bool("CURRICULUM_DISCOVERY_ENABLED", True)
 ROOT_URLCONF = "config.urls_wallet_staging"
 WALLET2_ENABLED = WALLET2_STUDENT_API_ENABLED = WALLET2_ADMIN_API_ENABLED = True
 WALLET2_ISSUANCE_ENABLED = WALLET2_TRANSFERS_ENABLED = WALLET2_CHECKOUT_ENABLED = True

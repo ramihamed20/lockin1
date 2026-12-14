@@ -1,5 +1,6 @@
 import "../styles/route-settings.css";
 import { CompanionCard } from "../components/profile/CompanionCard.jsx";
+import AppearanceThemesSection from "../components/settings/AppearanceThemesSection.jsx";
 import LearnFromOthersSettings from "../components/settings/LearnFromOthersSettings.jsx";
 import EmailChangeSettings from "../components/settings/EmailChangeSettings.jsx";
 import SettingsAction from "../components/settings/SettingsAction.jsx";
@@ -7,6 +8,8 @@ import AccountDataExport from "../components/settings/AccountDataExport.jsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { accountsApi } from "../api/accounts.js";
+import { storeApi } from "../api/store.js";
+import { clearStoreThemeOverrides, writeAccountThemeCache } from "../lib/themes/storeThemeEngine.js";
 import { motivationApi } from "../api/motivation.js";
 import { Icon } from "../lib/icons.jsx";
 import { useSubscriptionSession } from "../lib/SubscriptionSessionContext.jsx";
@@ -31,8 +34,6 @@ import AppUpdateSettings from "../pwa/AppUpdateSettings.jsx";
 import FeedbackSettings from "./Feedback.jsx";
 import AddedSubjectsSettings, { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx";
 import PublicKnowledgeSettings from "./PublicKnowledgeSettings.jsx";
-import { EXPRESSIVE_MOTION, setStagingMotionVersion, STAGING_MOTION6 } from "../lib/motionVariant.js";
-import { MOTION_LAB } from "../components/motion-lab/labAvailability.js";
 import { BUILD_INFO } from "../pwa/buildInfo.js";
 import { UPDATE_STATUS } from "../pwa/updateManager.js";
 import { usePwaUpdates } from "../pwa/usePwaUpdates.js";
@@ -49,7 +50,16 @@ import { usePwaUpdates } from "../pwa/usePwaUpdates.js";
 const SECTIONS = SETTINGS_SECTIONS;
 const DEFAULT_WIDE_SECTION = "account";
 
-export default function Settings({ user, onUserUpdate, settings, activeTheme, onSettingsChange, onSignedOut }) {
+export default function Settings({
+  user,
+  onUserUpdate,
+  settings,
+  activeTheme,
+  activeStoreTheme = null,
+  onActiveThemeApplied,
+  onSettingsChange,
+  onSignedOut
+}) {
   const { t, locale } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
@@ -151,6 +161,13 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
         themePreference: normalized.theme,
         dynamicTheme: normalized.autoTheme
       });
+      if (source.startsWith("theme-") || source === "auto" || source === "reset-default") {
+        clearStoreThemeOverrides();
+        const builtinActive = { source: "builtin", code: normalized.theme, auto_theme: normalized.autoTheme };
+        onActiveThemeApplied?.(builtinActive);
+        if (user?.id) writeAccountThemeCache(user.id, { activeTheme: builtinActive, pendingThemeCode: null });
+        storeApi.applyTheme(source === "reset-default" ? "default" : normalized.theme, normalized.autoTheme).catch(() => {});
+      }
       onUserUpdate(updated);
     } catch (requestError) {
       onSettingsChange(previous);
@@ -161,9 +178,11 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
     }
   }
 
-  const themeValue = settings.autoTheme
-    ? t("settings.autoThemeValue", { name: t(`settings.theme.${activeTheme}`) })
-    : t(`settings.theme.${settings.theme}`);
+  const themeValue = activeStoreTheme?.source === "store"
+    ? (locale === "ar" ? activeStoreTheme.title_ar : activeStoreTheme.title_en)
+    : settings.autoTheme
+      ? t("settings.autoThemeValue", { name: t(`settings.theme.${activeTheme}`) })
+      : t(`settings.theme.${settings.theme}`);
   const sectionValues = {
     account: user?.username || "",
     appearance: themeValue,
@@ -175,8 +194,6 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
       : BUILD_INFO.version
   };
   const visibleSections = searchSettingsSections(SECTIONS.filter(section => section.id !== "subjects" || canAddSubjects(user)), query, t);
-  const [motionError, setMotionError] = useState(false);
-  const showMotionLab = MOTION_LAB && (!query || "motion lab starmo living مختبر الحركة مختبر ستارمو".includes(query.trim().toLowerCase()));
   const sectionTitle = t(SECTIONS.find((entry) => entry.id === activeSection)?.labelKey || "settings.pageTitle");
 
   return (
@@ -191,34 +208,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
             <input type="search" aria-label={t("settings.search")} placeholder={t("settings.searchPlaceholder")} value={query} onChange={event => setQuery(event.target.value)} />
             {query && <button type="button" aria-label={t("settings.searchClear")} onClick={() => setQuery("")}><Icon name="x" size={16} /></button>}
           </div>
-          {showMotionLab && (
-            <div className="ui-group-block settings-nav-group">
-              <div className="ui-group">
-                <Link className="ui-row" to="/motion-lab">
-                  <span className="ui-row-icon settings-v2-icon"><Icon name="activity" size={17} /></span>
-                  <span className="ui-row-body"><span>{locale === "ar" ? "مختبر الحركة" : "Motion Lab"}</span></span>
-                  <Icon className="ui-row-chevron" name="chevron-right" size={17} />
-                </Link>
-                <Link className="ui-row" to="/starmo-lab">
-                  <span className="ui-row-icon settings-v2-icon"><Icon name="activity" size={17} /></span>
-                  <span className="ui-row-body"><span>{locale === "ar" ? "مختبر ستارمو Living 3.0" : "Starmo Living Lab"}</span></span>
-                  <Icon className="ui-row-chevron" name="chevron-right" size={17} />
-                </Link>
-                {STAGING_MOTION6 && <button type="button" className="ui-row" onClick={() => {
-                  if (setStagingMotionVersion(EXPRESSIVE_MOTION ? "5.2" : "6.0")) window.location.reload();
-                  else setMotionError(true);
-                }}>
-                  <span className="ui-row-icon settings-v2-icon"><Icon name="activity" size={17} /></span>
-                  <span className="ui-row-body"><span>{EXPRESSIVE_MOTION
-                    ? (locale === "ar" ? "الرجوع إلى Motion 5.2" : "Switch to Motion 5.2")
-                    : (locale === "ar" ? "تفعيل Motion 6.0" : "Switch to Motion 6.0")}</span></span>
-                  <span className="ui-row-value" dir="ltr">{EXPRESSIVE_MOTION ? "6.0" : "5.2"}</span>
-                </button>}
-                {motionError && <p className="ui-group-footer" role="status">{locale === "ar" ? "تعذر حفظ إعداد الحركة على هذا الجهاز." : "This device could not save the motion setting."}</p>}
-              </div>
-            </div>
-          )}
-          {query && !showMotionLab && !visibleSections.length && <p className="ui-group-footer" role="status">{t("settings.searchEmpty")}</p>}
+          {query && !visibleSections.length && <p className="ui-group-footer" role="status">{t("settings.searchEmpty")}</p>}
           {["account", "preferences", "help"].map(group => visibleSections.some(section => section.group === group) && <div className="ui-group-block settings-nav-group" key={group}>
           <ul className="ui-group" aria-label={t(`settings.group.${group}`)}>
             {visibleSections.filter(section => section.group === group).map((section) => {
@@ -321,6 +311,15 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
                 </div>
               </div>
             </div>
+
+            {user?.id && (
+              <AppearanceThemesSection
+                userId={user.id}
+                activeStoreTheme={activeStoreTheme}
+                onActiveThemeChange={onActiveThemeApplied}
+                onResetDefault={() => saveSettings({ ...settings, theme: "night", autoTheme: false }, "reset-default")}
+              />
+            )}
 
             <LanguageCard onUserUpdate={onUserUpdate} />
 

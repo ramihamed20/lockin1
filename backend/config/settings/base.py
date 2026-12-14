@@ -471,3 +471,11 @@ LOCKIN_MODE_ENABLED = env_bool("LOCKIN_MODE_ENABLED", False)
 LOCKIN_MODE_PILOT_USER_IDS = tuple(
     value.strip() for value in env("LOCKIN_MODE_PILOT_USER_IDS", "").split(",") if value.strip()
 )
+
+# Store 1.0, Lock Coin rewards, paid themes, and cross-college curriculum discovery
+# remain independently gated and off by default in production until owner approval.
+STORE_V1_ENABLED = env_bool("STORE_V1_ENABLED", False)
+LOCK_COIN_REWARDS_ENABLED = env_bool("LOCK_COIN_REWARDS_ENABLED", False)
+PAID_THEMES_ENABLED = env_bool("PAID_THEMES_ENABLED", False)
+CURRICULUM_DISCOVERY_ENABLED = env_bool("CURRICULUM_DISCOVERY_ENABLED", False)
+

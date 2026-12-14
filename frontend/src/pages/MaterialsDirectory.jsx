@@ -28,10 +28,21 @@ export default function Materials({ user = null }) {
   const options = useAsyncData(
     signal => user?.id ? learnFromOthersApi.options(signal) : Promise.resolve(null), [user?.id], { cacheKey: "curriculum:options" }
   );
-  const destination = options.data?.selected?.sheets ? options.data.selected : null;
+  const selectedCurricula = (options.data?.results ?? []).filter(
+    (item) => item.sheets && (item.selected || options.data?.selected?.id === item.id)
+  );
+  const requestedId = params.get("curriculum");
+  const destination = (requestedId
+    ? selectedCurricula.find((item) => item.id === requestedId)
+    : selectedCurricula[0]) || (options.data?.selected?.sheets ? options.data.selected : null);
   const showingPilot = params.has("curriculum");
-  const validPilot = destination && params.get("curriculum") === destination.id;
-  const university = direction === "rtl" ? destination?.program_name_ar : destination?.program_name_en;
+  const validPilot = Boolean(destination && requestedId === destination.id);
+  const university = destination
+    ? [
+        direction === "rtl" ? destination.program_name_ar : destination.program_name_en,
+        direction === "rtl" ? destination.year_label_ar : destination.year_label_en
+      ].filter(Boolean).join(" · ")
+    : "";
   return <Page width="sheets" title={t("route.materials")} headingHandled>
     {showingPilot ? (
       <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
@@ -42,7 +53,7 @@ export default function Materials({ user = null }) {
           : <ErrorPanel message={t("pilot.unavailable")} />}
       </section>
     ) : (
-      <PrimaryMaterials user={user} destination={destination} university={university} />
+      <PrimaryMaterials user={user} destination={destination} university={university} selectedCurricula={selectedCurricula} />
     )}
   </Page>;
 }
@@ -68,7 +79,7 @@ function PilotMaterials({ destination }) {
   </>;
 }
 
-function PrimaryMaterials({ user, destination = null, university = "" }) {
+function PrimaryMaterials({ user, destination = null, university = "", selectedCurricula = [] }) {
   const { t, direction } = useI18n();
   const [params] = useSearchParams();
   const admin = hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR);
@@ -91,7 +102,27 @@ function PrimaryMaterials({ user, destination = null, university = "" }) {
         <div className="catalog-directory-title"><h1 id="cohort-materials-heading" dir="auto">{admin ? selectedYear ? materialYearLabel(selectedYear.cohort, ar) : ar ? "اختر السنة الدراسية" : "Choose academic year" : t("route.materials")}</h1></div>
       </header>
       {!admin && <ContextualIntelligenceStrip surface="materials" limit={1} compact />}
-      {!admin && destination && <CurriculumSwitch university={university} to={pilotMaterialsPath(destination.id)} showingPilot={false} />}
+      {!admin && selectedCurricula.length <= 1 && destination && (
+        <CurriculumSwitch university={university} to={pilotMaterialsPath(destination.id)} showingPilot={false} />
+      )}
+      {!admin && selectedCurricula.length > 1 && (
+        <div className="curriculum-switch" style={{ flexWrap: "wrap" }} aria-label={ar ? "مناهج الكليات الأخرى" : "Other colleges' curricula"}>
+          <span>{ar ? "مناهج الكليات الأخرى" : "Other colleges' curricula"}</span>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+            {selectedCurricula.map((item) => {
+              const label = [
+                ar ? item.program_name_ar : item.program_name_en,
+                ar ? item.year_label_ar : item.year_label_en
+              ].filter(Boolean).join(" · ");
+              return (
+                <Link key={item.id} className="btn btn-soft" to={pilotMaterialsPath(item.id)}>
+                  {label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {materials.length === 0
         ? <EmptyState icon="study" title={t("materials.noCohortMaterialsTitle")} text={t("materials.noCohortMaterialsText")} />
         : (

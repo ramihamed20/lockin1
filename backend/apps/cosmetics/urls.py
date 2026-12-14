@@ -9,6 +9,15 @@ from .views import (
 
 from .theme_views import PublishedThemeView, ThemePublishView
 from .admin_views import AdminThemeDraftView, AdminCosmeticGrantView
+from .store_views import (
+    AdminLockCoinPolicyView,
+    StoreLedgerView,
+    StoreRulesView,
+    StoreSummaryView,
+    StoreThemeApplyView,
+    StoreThemePurchaseView,
+    StoreThemesView,
+)
 
 app_name = "cosmetics"
 
@@ -21,4 +30,16 @@ urlpatterns = [
     path("cosmetics/products/<uuid:pk>", CosmeticProductView.as_view(), name="product"),
     path("cosmetics/inventory", CosmeticInventoryView.as_view(), name="inventory"),
     path("cosmetics/equipped", CosmeticEquipmentView.as_view(), name="equipped"),
+    # Store 1.0 & Lock Coin endpoints
+    path("store/summary", StoreSummaryView.as_view(), name="store-summary"),
+    path("store/ledger", StoreLedgerView.as_view(), name="store-ledger"),
+    path("store/rules", StoreRulesView.as_view(), name="store-rules"),
+    path("store/themes", StoreThemesView.as_view(), name="store-themes"),
+    path(
+        "store/themes/<uuid:product_id>/purchase",
+        StoreThemePurchaseView.as_view(),
+        name="store-theme-purchase",
+    ),
+    path("store/themes/apply", StoreThemeApplyView.as_view(), name="store-theme-apply"),
+    path("store/admin/policy", AdminLockCoinPolicyView.as_view(), name="store-admin-policy"),
 ]
