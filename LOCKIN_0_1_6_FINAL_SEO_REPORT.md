@@ -1,8 +1,9 @@
 # Lock-in 0.1.6 final SEO and AI search readiness
 
 **Audit date:** 14 December 2026
+
 **Release baseline:** `origin/0.1.6` at `24e1c01dc021e63686b8568487f031cb6e3dde08`
-**SEO verdict: NO-GO for Production indexing.** The release branch passes the local search checks listed below. The production Docker jobs still need a successful run for the final commit, and the current public edge serves `noindex` on both showcases, an outdated sitemap and a redirect to port 8443. Complete the edge checks after an owner-authorized deployment before submitting the sitemap or requesting indexing.
+**SEO verdict: NO-GO for Production indexing.** The audited code passed the local search checks and both production Docker jobs. The current public edge still serves `noindex` on both showcases, an outdated sitemap and a redirect to port 8443. Complete the edge checks after an owner-authorized deployment before submitting the sitemap or requesting indexing.
 
 ## Routing and technical findings
 
@@ -50,9 +51,9 @@ Brand searches for **Lock-in Libya**, **Lockin Libya** and **منصة لوك إ�
 | Browser | Three Chromium public-search Playwright tests passed, including no-JavaScript Arabic rendering at 320, 390, 820 and 1280 px and showcase alias checks. |
 | Django | All 18 public-site tests passed on PostgreSQL 18.4 and Django 5.2.20, including sitemap reciprocity, withdrawn editions and the bilingual text exports. A concurrent retry collided with the temporary test database during setup. The final suite used a separate test database and passed. |
 | Both production Nginx configurations | Passed syntax checks and the existing `scripts/ci/public-search-smoke.sh` against real HTTP. The managed-container configuration ran with Django; the separate edge ran the script’s static mode with Django available for the independent full crawl. |
-| Full HTTP crawl | On each production configuration, all 224 sitemap URLs returned 200, indexable HTML and matching sitemap/HTML alternates. Checked 342 unique internal destinations, including linked assets and Open Graph images, with zero broken links or missing inspected internal anchors. |
+| Full HTTP crawl | On each production configuration, all 224 sitemap URLs returned 200, indexable HTML and matching sitemap/HTML alternates. Checked 342 unique internal destinations, including linked assets and Open Graph images, with zero broken links or missing inspected internal anchors. An outbound sample covered 11 learning references and two Telegram links. PubMed presented browser checks on some requests. The UNESCO reference resolved through an independent browser fetch after the local client connection failed. |
 | Staging | Real HTTP through the Staging config verified Basic Auth, noindex, robots disallow and disabled sitemap. |
-| Docker | Local build and both smoke entry points stopped at missing Docker. This Windows workstation has no Docker daemon or installed WSL distribution. The local HTTP lab used Nginx 1.30.0, the release Vite build and a fresh local PostgreSQL database. The harness substituted listener, filesystem and upstream paths and omitted container TLS. Linux Docker, container startup, TLS and secret mounts remain CI requirements. |
+| Docker | Local build and both smoke entry points stopped at missing Docker. This Windows workstation has no Docker daemon or installed WSL distribution. The local HTTP lab used Nginx 1.30.0, the release Vite build and a fresh local PostgreSQL database. The harness substituted listener, filesystem and upstream paths and omitted container TLS. GitHub Actions passed `source-contract`, `container-runtime` and `edge-runtime` for code commit `05c4a3cd3472e67a86a5f082b54efc7bac4295b0`. The follow-up commit records this result in the report only. [SEO release gate run](https://github.com/ramihamed20/lockin1/actions/runs/49196471813) |
 
 ### Mobile lab measurements
 
@@ -92,4 +93,4 @@ Before requesting indexing, the owner should confirm the approved image digest i
 5. For priority pages with a passing live test, use **Request indexing** for the two showcases first, then the Arabic and English About, Medicine and Dentistry editions as quota permits. Use the sitemap for the remaining canonical inventory. Follow up in **Page indexing** and in each URL’s indexed inspection for crawl status and Google-selected canonical. Review **Performance → Search results** for the brand spellings and topic queries, and **Experience → Core Web Vitals → Mobile** for field data once available. Do not request indexing for root, redirects, private, withdrawn or Staging routes. [URL Inspection](https://support.google.com/webmasters/answer/9012289/), [Core Web Vitals](https://support.google.com/webmasters/answer/9205520)
 6. In parallel, open the verified HTTPS apex property in Bing Webmaster Tools, submit the same sitemap and inspect both showcases for Bingbot access. Check OpenAI search access at the edge without widening public scope. [Bing Webmaster Guidelines](https://www.bing.com/webmasters/help/webmaster-guidelines-30fba23a), [OpenAI crawler documentation](https://developers.openai.com/api/docs/bots)
 
-The SEO verdict can move to GO after the exact branch commit passes both Docker jobs and the owner verifies the post-deployment edge behavior. This audit made no live Cloudflare changes, search-console submissions or deployments.
+The Docker requirement is satisfied. The SEO verdict can move to GO after the owner verifies the post-deployment edge behavior. This audit made no live Cloudflare changes, search-console submissions or deployments.
