@@ -122,7 +122,7 @@ for (const orientation of ["portrait", "landscape"]) {
       await page.locator(".workspace-v2-page-number").click();
 
       // The pen palette is the widest surface the toolbar can open.
-      const pen = page.locator('[data-workspace-tool="pen"]');
+      const pen = page.locator('.workspace-v2-toolbar button[data-workspace-tool="pen"]');
       await pen.scrollIntoViewIfNeeded();
       await pen.click();
       await expect(page.locator("#workspace-pen-options")).toBeVisible();
@@ -325,7 +325,11 @@ test("the iPad toolbar keeps direct tools, quick colors, and Active Study usable
   await shapes.click();
   await expect(page.getByRole("dialog", { name: "Shape options" })).toBeVisible();
   await expect.poll(() => page.locator("#workspace-shapes-options").evaluate((node) => node.scrollTop)).toBe(0);
-  await expect(page.getByRole("group", { name: "Shape type" }).getByRole("button")).toHaveCount(9);
+  const shapeChoices = page.getByRole("group", { name: "Shape type" });
+  await expect(shapeChoices.getByRole("button")).toHaveCount(12);
+  for (const label of ["Zigzag", "Filled ellipse", "Crossed star"]) {
+    await expect(shapeChoices.getByRole("button", { name: label, exact: true })).toBeVisible();
+  }
   await expect.poll(() => page.getByRole("dialog", { name: "Shape options" }).evaluate((node) => getComputedStyle(node).opacity)).toBe("1");
   await page.screenshot({ path: testInfo.outputPath("ipad-shapes-options-night.png") });
   await page.keyboard.press("Escape");
@@ -376,7 +380,7 @@ test("the contextual inspector overlays the reader and preserves page and zoom",
   await page.getByRole("button", { name: /Normal Study/ }).click();
   await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-label", "PDF page 1 of 41");
   const before = await page.locator(".workspace-v2-document-stage").evaluate((node) => ({ height: node.clientHeight, zoom: getComputedStyle(document.querySelector(".workspace-v2-a4-document")).getPropertyValue("--workspace-a4-zoom") }));
-  const pen = page.locator('[data-workspace-tool="pen"]');
+  const pen = page.locator('.workspace-v2-toolbar button[data-workspace-tool="pen"]');
   await pen.click();
   await expect(page.getByRole("dialog", { name: "Pen options" })).toBeVisible();
   const opened = await page.locator(".workspace-v2-document-stage").evaluate((node) => ({ height: node.clientHeight, zoom: getComputedStyle(document.querySelector(".workspace-v2-a4-document")).getPropertyValue("--workspace-a4-zoom") }));

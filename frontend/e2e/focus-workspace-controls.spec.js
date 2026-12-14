@@ -420,7 +420,7 @@ test("a horizontal trackpad gesture pans a zoomed page", async ({ page }) => {
   await expect.poll(async () => stage.evaluate((node) => node.scrollLeft)).toBeLessThan(afterRight - 50);
 });
 
-test("view settings lock sideways movement and allow a broader zoom range", async ({ page }) => {
+test("desktop mode allows a broader zoom range and the zoom lock freezes magnification", async ({ page }) => {
   test.slow();
   await mockAuthenticatedWorkspace(page);
   await openWorkspace(page);
@@ -433,11 +433,9 @@ test("view settings lock sideways movement and allow a broader zoom range", asyn
   await page.getByRole("button", { name: "More workspace actions" }).click();
   await page.getByRole("button", { name: "Workspace settings" }).click();
   await page.getByRole("tab", { name: "View", exact: true }).click();
-  await page.getByRole("switch", { name: "Lock horizontal movement" }).click();
   await page.getByRole("switch", { name: "Desktop mode" }).click();
   await page.getByRole("button", { name: "Close workspace settings" }).click();
 
-  await expect(stage).toHaveAttribute("data-horizontal-pan-locked", "");
   for (let step = 0; step < 8 && await zoomOut.isEnabled(); step += 1) await zoomOut.click();
   await expect(zoomOut).toBeDisabled();
   await expect.poll(pageWidth).toBeCloseTo(fittedWidth * .25 / 1.2, 0);
@@ -446,14 +444,26 @@ test("view settings lock sideways movement and allow a broader zoom range", asyn
   await page.getByRole("button", { name: "Zoom to 2 times fit width", exact: true }).click();
   await expect.poll(() => stage.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(50);
 
-  const before = await stage.evaluate((node) => ({ left: node.scrollLeft, top: node.scrollTop }));
+  const lock = page.getByRole("button", { name: "Lock zoom", exact: true });
+  await lock.click();
+  const unlock = page.getByRole("button", { name: "Unlock zoom", exact: true });
+  await expect(unlock).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Zoom in", exact: true })).toBeDisabled();
+  await expect(zoomOut).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Fit width", exact: true })).toBeDisabled();
+  const lockedWidth = await pageWidth();
   const box = await stage.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.wheel(220, 180);
-  await expect.poll(() => stage.evaluate((node) => node.scrollTop)).toBeGreaterThan(before.top + 100);
-  expect(await stage.evaluate((node) => node.scrollLeft)).toBe(before.left);
+  await stage.dispatchEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -120, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 });
+  // Observe through the wheel commit boundary: no delayed zoom may escape the lock.
+  await page.waitForTimeout(200);
+  expect(await pageWidth()).toBeCloseTo(lockedWidth, 0);
+  await unlock.click();
+  await expect(page.getByRole("button", { name: "Lock zoom", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(zoomOut).toBeEnabled();
+  await zoomOut.click();
+  await expect.poll(pageWidth).toBeLessThan(lockedWidth - 20);
   const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem("lock-in.catalog-workspace.reader-view.v1")));
-  expect(prefs).toEqual({ horizontalPanLocked: true, desktopMode: true });
+  expect(prefs).toEqual({ horizontalPanLocked: false, desktopMode: true });
 });
 
 test("the live highlighter stays below existing ink until its SVG takes over", async ({ page }) => {

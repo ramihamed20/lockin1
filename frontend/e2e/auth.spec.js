@@ -1492,9 +1492,12 @@ test("Google switched off on this deployment is shown as unavailable, not broken
   expect(captured.oauthStarts).toHaveLength(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
+  // The visible form must be interactive, not held inert by the startup signature.
+  await expect(page.locator("#root")).toHaveJSProperty("inert", false);
   // Email and password still sign in.
   await page.getByLabel("Email").fill("student@example.test");
   await page.getByLabel("Password", { exact: true }).fill("Lock-in-test-pass-2026");
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("Lock-in-test-pass-2026");
   await page.getByRole("button", { name: "Log in" }).first().click();
   await expect.poll(() => captured.logins).toBe(1);
 });
