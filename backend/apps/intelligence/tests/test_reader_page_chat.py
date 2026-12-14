@@ -186,7 +186,9 @@ def test_authorization_licensing_and_provider_gate_fail_closed(reader, settings)
     grant_focus(wrong)
     _grant_entitlement(wrong, "content.premium")
     no_premium = create_user(email="no-chat@example.test", cohort=user.cohort)
-    grant_focus(no_premium)
+    # grant_focus now grants both workspace and premium content. Grant only
+    # the workspace capability here to exercise the real premium denial.
+    _grant_entitlement(no_premium, "focus.workspace")
     with patch("apps.intelligence.sheet_chat.invoke_ai") as ai:
         assert post(APIClient(), document).status_code in (401, 403)
         assert post(client_for(no_premium), document).status_code == 403

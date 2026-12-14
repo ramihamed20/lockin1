@@ -327,13 +327,15 @@ jobs:
           retention-days: 1
 
   browser:
-    name: browser (${{ matrix.shard }}/6)
+    name: browser (${{ matrix.shard }}/12)
     needs: [browser-build]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        # Balance roughly 1,000 E2E cases across smaller independent jobs.
+        # Keep every test, retry, and the aggregate release gate unchanged.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     # Chromium and its system dependencies ship inside this image, so the job
     # downloads neither. `playwright install --with-deps chromium` stalled
     # indefinitely right after its 167 MB download reported 100%, twice in a
@@ -369,7 +371,7 @@ jobs:
           path: frontend/
       - name: Production-bundle browser regression
         working-directory: frontend
-        run: pnpm run test:e2e --shard=${{ matrix.shard }}/6
+        run: pnpm run test:e2e --shard=${{ matrix.shard }}/12
       # This real two-tab worker lifecycle failed intermittently after previous
       # green PR checks. Repeat it on every CI run, without any test mocks or
       # increased timeouts, so a one-off green result cannot hide the race.

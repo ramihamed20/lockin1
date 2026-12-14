@@ -81,7 +81,12 @@ def test_store_v1_catalog_has_15_wcag_themes_at_750_coins():
 def test_daily_login_single_reward_per_day_and_admin_excluded():
     student = create_user(email="coin-login@example.com")
     admin = create_user(email="coin-admin@example.com", is_staff=True, is_superuser=True)
-    now = timezone.now() + timedelta(minutes=1)
+    # Two sessions must be on the same Tripoli study day, even when CI runs
+    # shortly before local midnight. Freeze the event time and policy window.
+    now = datetime(2026, 12, 14, 10, 0, tzinfo=ZoneInfo("Africa/Tripoli"))
+    policy = get_active_policy()
+    policy.effective_from = now - timedelta(days=1)
+    policy.save(update_fields=["effective_from"])
 
     first = award_lock_coin(
         user_id=student.pk,
@@ -109,6 +114,15 @@ def test_daily_login_single_reward_per_day_and_admin_excluded():
     assert admin_res.skipped_reason == "ineligible_user"
     assert LockCoinAccount.objects.get(user=student).balance == 10
     assert not XpBalance.objects.filter(user=student).exists()
+
+    next_day = award_lock_coin(
+        user_id=student.pk,
+        source=LockCoinLedgerEntry.Source.DAILY_LOGIN,
+        event_id="session-next-day",
+        occurred_at=now + timedelta(days=1),
+    )
+    assert next_day.awarded == 10
+    assert LockCoinAccount.objects.get(user=student).balance == 20
 
 
 def test_evidence_deduplication_prevents_double_reward_across_task_and_off_plan():
