@@ -104,7 +104,8 @@ test("app remains noindex and About/Support are reachable through settings",asyn
   assert.match(settings,/const SECTIONS = SETTINGS_SECTIONS/);
   for (const id of ["about", "support"]) assert.ok(SETTINGS_SECTIONS.some(section => section.id === id));
   assert.match(links,/"\/about\/"/);assert.match(links,/"\/help\/"/);
-  assert.match(auth,/"\/home\/"/);assert.match(auth,/"\/en\/home\/"/);
+  assert.match(auth, /<a\s+className="auth-v2-brand"\s+href=\{locale === "en" \? "\/en\/home\/" : "\/home\/"\}/);
+  assert.match(auth, /const POLICY_LINK_PROPS = Object\.freeze\(\{ target: "_blank", rel: "noopener noreferrer" \}\)/);
 });
 
 test("withdrawing a verified guide removes its old public HTML and rejects unsafe paths",()=>{
