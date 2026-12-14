@@ -57,28 +57,35 @@ export function StudyAvailabilityFields({ locale, tr, draft, setDraft, busy }) {
   }
 
   return <fieldset className="sp3-settings-fields" disabled={busy}>
-    <div className="sp3-field">
-      <label htmlFor={`${id}-minutes`}>{tr("settingsDailyMinutes")}</label>
+    <div className="sp3-availability-block">
+      <div className="sp3-availability-heading"><label htmlFor={`${id}-minutes`}>{copy("Daily study time", "وقت الدراسة اليومي")}</label><small>{copy("How much time can you study on a regular day?", "كم من الوقت تستطيع الدراسة في يوم عادي؟")}</small></div>
+      <div className="sp3-time-presets" role="group" aria-label={copy("Suggested study time", "أوقات مقترحة للدراسة")}>
+        {[60, 120, 180, 240, 360, 480].map(minutes => <button type="button" key={minutes} aria-pressed={Number(draft.daily_minutes) === minutes} onClick={() => update({ daily_minutes: minutes })}>{new Intl.NumberFormat(locale).format(minutes / 60)} {copy(minutes === 60 ? "hr" : "hrs", "س")}</button>)}
+      </div>
+      <div className="sp3-field sp3-custom-time"><label htmlFor={`${id}-minutes`}>{copy("Custom time (minutes)", "وقت مخصص (بالدقائق)")}</label>
       <input id={`${id}-minutes`} type="number" min={10} max={960} required value={draft.daily_minutes}
         onChange={(event) => update({ daily_minutes: event.target.value === "" ? "" : Number(event.target.value) })} />
+      </div>
     </div>
-    <fieldset className="sp3-choice-group">
+    <fieldset className="sp3-choice-group sp3-availability-block">
       <legend>{copy("Weekly rest days", "أيام الراحة الأسبوعية")}</legend>
-      <div className="sp3-form-grid">
+      <small>{copy("Select the days you do not study.", "حدد الأيام التي لا تدرس فيها.")}</small>
+      <div className="sp3-rest-days">
         {WEEKDAYS.map((day) => (
-          <label className="sp3-checkbox-row" key={day}>
+          <label className="sp3-rest-day" key={day} data-selected={!draft.weekdays.includes(day)}>
             <input type="checkbox" checked={!draft.weekdays.includes(day)}
               onChange={(event) => update({
                 weekdays: event.target.checked ? draft.weekdays.filter((value) => value !== day) : [...draft.weekdays, day]
               })} />
-            {weekdays.format(new Date(Date.UTC(2026, 0, 5 + day)))}
+            <span>{weekdays.format(new Date(Date.UTC(2026, 0, 5 + day)))}</span>
           </label>
         ))}
       </div>
     </fieldset>
-    <fieldset className="sp3-choice-group">
-      <legend>{copy("Days off", "تواريخ عدم الدراسة")}</legend>
-      <div className="sp3-form-grid">
+    <fieldset className="sp3-choice-group sp3-availability-block">
+      <legend>{copy("Other days off", "أيام عدم الدراسة الإضافية")}</legend>
+      <small>{copy("Add a date to keep it free of study tasks.", "أضف أي تاريخ لا تريد الدراسة فيه.")}</small>
+      <div className="sp3-date-add">
         <div className="sp3-field">
           <label htmlFor={`${id}-date`}>{copy("Date", "التاريخ")}</label>
           <input id={`${id}-date`} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
@@ -89,7 +96,7 @@ export function StudyAvailabilityFields({ locale, tr, draft, setDraft, busy }) {
         </button>
       </div>
       {dates.map(([key]) => (
-        <div className="sp3-task-head" key={key}>
+        <div className="sp3-date-row" key={key}>
           <span><bdi>{key}</bdi> · {copy("No study", "راحة")}</span>
           <button type="button" className="btn btn-soft compact" onClick={() => removeDate(key)} aria-label={copy("Remove date", "حذف التاريخ") + " " + key}>{copy("Remove", "حذف")}</button>
         </div>
@@ -126,10 +133,11 @@ export function OutsideStudyFields({ materials, selected, onChange, tr }) {
 export default function StudyPlanSettings({ locale, tr, draft, setDraft, busyKey, onSave, onReset }) {
   const [confirmReset, setConfirmReset] = useState(false);
   return <section className="sp3-settings" aria-label={tr("tabSettings")}>
+    <div className="sp3-settings-intro"><h2>{locale === "ar" ? "إعدادات الخطة" : "Plan settings"}</h2><p>{locale === "ar" ? "اضبط وقتك، وسيتولى Lock-in تنظيم دراستك." : "Set your availability. Lock-in organizes your study schedule."}</p></div>
     <form onSubmit={onSave} className="sp3-card sp3-settings-form">
       <StudyAvailabilityFields locale={locale} tr={tr} draft={draft} setDraft={setDraft} busy={Boolean(busyKey)} />
       <div className="sp3-settings-save">
-        <button type="submit" className="btn btn-primary" disabled={Boolean(busyKey)}>
+        <button type="submit" className="btn btn-primary" disabled={Boolean(busyKey) || Number(draft.daily_minutes) < 10 || Number(draft.daily_minutes) > 960 || (overEightHours(draft) && !draft.acknowledge_over_8h)}>
           {busyKey === "save-avail" ? tr("settingsSaving") : tr("settingsSaveBtn")}
         </button>
       </div>
