@@ -90,7 +90,8 @@
   justify-content: space-between;
   gap: 16px;
 }
-.auth-v2-brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.auth-v2-brand { display: flex; align-items: center; gap: 11px; min-width: 0; text-decoration: none; border-radius: 11px; }
+.auth-v2-brand:focus-visible { outline: 2px solid var(--auth-link); outline-offset: 4px; }
 .auth-v2-brand img { flex: 0 0 auto; border-radius: 11px; box-shadow: 0 4px 12px rgba(0, 0, 0, .28); }
 .auth-v2-brand div { display: grid; line-height: 1.05; }
 .auth-v2-brand strong { font-size: 17px; letter-spacing: -.02em; color: var(--auth-ink); }
