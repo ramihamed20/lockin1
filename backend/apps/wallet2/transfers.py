@@ -265,7 +265,8 @@ def request_topup(
         raise WalletUnavailable("Wallet unavailable.")
     topup = TransferTopup.objects.filter(account=account, idempotency_key=idempotency_key).first()
     if topup is not None:
-        if topup.card_digest is not None or topup.channel != channel or topup.amount_millimes != amount_millimes:
+        if (topup.card_digest is not None or topup.channel != channel
+                or topup.amount_millimes != amount_millimes or topup.sender_digest != sender_digest):
             raise ValueError("Request key conflict.")
         return topup
     if Wallet.objects.filter(account=account, frozen=True).exists():
@@ -284,7 +285,7 @@ def request_topup(
     notify_wallet(authenticated_user_id, "topup_requested", topup.pk)
     if channel == TransferTopup.Channel.LIBYANA:
         topup_id = topup.pk
-        transaction.on_commit(lambda: notify_libyana_topup_created(topup_id))
+        transaction.on_commit(lambda: notify_libyana_topup_created(topup_id), robust=True)
     return topup
 
 

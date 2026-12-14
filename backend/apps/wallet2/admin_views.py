@@ -117,7 +117,7 @@ class GatewaySwitchSerializer(serializers.Serializer):
 
 class GatewayRecipientSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=("set_receiving_phone",))
-    receiving_phone = serializers.RegexField(r"\\A(?:09[24][0-9]{7})?\\Z", allow_blank=True, max_length=10)
+    receiving_phone = serializers.RegexField(r"\A(?:09[24][0-9]{7})?\Z", allow_blank=True, max_length=10)
     expected_version = serializers.IntegerField(min_value=1)
     reason = serializers.CharField(min_length=8, max_length=300)
     attested = serializers.BooleanField()

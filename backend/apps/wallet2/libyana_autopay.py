@@ -22,14 +22,13 @@ from uuid import UUID
 
 from django.conf import settings
 from django.db import connection, transaction
-
-from platform_core.wallet_environment import staging_wallet_environment
+from django.db.models import Q
 
 from apps.accounts.models import User
 from apps.audit.models import AuditRecord
-from apps.subscriptions.models import SubscriptionAccount
 from apps.system_configuration.models import ConfigurationEntry
 from apps.system_configuration.services import get_configuration_value, update_configuration
+from platform_core.wallet_environment import staging_wallet_environment
 
 from .models import (
     FundingReference,
@@ -55,7 +54,7 @@ def auto_credit_server_enabled() -> bool:
 def auto_credit_runtime_enabled() -> bool:
     """Admin Panel 3.0 emergency switch; defaults to False."""
     try:
-        return bool(get_configuration_value(EMERGENCY_SWITCH_KEY))
+        return get_configuration_value(EMERGENCY_SWITCH_KEY) is True
     except Exception:
         return False
 
@@ -74,6 +73,7 @@ def staging_test_auto_credit_configured() -> bool:
     if (
         not staging_wallet_environment()
         or connection.vendor != "postgresql"
+        or not getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)
         or auto_credit_server_enabled()
         or not getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False)
         or not getattr(settings, "LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED", False)
@@ -91,16 +91,21 @@ def staging_test_auto_credit_enabled() -> bool:
     return staging_test_auto_credit_configured() and auto_credit_runtime_enabled()
 
 
+def _lock_enabled_switch() -> bool:
+    switch = ConfigurationEntry.objects.select_for_update().filter(key=EMERGENCY_SWITCH_KEY).first()
+    return switch is not None and switch.value is True
+
+
 def get_autopay_switch_state() -> dict[str, Any]:
     """Return current emergency switch and server-gate status for Admin Panel 3.0."""
     entry = ConfigurationEntry.objects.filter(key=EMERGENCY_SWITCH_KEY).first()
-    runtime_enabled = bool(entry.value) if entry is not None else False
+    runtime_enabled = entry is not None and entry.value is True
     version = entry.version if entry is not None else 1
     server_enabled = auto_credit_server_enabled()
     return {
         "server_enabled": server_enabled,
         "runtime_enabled": runtime_enabled,
-        "effective_enabled": server_enabled and runtime_enabled,
+        "effective_enabled": server_enabled and runtime_enabled and connection.vendor == "postgresql",
         "staging_test_configured": staging_test_auto_credit_configured(),
         "staging_test_enabled": staging_test_auto_credit_configured() and runtime_enabled,
         "version": version,
@@ -147,7 +152,7 @@ def set_autopay_emergency_switch(
     return {
         "server_enabled": auto_credit_server_enabled(),
         "runtime_enabled": bool(updated.value),
-        "effective_enabled": auto_credit_server_enabled() and bool(updated.value),
+        "effective_enabled": auto_credit_server_enabled() and bool(updated.value) and connection.vendor == "postgresql",
         "staging_test_configured": staging_test_auto_credit_configured(),
         "staging_test_enabled": staging_test_auto_credit_configured() and bool(updated.value),
         "version": updated.version,
@@ -179,7 +184,10 @@ def verify_independent_libyana_settlement(
 
     if observation.carrier_reference:
         expected_ref = f"{LIBYANA_CARRIER_REF_PREFIX}{observation.carrier_reference}"
-        queryset = queryset.filter(reference=expected_ref)
+        queryset = queryset.filter(
+            Q(intent_reference__isnull=True) | Q(intent_reference=topup.pk),
+            reference=expected_ref,
+        )
     else:
         # Without a carrier reference in SMS, independent settlement must
         # explicitly bind to this payment request intent.
@@ -334,17 +342,14 @@ def _credit_staging_sms_test(*, account, topup, observation, now) -> bool:
     ):
         return False
     # A locked read of the existing emergency switch avoids stale cached flags.
-    switch = ConfigurationEntry.objects.select_for_update().filter(
-        key=EMERGENCY_SWITCH_KEY,
-    ).first()
-    if switch is None or switch.value is not True:
+    if not _lock_enabled_switch():
         return False
     # Include historical/credited requests: never guess between competing matches.
     matches = TransferTopup.objects.filter(
         channel=TransferTopup.Channel.LIBYANA,
         sender_digest=observation.sender_digest,
         amount_millimes=1000,
-        created_at__lte=observation.observation_at + CLOCK_SKEW_TOLERANCE,
+        created_at__lt=observation.observation_at + timedelta(seconds=1),
         auto_verify_expires_at__gte=observation.received_at,
     )
     if list(matches.values_list("pk", flat=True)[:2]) != [topup.pk]:
@@ -403,22 +408,27 @@ def process_gateway_observation(
     Must be called inside the caller's ``transaction.atomic()`` block.
     Returns the resulting observation state string.
     """
-    from .transfers import settle_topup_credit
+    from .services import WalletUnavailable
+    from .transfers import _lock_account, settle_topup_credit
 
     fresh = observation.state == GatewayObservation.State.UNMATCHED
-    if observation.state in (GatewayObservation.State.TEST, GatewayObservation.State.DUPLICATE,
-                             GatewayObservation.State.AUTO_APPROVED, GatewayObservation.State.MANUAL_APPROVED):
+    if observation.state not in (
+        GatewayObservation.State.UNMATCHED, GatewayObservation.State.MATCHED,
+    ):
         return observation.state
 
-    # Check candidates within the 30-minute automatic matching window.
+    # The gateway timestamp is rounded down to whole seconds. Also require that
+    # the request existed when this SMS reached Lock-in, including on reprocessing.
+    occurred_before = observation.observation_at + timedelta(seconds=1)
     candidates = list(
         TransferTopup.objects.filter(
             channel=TransferTopup.Channel.LIBYANA,
-            status=TransferTopup.Status.PENDING,
+            status__in=(TransferTopup.Status.PENDING, TransferTopup.Status.REVIEW),
             sender_digest=observation.sender_digest,
             amount_millimes=observation.amount_millimes,
             matched_observation__isnull=True,
-            created_at__lte=observation.observation_at + CLOCK_SKEW_TOLERANCE,
+            created_at__lt=occurred_before,
+            created_at__lte=observation.received_at,
             auto_verify_expires_at__gte=max(observation.observation_at, now),
         )
         .exclude(sender_digest="")
@@ -432,7 +442,8 @@ def process_gateway_observation(
             status=TransferTopup.Status.CREDITED,
             sender_digest=observation.sender_digest,
             amount_millimes=observation.amount_millimes,
-            created_at__lte=observation.observation_at + CLOCK_SKEW_TOLERANCE,
+            created_at__lt=occurred_before,
+            created_at__lte=observation.received_at,
             created_at__gte=observation.observation_at - AUTO_VERIFY_WINDOW,
         ).exclude(sender_digest="").exists()
         if already_credited:
@@ -467,7 +478,12 @@ def process_gateway_observation(
 
     candidate = candidates[0]
     # Canonical lock order: SubscriptionAccount -> TransferTopup -> Wallet
-    account = SubscriptionAccount.objects.select_for_update().get(pk=candidate.account_id)
+    try:
+        account = _lock_account(candidate.account_id)
+    except WalletUnavailable:
+        observation.state = GatewayObservation.State.REVIEW
+        observation.save(update_fields=("state",))
+        return observation.state
     topup = TransferTopup.objects.select_for_update().get(pk=candidate.pk, account=account)
 
     if topup.status == TransferTopup.Status.CREDITED:
@@ -481,12 +497,22 @@ def process_gateway_observation(
 
     observation.state = GatewayObservation.State.MATCHED
     observation.save(update_fields=("state",))
-    transaction.on_commit(lambda: notify_matched_libyana_transfer(topup.pk), robust=True)
-
-    if fresh and _credit_staging_sms_test(account=account, topup=topup, observation=observation, now=now):
+    if fresh and _credit_staging_sms_test(
+        account=account, topup=topup, observation=observation, now=now,
+    ):
         return observation.state
 
-    if not auto_credit_effective_enabled():
+    if fresh:
+        transaction.on_commit(lambda: notify_matched_libyana_transfer(topup.pk), robust=True)
+
+    if (
+        not auto_credit_server_enabled()
+        or connection.vendor != "postgresql"
+        or not getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)
+        or not _lock_enabled_switch()
+    ):
+        return observation.state
+    if Wallet.objects.filter(account=account, frozen=True).exists():
         return observation.state
 
     settlement = verify_independent_libyana_settlement(topup=topup, observation=observation)
@@ -554,6 +580,7 @@ def process_gateway_observation(
             topup_id=topup_id,
             outcome="auto_approve",
             reviewer="Libyana AutoPay",
-        )
+        ),
+        robust=True,
     )
     return observation.state

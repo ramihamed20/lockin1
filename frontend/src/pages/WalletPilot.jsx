@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Copy, History, Plus, RefreshCw, Send, Wallet, X } from "lucide-react";
 import { walletApi } from "../api/wallet.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
@@ -8,6 +8,7 @@ import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import { Skeleton, SkeletonButton, SkeletonText } from "../components/ui/index.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { normalizeWalletDigits, walletAmount, walletMillimes } from "./walletMoney.js";
+import WalletTopupSuccess from "./WalletTopupSuccess.jsx";
 import "./wallet-pilot.css";
 
 const langs = {
@@ -29,6 +30,10 @@ const langs = {
     history: "المعاملات", empty: "ستظهر عمليات الشحن والتحويل والدفع هنا.",
     frozen: "المحفظة مجمّدة", incoming: "تحويل وارد", outgoing: "تحويل صادر",
     prepaid_code: "شحن برمز", transfer: "شحن المحفظة", purchase: "دفع اشتراك", reversal: "تسوية رصيد",
+    transferOffline: "بوابة ليبيانا غير متصلة حاليًا. انتظر عودة الاتصال قبل التحويل.",
+    transferWaiting: "في انتظار التحويل من رقمك بالمبلغ المحدد.", transferCredited: "تمت إضافة الرصيد.",
+    transferExpired: "انتهت نافذة التحقق التلقائي. إذا حوّلت بالفعل، انتظر المراجعة اليدوية ولا تعِد التحويل.",
+    transferCancelled: "أُلغي طلب الشحن.", topupRequests: "طلبات شحن ليبيانا", statusRetry: "تعذّر تحديث الحالة. ستتم إعادة المحاولة عند عودة الاتصال.",
   },
   en: {
     title: "My wallet", subscriptions: "Subscriptions", preview: "Preview balance",
@@ -48,19 +53,48 @@ const langs = {
     history: "Transactions", empty: "Top-ups, transfers and payments will appear here.",
     frozen: "Wallet frozen", incoming: "Transfer received", outgoing: "Transfer sent",
     prepaid_code: "Code top-up", transfer: "Wallet top-up", purchase: "Subscription payment", reversal: "Balance adjustment",
+    transferOffline: "The Libyana gateway is offline. Wait for it to reconnect before sending a transfer.",
+    transferWaiting: "Waiting for the exact amount from your sender number.", transferCredited: "Balance credited.",
+    transferExpired: "Automatic verification has expired. If you already sent the transfer, wait for manual review and avoid sending it again.",
+    transferCancelled: "Top-up request cancelled.", topupRequests: "Libyana top-up requests", statusRetry: "Unable to update the status. It will retry when the connection returns.",
   },
 };
 
 const recipientPattern = /^LW-[0-9A-F]{32}$/;
+const pendingTopup = item => item.status === "pending" || item.status === "review";
+const trackingWindow = 24 * 60 * 60 * 1000;
+
+function topupStatus(item, t) {
+  if (item.status === "credited") return t.transferCredited;
+  if (item.status === "cancelled") return t.transferCancelled;
+  if (item.status === "pending" && item.auto_verify_expires_at) {
+    return Date.parse(item.auto_verify_expires_at) <= Date.now() ? t.transferExpired : t.transferWaiting;
+  }
+  return t.transferPending;
+}
+
+function claimCelebration(id) {
+  try {
+    const key = `lock-in.topup-celebrated.${id}`;
+    if (localStorage.getItem(key)) return false;
+    localStorage.setItem(key, "1");
+  } catch { /* The component still deduplicates when storage is unavailable. */ }
+  return true;
+}
 
 export default function WalletPilot() {
   const { locale, direction } = useI18n();
   const ar = locale === "ar";
   const t = langs[ar ? "ar" : "en"];
-  const summary = useAsyncData(signal => walletApi.summary(signal));
+  const [searchParams] = useSearchParams();
+  const { state: checkoutState } = useLocation();
+  const navigate = useNavigate();
+  const fromCheckout = Boolean(checkoutState?.walletCheckoutSelection);
+  const transferSelected = searchParams.get("topup") === "libyana";
+  const summary = useAsyncData(signal => walletApi.summary(signal), [], { keepPreviousData: true, retainOnError: true });
   const data = summary.data;
-  const [panel, setPanel] = useState("");
-  const [method, setMethod] = useState("");
+  const [panel, setPanel] = useState(transferSelected ? "topup" : "");
+  const [method, setMethod] = useState(transferSelected ? "libyanaTransfer" : "");
   const [code, setCode] = useState("");
   const [cardValue, setCardValue] = useState("");
   const cardAttempt = useRef(null);
@@ -82,6 +116,47 @@ export default function WalletPilot() {
   const topupButton = useRef(null);
   const sendButton = useRef(null);
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+  const watchedTopups = useRef(new Set());
+  const [celebrations, setCelebrations] = useState([]);
+  const topups = data?.topups;
+  const libyanaTopups = (topups || []).filter(item => item.channel === "libyana");
+  const trackedReceipt = topupReceipt && (libyanaTopups.find(item => item.id === topupReceipt.topup_id) || topupReceipt);
+  const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
+  const gatewayOffline = data?.libyana_gateway_online === false;
+  const shouldPoll = method === "libyanaTransfer" && panel === "topup" && data?.can_libyana_transfer
+    || libyanaTopups.some(item => pendingTopup(item) && Date.now() - Date.parse(item.created_at) < trackingWindow);
+  const { reload, refreshing, error: summaryError } = summary;
+
+  useEffect(() => {
+    const refreshVisible = () => { if (!document.hidden && navigator.onLine) reload(); };
+    const online = () => { setBrowserOnline(true); refreshVisible(); };
+    const offline = () => setBrowserOnline(false);
+    document.addEventListener("visibilitychange", refreshVisible);
+    window.addEventListener("online", online);
+    window.addEventListener("offline", offline);
+    const timer = shouldPoll && !refreshing && !document.hidden && browserOnline
+      ? setTimeout(refreshVisible, summaryError ? 12000 : 4000) : undefined;
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+      window.removeEventListener("online", online);
+      window.removeEventListener("offline", offline);
+    };
+  }, [reload, shouldPoll, refreshing, summaryError, data, browserOnline]);
+
+  const serverBalance = data?.balance_millimes;
+  useEffect(() => {
+    if (!topups) return;
+    const credited = [];
+    for (const item of topups) {
+      if (item.channel !== "libyana") continue;
+      if (pendingTopup(item)) watchedTopups.current.add(item.id);
+      else if (watchedTopups.current.delete(item.id) && item.status === "credited" && claimCelebration(item.id)) {
+        credited.push({ id: item.id, amount: item.amount_millimes, balance: serverBalance });
+      }
+    }
+    if (credited.length) setCelebrations(queue => [...queue, ...credited.reverse()]);
+  }, [topups, serverBalance]);
 
   const amountMinor = walletMillimes(amount);
   const topupMinor = walletMillimes(topupAmount);
@@ -183,6 +258,7 @@ export default function WalletPilot() {
     setTopupError(false);
     try {
       const receipt = await walletApi.action(attempt.body, attempt.key);
+      if (pendingTopup(receipt)) watchedTopups.current.add(receipt.topup_id);
       setTopupReceipt({ ...receipt, amount: attempt.body.amount_millimes });
       topupAttempt.current = null;
       summary.reload();
@@ -195,7 +271,7 @@ export default function WalletPilot() {
   return <section className="page wallet-pilot wallet-student" dir={direction} aria-labelledby="wallet-heading">
     <header className="wallet-pilot-header">
       <h1 id="wallet-heading">{t.title}</h1>
-      <Link className="btn btn-soft" to="/subscription">{t.subscriptions}<ChevronRight className="wallet-chevron" size={16} aria-hidden="true" /></Link>
+      <Link className="btn btn-soft" to="/subscription" state={checkoutState}>{t.subscriptions}<ChevronRight className="wallet-chevron" size={16} aria-hidden="true" /></Link>
     </header>
     {summary.loading && <>
       <span className="visually-hidden" role="status">{t.loading}</span>
@@ -211,7 +287,7 @@ export default function WalletPilot() {
         <Skeleton className="wallet-skeleton-label" /><SkeletonText lines={2} />
       </div>
     </>}
-    {summary.error && <section className="wallet-panel" role="alert"><p>{t.loadError}</p><button className="btn btn-soft" onClick={summary.reload}>{t.retry}</button></section>}
+    {summary.error && <section className="wallet-panel" role="alert"><p>{data && shouldPoll ? t.statusRetry : t.loadError}</p><button className="btn btn-soft" onClick={summary.reload}>{t.retry}</button></section>}
     {data && <>
       <section className="wallet-hero" aria-label={t.balance}>
         <div className="wallet-hero-top">
@@ -240,14 +316,16 @@ export default function WalletPilot() {
         </div>
         {method === "libyanaTransfer" && <section className="wallet-form wallet-reveal">
           <p>{t.transferTest}</p>
+          {!data.can_libyana_transfer ? <p role="status">{t.transferUnavailable}</p>
+            : !browserOnline ? <p role="status">{t.statusRetry}</p> : gatewayOffline && <p role="status">{t.transferOffline}</p>}
           {!topupReceipt ? <form className="wallet-form" onSubmit={createLibyanaTopup}>
             <label className="field"><span>{t.transferSender}</span><input dir="ltr" inputMode="tel" maxLength={10} required value={topupSender} disabled={busy || !!topupAttempt.current} onChange={event => setTopupSender(normalizeWalletDigits(event.target.value))} /></label>
             <label className="field"><span>{t.amount} (1–50)</span><input dir="ltr" inputMode="decimal" maxLength={7} required value={topupAmount} disabled={busy || !!topupAttempt.current} onChange={event => setTopupAmount(event.target.value)} /></label>
             {topupError && <p role="alert">{t.transferFailed}</p>}
             <button className="btn btn-primary" type="submit" disabled={!validTopup || busy}>{busy ? t.busy : t.transferStart}</button>
           </form> : <>
-            <p role="status">{t.transferPending}</p>
-            {topupReceipt.receiving_phone && <><p>{t.transferInstructions}</p><strong dir="ltr">{walletAmount(topupReceipt.amount, ar)}</strong>
+            <p role="status">{topupStatus(trackedReceipt, t)}</p>
+            {topupReceipt.receiving_phone && trackedReceipt.status === "pending" && Date.parse(trackedReceipt.auto_verify_expires_at) > Date.now() && data.can_libyana_transfer && browserOnline && !summaryError && !gatewayOffline && <><p>{t.transferInstructions}</p><strong dir="ltr">{walletAmount(topupReceipt.amount, ar)}</strong>
               <div className="wallet-code-row"><span>{t.transferDestination}</span><code dir="ltr">{topupReceipt.receiving_phone}</code>
                 <button type="button" className="wallet-icon-button" aria-label={t.transferCopy} onClick={async () => { try { await navigator.clipboard.writeText(topupReceipt.receiving_phone); setTopupCopied(true); } catch { setTopupCopied(false); } }}>{topupCopied ? <Check size={18} /> : <Copy size={18} />}</button></div></>}
             <button type="button" className="btn btn-soft" onClick={() => { setTopupReceipt(null); setTopupSender(""); setTopupAmount(""); setTopupCopied(false); }}>{t.close}</button>
@@ -290,6 +368,16 @@ export default function WalletPilot() {
       {message && <p className={["sendError", "redeemError", "unknown", "copyError"].includes(message) ? "form-alert error" : "form-alert success"}
         role={["sendError", "redeemError", "unknown"].includes(message) ? "alert" : "status"}>{t[message]}</p>}
 
+      {!!libyanaTopups.length && <section className="wallet-panel" aria-labelledby="wallet-topup-requests">
+        <div className="wallet-panel-title"><h2 id="wallet-topup-requests">{t.topupRequests}</h2></div>
+        <ul className="wallet-list" aria-live="polite">
+          {libyanaTopups.map(item => <li key={item.id}>
+            <div><strong>{topupStatus(item, t)}</strong><small>{dateFormat.format(new Date(item.created_at))}</small></div>
+            <strong dir="ltr">{walletAmount(item.amount_millimes, ar)}</strong>
+          </li>)}
+        </ul>
+      </section>}
+
       <section className="wallet-panel">
         <div className="wallet-panel-title"><h2><History size={19} aria-hidden="true" />{t.history}</h2></div>
         {!data.entries.length ? <p className="wallet-empty">{t.empty}</p> : <ul className="wallet-list">
@@ -307,6 +395,11 @@ export default function WalletPilot() {
         </ul>}
       </section>
     </>}
+    {celebrations[0] && <WalletTopupSuccess key={celebrations[0].id} {...celebrations[0]} ar={ar} direction={direction}
+      onContinue={() => {
+        setCelebrations(queue => queue.slice(1));
+        if (fromCheckout && celebrations.length === 1) navigate("/subscription", { state: checkoutState });
+      }} />}
     <ConfirmDialog open={review} title={t.confirm} message={walletAmount(amountMinor, ar) + " · " + recipient} confirmLabel={t.confirm}
       cancelLabel={t.cancel} busy={busy} onCancel={closeReview} confirmVariant="primary"
       onConfirm={() => void run({ action: "send_credit", recipient_code: recipient, amount_millimes: String(amountMinor) })} />

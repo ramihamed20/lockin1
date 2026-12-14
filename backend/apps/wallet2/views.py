@@ -1,12 +1,15 @@
 """Student-facing API for disposable wallet pilot environments only."""
 
+from datetime import timedelta
 from uuid import UUID
 
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 from apps.system_configuration.models import ConfigurationEntry
 from apps.system_configuration.services import get_configuration_value
-from .gateway import gateway_enabled
+from .gateway import gateway_enabled, heartbeat_timeout
+from .libyana_autopay import staging_test_auto_credit_configured
 from .libyana_sms import normalize_libyana_phone
 from platform_core.wallet_environment import wallet_pilot_environment
 from django.core.exceptions import ObjectDoesNotExist
@@ -30,7 +33,7 @@ from apps.refunds.models import RefundClaim
 from .refunds import consent_to_wallet_refund, withdraw_wallet_refund_consent
 from .installment_checkout import pay_next_installment
 from .quotes import checkout_quotes
-from .models import PeerTransfer, TransferTopup, Wallet, WalletEntry
+from .models import GatewayDevice, PeerTransfer, TransferTopup, Wallet, WalletEntry
 from .peer_transfers import peer_transfers_enabled, send_credit
 from .services import redeem_prepaid_code
 from .settlements import bank_statements_enabled
@@ -169,9 +172,13 @@ class WalletPilotView(WalletPrivateView):
     def get(self, request):
         user = _user(request)
         account = _account(user)
+        # Read top-up state before balance so a committed credit can never be
+        # returned alongside a wallet balance read before that credit posted.
+        topups = list(
+            TransferTopup.objects.filter(account=account).order_by("-created_at", "-id")[:50]
+        ) if account else []
         wallet = Wallet.objects.filter(account=account).first() if account else None
         entries = WalletEntry.objects.filter(wallet=wallet).order_by("-created_at", "-id")[:50] if wallet else []
-        topups = TransferTopup.objects.filter(account=account).order_by("-created_at", "-id")[:50] if account else []
         bank_enabled = bank_statements_enabled()
         demo_cards = getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False) is True
         can_purchase = bool(
@@ -184,6 +191,17 @@ class WalletPilotView(WalletPrivateView):
             and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False) and gateway_enabled()
             and (getattr(settings, "ENVIRONMENT", "") == "testing" or
                  getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False) is True))
+        gateway_online = False
+        if can_libyana_transfer:
+            # Android's persisted periodic heartbeat has a 15-minute minimum
+            # interval and can be deferred by power management.
+            freshness = max(heartbeat_timeout(), timedelta(minutes=30))
+            gateways = GatewayDevice.objects.filter(
+                revoked_at=None, last_heartbeat_at__gte=timezone.now() - freshness,
+            )
+            if staging_test_auto_credit_configured():
+                gateways = gateways.filter(pk=settings.LIBYANA_STAGING_SMS_TEST_DEVICE_ID)
+            gateway_online = gateways.exists()
         refunds = []
         if account and getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
             for claim in RefundClaim.objects.filter(user=user, payment__account=account, payment__method="wallet", status="approved", remedy="refund", kind__in=("voluntary", "platform_error")).select_related("payment", "wallet_consent")[:50]:
@@ -215,6 +233,7 @@ class WalletPilotView(WalletPrivateView):
             "can_redeem": bool(account and not (wallet and wallet.frozen)),
             "can_transfer": bool(account and not (wallet and wallet.frozen) and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
             "can_libyana_transfer": can_libyana_transfer,
+            "libyana_gateway_online": gateway_online,
             "can_cancel_topup": bool(account and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
             "can_purchase": can_purchase,
             "entries": [{"id": str(e.pk), "direction": e.direction, "source": e.source,
@@ -264,8 +283,18 @@ class WalletPilotView(WalletPrivateView):
                     topup = request_topup(account_id=account.pk, authenticated_user_id=user.pk,
                         channel="libyana", amount_millimes=int(data["amount_millimes"]),
                         idempotency_key=key, sender_phone=data["sender_phone"])
-                    return Response({"topup_id": str(topup.pk), "status": topup.status,
-                        "receiving_phone": phone if topup.status in ("pending", "review") else None})
+                    expires = topup.auto_verify_expires_at
+                    active = (
+                        topup.status == TransferTopup.Status.PENDING
+                        and expires is not None
+                        and expires > timezone.now()
+                    )
+                    return Response({
+                        "topup_id": str(topup.pk),
+                        "status": topup.status,
+                        "auto_verify_expires_at": expires.isoformat() if expires else None,
+                        "receiving_phone": phone if active else None,
+                    })
             if data["action"] == "request":
                 topup = request_topup(
                     account_id=account.pk,

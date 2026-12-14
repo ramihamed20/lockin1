@@ -150,6 +150,9 @@ html:has(.subscription-wallet-checkout), .page-shell:has(.subscription-wallet-ch
 .checkout-method-check svg { opacity: 0; }
 .checkout-methods label:has(:checked) .checkout-method-check { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .checkout-methods label:has(:checked) .checkout-method-check svg { opacity: 1; }
+.checkout-transfer-link { display: flex; align-items: center; gap: 12px; text-align: start; }
+.checkout-transfer-link span { display: grid; flex: 1; }
+.checkout-transfer-link small { color: var(--muted); }
 .checkout-form > p, .checkout-invoice > p, .checkout-success > p { color: var(--muted); }
 .checkout-form label.field { margin: 0; }
 .checkout-form input:not([type="radio"]) { min-height: 46px; }

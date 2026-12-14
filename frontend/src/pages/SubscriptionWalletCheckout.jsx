@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, CreditCard, Layers, LoaderCircle, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Ticket, Wallet } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { ArrowDownLeft, ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, CreditCard, Layers, LoaderCircle, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Ticket, Wallet } from "lucide-react";
 import { walletApi } from "../api/wallet.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { useI18n } from "../components/I18nProvider.jsx";
@@ -35,8 +35,10 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
   const [summary, setSummary] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [selection, setSelection] = useState("");
-  const [step, setStep] = useState(0);
+  const { state: checkoutState } = useLocation();
+  const resumedSelection = checkoutState?.walletCheckoutSelection || "";
+  const [selection, setSelection] = useState(resumedSelection);
+  const [requestedStep, setStep] = useState(resumedSelection ? 1 : 0);
   const [method, setMethod] = useState("wallet");
   const [contribution, setContribution] = useState("");
   const [codes, setCodes] = useState([""]);
@@ -49,9 +51,13 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
   const attempt = useRef(null);
   const running = useRef(false);
   const heading = useRef(null);
-  const focusStep = useRef(false);
+  const focusStep = useRef(Boolean(resumedSelection));
   const Forward = direction === "rtl" ? ArrowLeft : ArrowRight;
   const Back = direction === "rtl" ? ArrowRight : ArrowLeft;
+  const quotes = [...(summary?.checkout_quotes || [])].sort((left, right) =>
+    left.title.localeCompare(right.title, locale) || Number(Boolean(left.schedule_millimes)) - Number(Boolean(right.schedule_millimes)));
+  const quote = quotes.find(item => quoteKey(item) === selection);
+  const step = quote ? requestedStep : 0;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,8 +73,8 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
       heading.current.focus({ preventScroll: true });
       const target = heading.current.closest(".checkout-grid, .checkout-animate") || heading.current;
       target.scrollIntoView({ block: "start", behavior: "instant" });
+      focusStep.current = false;
     }
-    focusStep.current = false;
   }, [step, refunds]);
 
   function goTo(next) {
@@ -76,11 +82,8 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
     setStep(next);
   }
 
-  const quotes = [...(summary?.checkout_quotes || [])].sort((left, right) =>
-    left.title.localeCompare(right.title, locale) || Number(Boolean(left.schedule_millimes)) - Number(Boolean(right.schedule_millimes)));
   const quotedPlans = new Set(quotes.map(item => item.plan_id));
   const otherPlans = catalogOffers.filter(({ plan }) => !quotedPlans.has(plan.id));
-  const quote = quotes.find(item => quoteKey(item) === selection);
   const total = BigInt(quote?.amount_millimes ?? 0);
   const balance = BigInt(summary?.balance_millimes ?? 0);
   const walletShare = method === "wallet" ? total : method === "split" ? walletMillimes(contribution) : 0n;
@@ -306,6 +309,13 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
                   <span className="checkout-method-check" aria-hidden="true"><Check size={15} /></span>
                 </label>)}
               </fieldset>
+              {summary.can_libyana_transfer && <Link className="btn btn-soft checkout-transfer-link" to="/wallet?topup=libyana"
+                state={{ walletCheckoutSelection: selection }}>
+                <ArrowDownLeft size={19} aria-hidden="true" />
+                <span><strong>{t("تحويل رصيد ليبيانا", "Libyana balance transfer")}</strong>
+                  <small>{t("اشحن محفظتك ثم أكمل دفع الاشتراك", "Top up your wallet, then complete the subscription payment")}</small></span>
+                <Forward size={17} aria-hidden="true" />
+              </Link>}
               <div className="checkout-funding" data-code-methods={methods.length > 1 || undefined}>
                 {method === "split" && <label className="field"><span>{t("المبلغ من المحفظة بالدينار", "Amount from wallet in LYD")}</span>
                   <input inputMode="decimal" dir="ltr" value={contribution} placeholder="0.000" maxLength={10} onChange={event => setContribution(event.target.value)} />
