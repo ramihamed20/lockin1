@@ -86,10 +86,21 @@ jobs:
         if: ${{ !cancelled() && steps.static_checks.outcome == 'success' && steps.test_db_setup.outcome == 'success' }}
         working-directory: backend
         run: >-
-          python -m pytest -n auto --durations=15
+          python -m pytest -n auto --durations=15 --cov-fail-under=0
+          --ignore=apps/wallet2
           --ignore=apps/focus/tests/test_lofi_scene_migration.py
           --ignore=apps/study_plans/tests/test_foundation_migration.py
           --ignore=apps/payments/tests/test_revenue_index_migration.py
+      - name: Preserve core coverage data
+        working-directory: backend
+        run: mv .coverage .coverage.core
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backend-core-coverage
+          path: backend/.coverage.core
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
       - name: Create least-privilege runtime role
         run: >-
           docker exec "${{ job.services.postgres.id }}"
@@ -261,6 +272,100 @@ jobs:
           apps/focus/tests/test_lofi_scene_migration.py
           apps/study_plans/tests/test_foundation_migration.py
           apps/payments/tests/test_revenue_index_migration.py
+
+  backend-wallet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18.4-alpine
+        env:
+          POSTGRES_DB: lockin_test
+          POSTGRES_USER: lockin_owner
+          POSTGRES_PASSWORD: ci-owner-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lockin_owner -d lockin_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 18
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.wallet2_test
+      DJANGO_SECRET_KEY: ci-only-django-secret-key-not-for-production
+      POSTGRES_DB: lockin_test
+      POSTGRES_USER: lockin_owner
+      POSTGRES_PASSWORD: ci-owner-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13.14"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install backend
+        working-directory: backend
+        run: python -m pip install -e ".[dev]"
+      # This database is thrown away with the runner, so durability buys
+      # nothing; without fsync the 149 migrations each worker replays run far
+      # faster. Production configuration is untouched.
+      - name: Disable durability on the throwaway CI database
+        run: >-
+          docker exec "${{ job.services.postgres.id }}"
+          psql --username lockin_owner --dbname lockin_test --set ON_ERROR_STOP=1
+          --command "ALTER SYSTEM SET fsync = off"
+          --command "ALTER SYSTEM SET synchronous_commit = off"
+          --command "ALTER SYSTEM SET full_page_writes = off"
+          --command "SELECT pg_reload_conf()"
+      # Wallet models are deliberately absent from the core settings profile.
+      # Run the real opt-in suite concurrently rather than silently skipping it.
+      - name: Wallet and payment PostgreSQL tests
+        working-directory: backend
+        run: python -m pytest -n auto --durations=15 --cov-fail-under=0 apps/wallet2
+      - name: Preserve wallet coverage data
+        working-directory: backend
+        run: mv .coverage .coverage.wallet
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: backend-wallet-coverage
+          path: backend/.coverage.wallet
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  backend-coverage:
+    needs: [backend, backend-wallet]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13.14"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - run: python -m pip install coverage
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: backend-core-coverage
+          path: backend/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: backend-wallet-coverage
+          path: backend/
+      - name: Enforce combined branch coverage
+        working-directory: backend
+        run: |
+          test -s .coverage.core
+          test -s .coverage.wallet
+          python -m coverage combine .coverage.core .coverage.wallet
+          python -m coverage report --fail-under=85
 
   frontend:
     runs-on: ubuntu-latest
@@ -581,7 +686,7 @@ jobs:
     # `buildcache` tags are build metadata, not runnable images: never deploy
     # them.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [backend, backend-migrations, frontend, browser-build, browser, containers, container-runtime, edge-runtime, image-layers]
+    needs: [backend, backend-wallet, backend-coverage, backend-migrations, frontend, browser-build, browser, containers, container-runtime, edge-runtime, image-layers]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -712,12 +817,14 @@ jobs:
 
   quality-gate:
     if: always()
-    needs: [backend, backend-migrations, frontend, browser-build, browser, containers, container-runtime, edge-runtime, image-layers]
+    needs: [backend, backend-wallet, backend-coverage, backend-migrations, frontend, browser-build, browser, containers, container-runtime, edge-runtime, image-layers]
     runs-on: ubuntu-latest
     steps:
       - name: Require every production gate
         env:
           BACKEND_RESULT: ${{ needs.backend.result }}
+          WALLET_RESULT: ${{ needs['backend-wallet'].result }}
+          COVERAGE_RESULT: ${{ needs['backend-coverage'].result }}
           BACKEND_MIGRATIONS_RESULT: ${{ needs['backend-migrations'].result }}
           BROWSER_BUILD_RESULT: ${{ needs['browser-build'].result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
@@ -728,6 +835,8 @@ jobs:
           IMAGE_LAYERS_RESULT: ${{ needs['image-layers'].result }}
         run: |
           test "$BACKEND_RESULT" = success
+          test "$WALLET_RESULT" = success
+          test "$COVERAGE_RESULT" = success
           test "$BACKEND_MIGRATIONS_RESULT" = success
           test "$BROWSER_BUILD_RESULT" = success
           test "$FRONTEND_RESULT" = success

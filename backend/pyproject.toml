@@ -52,7 +52,8 @@ markers = [
 
 [tool.coverage.run]
 branch = true
-omit = ["*/migrations/*", "*/tests/*", "manage.py", "config/asgi.py", "config/wsgi.py"]
+# Wallet tests live beside the implementation, not only in tests/ directories.
+omit = ["*/migrations/*", "*/tests/*", "*/test_*.py", "*/tests.py", "manage.py", "config/asgi.py", "config/wsgi.py"]
 
 [tool.ruff]
 target-version = "py311"
