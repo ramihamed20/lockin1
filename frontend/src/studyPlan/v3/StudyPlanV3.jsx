@@ -9,7 +9,7 @@ import { ConfirmDialog } from "../../components/shared/ConfirmDialog.jsx";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { useCatalogMaterials } from "../../hooks/useCatalogMaterials.js";
 import { lazyWithRecovery } from "../../lib/lazyWithRecovery.js";
-import { formatDate, formatDateTime } from "../../lib/i18n.js";
+import { formatDate } from "../../lib/i18n.js";
 import { useGlide } from "../../lib/motionGlide.js";
 import { sp3Text } from "./studyPlanV3Copy.js";
 import StudyPlanSettings, { availabilityDraft, availabilityInput, OutsideStudyFields } from "./StudyPlanSettings.jsx";
@@ -127,13 +127,12 @@ export default function StudyPlanV3({
   const [dismissTarget, setDismissTarget] = useState(null);
   const [dismissReason, setDismissReason] = useState("");
 
-  // Plan tab: calendar + revisions
+  // Plan tab: calendar
   const [calStart, setCalStart] = useState(() => initialToday?.today || new Date().toISOString().slice(0, 10));
   const [calData, setCalData] = useState(null);
   const [calLoading, setCalLoading] = useState(false);
   const calendarRequest = useRef(null);
   const calendarFresh = useRef({ key: "", at: 0 });
-  const [revisions, setRevisions] = useState([]);
 
   // Pool tab
   const [poolTier, setPoolTier] = useState("");
@@ -158,21 +157,17 @@ export default function StudyPlanV3({
     }
   }, [user]);
 
-  const loadCalendarAndRevisions = useCallback(async () => {
+  const loadCalendar = useCallback(async () => {
     calendarRequest.current?.abort();
     const controller = new AbortController();
     calendarRequest.current = controller;
     const { signal } = controller;
     setCalLoading(true);
     try {
-      const [cal, revs] = await Promise.all([
-        studyPlanV3Api.getCalendar({ from: calStart, to: shiftIsoDate(calStart, 13), user, signal }),
-        studyPlanV3Api.getRevisions({ signal }).catch(() => ({ results: [] }))
-      ]);
+      const cal = await studyPlanV3Api.getCalendar({ from: calStart, to: shiftIsoDate(calStart, 13), user, signal });
       if (signal.aborted) return;
       calendarFresh.current = { key: calStart, at: Date.now() };
       setCalData(cal);
-      setRevisions(Array.isArray(revs?.results) ? revs.results : []);
     } catch (err) {
       if (!signal.aborted) setBanner({ tone: "error", text: err?.message || "Could not load schedule." });
     } finally {
@@ -182,10 +177,10 @@ export default function StudyPlanV3({
 
   useEffect(() => {
     if (activeTab !== "plan") return undefined;
-    if (calendarFresh.current.key !== calStart || Date.now() - calendarFresh.current.at > 15000) void loadCalendarAndRevisions();
+    if (calendarFresh.current.key !== calStart || Date.now() - calendarFresh.current.at > 15000) void loadCalendar();
     else setCalLoading(false);
     return () => calendarRequest.current?.abort();
-  }, [activeTab, calStart, loadCalendarAndRevisions]);
+  }, [activeTab, calStart, loadCalendar]);
 
   const loadPool = useCallback(async (offset = 0, append = false) => {
     poolRequest.current?.abort();
@@ -229,7 +224,7 @@ export default function StudyPlanV3({
       if (now - lastFocusRefreshRef.current < 10_000) return;
       lastFocusRefreshRef.current = now;
       void refreshToday();
-      if (activeTab === "plan") void loadCalendarAndRevisions();
+      if (activeTab === "plan") void loadCalendar();
       if (activeTab === "pool") void loadPool(0, false);
     };
     const timer = window.setInterval(refresh, 60_000);
@@ -240,7 +235,7 @@ export default function StudyPlanV3({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [activeTab, busyKey, loadCalendarAndRevisions, loadPool, outsidePlan, refreshToday, wizardOpen]);
+  }, [activeTab, busyKey, loadCalendar, loadPool, outsidePlan, refreshToday, wizardOpen]);
 
   async function runAction(key, fn, { reloadPlan = false, reloadPool = false } = {}) {
     if (busyRef.current || busyKey) return;
@@ -253,7 +248,7 @@ export default function StudyPlanV3({
       calendarFresh.current.at = 0;
       poolFresh.current.at = 0;
       await refreshToday();
-      if (reloadPlan || activeTab === "plan") await loadCalendarAndRevisions();
+      if (reloadPlan || activeTab === "plan") await loadCalendar();
       if (reloadPool || activeTab === "pool") await loadPool(0, false);
     } catch (err) {
       if (err?.status === 409) {
@@ -726,7 +721,7 @@ export default function StudyPlanV3({
           </section>
         )}
 
-        {/* TAB 2: PLAN & CALENDAR & REVISIONS */}
+        {/* TAB 2: PLAN & CALENDAR */}
         {activeTab === "plan" && (
           <section style={{ display: "grid", gap: 18 }} aria-label={tr("tabPlan")}>
             <div className="sp3-card">
@@ -823,38 +818,6 @@ export default function StudyPlanV3({
               )}
             </div>
 
-            <div className="sp3-card">
-              <div>
-                <h2 style={{ margin: 0 }}>{tr("revisionsTitle")}</h2>
-                <p className="sp3-reason" style={{ marginTop: 4 }}>{tr("revisionsDesc")}</p>
-              </div>
-              {revisions.length > 0 && (
-                <div className="sp3-task-list">
-                  {revisions.slice(0, 10).map((rev) => (
-                    <div key={rev.id} className="sp3-task">
-                      <div className="sp3-task-head">
-                        <div>
-                          <strong>{rev.trigger}</strong>
-                          <div className="sp3-meta-row" style={{ marginTop: 4 }}>
-                            <span>{formatDateTime(rev.created_at)}</span>
-                            <span>+{rev.diff_summary?.created_count ?? 0} / -{rev.diff_summary?.superseded_count ?? 0}</span>
-                            {rev.algorithm_version && <span className="sp3-pill">{rev.algorithm_version}</span>}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="btn btn-soft compact"
-                          disabled={Boolean(busyKey)}
-                          onClick={() => runAction(`rb-${rev.id}`, () => studyPlanV3Api.rollbackRevision(rev.id), { reloadPlan: true })}
-                        >
-                          {busyKey === `rb-${rev.id}` ? tr("rollingBack") : tr("rollbackBtn")}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
           </section>
         )}
 
@@ -1125,7 +1088,7 @@ export default function StudyPlanV3({
                 void refreshToday().then((fresh) => {
                   if (fresh?.availability) setAvailDraft(availabilityDraft(fresh.availability));
                 });
-                if (activeTab === "plan") void loadCalendarAndRevisions();
+                if (activeTab === "plan") void loadCalendar();
                 if (activeTab === "pool") void loadPool(0, false);
               }}
             />
@@ -1145,7 +1108,7 @@ export default function StudyPlanV3({
                 calendarFresh.current.at = 0;
                 poolFresh.current.at = 0;
                 void refreshToday();
-                if (activeTab === "plan") void loadCalendarAndRevisions();
+                if (activeTab === "plan") void loadCalendar();
                 if (activeTab === "pool") void loadPool(0, false);
               }}
             />

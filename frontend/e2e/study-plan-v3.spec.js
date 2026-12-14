@@ -360,7 +360,7 @@ test("Starmo displays a plan explanation in Arabic", async ({ page }) => {
   });
 });
 
-test("Study Plan 3.0 V3-enabled workspace covers Today, Plan (auto_48h), Pool (curriculum_backlog + restore), Analytics, and Settings privacy reset in EN", async ({ page }) => {
+test("Study Plan 3.0 V3-enabled workspace covers Today, Plan (revision history hidden), Pool (curriculum_backlog + restore), Analytics, and Settings privacy reset in EN", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const calls = await mountStudyPlanV3(page, { locale: "en" });
 
@@ -377,10 +377,14 @@ test("Study Plan 3.0 V3-enabled workspace covers Today, Plan (auto_48h), Pool (c
   await expect.poll(() => calls.pulledNext).toBe(1);
   await expect(page.getByText("Dental Anatomy — Overflow Backlog Sheet 81")).toBeVisible();
 
-  // Plan tab: active plan + 48h auto_48h revision history
+  // Plan tab retains the calendar but not student-facing revision history.
+  const calendarResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/study-plan/v3/calendar");
   await page.getByRole("tab", { name: "Plan", exact: true }).click();
+  await calendarResponse;
   await expect(page.getByText("Midterm Dental Block")).toBeVisible();
-  await expect(page.getByText("auto_48h")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Revision History & Rollback" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Roll Back Future" })).toHaveCount(0);
+  await expect(page.getByText("auto_48h")).toHaveCount(0);
 
   // Task Pool tab: filter curriculum_backlog (80-task cap overflow) and restore dismissed item
   await page.getByRole("tab", { name: "Task Pool", exact: true }).click();
