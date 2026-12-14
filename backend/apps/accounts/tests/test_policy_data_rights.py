@@ -11,12 +11,63 @@ from apps.accounts.deletion_processing import begin_deletion, erase_personal_dat
 from apps.accounts.models import User
 from apps.accounts.services import confirm_account_deletion, request_account_deletion
 from apps.accounts.tests.helpers import create_user
+from apps.audit.models import AuditRecord
+from apps.audit.services import record_audit
 from apps.content.models import LearningObject
 from apps.entitlements.services import entitlement_decision
 from apps.focus.models import FocusSession, FocusSessionNote
 from apps.subscriptions.models import SubscriptionAccount
 
 pytestmark = pytest.mark.django_db
+
+
+def test_candidate_cannot_be_accepted_and_pending_users_keep_data_rights():
+    earlier = timezone.now() - timedelta(days=30)
+    user = create_user(
+        email="policy-candidate@example.com",
+        policy_version="2025.01",
+        policy_accepted_at=earlier,
+    )
+    historical = record_audit(
+        actor=user,
+        action="account.policies.accepted",
+        domain="accounts",
+        target_type="accounts.user",
+        target_id=str(user.id),
+        reason="Historical service policy acceptance.",
+        source="accounts.self_service",
+        new_state={"version": "2025.01", "accepted_at": earlier.isoformat()},
+    )
+    client = APIClient()
+    client.force_authenticate(user)
+    endpoint = "/api/v1/account/policies"
+    approved_version = client.get("/api/v1/policies").json()["version"]
+    assert approved_version == "2026.10"
+
+    rejected = client.post(endpoint, {"version": "2026.12", "accept_policies": True})
+    assert rejected.status_code == 400
+    assert client.get("/api/v1/account/data-export").status_code == 200
+    assert client.get("/api/v1/account/deletion").status_code == 200
+    records = AuditRecord.objects.filter(actor=user, action="account.policies.accepted")
+    assert list(records) == [historical]
+    user.refresh_from_db()
+    assert user.policy_version == "2025.01"
+    assert user.policy_accepted_at == earlier
+
+    payload = {"version": approved_version, "accept_policies": True}
+    assert client.post(endpoint, {**payload, "accept_external_ai": True}).status_code == 400
+    assert client.post(endpoint, payload).status_code == 200
+    user.refresh_from_db()
+    timestamp = user.policy_accepted_at
+    assert timestamp is not None
+    assert client.post(endpoint, payload).status_code == 200
+    user.refresh_from_db()
+    assert user.policy_version == approved_version
+    assert user.policy_accepted_at == timestamp
+    record = records.exclude(pk=historical.pk).get()
+    assert record.new_state == {"version": approved_version, "accepted_at": timestamp.isoformat()}
+    historical.refresh_from_db()
+    assert historical.new_state == {"version": "2025.01", "accepted_at": earlier.isoformat()}
 
 
 def _request(user):

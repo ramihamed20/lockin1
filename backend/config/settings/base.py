@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 from .database import connection_max_age, database_options, resolve_database_target, resolve_sslmode
 from .env import env, env_bool, env_int, env_list, secret_env
 from .storage import storage_backend_name, storages_setting
@@ -137,6 +139,8 @@ DATABASES = {
 AUTH_USER_MODEL = "accounts.User"
 
 ACCOUNT_POLICY_VERSION = env("ACCOUNT_POLICY_VERSION", "2026.10")
+if ACCOUNT_POLICY_VERSION == "2026.12":
+    raise ImproperlyConfigured("Policy 2026.12 is a review candidate and cannot be activated.")
 LEGACY_RECHARGE_NEW_PURCHASES_PAUSED = env_bool("LEGACY_RECHARGE_NEW_PURCHASES_PAUSED", False)
 USER_POLICY_EFFECTIVE_AT = env("USER_POLICY_EFFECTIVE_AT")
 # A six-digit code, not a link: short-lived on purpose, because a million
