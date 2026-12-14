@@ -420,7 +420,7 @@ html.ix-hover .workspace-v2 :is(.workspace-v2-color-swatch:hover::before, .works
     --fw3-popover-w: clamp(344px, 44vw, 392px);
     --fw3-editor-w: clamp(368px, 48vw, 420px);
     --fw3-search-w: clamp(388px, 50vw, 448px);
-    --fw3-settings-w: clamp(364px, 46vw, 412px);
+    --fw3-settings-w: clamp(364px, 46vw, 392px);
     --fw3-ink-w: clamp(316px, 38vw, 344px);
     --fw3-tabs-menu-w: clamp(276px, 34vw, 312px);
     --fw3-thumbs-w: clamp(368px, 46vw, 424px);
@@ -515,5 +515,18 @@ html.ix-hover .workspace-v2 :is(.workspace-v2-color-swatch:hover::before, .works
   ) {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* The Study action already exists in More on narrow phones. Preserve the
+   space for writing tools and route keyboard focus to the visible owner. */
+@media (max-width: 399px) {
+  :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-study-mode-button.is-narrow-overflow:not(.has-progress) {
+    display: none;
+  }
+}
+@media (max-width: 699px) {
+  :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-favorite-pens.is-toolbar .workspace-favorite-pen {
+    min-width: 44px; min-height: 44px; width: 44px; height: 44px;
   }
 }

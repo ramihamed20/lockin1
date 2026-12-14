@@ -46,12 +46,29 @@ export function commitPrecisionSweep(annotations,points,radius,scale,shapeIds=ne
  * or React updates while the pen is down. Only the bounded tail is edited. */
 export function createPrecisionEraser(){
   let active=null;
+  function detach(s){
+    for(const group of s.groups)group.removeAttribute("mask");
+    for(const mark of s.hidden)mark.style.visibility="";
+    s.defs.remove();
+  }
   function release(){
     if(!active)return;
     if(active.frame)cancelAnimationFrame(active.frame);
-    for(const group of active.groups)group.removeAttribute("mask");
-    for(const mark of active.hidden)mark.style.visibility="";
-    active.defs.remove();active=null;
+    detach(active);active=null;
+  }
+  function setVisible(visible){
+    if(!active || active.visible===visible)return;
+    const s=active;
+    if(!visible){
+      if(s.frame)cancelAnimationFrame(s.frame);
+      flush();
+      detach(s);
+    }else if(s.layer.isConnected){
+      s.layer.append(s.defs);
+      for(const group of s.groups)group.setAttribute("mask",s.maskUrl);
+      for(const mark of s.hidden)mark.style.visibility="hidden";
+    }
+    s.visible=visible;
   }
   function flush(){
     if(!active)return;
@@ -86,6 +103,7 @@ export function createPrecisionEraser(){
   }
   return {
     get active(){return Boolean(active);},
+    setVisible,
     begin(layer,point,{radius,scale,annotations}){
       release();if(!layer)return false;
       const groups=[...layer.querySelectorAll("[data-precision-ink]")];
@@ -97,7 +115,7 @@ export function createPrecisionEraser(){
       const sweeps=svg("g",{transform:`scale(${1/scale.x} ${1/scale.y})`});
       mask.append(sweeps);defs.append(mask);layer.append(defs);
       for(const group of groups)group.setAttribute("mask",`url(#${id})`);
-      active={radius,scale,annotations,groups,marks,defs,sweeps,points:[],painted:0,tail:null,count:0,d:"",frame:0,hidden:new Set(),shapeIds:new Set(),shapes:annotations.filter(a=>a.type==="shape"&&!a.locked)};
+      active={layer,visible:true,maskUrl:`url(#${id})`,radius,scale,annotations,groups,marks,defs,sweeps,points:[],painted:0,tail:null,count:0,d:"",frame:0,hidden:new Set(),shapeIds:new Set(),shapes:annotations.filter(a=>a.type==="shape"&&!a.locked)};
       sweeps.append(svg("circle",{cx:point.x*scale.x,cy:point.y*scale.y,r:radius,fill:"black"}));
       append(point);return true;
     },

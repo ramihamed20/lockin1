@@ -132,7 +132,7 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     await expect.poll(() => state.reminderWrites.length).toBe(3);
     expect(state.reminderWrites[2].pause_hours).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    const targets = await panel.locator(".study-alert-days button, .study-alert-toggle, .study-alert-actions button").evaluateAll(elements => elements.map(el => el.getBoundingClientRect().height));
+    const targets = await panel.locator(":is(.study-alert-days button, .study-alert-toggle, .study-alert-actions button):visible").evaluateAll(elements => elements.map(el => el.getBoundingClientRect().height));
     expect(targets.every(height => height >= 44)).toBe(true);
   });
 
@@ -148,9 +148,9 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     await page.setViewportSize({ width: config.width, height: config.height });
     await page.goto("/#/settings?section=notifications");
     const panel = page.locator("#settings-reminder");
-    await panel.getByRole("checkbox", { name: config.locale === "ar" ? "تفعيل التنبيهات الدراسية المجدولة" : "Enable scheduled study notifications", exact: true }).check();
+    await panel.locator(".study-alert-fields > .study-alert-toggle input").check();
     await expect(panel.locator('.study-alert-main-time input')).toHaveValue("18:00");
-    await panel.locator('input[type="time"]').fill("20:30");
+    await panel.locator('.study-alert-main-time input').fill("20:30");
     await panel.getByRole("button", { name: config.locale === "ar" ? "حفظ" : "Save", exact: true }).click();
     await expect.poll(() => state.reminderWrites.length).toBe(1);
     expect(state.reminderWrites[0]).toMatchObject({ enabled: true, time: "20:30", timezone: "Africa/Tripoli", locale: config.locale, expected_revision: 0, study_enabled: true, review_enabled: false, weekly_enabled: false, weekdays: [0, 1, 2, 3, 4, 5, 6] });

@@ -494,8 +494,25 @@ function recognizeDecorativeStroke(source, unit, aspect) {
       squaredError+=deviation*deviation;samples++;
     }
   }
-  const straightLegs=Math.sqrt(squaredError/Math.max(1,samples))<=Math.max(.8,minor*.055);
+  const straightLegs=Math.sqrt(squaredError/Math.max(1,samples))<=Math.max(.55,minor*.032);
+  // A genuine zigzag has sharp corners in the original trace, not merely
+  // corners created by simplifying a smooth wave. Interior vertices also
+  // alternate between two reasonably consistent amplitude bands.
+  const low = horizontal ? bounds.y : bounds.x;
+  let sharpTurns=0, bandTurns=0;
+  for(let i=1;i<simple.length-1;i++){
+    const vertex=simple[i], index=screen.indexOf(vertex);
+    if(index<1 || index>=screen.length-1)continue;
+    const a=screen[index-1], b=screen[index+1];
+    const u={x:vertex.x-a.x,y:vertex.y-a.y};
+    const v={x:b.x-vertex.x,y:b.y-vertex.y};
+    const norm=Math.hypot(u.x,u.y)*Math.hypot(v.x,v.y);
+    if(norm>0 && (u.x*v.x+u.y*v.y)/norm<.65)sharpTurns++;
+    const band=(other(vertex)-low)/minor;
+    if(band<=.22 || band>=.78)bandTurns++;
+  }
   return straightLegs && backward<=major*.1 && alternations>=3 && alternations>=simple.length-4
+    && sharpTurns>=3 && bandTurns>=simple.length-3
     ? {kind:"zigzag",confidence:.87,bounds:gestureBounds(source)}:null;
 }
 

@@ -91,7 +91,7 @@ import { coverRectangle, coveredSearchMatchIds, MAX_COVERS_PER_ACTION, searchCov
 import { assetPath, cssVars } from "../lib/utils.js";
 import { subscribeViewport } from "../lib/viewport.js";
 import { usePageTitle } from "../hooks/usePageTitle.js";
-import { useWorkspacePaneActive, useWorkspaceSplit } from "../workspace/catalog/workspacePane.js";
+import { useWorkspacePaneActive, useWorkspacePaneVisible, useWorkspaceSplit } from "../workspace/catalog/workspacePane.js";
 import {
   centeredScrollLeft,
   continuousPinchScale,
@@ -489,6 +489,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const { t, locale } = useI18n();
   // False while this reader is a tab kept open behind the one on screen.
   const paneActive = useWorkspacePaneActive();
+  const paneVisible = useWorkspacePaneVisible();
   const { isMulti, toolbarHost, overlayHost } = useWorkspaceSplit();
   const chromePortalRef = useRef(null);
   // Effects that report status read the current language through a ref, so a
@@ -534,6 +535,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const eraserSessionRef = useRef(null);
   const precisionEraserRef = useRef(null);
   if (precisionEraserRef.current === null) precisionEraserRef.current = createPrecisionEraser();
+  useLayoutEffect(() => {
+    precisionEraserRef.current.setVisible(paneVisible);
+  }, [paneVisible]);
   const stylusHoverRef = useRef(null);
   const eraserHitboxRef = useRef(null);
   const selectionClipboardRef = useRef([]);
@@ -1288,7 +1292,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const toolbarBounds = toolbarRef.current?.getBoundingClientRect();
       const edge = dock?.dataset.dockEdge || "top";
       const vertical = dock?.classList.contains("is-vertical");
-      const gap = 10;
+      const gap = 20;
       const centreX = button.left + button.width / 2;
       const centreY = button.top + button.height / 2;
       const belowTop = Math.max(button.bottom, toolbarBounds?.bottom || button.bottom) + gap;
@@ -4896,8 +4900,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         const aspect = bounds?.width ? bounds.height / bounds.width : 1;
         const recognition = isLiveStroke(committed) && drawAndHold && !gesture.holdRecognition && committed.points.length >= 2
           ? recognizeHeldStroke(committed.points, { unitsPerCssPixel: pageUnitsPerCssPixel(committed.page), aspect }) : null;
-        const decorative = ["star", "zigzag"].includes(recognition?.kind) && committed.type !== "highlighter";
-        const scribbled = isLiveStroke(committed) && !decorative ? scribbleEraseTargets(draft, deliberateScribbleRelease) : [];
+        // An explicitly enabled, deliberate erase across existing ink wins
+        // over automatic shape cleanup; it must not turn into another mark.
+        const scribbled = isLiveStroke(committed) ? scribbleEraseTargets(draft, deliberateScribbleRelease) : [];
         let recognizedShape = null;
         if (!scribbled.length && recognition) {
           if (recognition?.kind === "line") {

@@ -941,7 +941,16 @@ test("smart ink gestures erase scribbles, straighten on release, and undo a stra
     x: center.x + Math.sin(index * 1.47) * 78,
     y: center.y + Math.sin(index * 2.31) * 46
   }));
-  await drawPointerPath(stage, 121, scribble);
+  await page.getByRole("button", { name: "More workspace actions" }).click();
+  await page.getByRole("button", { name: "Workspace settings" }).click();
+  const erase = page.getByRole("switch", { name: /Scribble to erase/ });
+  if (await erase.getAttribute("aria-checked") !== "true") await erase.click();
+  await page.getByRole("button", { name: "Close workspace settings" }).click();
+  await dispatchPointer(stage, "pointerdown", 121, scribble[0].x, scribble[0].y, "pen", 2);
+  for (const point of scribble.slice(1)) await dispatchPointer(stage, "pointermove", 121, point.x, point.y, "pen", 2);
+  // Destructive recognition is deliberately gated by a stationary hold.
+  await page.waitForTimeout(550);
+  await dispatchPointer(stage, "pointerup", 121, scribble.at(-1).x, scribble.at(-1).y, "pen", 2);
   await expect(page.locator('[data-annotation-type="pen"]')).toHaveCount(0);
   await page.getByRole("button", { name: /Undo/ }).click();
   await expect(page.locator('[data-annotation-type="pen"]')).toHaveCount(1);

@@ -237,3 +237,13 @@ test("fast handwriting cannot authorize destructive scribble recognition", () =>
   assert.equal(hasDeliberateScribbleRelease({ lastMoveAt: 1000, releaseAt: 1600, endDistancePx: 2 }), true);
   assert.equal(hasDeliberateScribbleRelease({ releaseAt: 1600, endDistancePx: 0 }), false);
 });
+
+// The same paths are exercised by the browser at native Retina zoom and
+// with handwriting improvement enabled; neither is a decorative shape.
+test("curved waves and irregular handwriting are not auto-converted to shapes", () => {
+  const wave = Array.from({length: 35}, (_, i) => ({x: i * 5, y: 100 + Math.sin(i * .4) * 24}));
+  const handwriting = [{x:0,y:100}, ...Array.from({length:8}, (_, i) => ({x:(i+1)*14,y:100+((i+1)%2?10:-7)+(i+1)*3})), {x:126,y:130}];
+  for (const path of [wave, handwriting]) assert.equal(recognizeHeldStroke(path), null);
+  const intentional = Array.from({length:7}, (_, i) => ({x:i*30,y:i%2?40:0}));
+  assert.equal(recognizeHeldStroke(intentional)?.kind, "zigzag");
+});

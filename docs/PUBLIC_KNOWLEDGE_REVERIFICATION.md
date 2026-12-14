@@ -464,3 +464,6 @@ suggestions and is not a public product capability. Only these two evidence
 digests were updated; existing public copy, publication status and review dates
 remain unchanged. The full source, container and browser-related release
 checks must still complete in CI; this is a source review, not a device test.
+
+### Reader re-verification — 2026-12-15
+Source-only review of the reader delta against e74c30c7: inspector spacing is 20px; kept panes suspend the temporary precision mask without discarding the gesture; explicitly enabled deliberate scribble erasure takes precedence over auto-shape cleanup. No public claim text, entitlement, PDF access, Active Study, export or persistence contract is changed. Browser pixel/history and interaction gates remain required; no runtime pass is claimed here.
