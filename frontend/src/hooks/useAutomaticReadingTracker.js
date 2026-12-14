@@ -12,6 +12,7 @@
 import { useEffect, useRef } from "react";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { submitReadingTracking } from "../offline/studyTracking.js";
+import { studyPlanV3Api } from "../api/studyPlanV3.js";
 
 export const READING_FLUSH_INTERVAL_MS = 30_000;
 export const READING_IDLE_TIMEOUT_MS = 60_000;
@@ -155,10 +156,6 @@ export function useAutomaticReadingTracker({
   paneActive = true,
   activity = "reading"
 }) {
-  const accumulatorRef = useRef(null);
-  if (!accumulatorRef.current) {
-    accumulatorRef.current = createReadingTrackingAccumulator();
-  }
   const deviceIdRef = useRef("");
   const latestRef = useRef({
     enabled,
@@ -184,15 +181,33 @@ export function useAutomaticReadingTracker({
   };
 
   useEffect(() => {
-    if (!enabled || !contentVersionId) return undefined;
+    if (!enabled || !contentVersionId || !userId) return undefined;
     if (!deviceIdRef.current) {
       deviceIdRef.current = getOrCreateDeviceId();
     }
-    const acc = accumulatorRef.current;
+    const acc = createReadingTrackingAccumulator();
+    const controller = new AbortController();
+    let authorized = false;
+    let checking = false;
+    const checkAccess = async () => {
+      if (checking || controller.signal.aborted) return;
+      checking = true;
+      try {
+        const access = await studyPlanV3Api.getReadingTrackingAccess({ signal: controller.signal });
+        authorized = !controller.signal.aborted && access.enabled === true && access.user_id === String(userId);
+      } catch (error) {
+        if (error?.status === 401 || error?.status === 403) authorized = false;
+      } finally {
+        checking = false;
+      }
+    };
+    void checkAccess();
+    window.addEventListener("online", checkAccess);
 
     const flush = ({ keepalive = false } = {}) => {
-      if (!acc.hasPending()) return;
+      if (!authorized || !acc.hasPending()) return;
       const current = latestRef.current;
+      if (current.userId !== userId) return;
       const payload = acc.drainPayload({
         contentVersionId,
         sourceFileId: sourceFileId || null,
@@ -201,12 +216,12 @@ export function useAutomaticReadingTracker({
         deviceId: deviceIdRef.current
       });
       if (!payload) return;
-      void submitReadingTracking(current.userId, payload, { keepalive });
+      void submitReadingTracking(userId, { ...payload, user_id: String(userId) }, { keepalive }).catch(() => {});
     };
 
     const onActivity = () => {
       const current = latestRef.current;
-      if (!current.enabled || !current.paneActive || document.visibilityState !== "visible") return;
+      if (!authorized || current.userId !== userId || !current.enabled || !current.paneActive || document.visibilityState !== "visible") return;
       acc.recordInteraction(current.physicalPage);
     };
 
@@ -224,7 +239,7 @@ export function useAutomaticReadingTracker({
 
     const tickId = window.setInterval(() => {
       const current = latestRef.current;
-      if (!current.enabled) return;
+      if (!authorized || current.userId !== userId || !current.enabled) return;
       acc.tick({
         physicalPage: current.physicalPage,
         logicalPageLabel: current.logicalPageLabel,
@@ -251,6 +266,8 @@ export function useAutomaticReadingTracker({
     window.addEventListener("pagehide", onPageHide);
 
     return () => {
+      controller.abort();
+      window.removeEventListener("online", checkAccess);
       window.clearInterval(tickId);
       window.clearInterval(flushId);
       window.removeEventListener("pointerdown", onActivity);
@@ -262,5 +279,5 @@ export function useAutomaticReadingTracker({
       window.removeEventListener("pagehide", onPageHide);
       flush({ keepalive: true });
     };
-  }, [enabled, contentVersionId, sourceFileId, edition]);
+  }, [enabled, userId, contentVersionId, sourceFileId, edition]);
 }

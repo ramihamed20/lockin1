@@ -496,8 +496,8 @@ def _build_feedback(
         messages.append(
             {
                 "code": "plan_updated_progress",
-                "message_en": "Your plan was updated based on your progress.",
-                "message_ar": "تم تحديث خطتك بناءً على تقدمك.",
+                "message_en": "Your plan will be updated based on your progress.",
+                "message_ar": "سيتم تحديث خطتك بناءً على تقدمك.",
             }
         )
     return messages

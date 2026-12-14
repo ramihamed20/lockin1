@@ -229,6 +229,7 @@ class V3ReadingTrackingPageSerializer(StrictSerializer):
 
 
 class V3ReadingTrackingSerializer(StrictSerializer):
+    user_id = serializers.UUIDField()
     client_event_id = serializers.UUIDField()
     device_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
     session_id = serializers.UUIDField(required=False, allow_null=True, default=None)

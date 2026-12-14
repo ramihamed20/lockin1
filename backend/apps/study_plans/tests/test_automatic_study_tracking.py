@@ -73,9 +73,8 @@ pytestmark = pytest.mark.django_db
 
 
 def _enable_v3(user: User) -> None:
-    del user
     CohortRolloutRule.objects.update_or_create(
-        cohort=None,
+        cohort=user.cohort,
         defaults={"enabled": True, "shadow_mode": False},
     )
 
@@ -631,6 +630,7 @@ def test_13_offline_sync_and_duplicate_replay_idempotent(curriculum):
         "operation_type": "study_reading_tracking",
         "payload": {
             "client_event_id": event_id,
+            "user_id": str(ctx["user"].pk),
             "device_id": "offline-ipad",
             "content_version_id": str(ctx["version"].pk),
             "source_file_id": str(ctx["source_file"].pk),
@@ -818,6 +818,7 @@ def test_19_account_isolation_unauthorized_and_focus_time_guardrail(curriculum):
         "/api/v1/study-plan/v3/tracking/reading",
         {
             "client_event_id": str(uuid4()),
+            "user_id": str(ctx["user"].pk),
             "content_version_id": str(ctx["version"].pk),
             "source_file_id": str(ctx["source_file"].pk),
             "edition": "university",
@@ -853,3 +854,26 @@ def test_19_account_isolation_unauthorized_and_focus_time_guardrail(curriculum):
     assert StudyActivitySlice.objects.filter(
         user=ctx["user"], activity=StudyActivitySlice.Activity.FOCUS, credited_active_seconds=1500
     ).exists()
+
+
+def test_tracking_rejects_mismatched_account_before_recording(curriculum):
+    ctx = _setup_reading_plan(curriculum, today_pages=(1, 5), tomorrow_pages=None)
+    client = authenticated_client(ctx["user"])
+    now = timezone.now()
+    response = client.post(
+        "/api/v1/study-plan/v3/tracking/reading",
+        {
+            "user_id": str(uuid4()),
+            "client_event_id": str(uuid4()),
+            "content_version_id": str(ctx["version"].pk),
+            "source_file_id": str(ctx["source_file"].pk),
+            "edition": "university",
+            "started_at": (now - timedelta(minutes=1)).isoformat(),
+            "ended_at": now.isoformat(),
+            "pages": _page_entries([1], secs_per_page=60),
+        },
+        format="json",
+    )
+    assert response.status_code == 403
+    assert not StudyActivitySlice.objects.filter(user=ctx["user"]).exists()
+    assert not PageLearningEvidence.objects.filter(user=ctx["user"]).exists()

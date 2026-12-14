@@ -225,6 +225,11 @@ export const studyPlanV3Api = {
     );
   },
 
+  /** @param {{ signal?: AbortSignal }} [options] */
+  async getReadingTrackingAccess({ signal } = {}) {
+    return objectPayload(await request("/study-plan/v3/tracking/reading", { signal }), "Could not check tracking access.");
+  },
+
   async recordReadingTracking(payload, { keepalive = false } = {}) {
     return objectPayload(
       await request("/study-plan/v3/tracking/reading", {

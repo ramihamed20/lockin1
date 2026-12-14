@@ -14,7 +14,7 @@ from uuid import UUID
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -439,6 +439,10 @@ class V3ReadingTrackingView(StudyPlanV3View):
     """Server-authoritative passive reading activity ingestion and reconciliation."""
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request) -> Response:
+        return Response({"enabled": True, "user_id": str(_user(request).pk)})
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def post(self, request: Request) -> Response:
         from .tracking_v3 import record_reading_tracking_batch
         from .v3_serializers import V3ReadingTrackingSerializer
@@ -446,8 +450,11 @@ class V3ReadingTrackingView(StudyPlanV3View):
         serializer = V3ReadingTrackingSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        user = _user(request)
+        if data["user_id"] != user.pk:
+            raise PermissionDenied("Tracking belongs to a different account.")
         result = record_reading_tracking_batch(
-            user=_user(request),
+            user=user,
             client_event_id=data["client_event_id"],
             content_version_id=data["content_version_id"],
             source_file_id=data.get("source_file_id"),

@@ -16,7 +16,7 @@ from uuid import UUID
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
 from apps.accounts.models import User
 from apps.content.editions import UnknownEditionError
@@ -218,6 +218,8 @@ def _study_reading_tracking(user: User, payload: dict[str, object]) -> dict[str,
     serializer = V3ReadingTrackingSerializer(data=payload)
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
+    if data["user_id"] != user.pk:
+        raise PermissionDenied("Tracking belongs to a different account.")
     return record_reading_tracking_batch(
         user=user,
         client_event_id=data["client_event_id"],
