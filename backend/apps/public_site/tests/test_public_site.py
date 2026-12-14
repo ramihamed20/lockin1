@@ -188,6 +188,15 @@ def test_status_redirects_sitemap_and_host_indexing(settings):
     assert "https://lockin.ly/help/" in urls
     assert "https://lockin.ly/en/pricing/" not in urls
     assert not any("/api/" in url or "/index.html" in url for url in urls)
+    by_url = {item.findtext("{*}loc"): item for item in root.findall("{*}url")}
+    for route in ("/help/", "/help/start-active-study/", "/features/active-study/"):
+        ar_url = "https://lockin.ly" + route
+        en_url = "https://lockin.ly/en" + route
+        for url in (ar_url, en_url):
+            assert {
+                link.get("hreflang"): link.get("href")
+                for link in by_url[url].findall("{*}link")
+            } == {"ar": ar_url, "en": en_url, "x-default": ar_url}
 
 
 def test_live_cohorts_and_only_eligible_date_windows_are_rendered(settings, monkeypatch):
@@ -522,6 +531,12 @@ def test_llms_index_and_full_follow_public_visibility(settings):
         assert "https://lockin.ly/learn/verify-ai/" not in text
         assert "https://lockin.ly/en/learn/verify-ai/" in text
         assert "PUBLISHED_INDEX_MARKER" not in text
+    assert "https://lockin.ly/en/pricing/" in client.get("/llms-full.txt").content.decode()
+    PublicPage.objects.create(key="pricing", language="ar", visible=False)
+    for path in ("/llms.txt", "/llms-full.txt"):
+        text = client.get(path).content.decode()
+        assert "https://lockin.ly/pricing/" not in text
+        assert "https://lockin.ly/en/pricing/" in text
 
 
 def test_public_feature_names_are_stable_across_representations(settings):

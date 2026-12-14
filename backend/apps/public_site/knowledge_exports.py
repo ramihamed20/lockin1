@@ -128,14 +128,13 @@ def llms_full(request: HttpRequest) -> HttpResponse:
         "The index at https://lockin.ly/llms.txt also lists support answers.",
         "Feature access depends on deployment, account permissions and published content.",
         "For current prices and registration paths, consult the live HTML pages.",
-        "https://lockin.ly/pricing/ | https://lockin.ly/universities/",
-        "Independent learning guides: https://lockin.ly/learn/ | https://lockin.ly/en/learn/",
         "",
     ]
     for language in LANGUAGES:
         editions = _editions(language)
         for key in _published_keys(language, editions):
-            # Live pricing and cohort tables are not part of text exports; link to the canonical pages instead.
-            if key not in ("pricing", "universities"):
+            if key in ("pricing", "universities"):
+                parts.extend(["Live catalog: " + ORIGIN + page_path(key, language), ""])
+            else:
                 parts.extend([_markdown(key, language, editions), "---", ""])
     return _response(request, "\n".join(parts), "text/plain")

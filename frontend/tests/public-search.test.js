@@ -60,6 +60,9 @@ test("generated pages, sitemap, canonical URLs and JSON-LD have one consistent p
     const webPage=ld["@graph"].find((item)=>item["@type"]==="WebPage");
     assert.equal(webPage.url,"https://lockin.ly"+path);assert.equal(webPage.name,title);
     const crumbs=ld["@graph"].find((item)=>item["@type"]==="BreadcrumbList").itemListElement;
+    const localeHome = path.startsWith("/en/") ? "/en/home/" : "/home/";
+    assert.equal(crumbs[0].item, "https://lockin.ly" + localeHome);
+    assert.ok(html.includes(`<a class="brand" href="${localeHome}"`));
     assert.equal(crumbs.at(-1).item,"https://lockin.ly"+path);
     for(const match of html.matchAll(/href="(\/[^"]*)"/g)){
       const target=match[1];
@@ -69,7 +72,7 @@ test("generated pages, sitemap, canonical URLs and JSON-LD have one consistent p
       }
       if(target==="/" || target==="/en/" || target==="/index.html#/" || target.startsWith("/#/") || target.startsWith("/icons/") || ["/public-search.css","/public-search-tokens.css"].includes(target)) continue;
       const liveCatalog = target === "/universities/" || target === "/en/universities/";
-      assert.ok(pages.includes(target) || liveCatalog,path+": broken link "+target);
+      assert.ok(pages.includes(target) || target === localeHome || liveCatalog,path+": broken link "+target);
     }
   }
   assert.equal(titles.size,pages.length);assert.equal(descriptions.size,pages.length);

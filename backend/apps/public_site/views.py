@@ -395,6 +395,14 @@ def legacy_search_paths() -> tuple[str, ...]:
     return tuple(json.loads(manifest.read_text(encoding="utf-8")))
 
 
+def _sitemap_alternates(item: Element, paths: dict[str, str]) -> None:
+    alternates = {**paths, **({"x-default": paths["ar"]} if "ar" in paths else {})}
+    for language, path in alternates.items():
+        SubElement(item, "xhtml:link", {
+            "rel": "alternate", "hreflang": language, "href": ORIGIN + path,
+        })
+
+
 @require_safe
 def sitemap(request: HttpRequest) -> HttpResponse:
     response = HttpResponse(status=404, content_type="application/xml")
@@ -404,8 +412,7 @@ def sitemap(request: HttpRequest) -> HttpResponse:
     root = Element("urlset", {"xmlns": SITEMAP_NS, "xmlns:xhtml": XHTML_NS})
     overrides = {language: _editions(language) for language in LANGUAGES}
     owned = {page_path(key, language) for key in PUBLIC_ROUTES for language in LANGUAGES}
-    # The root is the sign-in app, not an indexable public page.
-    # The public home is emitted below from the static Card routes.
+    # Nginx owns the always-published showcase at /home/ and /en/home/.
     for key in PUBLIC_ROUTES:
         if key == "home":
             continue
@@ -417,50 +424,25 @@ def sitemap(request: HttpRequest) -> HttpResponse:
             page = overrides[language].get(key)
             if page and page.published_at:
                 SubElement(item, "lastmod").text = page.published_at.date().isoformat()
-            for other in LANGUAGES:
-                if _visible(key, overrides[other]):
-                    SubElement(
-                        item,
-                        "xhtml:link",
-                        {
-                            "rel": "alternate",
-                            "hreflang": other,
-                            "href": ORIGIN + page_path(key, other),
-                        },
-                    )
-            if _visible(key, overrides["ar"]):
-                SubElement(
-                    item,
-                    "xhtml:link",
-                    {
-                        "rel": "alternate",
-                        "hreflang": "x-default",
-                        "href": ORIGIN + page_path(key, "ar"),
-                    },
-                )
-    for language in LANGUAGES:
-        item = SubElement(root, "url")
-        SubElement(item, "loc").text = ORIGIN + page_path("card", language)
-        for other in LANGUAGES:
-            SubElement(
-                item,
-                "xhtml:link",
-                {"rel": "alternate", "hreflang": other, "href": ORIGIN + page_path("card", other)},
-            )
-        SubElement(
-            item,
-            "xhtml:link",
-            {
-                "rel": "alternate",
-                "hreflang": "x-default",
-                "href": ORIGIN + page_path("card", "ar"),
-            },
-        )
-    for path in legacy_search_paths():
-        if path in owned:
-            continue
+            _sitemap_alternates(item, {
+                other: page_path(key, other) for other in LANGUAGES
+                if _visible(key, overrides[other])
+            })
+    home_paths = {language: page_path("home", language) for language in LANGUAGES}
+    for path in home_paths.values():
         item = SubElement(root, "url")
         SubElement(item, "loc").text = ORIGIN + path
+        _sitemap_alternates(item, home_paths)
+    static_paths = dict.fromkeys(path for path in legacy_search_paths() if path not in owned)
+    for path in static_paths:
+        item = SubElement(root, "url")
+        SubElement(item, "loc").text = ORIGIN + path
+        arabic_path = path.removeprefix("/en/") if path.startswith("/en/") else path[1:]
+        _sitemap_alternates(item, {
+            language: alternate
+            for language, alternate in (("ar", "/" + arabic_path), ("en", "/en/" + arabic_path))
+            if alternate in static_paths
+        })
     response = HttpResponse(
         tostring(root, encoding="utf-8", xml_declaration=True), content_type="application/xml"
     )
