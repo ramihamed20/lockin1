@@ -99,7 +99,12 @@ class V3PlanCollectionView(StudyPlanV3View):
         plans = (
             StudyPlan.objects.filter(user=user)
             .exclude(status=StudyPlan.Status.ARCHIVED)
-            .prefetch_related("scopes__catalog_subject", "scopes__sheets", "exclusions__sheet")
+            .prefetch_related(
+                "scopes__catalog_subject",
+                "scopes__sheets",
+                "exclusions__sheet__published_version",
+                "exclusions__sheet__current_version",
+            )
         )
         return Response({"results": [_serialize_plan(p) for p in plans]})
 

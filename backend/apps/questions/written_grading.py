@@ -81,7 +81,7 @@ def grade_responses(
     candidates: list[tuple[int, int, int, list[dict[str, str]]]] = []
     for i, row in enumerate(rubric):
         eligible_phrases = []
-        for phrase in row["phrases"]:
+        for phrase in row.get("phrases") or ():
             single_term = len(normalize(phrase).split()) == 1
             # A term on its own does not demonstrate a free-writing concept.
             if kind != "explain" or not single_term:
@@ -97,7 +97,8 @@ def grade_responses(
                 candidates.append((quality, i, j, fixes))
     used: set[str] = set()
     for quality, i, j, fixes in sorted(
-        candidates, key=lambda item: (-item[0], -int(rubric[item[1]]["weight"]), item[1], item[2])
+        candidates,
+        key=lambda item: (-item[0], -int(rubric[item[1]].get("weight", 10)), item[1], item[2]),
     ):
         normalized = normalize(responses[j])
         if matches[i] is not None or (kind == "enumerate" and normalized in used):
@@ -130,7 +131,7 @@ def local_verdicts(answer: str, rubric: list[dict[str, Any]]) -> list[str]:
 
 def score(rubric: list[dict[str, Any]], verdicts: list[str]) -> int:
     return sum(
-        int(row["weight"])
+        int(row.get("weight", 10))
         for row, state in zip(rubric, verdicts, strict=True)
         if state == "supported"
     )

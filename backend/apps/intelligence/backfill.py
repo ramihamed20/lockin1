@@ -174,6 +174,8 @@ def build_attempt_question_event_kwargs(
     was_correct = _normalize_option_set(selected_option_ids) == _normalize_option_set(
         aq.correct_option_ids
     )
+    qv = aq.question_version
+    question_id = getattr(qv, "question_id", None) if qv is not None else None
     return {
         "user": aq.attempt.user,
         "event_type": LearningEvent.EventType.QUIZ_QUESTION_ANSWERED,
@@ -188,7 +190,9 @@ def build_attempt_question_event_kwargs(
             "target_id": str(aq.question_version_id),
             "attempt_id": str(aq.attempt_id),
             "quiz_id": str(aq.attempt.quiz_id),
-            "item_key": f"qv:{aq.question_version_id}",
+            "item_key": f"question:{question_id}"
+            if question_id
+            else f"qv:{aq.question_version_id}",
             "was_correct": bool(was_correct),
             "difficulty": str(aq.difficulty or "medium").lower(),
             "item_type": str(aq.question_type or "single_choice").lower(),
@@ -245,6 +249,7 @@ def build_active_study_answer_event_kwargs(answer: ActiveStudyAnswer) -> dict[st
 def build_review_answer_event_kwargs(log: ReviewAnswerLog) -> dict[str, Any]:
     """Canonical event parameters for `review.ReviewAnswerLog`."""
     qv = log.question_version
+    question_id = getattr(qv, "question_id", None) if qv is not None else None
     return {
         "user": log.user,
         "event_type": LearningEvent.EventType.REVIEW_RECALLED,
@@ -257,7 +262,9 @@ def build_review_answer_event_kwargs(log: ReviewAnswerLog) -> dict[str, Any]:
             "target_type": "question_version",
             "target_id": str(log.question_version_id),
             "review_item_id": str(log.review_item_id),
-            "item_key": f"review:{log.review_item_id}",
+            "item_key": f"question:{question_id}"
+            if question_id
+            else f"review:{log.review_item_id}",
             "context": str(log.context),
             "was_correct": bool(log.was_correct),
             "confidence": str(log.confidence or ""),
@@ -445,12 +452,14 @@ def build_reading_progress_event_kwargs(
     ts = occurred_at or timezone.now()
     day_key = timezone.localtime(ts, TRIPOLI_TZ).date().isoformat()
     safe_page = max(1, int(page))
+    mode_tag = "rm" if bool(reading_mode) else "ws"
+    record_key = f"{user.pk}:{document_version_id}:p{safe_page}:{mode_tag}:{day_key}"
     return {
         "user": user,
         "event_type": LearningEvent.EventType.READING_PROGRESS,
         "source_system": "content_reading",
-        "source_record_id": f"{document_version_id}:p{safe_page}:{day_key}",
-        "idempotency_key": f"content_reading:{document_version_id}:p{safe_page}:{day_key}",
+        "source_record_id": record_key,
+        "idempotency_key": f"content_reading:{record_key}",
         "occurred_at": ts,
         "content_version_id": document_version_id,
         "payload": {
@@ -497,8 +506,8 @@ def build_companion_saved_event_kwargs(
         "user": user,
         "event_type": LearningEvent.EventType.READING_PROGRESS,
         "source_system": "study_companion",
-        "source_record_id": f"saved:{idea.pk}",
-        "idempotency_key": f"study_companion:saved:{idea.pk}",
+        "source_record_id": f"{user.pk}:saved:{idea.pk}",
+        "idempotency_key": f"study_companion:{user.pk}:saved:{idea.pk}",
         "occurred_at": ts,
         "content_version_id": idea.source_version_id,
         "payload": {

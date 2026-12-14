@@ -186,7 +186,7 @@ class StudentRecommendationsView(APIView):
                     Intervention.Status.SNOOZED,
                     Intervention.Status.VERIFIED,
                 )
-            )
+            ).exclude(status=Intervention.Status.SNOOZED, snoozed_until__gt=timezone.now())
 
         scoped = False
         scope_fallback = False
@@ -471,9 +471,7 @@ class StudentPlanPatchListCreateView(APIView):
         if patch_type not in PlanPatchProposal.PatchType.values:
             raise ValidationError({"patch_type": "Invalid patch_type."})
         title = str(body.get("title", "Smart recovery task")).strip() or "Smart recovery task"
-        est_m = _parse_int_field(
-            body.get("estimated_minutes", 15), "estimated_minutes", default=15
-        )
+        est_m = _parse_int_field(body.get("estimated_minutes", 15), "estimated_minutes", default=15)
         assert est_m is not None
         proposal = propose_plan_patch(
             user=user,
@@ -489,9 +487,7 @@ class StudentPlanPatchListCreateView(APIView):
                 body.get("catalog_subject_id"), "catalog_subject_id"
             ),
             canonical_key=str(body.get("canonical_key", "")).strip() or None,
-            client_request_id=_parse_uuid_field(
-                body.get("client_request_id"), "client_request_id"
-            ),
+            client_request_id=_parse_uuid_field(body.get("client_request_id"), "client_request_id"),
         )
         return Response(proposal, status=status.HTTP_201_CREATED)
 
@@ -619,15 +615,20 @@ class StudentStarmoMessageView(APIView):
                 language = data["language"]
             return Response(
                 respond_to_reader_page(
-                    user=user, source=source, message=message, language=language,
-                    companion=data["companion"], thread_token=data.get("thread_token", ""),
+                    user=user,
+                    source=source,
+                    message=message,
+                    language=language,
+                    companion=data["companion"],
+                    thread_token=data.get("thread_token", ""),
                 ),
                 headers={"Cache-Control": "private, no-store"},
             )
         try:
             return Response(
                 route_starmo_deterministic_message(
-                    user=user, message=str(body.get("message", "")),
+                    user=user,
+                    message=str(body.get("message", "")),
                     companion=str(body.get("companion", "starmo")),
                 )
             )

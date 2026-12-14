@@ -86,13 +86,13 @@ def award_xp(
 
 @transaction.atomic
 def rebuild_balance(*, user: User) -> XpBalance:
+    balance, _ = XpBalance.objects.select_for_update().get_or_create(user=user)
     totals = XpTransaction.objects.filter(user=user).aggregate(
         total=Coalesce(Sum("points"), 0),
         ranking=Coalesce(Sum("points", filter=Q(ranking_eligible=True)), 0),
         count=Count("id"),
         last=Max("occurred_at"),
     )
-    balance, _ = XpBalance.objects.select_for_update().get_or_create(user=user)
     balance.total_points = max(int(totals["total"]), 0)
     balance.ranking_points = max(int(totals["ranking"]), 0)
     balance.transaction_count = int(totals["count"])

@@ -169,6 +169,74 @@ def record_question_retry_zero_xp(
 _registered = False
 
 
+def mark_affected_plans_due(
+    *,
+    exam_period_id: UUID | None = None,
+    subject_id: UUID | None = None,
+    sheet_id: UUID | None = None,
+) -> int:
+    """Schedule an immediate background replan for active plans affected by admin changes."""
+    from .v3_models import StudyPlan
+
+    qs = StudyPlan.objects.filter(status__in=_ACTIVE_PLAN_STATUSES)
+    if exam_period_id is not None:
+        qs = qs.filter(exam_period_id=exam_period_id)
+    elif subject_id is not None:
+        qs = qs.filter(scopes__catalog_subject_id=subject_id).distinct()
+    elif sheet_id is not None:
+        from apps.content.models import LearningObject
+
+        node_id = (
+            LearningObject.objects.filter(pk=sheet_id)
+            .values_list("published_version__academic_node_id", flat=True)
+            .first()
+        )
+        if node_id is None:
+            return 0
+        qs = qs.filter(scopes__catalog_subject__source_node_id=node_id).distinct()
+    else:
+        return 0
+    now = timezone.now()
+    return qs.update(next_replan_at=now, updated_at=now)
+
+
+def _on_exam_period_changed(sender: object, instance: object, **kwargs: object) -> None:
+    del sender, kwargs
+    period_id = getattr(instance, "pk", None)
+    if period_id is not None:
+        mark_affected_plans_due(exam_period_id=period_id)
+
+
+def _on_exam_child_changed(sender: object, instance: object, **kwargs: object) -> None:
+    del sender, kwargs
+    period_id = getattr(instance, "period_id", None) or getattr(instance, "exam_period_id", None)
+    if period_id is not None:
+        mark_affected_plans_due(exam_period_id=period_id)
+
+
+def _on_difficulty_profile_changed(sender: object, instance: object, **kwargs: object) -> None:
+    del sender, kwargs
+    sheet_id = getattr(instance, "sheet_id", None) or getattr(instance, "learning_object_id", None)
+    if sheet_id is not None:
+        mark_affected_plans_due(sheet_id=sheet_id)
+
+
+def _on_learning_object_saved(sender: object, instance: object, **kwargs: object) -> None:
+    del sender, kwargs
+    if getattr(instance, "workflow_status", None) == "published":
+        sheet_id = getattr(instance, "pk", None)
+        if sheet_id is not None:
+            mark_affected_plans_due(sheet_id=sheet_id)
+
+
+def _on_content_asset_saved(sender: object, instance: object, **kwargs: object) -> None:
+    del sender, kwargs
+    version = getattr(instance, "version", None)
+    sheet_id = getattr(version, "learning_object_id", None) if version is not None else None
+    if sheet_id is not None:
+        mark_affected_plans_due(sheet_id=sheet_id)
+
+
 def register_learning_subscribers() -> None:
     global _registered
     if _registered:
@@ -180,6 +248,38 @@ def register_learning_subscribers() -> None:
     domain_events.subscribe(WrittenExamCompleted, _on_written_exam_completed)
     domain_events.subscribe(ActiveStudyExamPassed, _on_active_study_pass)
     domain_events.subscribe(ActiveStudyCheckpointFailed, _on_active_study_failure)
+
+    from django.db.models.signals import post_delete, post_save
+
+    from apps.content.models import LearningObject, LearningObjectAsset
+
+    from .exam_models import ExamPeriod, ExamSchedule, ExamSyllabusScope
+    from .v3_models import SheetDifficultyProfile
+
+    post_save.connect(
+        _on_exam_period_changed, sender=ExamPeriod, dispatch_uid="sp3_exam_period_save"
+    )
+    post_save.connect(
+        _on_exam_child_changed, sender=ExamSchedule, dispatch_uid="sp3_exam_schedule_save"
+    )
+    post_delete.connect(
+        _on_exam_child_changed, sender=ExamSchedule, dispatch_uid="sp3_exam_schedule_del"
+    )
+    post_save.connect(
+        _on_exam_child_changed, sender=ExamSyllabusScope, dispatch_uid="sp3_exam_scope_save"
+    )
+    post_delete.connect(
+        _on_exam_child_changed, sender=ExamSyllabusScope, dispatch_uid="sp3_exam_scope_del"
+    )
+    post_save.connect(
+        _on_difficulty_profile_changed, sender=SheetDifficultyProfile, dispatch_uid="sp3_diff_save"
+    )
+    post_save.connect(
+        _on_learning_object_saved, sender=LearningObject, dispatch_uid="sp3_lo_publish_save"
+    )
+    post_save.connect(
+        _on_content_asset_saved, sender=LearningObjectAsset, dispatch_uid="sp3_asset_save"
+    )
     _registered = True
 
 

@@ -193,50 +193,91 @@ def compute_subject_mastery_snapshot(
     sheets: list[LearningObject],
     now: datetime | None = None,
     persist: bool = False,
+    preloaded: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Compute separated coverage, external share, mastery, readiness, and risk for a subject."""
     ref_now = now or timezone.now()
     sheet_ids = [s.pk for s in sheets]
+    sheet_id_set = set(sheet_ids)
     total_sheets = len(sheet_ids)
 
-    excluded_sheet_ids = set(
-        PlanScopeExclusion.objects.filter(
-            plan__user=user,
-            sheet_id__in=sheet_ids,
-            reason=PlanScopeExclusion.Reason.STUDIED_EXTERNALLY,
-        ).values_list("sheet_id", flat=True)
-    )
+    if preloaded is not None:
+        excluded_sheet_ids = preloaded["excluded_sheet_ids"] & sheet_id_set
+        outcomes_all = [
+            (correct, (ref_now - answered_at).total_seconds() / 86400.0)
+            for sid in sheet_ids
+            for correct, answered_at in preloaded["attempts_by_sheet"].get(sid, ())
+        ]
+        passed_active_sheets = preloaded["passed_active_sheets"] & sheet_id_set
+        pool_total, pool_done = preloaded["pool_counts"].get(subject.pk, (0, 0))
+        total_rev, due_rev = preloaded["review_counts"].get(subject.source_node_id, (0, 0))
+        has_rescue = subject.pk in preloaded["rescue_subject_ids"]
+    else:
+        excluded_sheet_ids = set(
+            PlanScopeExclusion.objects.filter(
+                plan__user=user,
+                sheet_id__in=sheet_ids,
+                reason=PlanScopeExclusion.Reason.STUDIED_EXTERNALLY,
+            )
+            .exclude(plan__status=StudyPlan.Status.ARCHIVED)
+            .values_list("sheet_id", flat=True)
+        )
 
-    # Count the most recent graded outcome per current question, including practice retries.
-    attempts: dict[UUID, tuple[bool, datetime]] = {}
-    for model in (QuestionAnswer, QuestionRetryLog):
-        rows = model.objects.filter(
+        # Count the most recent graded outcome per current question, including practice retries.
+        attempts: dict[UUID, tuple[bool, datetime]] = {}
+        for model in (QuestionAnswer, QuestionRetryLog):
+            rows = model.objects.filter(
+                user=user,
+                version__source_learning_object_id__in=sheet_ids,
+                version_id=F("question__published_version_id"),
+                question__retired_at__isnull=True,
+                answered_at__lte=ref_now,
+            ).values_list("question_id", "is_correct", "answered_at")
+            for question_id, correct, answered_at in rows.iterator(chunk_size=1000):
+                current = attempts.get(question_id)
+                if current is None or answered_at > current[1]:
+                    attempts[question_id] = (correct, answered_at)
+        outcomes_all = [
+            (correct, (ref_now - answered_at).total_seconds() / 86400.0)
+            for correct, answered_at in attempts.values()
+        ]
+
+        versions_map = {
+            sheet.published_version_id: sheet for sheet in sheets if sheet.published_version_id
+        }
+        passed_active_sheets = set(
+            ActiveStudyAttempt.objects.filter(
+                run__user=user,
+                run__sheet_id__in=sheet_ids,
+                submitted_at__lte=ref_now,
+                source_evidence__study_source_version__in=[
+                    str(version_id) for version_id in versions_map
+                ],
+                kind=ActiveStudyAttempt.Kind.FINAL,
+                passed=True,
+            ).values_list("run__sheet_id", flat=True)
+        )
+
+        pool_qs = TaskPoolItem.objects.filter(user=user, catalog_subject=subject).exclude(
+            state__in=(TaskPoolItem.State.ARCHIVED, TaskPoolItem.State.DISMISSED)
+        )
+        pool_total = pool_qs.count()
+        pool_done = pool_qs.filter(state=TaskPoolItem.State.COMPLETED).count()
+
+        subj_reviews = ReviewItem.objects.filter(user=user, subject=subject.source_node)
+        total_rev = subj_reviews.count()
+        due_rev = subj_reviews.filter(
+            state=ReviewItem.State.ACTIVE, next_review_at__lte=ref_now
+        ).count()
+
+        has_rescue = StudyPlan.objects.filter(
             user=user,
-            version__source_learning_object_id__in=sheet_ids,
-            version_id=F("question__published_version_id"),
-            question__retired_at__isnull=True,
-            answered_at__lte=ref_now,
-        ).values_list("question_id", "is_correct", "answered_at")
-        for question_id, correct, answered_at in rows.iterator(chunk_size=1000):
-            current = attempts.get(question_id)
-            if current is None or answered_at > current[1]:
-                attempts[question_id] = (correct, answered_at)
-    outcomes_all = [
-        (correct, (ref_now - answered_at).total_seconds() / 86400.0)
-        for correct, answered_at in attempts.values()
-    ]
+            status__in=(StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE),
+            rescue_active=True,
+            scopes__catalog_subject=subject,
+        ).exists()
 
     versions = {sheet.published_version_id: sheet for sheet in sheets if sheet.published_version_id}
-    passed_active_sheets = set(
-        ActiveStudyAttempt.objects.filter(
-            run__user=user,
-            run__sheet_id__in=sheet_ids,
-            submitted_at__lte=ref_now,
-            source_evidence__study_source_version__in=[str(version_id) for version_id in versions],
-            kind=ActiveStudyAttempt.Kind.FINAL,
-            passed=True,
-        ).values_list("run__sheet_id", flat=True)
-    )
     targets: dict[tuple[UUID, UUID, str], int] = {}
     for sheet in versions.values():
         version = sheet.published_version
@@ -253,30 +294,43 @@ def compute_subject_mastery_snapshot(
                 targets[sheet.pk, asset.managed_file_id, edition] = pages
 
     reports: dict[tuple[UUID, UUID, str], list[tuple[int, int]]] = defaultdict(list)
-    reports_query = (
-        StudyEvidence.objects.filter(
-            user=user,
-            content_version__learning_object_id__in=sheet_ids,
-            source_file_id__in={file_id for _, file_id, _ in targets},
-            activity="reading",
-            page_start__isnull=False,
-            page_end__isnull=False,
-            created_at__lte=ref_now,
-        )
-        .exclude(result__has_key="pool_item")
-        .values_list(
-            "content_version__learning_object_id",
-            "source_file_id",
-            "edition",
-            "page_start",
-            "page_end",
-        )
-    )
-    for sheet_id, file_id, edition, first, last in reports_query.iterator(chunk_size=1000):
-        if sheet_id is not None and file_id is not None and first is not None and last is not None:
-            key = sheet_id, file_id, edition
-            if key in targets:
-                reports[key].append((max(1, first), min(last, targets[key])))
+    if targets:
+        if preloaded is not None:
+            for key, intervals in preloaded["reports_by_key"].items():
+                if key in targets:
+                    max_p = targets[key]
+                    for first, last in intervals:
+                        reports[key].append((max(1, first), min(last, max_p)))
+        else:
+            reports_query = (
+                StudyEvidence.objects.filter(
+                    user=user,
+                    content_version__learning_object_id__in=sheet_ids,
+                    source_file_id__in={file_id for _, file_id, _ in targets},
+                    activity="reading",
+                    page_start__isnull=False,
+                    page_end__isnull=False,
+                    created_at__lte=ref_now,
+                )
+                .exclude(result__has_key="pool_item")
+                .values_list(
+                    "content_version__learning_object_id",
+                    "source_file_id",
+                    "edition",
+                    "page_start",
+                    "page_end",
+                )
+            )
+            for sheet_id, file_id, edition, first, last in reports_query.iterator(chunk_size=1000):
+                if (
+                    sheet_id is not None
+                    and file_id is not None
+                    and first is not None
+                    and last is not None
+                ):
+                    key = sheet_id, file_id, edition
+                    if key in targets:
+                        reports[key].append((max(1, first), min(last, targets[key])))
 
     coverage_by_sheet: dict[UUID, float] = defaultdict(float)
     for key, intervals in reports.items():
@@ -297,20 +351,7 @@ def compute_subject_mastery_snapshot(
         round((len(passed_active_sheets) / total_sheets) * 100.0, 1) if total_sheets else 0.0
     )
 
-    # Task completion percentage (separate from verified coverage and mastery!).
-    pool_qs = TaskPoolItem.objects.filter(user=user, catalog_subject=subject).exclude(
-        state__in=(TaskPoolItem.State.ARCHIVED, TaskPoolItem.State.DISMISSED)
-    )
-    pool_total = pool_qs.count()
-    pool_done = pool_qs.filter(state=TaskPoolItem.State.COMPLETED).count()
     task_completion_pct = round((pool_done / pool_total) * 100.0, 1) if pool_total else 0.0
-
-    # Review health for this subject.
-    subj_reviews = ReviewItem.objects.filter(user=user, subject=subject.source_node)
-    total_rev = subj_reviews.count()
-    due_rev = subj_reviews.filter(
-        state=ReviewItem.State.ACTIVE, next_review_at__lte=ref_now
-    ).count()
     review_health_pct = (
         round(((total_rev - due_rev) / total_rev) * 100.0, 1) if total_rev else 100.0
     )
@@ -322,11 +363,6 @@ def compute_subject_mastery_snapshot(
         active_study_pass_rate_pct=active_pass_pct,
         review_health_pct=review_health_pct,
     )
-    has_rescue = StudyPlan.objects.filter(
-        user=user,
-        rescue_active=True,
-        scopes__catalog_subject=subject,
-    ).exists()
     risk = compute_schedule_risk(0.80 if has_rescue else 1.10)
 
     sheet_state = determine_sheet_state(
@@ -380,11 +416,163 @@ def compute_subject_mastery_snapshot(
     return payload
 
 
+def _preload_analytics_batch(
+    *,
+    user: User,
+    subjects: list[CatalogSubject],
+    sheets_by_subj: dict[UUID, list[LearningObject]],
+    ref_now: datetime,
+) -> dict[str, Any]:
+    """Batch-load all subject analytics inputs in constant queries (eliminating N+1 loops)."""
+    from django.db.models import Count, Q
+
+    all_sheets = [s for sheets in sheets_by_subj.values() for s in sheets]
+    all_sheet_ids = [s.pk for s in all_sheets]
+    all_version_ids = [str(s.published_version_id) for s in all_sheets if s.published_version_id]
+    subject_ids = [s.pk for s in subjects]
+    source_node_ids = [s.source_node_id for s in subjects if s.source_node_id is not None]
+
+    excluded_sheet_ids = (
+        set(
+            PlanScopeExclusion.objects.filter(
+                plan__user=user,
+                sheet_id__in=all_sheet_ids,
+                reason=PlanScopeExclusion.Reason.STUDIED_EXTERNALLY,
+            )
+            .exclude(plan__status=StudyPlan.Status.ARCHIVED)
+            .values_list("sheet_id", flat=True)
+        )
+        if all_sheet_ids
+        else set()
+    )
+
+    latest_attempts: dict[UUID, tuple[UUID, bool, datetime]] = {}
+    if all_sheet_ids:
+        for model in (QuestionAnswer, QuestionRetryLog):
+            rows = model.objects.filter(
+                user=user,
+                version__source_learning_object_id__in=all_sheet_ids,
+                version_id=F("question__published_version_id"),
+                question__retired_at__isnull=True,
+                answered_at__lte=ref_now,
+            ).values_list(
+                "question_id", "version__source_learning_object_id", "is_correct", "answered_at"
+            )
+            for q_id, sheet_id, correct, answered_at in rows.iterator(chunk_size=1000):
+                current = latest_attempts.get(q_id)
+                if current is None or answered_at > current[2]:
+                    latest_attempts[q_id] = (sheet_id, correct, answered_at)
+    attempts_by_sheet: dict[UUID, list[tuple[bool, datetime]]] = defaultdict(list)
+    for sheet_id, correct, answered_at in latest_attempts.values():
+        attempts_by_sheet[sheet_id].append((correct, answered_at))
+
+    passed_active_sheets = (
+        set(
+            ActiveStudyAttempt.objects.filter(
+                run__user=user,
+                run__sheet_id__in=all_sheet_ids,
+                submitted_at__lte=ref_now,
+                source_evidence__study_source_version__in=all_version_ids,
+                kind=ActiveStudyAttempt.Kind.FINAL,
+                passed=True,
+            ).values_list("run__sheet_id", flat=True)
+        )
+        if all_sheet_ids and all_version_ids
+        else set()
+    )
+
+    reports_by_key: dict[tuple[UUID, UUID, str], list[tuple[int, int]]] = defaultdict(list)
+    if all_sheet_ids:
+        for sheet_id, file_id, edition, first, last in (
+            StudyEvidence.objects.filter(
+                user=user,
+                content_version__learning_object_id__in=all_sheet_ids,
+                activity="reading",
+                page_start__isnull=False,
+                page_end__isnull=False,
+                created_at__lte=ref_now,
+            )
+            .exclude(result__has_key="pool_item")
+            .values_list(
+                "content_version__learning_object_id",
+                "source_file_id",
+                "edition",
+                "page_start",
+                "page_end",
+            )
+            .iterator(chunk_size=1000)
+        ):
+            if (
+                sheet_id is not None
+                and file_id is not None
+                and first is not None
+                and last is not None
+            ):
+                reports_by_key[(sheet_id, file_id, edition)].append((first, last))
+
+    pool_counts: dict[UUID, tuple[int, int]] = {}
+    if subject_ids:
+        for row in (
+            TaskPoolItem.objects.filter(user=user, catalog_subject_id__in=subject_ids)
+            .exclude(state__in=(TaskPoolItem.State.ARCHIVED, TaskPoolItem.State.DISMISSED))
+            .values("catalog_subject_id")
+            .annotate(
+                total=Count("id"),
+                done=Count("id", filter=Q(state=TaskPoolItem.State.COMPLETED)),
+            )
+        ):
+            pool_counts[row["catalog_subject_id"]] = (int(row["total"]), int(row["done"]))
+
+    review_counts: dict[UUID, tuple[int, int]] = {}
+    if source_node_ids:
+        for row in (
+            ReviewItem.objects.filter(user=user, subject_id__in=source_node_ids)
+            .values("subject_id")
+            .annotate(
+                total=Count("id"),
+                due=Count(
+                    "id",
+                    filter=Q(state=ReviewItem.State.ACTIVE, next_review_at__lte=ref_now),
+                ),
+            )
+        ):
+            review_counts[row["subject_id"]] = (int(row["total"]), int(row["due"]))
+
+    rescue_subject_ids = (
+        set(
+            StudyPlan.objects.filter(
+                user=user,
+                status__in=(StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE),
+                rescue_active=True,
+                scopes__catalog_subject_id__in=subject_ids,
+            ).values_list("scopes__catalog_subject_id", flat=True)
+        )
+        if subject_ids
+        else set()
+    )
+
+    return {
+        "excluded_sheet_ids": excluded_sheet_ids,
+        "attempts_by_sheet": attempts_by_sheet,
+        "passed_active_sheets": passed_active_sheets,
+        "reports_by_key": reports_by_key,
+        "pool_counts": pool_counts,
+        "review_counts": review_counts,
+        "rescue_subject_ids": rescue_subject_ids,
+    }
+
+
 def student_analytics_payload(user: User) -> dict[str, Any]:
     """Read-only analytics payload served by `GET /api/v1/study-plan/v3/analytics`."""
     subjects = list(student_subjects(user).select_related("source_node")[:25])
     sheets_by_subj = published_planning_sheets(user=user, subjects=subjects)
     now = timezone.now()
+    preloaded = _preload_analytics_batch(
+        user=user,
+        subjects=subjects,
+        sheets_by_subj=sheets_by_subj,
+        ref_now=now,
+    )
     subject_rows = [
         compute_subject_mastery_snapshot(
             user=user,
@@ -392,6 +580,7 @@ def student_analytics_payload(user: User) -> dict[str, Any]:
             sheets=sheets_by_subj.get(subj.pk, []),
             now=now,
             persist=False,
+            preloaded=preloaded,
         )
         for subj in subjects
     ]

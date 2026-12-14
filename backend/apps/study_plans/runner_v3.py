@@ -109,9 +109,11 @@ def replan_user_v3(
         return {"replanned": False, "reason": "no_active_plans"}
     # The administrator's current exam dates are authoritative, not the
     # snapshot captured when the plan was created.
-    periods = list(student_exam_periods(user=user).filter(
-        pk__in=[p.exam_period_id for p in active_plans if p.exam_period_id]
-    ))
+    periods = list(
+        student_exam_periods(user=user).filter(
+            pk__in=[p.exam_period_id for p in active_plans if p.exam_period_id]
+        )
+    )
     periods_by_id = {period.pk: period for period in periods}
     from .learning_snapshot import student_exam_schedules
 
@@ -132,6 +134,29 @@ def replan_user_v3(
             )
             plan.target_date = target
             plan.next_replan_at = now
+
+    # Close expired non-continuous plans cleanly instead of trapping them in permanent rescue mode.
+    still_active: list[StudyPlan] = []
+    for plan in active_plans:
+        if plan.goal_type != StudyPlan.GoalType.CONTINUOUS and plan.target_date < today:
+            StudyPlan.objects.filter(pk=plan.pk).update(
+                status=StudyPlan.Status.COMPLETED,
+                rescue_active=False,
+                next_replan_at=None,
+                paused_until=None,
+                revision=F("revision") + 1,
+                updated_at=now,
+            )
+            from .v3_services import _release_unneeded_pool_capacity, _withdraw_future_plan_items
+
+            _withdraw_future_plan_items(plan, today, status=StudyPlanItem.Status.SUPERSEDED)
+            _release_unneeded_pool_capacity(user)
+        else:
+            still_active.append(plan)
+    active_plans = still_active
+    if not active_plans:
+        return {"replanned": False, "reason": "all_plans_expired"}
+
     active_plans.sort(key=lambda plan: (plan.target_date, str(plan.pk)))
     plans_to_replan = active_plans
     protected_pool_ids: set[UUID] = set()
@@ -457,7 +482,9 @@ def replan_user_v3(
             suppressed_for_plan=False,
             pool_item__sheet__isnull=False,
             pool_item__catalog_subject__isnull=False,
-        ).values_list("pool_item__sheet_id", "pool_item__catalog_subject_id").distinct()
+        )
+        .values_list("pool_item__sheet_id", "pool_item__catalog_subject_id")
+        .distinct()
     }
     occupied: dict[date, int] = defaultdict(int)
     for fixed in fixed_work:
@@ -467,9 +494,12 @@ def replan_user_v3(
             0,
             (
                 round(day.minutes * profile.post_exam_capacity_pct / 100)
-                if day.exam_has_ends_at and profile.post_exam_study_enabled else
-                0 if day.exam_subjects else day.minutes
-            ) - occupied[day.day],
+                if day.exam_has_ends_at and profile.post_exam_study_enabled
+                else 0
+                if day.exam_subjects
+                else day.minutes
+            )
+            - occupied[day.day],
         )
         for day in capacities
     }
@@ -489,7 +519,8 @@ def replan_user_v3(
             day,
             minutes=max(min(60, day.minutes), day.minutes * policy.capacity_pct // 100),
         )
-        if not day.exam_subjects else day
+        if not day.exam_subjects
+        else day
         for day in capacities
     )
     was_rescue = any(p.rescue_active for p in plans_to_replan)
@@ -578,7 +609,8 @@ def replan_user_v3(
 def _exams_on_day(user: User, plans: QuerySet[StudyPlan], day: date) -> list[Any]:
     periods = list(student_exam_periods(user=user).filter(pk__in=plans.values("exam_period_id")))
     return [
-        exam for exam in student_exam_schedules_for_periods(user=user, periods=periods)
+        exam
+        for exam in student_exam_schedules_for_periods(user=user, periods=periods)
         if exam.scheduled_on == day
     ]
 
@@ -723,6 +755,31 @@ def run_replan_tick(*, batch_size: int = 25, max_seconds: float = 20.0) -> dict[
     now = timezone.now()
     processed = 0
     errors = 0
+
+    # Auto-resume paused plans whose paused_until date has arrived.
+    today_utc = timezone.localdate()
+    due_resumes = list(
+        StudyPlan.objects.filter(
+            status=StudyPlan.Status.PAUSED,
+            paused_until__isnull=False,
+            paused_until__lte=today_utc,
+        )
+        .select_related("user")
+        .order_by("paused_until", "id")[:batch_size]
+    )
+    for paused_plan in due_resumes:
+        if time.monotonic() - started >= max_seconds:
+            break
+        try:
+            user_today = plan_today(profile_for(paused_plan.user))
+            if paused_plan.paused_until is not None and paused_plan.paused_until <= user_today:
+                from .v3_services import resume_study_plan
+
+                resume_study_plan(paused_plan.user, paused_plan.pk)
+                processed += 1
+        except Exception:  # noqa: BLE001
+            # Single-active-plan conflict or transient error: leave paused cleanly.
+            errors += 0
 
     # Claim distinct users with due active plans in a bounded batch.
     with transaction.atomic():

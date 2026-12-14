@@ -161,11 +161,11 @@ def admin_question(item: WrittenQuestion) -> dict[str, Any]:
         "reference_answer": item.reference_answer,
         "rubric": [
             {
-                "concept": row["concept"],
-                "points": row["weight"] / 10,
-                "phrases": row["phrases"],
+                "concept": str(row.get("concept") or row.get("label") or ""),
+                "points": int(row.get("weight", 10)) / 10,
+                "phrases": list(row.get("phrases") or []),
             }
-            for row in item.rubric
+            for row in (item.rubric or [])
         ],
         "is_published": item.is_published,
         "revision": item.revision,
@@ -183,10 +183,14 @@ def result_payload(item: WrittenAttempt, *, staff: bool = False) -> dict[str, An
         "status": item.status,
         "score": item.score_tenths / 10,
         "final": final,
-        "reference_answer": item.snapshot["reference_answer"] if final or staff else None,
+        "reference_answer": item.snapshot.get("reference_answer") if final or staff else None,
         "criteria": [
-            {"concept": row["concept"], "points": row["weight"] / 10, "verdict": verdict}
-            for row, verdict in zip(item.snapshot["rubric"], item.verdicts, strict=True)
+            {
+                "concept": str(row.get("concept") or row.get("label") or ""),
+                "points": int(row.get("weight", 10)) / 10,
+                "verdict": verdict,
+            }
+            for row, verdict in zip(item.snapshot.get("rubric", []), item.verdicts, strict=True)
         ],
     }
 
@@ -467,8 +471,9 @@ class WrittenAnswerView(APIView):
             from apps.intelligence.backfill import build_written_attempt_event_kwargs
             from apps.intelligence.events import emit_learning_event
 
-            emit_learning_event(**build_written_attempt_event_kwargs(attempt))
-            publish_after_commit(WrittenAttemptGraded(user_id=user.pk, attempt_id=attempt.pk))
+            with transaction.atomic():
+                emit_learning_event(**build_written_attempt_event_kwargs(attempt))
+                publish_after_commit(WrittenAttemptGraded(user_id=user.pk, attempt_id=attempt.pk))
         return Response(result_payload(attempt), status=status.HTTP_201_CREATED)
 
 
@@ -634,5 +639,18 @@ class AdminWrittenGradeView(_AssessmentPermissionView):
                 "verdicts": item.verdicts,
             },
         )
+        from apps.intelligence.backfill import build_written_attempt_event_kwargs
+        from apps.intelligence.events import emit_learning_event
+        from apps.intelligence.models import LearningEvent
+
+        event_kwargs = build_written_attempt_event_kwargs(item)
+        if correcting:
+            correction_ts = timezone.now().isoformat()
+            event_kwargs["event_type"] = LearningEvent.EventType.GRADE_CORRECTED
+            event_kwargs["source_record_id"] = f"{item.pk}:corr:{item.score_tenths}:{correction_ts}"
+            event_kwargs["idempotency_key"] = (
+                f"written:attempt:{item.pk}:corr:{item.score_tenths}:{correction_ts}"
+            )
+        emit_learning_event(**event_kwargs)
         publish_after_commit(WrittenAttemptGraded(user_id=item.user_id, attempt_id=item.pk))
         return Response(result_payload(item, staff=True))

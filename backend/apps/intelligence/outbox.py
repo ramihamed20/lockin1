@@ -405,6 +405,8 @@ def _evidence_spec_for_event(
                 occurred_at__lt=event.occurred_at,
             )
             .exclude(event_id=event.event_id)
+            .values("event_id")
+            .distinct()
             .count()
         )
     if prior_same_day == 1:
@@ -820,10 +822,12 @@ def _project_user_group_locked(
                 or f"{event.source_system}:{event.source_record_id}"
             )[:180]
             window_start = event.occurred_at - timedelta(hours=24)
-            prior_same_day = sum(
-                1
-                for occ_at, ev_id in prior_evidence_by_item.get(ikey, ())
-                if ev_id != event.event_id and window_start <= occ_at < event.occurred_at
+            prior_same_day = len(
+                {
+                    ev_id
+                    for occ_at, ev_id in prior_evidence_by_item.get(ikey, ())
+                    if ev_id != event.event_id and window_start <= occ_at < event.occurred_at
+                }
             )
 
             (

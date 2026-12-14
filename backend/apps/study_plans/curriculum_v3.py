@@ -155,9 +155,9 @@ def refresh_curriculum(
         if assessment_version is not None:
             mastery_assessments[assessment_version.academic_node_id].append(assessment_version)
     due_reviews: dict[UUID, list[ReviewItem]] = defaultdict(list)
-    for review_item in due_review_items(
-        user, through=timezone.now() + timedelta(days=7)
-    ).filter(subject_id__in=node_ids)[:80]:
+    for review_item in due_review_items(user, through=timezone.now() + timedelta(days=7)).filter(
+        subject_id__in=node_ids
+    )[:80]:
         if review_item.subject_id:
             due_reviews[review_item.subject_id].append(review_item)
     companion_sources = (
@@ -257,9 +257,15 @@ def refresh_curriculum(
                 sheet.pk
                 for sheet in grouped[subject.pk]
                 if sheet_matches_exam(sheet, period.kind if period else None)
+                and (
+                    not explicit
+                    or sheet.pk in explicit
+                    or (
+                        scope.include_future_sheets
+                        and (sheet.published_at or sheet.created_at) > plan.created_at
+                    )
+                )
             } - excluded
-            if explicit:
-                eligible_sheets &= explicit
             for written_exam in written_exams[subject.pk]:
                 if written_exam.sheet_id not in eligible_sheets:
                     continue

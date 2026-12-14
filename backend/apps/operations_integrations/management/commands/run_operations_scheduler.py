@@ -29,6 +29,7 @@ class JobSpec:
     default_interval_seconds: int
     options: Callable[[], dict[str, Any]]
     min_interval_seconds: int = 60
+    lease_seconds: int | None = None
 
 
 def _no_options() -> dict[str, Any]:
@@ -58,6 +59,7 @@ JOBS = (
         "ACCOUNT_EMAIL_DELIVERY_INTERVAL_SECONDS",
         60,
         _no_options,
+        lease_seconds=120,
     ),
     JobSpec(
         "intelligence_outbox_fast",
@@ -66,6 +68,7 @@ JOBS = (
         10,
         lambda: {"batch_size": 250, "max_seconds": 3.5, "max_batches": 4, "max_per_user": 25},
         min_interval_seconds=5,
+        lease_seconds=60,
     ),
     JobSpec(
         "intelligence_suppression_sync",
@@ -74,6 +77,7 @@ JOBS = (
         60,
         lambda: {"reconcile_auto": True, "fail_closed": True},
         min_interval_seconds=15,
+        lease_seconds=120,
     ),
     JobSpec(
         "intelligence_decisions",
@@ -82,6 +86,7 @@ JOBS = (
         30,
         lambda: {"batch_size": 50, "max_seconds": 2.5},
         min_interval_seconds=15,
+        lease_seconds=60,
     ),
     JobSpec(
         "lock_in_expiry",
@@ -153,6 +158,7 @@ JOBS = (
         "STUDY_PLAN_REPLAN_TICK_INTERVAL_SECONDS",
         300,
         lambda: {"batch_size": 25, "max_seconds": 20.0},
+        lease_seconds=180,
     ),
     JobSpec(
         "study_plan_ai_tick",
@@ -160,9 +166,16 @@ JOBS = (
         "STUDY_PLAN_AI_TICK_INTERVAL_SECONDS",
         600,
         lambda: {"batch_size": 15, "max_seconds": 20.0},
+        lease_seconds=180,
     ),
     JobSpec(
-        "written_exams", "grade_written_exams", "WRITTEN_EXAM_INTERVAL_SECONDS", 15, _no_options, 5
+        "written_exams",
+        "grade_written_exams",
+        "WRITTEN_EXAM_INTERVAL_SECONDS",
+        15,
+        _no_options,
+        5,
+        lease_seconds=120,
     ),
 )
 
@@ -201,7 +214,9 @@ class Command(BaseCommand):
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
         poll_seconds = max(5, int(getattr(settings, "OPERATIONS_SCHEDULER_POLL_SECONDS", 15)))
-        lease_seconds = max(300, int(getattr(settings, "OPERATIONS_JOB_LEASE_SECONDS", 7200)))
+        default_lease_seconds = max(
+            300, int(getattr(settings, "OPERATIONS_JOB_LEASE_SECONDS", 7200))
+        )
         run_once = bool(options["once"])
         self.stdout.write(f"Operations scheduler polling every {poll_seconds} seconds.")
 
@@ -218,10 +233,15 @@ class Command(BaseCommand):
                 interval = int(
                     getattr(settings, job.interval_setting, job.default_interval_seconds)
                 )
+                effective_lease = (
+                    min(default_lease_seconds, max(60, job.lease_seconds))
+                    if job.lease_seconds is not None
+                    else default_lease_seconds
+                )
                 claim = claim_scheduled_job(
                     code=job.code,
                     interval_seconds=interval,
-                    lease_seconds=lease_seconds,
+                    lease_seconds=effective_lease,
                     minimum_interval_seconds=job.min_interval_seconds,
                 )
                 if claim is None:

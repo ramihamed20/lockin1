@@ -347,6 +347,28 @@ class WrittenQuestion(models.Model):
     def __str__(self) -> str:
         return self.prompt[:80]
 
+    def clean(self) -> None:
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        super().clean()
+        if not isinstance(self.rubric, list):
+            raise DjangoValidationError({"rubric": "Rubric must be a list of criteria."})
+        for idx, row in enumerate(self.rubric):
+            if not isinstance(row, dict):
+                raise DjangoValidationError({"rubric": f"Criterion {idx} must be an object."})
+            if not str(row.get("concept") or "").strip():
+                raise DjangoValidationError({"rubric": f"Criterion {idx} requires a 'concept'."})
+            phrases = row.get("phrases")
+            if not isinstance(phrases, list) or not any(str(p).strip() for p in phrases):
+                raise DjangoValidationError(
+                    {"rubric": f"Criterion {idx} requires a non-empty 'phrases' list."}
+                )
+            weight = row.get("weight")
+            if not isinstance(weight, int) or isinstance(weight, bool) or weight <= 0:
+                raise DjangoValidationError(
+                    {"rubric": f"Criterion {idx} requires a positive integer 'weight'."}
+                )
+
 
 class WrittenAttempt(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

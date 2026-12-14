@@ -324,6 +324,19 @@ def assemble_personal_bundle(
 
         # 2) Live-authorized ContentAnchors for this concept (filtered for quarantine).
         anchors = authorized_anchors_for_student(user=locked_user, concept_id=concept.pk)
+        qv_ids = [
+            a.content_version_id
+            for a in anchors
+            if a.target_type == ContentAnchor.TargetType.QUESTION_VERSION
+            and a.content_version_id is not None
+        ]
+        qv_to_question_id: dict[UUID, UUID] = {}
+        if qv_ids:
+            from apps.questions.models import QuestionVersion
+
+            qv_to_question_id = dict(
+                QuestionVersion.objects.filter(pk__in=qv_ids).values_list("id", "question_id")
+            )
         sheet_version_ids: list[UUID] = []
         for anchor in anchors:
             if (
@@ -383,8 +396,16 @@ def assemble_personal_bundle(
                     }
                 )
             elif anchor.target_type == ContentAnchor.TargetType.QUESTION_VERSION:
-                item_key = str(anchor.content_version_id or anchor.target_id)
-                is_unseen = item_key not in seen_keys and anchor.target_id not in seen_keys
+                raw_cv = str(anchor.content_version_id or anchor.target_id)
+                q_id = (
+                    qv_to_question_id.get(anchor.content_version_id)
+                    if anchor.content_version_id is not None
+                    else None
+                )
+                candidate_keys = {raw_cv, str(anchor.target_id), f"qv:{raw_cv}"}
+                if q_id is not None:
+                    candidate_keys.add(f"question:{q_id}")
+                is_unseen = seen_keys.isdisjoint(candidate_keys)
                 items_spec.append(
                     {
                         "item_kind": (

@@ -188,9 +188,8 @@ def _exam_urgency_for_user(
         user=user, status__in=(StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE)
     )
     upcoming_scopes = list(
-        PlanScope.objects.filter(plan__in=plans).annotate(
-            deadline=Coalesce("subject_deadline", "plan__target_date")
-        )
+        PlanScope.objects.filter(plan__in=plans)
+        .annotate(deadline=Coalesce("subject_deadline", "plan__target_date"))
         .filter(deadline__gte=today)
         .order_by("deadline")
         .values_list("catalog_subject__source_node__path", "deadline")
@@ -899,6 +898,14 @@ def evaluate_concept_for_user(
                     status__in=active_statuses,
                 ).first()
                 if existing_active is not None:
+                    merged_payload = dict(payload)
+                    existing_payload = (
+                        existing_active.payload if isinstance(existing_active.payload, dict) else {}
+                    )
+                    if existing_payload.get("auto_bundle_id") and not merged_payload.get(
+                        "auto_bundle_id"
+                    ):
+                        merged_payload["auto_bundle_id"] = existing_payload["auto_bundle_id"]
                     existing_active.decision = decision
                     existing_active.intervention_type = interv_type
                     existing_active.priority_score = priority_score
@@ -906,7 +913,7 @@ def evaluate_concept_for_user(
                     existing_active.title_ar = title_ar[:200]
                     existing_active.body_en = expl_en
                     existing_active.body_ar = expl_ar
-                    existing_active.payload = payload
+                    existing_active.payload = merged_payload
                     existing_active.save(
                         update_fields=[
                             "decision",
@@ -1288,6 +1295,14 @@ def respond_to_intervention(
     if iv is None:
         raise LookupError("Intervention not found.")
 
+    mutable_statuses = {
+        Intervention.Status.PROPOSED,
+        Intervention.Status.ACCEPTED,
+        Intervention.Status.SNOOZED,
+    }
+    if iv.status not in mutable_statuses:
+        raise ValueError(f"Cannot modify an intervention in '{iv.status}' status.")
+
     clean_action = str(action).strip().lower()
     if clean_action == "accept":
         iv.status = Intervention.Status.ACCEPTED
@@ -1404,11 +1419,23 @@ def process_dirty_concepts_batch(
             done_ids.append(row.pk)
             evaluated += 1
         except Exception:  # noqa: BLE001
-            DirtyConceptQueue.objects.filter(pk=row.pk).update(
-                attempts=int(row.attempts) + 1,
-                locked_until=None,
-            )
-            logger.exception("DirtyConceptQueue evaluation failed", extra={"row_id": str(row.pk)})
+            next_attempts = int(row.attempts) + 1
+            if next_attempts >= 5:
+                DirtyConceptQueue.objects.filter(pk=row.pk).delete()
+                logger.error(
+                    "DirtyConceptQueue row dropped after %d failed attempts",
+                    next_attempts,
+                    extra={"row_id": str(row.pk), "concept_id": str(row.concept_id)},
+                )
+            else:
+                backoff_seconds = min(3600, 60 * (2 ** (next_attempts - 1)))
+                DirtyConceptQueue.objects.filter(pk=row.pk).update(
+                    attempts=next_attempts,
+                    locked_until=eval_now + timedelta(seconds=backoff_seconds),
+                )
+                logger.exception(
+                    "DirtyConceptQueue evaluation failed", extra={"row_id": str(row.pk)}
+                )
 
     if done_ids:
         DirtyConceptQueue.objects.filter(pk__in=done_ids).delete()

@@ -1,5 +1,5 @@
 import "../styles/route-study-plan.css";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { studyPlanApi } from "../api/studyPlan.js";
 import { studyPlanV3Api } from "../api/studyPlanV3.js";
 import { useI18n } from "../components/I18nProvider.jsx";
@@ -19,9 +19,13 @@ export default function StudyPlanEntry({ user }) {
   const { locale } = useI18n();
   const [state, setState] = useState({ status: "loading", v3Today: null, exams: null, examStatus: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const statusRef = useRef(state.status);
+  statusRef.current = state.status;
 
   useEffect(() => {
     const refresh = () => {
+      // StudyPlanV3 manages its own coalesced focus refresh once mounted.
+      if (statusRef.current === "v3") return;
       if (document.visibilityState !== "hidden") setAttempt((value) => value + 1);
     };
     window.addEventListener("focus", refresh);
@@ -84,6 +88,7 @@ export default function StudyPlanEntry({ user }) {
     return (
       <Suspense fallback={<LoadingPanel />}>
         <StudyPlanV3
+          key={user?.id || "anon"}
           user={user}
           initialToday={state.v3Today}
           examPeriods={state.examStatus === "ready" ? (state.exams || []) : []}

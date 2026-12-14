@@ -100,6 +100,8 @@ export default function StudyPlanV3({
 
   const [todayData, setTodayData] = useState(initialToday);
   const [busyKey, setBusyKey] = useState("");
+  const busyRef = useRef(false);
+  const lastFocusRefreshRef = useRef(0);
   const [banner, setBanner] = useState(null); // { tone, text }
   const [conflict, setConflict] = useState(false);
 
@@ -221,7 +223,10 @@ export default function StudyPlanV3({
 
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === "hidden" || busyKey || wizardOpen || outsidePlan) return;
+      if (document.visibilityState === "hidden" || busyRef.current || busyKey || wizardOpen || outsidePlan) return;
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < 10_000) return;
+      lastFocusRefreshRef.current = now;
       void refreshToday();
       if (activeTab === "plan") void loadCalendarAndRevisions();
       if (activeTab === "pool") void loadPool(0, false);
@@ -237,7 +242,8 @@ export default function StudyPlanV3({
   }, [activeTab, busyKey, loadCalendarAndRevisions, loadPool, outsidePlan, refreshToday, wizardOpen]);
 
   async function runAction(key, fn, { reloadPlan = false, reloadPool = false } = {}) {
-    if (busyKey) return;
+    if (busyRef.current || busyKey) return;
+    busyRef.current = true;
     setBusyKey(key);
     setBanner(null);
     setConflict(false);
@@ -260,6 +266,7 @@ export default function StudyPlanV3({
         setBanner({ tone: "error", text: err?.message || "Action failed." });
       }
     } finally {
+      busyRef.current = false;
       setBusyKey("");
     }
   }
@@ -761,7 +768,7 @@ export default function StudyPlanV3({
                             >
                               {tr("resumePlan")}
                             </button>
-                          ) : (
+                          ) : p.status !== "completed" && p.status !== "archived" ? (
                             <button
                               type="button"
                               className="btn btn-soft compact"
@@ -770,7 +777,7 @@ export default function StudyPlanV3({
                             >
                               {tr("pausePlan")}
                             </button>
-                          )}
+                          ) : null}
                           <button
                             type="button"
                             className="btn btn-danger compact"
