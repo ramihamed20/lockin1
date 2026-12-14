@@ -756,13 +756,15 @@ def run_replan_tick(*, batch_size: int = 25, max_seconds: float = 20.0) -> dict[
     processed = 0
     errors = 0
 
-    # Auto-resume paused plans whose paused_until date has arrived.
+    # Auto-resume paused plans whose paused_until date has arrived in the user's local timezone.
+    from rest_framework.exceptions import ValidationError as DRFValidationError
+
     today_utc = timezone.localdate()
     due_resumes = list(
         StudyPlan.objects.filter(
             status=StudyPlan.Status.PAUSED,
             paused_until__isnull=False,
-            paused_until__lte=today_utc,
+            paused_until__lte=today_utc + timedelta(days=1),
         )
         .select_related("user")
         .order_by("paused_until", "id")[:batch_size]
@@ -777,9 +779,11 @@ def run_replan_tick(*, batch_size: int = 25, max_seconds: float = 20.0) -> dict[
 
                 resume_study_plan(paused_plan.user, paused_plan.pk)
                 processed += 1
+        except DRFValidationError:
+            # Expected single-active-plan conflict: leave paused cleanly.
+            continue
         except Exception:  # noqa: BLE001
-            # Single-active-plan conflict or transient error: leave paused cleanly.
-            errors += 0
+            errors += 1
 
     # Claim distinct users with due active plans in a bounded batch.
     with transaction.atomic():

@@ -186,18 +186,35 @@ def mark_affected_plans_due(
     elif sheet_id is not None:
         from apps.content.models import LearningObject
 
-        node_id = (
+        row = (
             LearningObject.objects.filter(pk=sheet_id)
-            .values_list("published_version__academic_node_id", flat=True)
+            .values_list(
+                "published_version__academic_node_id",
+                "published_version__academic_node__path",
+            )
             .first()
         )
-        if node_id is None:
+        if not row or row[0] is None:
             return 0
-        qs = qs.filter(scopes__catalog_subject__source_node_id=node_id).distinct()
+        node_id, node_path = row
+        prefixes: list[str] = []
+        if node_path:
+            leading = "/" if node_path.startswith("/") else ""
+            parts = [p for p in node_path.strip("/").split("/") if p]
+            for i in range(1, len(parts) + 1):
+                joined = f"{leading}{'/'.join(parts[:i])}"
+                prefixes.append(joined)
+                prefixes.append(f"{joined}/")
+        node_q = Q(scopes__catalog_subject__source_node_id=node_id)
+        if prefixes:
+            node_q |= Q(scopes__catalog_subject__source_node__path__in=prefixes)
+        qs = qs.filter(node_q)
     else:
         return 0
     now = timezone.now()
-    return qs.update(next_replan_at=now, updated_at=now)
+    return StudyPlan.objects.filter(pk__in=qs.values("pk")).update(
+        next_replan_at=now, updated_at=now
+    )
 
 
 def _on_exam_period_changed(sender: object, instance: object, **kwargs: object) -> None:
