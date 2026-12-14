@@ -60,7 +60,7 @@ export default function Settings({
   onSettingsChange,
   onSignedOut
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const savingRef = useRef(false);

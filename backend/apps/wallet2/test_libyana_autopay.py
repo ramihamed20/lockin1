@@ -59,7 +59,8 @@ class LibyanaSmsParserTests(SimpleTestCase):
         msg_50 = "تم تحويل 50.000 دينار من الرقم 941234567 إلى رصيدك بنجاح."
         parsed_50 = parse_libyana_sms(origin="Libyana", body=msg_50, received_at=self.received_at)
         self.assertIsNotNone(parsed_50)
-        assert parsed_50 is not None
+        if parsed_50 is None:
+            self.fail("Expected a parsed transfer message.")
         self.assertEqual(parsed_50.amount_lyd, Decimal("50.000"))
         self.assertEqual(parsed_50.amount_millimes, 50_000)
         self.assertEqual(parsed_50.sender_phone, "0941234567")
@@ -68,7 +69,8 @@ class LibyanaSmsParserTests(SimpleTestCase):
         msg_10 = "تم تحويل 10.000 دينار من الرقم 949876543 إلى رصيدك بنجاح."
         parsed_10 = parse_libyana_sms(origin="Libyana", body=msg_10, received_at=self.received_at)
         self.assertIsNotNone(parsed_10)
-        assert parsed_10 is not None
+        if parsed_10 is None:
+            self.fail("Expected a parsed transfer message.")
         self.assertEqual(parsed_10.amount_lyd, Decimal("10.000"))
         self.assertEqual(parsed_10.amount_millimes, 10_000)
         self.assertEqual(parsed_10.sender_phone, "0949876543")
@@ -77,7 +79,8 @@ class LibyanaSmsParserTests(SimpleTestCase):
         msg = "\u200fتم تحويل   ٥٠٫٠٠٠  دينار من الرقم +218941234567 الى رصيدك بنجاح"
         parsed = parse_libyana_sms(origin=" Libyana ", body=msg, received_at=self.received_at)
         self.assertIsNotNone(parsed)
-        assert parsed is not None
+        if parsed is None:
+            self.fail("Expected a parsed transfer message.")
         self.assertEqual(parsed.amount_millimes, 50_000)
         self.assertEqual(parsed.sender_phone, "0941234567")
 
@@ -88,7 +91,8 @@ class LibyanaSmsParserTests(SimpleTestCase):
             origin="Libyana", body=msg_eastern, received_at=self.received_at
         )
         self.assertIsNotNone(parsed_ref)
-        assert parsed_ref is not None
+        if parsed_ref is None:
+            self.fail("Expected a parsed transfer message.")
         self.assertEqual(parsed_ref.amount_millimes, 10_500)
         self.assertEqual(parsed_ref.sender_phone, "0921112233")
         self.assertEqual(parsed_ref.carrier_reference, "LBY-9001")

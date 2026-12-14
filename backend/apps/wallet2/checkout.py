@@ -124,16 +124,15 @@ def purchase_subscription(
         raise ValueError("Invalid quote.")
     if type(upgrade) is not bool or type(pay_in_installments) is not bool:
         raise ValueError("Invalid checkout mode.")
-    if card_codes or wallet_contribution is not None:
-        if (
-            not getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False)
-            or not 1 <= len(card_codes) <= 5
-            or len(set(card_codes)) != len(card_codes)
-            or any(not re.fullmatch(r"[0-9]{13}|LK-[A-Z2-7]{26}", code) for code in card_codes)
-            or type(wallet_contribution) is not int
-            or not 0 <= wallet_contribution < quoted_millimes
-        ):
-            raise WalletUnavailable("Invalid split funding.")
+    if (card_codes or wallet_contribution is not None) and (
+        not getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False)
+        or not 1 <= len(card_codes) <= 5
+        or len(set(card_codes)) != len(card_codes)
+        or any(not re.fullmatch(r"[0-9]{13}|LK-[A-Z2-7]{26}", code) for code in card_codes)
+        or type(wallet_contribution) is not int
+        or not 0 <= wallet_contribution < quoted_millimes
+    ):
+        raise WalletUnavailable("Invalid split funding.")
     renewing = renewal_subscription_id is not None
     converting = trial_subscription_id is not None
     if (upgrade and not renewing) or (renewing and (pay_in_installments or converting)):

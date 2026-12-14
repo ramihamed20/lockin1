@@ -31,6 +31,9 @@ class Wallet(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"Wallet ({self.pk})"
+
 
 class WalletRestrictionEvent(models.Model):
     """Append-only approval history for a wallet restriction."""
@@ -65,6 +68,9 @@ class WalletRestrictionEvent(models.Model):
                 name="wallet3_restriction_kind_valid",
             ),
         ]
+
+    def __str__(self) -> str:
+        return f"WalletRestrictionEvent ({self.pk})"
 
 
 class WalletEntry(models.Model):
@@ -114,6 +120,9 @@ class WalletEntry(models.Model):
         ]
         indexes = [models.Index(fields=("wallet", "-created_at"), name="wallet2_entry_history_idx")]
 
+    def __str__(self) -> str:
+        return f"WalletEntry ({self.pk})"
+
 
 class PeerTransfer(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -138,6 +147,9 @@ class PeerTransfer(models.Model):
                 condition=~Q(sender=models.F("recipient")), name="wallet2_peer_distinct_wallets"
             ),
         ]
+
+    def __str__(self) -> str:
+        return f"PeerTransfer ({self.pk})"
 
 
 class PrepaidCode(models.Model):
@@ -172,6 +184,9 @@ class PrepaidCode(models.Model):
                 condition=~Q(funding_reference=""), name="wallet2_code_funded_ref"
             ),
         ]
+
+    def __str__(self) -> str:
+        return f"PrepaidCode ({self.pk})"
 
 
 class VoucherFunding(models.Model):
@@ -238,6 +253,9 @@ class VoucherFunding(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"VoucherFunding ({self.pk})"
+
 
 class FundingReference(models.Model):
     """Shared exact-reference reservation across voucher funding and top-ups."""
@@ -259,6 +277,9 @@ class FundingReference(models.Model):
             ),
             models.CheckConstraint(condition=~Q(reference=""), name="wallet2_ref_not_empty"),
         ]
+
+    def __str__(self) -> str:
+        return "FundingReference"
 
 
 class TransferTopup(models.Model):
@@ -412,6 +433,9 @@ class TransferTopup(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"TransferTopup ({self.pk})"
+
 
 class ProviderSettlement(models.Model):
     """Credit verified by a separately authorized provider statement importer."""
@@ -438,6 +462,9 @@ class ProviderSettlement(models.Model):
                 name="wallet3_provider_credit_purpose_valid",
             ),
         ]
+
+    def __str__(self) -> str:
+        return "ProviderSettlement"
 
 
 class VoucherBatch(models.Model):
@@ -503,6 +530,9 @@ class VoucherBatch(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"VoucherBatch ({self.pk})"
+
 
 class WalletRefundConsent(models.Model):
     """Owner choice for the exact approved claim amount and destination."""
@@ -530,6 +560,9 @@ class WalletRefundConsent(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"WalletRefundConsent ({self.pk})"
+
 
 class BankRefundEvidence(models.Model):
     """An independently signed, already settled outgoing bank debit."""
@@ -551,6 +584,9 @@ class BankRefundEvidence(models.Model):
             )
         ]
 
+    def __str__(self) -> str:
+        return f"BankRefundEvidence ({self.pk})"
+
 
 class LedgerAccount(models.Model):
     class Kind(models.TextChoices):
@@ -570,6 +606,9 @@ class LedgerAccount(models.Model):
                 name="wallet3_account_kind_valid",
             ),
         ]
+
+    def __str__(self) -> str:
+        return f"LedgerAccount ({self.pk})"
 
 
 class JournalEntry(models.Model):
@@ -628,6 +667,9 @@ class JournalEntry(models.Model):
         ]
         indexes = [models.Index(fields=("-posted_at", "-id"), name="wallet3_journal_history_idx")]
 
+    def __str__(self) -> str:
+        return f"JournalEntry ({self.pk})"
+
 
 class JournalLine(models.Model):
     class Side(models.TextChoices):
@@ -648,6 +690,9 @@ class JournalLine(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return f"JournalLine ({self.pk})"
+
 
 class GatewayDevice(models.Model):
     """Enrolled signing key for a Libyana Android gateway."""
@@ -661,6 +706,9 @@ class GatewayDevice(models.Model):
     last_error_at = models.DateTimeField(null=True, blank=True)
     last_error_code = models.CharField(max_length=64, blank=True, default="")
     revoked_at = models.DateTimeField(null=True)
+
+    def __str__(self) -> str:
+        return f"GatewayDevice ({self.pk})"
 
 
 class GatewayObservation(models.Model):
@@ -713,3 +761,6 @@ class GatewayObservation(models.Model):
         indexes = [
             models.Index(fields=("state", "-received_at"), name="wallet3_gateway_review_idx")
         ]
+
+    def __str__(self) -> str:
+        return f"GatewayObservation ({self.pk})"
