@@ -94,6 +94,10 @@ x-backend-common: &backend-common
     STUDY_PLAN_V3_USER_IDS: ${STUDY_PLAN_V3_USER_IDS:-}
     STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP: ${STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP:-true}
     INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED: ${INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED:-false}
+    STORE_V1_ENABLED: ${STORE_V1_ENABLED:-false}
+    LOCK_COIN_REWARDS_ENABLED: ${LOCK_COIN_REWARDS_ENABLED:-false}
+    PAID_THEMES_ENABLED: ${PAID_THEMES_ENABLED:-false}
+    CURRICULUM_DISCOVERY_ENABLED: ${CURRICULUM_DISCOVERY_ENABLED:-false}
     # Deliberately has no default: whether managed files require clean scan
     # evidence is a decision each deployment has to state. Set it false only
     # while the file-scanning profile is stopped, and true together with it.
