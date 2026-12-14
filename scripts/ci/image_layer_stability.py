@@ -273,10 +273,17 @@ def edge_context(context: Path) -> None:
     """Copy the frontend and explicit public evidence, never a whole local checkout."""
     shutil.copytree(ROOT / "frontend", context / "frontend", ignore=shutil.ignore_patterns("node_modules", "dist", "dev-dist", "test-results", "playwright-report", "output", ".env", ".env.*"))
     knowledge = json.loads((ROOT / "frontend/content/public-knowledge.json").read_text(encoding="utf-8-sig"))
-    paths = [*knowledge["evidenceDigests"], ".dockerignore", "deploy/container-host/nginx.conf.template"]
+    paths = [
+        *knowledge["evidenceDigests"],
+        ".dockerignore",
+        "deploy/container-host/nginx.conf.template",
+        "backend/apps/public_site/legacy-search-routes.json",
+    ]
     for relative in paths:
         source = (ROOT / relative).resolve()
-        if not source.is_relative_to(ROOT) or source.suffix not in {".js", ".jsx", ".py", ".md", ".template", ""}:
+        allowed_suffix = source.suffix in {".js", ".jsx", ".py", ".md", ".template", ""}
+        explicit_routes = relative == "backend/apps/public_site/legacy-search-routes.json"
+        if not source.is_relative_to(ROOT) or not (allowed_suffix or explicit_routes):
             raise SystemExit(f"unsafe public evidence path: {relative}")
         destination = context / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
