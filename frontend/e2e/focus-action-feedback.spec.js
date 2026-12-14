@@ -44,6 +44,7 @@ test("notification refresh uses the refresh glyph and exposes the in-flight stat
 
 test("mobile tab selection glides with transform and remains visible with reduced motion", async ({ page }) => {
   await openNotifications(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const tabs = page.locator(".notification-filter-actions");
   const all = tabs.getByRole("tab", { name: "All" });
   const unread = tabs.getByRole("tab", { name: "Unread" });

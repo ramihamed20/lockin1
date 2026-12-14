@@ -84,7 +84,7 @@ test("fast touch swipes adjust thickness and opacity without the inspector steal
   await swipeRangeRapidly(thickness, .18, 1.15);
   await expect.poll(async () => Number(await thickness.inputValue())).toBe(12);
   await swipeRangeRapidly(thickness, .8, -.15);
-  await expect.poll(async () => Number(await thickness.inputValue())).toBe(1);
+  await expect.poll(async () => Number(await thickness.inputValue())).toBe(0.25);
 
   await swipeRangeRapidly(opacity, .2, 1.12);
   await expect.poll(async () => Number(await opacity.inputValue())).toBe(1);

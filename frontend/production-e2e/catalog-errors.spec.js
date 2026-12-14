@@ -24,17 +24,15 @@ test('ordinary build shows a failed directory and a successful retry, without an
 test('warm materials entrance does not wait for full sheet metadata', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('lock-in.pwa-launch.dismissed-at', String(Date.now()));
-    window.__materialsEntranceStarted = false;
-    document.addEventListener('animationstart', event => {
-      if (event.animationName === 'lockin-materials-directory-enter') window.__materialsEntranceStarted = true;
-    });
   });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 1440, height: 900 });
   let release;
+  let fullResolved = false;
   const held = new Promise(resolve => { release = resolve; });
   await page.route(/\/api\/v1\/catalog\/materials$/, async route => {
     await held;
+    fullResolved = true;
     if (!page.isClosed()) await route.continue().catch(() => undefined);
   });
   const summaryReady = page.waitForResponse(response =>
@@ -45,10 +43,10 @@ test('warm materials entrance does not wait for full sheet metadata', async ({ p
     await summaryReady;
     await expect(page.locator('#startup-intro')).toHaveCount(0, { timeout: 15000 });
     await page.locator(".sidebar a[href='#/materials']").click();
-    await expect(page.locator('[data-materials-directory-enter] .sheet-library-card').first()).toBeVisible();
-    await expect.poll(() => page.evaluate(() => window.__materialsEntranceStarted)).toBe(true);
+    await expect(page.locator('[data-materials-render-grid] .sheet-library-card').first()).toBeVisible();
     // The full request is still held at this point, so no sheet readiness or
     // detailed response can be required for the first rendered subject card.
+    expect(fullResolved).toBe(false);
   } finally {
     release();
   }

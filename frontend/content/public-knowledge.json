@@ -1880,7 +1880,7 @@
     "frontend/src/lib/i18n.js": "5498531bce83ec7fbb63d924ca49d76b7337fdd281ec97c934fe0e0917db5903",
     "frontend/src/pages/Materials.jsx": "b85e2aad808987b2c98d0b6a1c1e01e1917dee36b9e53f3e63c6bbe6cb90a160",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "92902038d9121dd8f89a281577fcf66d5b058e6be15562ba38aedb843cf870a3",
-    "backend/apps/content/tests/test_catalog_workspace.py": "b4e6e8af220f844302cfec93010f692d7deb6db6d4cb43b5a0c4ee5ebc388620",
+    "backend/apps/content/tests/test_catalog_workspace.py": "7817622250f10651441be944ffe93f30fe7381144d1ef9ef791e48ef4a791c99",
     "frontend/src/pages/CatalogFocusWorkspace.jsx": "5317c490670b4c1b42c3aa1fccccbd06721c15cf0de061311f91a31696b98c60",
     "backend/apps/focus/annotation_services.py": "f69372630ac361d91b813f3746df864e0977c77dc4f406d91b46fc852dc840e2",
     "backend/apps/focus/tests/test_annotation_document_scope.py": "f3e6728a5fc81fe587f22ad6f720c7ced9b8ceadbf4d50be8e8219bf5fca2939",
@@ -1918,7 +1918,7 @@
     "frontend/src/components/shared/ActiveStudyCustomization.jsx": "49a02da58d2cf1095ab0c16ea126572a072e2e456e9d8a69b1f0e62a0e9c4454",
     "frontend/e2e/focus-active-study-customization.spec.js": "f675c44e9a641a43e203294f72f34ddce64870eb70a42496f61ad3959fc76e51",
     "backend/apps/focus/pomodoro.py": "bded6f7e6c9f63de6665bb2fa66237bdc53d58c5eb601a31be05927b8341fcb8",
-    "backend/apps/focus/tests/test_pomodoro_study.py": "4cbdc79b3e33eb0140665433681c0f37ab2a4972121d9214368c628b707a603a",
+    "backend/apps/focus/tests/test_pomodoro_study.py": "a4ecf6caed08fb107886923b4e28945b3de5c211865e5d2a85ae62dbc27345dc",
     "frontend/src/components/shared/PomodoroStudy.jsx": "cae1ca23ca3c8e3c1c878a1d1e7ad2fb966e93d604b98a4dd211f29628d72690",
     "frontend/src/lib/pomodoroStudy.js": "eb8d8a34b0a66843f98044b69a865cb065c5133d7ad60de4d8052996310f73f3",
     "frontend/e2e/focus-pomodoro.spec.js": "4060660fdcc0f310907bac3bd5696b797da9a76922cf75b2a982969baac045fc",
@@ -1943,7 +1943,7 @@
     "backend/apps/study_plans/review_priorities.py": "2fb5bbc0a9768fd66e1f069f1789f31ffa09eab0ba20ecf5167fb8af9231f5a4",
     "frontend/src/review/MistakeReflection.jsx": "ec784becdba011cce4a992d88ed724a0f233f81dbe663aa4c4cba4932e03436c",
     "frontend/src/review/RecoveryPass.jsx": "6dd817301f447b99277ec1d833196c51586bd08c4fbc3dc4490b1a9af54c7e53",
-    "frontend/src/pages/MaterialsDirectory.jsx": "98a58982809dc24b2312127a1a336847e8a04b936eff28d52c16cc4a9a2c3bde",
+    "frontend/src/pages/MaterialsDirectory.jsx": "c933f6fad34fcc3b7b110955dff241eb7c17d0c812b2a32e7e8354c8e1c8b63b",
     "frontend/src/lib/navigationRoute.js": "b6d64632bbb551b52338cff6821640dfb5b7b1ed318f7512bb77aa3660630db7",
     "frontend/tests/catalog-visibility.test.js": "1670b38d35e2ec7c9f9cebd306b36630c47d3a08844a224f56b059abfdf76c1b"
   }

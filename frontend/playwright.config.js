@@ -31,6 +31,7 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["line"]] : "list",
   use: {
     baseURL,
+    contextOptions: { reducedMotion: "reduce" },
     trace: "on-first-retry"
   },
   projects: webkitRequested

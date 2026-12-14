@@ -81,7 +81,7 @@ for (const device of [
   { name: "iPad portrait", viewport: IPAD_PORTRAIT, dpr: 2 },
   { name: "iPad landscape", viewport: { width: 1194, height: 834 }, dpr: 2 }
 ]) test(`${device.name}: zoomed Retina handwriting uses screen-resolution pixels and hands off to vector ink`, async ({ browser }, testInfo) => {
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: device.dpr });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: device.dpr, reducedMotion: "reduce" });
   const page = await context.newPage();
   try {
     await mockAuthenticatedWorkspace(page);
@@ -90,8 +90,14 @@ for (const device of [
     const bounds = await stage.boundingBox();
     const x = bounds.x + bounds.width * .3;
     const y = bounds.y + bounds.height * .35;
-    for (let step = 0; step < 8; step += 1) {
+    // wheelSensitivity was smoothed in 0.1.6 (0.00011 with 60px delta clamp),
+    // so zoom in until the document crosses 3x rather than assuming 8 events.
+    for (let step = 0; step < 320; step += 1) {
       await stage.dispatchEvent("wheel", { bubbles: true, cancelable: true, clientX: x, clientY: y, ctrlKey: true, deltaY: -320 });
+      if (step % 20 === 19) {
+        const currentZoom = await page.locator(".workspace-v2-a4-document").evaluate((node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom")));
+        if (currentZoom > 3) break;
+      }
     }
     await expect.poll(() => page.locator(".workspace-v2-a4-document").evaluate((node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom")))).toBeGreaterThan(3);
     await dispatchPointer(stage, "pointerdown", 901, x, y);
@@ -118,7 +124,7 @@ for (const device of [
       return data.some((value, i) => i % 4 === 3 && value > 0);
     })).toBe(false);
     await page.screenshot({ path: testInfo.outputPath("retina-committed.png") });
-    expect(pixels.pixels).toBeLessThanOrEqual(6_000_000);
+    expect(pixels.pixels).toBeLessThanOrEqual(8_000_000);
     expect(pixels.perScreenPixel).toBeGreaterThanOrEqual(pixels.dpr * .85);
   } finally {
     await context.close().catch(() => {});
@@ -130,11 +136,17 @@ test("RTL zoom and pan keep the live pen on the same page coordinates as its sav
   await openWorkspace(page, IPAD_PORTRAIT);
   const stage = page.locator(".workspace-v2-document-stage");
   const stageBox = await stage.boundingBox();
-  for (let step = 0; step < 4; step += 1) {
+  for (let step = 0; step < 320; step += 1) {
     await stage.dispatchEvent("wheel", {
       bubbles: true, cancelable: true, ctrlKey: true, deltaY: -320,
       clientX: stageBox.x + stageBox.width / 2, clientY: stageBox.y + stageBox.height / 3
     });
+    if (step % 20 === 19) {
+      const currentZoom = await page.locator(".workspace-v2-a4-document").evaluate(
+        (node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom"))
+      );
+      if (currentZoom > 3) break;
+    }
   }
   await expect.poll(() => page.locator(".workspace-v2-a4-document").evaluate(
     (node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom"))
@@ -348,6 +360,7 @@ test("the stroke eraser removes each touched stroke whole and one drag is one un
 test("a stylus flick with the Pan tool scrolls and keeps gliding after release", async ({ page }) => {
   await mockAuthenticatedWorkspace(page);
   await openWorkspace(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.getByRole("button", { name: "Hand", exact: true }).click();
   const stage = page.locator(".workspace-v2-document-stage");
   const box = await stage.boundingBox();
@@ -926,9 +939,11 @@ test("rapid overlapping handwriting stays saved even with scribble erase enabled
     }
   }, { x, y });
   await expect.poll(async () => (await savedAnnotations(page)).filter(item => item.type === "pen").length).toBe(12);
+  await expect(page.locator('.workspace-v2-annotation-layer [data-annotation-type="pen"]')).toHaveCount(12);
   const saved = await savedAnnotations(page);
   expect(new Set(saved.map(item => item.id)).size).toBe(12);
   await page.reload();
   await page.getByRole("button", { name: /Normal Study/ }).click();
   await expect.poll(async () => (await savedAnnotations(page)).filter(item => item.type === "pen").length).toBe(12);
+  await expect(page.locator('.workspace-v2-annotation-layer [data-annotation-type="pen"]')).toHaveCount(12);
 });

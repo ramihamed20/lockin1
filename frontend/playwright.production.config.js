@@ -7,7 +7,7 @@ const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:4174";
 
 export default defineConfig({
   testDir: "./production-e2e", fullyParallel: false, retries: 0,
-  use: { serviceWorkers: "block", baseURL },
+  use: { serviceWorkers: "block", baseURL, contextOptions: { reducedMotion: "reduce" } },
   projects: webkitRequested
     ? [{ name: "webkit-production", use: { ...devices["Desktop Safari"] } }]
     : [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chromium" } }],

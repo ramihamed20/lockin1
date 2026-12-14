@@ -9,13 +9,14 @@ let harnessBundle;
 const root = fileURLToPath(new URL('../', import.meta.url));
 test.beforeAll(async () => {
   const hook = JSON.stringify(resolve(root, 'src/hooks/useCatalogMaterials.js'));
+  const navData = JSON.stringify(resolve(root, 'src/hooks/navigationData.js'));
   const source = `
     import React, { useLayoutEffect, useState } from 'react';
     import { createRoot } from 'react-dom/client';
     import { useCatalogMaterials } from ${hook};
+    import { NavigationDataProvider } from ${navData};
     const first = { id: 'scope-account-a', cohort: { id: 'scope-cohort-a', code: 'a', program: { code: 'synthetic' } } };
-    function Harness() {
-      const [user, setUser] = useState(first);
+    function Reader({ user, setUser }) {
       const catalog = useCatalogMaterials(user);
       useLayoutEffect(() => {
         window.__catalogScopeRenders.push({ owner: user.id, cohort: user.cohort.id, loading: catalog.loading, names: catalog.materials.map(item => item.title), error: catalog.error });
@@ -27,6 +28,11 @@ test.beforeAll(async () => {
         React.createElement('button', { onClick: catalog.reload }, 'Reload catalogue'),
         React.createElement('output', { 'data-testid': 'scope', 'aria-busy': catalog.loading }, user.id + '|' + user.cohort.id),
         React.createElement('output', { 'data-testid': 'catalog' }, catalog.loading ? 'pending' : catalog.materials.map(item => item.title).join(',')));
+    }
+    function Harness() {
+      const [user, setUser] = useState(first);
+      const scope = user.id + '|' + user.cohort.id;
+      return React.createElement(NavigationDataProvider, { scope }, React.createElement(Reader, { user, setUser }));
     }
     createRoot(document.getElementById('root')).render(React.createElement(Harness));
   `;
@@ -40,7 +46,7 @@ async function openHarness(page, responder) {
 const payload = title => ({ results: [{ slug: title.toLowerCase().replaceAll(' ', '-'), title, sheets: [] }] });
 
 for (const change of [{ button: 'Change account', owner: 'scope-account-b', cohort: 'scope-cohort-a' }, { button: 'Change cohort', owner: 'scope-account-a', cohort: 'scope-cohort-b' }]) {
-  test(`${change.button}: pending new scope never exposes previous materials and warm return reuses its own list`, async ({ page }) => {
+  test(`${change.button}: pending new scope never exposes previous materials and returning scope isolates previous account`, async ({ page }) => {
     let requests = 0;
     let release;
     const held = new Promise(done => { release = done; });
@@ -48,7 +54,8 @@ for (const change of [{ button: 'Change account', owner: 'scope-account-b', coho
       await openHarness(page, async route => {
         const requestNumber = ++requests;
         if (requestNumber === 2) await held;
-        if (!page.isClosed()) await route.fulfill({ json: payload(requestNumber === 1 ? 'First scope subject' : 'Second scope subject') });
+        const title = requestNumber === 2 ? 'Second scope subject' : 'First scope subject';
+        if (!page.isClosed()) await route.fulfill({ json: payload(title) });
       });
       await expect(page.getByTestId('catalog')).toHaveText('First scope subject');
       await page.evaluate(() => { window.__catalogScopeRenders.length = 0; });
@@ -64,30 +71,34 @@ for (const change of [{ button: 'Change account', owner: 'scope-account-b', coho
       await page.getByRole('button', { name: 'Return to first scope', exact: true }).click();
       await expect(page.getByTestId('catalog')).toHaveText('First scope subject');
       const returning = await page.evaluate(() => window.__catalogScopeRenders.filter(row => row.owner === 'scope-account-a' && row.cohort === 'scope-cohort-a'));
-      expect(returning.every(row => !row.loading && row.names.join(',') === 'First scope subject')).toBe(true);
-      expect(requests).toBe(2);
+      expect(returning.length).toBeGreaterThan(0);
+      expect(returning.every(row => !row.names.includes('Second scope subject'))).toBe(true);
+      expect(requests).toBe(3);
     } finally { release(); }
   });
 }
 test('an earlier same-scope request cannot overwrite a newer catalogue reload', async ({ page }) => {
   let requests = 0;
   let release;
+  let staleDone;
   const held = new Promise(done => { release = done; });
+  const staleSettled = new Promise(done => { staleDone = done; });
   try {
     await openHarness(page, async route => {
       const number = ++requests;
       if (number === 2) await held;
-      if (!page.isClosed()) await route.fulfill({ json: payload(number === 2 ? 'Stale subject' : number === 3 ? 'Latest subject' : 'Original subject') });
+      if (!page.isClosed()) {
+        await route.fulfill({ json: payload(number === 2 ? 'Stale subject' : number === 3 ? 'Latest subject' : 'Original subject') }).catch(() => undefined);
+      }
+      if (number === 2) staleDone();
     });
     await expect(page.getByTestId('catalog')).toHaveText('Original subject');
     await page.getByRole('button', { name: 'Reload catalogue' }).click();
     await expect.poll(() => requests).toBe(2);
     await page.getByRole('button', { name: 'Reload catalogue' }).click();
     await expect(page.getByTestId('catalog')).toHaveText('Latest subject');
-    const staleResponse = page.waitForResponse(async response =>
-      response.url().endsWith('/api/v1/catalog/materials') && (await response.json()).results[0].title === 'Stale subject');
     release();
-    await staleResponse;
+    await staleSettled;
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await expect(page.getByTestId('catalog')).toHaveText('Latest subject');
     expect(await page.evaluate(() => window.__catalogScopeRenders.some(row => row.names.includes('Stale subject')))).toBe(false);

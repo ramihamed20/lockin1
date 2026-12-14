@@ -46,7 +46,7 @@ export default function Materials({ user = null }) {
   return <Page width="sheets" title={t("route.materials")} headingHandled>
     {showingPilot ? (
       <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
-        <header className="visually-hidden"><h1 id="cohort-materials-heading" dir="auto">{validPilot ? university : t("route.materials")}</h1></header>
+        <header className="visually-hidden"><h1 id="cohort-materials-heading" className="visually-hidden" dir="auto">{validPilot ? university : t("route.materials")}</h1></header>
         {validPilot && <CurriculumSwitch university={university} to="/materials" showingPilot />}
         {options.loading ? <LoadingPanel routePending /> : validPilot
           ? <PilotMaterials key={`${user.id}/${destination.id}`} destination={destination} />
@@ -99,7 +99,7 @@ function PrimaryMaterials({ user, destination = null, university = "", selectedC
     <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
       <header className={admin ? "catalog-directory-header" : "visually-hidden"}>
         {selectedYear && <Link className="catalog-back-link" to="/materials"><Icon name="arrow-left" size={18} aria-hidden="true" /><span>{ar ? "كل السنوات" : "All years"}</span></Link>}
-        <div className="catalog-directory-title"><h1 id="cohort-materials-heading" dir="auto">{admin ? selectedYear ? materialYearLabel(selectedYear.cohort, ar) : ar ? "اختر السنة الدراسية" : "Choose academic year" : t("route.materials")}</h1></div>
+        <div className="catalog-directory-title"><h1 id="cohort-materials-heading" className={admin ? undefined : "visually-hidden"} dir="auto">{admin ? selectedYear ? materialYearLabel(selectedYear.cohort, ar) : ar ? "اختر السنة الدراسية" : "Choose academic year" : t("route.materials")}</h1></div>
       </header>
       {!admin && <ContextualIntelligenceStrip surface="materials" limit={1} compact />}
       {!admin && selectedCurricula.length <= 1 && destination && (

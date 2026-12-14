@@ -77,7 +77,7 @@ test("returning to the directory restores scroll with motion reduced", async ({ 
   await expect(main.locator(".page")).toHaveCSS("animation-name", "none");
 
   await subject.click();
-  await expect(main.getByRole("heading", { name: "Navigation Subject 28" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Navigation Subject 28", exact: true })).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-material-view-transition");
   await expect.poll(scrollPosition).toBe(0);
   await page.goBack();
@@ -109,6 +109,7 @@ test("the material title transition completes in both directions", async ({ page
     };
   });
   await page.goto("/#/materials");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const nativeSupported = await page.evaluate(() => typeof document.startViewTransition === "function");
   test.skip(!nativeSupported, "Native view transitions are optional on this browser");
 
@@ -116,7 +117,7 @@ test("the material title transition completes in both directions", async ({ page
   const root = page.locator("html");
   const subject = main.getByRole("link", { name: /Navigation Subject 1\b/ });
   await subject.click();
-  await expect(main.getByRole("heading", { name: "Navigation Subject 1" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Navigation Subject 1", exact: true })).toBeVisible();
   await expect(root).toHaveAttribute("data-ready-title-transitions", "1");
   await expect(root).not.toHaveAttribute("data-material-view-transition");
 

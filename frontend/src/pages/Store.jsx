@@ -1,14 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+/* global __E2E_CATALOG_MATERIALS__ */
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { storeApi } from "../api/store.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import LockCoinIcon from "../components/store/LockCoinIcon.jsx";
 import ThemePreviewCard from "../components/store/ThemePreviewCard.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
+import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
 import {
   applyStoreThemeToDocument,
   writeAccountThemeCache
 } from "../lib/themes/storeThemeEngine.js";
+
+const FIXTURE_PREVIEW = typeof __E2E_CATALOG_MATERIALS__ !== "undefined" && __E2E_CATALOG_MATERIALS__ !== null;
+const STAGING_PREVIEW = import.meta.env.VITE_COSMETICS_PREVIEW === "true" &&
+  /^staging-[0-9a-f]{40}$/.test(import.meta.env.VITE_APP_VERSION || "");
+const PublishedThemeGallery = STAGING_PREVIEW || FIXTURE_PREVIEW || import.meta.env.DEV
+  ? lazyWithRecovery(() => import("./cosmetics/PublishedThemeGallery.jsx")) : null;
+const StorePreview = STAGING_PREVIEW || FIXTURE_PREVIEW || import.meta.env.DEV
+  ? lazyWithRecovery(() => import("./cosmetics/StorePreview.jsx")) : null;
+const ThemePreviewGallery = STAGING_PREVIEW || FIXTURE_PREVIEW || import.meta.env.DEV
+  ? lazyWithRecovery(() => import("./cosmetics/ThemePreviewGallery.jsx")) : null;
 
 function makeIdempotencyKey(productId) {
   if (typeof globalThis.crypto !== "undefined" && typeof globalThis.crypto.randomUUID === "function") {
@@ -33,7 +45,26 @@ function sourceLabel(source, isAr) {
   return labels[source] || source;
 }
 
-export default function Store({ user, onLockBalanceChange, onCartCountChange, onActiveThemeApplied }) {
+export default function Store(props) {
+  const { t } = useI18n();
+  const { search } = useLocation();
+  const preview = new URLSearchParams(search).get("preview");
+  const showPublished = PublishedThemeGallery && preview === "published-themes";
+  const showStore = StorePreview && preview === "decorations";
+  const showPreview = ThemePreviewGallery && (preview === "themes" || preview === "studio");
+  if (showPublished || showStore || showPreview) {
+    return (
+      <Page title={t("nav.store")} subtitle={t("store.subtitle")}>
+        <Suspense fallback={<LoadingPanel routePending />}>
+          {showPublished ? <PublishedThemeGallery /> : showStore ? <StorePreview allowInventory={STAGING_PREVIEW} initialCategory="decorations" /> : <ThemePreviewGallery allowStudio={STAGING_PREVIEW || preview === "studio"} />}
+        </Suspense>
+      </Page>
+    );
+  }
+  return <StoreMain {...props} />;
+}
+
+function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveThemeApplied }) {
   const { locale, t } = useI18n();
   const isAr = locale === "ar";
   const { search } = useLocation();
