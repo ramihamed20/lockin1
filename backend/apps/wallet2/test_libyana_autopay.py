@@ -39,6 +39,7 @@ if apps.is_installed("apps.wallet2"):
     from .models import (
         GatewayObservation,
         JournalEntry,
+        LedgerAccount,
         ProviderSettlement,
         TransferTopup,
         Wallet,
@@ -1201,6 +1202,9 @@ class LibyanaHybridAutoPayTests(TestCase):
 )
 class LibyanaHybridConcurrencyTests(TransactionTestCase):
     def test_concurrent_manual_and_automatic_approval_credits_exactly_once(self) -> None:
+        # TransactionTestCase flushes migration-seeded ledger accounts between tests.
+        for code, kind in (("libyana_clearing", "asset"), ("paid_wallet", "liability")):
+            LedgerAccount.objects.get_or_create(pk=code, defaults={"kind": kind, "label": code})
         users = get_user_model().objects
         now = timezone.now()
         student = users.create_user(

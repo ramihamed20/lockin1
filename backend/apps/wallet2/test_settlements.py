@@ -330,8 +330,9 @@ class BankStatementTransactionTests(BankFixture, TransactionTestCase):
             cursor.execute(
                 "INSERT INTO wallet2_transfertopup "
                 "(id, channel, amount_millimes, idempotency_key, status, created_at, "
-                "account_id, evidence_required) "
-                "VALUES (%s, 'bank', 25000, %s, 'pending', %s, %s, true)",
+                "account_id, evidence_required, approval_mode, sender_digest, "
+                "card_ciphertext, telegram_chat_id, telegram_message_text) "
+                "VALUES (%s, 'bank', 25000, %s, 'pending', %s, %s, true, '', '', '', '', '')",
                 [uuid4(), "bank-test-old", timezone.now() - timedelta(days=5), self.account.pk],
             )
         old = TransferTopup.objects.get(idempotency_key="bank-test-old")
