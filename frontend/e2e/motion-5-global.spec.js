@@ -278,7 +278,7 @@ test("opening a material scales its sheets into place without a slide", async ({
     requestAnimationFrame(record);
   });
   await material.click();
-  await expect(page.getByRole("heading", { name: "Human Anatomy" })).toBeVisible();
+  await expect(page.locator("#catalog-subject-heading")).toHaveText("Human Anatomy");
   await expect.poll(() => page.evaluate(() => window.__sheetEntrance.length)).toBe(40);
   const samples = await page.evaluate(() => window.__sheetEntrance);
   expect(samples.some(({ scale }) => scale < .99)).toBe(true);

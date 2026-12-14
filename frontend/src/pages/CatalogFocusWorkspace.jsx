@@ -1310,7 +1310,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       setStyle("right", "auto");
       setStyle("bottom", "auto");
       setStyle("max-width", `${Math.floor(right - left)}px`);
-      setStyle("max-height", `${Math.floor(Math.min(bottom - top, Math.max(100, availableHeight)))}px`);
+      const compactLimit = panel.classList.contains("is-compact-ink") ? 430 : Infinity;
+      setStyle("max-height", `${Math.floor(Math.min(compactLimit, bottom - top, Math.max(100, availableHeight)))}px`);
       const width = Math.min(panel.offsetWidth, right - left);
       const height = Math.min(panel.offsetHeight, bottom - top);
       let x = centreX - width / 2;
@@ -6833,8 +6834,20 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function toggleZoomLock() {
-    flushPendingZoom();
     const next = !zoomLockedRef.current;
+    if (next) {
+      // Resolve any pending legal layout and remove transient scale compensation
+      // before exposing the locked state. A running spring must not keep
+      // changing the apparent magnification after the lock is pressed.
+      flushPendingZoom({ finishPinch: true });
+      stopReaderScrollAnimation();
+      const settlement = gestureRef.current.zoomSettle;
+      cancelZoomSettle({ discard: true });
+      stopSpringBack({ discard: true });
+      renderSpringTransform();
+      const root = documentRef.current;
+      if (root && settlement) notifyZoomSettled(root, zoomRef.current, settlement.pinchId);
+    }
     zoomLockedRef.current = next;
     setZoomLocked(next);
     setFocusMessage(next

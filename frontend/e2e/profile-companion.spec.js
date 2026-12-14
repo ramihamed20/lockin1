@@ -10,11 +10,10 @@ for(const [locale,width,height] of [['ar',390,844],['en',1024,768]]) test(`profi
  await expect(girl).toHaveAttribute('aria-pressed','true');
  await expect(card.getByRole('progressbar')).toHaveAttribute('value','125');
  await expect(card.getByRole('progressbar')).toHaveAttribute('max','300');
- await page.locator('.study-companion-preferences').click();
- await expect(page.locator('.study-companion-characters button').last()).toHaveAttribute('aria-pressed','true');
- await page.locator('.study-companion-characters button').first().click();
+ // Selection is now directly on the profile card, not a duplicate drawer.
+ await expect(page.locator('.study-companion-preferences')).toHaveCount(0);
+ await card.getByRole('button',{name:'Starmo',exact:true}).click();
  await expect(card.getByRole('button',{name:'Starmo',exact:true})).toHaveAttribute('aria-pressed','true');
- await page.locator('.study-companion-options header button').click();
  await girl.click();
  await card.getByRole('button',{name:locale==='ar'?'احتفال':'Celebrate',exact:true}).click();
  await expect(card.locator('.study-companion-character')).toHaveAttribute('data-state','saved');

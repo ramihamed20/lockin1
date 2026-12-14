@@ -143,6 +143,10 @@ test("pages outside the Active Study range are locked and cannot be jumped to", 
   await expect(panel).toBeVisible();
   await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-label", "PDF page 1 of 10");
 
+  await panel.locator("[data-thumb-columns]").evaluate(node => {
+    const columns = Number(node.dataset.thumbColumns);
+    node.scrollTop = Math.floor(8 / columns) * 158;
+  });
   await panel.locator('[data-thumb-page="9"]').click();
   await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-label", "PDF page 9 of 10");
 });

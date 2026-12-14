@@ -448,7 +448,7 @@ html.ix-hover .workspace-v2 :is(.workspace-v2-color-swatch:hover::before, .works
     --fw3-popover-w: clamp(268px, calc(100vw - 24px), 308px);
     --fw3-editor-w: clamp(280px, calc(100vw - 20px), 336px);
     --fw3-search-w: clamp(284px, calc(100vw - 20px), 348px);
-    --fw3-settings-w: clamp(272px, calc(100vw - 24px), 304px);
+    --fw3-settings-w: clamp(272px, calc(100vw - 24px), 296px);
     --fw3-ink-w: min(292px, calc(100vw - 16px));
     --fw3-tabs-menu-w: clamp(232px, calc(100vw - 24px), 268px);
     --fw3-thumbs-w: calc(100vw - 16px);

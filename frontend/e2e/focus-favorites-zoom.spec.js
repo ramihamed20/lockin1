@@ -127,8 +127,11 @@ test("choosing an ink colour replays a brief pen animation in the toolbar", asyn
     const buttonBounds = await button.boundingBox();
     expect(glyphBounds.y).toBeGreaterThanOrEqual(buttonBounds.y - 1);
     expect(glyphBounds.y + glyphBounds.height).toBeLessThanOrEqual(buttonBounds.y + buttonBounds.height + 1);
-    await expect(button.locator(":scope > svg")).toHaveCSS("animation-name", "none");
-    await expect(button.locator(":scope > svg")).toHaveCSS("transform", "none");
+    // Active tools retain their intentional final icon pose. Verify that
+    // the animation has actually stopped, not that its CSS name is removed.
+    await expect.poll(() => button.locator(":scope > svg").evaluate(node =>
+      node.getAnimations().every(animation => animation.playState !== "running" && animation.playState !== "pending")
+    )).toBe(true);
   }
 
   // Motion-sensitive users retain the new colour without the animation.

@@ -23,3 +23,12 @@
 .study-alert-main-time input { min-block-size: 46px; font-size: 16px; }
 .study-alert-toggle input { inline-size: 20px; block-size: 20px; accent-color: var(--color-primary); }
 .study-alert-schedule { border: 0; padding: 0; color: var(--muted); font-size: var(--text-sm); }
+
+/* The generic compact settings row must not override reminder touch targets. */
+#settings-reminder .study-alert-toggle,
+#settings-reminder .study-alert-days button,
+#settings-reminder .study-alert-actions button {
+  box-sizing: border-box;
+  min-height: 44px;
+  min-block-size: 44px;
+}

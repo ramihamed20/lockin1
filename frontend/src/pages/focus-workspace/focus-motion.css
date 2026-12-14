@@ -635,7 +635,7 @@ html.ix-hover .workspace-v2 :is(.workspace-v2-page-number, .workspace-reading-mo
 /* 3f. Favorite Star squash-and-stretch micro-pop (pqoqubbw/icons inspired) */
 @media (prefers-reduced-motion: no-preference) {
   .workspace-v2 .workspace-v4-favorite-color.is-active > svg,
-  .workspace-v2 .workspace-favorite-pen.is-active {
+  .workspace-v2 .workspace-favorite-pen.is-active > i {
     animation: fwm-star-pop 340ms var(--fwm-ease-out);
   }
 }
@@ -695,5 +695,11 @@ html.ix-hover .workspace-v2 .workspace-page-thumb:hover:not(:disabled) {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button > svg {
+    animation: none !important;
   }
 }
