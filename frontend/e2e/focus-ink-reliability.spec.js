@@ -607,7 +607,7 @@ test("a stationary precision eraser retains its pixels without repainting and co
       return clear.apply(this, args);
     };
     Element.prototype.setAttribute = function (name, value) {
-      if (this.closest?.("defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])") && this.getAttribute(name) !== String(value)) count++;
+      if (this.closest?.("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])") && this.getAttribute(name) !== String(value)) count++;
       return setAttribute.call(this, name, value);
     };
     try {
@@ -670,12 +670,12 @@ test("precision preview preserves fractional viewport native pixels and releases
  await dispatchPointer(stage,"pointerdown",199,x,bounds.y+bounds.height*.38);
  await dispatchPointer(stage,"pointermove",199,x,bounds.y+bounds.height*.5);
  await page.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});
- const overlay=page.locator("defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])");await expect(overlay).toHaveCount(1);
+ const overlay=page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])");await expect(overlay).toHaveCount(1);
  await expect(overlay).toHaveAttribute("aria-hidden","true");await expect(overlay.locator("[data-annotation-id]")).toHaveCount(0);
  const clip={x:Math.ceil(bounds.x),y:Math.ceil(bounds.y),width:Math.floor(bounds.width)-2,height:Math.floor(bounds.height)-2};
  const geometry=await page.evaluate(()=>{
   const source=document.querySelector('[data-pdf-page="1"] > svg.workspace-v2-annotation-layer');
-  const preview=document.querySelector('defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])');
+  const preview=document.querySelector('defs[aria-hidden=true]:has(mask[id^=precision-sweep-])');
   const shape=(node)=>({rect:node.getBoundingClientRect().toJSON(),style:node.getAttribute('style'),viewBox:node.getAttribute('viewBox'),mask:[...node.querySelectorAll('mask')].map(m=>({id:m.id,x:m.getAttribute('x'),y:m.getAttribute('y'),width:m.getAttribute('width'),height:m.getAttribute('height')}))});
   return {source:shape(source),preview:shape(preview),dpr:devicePixelRatio};
  });
@@ -705,10 +705,10 @@ for (const maskCount of [31, 32, 33]) {
     const bounds = await firstPageBox(page);
     const x = bounds.x + bounds.width * .7;
     await dispatchPointer(stage, "pointerdown", 220, x, bounds.y + bounds.height * .38);
-    await expect(page.locator("defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])")).toHaveCount(1);
+    await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(1);
     await dispatchPointer(stage, "pointermove", 220, x, bounds.y + bounds.height * .5);
     await page.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
-    await expect(page.locator("defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])")).toHaveCount(1);
+    await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(1);
     const pixel = await visiblePixel(page, bounds.x + bounds.width * .4, bounds.y + bounds.height * .38);
     expect(pixel[0]).toBeGreaterThan(250);
     expect(pixel[1]).toBeLessThan(5);
@@ -721,7 +721,7 @@ for (const maskCount of [31, 32, 33]) {
     await expect.poll(() => savedAnnotations(page)).toEqual(original);
     await page.getByRole("button", { name: "Redo (Ctrl+Shift+Z)" }).click();
     await expect.poll(() => savedAnnotations(page)).toEqual(committed);
-    await expect(page.locator("defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])")).toHaveCount(0);
+    await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(0);
   });
 }
 
@@ -740,9 +740,9 @@ test("canceling a precision eraser restores the original pixels and removes temp
   const x = bounds.x + bounds.width * .7;
   await dispatchPointer(stage, "pointerdown", 230, x, bounds.y + bounds.height * .38);
   await dispatchPointer(stage, "pointermove", 230, x, bounds.y + bounds.height * .5);
-  await expect(page.locator("defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])")).toHaveCount(1);
+  await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(1);
   await dispatchPointer(stage, "pointercancel", 230, x, bounds.y + bounds.height * .5);
-  await expect(page.locator("defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])")).toHaveCount(0);
+  await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(0);
   await expect(page.locator('[mask*="precision-sweep-"]')).toHaveCount(0);
   await expect.poll(() => savedAnnotations(page)).toEqual(original);
   await expect(page.getByRole("button", { name: "Undo (Ctrl+Z)" })).toBeDisabled();
@@ -788,7 +788,7 @@ for (const maskCount of [1, 31]) {
     await page.evaluate(() => { location.hash = "/materials/catalog/biochemistry-1/sheets/vitamin-2/workspace"; });
     await expect(page.locator(".workspace-pane.is-active .workspace-v3-document-context strong")).toHaveText("Vitamin -2");
     await page.getByRole("button", { name: /Normal Study/ }).click();
-    await expect(page.locator(".workspace-pane.is-kept defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])")).toHaveCount(0);
+    await expect(page.locator(".workspace-pane.is-kept defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => window.__eraserOwnedCanvases.every(canvas => canvas.width === 0 && canvas.height === 0))).toBe(true);
     await page.locator(".workspace-pane.is-active .workspace-v2-toolbar [role='tab']").filter({ hasText: "Vitamin -1" }).click();
     await expect(page.locator(".workspace-pane.is-active .workspace-v3-document-context strong")).toHaveText("Vitamin -1");
@@ -807,7 +807,7 @@ for (const maskCount of [1, 31]) {
     await dispatchPointer(stage, "pointerup", 240, x, bounds.y + bounds.height * .5);
     await expect.poll(async () => (await savedAnnotations(page)).map(annotation => annotation.erasures?.length || 0)).toEqual([1, maskCount + 1]);
     const committed = await savedAnnotations(page);
-    await expect(page.locator("defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])")).toHaveCount(0);
+    await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(0);
     await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
     await expect.poll(() => savedAnnotations(page)).toEqual(original);
     await page.getByRole("button", { name: "Redo (Ctrl+Shift+Z)" }).click();
@@ -851,10 +851,10 @@ test('dense precision previews keep native pixels and exact one-step history', a
       bounds.x + bounds.width * (.2 + step * .02), bounds.y + bounds.height * (.3 + step * .012));
     await page.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
   }
-  await expect(page.locator('defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])')).toHaveCount(1);
+  await expect(page.locator('defs[aria-hidden=true]:has(mask[id^=precision-sweep-])')).toHaveCount(1);
   const before = await page.screenshot({ type: 'png', scale: 'css', clip });
   await dispatchPointer(stage, 'pointerup', 701, bounds.x + bounds.width * .42, bounds.y + bounds.height * .432);
-  await expect(page.locator('defs[aria-hidden='true']:has(mask[id^='precision-sweep-'])')).toHaveCount(0);
+  await expect(page.locator('defs[aria-hidden=true]:has(mask[id^=precision-sweep-])')).toHaveCount(0);
   await expect.poll(() => savedAnnotations(page), { timeout: 15000 }).not.toEqual(original);
   await awaitSavedOrder();
   const committed = await savedAnnotations(page);
