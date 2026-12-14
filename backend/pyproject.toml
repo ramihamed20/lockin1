@@ -87,4 +87,6 @@ module = ["botocore.*", "boto3.*", "storages.*", "weasyprint.*", "requests", "py
 ignore_missing_imports = true
 
 [tool.django-stubs]
-django_settings_module = "config.settings.test"
+# Register the opt-in wallet models for static analysis only. The test and
+# production runtime profiles remain unchanged.
+django_settings_module = "config.settings.wallet2_test"

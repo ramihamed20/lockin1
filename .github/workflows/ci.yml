@@ -59,7 +59,7 @@ jobs:
           python -m pip_audit . --strict
           python -m ruff check .
           python -m ruff format --check .
-          python -m mypy .
+          DJANGO_SETTINGS_MODULE=config.settings.wallet2_test python -m mypy .
           python manage.py makemigrations --check --dry-run
           python manage.py check
       # This database is thrown away with the runner, so durability buys

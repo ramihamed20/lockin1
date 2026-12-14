@@ -63,7 +63,7 @@ def normalize_libyana_digits(text: str) -> str:
     return cleaned.translate(_ARABIC_DIGITS)
 
 
-def normalize_libyana_phone(raw: str) -> str | None:
+def normalize_libyana_phone(raw: object) -> str | None:
     """Normalize a Libyana subscriber number to local 10-digit form (09[24]XXXXXXX)."""
     if not isinstance(raw, str):
         return None
@@ -101,9 +101,9 @@ def parse_exact_amount_millimes(raw_amount: str) -> tuple[Decimal, int] | None:
 
 def parse_libyana_sms(
     *,
-    origin: str,
-    body: str,
-    received_at: datetime,
+    origin: object,
+    body: object,
+    received_at: object,
 ) -> ParsedLibyanaSms | None:
     """Parse an incoming Libyana balance-transfer SMS.
 

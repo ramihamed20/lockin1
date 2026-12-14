@@ -3,7 +3,7 @@
 import re
 
 
-def staging_wallet_environment(config=None):
+def staging_wallet_environment(config: object | None = None) -> bool:
     if config is None:
         from django.conf import settings
 
@@ -50,7 +50,7 @@ def staging_wallet_environment(config=None):
     )
 
 
-def wallet_pilot_environment(config=None):
+def wallet_pilot_environment(config: object | None = None) -> bool:
     if config is None:
         from django.conf import settings
 

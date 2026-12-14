@@ -8,7 +8,7 @@ from .models import CosmeticEquipment, CosmeticOwnership, CosmeticProduct
 class CosmeticProductSerializer(serializers.ModelSerializer[CosmeticProduct]):
     class Meta:
         model = CosmeticProduct
-        fields = (
+        fields: tuple[str, ...] = (
             "id",
             "code",
             "kind",
@@ -18,7 +18,7 @@ class CosmeticProductSerializer(serializers.ModelSerializer[CosmeticProduct]):
             "description_en",
             "description_ar",
         )
-        read_only_fields = fields
+        read_only_fields: tuple[str, ...] = fields
 
 
 class CosmeticCatalogSerializer(CosmeticProductSerializer):
