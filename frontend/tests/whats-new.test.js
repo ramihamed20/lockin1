@@ -30,8 +30,9 @@ test("an existing account sees the panel once, a new account never does", () => 
 });
 
 test("announced updates can reuse a package version; silent builds leave their notes in Settings", () => {
-  assert.equal(WHATS_NEW.version, "0.1.5");
-  assert.notEqual(WHATS_NEW.id, "0.1.5");
+  assert.equal(WHATS_NEW.version, "0.1.6");
+  assert.equal(WHATS_NEW.silentUpdate, false);
+  assert.notEqual(WHATS_NEW.id, WHATS_NEW.version);
   const existingAccount = { seenId: "0.1.5", dateJoined: "2026-10-01T12:00:00Z" };
   assert.equal(whatsNewDecision({ ...existingAccount, release: { ...WHATS_NEW, silentUpdate: false } }), "show");
   assert.equal(whatsNewDecision({ ...existingAccount, release: { ...WHATS_NEW, silentUpdate: true } }), "none");
@@ -112,4 +113,12 @@ test("an item with an audience is shown only to that audience", async () => {
   assert.deepEqual(releaseItemsFor(release, dentist).map((item) => item.title.en), ["all", "dent"]);
   assert.deepEqual(releaseItemsFor(release, other).map((item) => item.title.en), ["all"]);
   assert.deepEqual(releaseItemsFor(release, null).map((item) => item.title.en), ["all"]);
+});
+
+
+test("the installed release displays its human version", async () => {
+  const source = await readFile(new URL("../src/components/WhatsNew.jsx", import.meta.url), "utf8");
+  assert.match(source, /className="whats-new__version" dir="ltr">\{release.version\}/);
+  assert.equal(whatsNewDecision({ seenId: "0.1.5-2026-11-08", dateJoined: "2026-10-01T12:00:00Z" }), "show");
+  assert.equal(whatsNewDecision({ seenId: WHATS_NEW.id, dateJoined: "2026-10-01T12:00:00Z" }), "none");
 });

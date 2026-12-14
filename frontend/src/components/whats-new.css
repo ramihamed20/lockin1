@@ -120,3 +120,23 @@
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+
+/* The version is visible in the installed-release panel, not a build identifier. */
+.whats-new__version {
+  display: inline-flex;
+  margin-block-end: 6px;
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--brand, var(--accent, currentColor)) 24%, transparent);
+  border-radius: var(--radius-full);
+  color: var(--brand, var(--accent, currentColor));
+  font-size: var(--text-xs, .75rem);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.whats-new__item + .whats-new__item {
+  padding-block-start: 12px;
+  border-block-start: 1px solid color-mix(in srgb, var(--muted) 16%, transparent);
+}
+
+.whats-new__list { padding-inline-end: 4px; }

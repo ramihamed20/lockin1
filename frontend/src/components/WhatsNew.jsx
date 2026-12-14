@@ -69,6 +69,7 @@ export function ReleaseNotesDialog({ open, release = WHATS_NEW, mode = "after", 
         <header className="whats-new__head">
           <span className="whats-new__badge" aria-hidden="true"><Icon name="sparkles" size={22} /></span>
           <div>
+            {!before && <span className="whats-new__version" dir="ltr">{release.version}</span>}
             <h2 id={titleId} dir="auto">{before ? t("whatsNew.beforeTitle", { version: release.version }) : t("whatsNew.title")}</h2>
             <p dir="auto">{before ? t("whatsNew.beforeSubtitle") : whatsNewText(release.summary, locale)}</p>
           </div>
