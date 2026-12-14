@@ -31,6 +31,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -205,7 +206,21 @@ def runtime(image: str) -> None:
     check(list(inspect.get("ExposedPorts", {})) == ["8000/tcp"], "backend: exposes 8000 only")
     probe = "import django, rest_framework, gunicorn, psycopg, storages, jwt, config, apps, platform_core; print(django.get_version())"
     result = subprocess.run(["docker", "run", "--rm", image, "python", "-c", probe], text=True, capture_output=True, check=False)
-    check(result.returncode == 0 and result.stdout.strip() == "5.2.17", f"backend: imports resolve and Django is 5.2.17 ({result.stdout.strip() or result.stderr.strip()[-200:]})")
+    with (ROOT / "backend/pyproject.toml").open("rb") as dependency_file:
+        dependencies = tomllib.load(dependency_file)["project"]["dependencies"]
+    expected_versions = [
+        dependency.split("==", 1)[1]
+        for dependency in dependencies
+        if dependency.lower().startswith("django==")
+    ]
+    if len(expected_versions) != 1:
+        raise SystemExit("Expected exactly one pinned Django dependency")
+    expected_django = expected_versions[0]
+    check(
+        result.returncode == 0 and result.stdout.strip() == expected_django,
+        f"backend: imports resolve and Django is {expected_django} "
+        f"({result.stdout.strip() or result.stderr.strip()[-200:]})",
+    )
     result = subprocess.run(["docker", "run", "--rm", image, "python", "-m", "pip", "check"], text=True, capture_output=True, check=False)
     check(result.returncode == 0, f"backend: pip check reports no broken requirements ({result.stdout.strip()[-200:]})")
     result = subprocess.run(["docker", "run", "--rm", image, "sh", "-c", "test ! -e /wheels && test ! -e /tmp/wheels && stat -c '%u' /app/media /app/staticfiles"], text=True, capture_output=True, check=False)
@@ -273,16 +288,21 @@ def edge_context(context: Path) -> None:
     """Copy the frontend and explicit public evidence, never a whole local checkout."""
     shutil.copytree(ROOT / "frontend", context / "frontend", ignore=shutil.ignore_patterns("node_modules", "dist", "dev-dist", "test-results", "playwright-report", "output", ".env", ".env.*"))
     knowledge = json.loads((ROOT / "frontend/content/public-knowledge.json").read_text(encoding="utf-8-sig"))
+    public_route_inputs = {
+        "backend/apps/public_site/legacy-search-routes.json",
+        "backend/apps/public_site/feature_registry.json",
+        "backend/apps/public_site/pages.ar.json",
+    }
     paths = [
         *knowledge["evidenceDigests"],
         ".dockerignore",
         "deploy/container-host/nginx.conf.template",
-        "backend/apps/public_site/legacy-search-routes.json",
+        *sorted(public_route_inputs),
     ]
     for relative in paths:
         source = (ROOT / relative).resolve()
         allowed_suffix = source.suffix in {".js", ".jsx", ".py", ".md", ".template", ""}
-        explicit_routes = relative == "backend/apps/public_site/legacy-search-routes.json"
+        explicit_routes = relative in public_route_inputs
         if not source.is_relative_to(ROOT) or not (allowed_suffix or explicit_routes):
             raise SystemExit(f"unsafe public evidence path: {relative}")
         destination = context / relative
