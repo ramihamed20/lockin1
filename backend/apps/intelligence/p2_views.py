@@ -292,7 +292,8 @@ class StudentRecommendationRespondView(APIView):
         body = request.data if isinstance(request.data, dict) else {}
         action = str(body.get("action", "")).strip()
         snooze_hours = _parse_int_field(body.get("snooze_hours", 24), "snooze_hours", default=24)
-        assert snooze_hours is not None
+        if snooze_hours is None:
+            raise ValidationError({"snooze_hours": "An integer is required."})
         try:
             iv = respond_to_intervention(
                 user=user,
@@ -472,7 +473,8 @@ class StudentPlanPatchListCreateView(APIView):
             raise ValidationError({"patch_type": "Invalid patch_type."})
         title = str(body.get("title", "Smart recovery task")).strip() or "Smart recovery task"
         est_m = _parse_int_field(body.get("estimated_minutes", 15), "estimated_minutes", default=15)
-        assert est_m is not None
+        if est_m is None:
+            raise ValidationError({"estimated_minutes": "An integer is required."})
         proposal = propose_plan_patch(
             user=user,
             patch_type=patch_type,

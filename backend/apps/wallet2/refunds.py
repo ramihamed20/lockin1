@@ -27,7 +27,7 @@ from platform_core.events import publish_after_commit
 from .accounting import post_event
 from .checkout import to_millimes
 from .ledger import assert_wallet_reconciled
-from .models import BankRefundEvidence, JournalEntry, Wallet, WalletEntry, WalletRefundConsent
+from .models import JournalEntry, Wallet, WalletEntry, WalletRefundConsent
 from .notifications import notify_wallet
 from .services import WalletUnavailable, next_balance
 

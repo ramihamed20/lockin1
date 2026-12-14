@@ -1,5 +1,4 @@
 import { lazy } from "react";
-import { UPDATE_STATUS, pwaUpdates } from "../pwa/updateManager.js";
 
 const CHUNK_ERROR_PATTERN = /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module|loading chunk .+ failed|chunkloaderror/i;
 
@@ -28,8 +27,13 @@ export async function reloadForUpdate() {
   if (typeof window === "undefined") return;
   // A downloaded update has to be activated, not just reloaded past: a plain
   // reload keeps the old worker in control and serves the same stale build.
-  if (pwaUpdates.hasUpdate() || pwaUpdates.getSnapshot().status === UPDATE_STATUS.RELOAD_REQUIRED) {
-    await pwaUpdates.applyUpdate();
+  // Keep the update implementation out of the initial entry graph. If the
+  // stale build's chunk itself cannot be loaded, the explicit recovery action
+  // can still ask the browser to check the worker and reload.
+  const manager = await import("../pwa/updateManager.js").catch(() => null);
+  if (manager && (manager.pwaUpdates.hasUpdate()
+    || manager.pwaUpdates.getSnapshot().status === manager.UPDATE_STATUS.RELOAD_REQUIRED)) {
+    await manager.pwaUpdates.applyUpdate();
     return;
   }
   await refreshServiceWorker();
