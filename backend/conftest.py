@@ -18,7 +18,8 @@ def _select_ci_shard(config: pytest.Config, items: list[pytest.Item]) -> None:
             raise ValueError
     except ValueError as exc:
         raise pytest.UsageError("--ci-shard must be N/TOTAL with 1 <= N <= TOTAL") from exc
-    selected, deselected = [], []
+    selected: list[pytest.Item] = []
+    deselected: list[pytest.Item] = []
     for item in items:
         # Keep a file's fixtures together; every file belongs to exactly one shard.
         path = item.nodeid.split("::", 1)[0]

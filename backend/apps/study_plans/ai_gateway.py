@@ -202,6 +202,8 @@ def call_cloudflare_json(
     started = time.monotonic()
     last_error = "provider_unavailable"
     for attempt in range(2):
+        if attempt and not reserve_site_ai_budget(purpose=purpose, config=cfg):
+            raise AIGatewayError("site_daily_budget_exhausted")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
                 wire = resp.read(MAX_RESPONSE_BYTES + 1)
@@ -211,6 +213,8 @@ def call_cloudflare_json(
             if not isinstance(payload, dict) or not payload.get("success"):
                 raise AIGatewayError("provider_unsuccessful")
             result = payload.get("result") or {}
+            if not isinstance(result, dict):
+                raise AIGatewayError("invalid_provider_json")
             raw = result.get("response")
             if not isinstance(raw, str):
                 choices = result.get("choices") or []
@@ -219,6 +223,8 @@ def call_cloudflare_json(
                 raise AIGatewayError("empty_response")
 
             usage = result.get("usage") or {}
+            if not isinstance(usage, dict):
+                raise AIGatewayError("invalid_provider_json")
             p_tok = int(usage.get("prompt_tokens") or max(1, len(json.dumps(body)) // 4))
             c_tok = int(usage.get("completion_tokens") or max(1, len(raw) // 4))
             latency_ms = max(1, round((time.monotonic() - started) * 1000))
