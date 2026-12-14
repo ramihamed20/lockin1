@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from typing import Any
 from unittest import skipUnless
 from uuid import uuid4
 
@@ -36,7 +39,7 @@ if apps.is_installed("apps.wallet2"):
     from .settlements import StatementRejected, import_statement
     from .transfers import approve_transfer, request_topup, review_transfer
 
-SETTINGS = {
+SETTINGS: dict[str, Any] = {
     **ACCOUNTING_SETTINGS,
     "WALLET3_BANK_STATEMENTS_ENABLED": True,
     "WALLET2_STUDENT_API_ENABLED": True,
@@ -45,7 +48,9 @@ SETTINGS = {
 
 
 class BankFixture(AccountingFixture):
-    def setUp(self):
+    signer: Ed25519PrivateKey
+
+    def setUp(self) -> None:
         self.create_records()
         for code, kind in (("bank_clearing", "asset"), ("paid_wallet", "liability")):
             LedgerAccount.objects.get_or_create(pk=code, defaults={"kind": kind, "label": code})
@@ -61,7 +66,7 @@ class BankFixture(AccountingFixture):
             )
         )
 
-    def request(self):
+    def request(self) -> TransferTopup:
         return request_topup(
             account_id=self.account.pk,
             authenticated_user_id=self.student.pk,
@@ -70,7 +75,7 @@ class BankFixture(AccountingFixture):
             idempotency_key=f"bank-test-{uuid4()}",
         )
 
-    def row(self, topup, **overrides):
+    def row(self, topup: TransferTopup, **overrides: Any) -> dict[str, Any]:
         return {
             "reference": "provider-001",
             "intent_reference": str(topup.pk),
@@ -81,12 +86,16 @@ class BankFixture(AccountingFixture):
             **overrides,
         }
 
-    def signed(self, *rows, recipient="synthetic-bank"):
+    def signed(self, *rows: dict[str, Any], recipient: str = "synthetic-bank") -> dict[str, Any]:
         body = json.dumps({"recipient": recipient, "credits": rows}).encode()
         signature = self.signer.sign(b"lockin-settlement/bank/v1\ntest-key\n" + body).hex().encode()
         return {"provider": "bank", "body": body, "signature": signature, "key_id": "test-key"}
 
-    def review(self, topup, reference="bank:statement:synthetic-bank:provider-001"):
+    def review(
+        self,
+        topup: TransferTopup,
+        reference: str = "bank:statement:synthetic-bank:provider-001",
+    ) -> TransferTopup:
         return review_transfer(
             actor_id=self.operator.pk,
             topup_id=topup.pk,
@@ -98,7 +107,7 @@ class BankFixture(AccountingFixture):
 @skipUnless(POSTGRES_WALLET, "Requires PostgreSQL with isolated wallet application")
 @override_settings(**SETTINGS)
 class BankStatementTests(BankFixture, TestCase):
-    def test_statement_matches_request_and_requires_independent_approval(self):
+    def test_statement_matches_request_and_requires_independent_approval(self) -> None:
         topup = self.request()
         self.assertTrue(topup.evidence_required)
         with self.assertRaises(WalletUnavailable):
@@ -126,7 +135,7 @@ class BankStatementTests(BankFixture, TestCase):
         )
         self.assertEqual(reviewed.settlement_id, "bank:statement:synthetic-bank:provider-001")
 
-    def test_statement_validation_and_conflicts_are_atomic(self):
+    def test_statement_validation_and_conflicts_are_atomic(self) -> None:
         topup = self.request()
         signed = self.signed(self.row(topup))
         with self.assertRaises(StatementRejected):
@@ -146,7 +155,7 @@ class BankStatementTests(BankFixture, TestCase):
             )
         self.assertEqual(ProviderSettlement.objects.count(), 1)
 
-    def test_unmatched_wrong_amount_late_and_ambiguous_credits_stop_settlement(self):
+    def test_unmatched_wrong_amount_late_and_ambiguous_credits_stop_settlement(self) -> None:
         topup = self.request()
         import_statement(
             **self.signed(
@@ -167,7 +176,7 @@ class BankStatementTests(BankFixture, TestCase):
             approve_transfer(actor_id=self.approver.pk, topup_id=topup.pk)
         self.assertFalse(JournalEntry.objects.filter(source_id=topup.pk).exists())
 
-    def test_persisted_intent_cannot_fall_back_and_requires_evidence_in_postgresql(self):
+    def test_persisted_intent_cannot_fall_back_and_requires_evidence_in_postgresql(self) -> None:
         topup = self.request()
         with (
             override_settings(WALLET3_BANK_STATEMENTS_ENABLED=False),
@@ -187,6 +196,8 @@ class BankStatementTests(BankFixture, TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             ProviderSettlement.objects.all().update(amount_millimes=99999)
         reviewed = self.review(topup)
+        if reviewed.settlement_id is None:
+            self.fail("Expected settlement_id to be set.")
         with (
             self.assertRaisesRegex(IntegrityError, "Bank credit requires a sealed journal"),
             transaction.atomic(),
@@ -209,7 +220,7 @@ class BankStatementTests(BankFixture, TestCase):
             with connection.cursor() as cursor:
                 cursor.execute("SET CONSTRAINTS wallet3_bank_intent_journal IMMEDIATE")
 
-    def test_queue_exposes_match_and_unclaimed_evidence_only_to_managers(self):
+    def test_queue_exposes_match_and_unclaimed_evidence_only_to_managers(self) -> None:
         topup = self.request()
         import_statement(
             **self.signed(
@@ -235,16 +246,18 @@ class BankStatementTests(BankFixture, TestCase):
         self.assertEqual(reference, "bank:statement:synthetic-bank:provider-001")
         self.assertEqual(len(payload["unclaimed_bank_credits"]), 2)
         import_statement(**self.signed(self.row(topup, reference="second-match")))
-        result = client.get("/api/v1/wallet-admin-pilot").json()["topups"][0]
-        self.assertIs(result["statement_ambiguous"], True)
-        self.assertIsNone(result["statement_reference"])
+        topup_payload = client.get("/api/v1/wallet-admin-pilot").json()["topups"][0]
+        self.assertIs(topup_payload["statement_ambiguous"], True)
+        self.assertIsNone(topup_payload["statement_reference"])
         with self.assertRaises(WalletUnavailable):
             self.review(topup)
         self.assertEqual(
             Wallet.objects.filter(account=self.account, balance_millimes__gt=0).count(), 0
         )
 
-    def test_previously_reviewed_manual_reference_can_be_replaced_with_signed_evidence(self):
+    def test_previously_reviewed_manual_reference_can_be_replaced_with_signed_evidence(
+        self,
+    ) -> None:
         with override_settings(WALLET3_BANK_STATEMENTS_ENABLED=False):
             topup = self.request()
             self.review(topup, "bank:manual:legacy")
@@ -261,11 +274,11 @@ class BankStatementTests(BankFixture, TestCase):
 @skipUnless(POSTGRES_WALLET, "Requires PostgreSQL with isolated wallet application")
 @override_settings(**SETTINGS)
 class BankStatementTransactionTests(BankFixture, TransactionTestCase):
-    def test_concurrent_intake_records_exactly_one_credit(self):
+    def test_concurrent_intake_records_exactly_one_credit(self) -> None:
         topup = self.request()
         signed = self.signed(self.row(topup))
 
-        def ingest():
+        def ingest() -> tuple[int, int]:
             close_old_connections()
             try:
                 return import_statement(**signed)
@@ -279,7 +292,7 @@ class BankStatementTransactionTests(BankFixture, TransactionTestCase):
         approve_transfer(actor_id=self.approver.pk, topup_id=topup.pk)
         self.assertEqual(ProviderSettlement.objects.count(), 1)
 
-    def test_runtime_role_cannot_insert_independent_statement(self):
+    def test_runtime_role_cannot_insert_independent_statement(self) -> None:
         topup = self.request()
         signed = self.signed(self.row(topup))
         runtime = "wallet_bank_runtime_" + uuid4().hex[:10]
@@ -294,7 +307,7 @@ class BankStatementTransactionTests(BankFixture, TransactionTestCase):
             transaction.set_rollback(True)
         self.assertEqual(ProviderSettlement.objects.count(), 0)
 
-    def test_statement_import_role_can_record_only_evidence(self):
+    def test_statement_import_role_can_record_only_evidence(self) -> None:
         topup = self.request()
         signed = self.signed(self.row(topup))
         role = connection.ops.quote_name("wallet_bank_import_" + uuid4().hex[:10])
@@ -310,7 +323,7 @@ class BankStatementTransactionTests(BankFixture, TransactionTestCase):
             self.assertEqual(ProviderSettlement.objects.count(), 1)
             transaction.set_rollback(True)
 
-    def test_late_credit_is_retained_for_review_and_does_not_change_history(self):
+    def test_late_credit_is_retained_for_review_and_does_not_change_history(self) -> None:
         topup = self.request()
         with connection.cursor() as cursor:
             # Build an old request without rewriting the identity of any existing verified intent.

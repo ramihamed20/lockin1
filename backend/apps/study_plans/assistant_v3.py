@@ -346,7 +346,9 @@ def _ground_reply(context: PlanChatContext, response: Any) -> str:
     values = set(FIGURE.findall(json.dumps(context.facts, ensure_ascii=False)))
     if set(FIGURE.findall(response)) - values:
         return ""
-    labels = {ref: row.title for ref, row in {**context.plans, **context.tasks}.items()}
+    labels = {ref: row.title for ref, row in context.plans.items()} | {
+        ref: row.title for ref, row in context.tasks.items()
+    }
     if set(REFERENCE.findall(response)) - labels.keys():
         return ""
     return REFERENCE.sub(lambda match: labels[match.group(1)], response.strip())
@@ -440,7 +442,9 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
     )
     reply = _ground_reply(context, ai.data.get("reply")) if ai.ok else ""
     proposed = _proposed_action(context, ai.data) if ai.ok else None
-    action, args, label = "explain_plan", {}, ""
+    action = "explain_plan"
+    args: dict[str, Any] = {}
+    label = ""
     result = _saved_plan_summary(context, language)
     if ai.fallback_reason.startswith("privacy_blocked:"):
         result["reply"] = (

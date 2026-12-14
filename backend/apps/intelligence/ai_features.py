@@ -156,7 +156,8 @@ def _validate_generated_mcq(payload: dict[str, Any], existing_prompts: set[str])
     """Validate structure, correct option integrity, and duplicate detection for AI MCQs."""
     raw_stem = payload.get("prompt")
     stem = raw_stem.strip() if isinstance(raw_stem, str) else ""
-    options = payload.get("options") if isinstance(payload.get("options"), list) else []
+    raw_options = payload.get("options")
+    options: list[Any] = raw_options if isinstance(raw_options, list) else []
     correct_idx = payload.get("correct_index")
     norm_stem = re.sub(r"\s+", " ", stem.lower())
     is_duplicate = bool(norm_stem and norm_stem in existing_prompts)
@@ -339,7 +340,8 @@ def generate_grounded_artifact(
         "gateway_source": res.source,
     }
     if artifact_type == AIGeneratedArtifact.ArtifactType.PERSONAL_QUESTION:
-        quality_checks.update(_validate_generated_mcq(payload, existing_prompts_norm))
+        mcq_payload: dict[str, Any] = payload if isinstance(payload, dict) else {}
+        quality_checks.update(_validate_generated_mcq(mcq_payload, existing_prompts_norm))
 
     with transaction.atomic():
         # Reset and account erasure take this same lock. The provider call stays outside it.
@@ -623,7 +625,8 @@ def index_content_embedding(
         privacy_class=PRIVACY_PUBLIC_CURRICULUM,
         required_flag="google_ai_embeddings",
     )
-    vec = res.data.get("vector") if isinstance(res.data.get("vector"), list) else []
+    raw_vec = res.data.get("vector")
+    vec: list[Any] = raw_vec if isinstance(raw_vec, list) else []
     obj, _ = ContentSemanticEmbedding.objects.update_or_create(
         target_type=target_type,
         target_id=str(target_id),

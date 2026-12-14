@@ -1,7 +1,11 @@
+from typing import Any
+
 from django.core.exceptions import ObjectDoesNotExist
 from django.views.decorators.debug import sensitive_variables
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
+from rest_framework.request import Request
+from rest_framework.response import Response
 
 from apps.accounts.rate_limits import AttemptBudget, reserve_attempts
 from apps.accounts.services import auth_attempt_fingerprint
@@ -13,7 +17,7 @@ from .models import WalletRestrictionEvent
 from .wallet_restrictions import apply_restriction, wallet_restrictions_enabled
 
 
-class RestrictionSerializer(serializers.Serializer):
+class RestrictionSerializer(serializers.Serializer[Any]):
     action = serializers.ChoiceField(choices=WalletRestrictionEvent.Kind.values)
     wallet_id = serializers.UUIDField()
     revision = serializers.RegexField(r"^(?:0|[1-9][0-9]{0,18})$", max_length=19)
@@ -23,7 +27,7 @@ class RestrictionSerializer(serializers.Serializer):
 
 class WalletRestrictionView(WalletAdminPrivateView):
     @sensitive_variables("serializer", "data")
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         if not wallet_restrictions_enabled():
             raise NotFound()
         actor = operator(request)

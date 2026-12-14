@@ -66,6 +66,8 @@ def test_search_api_returns_compact_student_results_and_requires_authentication(
         "type": "subject",
         "destination": f"/materials/{subject.id}",
         "metadata": {},
+        "is_free": False,
+        "is_locked": False,
     }
     assert "resource_id" not in result
 
@@ -126,6 +128,8 @@ def test_search_includes_only_the_current_users_active_review_items() -> None:
             "type": "review",
             "destination": "/review/bank/catalog%3Aoral-pathology",
             "metadata": {},
+            "is_free": False,
+            "is_locked": False,
         }
     ]
 

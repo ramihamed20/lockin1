@@ -1,5 +1,9 @@
+from __future__ import annotations
+
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from typing import Any
 from unittest import skipUnless
 from uuid import uuid4
 
@@ -14,6 +18,8 @@ from django.db import (
 from django.test import TestCase, TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
+from apps.accounts.models import User
+
 from .test_accounting import ACCOUNTING_SETTINGS, POSTGRES_WALLET, AccountingFixture
 
 if apps.is_installed("apps.wallet2"):
@@ -26,13 +32,19 @@ if apps.is_installed("apps.wallet2"):
     from apps.subscriptions.models import Subscription, SubscriptionAccount
     from platform_core.production.database import apply_runtime_grants
 
-    from .models import JournalEntry, Wallet, WalletEntry, WalletRestrictionEvent
+    from .models import (
+        JournalEntry,
+        TransferTopup,
+        Wallet,
+        WalletEntry,
+        WalletRestrictionEvent,
+    )
     from .refunds import consent_to_wallet_refund, withdraw_wallet_refund_consent
     from .services import WalletUnavailable
     from .transfers import cancel_topup, request_topup
     from .wallet_restrictions import apply_restriction
 
-SETTINGS = {
+SETTINGS: dict[str, Any] = {
     **ACCOUNTING_SETTINGS,
     "WALLET3_RESTRICTIONS_ENABLED": True,
     "WALLET2_ADMIN_API_ENABLED": True,
@@ -42,7 +54,9 @@ PASSWORD = "synthetic-only-wallet-restriction"  # noqa: S105
 
 
 class RestrictionFixture(AccountingFixture):
-    def setUp(self):
+    wallet: Wallet
+
+    def setUp(self) -> None:
         self.create_records()
         from .models import LedgerAccount
 
@@ -60,7 +74,7 @@ class RestrictionFixture(AccountingFixture):
         self.grant(self.operator, "payments.view", Capability.WALLET_RESTRICT)
         self.grant(self.approver, "payments.view", Capability.WALLET_RELEASE)
 
-    def grant(self, actor, *codes):
+    def grant(self, actor: User, *codes: str) -> None:
         for code in codes:
             capability, _ = OperationalCapability.objects.get_or_create(
                 pk=code,
@@ -71,12 +85,12 @@ class RestrictionFixture(AccountingFixture):
     def decide(
         self,
         *,
-        actor=None,
-        action="freeze",
-        revision=0,
-        key=None,
-        reason="Synthetic financial review",
-    ):
+        actor: User | None = None,
+        action: str = "freeze",
+        revision: int = 0,
+        key: str | None = None,
+        reason: str = "Synthetic financial review",
+    ) -> WalletRestrictionEvent:
         return apply_restriction(
             actor_id=(actor or self.operator).pk,
             wallet_id=self.wallet.pk,
@@ -87,7 +101,7 @@ class RestrictionFixture(AccountingFixture):
             key=key or f"restriction-{uuid4()}",
         )
 
-    def deposit(self, key=None):
+    def deposit(self, key: str | None = None) -> TransferTopup:
         return request_topup(
             account_id=self.account.pk,
             authenticated_user_id=self.student.pk,
@@ -100,7 +114,7 @@ class RestrictionFixture(AccountingFixture):
 @skipUnless(POSTGRES_WALLET, "Requires isolated PostgreSQL migrations")
 @override_settings(**SETTINGS)
 class WalletRestrictionTests(RestrictionFixture, TestCase):
-    def test_freeze_and_independent_release_preserve_balance_history_and_cancel(self):
+    def test_freeze_and_independent_release_preserve_balance_history_and_cancel(self) -> None:
         pending = self.deposit("freeze-pending-0001")
         freeze = self.decide(key="freeze-replay-0001")
         self.assertEqual(self.decide(key="freeze-replay-0001").pk, freeze.pk)
@@ -158,9 +172,11 @@ class WalletRestrictionTests(RestrictionFixture, TestCase):
         )
         self.assertTrue(self.buy().created)
 
-    def test_freeze_retains_paid_access_and_refund_consent_remains_withdrawable(self):
+    def test_freeze_retains_paid_access_and_refund_consent_remains_withdrawable(self) -> None:
         purchase = self.buy()
         claim = self.approve_wallet_claim(purchase.payment_id)
+        if claim.approved_amount_minor is None:
+            self.fail("Expected approved_amount_minor to be set.")
         consent_to_wallet_refund(
             claim_id=claim.pk,
             authenticated_user_id=self.student.pk,
@@ -175,7 +191,7 @@ class WalletRestrictionTests(RestrictionFixture, TestCase):
         self.assertEqual(Wallet.objects.get(pk=self.wallet.pk).balance_millimes, 25000)
         self.assertFalse(JournalEntry.objects.filter(kind="refund").exists())
 
-    def test_existing_frozen_legacy_wallet_can_enter_the_audited_release_flow(self):
+    def test_existing_frozen_legacy_wallet_can_enter_the_audited_release_flow(self) -> None:
         reader = self.student.__class__.objects.create_user(
             email="legacy-freeze@example.test", full_name="Legacy"
         )
@@ -193,7 +209,7 @@ class WalletRestrictionTests(RestrictionFixture, TestCase):
         self.assertFalse(self.wallet.frozen)
         self.assertEqual(self.wallet.restriction_revision, 3)
 
-    def test_database_blocks_direct_flag_change_frozen_posting_and_event_edit(self):
+    def test_database_blocks_direct_flag_change_frozen_posting_and_event_edit(self) -> None:
         with self.assertRaises(IntegrityError), transaction.atomic():
             Wallet.objects.filter(pk=self.wallet.pk).update(frozen=True)
         event = self.decide()
@@ -211,7 +227,7 @@ class WalletRestrictionTests(RestrictionFixture, TestCase):
                 balance_after_millimes=51000,
             )
 
-    def test_admin_api_requires_permission_password_and_idempotency_key(self):
+    def test_admin_api_requires_permission_password_and_idempotency_key(self) -> None:
         endpoint = "/api/v1/wallet-admin-pilot/restrictions"
         client = APIClient()
         body = {
@@ -262,7 +278,7 @@ class WalletRestrictionTests(RestrictionFixture, TestCase):
         self.assertFalse(summary["can_release_wallets"])
         self.assertEqual(summary["wallets"][0]["restriction_status"], "freeze")
 
-    def test_wrong_password_attempts_are_bounded_before_any_wallet_change(self):
+    def test_wrong_password_attempts_are_bounded_before_any_wallet_change(self) -> None:
         client = APIClient()
         client.force_authenticate(self.operator)
         endpoint = "/api/v1/wallet-admin-pilot/restrictions"
@@ -294,10 +310,10 @@ class WalletRestrictionTests(RestrictionFixture, TestCase):
 @skipUnless(POSTGRES_WALLET, "Requires isolated PostgreSQL migrations")
 @override_settings(**SETTINGS)
 class WalletRestrictionTransactionTests(RestrictionFixture, TransactionTestCase):
-    def test_freeze_racing_checkout_never_allows_a_later_debit(self):
+    def test_freeze_racing_checkout_never_allows_a_later_debit(self) -> None:
         fence = Barrier(2)
 
-        def attempt(operation):
+        def attempt(operation: Callable[[], object]) -> bool:
             close_old_connections()
             try:
                 fence.wait(timeout=10)
@@ -323,7 +339,7 @@ class WalletRestrictionTransactionTests(RestrictionFixture, TransactionTestCase)
         with self.assertRaises(WalletUnavailable):
             self.buy(key="after-freeze-12345")
 
-    def test_runtime_role_cannot_forge_a_restriction_event(self):
+    def test_runtime_role_cannot_forge_a_restriction_event(self) -> None:
         role = connection.ops.quote_name("wallet_restriction_" + uuid4().hex[:10])
         with transaction.atomic(), connection.cursor() as cursor:
             cursor.execute(f"CREATE ROLE {role} NOLOGIN")
@@ -343,6 +359,9 @@ class WalletRestrictionTransactionTests(RestrictionFixture, TransactionTestCase)
                     "runtime-freeze-001",
                 ],
             )
-            self.assertTrue(cursor.fetchone()[1])
+            row = cursor.fetchone()
+            if row is None:
+                self.fail("Expected restriction result row.")
+            self.assertTrue(row[1])
             cursor.execute("RESET ROLE")
             transaction.set_rollback(True)

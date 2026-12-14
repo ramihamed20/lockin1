@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from typing import Any
 from unittest import skipUnless
 from unittest.mock import patch
 
@@ -17,7 +20,7 @@ if apps.is_installed("apps.wallet2"):
     from apps.administration.models import OperationalCapability, OperationalCapabilityAssignment
     from apps.audit.models import AuditRecord
 
-    from .issuance import issue_funded_voucher, request_funding
+    from .issuance import IssuedVoucher, issue_funded_voucher, request_funding
     from .models import (
         FundingReference,
         JournalEntry,
@@ -30,13 +33,13 @@ if apps.is_installed("apps.wallet2"):
     )
     from .services import WalletUnavailable, redeem_prepaid_code
     from .settlements import StatementRejected, import_statement
-    from .voucher_batches import approve_batch, issue_batch, request_batch
+    from .voucher_batches import BatchIssueResult, approve_batch, issue_batch, request_batch
 
-BATCH_SETTINGS = {**SETTINGS, "WALLET3_VOUCHER_BATCHES_ENABLED": True}
+BATCH_SETTINGS: dict[str, Any] = {**SETTINGS, "WALLET3_VOUCHER_BATCHES_ENABLED": True}
 
 
 class BatchFixture(BankFixture):
-    def setUp(self):
+    def setUp(self) -> None:
         super().setUp()
         for code, kind in (
             ("voucher_clearing", "asset"),
@@ -45,7 +48,7 @@ class BatchFixture(BankFixture):
         ):
             LedgerAccount.objects.get_or_create(pk=code, defaults={"kind": kind, "label": code})
 
-    def credit_row(self, **overrides):
+    def credit_row(self, **overrides: Any) -> dict[str, Any]:
         return {
             "reference": "batch-payment-001",
             "intent_reference": None,
@@ -57,12 +60,12 @@ class BatchFixture(BankFixture):
             **overrides,
         }
 
-    def deposit(self, **overrides):
+    def deposit(self, **overrides: Any) -> str:
         row = self.credit_row(**overrides)
         self.assertEqual(import_statement(**self.signed(row)), (1, 0))
-        return "bank:statement:synthetic-bank:" + row["reference"]
+        return "bank:statement:synthetic-bank:" + str(row["reference"])
 
-    def reserve(self, reference, **overrides):
+    def reserve(self, reference: str, **overrides: Any) -> VoucherBatch:
         return request_batch(
             **{
                 "actor_id": self.operator.pk,
@@ -73,7 +76,7 @@ class BatchFixture(BankFixture):
             }
         )
 
-    def approved(self):
+    def approved(self) -> VoucherBatch:
         batch = self.reserve(self.deposit())
         return approve_batch(actor_id=self.approver.pk, batch_id=batch.pk)
 
@@ -81,7 +84,7 @@ class BatchFixture(BankFixture):
 @skipUnless(POSTGRES_WALLET, "Requires PostgreSQL with isolated wallet application")
 @override_settings(**BATCH_SETTINGS)
 class VoucherBatchTests(BatchFixture, TestCase):
-    def test_atomically_issues_and_redeems_using_existing_ledger(self):
+    def test_atomically_issues_and_redeems_using_existing_ledger(self) -> None:
         reference = self.deposit()
         batch = self.reserve(reference)
         self.assertEqual(self.reserve(reference).pk, batch.pk)
@@ -115,7 +118,7 @@ class VoucherBatchTests(BatchFixture, TestCase):
         self.assertEqual(self.balances()["vouchers"], 25000)
         self.assertEqual(self.balances()["paid_wallet"], 25000)
 
-    def test_requires_exact_dedicated_source_and_independent_actors(self):
+    def test_requires_exact_dedicated_source_and_independent_actors(self) -> None:
         with self.assertRaises(WalletUnavailable):
             self.reserve("bank:statement:synthetic-bank:missing")
         generic = self.deposit(reference="student-unmatched", purpose="topup")
@@ -140,7 +143,7 @@ class VoucherBatchTests(BatchFixture, TestCase):
             issue_batch(actor_id=self.approver.pk, batch_id=batch.pk)
         self.assertFalse(PrepaidCode.objects.exists())
 
-    def test_signed_purpose_is_stable_and_batch_receipts_cannot_target_wallets(self):
+    def test_signed_purpose_is_stable_and_batch_receipts_cannot_target_wallets(self) -> None:
         self.deposit()
         with self.assertRaises(StatementRejected):
             import_statement(**self.signed(self.credit_row(purpose="topup")))
@@ -159,7 +162,7 @@ class VoucherBatchTests(BatchFixture, TestCase):
                 reference="bank:statement:synthetic-bank:fake", purpose="batch"
             )
 
-    def test_db_requires_every_issuance_journal_and_rejects_code_rewrites(self):
+    def test_db_requires_every_issuance_journal_and_rejects_code_rewrites(self) -> None:
         batch = self.approved()
         with (
             self.assertRaisesRegex(
@@ -201,11 +204,11 @@ class VoucherBatchTests(BatchFixture, TestCase):
             with connection.cursor() as cursor:
                 cursor.execute("SET CONSTRAINTS wallet3_batch_code_redeemed IMMEDIATE")
 
-    def test_failure_after_first_code_rolls_back_entire_batch(self):
+    def test_failure_after_first_code_rolls_back_entire_batch(self) -> None:
         batch = self.approved()
         calls = 0
 
-        def issue_then_fail(funding):
+        def issue_then_fail(funding: VoucherFunding) -> IssuedVoucher:
             nonlocal calls
             calls += 1
             if calls == 2:
@@ -224,7 +227,7 @@ class VoucherBatchTests(BatchFixture, TestCase):
         self.assertFalse(JournalEntry.objects.filter(kind="voucher_issue").exists())
         self.assertEqual(len(issue_batch(actor_id=self.approver.pk, batch_id=batch.pk).vouchers), 2)
 
-    def test_admin_batches_are_additive_no_store_and_never_reveal_codes_on_retry(self):
+    def test_admin_batches_are_additive_no_store_and_never_reveal_codes_on_retry(self) -> None:
         reference = self.deposit()
         view, _ = OperationalCapability.objects.get_or_create(pk="payments.view")
         observer = get_user_model().objects.create_user(
@@ -274,11 +277,11 @@ class VoucherBatchTests(BatchFixture, TestCase):
 @skipUnless(POSTGRES_WALLET, "Requires PostgreSQL with isolated wallet application")
 @override_settings(**BATCH_SETTINGS)
 class VoucherBatchTransactionTests(BatchFixture, TransactionTestCase):
-    def test_concurrent_issuance_returns_one_disclosure_and_one_set_of_codes(self):
+    def test_concurrent_issuance_returns_one_disclosure_and_one_set_of_codes(self) -> None:
         batch = self.approved()
         both = Barrier(2)
 
-        def issue():
+        def issue() -> BatchIssueResult:
             close_old_connections()
             try:
                 both.wait(timeout=8)

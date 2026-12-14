@@ -172,8 +172,8 @@ def read_plan_chat_context(user: User, *, language: str) -> PlanChatContext:
         .exclude(scheduled_date=today)
         .order_by("-completed_at", "id")[:4],
     }
-    tasks = {}
-    schedule = {}
+    tasks: dict[str, StudyPlanItem] = {}
+    schedule: dict[str, list[dict[str, object]]] = {}
     for section, rows in records.items():
         schedule[section] = []
         for row in rows:

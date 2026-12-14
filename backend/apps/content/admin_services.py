@@ -603,7 +603,7 @@ def update_sheet(
             raise ContentRuleError("Only an administrator can change sheet export restrictions.")
         if current.revision != expected_revision:
             raise ContentConflictError("This sheet changed. Reload and try again.")
-        before: dict[str, object] = {
+        before_export: dict[str, object] = {
             "revision": current.revision,
             "block_file_export": current.block_file_export,
         }
@@ -616,7 +616,7 @@ def update_sheet(
             actor=actor,
             action="content.sheet_export_policy_updated",
             sheet=current,
-            previous=before,
+            previous=before_export,
         )
         return current
     current = LearningObject.objects.select_related("current_version__academic_node").get(

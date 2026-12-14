@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from django.conf import settings
@@ -66,7 +67,7 @@ def to_millimes(amount_minor: int, exponent: int, currency: str) -> int:
     if type(exponent) is not int or not 0 <= exponent <= 4:
         raise ValueError("Unsupported currency precision.")
     if exponent <= 3:
-        result = amount_minor * 10 ** (3 - exponent)
+        result: int = amount_minor * int(10 ** (3 - exponent))
     else:
         result, remainder = divmod(amount_minor, 10)
         if remainder:
@@ -175,7 +176,7 @@ def purchase_subscription(
     if account.status != SubscriptionAccount.Status.ACTIVE:
         raise WalletUnavailable("Account unavailable.")
     key = "wallet2:" + idempotency_key
-    context = {
+    context: dict[str, Any] = {
         "mode": "upgrade"
         if upgrade
         else "renewal"
@@ -193,11 +194,15 @@ def purchase_subscription(
         )
     if pay_in_installments:
         context["schedule_millimes"] = expected_schedule_millimes
+    funding: dict[str, int] | None = None
     if card_codes:
-        context["funding"] = {
+        if wallet_contribution is None:
+            raise WalletUnavailable("Invalid split funding.")
+        funding = {
             "wallet_millimes": wallet_contribution,
             "card_millimes": quoted_millimes - wallet_contribution,
         }
+        context["funding"] = funding
     existing = (
         Payment.objects.filter(account=account, idempotency_key=key)
         .select_related("price__plan_version")
@@ -332,7 +337,8 @@ def purchase_subscription(
         renewing
         and not upgrade
         and (
-            subscription.plan_version_id != price.plan_version_id
+            subscription is None
+            or subscription.plan_version_id != price.plan_version_id
             or fixed_period_end(price.plan_version) is not None
         )
     ):
@@ -364,7 +370,8 @@ def purchase_subscription(
         raise WalletUnavailable("Wallet unavailable.")
     starting_balance = assert_wallet_reconciled(wallet)
     if card_codes:
-        funding = context["funding"]
+        if funding is None:
+            raise WalletUnavailable("Invalid split funding.")
         if starting_balance < funding["wallet_millimes"]:
             raise WalletUnavailable("Insufficient existing wallet balance.")
         for code in card_codes:
@@ -384,6 +391,11 @@ def purchase_subscription(
     previous_version = str(subscription.plan_version_id)
     previous_access = None
     if renewing or converting:
+        if (
+            subscription.current_period_started_at is None
+            or subscription.current_period_ends_at is None
+        ):
+            raise WalletUnavailable("Subscription checkout conflict.")
         previous_access = {
             "plan_version_id": previous_version,
             "started_at": subscription.current_period_started_at.isoformat(),
@@ -407,10 +419,17 @@ def purchase_subscription(
         raise WalletUnavailable("Payment checkout conflict.")
     now = timezone.now()
     if upgrade:
+        if upgrade_rule is None or subscription.current_period_started_at is None:
+            raise WalletUnavailable("Subscription upgrade unavailable.")
         start, end = subscription.current_period_started_at, upgrade_rule.period_ends_at
     else:
         start, end = paid_period_window(subscription=subscription, price=price, effective_at=now)
-    if end <= now or (renewing and not upgrade and end <= subscription.current_period_ends_at):
+    if end <= now or (
+        renewing
+        and not upgrade
+        and subscription.current_period_ends_at is not None
+        and end <= subscription.current_period_ends_at
+    ):
         raise WalletUnavailable("New paid period must extend access.")
     validate_payment_transition(from_status=payment.status, to_status=Payment.Status.SUCCEEDED)
     WalletEntry.objects.create(
@@ -496,9 +515,10 @@ def purchase_subscription(
         raise WalletUnavailable("Subscription activation failed.")
     activated.subscription.last_payment_at = now
     activated.subscription.save(update_fields=("last_payment_at", "updated_at"))
-    issue_paid_invoice(
-        payment_id=payment.pk, **({"period_override": (start, end)} if renewing else {})
-    )
+    if renewing:
+        issue_paid_invoice(payment_id=payment.pk, period_override=(start, end))
+    else:
+        issue_paid_invoice(payment_id=payment.pk)
     post_event(JournalEntry.Kind.PURCHASE, payment.pk)
     notify_wallet(user.pk, "installment" if pay_in_installments else "purchase", payment.pk)
     publish_after_commit(

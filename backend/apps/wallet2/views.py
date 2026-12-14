@@ -1,6 +1,7 @@
 """Student-facing API for disposable wallet pilot environments only."""
 
 from datetime import timedelta
+from typing import Any
 from uuid import UUID
 
 from django.conf import settings
@@ -10,6 +11,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, Throttled, ValidationError
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -40,7 +42,7 @@ from .settlements import bank_statements_enabled
 from .transfers import cancel_topup, request_libyana_card, request_topup
 
 
-def _user(request):
+def _user(request: Request) -> User:
     if (
         not wallet_pilot_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
@@ -60,7 +62,7 @@ def _user(request):
     return user
 
 
-def _account(user):
+def _account(user: User) -> SubscriptionAccount | None:
     return SubscriptionAccount.objects.filter(
         primary_user=user,
         kind=SubscriptionAccount.Kind.INDIVIDUAL,
@@ -68,7 +70,7 @@ def _account(user):
     ).first()
 
 
-def _budget(request, user):
+def _budget(request: Request, user: User) -> None:
     scopes = [
         ("wallet2_student", str(user.pk), "", 10),
         ("wallet2_source", "", client_ip(request) or "", 30),
@@ -86,7 +88,7 @@ def _budget(request, user):
         raise Throttled(wait=300)
 
 
-class ActionSerializer(serializers.Serializer):
+class ActionSerializer(serializers.Serializer[Any]):
     action = serializers.ChoiceField(
         choices=(
             "redeem",
@@ -143,7 +145,7 @@ class ActionSerializer(serializers.Serializer):
     )
     consent_to_wallet = serializers.BooleanField(required=False)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         fields = {
             "redeem": {"code"},
             "request_card": {"code", "amount_millimes"},
@@ -208,14 +210,16 @@ class ActionSerializer(serializers.Serializer):
 class WalletPrivateView(APIView):
     permission_classes = [IsAuthenticated]
 
-    def finalize_response(self, request, response, *args, **kwargs):
+    def finalize_response(
+        self, request: Request, response: Response, *args: Any, **kwargs: Any
+    ) -> Response:
         response = super().finalize_response(request, response, *args, **kwargs)
         response["Cache-Control"] = "no-store, private"
         return response
 
 
 class WalletOperationView(WalletPrivateView):
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         account = _account(_user(request))
         key = request.headers.get("Idempotency-Key", "")
         if account is None or not _KEY.fullmatch(key):
@@ -260,7 +264,7 @@ class WalletOperationView(WalletPrivateView):
 
 
 class WalletPilotView(WalletPrivateView):
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         user = _user(request)
         account = _account(user)
         # Read top-up state before balance so a committed credit can never be
@@ -308,7 +312,9 @@ class WalletPilotView(WalletPrivateView):
                 last_heartbeat_at__gte=timezone.now() - freshness,
             )
             if staging_test_auto_credit_configured():
-                gateways = gateways.filter(pk=settings.LIBYANA_STAGING_SMS_TEST_DEVICE_ID)
+                gateways = gateways.filter(
+                    pk=str(getattr(settings, "LIBYANA_STAGING_SMS_TEST_DEVICE_ID", ""))
+                )
             gateway_online = gateways.exists()
         refunds = []
         if account and getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
@@ -405,7 +411,7 @@ class WalletPilotView(WalletPrivateView):
             }
         )
 
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         user = _user(request)
         _budget(request, user)
         account = _account(user)
@@ -451,12 +457,12 @@ class WalletPilotView(WalletPrivateView):
                 )
             ):
                 with transaction.atomic():
-                    entry = (
+                    config_entry = (
                         ConfigurationEntry.objects.select_for_update()
                         .filter(key="wallet.libyana_receiving_phone")
                         .first()
                     )
-                    phone = normalize_libyana_phone(entry.value) if entry else None
+                    phone = normalize_libyana_phone(config_entry.value) if config_entry else None
                     if (
                         not phone
                         or not gateway_enabled()

@@ -106,7 +106,7 @@ def _subject_payload(
     subject: CatalogSubject,
     policy: SubjectFreeAccessPolicy | None,
     effective_free_ids: set[UUID],
-    past_targets: dict[str, set],
+    past_targets: dict[str, set[Any]],
     sheets: list[LearningObject],
     q_counts: dict[UUID, int],
     exam_counts: dict[UUID, int],
@@ -332,8 +332,9 @@ class AdminFreeAccessSubjectDetailView(APIView):
                         {
                             "id": str(sid),
                             "title": (
-                                valid_sheets[sid].published_version.title
-                                if sid in valid_sheets and valid_sheets[sid].published_version
+                                pv.title
+                                if sid in valid_sheets
+                                and (pv := valid_sheets[sid].published_version) is not None
                                 else str(sid)
                             ),
                         }
@@ -549,7 +550,7 @@ class AdminFreeAccessConfigView(APIView):
             if self.request.method == "GET"
             else Capability.SUBSCRIPTIONS_MANAGE
         )
-        return super().get_permissions()
+        return list(super().get_permissions())
 
     def get(self, request: Request) -> Response:
         config = get_free_access_config()

@@ -1,9 +1,13 @@
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
+from typing import TYPE_CHECKING, Any, TypeVar
 from unittest import skipUnless
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.apps import apps
 from django.conf import settings
@@ -19,6 +23,7 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.accounts.models import User
 from apps.accounts.policies import USER_POLICY_VERSION
 
 if apps.is_installed("apps.wallet2"):
@@ -33,15 +38,23 @@ if apps.is_installed("apps.wallet2"):
     from apps.payments.models import Payment
     from apps.product_catalog.models import Plan, PlanVersion, Price, Product
     from apps.refunds.claim_services import create_claim, review_claim
+    from apps.refunds.models import RefundClaim
     from apps.refunds.policy import activation_at
     from apps.subscriptions.models import Subscription, SubscriptionAccount
     from platform_core.production.database import apply_runtime_grants
 
     from .accounting import accounting_snapshot, post_event
-    from .checkout import purchase_subscription
+    from .checkout import CheckoutResult, purchase_subscription
     from .installment_checkout import pay_next_installment
     from .issuance import approve_funding, issue_voucher, request_funding
-    from .models import JournalEntry, JournalLine, LedgerAccount, Wallet, WalletEntry
+    from .models import (
+        JournalEntry,
+        JournalLine,
+        LedgerAccount,
+        TransferTopup,
+        Wallet,
+        WalletEntry,
+    )
     from .refunds import (
         complete_wallet_refund,
         consent_to_wallet_refund,
@@ -50,8 +63,15 @@ if apps.is_installed("apps.wallet2"):
     from .services import InvalidCode, WalletUnavailable, redeem_prepaid_code
     from .transfers import approve_transfer, request_topup, review_transfer
 
+if TYPE_CHECKING:
+    from unittest import TestCase as _FixtureBase
+else:
+    _FixtureBase = object
 
-ACCOUNTING_SETTINGS = {
+_T = TypeVar("_T")
+_R = TypeVar("_R")
+
+ACCOUNTING_SETTINGS: dict[str, Any] = {
     "WALLET2_ENABLED": True,
     "WALLET2_CHECKOUT_ENABLED": True,
     "WALLET2_TRANSFERS_ENABLED": True,
@@ -64,9 +84,16 @@ ACCOUNTING_SETTINGS = {
 POSTGRES_WALLET = apps.is_installed("apps.wallet2") and connection.vendor == "postgresql"
 
 
-class AccountingFixture:
+class AccountingFixture(_FixtureBase):
+    student: User
+    account: SubscriptionAccount
+    operator: User
+    approver: User
+    plan: Plan
+    price: Price
+
     @classmethod
-    def create_records(cls):
+    def create_records(cls) -> None:
         now = timezone.now()
         users = get_user_model().objects
         cls.student = users.create_user(
@@ -113,7 +140,7 @@ class AccountingFixture:
             published_at=now - timedelta(seconds=1),
         )
 
-    def fund_from_bank(self):
+    def fund_from_bank(self) -> TransferTopup:
         topup = request_topup(
             account_id=self.account.pk,
             authenticated_user_id=self.student.pk,
@@ -130,7 +157,7 @@ class AccountingFixture:
         approve_transfer(actor_id=self.approver.pk, topup_id=topup.pk)
         return topup
 
-    def buy(self, key="synthetic-purchase-123"):
+    def buy(self, key: str = "synthetic-purchase-123") -> CheckoutResult:
         return purchase_subscription(
             authenticated_user_id=self.student.pk,
             plan_id=self.plan.pk,
@@ -139,14 +166,14 @@ class AccountingFixture:
             idempotency_key=key,
         )
 
-    def balances(self):
+    def balances(self) -> dict[str, int]:
         snapshot = accounting_snapshot()
         self.assertTrue(snapshot.reconciled)
         return {
             row.code: row.credit_millimes - row.debit_millimes for row in snapshot.trial_balance
         }
 
-    def approve_wallet_claim(self, payment_id):
+    def approve_wallet_claim(self, payment_id: UUID) -> RefundClaim:
         claim, _ = create_claim(
             payment_id=payment_id,
             user=self.student,
@@ -164,7 +191,9 @@ class AccountingFixture:
             reason="Synthetic review",
         )
 
-    def settle_wallet_claim(self, claim):
+    def settle_wallet_claim(self, claim: RefundClaim) -> WalletEntry:
+        if claim.approved_amount_minor is None:
+            self.fail("Expected approved_amount_minor to be set.")
         consent_to_wallet_refund(
             claim_id=claim.pk,
             authenticated_user_id=self.student.pk,
@@ -181,15 +210,17 @@ class AccountingFixture:
 @override_settings(**ACCOUNTING_SETTINGS)
 class AccountingTests(AccountingFixture, TestCase):
     @classmethod
-    def setUpTestData(cls):
+    def setUpTestData(cls) -> None:
         cls.create_records()
 
     @override_settings(WALLET2_RENEWALS_ENABLED=True)
-    def test_renewal_refund_removes_only_new_period_at_settlement(self):
+    def test_renewal_refund_removes_only_new_period_at_settlement(self) -> None:
         self.fund_from_bank()
         original = self.buy()
         sub = Subscription.objects.get(pk=original.subscription_id)
         original_end = sub.current_period_ends_at
+        if original_end is None:
+            self.fail("Expected subscription current_period_ends_at to be set.")
         original_start = sub.current_period_started_at
         with patch("django.utils.timezone.now", return_value=original_end - timedelta(days=3)):
             renewal = purchase_subscription(
@@ -233,7 +264,7 @@ class AccountingTests(AccountingFixture, TestCase):
         self.assertEqual(self.balances()["deferred_subscription"], 25000)
 
     @override_settings(WALLET2_UPGRADES_ENABLED=True)
-    def test_upgrade_refund_restores_questions_entitlements(self):
+    def test_upgrade_refund_restores_questions_entitlements(self) -> None:
         from apps.payments.questions_upgrades import UPGRADE_BY_SOURCE
 
         rule = UPGRADE_BY_SOURCE["tripoli_y2_questions_pre"]
@@ -287,10 +318,10 @@ class AccountingTests(AccountingFixture, TestCase):
         self.assertEqual(self.balances()["deferred_subscription"], rule.already_paid_minor)
 
     @override_settings(WALLET2_STUDENT_API_ENABLED=True, WALLET2_ADMIN_API_ENABLED=True)
-    def test_owner_can_withdraw_and_grant_refund_consent_again(self):
+    def test_owner_can_withdraw_and_grant_refund_consent_again(self) -> None:
         self.fund_from_bank()
-        result = self.buy()
-        claim = self.approve_wallet_claim(result.payment_id)
+        purchase = self.buy()
+        claim = self.approve_wallet_claim(purchase.payment_id)
         received_at = claim.received_at
         student_client = APIClient()
         student_client.force_authenticate(self.student)
@@ -315,9 +346,9 @@ class AccountingTests(AccountingFixture, TestCase):
         )
         withdrawal = {"action": "withdraw_refund_consent", "claim_id": str(claim.pk)}
         for _ in range(2):
-            result = student_client.post(path, withdrawal, format="json")
-            self.assertEqual(result.status_code, 200)
-            self.assertIs(result.json()["accepted"], False)
+            response = student_client.post(path, withdrawal, format="json")
+            self.assertEqual(response.status_code, 200)
+            self.assertIs(response.json()["accepted"], False)
         self.assertFalse(student_client.get(path).json()["refund_claims"][0]["consented"])
         self.assertEqual(admin_client.get("/api/v1/wallet-admin-pilot").json()["refund_claims"], [])
         with self.assertRaises(WalletUnavailable):
@@ -354,7 +385,7 @@ class AccountingTests(AccountingFixture, TestCase):
         ACCOUNT_POLICY_VERSION=USER_POLICY_VERSION,
         USER_POLICY_EFFECTIVE_AT="2026-01-01T00:00:00Z",
     )
-    def test_partial_installment_refund_is_atomic_and_ends_remaining_schedule(self):
+    def test_partial_installment_refund_is_atomic_and_ends_remaining_schedule(self) -> None:
         self.student.policy_version = USER_POLICY_VERSION
         self.student.save(update_fields=["policy_version"])
         now = timezone.now()
@@ -374,6 +405,8 @@ class AccountingTests(AccountingFixture, TestCase):
             expected_schedule_millimes=["10000", "10000", "5000"],
         )
         agreement = Payment.objects.get(pk=first.payment_id).installment_agreement
+        if agreement is None:
+            self.fail("Expected installment agreement to be created.")
         second = pay_next_installment(
             authenticated_user_id=self.student.pk,
             agreement_id=agreement.pk,
@@ -382,13 +415,15 @@ class AccountingTests(AccountingFixture, TestCase):
             idempotency_key="synthetic-installment-next",
         )
 
-        def fail_second_invoice(**kwargs):
-            if fail_second_invoice.calls:
+        calls = 0
+
+        def fail_second_invoice(**kwargs: Any) -> Invoice:
+            nonlocal calls
+            if calls:
                 raise RuntimeError("Second invoice failure")
-            fail_second_invoice.calls += 1
+            calls += 1
             return apply_invoice_refund(**kwargs)
 
-        fail_second_invoice.calls = 0
         with patch("django.utils.timezone.now", return_value=now + timedelta(days=12)):
             claim = self.approve_wallet_claim(first.payment_id)
             self.assertEqual(claim.approved_amount_minor, 10000)
@@ -413,7 +448,7 @@ class AccountingTests(AccountingFixture, TestCase):
         self.assertEqual(JournalEntry.objects.filter(kind="refund").count(), 2)
         self.assertEqual(self.balances()["paid_wallet"], 40000)
 
-    def test_reviewed_transfer_purchase_replay_and_consented_reversal(self):
+    def test_reviewed_transfer_purchase_replay_and_consented_reversal(self) -> None:
         topup = self.fund_from_bank()
         post_event(JournalEntry.Kind.TRANSFER, topup.pk)
         result = self.buy()
@@ -447,7 +482,11 @@ class AccountingTests(AccountingFixture, TestCase):
             authenticated_user_id=self.student.pk,
             approved_amount_minor=25000,
         )
-        args = dict(claim_id=claim.pk, actor_id=self.approver.pk, reason="Synthetic settlement")
+        args: dict[str, Any] = {
+            "claim_id": claim.pk,
+            "actor_id": self.approver.pk,
+            "reason": "Synthetic settlement",
+        }
         credit = complete_wallet_refund(**args)
         self.assertEqual(complete_wallet_refund(**args).pk, credit.pk)
         refund = JournalEntry.objects.get(kind="refund")
@@ -468,7 +507,7 @@ class AccountingTests(AccountingFixture, TestCase):
             ),
         )
 
-    def test_voucher_liability_moves_to_wallet_on_redemption(self):
+    def test_voucher_liability_moves_to_wallet_on_redemption(self) -> None:
         funding = request_funding(
             actor_id=self.operator.pk,
             reference="synthetic:voucher:1",
@@ -477,15 +516,17 @@ class AccountingTests(AccountingFixture, TestCase):
         approve_funding(actor_id=self.approver.pk, funding_id=funding.pk)
         issued = issue_voucher(actor_id=self.operator.pk, funding_id=funding.pk)
         self.assertEqual(self.balances()["vouchers"], 10000)
-        args = dict(
-            account_id=self.account.pk, authenticated_user_id=self.student.pk, code=issued.code
-        )
+        args: dict[str, Any] = {
+            "account_id": self.account.pk,
+            "authenticated_user_id": self.student.pk,
+            "code": issued.code,
+        }
         self.assertEqual(redeem_prepaid_code(**args).pk, redeem_prepaid_code(**args).pk)
         self.assertEqual(JournalEntry.objects.count(), 2)
         self.assertEqual(self.balances()["paid_wallet"], 10000)
         self.assertEqual(self.balances()["vouchers"], 0)
 
-    def test_journal_guards_enforce_balanced_immutable_entries(self):
+    def test_journal_guards_enforce_balanced_immutable_entries(self) -> None:
         self.fund_from_bank()
         journal = JournalEntry.objects.get()
         with self.assertRaises(IntegrityError), transaction.atomic():
@@ -516,7 +557,7 @@ class AccountingTests(AccountingFixture, TestCase):
         self.assertEqual(JournalEntry.objects.count(), 1)
         self.assertEqual(JournalLine.objects.count(), 2)
 
-    def test_missing_source_or_legacy_history_rolls_back_checkout(self):
+    def test_missing_source_or_legacy_history_rolls_back_checkout(self) -> None:
         with self.assertRaises(IntegrityError), transaction.atomic():
             post_event(JournalEntry.Kind.TRANSFER, uuid4())
         wallet = Wallet.objects.create(account=self.account, balance_millimes=50000)
@@ -536,7 +577,7 @@ class AccountingTests(AccountingFixture, TestCase):
         self.assertEqual(wallet.balance_millimes, 50000)
         self.assertEqual(accounting_snapshot().unaccounted_wallet_entries, 1)
 
-    def test_runtime_cannot_append_unpaired_entry_or_write_journal_tables(self):
+    def test_runtime_cannot_append_unpaired_entry_or_write_journal_tables(self) -> None:
         self.fund_from_bank()
         wallet = Wallet.objects.get(account=self.account)
         role = f"test_wallet3_{uuid4().hex}"
@@ -578,7 +619,7 @@ class AccountingTests(AccountingFixture, TestCase):
                 cursor.execute("RESET ROLE")
         self.assertEqual(self.balances()["paid_wallet"], 50000)
 
-    def test_invoice_and_access_failures_rollback_checkout(self):
+    def test_invoice_and_access_failures_rollback_checkout(self) -> None:
         self.fund_from_bank()
         for operation in ("issue_paid_invoice", "transition_subscription"):
             with self.subTest(operation=operation):
@@ -597,7 +638,7 @@ class AccountingTests(AccountingFixture, TestCase):
 @skipUnless(POSTGRES_WALLET, "Requires PostgreSQL wallet migrations")
 @override_settings(**ACCOUNTING_SETTINGS)
 class AccountingRaceTests(AccountingFixture, TransactionTestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.create_records()
         # TransactionTestCase flushes seed data from preceding test cases.
         for code, kind in (
@@ -609,10 +650,10 @@ class AccountingRaceTests(AccountingFixture, TransactionTestCase):
         ):
             LedgerAccount.objects.get_or_create(pk=code, defaults={"kind": kind, "label": code})
 
-    def race(self, attempt, values):
+    def race(self, attempt: Callable[[_T], _R], values: Iterable[_T]) -> list[_R]:
         barrier = Barrier(2)
 
-        def worker(value):
+        def worker(value: _T) -> _R:
             close_old_connections()
             try:
                 with connection.cursor() as cursor:
@@ -625,10 +666,10 @@ class AccountingRaceTests(AccountingFixture, TransactionTestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             return list(pool.map(worker, values))
 
-    def test_competing_checkouts_and_cross_account_redemptions(self):
+    def test_competing_checkouts_and_cross_account_redemptions(self) -> None:
         self.fund_from_bank()
 
-        def purchase(key):
+        def purchase(key: str) -> CheckoutResult | None:
             try:
                 return self.buy(key)
             except WalletUnavailable:
@@ -638,7 +679,10 @@ class AccountingRaceTests(AccountingFixture, TransactionTestCase):
         payments = self.race(purchase, keys)
         self.assertEqual(sum(result is not None for result in payments), 1)
         winner = next(index for index, result in enumerate(payments) if result is not None)
-        self.assertEqual(self.buy(keys[winner]).payment_id, payments[winner].payment_id)
+        winner_result = payments[winner]
+        if winner_result is None:
+            self.fail("Expected a winning checkout result.")
+        self.assertEqual(self.buy(keys[winner]).payment_id, winner_result.payment_id)
         self.assertEqual(Invoice.objects.count(), 1)
         self.assertEqual(self.balances()["paid_wallet"], 25000)
 
@@ -659,7 +703,7 @@ class AccountingRaceTests(AccountingFixture, TransactionTestCase):
         approve_funding(actor_id=self.approver.pk, funding_id=funding.pk)
         issued = issue_voucher(actor_id=self.operator.pk, funding_id=funding.pk)
 
-        def redemption(account):
+        def redemption(account: SubscriptionAccount) -> WalletEntry | None:
             try:
                 return redeem_prepaid_code(
                     account_id=account.pk,
@@ -674,7 +718,7 @@ class AccountingRaceTests(AccountingFixture, TransactionTestCase):
         self.assertEqual(JournalEntry.objects.filter(kind="voucher_redeem").count(), 1)
         self.assertEqual(self.balances()["paid_wallet"], 35000)
 
-    def test_withdrawal_and_settlement_cannot_both_commit(self):
+    def test_withdrawal_and_settlement_cannot_both_commit(self) -> None:
         self.fund_from_bank()
         purchase = self.buy()
         claim = self.approve_wallet_claim(purchase.payment_id)
@@ -684,7 +728,7 @@ class AccountingRaceTests(AccountingFixture, TransactionTestCase):
             approved_amount_minor=25000,
         )
 
-        def attempt(operation):
+        def attempt(operation: str) -> bool:
             try:
                 if operation == "withdraw":
                     withdraw_wallet_refund_consent(

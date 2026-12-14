@@ -42,7 +42,6 @@ from apps.files.models import ManagedFile
 from apps.focus.events import FocusSessionCompleted
 from apps.focus.models import ActiveStudyAnswer, ActiveStudyAttempt, ActiveStudyRun, FocusSession
 from apps.offline.sync import replay_batch
-from apps.questions.models import Question, QuestionOption, QuestionVersion
 from apps.xp.models import XpTransaction
 
 from ..integrations_v3 import _on_focus_session_completed
@@ -102,7 +101,7 @@ def _setup_reading_plan(
         user=user,
         title="Auto Tracking Plan",
         mode=StudyPlan.Mode.NORMAL,
-        goal_type=StudyPlan.GoalType.CUSTOM,
+        goal_type=StudyPlan.GoalType.CUSTOM_DATE,
         target_date=today + timedelta(days=14),
         edition=edition,
         status=StudyPlan.Status.ACTIVE,
@@ -136,7 +135,7 @@ def _setup_reading_plan(
         edition=edition,
         activity=StudyPlanItem.Activity.READING,
         title="Read pages 1-10",
-        subject=subject.name,
+        subject=subject.title,
         scheduled_date=today,
         duration_minutes=30,
         page_start=today_pages[0],
@@ -175,7 +174,7 @@ def _setup_reading_plan(
             edition=edition,
             activity=StudyPlanItem.Activity.READING,
             title=f"Read pages {tomorrow_pages[0]}-{tomorrow_pages[1]}",
-            subject=subject.name,
+            subject=subject.title,
             scheduled_date=tomorrow,
             duration_minutes=30,
             page_start=tomorrow_pages[0],
@@ -293,7 +292,7 @@ def test_03_additional_pages_beyond_planned_task_reconciles_future_and_profile(c
     assert str(ctx["item_tomorrow"].pk) in res2["updated_task_ids"]
     assert res2["replan_queued"] is True
     assert any("5 صفحات إضافية" in f["message_ar"] for f in res2["feedback"])
-    assert any(f["message_ar"] == "تم تحديث خطتك بناءً على تقدمك." for f in res2["feedback"])
+    assert any(f["message_ar"] == "سيتم تحديث خطتك بناءً على تقدمك." for f in res2["feedback"])
 
     # Verify today API reflects 45 min actual study & 5 additional pages.
     client = authenticated_client(ctx["user"])
@@ -339,15 +338,19 @@ def test_05_reading_outside_plan_material_records_additional_without_mutating_pl
     ctx = _setup_reading_plan(curriculum, today_pages=(1, 5), tomorrow_pages=None)
     admin = curriculum["admin"]
     other_node = create_node(
+        actor=admin,
         parent=curriculum["subject"].source_node.parent,
-        node_type="subject",
-        name="Biochemistry",
+        kind="subject",
+        title="Biochemistry",
         slug="biochem",
     )
+    ctx["user"].cohort.content_nodes.add(other_node)
     other_subject = CatalogSubject.objects.create(
+        cohort=ctx["user"].cohort,
         source_node=other_node,
-        name="Biochemistry",
+        title="Biochemistry",
         slug="biochem",
+        material_slug="biochem",
         is_active=True,
     )
     other_sheet = LearningObject.objects.create(
@@ -366,11 +369,12 @@ def test_05_reading_outside_plan_material_records_additional_without_mutating_pl
     )
     other_file = ManagedFile.objects.create(
         owner=admin,
+        kind=ManagedFile.Kind.PDF,
         original_name="biochem.pdf",
-        mime_type="application/pdf",
+        content_type="application/pdf",
         size_bytes=2048,
-        sha256="b" * 64,
-        storage_key="biochem/s1.pdf",
+        checksum_sha256="b" * 64,
+        validation_status=ManagedFile.ValidationStatus.READY,
         scan_status=ManagedFile.ScanStatus.CLEAN,
     )
     LearningObjectAsset.objects.create(
@@ -444,6 +448,9 @@ def test_06_07_active_study_dimensions_and_failed_assessment_preserves_reading(c
         run=run,
         kind=ActiveStudyAttempt.Kind.CHECKPOINT,
         part_number=1,
+        number=1,
+        total=2,
+        score=0,
         passed=False,
         submitted_at=now,
         source_evidence={
@@ -468,34 +475,25 @@ def test_06_07_active_study_dimensions_and_failed_assessment_preserves_reading(c
     assert ev.learning_state == "review_required"
 
     # Now pass Active Study checkpoint with >= 2 correct questions on page 1 -> mastery established!
-    admin = curriculum["admin"]
     passed_attempt = ActiveStudyAttempt.objects.create(
         run=run,
         kind=ActiveStudyAttempt.Kind.CHECKPOINT,
         part_number=1,
+        number=2,
+        total=2,
+        score=2,
         passed=True,
         submitted_at=now + timedelta(minutes=5),
         source_evidence=failed_attempt.source_evidence,
     )
     for idx in range(2):
-        q = Question.objects.create(owner=admin, workflow_status=Question.WorkflowStatus.PUBLISHED)
-        qv = QuestionVersion.objects.create(
-            question=q,
-            version_number=1,
-            academic_node=ctx["version"].academic_node,
-            source_learning_object=ctx["sheet"],
-            source_page=1,
-            question_type=QuestionVersion.QuestionType.SINGLE_CHOICE,
-            prompt=f"Active Study P1 Q{idx}",
-            created_by=admin,
-        )
-        QuestionOption.objects.create(version=qv, text="Yes", position=1, is_correct=True)
         ActiveStudyAnswer.objects.create(
             attempt=passed_attempt,
-            question=q,
-            question_version=qv,
-            position=idx + 1,
-            is_correct=True,
+            question_position=idx + 1,
+            question_uid=f"active-study-p1-q-{idx}",
+            question_snapshot={"page": 1, "source_page": 1},
+            selected_answer="A",
+            was_correct=True,
         )
     record_active_study_page_evidence(
         user=ctx["user"],
@@ -660,11 +658,12 @@ def test_14_different_pdf_editions_strictly_isolated(curriculum):
     admin = curriculum["admin"]
     lockin_file = ManagedFile.objects.create(
         owner=admin,
+        kind=ManagedFile.Kind.PDF,
         original_name="sheet-lockin.pdf",
-        mime_type="application/pdf",
+        content_type="application/pdf",
         size_bytes=4096,
-        sha256="c" * 64,
-        storage_key="lockin/s1.pdf",
+        checksum_sha256="c" * 64,
+        validation_status=ManagedFile.ValidationStatus.READY,
         scan_status=ManagedFile.ScanStatus.CLEAN,
     )
     LearningObjectAsset.objects.create(
@@ -716,11 +715,12 @@ def test_15_content_version_change_respects_verified_version_page_map(curriculum
     )
     v2_file = ManagedFile.objects.create(
         owner=admin,
+        kind=ManagedFile.Kind.PDF,
         original_name="sheet-v2.pdf",
-        mime_type="application/pdf",
+        content_type="application/pdf",
         size_bytes=4096,
-        sha256="d" * 64,
-        storage_key="v2/s1.pdf",
+        checksum_sha256="d" * 64,
+        validation_status=ManagedFile.ValidationStatus.READY,
         scan_status=ManagedFile.ScanStatus.CLEAN,
     )
     LearningObjectAsset.objects.create(
@@ -761,7 +761,7 @@ def test_16_17_18_replanning_respects_rest_days_completed_and_pinned_tasks(curri
     profile = profile_for(ctx["user"])
     rest_day = ctx["today"] + timedelta(days=2)
     profile.date_minutes = {rest_day.isoformat(): 0}
-    profile.save(update_fields=["date_minutes"])
+    profile.save()
 
     # Pin a manual task on today + partially read pages 1..5.
     pinned_task = StudyPlanItem.objects.create(
@@ -769,7 +769,7 @@ def test_16_17_18_replanning_respects_rest_days_completed_and_pinned_tasks(curri
         catalog_subject=ctx["subject"],
         activity=StudyPlanItem.Activity.MANUAL,
         title="Pinned revision",
-        subject=ctx["subject"].name,
+        subject=ctx["subject"].title,
         scheduled_date=ctx["today"],
         duration_minutes=15,
         pinned=True,

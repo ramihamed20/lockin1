@@ -1,7 +1,10 @@
 """Database integration cases for the isolated wallet checkout."""
 
+from __future__ import annotations
+
 from datetime import timedelta
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
@@ -10,6 +13,8 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
+
+from apps.accounts.models import User
 
 if apps.is_installed("apps.wallet2"):
     from django.conf import settings
@@ -23,7 +28,7 @@ if apps.is_installed("apps.wallet2"):
     from apps.refunds.models import Refund, RefundClaim
     from apps.subscriptions.models import Subscription, SubscriptionAccount
 
-    from .checkout import purchase_subscription
+    from .checkout import CheckoutResult, purchase_subscription
     from .installment_checkout import pay_next_installment
     from .models import Wallet, WalletEntry
     from .refunds import complete_wallet_refund, consent_to_wallet_refund
@@ -33,7 +38,7 @@ if apps.is_installed("apps.wallet2"):
 @skipUnless(apps.is_installed("apps.wallet2"), "Wallet pilot not installed")
 @override_settings(WALLET2_ENABLED=True, WALLET2_CHECKOUT_ENABLED=True)
 class WalletCheckoutIntegrationTests(TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         now = timezone.now()
         self.user = get_user_model().objects.create_user(
             email="wallet-checkout@example.test",
@@ -83,7 +88,7 @@ class WalletCheckoutIntegrationTests(TestCase):
         guard.start()
         self.addCleanup(guard.stop)
 
-    def buy(self, key="checkout-test-001", amount=25000):
+    def buy(self, key: str = "checkout-test-001", amount: int = 25000) -> CheckoutResult:
         return purchase_subscription(
             authenticated_user_id=self.user.pk,
             plan_id=self.plan.pk,
@@ -92,7 +97,7 @@ class WalletCheckoutIntegrationTests(TestCase):
             idempotency_key=key,
         )
 
-    def test_purchase_and_replay(self):
+    def test_purchase_and_replay(self) -> None:
         result = self.buy()
         replay = self.buy()
         self.assertTrue(result.created)
@@ -109,14 +114,14 @@ class WalletCheckoutIntegrationTests(TestCase):
             Invoice.objects.filter(pk=result.invoice_id, payment_id=result.payment_id).exists()
         )
 
-    def test_insufficient_funds(self):
+    def test_insufficient_funds(self) -> None:
         self.price.amount_minor = 60000
         self.price.save(update_fields=["amount_minor"])
         with self.assertRaises(ValueError):
             self.buy(amount=60000)
         self.assert_unchanged()
 
-    def test_invoice_failure_rolls_back(self):
+    def test_invoice_failure_rolls_back(self) -> None:
         with (
             patch(
                 "apps.wallet2.checkout.issue_paid_invoice",
@@ -127,30 +132,30 @@ class WalletCheckoutIntegrationTests(TestCase):
             self.buy()
         self.assert_unchanged()
 
-    def test_changed_quote_rejected(self):
+    def test_changed_quote_rejected(self) -> None:
         with self.assertRaises(WalletUnavailable):
             self.buy(amount=24000)
         self.assert_unchanged()
 
-    def test_conflicting_replay(self):
+    def test_conflicting_replay(self) -> None:
         self.buy()
         with self.assertRaises(WalletUnavailable):
             self.buy(amount=24000)
         self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 1)
 
     @override_settings(WALLET2_CHECKOUT_ENABLED=False)
-    def test_flag_off(self):
+    def test_flag_off(self) -> None:
         with self.assertRaises(WalletUnavailable):
             self.buy()
         self.assert_unchanged()
 
-    def test_wallet_payment_cannot_use_legacy_provider_or_refund(self):
+    def test_wallet_payment_cannot_use_legacy_provider_or_refund(self) -> None:
         result = self.buy()
         payment = Payment.objects.get(pk=result.payment_id)
         with self.assertRaises(ValueError):
             create_checkout_session(payment=payment)
         with self.assertRaises(ValueError):
-            create_refund_request(refund=SimpleNamespace(payment=payment))
+            create_refund_request(refund=cast(Any, SimpleNamespace(payment=payment)))
         with self.assertRaises(ValueError):
             apply_successful_refund(payment_id=payment.pk, amount_minor=1000, refund_id=uuid4())
         with self.assertRaises(ValueError):
@@ -168,7 +173,7 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assertEqual(payment.refunded_amount_minor, 0)
         self.assertEqual(self.wallet.balance_millimes, 25000)
 
-    def approved_wallet_claim(self):
+    def approved_wallet_claim(self) -> tuple[CheckoutResult, RefundClaim, User, User]:
         result = self.buy()
         users = get_user_model().objects
         reviewer = users.create_user(email="refund-review@example.test", full_name="Reviewer")
@@ -189,7 +194,7 @@ class WalletCheckoutIntegrationTests(TestCase):
         return result, claim, reviewer, approver
 
     @override_settings(WALLET2_REFUNDS_ENABLED=True)
-    def test_wallet_refund_credit_and_retry(self):
+    def test_wallet_refund_credit_and_retry(self) -> None:
         result, claim, _, approver = self.approved_wallet_claim()
         consent_to_wallet_refund(
             claim_id=claim.pk, authenticated_user_id=self.user.pk, approved_amount_minor=25000
@@ -219,7 +224,7 @@ class WalletCheckoutIntegrationTests(TestCase):
         )
 
     @override_settings(WALLET2_REFUNDS_ENABLED=True)
-    def test_refund_requires_consent_and_independent_approver(self):
+    def test_refund_requires_consent_and_independent_approver(self) -> None:
         _, claim, reviewer, approver = self.approved_wallet_claim()
         with patch("apps.wallet2.refunds.has_operational_capability", return_value=True):
             with self.assertRaises(WalletUnavailable):
@@ -248,7 +253,7 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assertFalse(WalletEntry.objects.filter(source="reversal").exists())
 
     @override_settings(WALLET2_REFUNDS_ENABLED=True)
-    def test_refund_invoice_failure_rolls_back_credit(self):
+    def test_refund_invoice_failure_rolls_back_credit(self) -> None:
         result, claim, _, approver = self.approved_wallet_claim()
         consent_to_wallet_refund(
             claim_id=claim.pk, authenticated_user_id=self.user.pk, approved_amount_minor=25000
@@ -271,14 +276,14 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assertEqual(RefundClaim.objects.get(pk=claim.pk).status, RefundClaim.Status.APPROVED)
 
     @override_settings(WALLET2_REFUNDS_ENABLED=False)
-    def test_refund_disabled(self):
+    def test_refund_disabled(self) -> None:
         _, claim, _, _ = self.approved_wallet_claim()
         with self.assertRaises(WalletUnavailable):
             consent_to_wallet_refund(
                 claim_id=claim.pk, authenticated_user_id=self.user.pk, approved_amount_minor=25000
             )
 
-    def renewal_fixture(self):
+    def renewal_fixture(self) -> Subscription:
         result = self.buy()
         sub = Subscription.objects.get(pk=result.subscription_id)
         # Synthetic subscription within the existing seven-day renewal window.
@@ -286,7 +291,12 @@ class WalletCheckoutIntegrationTests(TestCase):
         sub.save(update_fields=["current_period_ends_at"])
         return sub
 
-    def renew(self, sub, key="renewal-test-001", revision=None):
+    def renew(
+        self,
+        sub: Subscription,
+        key: str = "renewal-test-001",
+        revision: int | None = None,
+    ) -> CheckoutResult:
         return purchase_subscription(
             authenticated_user_id=self.user.pk,
             plan_id=self.plan.pk,
@@ -298,14 +308,18 @@ class WalletCheckoutIntegrationTests(TestCase):
         )
 
     @override_settings(WALLET2_RENEWALS_ENABLED=True)
-    def test_renewal_preserves_existing_period_and_invoice_segment(self):
+    def test_renewal_preserves_existing_period_and_invoice_segment(self) -> None:
         sub = self.renewal_fixture()
         original_start, original_end = sub.current_period_started_at, sub.current_period_ends_at
+        if original_end is None:
+            self.fail("Expected subscription current_period_ends_at to be set.")
         result = self.renew(sub)
         replay = self.renew(sub)
         self.assertFalse(replay.created)
         self.assertEqual(result.payment_id, replay.payment_id)
         sub.refresh_from_db()
+        if sub.current_period_ends_at is None:
+            self.fail("Expected renewed subscription current_period_ends_at to be set.")
         self.assertEqual(result.subscription_id, sub.pk)
         self.assertEqual(sub.current_period_started_at, original_start)
         self.assertGreater(sub.current_period_ends_at, original_end)
@@ -317,7 +331,7 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 2)
 
     @override_settings(WALLET2_RENEWALS_ENABLED=True)
-    def test_stale_renewal_quote_cannot_charge_again(self):
+    def test_stale_renewal_quote_cannot_charge_again(self) -> None:
         sub = self.renewal_fixture()
         self.renew(sub)
         with self.assertRaises(WalletUnavailable):
@@ -325,7 +339,7 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 2)
 
     @override_settings(WALLET2_RENEWALS_ENABLED=True)
-    def test_renewal_too_early_rejected(self):
+    def test_renewal_too_early_rejected(self) -> None:
         result = self.buy()
         sub = Subscription.objects.get(pk=result.subscription_id)
         sub.current_period_ends_at = timezone.now() + timedelta(days=20)
@@ -335,7 +349,7 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 1)
 
     @override_settings(WALLET2_RENEWALS_ENABLED=True)
-    def test_renewal_invoice_failure_does_not_extend_or_debit(self):
+    def test_renewal_invoice_failure_does_not_extend_or_debit(self) -> None:
         sub = self.renewal_fixture()
         original_end = sub.current_period_ends_at
         with (
@@ -353,13 +367,13 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 1)
 
     @override_settings(WALLET2_RENEWALS_ENABLED=False)
-    def test_renewal_flag_off(self):
+    def test_renewal_flag_off(self) -> None:
         sub = self.renewal_fixture()
         with self.assertRaises(WalletUnavailable):
             self.renew(sub)
 
     @override_settings(WALLET2_RENEWALS_ENABLED=True)
-    def test_multi_payment_claim_retained_without_cancelling_access(self):
+    def test_multi_payment_claim_retained_without_cancelling_access(self) -> None:
         sub = self.renewal_fixture()
         result = self.renew(sub)
         reviewer = get_user_model().objects.create_user(
@@ -385,14 +399,16 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assertEqual(sub.status, Subscription.Status.ACTIVE)
         self.assertFalse(Refund.objects.filter(payment_id=result.payment_id).exists())
 
-    def installment_fixture(self):
+    def installment_fixture(self) -> None:
         version = self.plan.current_version
+        if version is None:
+            self.fail("Expected plan current_version to be set.")
         version.terms = {"fixed_period_ends_at": (timezone.now() + timedelta(days=120)).isoformat()}
         version.save(update_fields=["terms"])
         self.price.installment_amounts_minor = [10000, 15000]
         self.price.save(update_fields=["installment_amounts_minor"])
 
-    def buy_installments(self, schedule=None):
+    def buy_installments(self, schedule: list[str] | None = None) -> CheckoutResult:
         return purchase_subscription(
             authenticated_user_id=self.user.pk,
             plan_id=self.plan.pk,
@@ -404,23 +420,26 @@ class WalletCheckoutIntegrationTests(TestCase):
         )
 
     @override_settings(WALLET2_INSTALLMENTS_ENABLED=True)
-    def test_first_and_next_installments_and_replay(self):
+    def test_first_and_next_installments_and_replay(self) -> None:
         self.installment_fixture()
         result = self.buy_installments()
         payment = Payment.objects.get(pk=result.payment_id)
         self.assertEqual(payment.installment_number, 1)
+        agreement = payment.installment_agreement
+        if agreement is None:
+            self.fail("Expected installment agreement to be created.")
         sub = Subscription.objects.get(pk=result.subscription_id)
         original_end = sub.current_period_ends_at
         second = pay_next_installment(
             authenticated_user_id=self.user.pk,
-            agreement_id=payment.installment_agreement_id,
+            agreement_id=agreement.pk,
             expected_number=2,
             quoted_millimes=15000,
             idempotency_key="installment-next-test",
         )
         replay = pay_next_installment(
             authenticated_user_id=self.user.pk,
-            agreement_id=payment.installment_agreement_id,
+            agreement_id=agreement.pk,
             expected_number=2,
             quoted_millimes=15000,
             idempotency_key="installment-next-test",
@@ -432,25 +451,25 @@ class WalletCheckoutIntegrationTests(TestCase):
         self.assertEqual(self.wallet.balance_millimes, 25000)
         self.assertEqual(sub.current_period_ends_at, original_end)
         self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 2)
-        payment.installment_agreement.refresh_from_db()
-        self.assertEqual(payment.installment_agreement.status, "completed")
+        agreement.refresh_from_db()
+        self.assertEqual(agreement.status, "completed")
 
     @override_settings(WALLET2_INSTALLMENTS_ENABLED=True)
-    def test_changed_installment_schedule_rejected(self):
+    def test_changed_installment_schedule_rejected(self) -> None:
         self.installment_fixture()
         with self.assertRaises(WalletUnavailable):
             self.buy_installments(["10000", "14000"])
         self.assert_unchanged()
 
     @override_settings(WALLET2_INSTALLMENTS_ENABLED=False)
-    def test_installment_flag_off(self):
+    def test_installment_flag_off(self) -> None:
         self.installment_fixture()
         with self.assertRaises(WalletUnavailable):
             self.buy_installments()
         self.assert_unchanged()
 
     @override_settings(WALLET2_UPGRADES_ENABLED=True)
-    def test_unqualified_upgrade_rejected(self):
+    def test_unqualified_upgrade_rejected(self) -> None:
         result = self.buy()
         sub = Subscription.objects.get(pk=result.subscription_id)
         with self.assertRaises(WalletUnavailable):
@@ -466,7 +485,7 @@ class WalletCheckoutIntegrationTests(TestCase):
             )
         self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 1)
 
-    def assert_unchanged(self):
+    def assert_unchanged(self) -> None:
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance_millimes, 50000)
         self.assertFalse(WalletEntry.objects.filter(source="purchase").exists())

@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from typing import Any
 from unittest import skipUnless
 
 from django.apps import apps
@@ -19,15 +20,21 @@ if apps.is_installed("apps.wallet2"):
 
 @skipUnless(apps.is_installed("apps.wallet2"), "Wallet pilot not installed")
 class LedgerArithmeticTests(SimpleTestCase):
-    def test_reconciled(self):
+    def test_reconciled(self) -> None:
         self.assertEqual(reconcile_amount(25000, 50000, 25000), 25000)
 
-    def test_mismatch(self):
+    def test_mismatch(self) -> None:
         with self.assertRaises(LedgerMismatch):
             reconcile_amount(25001, 50000, 25000)
 
-    def test_invalid_amounts(self):
-        for args in [(0, 0, 1), (-1, 1, 0), (True, 1, 0), (1.0, 1, 0)]:
+    def test_invalid_amounts(self) -> None:
+        invalid_args: list[tuple[Any, Any, Any]] = [
+            (0, 0, 1),
+            (-1, 1, 0),
+            (True, 1, 0),
+            (1.0, 1, 0),
+        ]
+        for args in invalid_args:
             with self.assertRaises(LedgerMismatch):
                 reconcile_amount(*args)
 
@@ -37,7 +44,7 @@ class LedgerArithmeticTests(SimpleTestCase):
     "Requires PostgreSQL wallet migrations",
 )
 class PostgresLedgerTests(TransactionTestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         user = get_user_model().objects.create_user(
             email="ledger-fixture@example.test",
             full_name="Ledger test",
@@ -60,7 +67,7 @@ class PostgresLedgerTests(TransactionTestCase):
             self.wallet.balance_millimes = 10000
             self.wallet.save(update_fields=["balance_millimes"])
 
-    def test_update_and_delete_denied(self):
+    def test_update_and_delete_denied(self) -> None:
         with self.assertRaises(IntegrityError), transaction.atomic():
             WalletEntry.objects.filter(pk=self.entry.pk).update(amount_millimes=1)
         with self.assertRaises(IntegrityError), transaction.atomic():
@@ -68,13 +75,13 @@ class PostgresLedgerTests(TransactionTestCase):
         self.entry.refresh_from_db()
         self.assertEqual(self.entry.amount_millimes, 10000)
 
-    def test_unbacked_balance_change_rejected(self):
+    def test_unbacked_balance_change_rejected(self) -> None:
         with self.assertRaises(IntegrityError), transaction.atomic():
             Wallet.objects.filter(pk=self.wallet.pk).update(balance_millimes=99999)
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.balance_millimes, 10000)
 
-    def test_unpaired_entry_rejected(self):
+    def test_unpaired_entry_rejected(self) -> None:
         with self.assertRaises(IntegrityError), transaction.atomic():
             WalletEntry.objects.create(
                 wallet=self.wallet,
@@ -86,11 +93,11 @@ class PostgresLedgerTests(TransactionTestCase):
             )
         self.assertEqual(WalletEntry.objects.filter(wallet=self.wallet).count(), 1)
 
-    def test_concurrent_debits_cannot_overdraw(self):
+    def test_concurrent_debits_cannot_overdraw(self) -> None:
         barrier = Barrier(2)
         wallet_id = self.wallet.pk
 
-        def debit(reference):
+        def debit(reference: str) -> bool:
             close_old_connections()
             try:
                 barrier.wait(timeout=10)

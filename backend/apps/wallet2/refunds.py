@@ -1,5 +1,7 @@
 """Test-only completion of approved, student-consented wallet refund claims."""
 
+from datetime import datetime
+from typing import overload
 from uuid import UUID
 
 from django.db import transaction
@@ -27,17 +29,19 @@ from platform_core.events import publish_after_commit
 from .accounting import post_event
 from .checkout import to_millimes
 from .ledger import assert_wallet_reconciled
-from .models import JournalEntry, Wallet, WalletEntry, WalletRefundConsent
+from .models import BankRefundEvidence, JournalEntry, Wallet, WalletEntry, WalletRefundConsent
 from .notifications import notify_wallet
 from .services import WalletUnavailable, next_balance
 
 
-def _enabled():
+def _enabled() -> None:
     if not wallet_refunds_enabled():
         raise WalletUnavailable("Wallet refund pilot is disabled.")
 
 
-def _lock_claim(claim_id, *, owner_id=None):
+def _lock_claim(
+    claim_id: UUID, *, owner_id: UUID | None = None
+) -> tuple[SubscriptionAccount, Subscription, RefundClaim, Payment]:
     query = RefundClaim.objects.select_related("payment")
     if owner_id is not None:
         query = query.filter(user_id=owner_id)
@@ -62,7 +66,7 @@ def _lock_claim(claim_id, *, owner_id=None):
     return account, subscription, claim, payment
 
 
-def _allocations(claim, payment):
+def _allocations(claim: RefundClaim, payment: Payment) -> list[tuple[Payment, int]]:
     total = claim.approved_amount_minor
     if type(total) is not int or total <= 0:
         raise WalletUnavailable("Invalid approved refund amount.")
@@ -104,7 +108,7 @@ def _allocations(claim, payment):
     return [(item, approved[item.pk]) for item in entries]
 
 
-def _verified_claim_owner(claim, user_id: UUID) -> User:
+def _verified_claim_owner(claim: RefundClaim, user_id: UUID) -> User:
     user = User.objects.filter(
         pk=user_id,
         is_active=True,
@@ -116,7 +120,7 @@ def _verified_claim_owner(claim, user_id: UUID) -> User:
     return user
 
 
-def _audit_consent(claim, *, actor: User, action: str) -> None:
+def _audit_consent(claim: RefundClaim, *, actor: User, action: str) -> None:
     record_audit(
         actor=actor,
         action=f"wallet2.refund_consent_{action}",
@@ -130,7 +134,9 @@ def _audit_consent(claim, *, actor: User, action: str) -> None:
 
 
 @transaction.atomic
-def consent_to_wallet_refund(*, claim_id, authenticated_user_id, approved_amount_minor):
+def consent_to_wallet_refund(
+    *, claim_id: UUID, authenticated_user_id: UUID, approved_amount_minor: int
+) -> WalletRefundConsent:
     """Consent to this exact amount and destination; no balance change."""
     _enabled()
     _, subscription, claim, payment = _lock_claim(claim_id, owner_id=authenticated_user_id)
@@ -173,7 +179,7 @@ def consent_to_wallet_refund(*, claim_id, authenticated_user_id, approved_amount
 
 
 @transaction.atomic
-def withdraw_wallet_refund_consent(*, claim_id, authenticated_user_id) -> None:
+def withdraw_wallet_refund_consent(*, claim_id: UUID, authenticated_user_id: UUID) -> None:
     """Revoke the wallet destination while leaving the approved claim available."""
     _enabled()
     _, _, claim, _ = _lock_claim(claim_id, owner_id=authenticated_user_id)
@@ -190,7 +196,39 @@ def withdraw_wallet_refund_consent(*, claim_id, authenticated_user_id) -> None:
         _audit_consent(claim, actor=user, action="withdrawn")
 
 
-def _settle_allocation(*, claim, payment, amount, wallet, now, bank_evidence=None):
+@overload
+def _settle_allocation(
+    *,
+    claim: RefundClaim,
+    payment: Payment,
+    amount: int,
+    wallet: Wallet,
+    now: datetime,
+    bank_evidence: None = None,
+) -> tuple[Refund, WalletEntry]: ...
+
+
+@overload
+def _settle_allocation(
+    *,
+    claim: RefundClaim,
+    payment: Payment,
+    amount: int,
+    wallet: Wallet,
+    now: datetime,
+    bank_evidence: BankRefundEvidence,
+) -> tuple[Refund, BankRefundEvidence]: ...
+
+
+def _settle_allocation(
+    *,
+    claim: RefundClaim,
+    payment: Payment,
+    amount: int,
+    wallet: Wallet,
+    now: datetime,
+    bank_evidence: BankRefundEvidence | None = None,
+) -> tuple[Refund, WalletEntry | BankRefundEvidence]:
     refund = Refund.objects.select_for_update().get(
         payment=payment, idempotency_key=f"claim:{claim.pk}:{payment.pk}"
     )
@@ -300,6 +338,12 @@ def _settle_allocation(*, claim, payment, amount, wallet, now, bank_evidence=Non
     refund.succeeded_at = now
     refund.revision += 1
     refund.save(update_fields=["status", "succeeded_at", "revision", "updated_at"])
+    if bank_evidence is not None:
+        transition_source_ref = bank_evidence.reference
+    else:
+        if credit is None:
+            raise WalletUnavailable("Claim requires financial review.")
+        transition_source_ref = str(credit.pk)
     RefundTransition.objects.create(
         refund=refund,
         from_status=Refund.Status.REQUESTED,
@@ -307,7 +351,7 @@ def _settle_allocation(*, claim, payment, amount, wallet, now, bank_evidence=Non
         source=RefundTransition.Source.ADMIN,
         reason_code=decision_code,
         idempotency_key=reference,
-        source_reference=bank_evidence.reference if bank_evidence else str(credit.pk),
+        source_reference=transition_source_ref,
         effective_at=now,
     )
     if bank_evidence is None:
@@ -322,11 +366,15 @@ def _settle_allocation(*, claim, payment, amount, wallet, now, bank_evidence=Non
             fully_refunded=target == Payment.Status.REFUNDED,
         )
     )
-    return refund, bank_evidence or credit
+    if bank_evidence is not None:
+        return refund, bank_evidence
+    if credit is None:
+        raise WalletUnavailable("Claim requires financial review.")
+    return refund, credit
 
 
 @transaction.atomic
-def complete_wallet_refund(*, claim_id, actor_id, reason):
+def complete_wallet_refund(*, claim_id: UUID, actor_id: UUID, reason: str) -> WalletEntry:
     """Credit every approved wallet allocation and converge access in one transaction."""
     _enabled()
     actor = User.objects.filter(pk=actor_id, is_active=True, status=User.Status.ACTIVE).first()
@@ -339,6 +387,8 @@ def complete_wallet_refund(*, claim_id, actor_id, reason):
         raise WalletUnavailable("Independent approver required.")
     allocations = _allocations(claim, payment)
     amount = claim.approved_amount_minor
+    if amount is None:
+        raise WalletUnavailable("Invalid approved refund amount.")
     if (
         not WalletRefundConsent.objects.select_for_update()
         .filter(

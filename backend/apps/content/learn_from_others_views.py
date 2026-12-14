@@ -172,7 +172,7 @@ class LearnFromOthersOptionsView(_LearnFromOthersView):
             }
             results.append(item)
             if is_selected:
-                selected_ids.append(item["id"])
+                selected_ids.append(str(item["id"]))
                 if selected is None:
                     selected = item
         if not results:

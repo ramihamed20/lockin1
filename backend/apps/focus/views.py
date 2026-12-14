@@ -309,7 +309,7 @@ class _ManagedStudyView(APIView):
                     .filter(pk=run_id, user=user)
                     .first()
                 )
-                if run is not None and run.sheet_id:
+                if run is not None and run.sheet is not None:
                     require_sheet_access(
                         user=user, learning_object=run.sheet, action="active_study"
                     )

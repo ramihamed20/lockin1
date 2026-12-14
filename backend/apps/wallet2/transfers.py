@@ -80,6 +80,7 @@ def _lock_account(account_id: UUID) -> SubscriptionAccount:
     )
     if (
         account is None
+        or account.primary_user_id is None
         or not User.objects.filter(
             pk=account.primary_user_id,
             is_active=True,
@@ -98,7 +99,7 @@ def _audit(
     topup: TransferTopup,
     action: str,
     *,
-    previous_reference=None,
+    previous_reference: str | None = None,
     source: str = "wallet2_internal",
     reason: str = "Transfer review",
 ) -> None:
@@ -149,6 +150,8 @@ def settle_topup_credit(
     (SubscriptionAccount -> TransferTopup) inside ``transaction.atomic()``.
     """
     if topup.status == TransferTopup.Status.CREDITED and topup.entry_id is not None:
+        if topup.entry is None:
+            raise WalletUnavailable("Transfer credit entry missing.")
         return topup.entry
     if (
         not topup.settlement_id
@@ -380,6 +383,7 @@ def review_transfer(
     replacing_manual_review = (
         topup.status == TransferTopup.Status.REVIEW
         and not topup.evidence_required
+        and old_reference is not None
         and bool(old_reference)
         and not old_reference.startswith(BANK_REFERENCE_PREFIX)
         and reference.startswith(BANK_REFERENCE_PREFIX)
@@ -436,6 +440,8 @@ def approve_transfer(*, actor_id: UUID, topup_id: UUID) -> WalletEntry:
     if topup.status == TransferTopup.Status.CREDITED:
         if topup.approved_by_id != actor.pk:
             raise WalletUnavailable("Transfer already approved.")
+        if topup.entry is None:
+            raise WalletUnavailable("Transfer credit entry missing.")
         return topup.entry
     if topup.status != TransferTopup.Status.REVIEW or not topup.settlement_id:
         raise WalletUnavailable("Transfer has not been reviewed.")

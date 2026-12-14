@@ -1,6 +1,8 @@
+from typing import Any
 from uuid import UUID
 
 from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -16,12 +18,14 @@ class GatewayEventView(APIView):
     authentication_classes = ()
     permission_classes = ()
 
-    def finalize_response(self, request, response, *args, **kwargs):
+    def finalize_response(
+        self, request: Request, response: Response, *args: Any, **kwargs: Any
+    ) -> Response:
         response = super().finalize_response(request, response, *args, **kwargs)
         response["Cache-Control"] = "no-store, private"
         return response
 
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         if not gateway_enabled():
             raise NotFound()
         if not request.is_secure():

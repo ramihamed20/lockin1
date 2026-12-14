@@ -9,6 +9,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.models import User
+
 from .learning_snapshot import exam_payload, student_exam_periods, student_learning_snapshot
 from .reading_preview import reading_plan_preview
 from .serializers import (
@@ -43,6 +45,8 @@ class StudentExamListPermission(StudyPlanV2Permission):
             return True
         from .v3_services import is_v3_enabled_for_user
 
+        if not isinstance(request.user, User):
+            return False
         return is_v3_enabled_for_user(request.user)[0]
 
 

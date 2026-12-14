@@ -21,6 +21,7 @@ Design invariants:
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -392,7 +393,8 @@ def build_written_exam_answer_event_kwargs(
     (if available) and `target_type='written_question'` for concept resolution.
     """
     snapshot = session.snapshot if isinstance(session.snapshot, dict) else {}
-    questions = snapshot.get("questions") if isinstance(snapshot.get("questions"), list) else []
+    raw_questions = snapshot.get("questions")
+    questions: list[Any] = raw_questions if isinstance(raw_questions, list) else []
     grades = session.grades if isinstance(session.grades, list) else []
     if question_index < 0 or question_index >= len(questions) or question_index >= len(grades):
         return None
@@ -589,7 +591,7 @@ def _record_backfill_candidate(
 
 
 @contextmanager
-def _source_ownership(source_name: str, *, dry_run: bool):
+def _source_ownership(source_name: str, *, dry_run: bool) -> Iterator[bool]:
     """Keep checkpoint ownership across independently committed pages."""
     if dry_run or connection.vendor != "postgresql":
         yield True
@@ -597,7 +599,8 @@ def _source_ownership(source_name: str, *, dry_run: bool):
     key = f"lockin.intelligence.backfill:{source_name}"
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0))", [key])
-        acquired = bool(cursor.fetchone()[0])
+        row = cursor.fetchone()
+        acquired = bool(row[0]) if row is not None else False
     try:
         yield acquired
     finally:
@@ -885,10 +888,13 @@ def _run_single_source(
                 # Emit grouped by session so a participant from an earlier session
                 # can never rewind the checkpoint at the end of a batch.
                 for fs_item in session_batch:
+                    ended_at = fs_item.ended_at
+                    if ended_at is None:
+                        continue
                     if user_id is None or fs_item.user_id == user_id:
                         rows.append(
                             (
-                                fs_item.ended_at,
+                                ended_at,
                                 str(fs_item.pk),
                                 build_focus_session_event_kwargs(fs_item),
                             )
@@ -896,7 +902,7 @@ def _run_single_source(
                     for fp_item in participants.get(fs_item.pk, []):
                         rows.append(
                             (
-                                fs_item.ended_at,
+                                ended_at,
                                 str(fs_item.pk),
                                 build_focus_participant_event_kwargs(fp_item),
                             )

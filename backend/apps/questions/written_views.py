@@ -327,13 +327,12 @@ class WrittenSubjectView(APIView):
                 if can_access_written_question(user=user, written_question=row).allowed
             ]
             if rows and not accessible_rows:
-                raise PermissionDenied(
-                    {
-                        "message": "A subscription is required for these written questions.",
-                        "code": "subscription_required",
-                        "locked": True,
-                    }
-                )
+                locked_detail: Any = {
+                    "message": "A subscription is required for these written questions.",
+                    "code": "subscription_required",
+                    "locked": True,
+                }
+                raise PermissionDenied(locked_detail)
             rows = accessible_rows
         attempts = {
             row.question_id: row
@@ -387,13 +386,12 @@ class WrittenAnswerView(APIView):
                     dedupe_key=f"locked:written:{user.id}:{question.id}:{timezone.now().strftime('%Y%m%d%H')}",
                     metadata={"action": "written"},
                 )
-                raise PermissionDenied(
-                    {
-                        "message": "An active subscription is required for this written question.",
-                        "code": access_decision.reason,
-                        "locked": True,
-                    }
-                )
+                denied_detail: Any = {
+                    "message": "An active subscription is required for this written question.",
+                    "code": access_decision.reason,
+                    "locked": True,
+                }
+                raise PermissionDenied(denied_detail)
             existing = WrittenAttempt.objects.filter(user=user, question=question).first()
             if existing:
                 return Response(result_payload(existing))

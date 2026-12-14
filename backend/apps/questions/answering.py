@@ -176,10 +176,12 @@ def retry_question(
                 ranking_eligible=True,
             )
         else:
-            award = XpTransaction.objects.filter(
+            existing_award = XpTransaction.objects.filter(
                 user=user, source_key=source_key, rule_code=RETRY_XP_RULE_CODE
             ).first()
-        if award is not None and award.source_event_id == receipt.id:
+            if existing_award is not None and existing_award.source_event_id == receipt.id:
+                points = existing_award.points
+        if created and award.source_event_id == receipt.id:
             points = award.points
     if created and not is_correct:
         _record_wrong(

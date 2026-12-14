@@ -1,19 +1,22 @@
 """Bounded, test-only financial console; no direct balance editing."""
 
 import csv
+from collections.abc import Iterable
 from datetime import timedelta
+from typing import Any
 from uuid import UUID
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
-from django.db.models import Count, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, OuterRef, Q, QuerySet, Subquery, Sum
 from django.http import HttpResponse
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -69,7 +72,7 @@ from .voucher_batches import (
 from .wallet_restrictions import wallet_restrictions_enabled
 
 
-def operator(request, *, write=False):
+def operator(request: Request, *, write: bool = False) -> User:
     if (
         not wallet_pilot_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
@@ -86,17 +89,17 @@ def operator(request, *, write=False):
     return user
 
 
-def total(queryset, field):
+def total(queryset: QuerySet[Any], field: str) -> str:
     return str(queryset.aggregate(amount=Sum(field))["amount"] or 0)
 
 
-def no_store(data):
+def no_store(data: dict[str, Any]) -> Response:
     response = Response(data)
     response["Cache-Control"] = "no-store, private"
     return response
 
 
-class AdminActionSerializer(serializers.Serializer):
+class AdminActionSerializer(serializers.Serializer[Any]):
     action = serializers.ChoiceField(
         choices=(
             "reveal_card",
@@ -125,7 +128,7 @@ class AdminActionSerializer(serializers.Serializer):
     reason = serializers.CharField(min_length=8, max_length=1000, required=False)
     attested = serializers.BooleanField(required=True)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         required = {
             "reveal_card": {"topup_id"},
             "review_card": {"topup_id", "amount_millimes"},
@@ -148,19 +151,19 @@ class AdminActionSerializer(serializers.Serializer):
         return attrs
 
 
-class GatewaySwitchSerializer(serializers.Serializer):
+class GatewaySwitchSerializer(serializers.Serializer[Any]):
     action = serializers.ChoiceField(choices=("toggle_autopay",))
     enabled = serializers.BooleanField(required=True)
     reason = serializers.CharField(min_length=8, max_length=300, required=True)
     attested = serializers.BooleanField(required=True)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if attrs["attested"] is not True:
             raise serializers.ValidationError("Explicit confirmation required.")
         return attrs
 
 
-class GatewayRecipientSerializer(serializers.Serializer):
+class GatewayRecipientSerializer(serializers.Serializer[Any]):
     action = serializers.ChoiceField(choices=("set_receiving_phone",))
     receiving_phone = serializers.RegexField(
         r"\A(?:09[24][0-9]{7})?\Z", allow_blank=True, max_length=10
@@ -169,13 +172,13 @@ class GatewayRecipientSerializer(serializers.Serializer):
     reason = serializers.CharField(min_length=8, max_length=300)
     attested = serializers.BooleanField()
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if attrs["attested"] is not True:
             raise serializers.ValidationError("Explicit confirmation required.")
         return attrs
 
 
-def receiving_phone_state():
+def receiving_phone_state() -> dict[str, Any]:
     entry = ConfigurationEntry.objects.filter(key="wallet.libyana_receiving_phone").first()
     return {"phone": entry.value if entry else "", "version": entry.version if entry else 1}
 
@@ -183,14 +186,16 @@ def receiving_phone_state():
 class WalletAdminPrivateView(APIView):
     permission_classes = [IsAuthenticated]
 
-    def finalize_response(self, request, response, *args, **kwargs):
+    def finalize_response(
+        self, request: Request, response: Response, *args: Any, **kwargs: Any
+    ) -> Response:
         response = super().finalize_response(request, response, *args, **kwargs)
         response["Cache-Control"] = "no-store, private"
         return response
 
 
 class WalletAccountingView(WalletAdminPrivateView):
-    def get(self, request):
+    def get(self, request: Request) -> Response | HttpResponse:
         user = operator(request)
         if not accounting_enabled():
             raise NotFound()
@@ -231,7 +236,7 @@ class WalletAccountingView(WalletAdminPrivateView):
 
 
 class WalletGatewayReviewView(WalletAdminPrivateView):
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         user = operator(request)
         if not gateway_enabled():
             raise NotFound()
@@ -287,7 +292,7 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
             else []
         )
 
-        def rows(items):
+        def rows(items: Iterable[GatewayObservation]) -> list[dict[str, Any]]:
             return [
                 {
                     "event_id": str(item.event_id),
@@ -300,7 +305,7 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
                 for item in items
             ]
 
-        def payment_rows(items):
+        def payment_rows(items: Iterable[TransferTopup]) -> list[dict[str, Any]]:
             return [
                 {
                     "id": str(t.pk),
@@ -382,7 +387,7 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
             }
         )
 
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         user = operator(request, write=True)
         if not gateway_enabled():
             raise NotFound()
@@ -391,9 +396,9 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
         if reserve_attempts([AttemptBudget(scope, key_hash, 300, 20)]) is None:
             raise Throttled(wait=300)
         if request.data.get("action") == "set_receiving_phone":
-            serializer = GatewayRecipientSerializer(data=request.data)
-            serializer.is_valid(raise_exception=True)
-            data = serializer.validated_data
+            recipient_serializer = GatewayRecipientSerializer(data=request.data)
+            recipient_serializer.is_valid(raise_exception=True)
+            data = recipient_serializer.validated_data
             try:
                 update_configuration(
                     key="wallet.libyana_receiving_phone",
@@ -406,10 +411,10 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
             except ValueError as error:
                 raise ValidationError({"detail": str(error)}) from None
             return no_store({"receiving_phone": receiving_phone_state()})
-        serializer = GatewaySwitchSerializer(data=request.data)
-        if not serializer.is_valid():
+        switch_serializer = GatewaySwitchSerializer(data=request.data)
+        if not switch_serializer.is_valid():
             raise ValidationError({"detail": "Invalid emergency switch action."})
-        d = serializer.validated_data
+        d = switch_serializer.validated_data
         try:
             state = set_autopay_emergency_switch(
                 actor=user,
@@ -422,7 +427,7 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
 
 
 class WalletAdminPilotView(WalletAdminPrivateView):
-    def get(self, request):
+    def get(self, request: Request) -> Response:
         user = operator(request)
         can_manage = has_operational_capability(user, "payments.manage")
         wallets = Wallet.objects.all()
@@ -476,8 +481,9 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                 BankRefundEvidence.objects.filter(claim_id=OuterRef("pk"))
                 .order_by()
                 .values("claim_id")
+                .annotate(debit_count=Count("pk"))
+                .values("debit_count")
             )
-            debits = debits.annotate(debit_count=Count("pk")).values("debit_count")
             claims = (
                 RefundClaim.objects.filter(
                     payment__method="wallet",
@@ -604,15 +610,15 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                         "reference": t.settlement_id if can_manage else None,
                         "statement_required": t.evidence_required
                         or (bank_enabled and t.channel == "bank"),
-                        "statement_reference": t.evidence_match
+                        "statement_reference": getattr(t, "evidence_match", None)
                         if can_manage
                         and bank_enabled
                         and t.channel == "bank"
-                        and not t.evidence_ambiguous
+                        and not getattr(t, "evidence_ambiguous", False)
                         else None,
                         "statement_ambiguous": bank_enabled
                         and t.channel == "bank"
-                        and t.evidence_ambiguous,
+                        and bool(getattr(t, "evidence_ambiguous", False)),
                         "created_at": t.created_at.isoformat(),
                     }
                     for t in topups[:50]
@@ -659,7 +665,7 @@ class WalletAdminPilotView(WalletAdminPrivateView):
         )
 
     @sensitive_variables("issued", "code")
-    def post(self, request):
+    def post(self, request: Request) -> Response:
         user = operator(request, write=True)
         scope = "wallet2_admin"
         key_hash = auth_attempt_fingerprint(scope=scope, identifier=str(user.pk), remote_address="")
@@ -703,7 +709,7 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                 if changed:
                     transaction.on_commit(
                         lambda: sync_libyana_topup_telegram_resolved(
-                            topup_id=item.pk, outcome="reject", reviewer=user.username
+                            topup_id=item.pk, outcome="reject", reviewer=user.username or ""
                         ),
                         robust=True,
                     )
@@ -717,18 +723,18 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                 )
                 return no_store({"id": str(item.pk), "status": item.status})
             if d["action"] == "approve_transfer":
-                item = approve_transfer(actor_id=user.pk, topup_id=d["topup_id"])
-                return no_store({"entry_id": str(item.pk)})
+                approved_entry = approve_transfer(actor_id=user.pk, topup_id=d["topup_id"])
+                return no_store({"entry_id": str(approved_entry.pk)})
             if d["action"] == "request_funding":
-                item = request_funding(
+                funding = request_funding(
                     actor_id=user.pk,
                     reference=d["reference"],
                     amount_millimes=int(d["amount_millimes"]),
                 )
-                return no_store({"id": str(item.pk)})
+                return no_store({"id": str(funding.pk)})
             if d["action"] == "approve_funding":
-                item = approve_funding(actor_id=user.pk, funding_id=d["funding_id"])
-                return no_store({"id": str(item.pk), "approved": True})
+                funding = approve_funding(actor_id=user.pk, funding_id=d["funding_id"])
+                return no_store({"id": str(funding.pk), "approved": True})
             if d["action"] == "request_batch":
                 batch = request_batch(
                     actor_id=user.pk,
@@ -747,12 +753,12 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                         "batch_id": str(issued.batch_id),
                         "quantity": issued.quantity,
                         "issued": True,
-                        "codes": [item.code for item in issued.vouchers],
+                        "codes": [voucher.code for voucher in issued.vouchers],
                     }
                 )
-            item = issue_voucher(actor_id=user.pk, funding_id=d["funding_id"])
+            voucher = issue_voucher(actor_id=user.pk, funding_id=d["funding_id"])
             # One-time disclosure; never returned by GET or logged here.
-            return no_store({"voucher_id": str(item.voucher_id), "code": item.code})
+            return no_store({"voucher_id": str(voucher.voucher_id), "code": voucher.code})
         except (ValueError, ObjectDoesNotExist):
             raise ValidationError(
                 {"detail": "Action unavailable. Refresh and verify review state."}

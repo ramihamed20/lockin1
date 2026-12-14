@@ -1,8 +1,11 @@
 """Read-only candidate quotes. Checkout always revalidates under locks."""
 
+from typing import Any
+
 from django.conf import settings
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.entitlements.free_access import free_access_ends_at
 from apps.payments.installments import (
     installment_snapshot,
@@ -18,14 +21,14 @@ from apps.product_catalog.selectors import (
     plan_version_available_to_user,
 )
 from apps.refunds.models import Refund, RefundClaim
-from apps.subscriptions.models import Subscription
+from apps.subscriptions.models import Subscription, SubscriptionAccount
 from apps.subscriptions.services import paid_period_window
 
 from .checkout import to_millimes
 from .trials import conversion_trial
 
 
-def checkout_quotes(user, account):
+def checkout_quotes(user: User, account: SubscriptionAccount | None) -> list[dict[str, Any]]:
     if not account or free_access_ends_at(user) is not None:
         return []
     if (
@@ -47,6 +50,7 @@ def checkout_quotes(user, account):
         )
     )
     agreements = list(InstallmentAgreement.objects.filter(account=account, status="active")[:2])
+    sub: Subscription | None
     if agreements:
         if (
             len(agreements) != 1
@@ -76,6 +80,7 @@ def checkout_quotes(user, account):
         if (
             snapshot.next_number is None
             or snapshot.next_number < 2
+            or snapshot.next_amount_minor is None
             or snapshot.pending_number is not None
         ):
             return []
@@ -113,7 +118,7 @@ def checkout_quotes(user, account):
     ):
         return []
     eligibilities = price_eligibilities(user=user)
-    result = []
+    result: list[dict[str, Any]] = []
     used_offer = Payment.objects.filter(
         account=account, status__in=("succeeded", "partially_refunded", "refunded")
     ).exists()
@@ -132,7 +137,8 @@ def checkout_quotes(user, account):
                 continue
             if price.first_subscription_only and ((sub and not trial) or used_offer):
                 continue
-            if fixed_period_end(version) is not None and fixed_period_end(version) <= now:
+            term_end = fixed_period_end(version)
+            if term_end is not None and term_end <= now:
                 continue
             if purchase_block_reason(subscription=sub, price=price, now=now):
                 continue
@@ -147,7 +153,7 @@ def checkout_quotes(user, account):
                     if (
                         not getattr(settings, "WALLET2_RENEWALS_ENABLED", False)
                         or sub.plan_version_id != version.pk
-                        or fixed_period_end(version) is not None
+                        or term_end is not None
                         or price.eligibility not in ("", Price.Eligibility.LOYALTY_2026)
                     ):
                         continue
@@ -156,7 +162,7 @@ def checkout_quotes(user, account):
                 if price.eligibility not in ("", Price.Eligibility.LOYALTY_2026):
                     continue
                 mode = "trial_conversion" if trial else "new"
-            base = {
+            base: dict[str, Any] = {
                 "mode": mode,
                 "title": version.title,
                 "plan_id": str(plan.pk),
@@ -167,15 +173,15 @@ def checkout_quotes(user, account):
                     to_millimes(price.amount_minor, price.currency_exponent, price.currency)
                 ),
             }
-            if term_end := fixed_period_end(version):
+            if term_end is not None:
                 base["term_ends_at"] = term_end.isoformat()
-            if sub:
+            if sub and sub.current_period_ends_at is not None:
                 base.update(
                     subscription_id=str(sub.pk),
                     expected_revision=str(sub.revision),
                     period_ends_at=sub.current_period_ends_at.isoformat(),
                 )
-            if trial and trial.trial_ends_at > now:
+            if trial and trial.trial_ends_at is not None and trial.trial_ends_at > now:
                 start, _ = paid_period_window(subscription=trial, price=price, effective_at=now)
                 base["paid_starts_at"] = start.isoformat()
             result.append(base)

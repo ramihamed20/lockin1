@@ -118,7 +118,7 @@ def replan_user_v3(
     from .learning_snapshot import student_exam_schedules
 
     for plan in active_plans:
-        period = periods_by_id.get(plan.exam_period_id)
+        period = periods_by_id.get(plan.exam_period_id) if plan.exam_period_id is not None else None
         if period is not None:
             target = exam_plan_target_date(period, student_exam_schedules(user=user, period=period))
         elif (
@@ -409,24 +409,24 @@ def replan_user_v3(
                 fixed_subject.get(subject_key, today), fixed_item.scheduled_date
             )
     for unit in checkpoint_units:
-        target = pool_by_key[unit.key]
-        version_id = target.content_version_id
+        target_pool = pool_by_key[unit.key]
+        version_id = target_pool.content_version_id
         reading_keys = reading_keys_by_version.get(version_id, []) if version_id else []
         required_keys = [
             key
             for key in reading_keys
-            if pool_by_key[key].source_file_id == target.source_file_id
-            and pool_by_key[key].edition == target.edition
-            and (pool_by_key[key].page_start or 0) <= (target.page_end or 0)
+            if pool_by_key[key].source_file_id == target_pool.source_file_id
+            and pool_by_key[key].edition == target_pool.edition
+            and (pool_by_key[key].page_start or 0) <= (target_pool.page_end or 0)
         ]
-        fixed_before = fixed_reading[version_id, target.source_file_id, target.edition]
+        fixed_before = fixed_reading[version_id, target_pool.source_file_id, target_pool.edition]
         earliest = max(
             [
                 unit.earliest,
                 *(
                     reading.scheduled_date
                     for reading in fixed_before
-                    if (reading.page_start or 0) <= (target.page_end or 0)
+                    if (reading.page_start or 0) <= (target_pool.page_end or 0)
                 ),
             ]
         )

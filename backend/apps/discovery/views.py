@@ -53,9 +53,9 @@ class SearchView(APIView):
             free_sheet_ids: set[str] = set()
             for id_set in resolve_free_sheet_ids_for_subjects(subjects).values():
                 free_sheet_ids.update(str(item) for item in id_set)
-            sanitized = []
+            payload_results: list[dict[str, object]] = []
             for item in results:
-                entry = dict(item)
+                entry: dict[str, object] = dict(item)
                 kind = str(entry.get("kind") or entry.get("resource_kind") or "")
                 resource_id = str(entry.get("learning_object_id") or entry.get("id") or "")
                 is_free = resource_id in free_sheet_ids
@@ -70,15 +70,16 @@ class SearchView(APIView):
                     entry.pop("body", None)
                     entry.pop("summary", None)
                     entry.pop("excerpt", None)
-                sanitized.append(entry)
-            results = sanitized
+                payload_results.append(entry)
         else:
-            results = [{**item, "is_free": False, "is_locked": False} for item in results]
+            payload_results = [
+                {**dict(item), "is_free": False, "is_locked": False} for item in results
+            ]
         return Response(
             {
-                "count": len(results),
+                "count": len(payload_results),
                 "next": None,
                 "previous": None,
-                "results": results,
+                "results": payload_results,
             }
         )

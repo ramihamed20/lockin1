@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from django.conf import settings
@@ -21,6 +22,11 @@ from .models import (
     SubjectFreeAccessPolicy,
 )
 from .services import entitlement_decision
+
+if TYPE_CHECKING:
+    from apps.assessments.models import Quiz
+    from apps.content.models import CatalogSubject, LearningObject
+    from apps.questions.models import WrittenQuestion
 
 # Actions that Free Access 1.0 NEVER unlocks on its own.
 PAID_ONLY_ACTIONS = frozenset(
@@ -120,7 +126,7 @@ def has_question_bank_access(user: User, at: datetime | None = None) -> bool:
     )
 
 
-def _published_sheets_by_subject_ids(subjects: list) -> dict[UUID, list[UUID]]:
+def _published_sheets_by_subject_ids(subjects: list[CatalogSubject]) -> dict[UUID, list[UUID]]:
     """Batch-load published PDF sheet IDs per CatalogSubject in canonical content order."""
 
     from apps.content.models import LearningObject, LearningObjectVersion
@@ -129,8 +135,9 @@ def _published_sheets_by_subject_ids(subjects: list) -> dict[UUID, list[UUID]]:
         return {}
     node_to_subjects: dict[str, list[UUID]] = {}
     for subject in subjects:
-        if subject.source_node_id and getattr(subject, "source_node", None) is not None:
-            path = subject.source_node.path.rstrip("/")
+        source_node = subject.source_node
+        if source_node is not None:
+            path = source_node.path.rstrip("/")
             node_to_subjects.setdefault(path, []).append(subject.id)
 
     if not node_to_subjects:
@@ -166,7 +173,7 @@ def _published_sheets_by_subject_ids(subjects: list) -> dict[UUID, list[UUID]]:
 
 
 def resolve_free_sheet_ids_for_subjects(
-    subjects: Iterable,
+    subjects: Iterable[CatalogSubject],
     *,
     at: datetime | None = None,
 ) -> dict[UUID, set[UUID]]:
@@ -229,15 +236,15 @@ def resolve_free_sheet_ids_for_subjects(
 
 
 def resolve_free_past_exam_targets_for_subjects(
-    subjects: Iterable,
+    subjects: Iterable[CatalogSubject],
     *,
     at: datetime | None = None,
-) -> dict[UUID, dict[str, set]]:
+) -> dict[UUID, dict[str, set[Any]]]:
     """Batch-resolve subject-level free past-year exam rules per CatalogSubject."""
 
     subject_list = list(subjects)
 
-    def _empty() -> dict[str, set]:
+    def _empty() -> dict[str, set[Any]]:
         return {"learning_object_ids": set(), "quiz_ids": set(), "exam_labels": set()}
 
     if not subject_list:
@@ -254,7 +261,7 @@ def resolve_free_past_exam_targets_for_subjects(
         ).prefetch_related("past_exam_rules")
     }
 
-    result: dict[UUID, dict[str, set]] = {}
+    result: dict[UUID, dict[str, set[Any]]] = {}
     for subject in subject_list:
         bucket = _empty()
         policy = policies.get(subject.id)
@@ -277,7 +284,7 @@ def resolve_free_past_exam_targets_for_subjects(
     return result
 
 
-def subject_for_learning_object(learning_object) -> object | None:
+def subject_for_learning_object(learning_object: LearningObject) -> CatalogSubject | None:
     """Resolve the CatalogSubject owning a published LearningObject via its academic node path."""
 
     from apps.content.models import CatalogSubject
@@ -303,9 +310,9 @@ def subject_for_learning_object(learning_object) -> object | None:
 
 
 def is_sheet_free(
-    learning_object,
+    learning_object: LearningObject,
     *,
-    subject=None,
+    subject: CatalogSubject | None = None,
     at: datetime | None = None,
 ) -> bool:
     """Authoritative check whether a single LearningObject is currently free."""
@@ -322,9 +329,9 @@ def is_sheet_free(
 
 
 def is_past_exam_sheet_free(
-    learning_object,
+    learning_object: LearningObject,
     *,
-    subject=None,
+    subject: CatalogSubject | None = None,
     at: datetime | None = None,
 ) -> bool:
     """True if sheet past-years are free via free sheet or FreePastExamRule."""
@@ -347,9 +354,9 @@ def is_past_exam_sheet_free(
 def can_access_sheet(
     *,
     user: User,
-    learning_object,
+    learning_object: LearningObject,
     action: str = "view",
-    subject=None,
+    subject: CatalogSubject | None = None,
     skip_scope_check: bool = False,
     at: datetime | None = None,
 ) -> ResourceAccessDecision:
@@ -443,9 +450,9 @@ def can_access_sheet(
 def require_sheet_access(
     *,
     user: User,
-    learning_object,
+    learning_object: LearningObject,
     action: str = "view",
-    subject=None,
+    subject: CatalogSubject | None = None,
     skip_scope_check: bool = False,
 ) -> ResourceAccessDecision:
     decision = can_access_sheet(
@@ -466,21 +473,20 @@ def require_sheet_access(
                 dedupe_key=f"locked:{user.id}:{learning_object.id}:{action}:{timezone.now().strftime('%Y%m%d%H')}",
                 metadata={"action": action},
             )
-        raise PermissionDenied(
-            detail={
-                "message": "An active Lock-in subscription is required for this study resource.",
-                "code": decision.reason,
-                "entitlement": decision.entitlement_code or "content.premium",
-                "locked": True,
-            }
-        )
+        denied_detail: Any = {
+            "message": "An active Lock-in subscription is required for this study resource.",
+            "code": decision.reason,
+            "entitlement": decision.entitlement_code or "content.premium",
+            "locked": True,
+        }
+        raise PermissionDenied(detail=denied_detail)
     return decision
 
 
 def can_access_written_question(
     *,
     user: User,
-    written_question,
+    written_question: WrittenQuestion,
     at: datetime | None = None,
 ) -> ResourceAccessDecision:
     """Resource-level access check for a WrittenQuestion."""
@@ -495,7 +501,7 @@ def can_access_written_question(
         return ResourceAccessDecision(
             allowed=False, reason="subscription_required", access_tier=tier
         )
-    if written_question.source_learning_object_id:
+    if written_question.source_learning_object is not None:
         if is_sheet_free(
             written_question.source_learning_object,
             subject=written_question.subject,
@@ -522,7 +528,9 @@ def can_access_written_question(
     return ResourceAccessDecision(allowed=False, reason="subscription_required", access_tier=tier)
 
 
-def can_access_quiz(*, user: User, quiz, at: datetime | None = None) -> ResourceAccessDecision:
+def can_access_quiz(
+    *, user: User, quiz: Quiz, at: datetime | None = None
+) -> ResourceAccessDecision:
     """Resource-level access check for a subject-level Quiz / past-year exam."""
 
     current = at or timezone.now()
@@ -597,10 +605,10 @@ def check_free_written_ai_budget(user: User, at: datetime | None = None) -> tupl
 def reserve_free_written_ai_call(
     *,
     user: User,
-    subject=None,
-    learning_object=None,
+    subject: CatalogSubject | None = None,
+    learning_object: LearningObject | None = None,
     dedupe_key: str = "",
-    metadata: dict | None = None,
+    metadata: dict[str, Any] | None = None,
     at: datetime | None = None,
 ) -> tuple[bool, str, int]:
     """Atomically reserve one free-user written AI call under a PostgreSQL row lock.
@@ -660,11 +668,11 @@ def record_free_access_event(
     *,
     event_type: str,
     user: User,
-    subject=None,
-    learning_object=None,
+    subject: CatalogSubject | None = None,
+    learning_object: LearningObject | None = None,
     dedupe_key: str = "",
     cost_millicents: int = 0,
-    metadata: dict | None = None,
+    metadata: dict[str, Any] | None = None,
     access_tier: str | None = None,
 ) -> FreeAccessEvent | None:
     """Idempotently record a real Free Access analytics event (deduped when dedupe_key is set)."""

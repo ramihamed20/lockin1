@@ -821,9 +821,9 @@ def create_study_plan(user: User, data: dict[str, Any]) -> dict[str, Any]:
 
     if goal_type == StudyPlan.GoalType.EXAM_PERIOD:
         if exam_period is None:
-            exam_period = (
-                student_exam_periods(user=user).filter(pk=data.get("exam_period_id")).first()
-            )
+            exam_period_id = data.get("exam_period_id")
+            if exam_period_id is not None:
+                exam_period = student_exam_periods(user=user).filter(pk=exam_period_id).first()
         if exam_period is None:
             raise ValidationError({"exam_period_id": "Exam period is not available for you."})
         target_date = exam_plan_target_date(

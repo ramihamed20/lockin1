@@ -22,7 +22,7 @@ from .models import BankRefundEvidence, WalletRefundConsent
 from .settlements import MAX_STATEMENT_BYTES, StatementRejected, _unique_keys
 
 
-def _uuid(value):
+def _uuid(value: object) -> UUID:
     if not isinstance(value, str) or len(value) != 36:
         raise ValueError("Invalid identifier.")
     parsed = UUID(value)
@@ -109,14 +109,18 @@ def import_bank_refund_evidence(*, body: bytes, key_id: str, signature: bytes) -
         ):
             return False
         raise StatementRejected("Bank debit conflicts with recorded evidence.")
-    consent = WalletRefundConsent.objects.filter(
-        claim=claim,
-        bank_destination=destination,
-        user_id=claim.user_id,
-        amount_minor=claim.approved_amount_minor,
-        withdrawn_at__isnull=True,
-        accepted_at__lte=occurred,
-    ).first()
+    consent = (
+        WalletRefundConsent.objects.filter(
+            claim=claim,
+            bank_destination=destination,
+            user_id=claim.user_id,
+            amount_minor=claim.approved_amount_minor,
+            withdrawn_at__isnull=True,
+            accepted_at__lte=occurred,
+        ).first()
+        if claim.approved_amount_minor is not None
+        else None
+    )
     refund = (
         Refund.objects.select_related("payment")
         .filter(

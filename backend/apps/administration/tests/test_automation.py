@@ -288,10 +288,9 @@ def test_question_job_validation_review_import_and_separate_publication():
 
     base = f"/api/v1/operations/admin/content/sheets/{sheet_id}"
     student = APIClient()
-    student.force_authenticate(create_user())
+    student.force_authenticate(create_user(with_trial=True))
     response = student.get(f"/api/v1/focus/managed-active-study/sheets/{sheet_id}")
-    assert response.status_code == 400
-    assert "Active Study is not available for this sheet" in response.json()["error"]["message"]
+    assert response.status_code == 403
     assert (
         student.post(
             f"{base}/actions", {"action": "publish", "expected_revision": sheet.revision}

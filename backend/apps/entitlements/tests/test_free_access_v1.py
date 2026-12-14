@@ -100,7 +100,7 @@ def _setup_subject_with_sheets(
         title=f"{subject_slug}-node-{uuid4().hex[:6]}",
         slug=f"{subject_slug}-node-{uuid4().hex[:6]}",
         kind=EducationNode.Kind.SUBJECT,
-        path=f"{program_code}/{cohort_code}/{subject_slug}-{uuid4().hex[:6]}",
+        path=f"/{program_code}/{cohort_code}/{subject_slug}-{uuid4().hex[:6]}/",
         is_discoverable=True,
     )
     cohort.content_nodes.add(node)
@@ -614,7 +614,7 @@ def test_batch_free_sheet_resolution_avoids_n_plus_1_queries(django_assert_max_n
 def test_concurrent_written_ai_budget_reservation_prevents_overrun() -> None:
     from concurrent.futures import ThreadPoolExecutor
 
-    from django.db import close_old_connections
+    from django.db import connections
 
     from apps.entitlements.free_access_policy import reserve_free_written_ai_call
 
@@ -630,7 +630,7 @@ def test_concurrent_written_ai_budget_reservation_prevents_overrun() -> None:
     users = [_make_user(f"race-user-{i}@example.test") for i in range(4)]
 
     def _attempt(idx: int) -> bool:
-        close_old_connections()
+        connections.close_all()
         try:
             ok, _, _ = reserve_free_written_ai_call(
                 user=users[idx % len(users)],
@@ -638,10 +638,11 @@ def test_concurrent_written_ai_budget_reservation_prevents_overrun() -> None:
             )
             return ok
         finally:
-            close_old_connections()
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         outcomes = list(pool.map(_attempt, range(8)))
+    connections.close_all()
 
     assert sum(1 for ok in outcomes if ok) == 3
     assert (
@@ -682,7 +683,7 @@ def test_practice_image_free_access_uses_managed_file_relation() -> None:
     client = _client(student)
     response = client.get(f"/api/v1/files/{image.id}/view")
     assert response.status_code == 200
-    response.close()
+    assert b"".join(response.streaming_content) == b"test"
     assert client.get(f"/api/v1/files/{image.id}/download").status_code == 404
     practice.is_published = False
     practice.save(update_fields=("is_published",))

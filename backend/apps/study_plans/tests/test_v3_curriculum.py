@@ -206,7 +206,7 @@ def test_published_question_batch_is_issued_and_completed_by_real_answers(
         with django_capture_on_commit_callbacks(execute=True):
             assert client.post(answer_path, payload, format="json").status_code == 201
         exam.refresh_from_db()
-        expected = "completed" if question_id == exam.question_ids[-1] else "planned"
+        expected = "completed" if question_id == exam.question_ids[-1] else "in_progress"
         assert exam.status == expected
     assert exam.evidence_source == "objective"
     before = XpTransaction.objects.filter(user=user).count()

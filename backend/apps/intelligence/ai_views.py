@@ -397,6 +397,7 @@ class AdminAIArtifactReviewView(APIView):
                     raise ValidationError({"concept": "No unambiguous mapping candidate."})
             elif (
                 not artifact.source_version_id
+                or not artifact.source_learning_object_id
                 or not LearningObject.objects.filter(
                     pk=artifact.source_learning_object_id,
                     published_version_id=artifact.source_version_id,

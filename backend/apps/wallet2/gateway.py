@@ -307,7 +307,7 @@ def receive_event(
         "ascii"
     )
     transfer_digest = _digest("test-transfer" if synthetic else "transfer", transfer_tuple)
-    state = GatewayObservation.State.TEST
+    state: str = GatewayObservation.State.TEST
     if not synthetic:
         with connection.cursor() as cursor:
             cursor.execute(

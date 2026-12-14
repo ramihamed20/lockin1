@@ -433,7 +433,7 @@ def _mark_model_deprecated(model: AIModelRegistry, reason: str) -> None:
 
 
 def _normalize_decision_questions(
-    questions: dict[str, dict[str, Any]] | list[dict[str, Any]] | None,
+    questions: dict[str, dict[str, Any]] | list[Any] | None,
 ) -> dict[str, dict[str, Any]]:
     """Normalize Decisions API questions into Google's official map schema.
 

@@ -1,5 +1,7 @@
 """Opt-in transfer tests; no actual provider or payment is contacted."""
 
+from __future__ import annotations
+
 from unittest import skipUnless
 from unittest.mock import patch
 
@@ -8,6 +10,8 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
+
+from apps.accounts.models import User
 
 if apps.is_installed("apps.wallet2"):
     from apps.subscriptions.models import SubscriptionAccount
@@ -20,7 +24,7 @@ if apps.is_installed("apps.wallet2"):
 @skipUnless(apps.is_installed("apps.wallet2"), "Wallet pilot not installed")
 @override_settings(WALLET2_ENABLED=True, WALLET2_TRANSFERS_ENABLED=True)
 class TransferTests(TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         users = get_user_model().objects
         now = timezone.now()
         self.owner = users.create_user(
@@ -41,7 +45,12 @@ class TransferTests(TestCase):
         guard.start()
         self.addCleanup(guard.stop)
 
-    def request(self, key="transfer-test-001", amount=10000, user=None):
+    def request(
+        self,
+        key: str = "transfer-test-001",
+        amount: int = 10000,
+        user: User | None = None,
+    ) -> TransferTopup:
         return request_topup(
             account_id=self.account.pk,
             authenticated_user_id=(user or self.owner).pk,
@@ -50,7 +59,12 @@ class TransferTests(TestCase):
             idempotency_key=key,
         )
 
-    def review(self, topup, reference="libyana:test:1", amount=10000):
+    def review(
+        self,
+        topup: TransferTopup,
+        reference: str = "libyana:test:1",
+        amount: int = 10000,
+    ) -> TransferTopup:
         return review_transfer(
             actor_id=self.a.pk,
             topup_id=topup.pk,
@@ -58,24 +72,24 @@ class TransferTests(TestCase):
             confirmed_amount_millimes=amount,
         )
 
-    def test_request_and_replay(self):
+    def test_request_and_replay(self) -> None:
         self.assertEqual(self.request().pk, self.request().pk)
         self.assertFalse(WalletEntry.objects.exists())
         with self.assertRaises(ValueError):
             self.request(amount=20000)
 
-    def test_owner_required(self):
+    def test_owner_required(self) -> None:
         with self.assertRaises(WalletUnavailable):
             self.request(user=self.a)
 
-    def test_exact_amount_and_channel_required(self):
+    def test_exact_amount_and_channel_required(self) -> None:
         topup = self.request()
         for reference, amount in [("bank:test:1", 10000), ("libyana:test:1", 20000)]:
             with self.assertRaises(ValueError):
                 self.review(topup, reference, amount)
         self.assertFalse(FundingReference.objects.exists())
 
-    def test_credit_and_retry(self):
+    def test_credit_and_retry(self) -> None:
         topup = self.request()
         self.review(topup)
         self.assertFalse(WalletEntry.objects.exists())
@@ -86,25 +100,25 @@ class TransferTests(TestCase):
         topup.refresh_from_db()
         self.assertEqual(topup.status, TransferTopup.Status.CREDITED)
 
-    def test_no_self_approval(self):
+    def test_no_self_approval(self) -> None:
         topup = self.request()
         self.review(topup)
         with self.assertRaises(WalletUnavailable):
             approve_transfer(actor_id=self.a.pk, topup_id=topup.pk)
         self.assertFalse(WalletEntry.objects.exists())
 
-    def test_duplicate_reference(self):
+    def test_duplicate_reference(self) -> None:
         self.review(self.request())
         with self.assertRaises(WalletUnavailable):
             self.review(self.request(key="transfer-test-002"))
 
-    def test_voucher_reference_collision(self):
+    def test_voucher_reference_collision(self) -> None:
         FundingReference.objects.create(reference="libyana:test:1", purpose="voucher")
         with self.assertRaises(WalletUnavailable):
             self.review(self.request())
         self.assertFalse(WalletEntry.objects.exists())
 
-    def test_frozen_wallet(self):
+    def test_frozen_wallet(self) -> None:
         topup = self.request()
         self.review(topup)
         Wallet.objects.create(account=self.account, frozen=True)
@@ -112,7 +126,7 @@ class TransferTests(TestCase):
             approve_transfer(actor_id=self.b.pk, topup_id=topup.pk)
         self.assertFalse(WalletEntry.objects.exists())
 
-    def test_cancel_pending(self):
+    def test_cancel_pending(self) -> None:
         topup = self.request()
         result = cancel_topup(
             account_id=self.account.pk, authenticated_user_id=self.owner.pk, topup_id=topup.pk
@@ -122,6 +136,6 @@ class TransferTests(TestCase):
             self.review(topup)
 
     @override_settings(WALLET2_TRANSFERS_ENABLED=False)
-    def test_disabled(self):
+    def test_disabled(self) -> None:
         with self.assertRaises(WalletUnavailable):
             self.request()

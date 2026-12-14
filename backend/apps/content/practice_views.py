@@ -75,7 +75,7 @@ class PracticeCheckSerializer(StrictSerializer):
     attempt_key = serializers.UUIDField(required=False)
 
 
-def _free_practice_set_ids(subjects: list) -> set[UUID]:
+def _free_practice_set_ids(subjects: list[CatalogSubject]) -> set[UUID]:
     from apps.entitlements.free_access_policy import (
         is_free_access_v1_enabled,
         resolve_free_sheet_ids_for_subjects,
@@ -107,13 +107,12 @@ def _require_practice_access(user: User, practice_set: PracticeSet) -> None:
     subject = practice_set.subject
     if practice_set.id in _free_practice_set_ids([subject]):
         return
-    raise PermissionDenied(
-        {
-            "message": "An active subscription is required for this practice set.",
-            "code": "subscription_required",
-            "locked": True,
-        }
-    )
+    detail: Any = {
+        "message": "An active subscription is required for this practice set.",
+        "code": "subscription_required",
+        "locked": True,
+    }
+    raise PermissionDenied(detail)
 
 
 class PracticeDirectoryView(APIView):

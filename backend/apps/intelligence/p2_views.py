@@ -577,7 +577,7 @@ class StudentStarmoActionView(APIView):
             raise ValidationError({"detail": str(exc)}) from exc
 
 
-class ReaderChatInput(serializers.Serializer):
+class ReaderChatInput(serializers.Serializer[Any]):
     message = serializers.CharField(max_length=1600)
     document_id = serializers.UUIDField()
     version_id = serializers.UUIDField()

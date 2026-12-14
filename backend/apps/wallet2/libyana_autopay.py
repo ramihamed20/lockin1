@@ -26,6 +26,7 @@ from django.db.models import Q
 
 from apps.accounts.models import User
 from apps.audit.models import AuditRecord
+from apps.subscriptions.models import SubscriptionAccount
 from apps.system_configuration.models import ConfigurationEntry
 from apps.system_configuration.services import get_configuration_value, update_configuration
 from platform_core.wallet_environment import staging_wallet_environment
@@ -80,8 +81,8 @@ def staging_test_auto_credit_configured() -> bool:
     ):
         return False
     try:
-        UUID(str(settings.LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID))
-        UUID(str(settings.LIBYANA_STAGING_SMS_TEST_DEVICE_ID))
+        UUID(str(getattr(settings, "LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID", None)))
+        UUID(str(getattr(settings, "LIBYANA_STAGING_SMS_TEST_DEVICE_ID", None)))
     except (AttributeError, ValueError, TypeError):
         return False
     return True
@@ -326,15 +327,22 @@ def notify_staging_test_credit(topup_id: UUID) -> None:
         logger.warning("Staging test credit notification failed for %s", topup_id)
 
 
-def _credit_staging_sms_test(*, account, topup, observation, now) -> bool:
+def _credit_staging_sms_test(
+    *,
+    account: SubscriptionAccount,
+    topup: TransferTopup,
+    observation: GatewayObservation,
+    now: datetime,
+) -> bool:
     """Called only for a freshly matched signed event under gateway/account locks."""
     from .transfers import settle_topup_credit
 
     if not staging_test_auto_credit_configured():
         return False
     if (
-        account.pk != UUID(str(settings.LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID))
-        or observation.device_id != UUID(str(settings.LIBYANA_STAGING_SMS_TEST_DEVICE_ID))
+        account.pk != UUID(str(getattr(settings, "LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID", "")))
+        or observation.device_id
+        != UUID(str(getattr(settings, "LIBYANA_STAGING_SMS_TEST_DEVICE_ID", "")))
         or topup.amount_millimes != 1000
         or observation.amount_millimes != 1000
         or observation.state != GatewayObservation.State.MATCHED

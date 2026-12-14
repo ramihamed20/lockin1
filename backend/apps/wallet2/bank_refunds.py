@@ -35,7 +35,9 @@ def bank_refunds_enabled() -> bool:
 
 
 @transaction.atomic
-def select_bank_refund(*, claim_id, user_id, approved_amount_minor, destination):
+def select_bank_refund(
+    *, claim_id: UUID, user_id: UUID, approved_amount_minor: int, destination: UUID
+) -> WalletRefundConsent:
     if not bank_refunds_enabled():
         raise WalletUnavailable("Bank refund settlement is disabled.")
     _, subscription, claim, payment = _lock_claim(claim_id, owner_id=user_id)
@@ -94,7 +96,9 @@ def select_bank_refund(*, claim_id, user_id, approved_amount_minor, destination)
 
 @transaction.atomic
 @sensitive_variables("current_password")
-def complete_bank_refund(*, claim_id, actor_id, reason, current_password):
+def complete_bank_refund(
+    *, claim_id: UUID, actor_id: UUID, reason: str, current_password: str
+) -> RefundClaim:
     """Reconcile external debits already settled by the bank. Never sends a payment."""
     if not bank_refunds_enabled():
         raise WalletUnavailable("Bank refund settlement is disabled.")
@@ -129,8 +133,10 @@ def complete_bank_refund(*, claim_id, actor_id, reason, current_password):
             withdrawn_at__isnull=True,
         )
         .first()
+        if claim.approved_amount_minor is not None
+        else None
     )
-    if consent is None:
+    if consent is None or consent.bank_destination is None:
         raise WalletUnavailable("Bank destination choice required.")
     allocations = _allocations(claim, payment)
     evidence = {

@@ -1,10 +1,14 @@
 """Isolated refund endpoints. No production URL registration."""
 
+from typing import Any
+from uuid import UUID
+
 from django.core.exceptions import ObjectDoesNotExist
 from django.views.decorators.debug import sensitive_variables
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -14,12 +18,12 @@ from .refunds import complete_wallet_refund, consent_to_wallet_refund
 from .views import _budget, _user
 
 
-class ConsentSerializer(serializers.Serializer):
+class ConsentSerializer(serializers.Serializer[Any]):
     approved_amount_minor = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18)
     consent_to_wallet = serializers.BooleanField()
 
 
-class CompletionSerializer(serializers.Serializer):
+class CompletionSerializer(serializers.Serializer[Any]):
     reason = serializers.CharField(min_length=8, max_length=1000)
     confirmed = serializers.BooleanField()
 
@@ -27,14 +31,16 @@ class CompletionSerializer(serializers.Serializer):
 class PrivateView(APIView):
     permission_classes = [IsAuthenticated]
 
-    def finalize_response(self, request, response, *args, **kwargs):
+    def finalize_response(
+        self, request: Request, response: Response, *args: Any, **kwargs: Any
+    ) -> Response:
         response = super().finalize_response(request, response, *args, **kwargs)
         response["Cache-Control"] = "no-store, private"
         return response
 
 
 class WalletRefundConsentView(PrivateView):
-    def post(self, request, claim_id):
+    def post(self, request: Request, claim_id: UUID) -> Response:
         user = _user(request)
         _budget(request, user)
         serializer = ConsentSerializer(data=request.data)
@@ -53,7 +59,7 @@ class WalletRefundConsentView(PrivateView):
 
 
 class WalletRefundCompletionView(PrivateView):
-    def post(self, request, claim_id):
+    def post(self, request: Request, claim_id: UUID) -> Response:
         actor = operator(request, write=True)
         _budget(request, actor)
         serializer = CompletionSerializer(data=request.data)
@@ -69,7 +75,7 @@ class WalletRefundCompletionView(PrivateView):
         return Response({"entry_id": str(entry.pk)})
 
 
-class BankConsentSerializer(serializers.Serializer):
+class BankConsentSerializer(serializers.Serializer[Any]):
     approved_amount_minor = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18)
     destination = serializers.UUIDField(write_only=True)
     confirmed = serializers.BooleanField()
@@ -80,7 +86,7 @@ class BankCompletionSerializer(CompletionSerializer):
 
 
 class BankRefundConsentView(PrivateView):
-    def post(self, request, claim_id):
+    def post(self, request: Request, claim_id: UUID) -> Response:
         if not bank_refunds_enabled():
             raise NotFound()
         user = _user(request)
@@ -103,7 +109,7 @@ class BankRefundConsentView(PrivateView):
 
 class BankRefundCompletionView(PrivateView):
     @sensitive_variables("serializer", "data")
-    def post(self, request, claim_id):
+    def post(self, request: Request, claim_id: UUID) -> Response:
         if not bank_refunds_enabled():
             raise NotFound()
         actor = operator(request, write=True)

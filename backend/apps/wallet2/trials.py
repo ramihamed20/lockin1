@@ -14,6 +14,7 @@ def conversion_trial(
 ) -> Subscription | None:
     if not trial_conversion_enabled() or len(live) > 1:
         return None
+    trial: Subscription | None
     if live:
         trial = live[0]
     else:

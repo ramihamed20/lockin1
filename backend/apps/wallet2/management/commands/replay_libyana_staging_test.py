@@ -1,9 +1,10 @@
 """Explicit one-request synthetic replay; never a real provider settlement."""
 
+from typing import Any
 from uuid import UUID
 
 from django.conf import settings
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import connection, transaction
 from django.utils import timezone
 
@@ -29,19 +30,19 @@ from platform_core.wallet_environment import staging_wallet_environment
 class Command(BaseCommand):
     help = "Replay one matched 1 LYD observation as synthetic staging credit. Dry-run by default."
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--topup", required=True, type=UUID)
         parser.add_argument("--observation", required=True, type=UUID)
         parser.add_argument("--device", required=True, type=UUID)
         parser.add_argument("--apply-test-credit", action="store_true")
 
     @transaction.atomic
-    def handle(self, *args, **options):
+    def handle(self, *args: Any, **options: Any) -> None:
         if (
             not staging_wallet_environment()
             or connection.vendor != "postgresql"
             or not gateway_enabled()
-            or not settings.LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED
+            or not getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False)
             or auto_credit_server_enabled()
         ):
             raise CommandError("Requires isolated staging with real auto-credit disabled.")

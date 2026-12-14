@@ -1,4 +1,5 @@
 import re
+from typing import Any
 from uuid import UUID
 
 from django.conf import settings
@@ -177,14 +178,13 @@ class ManagedFileDeliveryView(APIView):
                                 allowed_free = True
                                 break
                 if not allowed_free:
-                    raise PermissionDenied(
-                        {
-                            "message": "An active subscription is required to view this file.",
-                            "code": "subscription_required",
-                            "entitlement": "content.premium",
-                            "locked": True,
-                        }
-                    )
+                    detail: Any = {
+                        "message": "An active subscription is required to view this file.",
+                        "code": "subscription_required",
+                        "entitlement": "content.premium",
+                        "locked": True,
+                    }
+                    raise PermissionDenied(detail)
         return self.deliver(request, managed_file=managed_file, is_download=is_download)
 
     @staticmethod

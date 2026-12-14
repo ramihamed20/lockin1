@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
+from typing import Any
 from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
@@ -27,12 +30,12 @@ if apps.is_installed("apps.wallet2"):
     from apps.subscriptions.models import Subscription
     from apps.subscriptions.services import create_trial_for_user, refresh_subscription
 
-    from .checkout import purchase_subscription
+    from .checkout import CheckoutResult, purchase_subscription
     from .models import JournalEntry, LedgerAccount, Wallet
     from .quotes import checkout_quotes
     from .services import WalletUnavailable
 
-SETTINGS = {
+SETTINGS: dict[str, Any] = {
     **ACCOUNTING_SETTINGS,
     "WALLET2_STUDENT_API_ENABLED": True,
     "WALLET2_TRIAL_CONVERSION_ENABLED": True,
@@ -41,7 +44,7 @@ SETTINGS = {
 
 
 class ConversionFixture(AccountingFixture):
-    def setUp(self):
+    def setUp(self) -> None:
         self.create_records()
         for code, kind in (
             ("bank_clearing", "asset"),
@@ -51,7 +54,7 @@ class ConversionFixture(AccountingFixture):
             LedgerAccount.objects.get_or_create(pk=code, defaults={"kind": kind, "label": code})
         self.fund_from_bank()
 
-    def convert(self, trial, **overrides):
+    def convert(self, trial: Subscription, **overrides: Any) -> CheckoutResult:
         return purchase_subscription(
             **{
                 "authenticated_user_id": self.student.pk,
@@ -69,7 +72,7 @@ class ConversionFixture(AccountingFixture):
 @skipUnless(POSTGRES_WALLET, "Requires isolated wallet PostgreSQL migrations")
 @override_settings(**SETTINGS)
 class WalletTrialConversionTests(ConversionFixture, TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         super().setUp()
         version = self.price.plan_version
         version.terms = {"questions_only": True}
@@ -79,8 +82,10 @@ class WalletTrialConversionTests(ConversionFixture, TestCase):
         self.price.first_subscription_only = True
         self.price.save(update_fields=["first_subscription_only"])
 
-    def test_api_uses_first_offer_and_preserves_original_trial_until_paid_segment(self):
+    def test_api_uses_first_offer_and_preserves_original_trial_until_paid_segment(self) -> None:
         trial, _ = create_trial_for_user(user=self.student)
+        if trial.trial_ends_at is None:
+            self.fail("Expected trial_ends_at to be set.")
         self.assertTrue(
             entitlement_decision(user=self.student, entitlement_code="content.premium").allowed
         )
@@ -143,7 +148,7 @@ class WalletTrialConversionTests(ConversionFixture, TestCase):
             ).allowed
         )
 
-    def test_disabled_and_stale_quotes_do_not_charge_or_activate(self):
+    def test_disabled_and_stale_quotes_do_not_charge_or_activate(self) -> None:
         trial, _ = create_trial_for_user(user=self.student)
         with override_settings(WALLET2_TRIAL_CONVERSION_ENABLED=False):
             self.assertEqual(checkout_quotes(self.student, self.account), [])
@@ -158,7 +163,7 @@ class WalletTrialConversionTests(ConversionFixture, TestCase):
         self.assertFalse(Payment.objects.filter(subscription=trial).exists())
         self.assertEqual(self.balances()["paid_wallet"], 50000)
 
-    def test_failed_invoice_and_grant_projection_roll_back_original_trial(self):
+    def test_failed_invoice_and_grant_projection_roll_back_original_trial(self) -> None:
         trial, _ = create_trial_for_user(user=self.student)
         for target in (
             "apps.wallet2.checkout.issue_paid_invoice",
@@ -174,7 +179,7 @@ class WalletTrialConversionTests(ConversionFixture, TestCase):
             self.assertFalse(Invoice.objects.filter(subscription=trial).exists())
         self.assertTrue(self.convert(trial).created)
 
-    def test_expired_trial_conversion_starts_at_payment_without_extra_trial(self):
+    def test_expired_trial_conversion_starts_at_payment_without_extra_trial(self) -> None:
         trial, _ = create_trial_for_user(
             user=self.student, started_at=timezone.now() - timedelta(days=9)
         )
@@ -190,7 +195,7 @@ class WalletTrialConversionTests(ConversionFixture, TestCase):
             ).exists()
         )
 
-    def test_refund_before_paid_start_restores_only_original_trial(self):
+    def test_refund_before_paid_start_restores_only_original_trial(self) -> None:
         trial, _ = create_trial_for_user(user=self.student)
         result = self.convert(trial)
         claim = self.approve_wallet_claim(result.payment_id)
@@ -214,8 +219,10 @@ class WalletTrialConversionTests(ConversionFixture, TestCase):
         )
         self.assertEqual(self.balances()["paid_wallet"], 50000)
 
-    def test_refund_after_trial_end_does_not_restart_it(self):
+    def test_refund_after_trial_end_does_not_restart_it(self) -> None:
         trial, _ = create_trial_for_user(user=self.student)
+        if trial.trial_ends_at is None:
+            self.fail("Expected trial_ends_at to be set.")
         result = self.convert(trial)
         after_end = trial.trial_ends_at + timedelta(seconds=1)
         with patch("django.utils.timezone.now", return_value=after_end):
@@ -231,7 +238,7 @@ class WalletTrialConversionTests(ConversionFixture, TestCase):
         self.assertEqual(restored.trial_ends_at, trial.trial_ends_at)
         self.assertEqual(self.balances()["paid_wallet"], 50000)
 
-    def test_installment_conversion_and_refund_cancel_remaining_schedule(self):
+    def test_installment_conversion_and_refund_cancel_remaining_schedule(self) -> None:
         trial, _ = create_trial_for_user(user=self.student)
         version = self.price.plan_version
         version.terms = {"fixed_period_ends_at": (timezone.now() + timedelta(days=120)).isoformat()}
@@ -251,20 +258,24 @@ class WalletTrialConversionTests(ConversionFixture, TestCase):
         )
         payment = Payment.objects.get(pk=result.payment_id)
         self.assertEqual(payment.invoice.period_started_at, trial.trial_ends_at)
-        self.assertEqual(payment.installment_agreement.total_amount_minor, 25000)
+        agreement = payment.installment_agreement
+        if agreement is None:
+            self.fail("Expected installment agreement to be created.")
+        self.assertEqual(agreement.total_amount_minor, 25000)
         self.assertEqual(payment.amount_minor, 10000)
         self.settle_wallet_claim(self.approve_wallet_claim(payment.pk))
         self.assertEqual(Subscription.objects.get(pk=trial.pk).status, "trialing")
-        self.assertEqual(
-            Payment.objects.get(pk=payment.pk).installment_agreement.status, "cancelled"
-        )
+        updated_agreement = Payment.objects.get(pk=payment.pk).installment_agreement
+        if updated_agreement is None:
+            self.fail("Expected installment agreement to exist.")
+        self.assertEqual(updated_agreement.status, "cancelled")
         self.assertEqual(self.balances()["paid_wallet"], 50000)
 
 
 @skipUnless(POSTGRES_WALLET, "Requires isolated wallet PostgreSQL migrations")
 @override_settings(**SETTINGS)
 class ConcurrentTrialConversionTests(ConversionFixture, TransactionTestCase):
-    def test_different_requests_race_for_one_trial(self):
+    def test_different_requests_race_for_one_trial(self) -> None:
         trial_plan = Plan.objects.create(
             product=self.plan.product,
             code="wallet-trial-concurrency",
@@ -282,7 +293,7 @@ class ConcurrentTrialConversionTests(ConversionFixture, TransactionTestCase):
         trial, _ = create_trial_for_user(user=self.student)
         both = Barrier(2)
 
-        def attempt(key):
+        def attempt(key: str) -> bool:
             close_old_connections()
             try:
                 both.wait(timeout=8)

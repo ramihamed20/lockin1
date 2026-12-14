@@ -213,7 +213,7 @@ def mapped_covered_pages_for_version(
 def covered_reading_ranges_for_pool(user: User, pool: TaskPoolItem) -> list[tuple[int, int]]:
     """Unified reading coverage for `pool` (objective + verified version map + declared)."""
     declared = declared_reading_ranges(pool.pk)
-    if pool.content_version_id is None:
+    if pool.content_version is None:
         return declared
     objective_pages = mapped_covered_pages_for_version(
         user=user,
@@ -293,8 +293,8 @@ def _resolve_authorized_reading_target(
             raise NotFound("Source file not found.")
 
     catalog_doc = CatalogDocument.objects.filter(
-        learning_object=sheet,
-        file=source_file,
+        version=version,
+        managed_file=source_file,
     ).first()
     page_count = edition_version_page_count(source_version=version, edition=normalized_edition)
     return AuthorizedReadingTarget(
@@ -341,7 +341,7 @@ def _update_reading_speed_profile(
     cfg, _ = active_planner_config(user)
     base_page_minutes = float(cfg.get("base_minutes", {}).get("page", 4.5))
     diff_row = SheetDifficultyProfile.objects.filter(sheet=target.sheet).first()
-    diff_level = diff_row.difficulty_level if diff_row is not None else "medium"
+    diff_level = diff_row.level if diff_row is not None else "medium"
     d_factor = float(cfg.get("difficulty_factors", {}).get(diff_level, 1.0))
     expected_minutes_per_page = max(0.5, base_page_minutes * d_factor)
 
@@ -1134,18 +1134,19 @@ def record_active_study_page_evidence(
         return {"updated_pages": 0, "completed_reading_tasks": []}
 
     now = timezone.now()
-    # Group actual ActiveStudyAnswer records by QuestionVersion.source_page.
+    # Group actual ActiveStudyAnswer records by their snapshotted source page.
     page_stats: dict[int, tuple[int, int]] = defaultdict(lambda: (0, 0))
-    answers = (
-        ActiveStudyAnswer.objects.filter(attempt=attempt)
-        .select_related("question_version")
-        .only("is_correct", "question_version__source_page")
+    answers = ActiveStudyAnswer.objects.filter(attempt=attempt).only(
+        "was_correct", "question_snapshot"
     )
     for ans in answers:
-        src_page = getattr(ans.question_version, "source_page", None)
+        snapshot = ans.question_snapshot if isinstance(ans.question_snapshot, dict) else {}
+        src_page = snapshot.get("page")
+        if not isinstance(src_page, int):
+            src_page = snapshot.get("source_page")
         if isinstance(src_page, int) and page_start <= src_page <= page_end:
             total, correct = page_stats[src_page]
-            page_stats[src_page] = (total + 1, correct + (1 if ans.is_correct else 0))
+            page_stats[src_page] = (total + 1, correct + (1 if ans.was_correct else 0))
 
     weak_set = {p for p in (weak_pages or []) if page_start <= p <= page_end}
     newly_covered_pages: set[int] = set()
@@ -1364,7 +1365,7 @@ def today_tracking_summary(user: User, today: date) -> dict[str, Any]:
                 "activity": s.activity,
                 "classification": s.classification,
                 "sheet_title": sheet_title,
-                "subject_name": s.catalog_subject.name if s.catalog_subject else "",
+                "subject_name": s.catalog_subject.title if s.catalog_subject else "",
                 "pages_count": s.additional_pages_count or len(s.qualified_pages),
                 "minutes": round(s.credited_active_seconds / 60.0, 1),
                 "occurred_at": s.ended_at,

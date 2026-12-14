@@ -1182,11 +1182,11 @@ class BundleItem(models.Model):
         return f"BundleItem({self.bundle_id}, {self.item_kind}, pos={self.position})"
 
 
-from .ai_models import (  # noqa: E402, F401
-    AIGatewayAuditLog,
-    AIGeneratedArtifact,
-    AIModelRegistry,
-    AIQuotaLedger,
-    AIResponseCache,
-    ContentSemanticEmbedding,
+from .ai_models import (  # noqa: E402, F401, I001
+    AIGatewayAuditLog as AIGatewayAuditLog,
+    AIGeneratedArtifact as AIGeneratedArtifact,
+    AIModelRegistry as AIModelRegistry,
+    AIQuotaLedger as AIQuotaLedger,
+    AIResponseCache as AIResponseCache,
+    ContentSemanticEmbedding as ContentSemanticEmbedding,
 )

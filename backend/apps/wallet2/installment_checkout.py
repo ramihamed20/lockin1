@@ -24,7 +24,7 @@ from apps.subscriptions.services import lock_individual_account, refresh_subscri
 from platform_core.wallet_environment import wallet_pilot_environment
 
 from .accounting import post_event
-from .checkout import _KEY, _result, to_millimes
+from .checkout import _KEY, CheckoutResult, _result, to_millimes
 from .ledger import assert_wallet_reconciled
 from .models import JournalEntry, Wallet, WalletEntry
 from .notifications import notify_wallet
@@ -39,7 +39,7 @@ def pay_next_installment(
     expected_number: int,
     quoted_millimes: int,
     idempotency_key: str,
-):
+) -> CheckoutResult:
     if (
         not wallet_pilot_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True

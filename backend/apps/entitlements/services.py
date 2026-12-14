@@ -165,31 +165,42 @@ def sync_subscription_entitlements(*, subscription_id: UUID) -> list[Entitlement
         subscription.plan_version.terms or {}
     ).get("questions_only"):
         rules = rules.filter(entitlement__code="questions.access")
+    trial_plan_version = subscription.trial_plan_version
+    trial_started_at = subscription.trial_started_at
+    trial_ends_at = subscription.trial_ends_at
     converted_trial = (
         subscription.status in (Subscription.Status.ACTIVE, Subscription.Status.GRACE)
-        and subscription.trial_plan_version_id
-        and subscription.trial_started_at
-        and subscription.trial_ends_at
+        and trial_plan_version is not None
+        and trial_started_at is not None
+        and trial_ends_at is not None
     )
-    paid_start = max(start, subscription.trial_ends_at) if converted_trial else start
-    projections = [
+    paid_start = (
+        max(start, trial_ends_at) if converted_trial and trial_ends_at is not None else start
+    )
+    projections: list[tuple[str, PlanEntitlementRule, datetime, datetime | None]] = [
         (EntitlementGrant.SourceType.SUBSCRIPTION, rule, paid_start, end)
         for rule in rules
         if end is None or end > paid_start
     ]
-    if converted_trial and subscription.trial_ends_at > timezone.now():
+    if (
+        converted_trial
+        and trial_plan_version is not None
+        and trial_started_at is not None
+        and trial_ends_at is not None
+        and trial_ends_at > timezone.now()
+    ):
         trial_rules = PlanEntitlementRule.objects.select_related("entitlement").filter(
-            plan_version_id=subscription.trial_plan_version_id,
+            plan_version_id=trial_plan_version.id,
             entitlement__is_active=True,
         )
-        if (subscription.trial_plan_version.terms or {}).get("questions_only"):
+        if (trial_plan_version.terms or {}).get("questions_only"):
             trial_rules = trial_rules.filter(entitlement__code="questions.access")
         projections.extend(
             (
                 EntitlementGrant.SourceType.TRIAL_REMAINDER,
                 rule,
-                subscription.trial_started_at,
-                subscription.trial_ends_at,
+                trial_started_at,
+                trial_ends_at,
             )
             for rule in trial_rules
         )

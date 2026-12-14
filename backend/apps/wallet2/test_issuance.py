@@ -1,5 +1,7 @@
 """Opt-in database tests; permission boundary mocked explicitly."""
 
+from __future__ import annotations
+
 from unittest import skipUnless
 from unittest.mock import patch
 
@@ -10,7 +12,7 @@ from django.test import TestCase, override_settings
 if apps.is_installed("apps.wallet2"):
     from apps.subscriptions.models import SubscriptionAccount
 
-    from .issuance import approve_funding, issue_voucher, request_funding
+    from .issuance import IssuedVoucher, approve_funding, issue_voucher, request_funding
     from .models import PrepaidCode, VoucherFunding
     from .services import WalletUnavailable, code_digest, redeem_prepaid_code
 
@@ -22,7 +24,7 @@ if apps.is_installed("apps.wallet2"):
     WALLET2_CODE_HMAC_KEY="isolated-tests-only-key-0123456789",
 )
 class VoucherIssuanceTests(TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         users = get_user_model().objects
         self.a = users.create_user(email="issuer-a@example.test", full_name="Issuer")
         self.b = users.create_user(email="issuer-b@example.test", full_name="Reviewer")
@@ -32,18 +34,18 @@ class VoucherIssuanceTests(TestCase):
         self.permission.start()
         self.addCleanup(self.permission.stop)
 
-    def request(self, amount=25000):
+    def request(self, amount: int = 25000) -> VoucherFunding:
         return request_funding(
             actor_id=self.a.pk, reference="test:funding:1", amount_millimes=amount
         )
 
-    def approve(self, funding):
+    def approve(self, funding: VoucherFunding) -> VoucherFunding:
         return approve_funding(actor_id=self.b.pk, funding_id=funding.pk)
 
-    def issue(self, funding):
+    def issue(self, funding: VoucherFunding) -> IssuedVoucher:
         return issue_voucher(actor_id=self.a.pk, funding_id=funding.pk)
 
-    def test_happy_path_and_one_time_secret(self):
+    def test_happy_path_and_one_time_secret(self) -> None:
         funding = self.request()
         self.approve(funding)
         issued = self.issue(funding)
@@ -55,24 +57,24 @@ class VoucherIssuanceTests(TestCase):
             self.issue(funding)
         self.assertEqual(PrepaidCode.objects.count(), 1)
 
-    def test_self_approval_rejected(self):
+    def test_self_approval_rejected(self) -> None:
         funding = self.request()
         with self.assertRaises(WalletUnavailable):
             approve_funding(actor_id=self.a.pk, funding_id=funding.pk)
 
-    def test_unapproved_issuance_rejected(self):
+    def test_unapproved_issuance_rejected(self) -> None:
         with self.assertRaises(WalletUnavailable):
             self.issue(self.request())
         self.assertFalse(PrepaidCode.objects.exists())
 
-    def test_funding_reference_replay(self):
+    def test_funding_reference_replay(self) -> None:
         funding = self.request()
         self.assertEqual(self.request().pk, funding.pk)
         with self.assertRaises(ValueError):
             self.request(50000)
         self.assertEqual(VoucherFunding.objects.count(), 1)
 
-    def test_active_previous_key_still_redeems_during_rotation(self):
+    def test_active_previous_key_still_redeems_during_rotation(self) -> None:
         funding = self.request()
         self.approve(funding)
         old = self.issue(funding)
@@ -99,11 +101,11 @@ class VoucherIssuanceTests(TestCase):
                 )
                 self.assertEqual(received.source_reference, str(issued.voucher_id))
 
-    def test_invalid_denomination(self):
+    def test_invalid_denomination(self) -> None:
         with self.assertRaises(ValueError):
             self.request(1234)
 
-    def test_permission_denied(self):
+    def test_permission_denied(self) -> None:
         with (
             patch("apps.wallet2.issuance.has_operational_capability", return_value=False),
             self.assertRaises(WalletUnavailable),
@@ -112,6 +114,6 @@ class VoucherIssuanceTests(TestCase):
         self.assertFalse(VoucherFunding.objects.exists())
 
     @override_settings(WALLET2_ISSUANCE_ENABLED=False)
-    def test_issuance_flag_off(self):
+    def test_issuance_flag_off(self) -> None:
         with self.assertRaises(WalletUnavailable):
             self.request()

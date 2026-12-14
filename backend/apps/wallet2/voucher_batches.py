@@ -8,6 +8,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from apps.accounts.models import User
 from apps.audit.models import AuditRecord
 
 from .accounting import accounting_enabled
@@ -41,13 +42,13 @@ def voucher_batches_enabled() -> bool:
     )
 
 
-def _batch_operator(actor_id):
+def _batch_operator(actor_id: UUID) -> User:
     if not voucher_batches_enabled():
         raise WalletUnavailable("Voucher batch issuance is disabled.")
     return _operator(actor_id)
 
 
-def _audit(actor, batch, action):
+def _audit(actor: User, batch: VoucherBatch, action: str) -> None:
     AuditRecord.objects.create(
         actor=actor,
         action=f"wallet3.voucher_batch_{action}",
@@ -66,7 +67,9 @@ def _audit(actor, batch, action):
 
 
 @transaction.atomic
-def request_batch(*, actor_id: UUID, reference: str, amount_millimes: int, quantity: int):
+def request_batch(
+    *, actor_id: UUID, reference: str, amount_millimes: int, quantity: int
+) -> VoucherBatch:
     actor = _batch_operator(actor_id)
     if (
         not isinstance(reference, str)
@@ -109,7 +112,7 @@ def request_batch(*, actor_id: UUID, reference: str, amount_millimes: int, quant
 
 
 @transaction.atomic
-def approve_batch(*, actor_id: UUID, batch_id: UUID):
+def approve_batch(*, actor_id: UUID, batch_id: UUID) -> VoucherBatch:
     actor = _batch_operator(actor_id)
     batch = VoucherBatch.objects.select_for_update().get(pk=batch_id)
     if batch.requested_by_id == actor.pk:

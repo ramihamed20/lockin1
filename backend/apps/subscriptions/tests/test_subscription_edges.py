@@ -97,7 +97,11 @@ def test_subscription_api_current_cancel_and_admin_transition() -> None:
     empty_user = create_user(email="no-subscription@example.com", username="no_subscription")
     empty_client = APIClient()
     empty_client.force_authenticate(empty_user)
-    assert empty_client.get("/api/v1/subscriptions/current").json() == {"subscription": None}
+    assert empty_client.get("/api/v1/subscriptions/current").json() == {
+        "subscription": None,
+        "free_access_v1_enabled": True,
+        "access_tier": "free",
+    }
     assert empty_client.post("/api/v1/subscriptions/current/cancel").status_code == 404
 
     user, subscription = _trial()

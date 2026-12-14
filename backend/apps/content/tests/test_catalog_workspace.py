@@ -28,13 +28,17 @@ pytestmark = pytest.mark.django_db
 
 
 def grant_focus(user: User) -> None:
-    EntitlementGrant.objects.create(
-        user=user,
-        entitlement=EntitlementDefinition.objects.get(code="focus.workspace"),
-        source_type=EntitlementGrant.SourceType.MANUAL,
-        source_id=uuid4(),
-        starts_at=timezone.now() - timedelta(minutes=1),
-    )
+    for code in ("focus.workspace", "content.premium"):
+        definition, _ = EntitlementDefinition.objects.get_or_create(
+            code=code, defaults={"title": code, "description": code}
+        )
+        EntitlementGrant.objects.create(
+            user=user,
+            entitlement=definition,
+            source_type=EntitlementGrant.SourceType.MANUAL,
+            source_id=uuid4(),
+            starts_at=timezone.now() - timedelta(minutes=1),
+        )
 
 
 def client_for(user: User) -> APIClient:

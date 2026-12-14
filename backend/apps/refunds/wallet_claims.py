@@ -65,6 +65,7 @@ def _restored_period(
         raise ValueError("Wallet payment period does not match its invoice.")
 
     original = snapshot.get("wallet2_previous_access")
+    start: datetime | None
     if isinstance(original, dict):
         start = _instant(original.get("started_at"))
         end = _instant(original.get("ends_at"))
@@ -134,12 +135,17 @@ def _restored_trial(*, payment: Payment, subscription: Subscription) -> Restored
     snapshot = payment.price_snapshot
     original = snapshot.get("wallet2_previous_access")
     invoice = Invoice.objects.filter(payment=payment, subscription=subscription).first()
+    trial_plan_version = subscription.trial_plan_version
+    trial_started_at = subscription.trial_started_at
+    trial_ends_at = subscription.trial_ends_at
     if (
         not isinstance(original, dict)
-        or not subscription.trial_plan_version_id
-        or original.get("plan_version_id") != str(subscription.trial_plan_version_id)
-        or _instant(original.get("started_at")) != subscription.trial_started_at
-        or _instant(original.get("ends_at")) != subscription.trial_ends_at
+        or trial_plan_version is None
+        or trial_started_at is None
+        or trial_ends_at is None
+        or original.get("plan_version_id") != str(trial_plan_version.id)
+        or _instant(original.get("started_at")) != trial_started_at
+        or _instant(original.get("ends_at")) != trial_ends_at
         or subscription.provisional_payment_id is not None
         or subscription.plan_version_id != payment.price.plan_version_id
         or invoice is None
@@ -150,9 +156,9 @@ def _restored_trial(*, payment: Payment, subscription: Subscription) -> Restored
     ):
         raise ValueError("The original trial and its paid conversion require reconciliation.")
     return RestoredPeriod(
-        subscription.trial_plan_version,
-        subscription.trial_started_at,
-        subscription.trial_ends_at,
+        trial_plan_version,
+        trial_started_at,
+        trial_ends_at,
         last_payment_at=None,
         trial=True,
     )
@@ -179,7 +185,8 @@ def wallet_refund_access(
     if payment.installment_agreement_id:
         agreement = payment.installment_agreement
         if (
-            mode not in ("installments", "trial_installments")
+            agreement is None
+            or mode not in ("installments", "trial_installments")
             or payment.installment_number != 1
             or agreement.account_id != payment.account_id
             or agreement.subscription_id != subscription.pk

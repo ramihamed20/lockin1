@@ -747,7 +747,8 @@ def mapping_coverage_report(
         ContentAnchor.ReviewStatus.DRAFT: set(),
     }
     for target_id, version_id, review_status in card_anchors.iterator():
-        mapped_cards[review_status].add((target_id, version_id))
+        if version_id is not None:
+            mapped_cards[review_status].add((target_id, version_id))
     cards_qs = _current_companion_ideas().select_related(
         "source_version", "source_version__academic_node"
     )

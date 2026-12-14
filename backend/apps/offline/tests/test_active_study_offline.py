@@ -145,6 +145,7 @@ def test_bundle_requires_subscription_access_and_a_ready_sheet() -> None:
     # The offline app sits outside the app-wide gate so saved work can sync
     # after a lapse; this read endpoint must therefore gate itself.
     user, sheet, settings = _setup()
+    _entitled(user)
     unentitled = create_user(email="offline-unentitled@example.com", verified=False)
     assert _client(unentitled).get(f"/api/v1/offline/active-study/{sheet.id}/").status_code == 403
     pending_verification = create_user(email="offline-pending@example.com", verified=False)

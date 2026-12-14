@@ -165,13 +165,12 @@ class PublicQuizDetailView(APIView):
             raise PermissionDenied("You do not have access to this assessment.")
         decision = can_access_quiz(user=user, quiz=quiz)
         if not decision.allowed:
-            raise PermissionDenied(
-                {
-                    "message": "An active Lock-in subscription is required for this exam.",
-                    "code": decision.reason,
-                    "locked": True,
-                }
-            )
+            detail: Any = {
+                "message": "An active Lock-in subscription is required for this exam.",
+                "code": decision.reason,
+                "locked": True,
+            }
+            raise PermissionDenied(detail)
         return Response({**QuizPublicSerializer(quiz).data, "is_free": decision.is_free_preview})
 
 
@@ -288,13 +287,12 @@ class StartAttemptView(APIView):
             raise NotFound("Quiz not found.") from error
         decision = can_access_quiz(user=user, quiz=quiz)
         if not decision.allowed:
-            raise PermissionDenied(
-                {
-                    "message": "An active Lock-in subscription is required for this exam.",
-                    "code": decision.reason,
-                    "locked": True,
-                }
-            )
+            detail: Any = {
+                "message": "An active Lock-in subscription is required for this exam.",
+                "code": decision.reason,
+                "locked": True,
+            }
+            raise PermissionDenied(detail)
         serializer = AttemptStartSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

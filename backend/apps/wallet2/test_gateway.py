@@ -1,8 +1,11 @@
+from __future__ import annotations
+
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from io import StringIO
 from threading import Barrier
+from typing import Any
 from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
@@ -37,7 +40,7 @@ if apps.is_installed("apps.wallet2"):
 class GatewayTests(TestCase):
     path = "/api/v1/wallet-gateway-pilot/events"
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.key = ec.generate_private_key(ec.SECP256R1())
         self.device = enroll_device(
             label="Synthetic terminal",
@@ -50,7 +53,7 @@ class GatewayTests(TestCase):
             recipient="0920000000",
         )
         self.stamp = int(timezone.now().timestamp())
-        self.message = {
+        self.message: dict[str, Any] = {
             "type": "transfer",
             "event_id": str(uuid4()),
             "sender": "0940000000",
@@ -58,7 +61,14 @@ class GatewayTests(TestCase):
             "occurred_at": self.stamp,
         }
 
-    def submit(self, payload, *, signing_payload=None, secure=True, issued_at=None):
+    def submit(
+        self,
+        payload: bytes | dict[str, Any],
+        *,
+        signing_payload: bytes | None = None,
+        secure: bool = True,
+        issued_at: int | None = None,
+    ) -> Any:
         body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         signed = body if signing_payload is None else signing_payload
         stamp = self.stamp if issued_at is None else issued_at
@@ -74,7 +84,7 @@ class GatewayTests(TestCase):
             HTTP_X_WALLET_GATEWAY_SIGNATURE=signature,
         )
 
-    def test_signed_observation_replay_conflict_and_duplicate_never_credit(self):
+    def test_signed_observation_replay_conflict_and_duplicate_never_credit(self) -> None:
         first = self.submit(self.message)
         self.assertEqual(first.status_code, 201)
         self.assertEqual(first.json(), {"state": "unmatched", "created": True})
@@ -88,8 +98,8 @@ class GatewayTests(TestCase):
         self.assertFalse(WalletEntry.objects.exists())
         self.assertNotIn(self.message["sender"], str(list(GatewayObservation.objects.values())))
 
-    def test_invalid_signature_plaintext_stale_and_revoked_requests_are_refused(self):
-        cases = (
+    def test_invalid_signature_plaintext_stale_and_revoked_requests_are_refused(self) -> None:
+        cases: tuple[dict[str, Any], ...] = (
             {"signing_payload": b'{"type":"heartbeat"}'},
             {"issued_at": self.stamp - 360},
             {"secure": False},
@@ -103,7 +113,7 @@ class GatewayTests(TestCase):
         self.assertEqual(self.submit(self.message).status_code, 403)
         self.assertFalse(GatewayObservation.objects.exists())
 
-    def test_heartbeat_replay_does_not_refresh_device(self):
+    def test_heartbeat_replay_does_not_refresh_device(self) -> None:
         self.assertEqual(self.submit({"type": "heartbeat"}).status_code, 201)
         self.device.refresh_from_db()
         previous = self.device.last_heartbeat_at
@@ -112,13 +122,13 @@ class GatewayTests(TestCase):
         self.assertEqual(self.device.last_heartbeat_at, previous)
         self.assertFalse(GatewayObservation.objects.exists())
 
-    def test_android_probe_is_off_by_default(self):
+    def test_android_probe_is_off_by_default(self) -> None:
         payload = {key: value for key, value in self.message.items() if key != "sender"}
         self.assertEqual(self.submit({**payload, "type": "test_transfer"}).status_code, 403)
         self.assertFalse(GatewayObservation.objects.exists())
 
     @override_settings(WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED=True)
-    def test_probe_wire_body_replays_without_a_sender_and_cannot_be_reclassified(self):
+    def test_probe_wire_body_replays_without_a_sender_and_cannot_be_reclassified(self) -> None:
         probe = (
             f'{{"type":"test_transfer","event_id":"{self.message["event_id"]}",'
             f'"amount_millimes":1000,"occurred_at":{self.stamp}}}'
@@ -140,7 +150,7 @@ class GatewayTests(TestCase):
         WALLET3_GATEWAY_HEARTBEAT_TIMEOUT_SECONDS=2700,
         WALLET2_ADMIN_API_ENABLED=True,
     )
-    def test_admin_shows_probes_separately_and_supports_mobile_heartbeat_interval(self):
+    def test_admin_shows_probes_separately_and_supports_mobile_heartbeat_interval(self) -> None:
         self.submit(self.message)
         self.submit(
             {
@@ -180,7 +190,7 @@ class GatewayTests(TestCase):
             response = client.get("/api/v1/wallet-admin-pilot/gateway")
             self.assertEqual(response.json()["devices"][0]["status"], "offline")
 
-    def test_revocation_command_is_idempotent_and_blocks_signed_heartbeats(self):
+    def test_revocation_command_is_idempotent_and_blocks_signed_heartbeats(self) -> None:
         self.assertEqual(self.submit({"type": "heartbeat"}).status_code, 201)
         output = StringIO()
         for _ in range(2):
@@ -200,7 +210,7 @@ class GatewayTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             GatewayDevice.objects.filter(pk=self.device.pk).update(revoked_at=None)
 
-    def test_duplicate_key_rotation_rolls_back_revocation_and_audit(self):
+    def test_duplicate_key_rotation_rolls_back_revocation_and_audit(self) -> None:
         with self.assertRaises(CommandError):
             call_command(
                 "rotate_wallet_gateway",
@@ -215,7 +225,7 @@ class GatewayTests(TestCase):
             AuditRecord.objects.filter(action="wallet3.gateway_device_revoked").exists()
         )
 
-    def test_rotation_revokes_old_signer_without_losing_observation_history(self):
+    def test_rotation_revokes_old_signer_without_losing_observation_history(self) -> None:
         self.assertEqual(self.submit(self.message).status_code, 201)
         key = ec.generate_private_key(ec.SECP256R1())
         public_key = (
@@ -239,7 +249,7 @@ class GatewayTests(TestCase):
         self.assertEqual(self.submit({"type": "heartbeat"}).status_code, 201)
         self.assertEqual(GatewayObservation.objects.count(), 1)
 
-    def test_invalid_device_ids_share_a_network_budget(self):
+    def test_invalid_device_ids_share_a_network_budget(self) -> None:
         body = b'{"type":"heartbeat"}'
         for _ in range(60):
             response = APIClient().post(
@@ -258,7 +268,7 @@ class GatewayTests(TestCase):
         LIBYANA_STAGING_GATEWAY_PRIVACY_KEY="synthetic-staging-privacy-key-0123456789",  # noqa: S106
         WALLET3_GATEWAY_ENABLED=False,
     )
-    def test_staging_entry_requires_isolation_and_accepts_only_probes(self):
+    def test_staging_entry_requires_isolation_and_accepts_only_probes(self) -> None:
         probe = {k: v for k, v in self.message.items() if k != "sender"}
         probe["type"] = "test_transfer"
         self.assertEqual(self.submit(probe).status_code, 404)
@@ -282,7 +292,7 @@ class GatewayTests(TestCase):
     WALLET3_GATEWAY_PRIVACY_KEY="synthetic-gateway-privacy-check-0123456789",  # noqa: S106
 )
 class GatewayConcurrencyTests(TransactionTestCase):
-    def test_simultaneous_retries_commit_one_observation(self):
+    def test_simultaneous_retries_commit_one_observation(self) -> None:
         key = ec.generate_private_key(ec.SECP256R1())
         device = enroll_device(
             label="Concurrency fixture",
@@ -304,7 +314,7 @@ class GatewayConcurrencyTests(TransactionTestCase):
         signature = key.sign(frame + body, ec.ECDSA(hashes.SHA256())).hex()
         start = Barrier(2)
 
-        def submit():
+        def submit() -> tuple[str, bool]:
             try:
                 start.wait(timeout=10)
                 return receive_event(

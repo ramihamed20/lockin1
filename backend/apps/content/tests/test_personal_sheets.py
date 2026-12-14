@@ -31,6 +31,11 @@ def pdf_file(name: str = "notes.pdf", pages: int = 2) -> SimpleUploadedFile:
 
 
 def client_for(user: User) -> APIClient:
+    if (
+        user.email_verified_at is not None
+        and not EntitlementGrant.objects.filter(user=user).exists()
+    ):
+        grant_focus(user)
     client = APIClient()
     client.force_authenticate(user)
     return client
@@ -209,13 +214,17 @@ def test_bulk_delete_removes_sheets_and_stored_files(
 
 
 def grant_focus(user: User) -> None:
-    EntitlementGrant.objects.create(
-        user=user,
-        entitlement=EntitlementDefinition.objects.get(code="focus.workspace"),
-        source_type=EntitlementGrant.SourceType.MANUAL,
-        source_id=uuid.uuid4(),
-        starts_at=timezone.now() - timedelta(minutes=1),
-    )
+    for code in ("focus.workspace", "content.premium"):
+        definition, _ = EntitlementDefinition.objects.get_or_create(
+            code=code, defaults={"title": code, "description": code}
+        )
+        EntitlementGrant.objects.create(
+            user=user,
+            entitlement=definition,
+            source_type=EntitlementGrant.SourceType.MANUAL,
+            source_id=uuid.uuid4(),
+            starts_at=timezone.now() - timedelta(minutes=1),
+        )
 
 
 def stroke(page: int = 1) -> dict[str, Any]:
