@@ -24,6 +24,7 @@ from .learn_from_others import (
     destination_subjects,
     question_sources,
     selected_route,
+    selected_route_ids,
 )
 from .models import (
     CatalogDocument,
@@ -46,7 +47,32 @@ from .views import (
 
 
 class PreferenceSerializer(serializers.Serializer[dict[str, Any]]):
-    destination_id = serializers.UUIDField(allow_null=True)
+    destination_id = serializers.UUIDField(allow_null=True, required=False)
+    destination_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, max_length=25
+    )
+    enabled = serializers.BooleanField(required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if not any(key in attrs for key in ("destination_id", "destination_ids", "enabled")):
+            raise serializers.ValidationError("Supply destination_id or destination_ids.")
+        return attrs
+
+
+def _year_labels(cohort_code: str) -> tuple[str, str]:
+    normalized = (cohort_code or "").strip().lower()
+    mapping = {
+        "year-1": ("السنة الأولى", "Year 1"),
+        "year-2": ("السنة الثانية", "Year 2"),
+        "year-3": ("السنة الثالثة", "Year 3"),
+        "year-4": ("السنة الرابعة", "Year 4"),
+        "year-5": ("السنة الخامسة", "Year 5"),
+        "year-6": ("السنة السادسة", "Year 6"),
+    }
+    if normalized in mapping:
+        return mapping[normalized]
+    label = cohort_code.replace("-", " ").title() if cohort_code else ""
+    return (label, label)
 
 
 class _LearnFromOthersView(APIView):
@@ -70,45 +96,95 @@ class LearnFromOthersOptionsView(_LearnFromOthersView):
         user = _user(request)
         serializer = PreferenceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        destination_id = serializer.validated_data["destination_id"]
+        data = serializer.validated_data
+
+        if "destination_ids" in data or ("enabled" in data and "destination_id" not in data):
+            enabled = data.get("enabled", True)
+            raw_ids = data.get("destination_ids", [])
+            if not enabled or not raw_ids:
+                pref = LearnFromOthersPreference.objects.filter(user=user).first()
+                if pref is not None:
+                    pref.enabled = False
+                    pref.save(update_fields=["enabled", "updated_at"])
+                    pref.selected_routes.clear()
+                return self._payload(request)
+
+            unique_ids = list(dict.fromkeys(raw_ids))
+            routes_by_dest = {
+                route.destination_id: route
+                for route in available_routes(user).filter(destination_id__in=unique_ids)
+                if route.sheets or question_sources(route)
+            }
+            if len(routes_by_dest) != len(unique_ids):
+                raise serializers.ValidationError(
+                    {"destination_ids": "One or more selected curricula are unavailable."}
+                )
+            ordered_routes = [routes_by_dest[dest_id] for dest_id in unique_ids]
+            pref, _ = LearnFromOthersPreference.objects.update_or_create(
+                user=user,
+                defaults={"route": ordered_routes[0], "enabled": True},
+            )
+            pref.selected_routes.set(ordered_routes)
+            return self._payload(request)
+
+        destination_id = data.get("destination_id")
         if destination_id is None:
-            LearnFromOthersPreference.objects.filter(user=user, enabled=True).update(enabled=False)
+            pref = LearnFromOthersPreference.objects.filter(user=user).first()
+            if pref is not None:
+                pref.enabled = False
+                pref.save(update_fields=["enabled", "updated_at"])
+                pref.selected_routes.clear()
         else:
             route = available_routes(user).filter(destination_id=destination_id).first()
             if route is None or not (route.sheets or question_sources(route)):
                 raise serializers.ValidationError(
                     {"destination_id": "This curriculum is unavailable."}
                 )
-            LearnFromOthersPreference.objects.update_or_create(
+            pref, _ = LearnFromOthersPreference.objects.update_or_create(
                 user=user, defaults={"route": route, "enabled": True}
             )
+            pref.selected_routes.set([route])
         return self._payload(request)
 
     def _payload(self, request: Request) -> Response:
         user = _user(request)
-        selected_route = (
-            LearnFromOthersPreference.objects.filter(user=user, enabled=True)
-            .values_list("route_id", flat=True)
-            .first()
-        )
+        active_route_ids = selected_route_ids(user)
         results = []
         selected = None
+        selected_ids: list[str] = []
         for route in available_routes(user):
             sources = question_sources(route)
             if not (route.sheets or sources):
                 continue
             cohort = route.destination
+            year_ar, year_en = _year_labels(cohort.code)
+            is_selected = route.pk in active_route_ids
             item = {
                 "id": str(cohort.id),
                 "program_name_ar": cohort.program.name_ar,
                 "program_name_en": cohort.program.name_en,
+                "cohort_code": cohort.code,
+                "year_label_ar": year_ar,
+                "year_label_en": year_en,
                 "question_sources": sources,
                 "sheets": route.sheets,
+                "selected": is_selected,
             }
             results.append(item)
-            if route.pk == selected_route:
-                selected = item
-        return Response({"results": results, "selected": selected})
+            if is_selected:
+                selected_ids.append(item["id"])
+                if selected is None:
+                    selected = item
+        if not results:
+            return Response({"results": [], "selected": None})
+        return Response(
+            {
+                "enabled": bool(selected_ids),
+                "results": results,
+                "selected": selected,
+                "selected_ids": selected_ids,
+            }
+        )
 
 
 class LearnFromOthersSheetsView(_LearnFromOthersView):

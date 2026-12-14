@@ -1067,6 +1067,11 @@ class LearnFromOthersRoute(models.Model):
 class LearnFromOthersPreference(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     route = models.ForeignKey(LearnFromOthersRoute, on_delete=models.CASCADE)
+    selected_routes = models.ManyToManyField(
+        LearnFromOthersRoute,
+        blank=True,
+        related_name="selected_by_preferences",
+    )
     enabled = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
