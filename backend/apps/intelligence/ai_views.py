@@ -160,23 +160,24 @@ class AdminAIManagementOverviewView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request: Request) -> Response:
+        from django.db.models import Count, Q
+
         _require_admin(_user(request))
         snap = gateway_health_snapshot()
-        pending_drafts = AIGeneratedArtifact.objects.filter(
-            validation_status=AIGeneratedArtifact.ValidationStatus.DRAFT
-        ).count()
-        snap["scientific_queue"] = {
-            "pending_drafts": pending_drafts,
-            "validated": AIGeneratedArtifact.objects.filter(
-                validation_status=AIGeneratedArtifact.ValidationStatus.VALIDATED
-            ).count(),
-            "rejected": AIGeneratedArtifact.objects.filter(
-                validation_status=AIGeneratedArtifact.ValidationStatus.REJECTED
-            ).count(),
-            "published": AIGeneratedArtifact.objects.filter(
-                validation_status=AIGeneratedArtifact.ValidationStatus.PUBLISHED
-            ).count(),
-        }
+        snap["scientific_queue"] = AIGeneratedArtifact.objects.aggregate(
+            pending_drafts=Count(
+                "id", filter=Q(validation_status=AIGeneratedArtifact.ValidationStatus.DRAFT)
+            ),
+            validated=Count(
+                "id", filter=Q(validation_status=AIGeneratedArtifact.ValidationStatus.VALIDATED)
+            ),
+            rejected=Count(
+                "id", filter=Q(validation_status=AIGeneratedArtifact.ValidationStatus.REJECTED)
+            ),
+            published=Count(
+                "id", filter=Q(validation_status=AIGeneratedArtifact.ValidationStatus.PUBLISHED)
+            ),
+        )
         return Response(snap)
 
 

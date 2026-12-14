@@ -231,22 +231,13 @@ def reconcile_quota_usage(
     )
 
 
-def get_model_quota_snapshot(model: AIModelRegistry, now: datetime | None = None) -> dict[str, Any]:
-    """Return clearly labeled local estimated quota usage and remaining headroom."""
-    minute_key, pacific_day_key, _ = _window_keys(now)
-    min_b = AIQuotaLedger.objects.filter(
-        provider=model.provider,
-        quota_scope_key=f"model:{model.model_id}",
-        window_type=AIQuotaLedger.WindowType.MINUTE,
-        window_key=minute_key,
-    ).first()
-    day_b = AIQuotaLedger.objects.filter(
-        provider=model.provider,
-        quota_scope_key=f"model:{model.model_id}",
-        window_type=AIQuotaLedger.WindowType.DAY_PACIFIC,
-        window_key=pacific_day_key,
-    ).first()
-
+def _build_quota_snapshot(
+    model: AIModelRegistry,
+    *,
+    pacific_day_key: str,
+    min_b: AIQuotaLedger | None,
+    day_b: AIQuotaLedger | None,
+) -> dict[str, Any]:
     eff_rpm = _effective_cap(model.rpm_limit, model.safety_reserve_pct)
     eff_tpm = _effective_cap(model.tpm_limit, model.safety_reserve_pct)
     eff_rpd = _effective_cap(model.rpd_limit, model.safety_reserve_pct)
@@ -274,3 +265,40 @@ def get_model_quota_snapshot(model: AIModelRegistry, now: datetime | None = None
         "retries_today": day_b.retries_count if day_b else 0,
         "estimated_cost_usd": 0.0,
     }
+
+
+def get_model_quota_snapshot(model: AIModelRegistry, now: datetime | None = None) -> dict[str, Any]:
+    """Return clearly labeled local estimated quota usage and remaining headroom."""
+    return get_models_quota_snapshots([model], now=now)[model.model_id]
+
+
+def get_models_quota_snapshots(
+    models: list[AIModelRegistry], now: datetime | None = None
+) -> dict[str, dict[str, Any]]:
+    """Batch-fetch local estimated quota snapshots for multiple models in a single query."""
+    if not models:
+        return {}
+    from django.db.models import Q
+
+    minute_key, pacific_day_key, _ = _window_keys(now)
+    scope_keys = [f"model:{m.model_id}" for m in models]
+    ledgers = AIQuotaLedger.objects.filter(
+        quota_scope_key__in=scope_keys,
+    ).filter(
+        Q(window_type=AIQuotaLedger.WindowType.MINUTE, window_key=minute_key)
+        | Q(window_type=AIQuotaLedger.WindowType.DAY_PACIFIC, window_key=pacific_day_key)
+    )
+    by_key: dict[tuple[str, str, str], AIQuotaLedger] = {}
+    for row in ledgers:
+        by_key[(row.provider, row.quota_scope_key, row.window_type)] = row
+
+    snapshots: dict[str, dict[str, Any]] = {}
+    for model in models:
+        scope = f"model:{model.model_id}"
+        snapshots[model.model_id] = _build_quota_snapshot(
+            model,
+            pacific_day_key=pacific_day_key,
+            min_b=by_key.get((model.provider, scope, AIQuotaLedger.WindowType.MINUTE)),
+            day_b=by_key.get((model.provider, scope, AIQuotaLedger.WindowType.DAY_PACIFIC)),
+        )
+    return snapshots

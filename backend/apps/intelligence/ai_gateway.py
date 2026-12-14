@@ -43,7 +43,7 @@ from .ai_privacy import (
 )
 from .ai_quota import (
     estimate_tokens,
-    get_model_quota_snapshot,
+    get_models_quota_snapshots,
     reconcile_quota_usage,
     reserve_quota,
 )
@@ -934,9 +934,12 @@ def invoke_ai(
 
 def gateway_health_snapshot() -> dict[str, Any]:
     """Complete Admin 3.0 AI Management status snapshot (zero secrets, zero PII)."""
+    from django.db.models import Count, Q
+
     from apps.questions.written_ai_transport import credentials_ready as cf_credentials_ready
 
     models = ensure_default_models_seeded()
+    quota_snapshots = get_models_quota_snapshots(models)
     model_rows = []
     for m in models:
         model_rows.append(
@@ -957,21 +960,22 @@ def gateway_health_snapshot() -> dict[str, Any]:
                 "last_verified_at": m.last_verified_at.isoformat() if m.last_verified_at else None,
                 "last_error": m.last_error,
                 "safety_reserve_pct": m.safety_reserve_pct,
-                "quota": get_model_quota_snapshot(m),
+                "quota": quota_snapshots[m.model_id],
             }
         )
 
-    total_calls = AIGatewayAuditLog.objects.count()
-    cache_hits = AIGatewayAuditLog.objects.filter(cache_hit=True).count()
-    errors_429 = AIGatewayAuditLog.objects.filter(
-        status=AIGatewayAuditLog.Status.RATE_LIMITED_429
-    ).count()
-    provider_errors = AIGatewayAuditLog.objects.filter(
-        status=AIGatewayAuditLog.Status.PROVIDER_ERROR
-    ).count()
-    fallbacks = AIGatewayAuditLog.objects.filter(
-        status=AIGatewayAuditLog.Status.FALLBACK_DETERMINISTIC
-    ).count()
+    audit_stats = AIGatewayAuditLog.objects.aggregate(
+        total_calls=Count("id"),
+        cache_hits=Count("id", filter=Q(cache_hit=True)),
+        errors_429=Count("id", filter=Q(status=AIGatewayAuditLog.Status.RATE_LIMITED_429)),
+        provider_errors=Count("id", filter=Q(status=AIGatewayAuditLog.Status.PROVIDER_ERROR)),
+        fallbacks=Count("id", filter=Q(status=AIGatewayAuditLog.Status.FALLBACK_DETERMINISTIC)),
+    )
+    total_calls = audit_stats["total_calls"]
+    cache_hits = audit_stats["cache_hits"]
+    errors_429 = audit_stats["errors_429"]
+    provider_errors = audit_stats["provider_errors"]
+    fallbacks = audit_stats["fallbacks"]
 
     return {
         "providers": {

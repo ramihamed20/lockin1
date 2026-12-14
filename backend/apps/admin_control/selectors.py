@@ -734,6 +734,13 @@ def operational_analytics(*, start: date, end: date) -> dict[str, Any]:
         focus_sessions=Count("id"),
         focus_seconds=Sum("active_duration_seconds"),
         average_focus_seconds=Avg("active_duration_seconds"),
+        focus_sessions_today=Count(
+            "id",
+            filter=Q(
+                started_at__gte=datetime.combine(end, datetime.min.time(), tzinfo=UTC),
+                started_at__lt=end_dt,
+            ),
+        ),
     )
     progress_metrics = progress.aggregate(
         total=Count("id"), completed=Count("id", filter=Q(status=LearningProgress.Status.COMPLETED))
@@ -828,10 +835,7 @@ def operational_analytics(*, start: date, end: date) -> dict[str, Any]:
             "focus_sessions": focus_metrics["focus_sessions"],
             "focus_seconds": focus_metrics["focus_seconds"] or 0,
             "average_focus_seconds": focus_metrics["average_focus_seconds"] or 0,
-            "focus_sessions_today": FocusSession.objects.filter(
-                started_at__gte=datetime.combine(end, datetime.min.time(), tzinfo=UTC),
-                started_at__lt=end_dt,
-            ).count(),
+            "focus_sessions_today": focus_metrics["focus_sessions_today"],
             "focus_activity": focus_activity,
             "quiz_attempts": attempt_metrics["total"],
             "exam_attempts": attempt_metrics["submitted"],
@@ -861,8 +865,8 @@ def operational_analytics(*, start: date, end: date) -> dict[str, Any]:
             ),
         },
         "creators": {
-            "total": creators.count(),
-            "active": active_creators.count(),
+            "total": creators.values("id").distinct().count(),
+            "active": active_creators.values("id").distinct().count(),
             "published_content": content_metrics["published"],
             "draft_content": content_metrics["draft"],
             "content_awaiting_review": (

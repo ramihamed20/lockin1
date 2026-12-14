@@ -79,15 +79,18 @@ def due_question_reviews(
 
 def learning_dashboard(*, user: User) -> dict[str, object]:
     next_progress = resumable_progress(user=user).first()
-    recent_bookmark = bookmarks_for_user(user=user).filter(learning_object__isnull=False).first()
     from apps.content.selectors import published_learning_objects
     from apps.education.policies import filter_queryset_by_cohort_path
 
-    recent_content = filter_queryset_by_cohort_path(
-        published_learning_objects(),
-        user=user,
-        path_field="published_version__academic_node__path",
-    )[:4]
+    recent_content = list(
+        filter_queryset_by_cohort_path(
+            published_learning_objects(),
+            user=user,
+            path_field="published_version__academic_node__path",
+        )
+        .filter(published_version__isnull=False)
+        .values("id", "published_version__title", "published_version__content_type")[:4]
+    )
     next_item = None
     if next_progress is not None:
         version = next_progress.learning_object.published_version
@@ -100,17 +103,22 @@ def learning_dashboard(*, user: User) -> dict[str, object]:
                 "reason": "resume",
                 "completion_percent": next_progress.completion_percent,
             }
-    elif recent_bookmark is not None and recent_bookmark.learning_object is not None:
-        version = recent_bookmark.learning_object.published_version
-        if version is not None:
-            next_item = {
-                "learning_object_id": recent_bookmark.learning_object_id,
-                "focus_document_version_id": version.id if version.content_type == "pdf" else None,
-                "title": version.title,
-                "content_type": version.content_type,
-                "reason": "bookmark",
-                "completion_percent": 0,
-            }
+    else:
+        recent_bookmark = (
+            bookmarks_for_user(user=user).filter(learning_object__isnull=False).first()
+        )
+        if recent_bookmark is not None and recent_bookmark.learning_object is not None:
+            version = recent_bookmark.learning_object.published_version
+            if version is not None:
+                focus_doc_id = version.id if version.content_type == "pdf" else None
+                next_item = {
+                    "learning_object_id": recent_bookmark.learning_object_id,
+                    "focus_document_version_id": focus_doc_id,
+                    "title": version.title,
+                    "content_type": version.content_type,
+                    "reason": "bookmark",
+                    "completion_percent": 0,
+                }
     from apps.review.models import ReviewItem
 
     review_due_items = list(
@@ -137,12 +145,11 @@ def learning_dashboard(*, user: User) -> dict[str, object]:
         ).count(),
         "recent_content": [
             {
-                "learning_object_id": item.id,
-                "title": item.published_version.title,
-                "content_type": item.published_version.content_type,
+                "learning_object_id": item["id"],
+                "title": item["published_version__title"],
+                "content_type": item["published_version__content_type"],
             }
             for item in recent_content
-            if item.published_version is not None
         ],
         "review_due": [
             {

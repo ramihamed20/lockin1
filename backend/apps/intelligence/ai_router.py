@@ -260,32 +260,40 @@ TASK_REQUIRED_CAPABILITY: dict[str, str] = {
 
 def ensure_default_models_seeded() -> list[AIModelRegistry]:
     """Idempotently seed all candidate models (Google models default disabled/unverified)."""
+    spec_ids = [spec["model_id"] for spec in DEFAULT_MODEL_SPECS]
+    existing = {
+        m.model_id: m for m in AIModelRegistry.objects.filter(model_id__in=spec_ids)
+    }
     rows: list[AIModelRegistry] = []
     for spec in DEFAULT_MODEL_SPECS:
-        obj, _ = AIModelRegistry.objects.get_or_create(
-            model_id=spec["model_id"],
-            defaults={
-                "provider": spec["provider"],
-                "display_name": spec["display_name"],
-                "capabilities": list(spec["capabilities"]),
-                "task_roles": list(spec["task_roles"]),
-                "rpm_limit": spec["rpm_limit"],
-                "tpm_limit": spec["tpm_limit"],
-                "rpd_limit": spec["rpd_limit"],
-                "max_input_tokens": spec["max_input_tokens"],
-                "max_output_tokens": spec["max_output_tokens"],
-                "quality_score": spec["quality_score"],
-                "avg_latency_ms": float(spec.get("avg_latency_ms", 0.0)),
-                "circuit_state": spec.get("circuit_state", AIModelRegistry.CircuitState.CLOSED),
-                "last_error": str(spec.get("last_error", "")),
-                "is_deprecated": bool(spec.get("is_deprecated", False)),
-                "notes": spec["notes"],
-                "free_tier_verified": (
-                    spec["provider"] == AIModelRegistry.Provider.CLOUDFLARE_WORKERS_AI
-                ),
-                "is_enabled": (spec["provider"] == AIModelRegistry.Provider.CLOUDFLARE_WORKERS_AI),
-            },
-        )
+        obj = existing.get(spec["model_id"])
+        if obj is None:
+            obj, _ = AIModelRegistry.objects.get_or_create(
+                model_id=spec["model_id"],
+                defaults={
+                    "provider": spec["provider"],
+                    "display_name": spec["display_name"],
+                    "capabilities": list(spec["capabilities"]),
+                    "task_roles": list(spec["task_roles"]),
+                    "rpm_limit": spec["rpm_limit"],
+                    "tpm_limit": spec["tpm_limit"],
+                    "rpd_limit": spec["rpd_limit"],
+                    "max_input_tokens": spec["max_input_tokens"],
+                    "max_output_tokens": spec["max_output_tokens"],
+                    "quality_score": spec["quality_score"],
+                    "avg_latency_ms": float(spec.get("avg_latency_ms", 0.0)),
+                    "circuit_state": spec.get("circuit_state", AIModelRegistry.CircuitState.CLOSED),
+                    "last_error": str(spec.get("last_error", "")),
+                    "is_deprecated": bool(spec.get("is_deprecated", False)),
+                    "notes": spec["notes"],
+                    "free_tier_verified": (
+                        spec["provider"] == AIModelRegistry.Provider.CLOUDFLARE_WORKERS_AI
+                    ),
+                    "is_enabled": (
+                        spec["provider"] == AIModelRegistry.Provider.CLOUDFLARE_WORKERS_AI
+                    ),
+                },
+            )
         rows.append(obj)
     return rows
 
