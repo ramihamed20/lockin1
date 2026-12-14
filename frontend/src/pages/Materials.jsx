@@ -13,6 +13,7 @@ import { Icon } from "../lib/icons.jsx";
 import { rememberLastOpenedCatalogSheet, resolveSheetEdition } from "../lib/materialCatalog.js";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { preloadCatalogDocument } from "../hooks/useCatalogDocument.js";
+import { setOfflinePriorityContext } from "../offline/coordinator.js";
 import { LoadingPanel, EmptyState, ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
 import { CatalogSheetCard } from "../components/learning/CatalogSheetCard.jsx";
 import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
@@ -45,7 +46,19 @@ export function CatalogMaterialSheets({ user = null }) {
   const history = Array.isArray(recentStudy.data?.results) ? recentStudy.data.results : [];
   const readingFor = sheet => history.find(entry => entry.material_slug === materialSlug && (entry.sheet_slug === sheet.slug || sheet.editions?.some(edition => edition.slug === entry.sheet_slug)));
 
+  useEffect(() => {
+    if (user?.id && materialSlug) {
+      setOfflinePriorityContext(user.id, { activeMaterialSlug: materialSlug });
+    }
+  }, [user?.id, materialSlug]);
 
+  const prepareSheetHover = (sheet) => {
+    if (!material || !sheet) return;
+    const primaryEdition = sheet.editions?.[0] || sheet;
+    if (primaryEdition?.deliverable === false) return;
+    void import("./CatalogFocusWorkspace.jsx");
+    void preloadCatalogDocument(material.slug, primaryEdition.slug || sheet.slug, "", user?.id || "", { prepareReader: true });
+  };
 
   if (loading) return <LoadingPanel variant="sheet-library" routePending />;
   if (error) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={error} onRetry={reload} /></Page>;
@@ -75,7 +88,15 @@ export function CatalogMaterialSheets({ user = null }) {
             <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.sheetsOf", { name: material.title })}>
               {material.sheets.map((sheet) => {
                 const entry = readingFor(sheet);
-                return <CatalogSheetCard key={sheet.slug} material={material} sheet={sheet} readingEntry={entry ? { currentPage: entry.current_page, pageCount: entry.page_count } : null} to={`/materials/catalog/${material.slug}/sheets/${sheet.slug}`} />;
+                return (
+                  <div
+                    key={sheet.slug}
+                    onPointerEnter={() => prepareSheetHover(sheet)}
+                    onFocus={() => prepareSheetHover(sheet)}
+                  >
+                    <CatalogSheetCard material={material} sheet={sheet} readingEntry={entry ? { currentPage: entry.current_page, pageCount: entry.page_count } : null} to={`/materials/catalog/${material.slug}/sheets/${sheet.slug}`} />
+                  </div>
+                );
               })}
             </section>
           )
@@ -101,9 +122,11 @@ export function CatalogSheetStudy({ user = null }) {
     if (!material || !editions.length) return;
     // Focus is the primary action from this page. Warm its route and each
     // available edition's protected-document resolution while the student is
-    // reading the choices, so Open does not begin from two cold loads.
+    // reading the choices, and prepare the primary edition in the single slot.
     void import("./CatalogFocusWorkspace.jsx");
-    editions.forEach((item) => { void preloadCatalogDocument(material.slug, item.slug, "", user?.id || ""); });
+    editions.forEach((item, index) => {
+      void preloadCatalogDocument(material.slug, item.slug, "", user?.id || "", { prepareReader: index === 0 });
+    });
   }, [editions, material, user?.id]);
 
   if (loading) return <RouteLoadingPage />;
@@ -151,6 +174,10 @@ export function CatalogSheetStudy({ user = null }) {
 function SheetEditionChooser({ material, editions, navigationState, userId }) {
   const { t } = useI18n();
   if (!editions.length) return null;
+  const prepareEdition = (item) => {
+    void import("./CatalogFocusWorkspace.jsx");
+    void preloadCatalogDocument(material.slug, item.slug, "", userId, { prepareReader: true });
+  };
   return (
     <section className={`catalog-edition-chooser ${editions.length > 1 ? "has-choice" : "is-single"}`} aria-label={t("materials.editionLabel")}>
       {/* "Choose" is only printed when there is a choice to make. */}
@@ -163,6 +190,8 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
               className="catalog-edition-option"
               to={`/materials/catalog/${material.slug}/sheets/${item.slug}/workspace`}
               state={{ ...navigationState, studyMode: "normal" }}
+              onPointerEnter={() => prepareEdition(item)}
+              onFocus={() => prepareEdition(item)}
             >
               <Icon name={item.edition === "lockin" ? "lock" : "file"} size={17} />
               <span>

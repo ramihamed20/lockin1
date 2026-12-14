@@ -4,7 +4,9 @@ import { assetPath } from "../../lib/utils.js";
 import { pdfPageAspectRatio } from "../document/coordinateTransforms.js";
 import { WORKSPACE_RENDER } from "../config.js";
 import { PdfRenderQueue, pdfRenderGenerationIsCurrent, releasePdfPageResources } from "./pdfRenderQueue.js";
-import { loadPdfLibrary } from "./pdfJsAdapter.js";
+import { getSharedPdfWorker, loadPdfLibrary } from "./pdfJsAdapter.js";
+import { claimPreparedReaderDocument, setReaderGestureActive } from "../../offline/preparedReader.js";
+import { currentOfflineUserId } from "../../offline/sessionScope.js";
 import { catalogCanvasPixelBudget, catalogDetailCanvasPixelBudget, catalogPageBitmapScale, catalogRenderOverscan, deferDuringScroll, limitCatalogBitmapScale } from "./renderBudget.js";
 import { pdfDetailArea, pdfDetailCovers, pdfDetailNeeded, visiblePageArea } from "./pdfDetailArea.js";
 import { visiblePdfPages } from "./visiblePdfPages.js";
@@ -743,9 +745,22 @@ export function ContinuousA4Pdf({
     });
   }, []);
 
+  const gestureActiveRef = useRef(false);
+  const loadTimingRef = useRef(null);
   const setRenderSuspension = useCallback((reason, value, { renderOnResume = true } = {}) => {
     if (suspensionRef.current[reason] === value) return;
     suspensionRef.current[reason] = value;
+    const isGestureNow = Boolean(
+      suspensionRef.current.scroll
+      || suspensionRef.current.pinch
+      || suspensionRef.current.zoom
+      || suspensionRef.current.activity
+      || suspensionRef.current.split
+    );
+    if (gestureActiveRef.current !== isGestureNow) {
+      gestureActiveRef.current = isGestureNow;
+      setReaderGestureActive(isGestureNow);
+    }
     const controller = renderControllerRef.current;
     const next = Object.values(suspensionRef.current).some(Boolean);
     if (controller.suspended === next) return;
@@ -768,6 +783,13 @@ export function ContinuousA4Pdf({
       if (renderOnResume) setRenderRevision((revision) => revision + 1);
     });
   }, [commitNearbyPages, flushPageGeometry]);
+
+  useEffect(() => () => {
+    if (gestureActiveRef.current) {
+      gestureActiveRef.current = false;
+      setReaderGestureActive(false);
+    }
+  }, []);
 
   useEffect(() => {
     setRenderSuspension("pane", !paneActive);
@@ -971,7 +993,8 @@ export function ContinuousA4Pdf({
     let cancelOfflineCapture = () => {};
     async function load() {
       const measureLoad = import.meta.env.VITE_WORKSPACE_BENCHMARK === "1";
-      const started = measureLoad ? window.performance.now() : 0;
+      const started = window.performance.now();
+      const sourceTiming = { storageMs: 0, integrityMs: 0 };
       try {
         setStatus("Loading PDF…");
         setPdfError("");
@@ -980,65 +1003,148 @@ export function ContinuousA4Pdf({
         setDefaultPageAspectRatio(A4_PAGE_RATIO);
         geometryAnchorRef.current = null;
         setPageAspectRatios(new Map());
-        const [pdfjs, { pdfDocumentSource, downloadedPdfSource, isPdfNetworkFailure, rememberOpenedPdf, beginReaderPdfLoad }] = await Promise.all([loadPdfLibrary(), import("../../offline/pdfSource.js")]);
-        const libraryReady = measureLoad ? window.performance.now() : 0;
-        if (cancelled) return;
-        if (!onlineOnly) finishPdfRead = beginReaderPdfLoad(pdfUrl);
-        // A downloaded PDF arrives as its stored bytes, read for this open only.
-        const source = onlineOnly ? { url: assetPath(pdfUrl) } : await pdfDocumentSource(pdfUrl, assetPath);
-        let usingStoredBytes = "data" in source;
-        if (cancelled) return;
-        const sourceReady = measureLoad ? window.performance.now() : 0;
-        loadingTask = pdfjs.getDocument(source);
+
+        const ownerId = currentOfflineUserId();
+        const prepared = !onlineOnly && ownerId
+          ? await claimPreparedReaderDocument(ownerId, pdfUrl).catch(() => null)
+          : null;
+        if (cancelled) {
+          if (prepared?.loadingTask) void prepared.loadingTask.destroy().catch(() => undefined);
+          return;
+        }
+
         let nextDocument;
-        try {
-          nextDocument = await loadingTask.promise;
-        } catch (error) {
-          // A server URL resolved while online stays on this sheet after the
-          // connection goes; an unreachable server then opens the stored copy.
-          const stored = !cancelled && !onlineOnly && isPdfNetworkFailure(error) ? await downloadedPdfSource(pdfUrl) : null;
-          if (!stored || cancelled) throw error;
-          await loadingTask.destroy().catch(() => undefined);
-          if (cancelled) return;
-          loadingTask = pdfjs.getDocument(stored);
-          nextDocument = await loadingTask.promise;
-          usingStoredBytes = true;
-        }
-        if (cancelled) return;
-        const parsed = measureLoad ? window.performance.now() : 0;
-        const total = nextDocument.numPages;
-        const target = Math.max(1, Math.min(total, primaryPageRef.current || 1));
-        const openingEnd = total <= 16 ? total : 4;
-        const resumeStart = Math.max(openingEnd + 1, target - 2);
-        const resumeEnd = Math.min(total, target + 4);
+        let usingStoredBytes = false;
+        let geometry;
+        let total;
+        let libraryMs = 0;
+        let sourceMs = 0;
+        let parseMs = 0;
+        let geometryMs = 0;
+        let rememberOpenedPdf = null;
         const isCancelled = () => cancelled;
-        const geometry = await measurePageRange(nextDocument, 1, openingEnd, isCancelled);
-        if (resumeStart <= resumeEnd && !cancelled) {
-          const resumeGeometry = await measurePageRange(nextDocument, resumeStart, resumeEnd, isCancelled);
-          resumeGeometry.forEach((size, page) => geometry.set(page, size));
+
+        if (prepared) {
+          loadingTask = prepared.loadingTask;
+          nextDocument = prepared.documentProxy;
+          geometry = new Map(prepared.geometry || []);
+          total = prepared.totalPages || nextDocument.numPages;
+          usingStoredBytes = true;
+          const target = Math.max(1, Math.min(total, primaryPageRef.current || 1));
+          const missingEssential = (target === 1 ? [1] : [target, 1]).filter((p) => !geometry.has(p));
+          if (missingEssential.length) {
+            const tGeo = window.performance.now();
+            for (const pageNum of missingEssential) {
+              if (cancelled) return;
+              const measured = await measurePageRange(nextDocument, pageNum, pageNum, isCancelled);
+              measured.forEach((size, p) => geometry.set(p, size));
+            }
+            geometryMs = Math.round(window.performance.now() - tGeo);
+          }
+          sourceTiming.storageMs = prepared.timing?.storageMs || 0;
+          sourceTiming.integrityMs = prepared.timing?.integrityMs || 0;
+          libraryMs = prepared.timing?.libraryMs || 0;
+          parseMs = prepared.timing?.parseMs || 0;
+        } else {
+          const [pdfjs, pdfSourceMod] = await Promise.all([loadPdfLibrary(), import("../../offline/pdfSource.js")]);
+          const { pdfDocumentSource, downloadedPdfSource, isPdfNetworkFailure, beginReaderPdfLoad } = pdfSourceMod;
+          rememberOpenedPdf = pdfSourceMod.rememberOpenedPdf;
+          const libraryReady = window.performance.now();
+          libraryMs = Math.round(libraryReady - started);
+          if (cancelled) return;
+          if (!onlineOnly) finishPdfRead = beginReaderPdfLoad(pdfUrl);
+          // A downloaded PDF arrives as its stored bytes, read for this open only.
+          const source = onlineOnly
+            ? { url: assetPath(pdfUrl) }
+            : await pdfDocumentSource(pdfUrl, assetPath, { timing: sourceTiming });
+          usingStoredBytes = "data" in source;
+          if (cancelled) return;
+          const sourceReady = window.performance.now();
+          sourceMs = Math.round(sourceReady - libraryReady);
+          const sharedWorker = getSharedPdfWorker(pdfjs);
+          const openWith = (src) => pdfjs.getDocument(sharedWorker ? { ...src, worker: sharedWorker } : src);
+          loadingTask = openWith(source);
+          try {
+            nextDocument = await loadingTask.promise;
+          } catch (error) {
+            // A server URL resolved while online stays on this sheet after the
+            // connection goes; an unreachable server then opens the stored copy.
+            const stored = !cancelled && !onlineOnly && isPdfNetworkFailure(error)
+              ? await downloadedPdfSource(pdfUrl, { timing: sourceTiming })
+              : null;
+            if (!stored || cancelled) throw error;
+            await loadingTask.destroy().catch(() => undefined);
+            if (cancelled) return;
+            loadingTask = openWith(stored);
+            nextDocument = await loadingTask.promise;
+            usingStoredBytes = true;
+          }
+          finishPdfRead();
+          finishPdfRead = () => {};
+          if (cancelled) return;
+          const parsed = window.performance.now();
+          parseMs = Math.round(parsed - sourceReady);
+          total = nextDocument.numPages;
+          const target = Math.max(1, Math.min(total, primaryPageRef.current || 1));
+          // Measure only the target visible page (plus page 1 for default ratio)
+          // so the first visible page can begin painting immediately.
+          geometry = await measurePageRange(nextDocument, target, target, isCancelled);
+          if (target !== 1 && !cancelled) {
+            const firstPageGeo = await measurePageRange(nextDocument, 1, 1, isCancelled);
+            firstPageGeo.forEach((size, p) => geometry.set(p, size));
+          }
+          if (cancelled) return;
+          geometryMs = Math.round(window.performance.now() - parsed);
         }
-        if (cancelled) return;
+
+        const readyAt = window.performance.now();
+        loadTimingRef.current = {
+          pdfUrl,
+          preparedHit: Boolean(prepared),
+          sourceKind: prepared ? "prepared" : usingStoredBytes ? "local" : "network",
+          pageCount: total,
+          started,
+          readyAt,
+          libraryMs,
+          storageMs: sourceTiming.storageMs,
+          integrityMs: sourceTiming.integrityMs,
+          sourceMs,
+          parseMs,
+          geometryMs,
+          recordedFirstPaint: false,
+        };
         if (measureLoad) recordWorkspacePdfLoadTiming({
           pageCount: total,
-          libraryMs: libraryReady - started,
-          sourceMs: sourceReady - libraryReady,
-          parseMs: parsed - sourceReady,
-          geometryMs: window.performance.now() - parsed
+          libraryMs,
+          sourceMs,
+          parseMs,
+          geometryMs
         });
         applyMeasuredGeometry(geometry);
         setDocumentProxy(nextDocument);
         onPageCount(total);
         setStatus("");
-        if (openingEnd < total) {
+        if (geometry.size < total) {
           const measureRemaining = async () => {
-            const beforeResume = await measurePageRange(
-              nextDocument, openingEnd + 1, Math.min(total, resumeStart - 1), isCancelled
-            );
-            const afterResume = await measurePageRange(
-              nextDocument, Math.max(openingEnd + 1, resumeEnd + 1), total, isCancelled
-            );
-            if (cancelled || (!beforeResume.size && !afterResume.size)) return;
-            const merged = new Map([...geometry, ...beforeResume, ...afterResume]);
+            const unmeasuredRanges = [];
+            let rangeStart = 0;
+            for (let page = 1; page <= total; page += 1) {
+              if (!geometry.has(page)) {
+                if (!rangeStart) rangeStart = page;
+              } else if (rangeStart) {
+                unmeasuredRanges.push([rangeStart, page - 1]);
+                rangeStart = 0;
+              }
+            }
+            if (rangeStart) unmeasuredRanges.push([rangeStart, total]);
+            const extra = new Map();
+            for (const [startPage, endPage] of unmeasuredRanges) {
+              if (cancelled) return;
+              const batch = await measurePageRange(nextDocument, startPage, endPage, isCancelled);
+              batch.forEach((size, page) => extra.set(page, size));
+            }
+            if (cancelled || !extra.size) return;
+            const merged = new Map([...geometry, ...extra]);
             const applyWhenSettled = () => {
               if (cancelled) return;
               if (scrollingRef.current || renderControllerRef.current.suspended) {
@@ -1063,7 +1169,7 @@ export function ContinuousA4Pdf({
           };
           geometryFrame = window.requestAnimationFrame(() => void measureRemaining().catch(() => undefined));
         }
-        if (!onlineOnly && !usingStoredBytes) {
+        if (!onlineOnly && !usingStoredBytes && rememberOpenedPdf) {
           const capture = () => {
             if (!cancelled) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
           };
@@ -1406,7 +1512,31 @@ export function ContinuousA4Pdf({
               priority={entry.pdfPage === primaryPage ? 0 : Math.abs(entry.pdfPage - primaryPage) * 10 + (entry.pdfPage < primaryPage ? 1 : 0)}
               renderQueue={renderQueueRef.current}
               onPageGeometry={commitPageGeometry}
-              onPageRendered={onPdfPageRendered}
+              onPageRendered={(pageRenderMs) => {
+                const timing = loadTimingRef.current;
+                if (timing && !timing.recordedFirstPaint) {
+                  timing.recordedFirstPaint = true;
+                  const now = window.performance.now();
+                  const prevSeq = /** @type {any} */ (window).__LOCKIN_LAST_PDF_TIMING__?.seq || 0;
+                  /** @type {any} */ (window).__LOCKIN_LAST_PDF_TIMING__ = {
+                    seq: prevSeq + 1,
+                    pdfUrl: timing.pdfUrl,
+                    preparedHit: timing.preparedHit,
+                    sourceKind: timing.sourceKind,
+                    pageCount: timing.pageCount,
+                    pageRenderMs: Math.round(Number(pageRenderMs) || 0),
+                    libraryMs: timing.libraryMs,
+                    storageMs: timing.storageMs,
+                    integrityMs: timing.integrityMs,
+                    sourceMs: timing.sourceMs,
+                    parseMs: timing.parseMs,
+                    geometryMs: timing.geometryMs,
+                    firstRenderMs: Math.round(now - timing.readyAt),
+                    totalReaderMs: Math.round(now - timing.started),
+                  };
+                }
+                onPdfPageRendered?.(pageRenderMs);
+              }}
               onPageOutcome={notePageOutcome}
             />}
             {(entry.kind === "virtual" || pagesToRender.has(entry.pdfPage)) && renderPageOverlay(entry.key, entry.kind === "virtual" ? A4_PAGE_RATIO : pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio)}

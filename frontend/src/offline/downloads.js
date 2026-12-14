@@ -21,8 +21,36 @@ const JSON_TYPES = new Set(["questions", "active_study"]);
 const activeDownloads = new Map();
 const manifestReads = new Map();
 const readerLoads = new Map();
+const pdfUrlIndex = new Map();
 const readerKey = (userId, url) => `${userId}|${url}`;
 const removalKey = (itemId) => `removed-download:${itemId}`;
+
+function indexPdfUrl(userId, viewUrl, itemId) {
+  if (!userId || !viewUrl || !itemId) return;
+  let userMap = pdfUrlIndex.get(String(userId));
+  if (!userMap) {
+    userMap = new Map();
+    pdfUrlIndex.set(String(userId), userMap);
+  }
+  userMap.set(viewUrl, itemId);
+}
+
+function unindexPdfItem(userId, itemId) {
+  const userMap = pdfUrlIndex.get(String(userId));
+  if (!userMap) return;
+  for (const [url, id] of userMap.entries()) {
+    if (id === itemId) userMap.delete(url);
+  }
+}
+
+export function clearDownloadsMemoryCache(userId = "") {
+  if (userId) pdfUrlIndex.delete(String(userId));
+  else pdfUrlIndex.clear();
+}
+
+export function hasActiveReaderLoads() {
+  return readerLoads.size > 0;
+}
 
 /** An explicit device removal is respected until a manual download restores it. */
 export async function isOfflineItemRemoved(userId, itemId) {
@@ -255,6 +283,7 @@ async function storePdfBlob(userId, item, blob, received, assertCurrent) {
       const url = cacheRequestUrl(request);
       if (belongsToItem(url, userId, item.id) && url !== key) await cache.delete(request);
     }
+    indexPdfUrl(userId, item.download_url, item.id);
     return nextMetadata;
   });
 }
@@ -362,23 +391,33 @@ const PDF_SIGNATURE = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
  * outlive no page, and are checked against what the download stored.
  * @returns {Promise<Uint8Array<ArrayBuffer> | null>}
  */
-export async function readOfflinePdfBytes(userId, itemId, { onlineAuthorized = false } = {}) {
+export async function readOfflinePdfBytes(userId, itemId, { onlineAuthorized = false, expectedUrl = "", timing = null } = {}) {
+  const perf = globalThis.performance;
+  const t0 = timing && perf ? perf.now() : 0;
   const assertCurrent = captureOfflineSession(userId);
   if (!onlineAuthorized && !(await offlineAccessStatus(userId)).available) return null;
   if (await isOfflineItemRemoved(userId, itemId)) return null;
-  const current = (await readOfflineManifest(userId))?.items?.find((item) => item.id === itemId && item.available);
-  const stored = await readDownloadMetadata(userId, itemId);
+  const [manifest, stored] = await Promise.all([
+    readOfflineManifest(userId),
+    readDownloadMetadata(userId, itemId)
+  ]);
+  const current = manifest?.items?.find((item) => item.id === itemId && item.available);
   if (!current || !stored || stored.blocked || current.type !== stored.type || JSON_TYPES.has(stored.type)) return null;
+  if (expectedUrl && stored.download_url !== expectedUrl) return null;
   const response = await cachedFile(await caches.open(cacheName(userId)), userId, stored);
   if (!response) return null;
   const bytes = new Uint8Array(await response.arrayBuffer());
+  const tStorage = timing && perf ? perf.now() : 0;
+  if (timing && perf) timing.storageMs = Math.round(tStorage - t0);
   if (!bytes.length || (stored.storedSize && bytes.length !== stored.storedSize) || PDF_SIGNATURE.some((value, index) => bytes[index] !== value)) {
     throw new Error("The downloaded copy of this PDF is damaged. Download it again.");
   }
   if (stored.checksum && await sha256(bytes) !== stored.checksum.toLowerCase()) {
     throw new Error("The downloaded copy of this PDF is damaged. Download it again.");
   }
+  if (timing && perf) timing.integrityMs = Math.round(perf.now() - tStorage);
   assertCurrent();
+  indexPdfUrl(userId, stored.download_url, itemId);
   return bytes;
 }
 
@@ -397,9 +436,33 @@ export async function findDownloadedPdfItem(userId, viewUrl) {
   const stored = (await offlineDatabase.getMany(userId, items.map((entry) => `download:${entry.id}`)))
     .filter((entry) => entry?.download_url === viewUrl);
   for (const item of stored) {
-    if (await hasStoredOfflineFile(userId, item.id)) return item;
+    if (await hasStoredOfflineFile(userId, item.id)) {
+      indexPdfUrl(userId, viewUrl, item.id);
+      return item;
+    }
   }
   return stored[0] || null;
+}
+
+/**
+ * Single-pass local PDF lookup + read by view URL: avoids scanning all
+ * manifest download records and opening Cache Storage twice on every open.
+ */
+export async function readOfflinePdfBytesByUrl(userId, viewUrl, { onlineAuthorized = false, timing = null } = {}) {
+  const cachedItemId = pdfUrlIndex.get(String(userId))?.get(viewUrl);
+  if (cachedItemId) {
+    try {
+      const bytes = await readOfflinePdfBytes(userId, cachedItemId, { onlineAuthorized, expectedUrl: viewUrl, timing });
+      if (bytes) return bytes;
+    } catch {
+      unindexPdfItem(userId, cachedItemId);
+      return null;
+    }
+    unindexPdfItem(userId, cachedItemId);
+  }
+  const item = await findDownloadedPdfItem(userId, viewUrl).catch(() => null);
+  if (!item) return null;
+  return readOfflinePdfBytes(userId, item.id, { onlineAuthorized, expectedUrl: viewUrl, timing }).catch(() => null);
 }
 
 /** Save the bytes PDF.js already loaded; opening a sheet never downloads it twice. */
@@ -424,6 +487,7 @@ export async function storeOpenedPdf(userId, viewUrl, data) {
 /** A known server denial locks the downloaded PDF without deleting student work. */
 export async function setStoredPdfAccess(userId, viewUrl, allowed) {
   const assertCurrent = captureOfflineSession(userId);
+  if (!allowed) pdfUrlIndex.get(String(userId))?.delete(viewUrl);
   const manifest = await readOfflineManifest(userId);
   const items = (manifest?.items || []).filter((entry) => entry?.available && ["sheet", "summary"].includes(entry.type));
   const stored = await offlineDatabase.getMany(userId, items.map((entry) => `download:${entry.id}`));
@@ -439,6 +503,7 @@ export async function setStoredPdfAccess(userId, viewUrl, allowed) {
 
 /** Removes downloaded content only. Progress and unsynced work stay on the device. */
 export async function removeOfflineItem(userId, itemId) {
+  unindexPdfItem(userId, itemId);
   await mutateOfflineCache(userId, async () => {
     await offlineDatabase.put(userId, removalKey(itemId), true);
     for (const download of activeDownloads.values()) {
@@ -456,6 +521,7 @@ export async function removeOfflineItem(userId, itemId) {
 }
 
 export async function clearOfflineDownloads(userId, { logout = false } = {}) {
+  clearDownloadsMemoryCache(userId);
   await mutateOfflineCache(userId, async () => {
     const keys = await offlineDatabase.keys(userId);
     if (!logout) {

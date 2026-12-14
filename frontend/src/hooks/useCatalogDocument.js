@@ -4,20 +4,81 @@ import { useAsyncData } from "./useAsyncData.js";
 import { isOfflinePdfUrl } from "../offline/pdfUrl.js";
 import { resolveSheet, resolveSummary } from "../offline/resolver.js";
 import { loadReaderDocument } from "../offline/readerDocument.js";
+import { setOfflinePriorityContext } from "../offline/coordinator.js";
+import { prepareReaderDocument } from "../offline/preparedReader.js";
+import { captureOfflineSession } from "../offline/sessionScope.js";
 
+const DOCUMENT_CACHE_TTL_MS = 20_000;
+const DOCUMENT_CACHE_MAX_ENTRIES = 30;
 const documentCache = new Map();
 
 function documentKey(materialSlug, sheetSlug, view = "", ownerKey = "") {
   return `${ownerKey}|${materialSlug}|${sheetSlug}|${view}`;
 }
 
+export function clearCatalogDocumentCache(ownerKey = "") {
+  if (!ownerKey) {
+    documentCache.clear();
+    return;
+  }
+  const prefix = `${ownerKey}|`;
+  for (const key of documentCache.keys()) {
+    if (key.startsWith(prefix)) documentCache.delete(key);
+  }
+}
+
+function getCachedDescriptor(key) {
+  const entry = documentCache.get(key);
+  if (!entry) return null;
+  if (entry.assertCurrent && !entry.assertCurrent.isCurrent()) {
+    documentCache.delete(key);
+    return null;
+  }
+  if (entry.expiresAt && entry.expiresAt <= Date.now()) {
+    documentCache.delete(key);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedDescriptor(key, entry) {
+  documentCache.set(key, entry);
+  if (documentCache.size > DOCUMENT_CACHE_MAX_ENTRIES) {
+    documentCache.delete(documentCache.keys().next().value);
+  }
+}
+
 function loadCatalogDocument(materialSlug, sheetSlug, view = "", ownerKey = "", onRefresh) {
   const key = documentKey(materialSlug, sheetSlug, view, ownerKey);
   const online = () => {
-    if (documentCache.has(key)) return documentCache.get(key);
+    const cached = getCachedDescriptor(key);
+    if (cached) {
+      return cached.promise ? cached.promise : Promise.resolve(cached.value);
+    }
+    let assertCurrent = null;
+    if (ownerKey) {
+      try { assertCurrent = captureOfflineSession(ownerKey); } catch { assertCurrent = null; }
+    }
     const promise = catalogWorkspaceApi.resolve(materialSlug, sheetSlug, { view })
-      .finally(() => { if (documentCache.get(key) === promise) documentCache.delete(key); });
-    documentCache.set(key, promise);
+      .then((value) => {
+        if (documentCache.get(key)?.promise === promise) {
+          if (!assertCurrent || assertCurrent.isCurrent()) {
+            setCachedDescriptor(key, {
+              value,
+              assertCurrent,
+              expiresAt: Date.now() + DOCUMENT_CACHE_TTL_MS,
+            });
+          } else {
+            documentCache.delete(key);
+          }
+        }
+        return value;
+      })
+      .catch((error) => {
+        if (documentCache.get(key)?.promise === promise) documentCache.delete(key);
+        throw error;
+      });
+    setCachedDescriptor(key, { promise, assertCurrent, expiresAt: 0 });
     return promise;
   };
   // Keep the old offline-only fallback for a cold start that is already down.
@@ -27,9 +88,30 @@ function loadCatalogDocument(materialSlug, sheetSlug, view = "", ownerKey = "", 
   return loadReaderDocument(ownerKey, { materialSlug, sheetSlug, view: view === "summary" ? "summary" : "study" }, network, onRefresh);
 }
 
-export function preloadCatalogDocument(materialSlug, sheetSlug, view = "", ownerKey = "") {
+export function preloadCatalogDocument(materialSlug, sheetSlug, view = "", ownerKey = "", { prepareReader = false } = {}) {
   if (!materialSlug || !sheetSlug) return Promise.resolve(undefined);
-  return loadCatalogDocument(materialSlug, sheetSlug, view, ownerKey).catch(() => undefined);
+  if (ownerKey) {
+    setOfflinePriorityContext(ownerKey, {
+      pendingSheetSlug: sheetSlug,
+      activeMaterialSlug: materialSlug,
+    });
+  }
+  return loadCatalogDocument(materialSlug, sheetSlug, view, ownerKey)
+    .then((payload) => {
+      const doc = payload?.document;
+      if (ownerKey && doc?.view_url) {
+        setOfflinePriorityContext(ownerKey, { pendingUrl: doc.view_url });
+        if (prepareReader) {
+          void prepareReaderDocument({
+            userId: ownerKey,
+            pdfUrl: doc.view_url,
+            onlineAuthorized: doc.offline !== true,
+          }).catch(() => undefined);
+        }
+      }
+      return payload;
+    })
+    .catch(() => undefined);
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -69,6 +151,12 @@ export function useCatalogDocument(materialSlug, sheetSlug, view = "", ownerKey 
   const result = useAsyncData(
     async (signal) => {
       const run = ++generation.current;
+      if (ownerKey && materialSlug && sheetSlug) {
+        setOfflinePriorityContext(ownerKey, {
+          openedSheetSlug: sheetSlug,
+          activeMaterialSlug: materialSlug,
+        });
+      }
       const onRefresh = (value) => {
         if (!signal?.aborted && generation.current === run) setFresh({ key, run, ...value });
       };

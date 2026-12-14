@@ -1,7 +1,8 @@
 import { request } from "../api/client.js";
 import { offlineDatabase } from "./database.js";
-import { downloadOfflineItem, fetchOfflineManifest, isOfflineItemStored, isOfflineItemRemoved, mayAutoDownload } from "./downloads.js";
+import { downloadOfflineItem, fetchOfflineManifest, hasActiveReaderLoads, isOfflineItemStored, isOfflineItemRemoved, mayAutoDownload } from "./downloads.js";
 import { saveVerifiedLease, offlineAccessStatus } from "./lease.js";
+import { isReaderGestureActive } from "./preparedReader.js";
 import { flushPendingOperations, pendingOfflineOperations } from "./queue.js";
 // Registers the Focus and Review operation handlers with the shared queue.
 import "./focusSync.js";
@@ -41,11 +42,151 @@ const lastRuns = new Map();
 const retryTimers = new Map();
 const downloadRuns = new Map();
 const manifestChecks = new Map();
+const priorityContexts = new Map();
 // Foreground triggers (focus, resume, visibility) can fire in bursts. A quiet
 // period between automatic runs keeps them from turning into a request loop;
 // a regained connection, new offline work or a manual check always runs.
 export const AUTOMATIC_SYNC_INTERVAL_MS = 60_000;
 const FAILURE_BACKOFF_MS = [15_000, 60_000, 5 * 60_000];
+const MAX_RECENT_SHEETS = 12;
+
+function getPriorityContext(userId) {
+  const key = String(userId || "");
+  if (!key) return null;
+  let ctx = priorityContexts.get(key);
+  if (!ctx) {
+    ctx = {
+      pendingUrl: "",
+      pendingSheetSlug: "",
+      activeMaterialSlug: "",
+      todaySheetIds: new Set(),
+      todaySheetSlugs: new Set(),
+      upcomingSheetIds: new Set(),
+      upcomingSheetSlugs: new Set(),
+      recentSheetSlugs: [],
+    };
+    priorityContexts.set(key, ctx);
+  }
+  return ctx;
+}
+
+/**
+ * Dynamically update the account-scoped download priority context as the
+ * student navigates subjects, hovers/opens sheets, or loads Study Plan tasks.
+ * @param {string} userId
+ * @param {Record<string, any>} [patch]
+ */
+export function setOfflinePriorityContext(userId, patch = {}) {
+  const ctx = getPriorityContext(userId);
+  if (!ctx || !patch || typeof patch !== "object") return;
+  if ("pendingUrl" in patch) ctx.pendingUrl = String(patch.pendingUrl || "");
+  if ("pendingSheetSlug" in patch) ctx.pendingSheetSlug = String(patch.pendingSheetSlug || "");
+  if ("activeMaterialSlug" in patch) ctx.activeMaterialSlug = String(patch.activeMaterialSlug || "");
+  if (Array.isArray(patch.todaySheetIds)) ctx.todaySheetIds = new Set(patch.todaySheetIds.map(String));
+  if (Array.isArray(patch.todaySheetSlugs)) ctx.todaySheetSlugs = new Set(patch.todaySheetSlugs.map(String));
+  if (Array.isArray(patch.upcomingSheetIds)) ctx.upcomingSheetIds = new Set(patch.upcomingSheetIds.map(String));
+  if (Array.isArray(patch.upcomingSheetSlugs)) ctx.upcomingSheetSlugs = new Set(patch.upcomingSheetSlugs.map(String));
+  if (patch.openedSheetSlug) {
+    const slug = String(patch.openedSheetSlug);
+    ctx.recentSheetSlugs = [slug, ...ctx.recentSheetSlugs.filter((entry) => entry !== slug)].slice(0, MAX_RECENT_SHEETS);
+  } else if (Array.isArray(patch.recentSheetSlugs)) {
+    ctx.recentSheetSlugs = patch.recentSheetSlugs.map(String).slice(0, MAX_RECENT_SHEETS);
+  }
+}
+
+export function clearOfflinePriorityContext(userId = "") {
+  if (userId) priorityContexts.delete(String(userId));
+  else priorityContexts.clear();
+}
+
+function toSet(value) {
+  if (value instanceof Set) return value;
+  if (Array.isArray(value)) return new Set(value.map(String));
+  return new Set();
+}
+
+/**
+ * 6-tier PDF download priority:
+ * 1. Sheet the student is about to open
+ * 2. Sheets belonging to the currently opened subject
+ * 3. Today's Study Plan tasks
+ * 4. Upcoming Study Plan tasks
+ * 5. Recently opened sheets
+ * 6. Remaining authorized sheets & summaries (PDFs ahead of JSON bundles)
+ */
+export function prioritizeOfflineItems(items, context = null) {
+  const pendingUrl = String(context?.pendingUrl || "");
+  const pendingSheetSlug = String(context?.pendingSheetSlug || "");
+  const activeMaterialSlug = String(context?.activeMaterialSlug || "");
+  const todayIds = toSet(context?.todaySheetIds);
+  const todaySlugs = toSet(context?.todaySheetSlugs);
+  const upcomingIds = toSet(context?.upcomingSheetIds);
+  const upcomingSlugs = toSet(context?.upcomingSheetSlugs);
+  const recentSlugs = Array.isArray(context?.recentSheetSlugs) ? context.recentSheetSlugs.map(String) : [];
+
+  const score = (item) => {
+    const isPdf = ["sheet", "summary"].includes(item?.type);
+    const typeOffset = isPdf ? (item.type === "summary" ? 2 : 0) : 100;
+    const sheetSlug = String(item?.sheet_slug || "");
+    const sheetId = String(item?.sheet_id || "");
+    const materialSlug = String(item?.material_slug || "");
+    const downloadUrl = String(item?.download_url || "");
+
+    if ((pendingUrl && downloadUrl === pendingUrl) || (pendingSheetSlug && sheetSlug === pendingSheetSlug)) {
+      return 0 + typeOffset;
+    }
+    if (activeMaterialSlug && materialSlug === activeMaterialSlug) {
+      return 10 + typeOffset;
+    }
+    if ((sheetId && todayIds.has(sheetId)) || (sheetSlug && todaySlugs.has(sheetSlug))) {
+      return 20 + typeOffset;
+    }
+    if ((sheetId && upcomingIds.has(sheetId)) || (sheetSlug && upcomingSlugs.has(sheetSlug))) {
+      return 30 + typeOffset;
+    }
+    const recentIndex = sheetSlug ? recentSlugs.indexOf(sheetSlug) : -1;
+    if (recentIndex >= 0) {
+      return 40 + Math.min(recentIndex, 8) * 0.5 + typeOffset;
+    }
+    return 50 + typeOffset;
+  };
+
+  return [...(items || [])].sort((a, b) => score(a) - score(b));
+}
+
+async function hydrateStudyPlanPriority(userId) {
+  const ctx = getPriorityContext(userId);
+  if (!ctx) return;
+  try {
+    const cachedPlan = await offlineDatabase.get(userId, "study-plan:overview").catch(() => null);
+    if (!cachedPlan || typeof cachedPlan !== "object") return;
+    const todayTasks = Array.isArray(cachedPlan.today_tasks) ? cachedPlan.today_tasks : [];
+    const upcomingTasks = Array.isArray(cachedPlan.upcoming_tasks) ? cachedPlan.upcoming_tasks : [];
+    const extractIds = (tasks) => tasks.map((t) => t?.sheet_id || t?.learning_object_id).filter(Boolean).map(String);
+    const extractSlugs = (tasks) => tasks.map((t) => t?.sheet_slug).filter(Boolean).map(String);
+    if (todayTasks.length) {
+      ctx.todaySheetIds = new Set(extractIds(todayTasks));
+      ctx.todaySheetSlugs = new Set(extractSlugs(todayTasks));
+    }
+    if (upcomingTasks.length) {
+      ctx.upcomingSheetIds = new Set(extractIds(upcomingTasks));
+      ctx.upcomingSheetSlugs = new Set(extractSlugs(upcomingTasks));
+    }
+  } catch {
+    // Optional priority hint only.
+  }
+}
+
+async function yieldToActiveReader(assertCurrent) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    assertCurrent();
+    if (!hasActiveReaderLoads() && !isReaderGestureActive()) return;
+    await new Promise((resolve) => {
+      const timer = globalThis.setTimeout(resolve, 250);
+      /** @type {any} */ (timer)?.unref?.();
+    });
+  }
+}
 
 /** One sequential download queue, independent of uploads of the student's work. */
 function downloadAutomaticContent(userId, manifest, publish, assertCurrent) {
@@ -58,21 +199,31 @@ function downloadAutomaticContent(userId, manifest, publish, assertCurrent) {
   downloadRuns.set(userId, state);
   state.promise = (async () => {
     let failedDownloads = 0;
+    await hydrateStudyPlanPriority(userId);
     while (state.manifest) {
       const current = state.manifest;
       state.manifest = null;
-      // Make PDFs ready first, including for accounts that opted into quizzes.
-      const items = [...current.items].sort((a, b) => Number(!["sheet", "summary"].includes(a?.type)) - Number(!["sheet", "summary"].includes(b?.type)));
-      for (const item of items) {
+      const attempted = new Set();
+      while (true) {
         assertCurrent();
         if (navigator.onLine === false || document.visibilityState === "hidden") return failedDownloads;
         const preferences = await readOfflinePreferences(userId);
         if (!preferences.automatic || !mayAutoDownload(preferences.network)) return failedDownloads;
+        // Dynamically re-rank remaining items before each download so student
+        // navigation immediately promotes the target sheet or active subject.
+        const remaining = prioritizeOfflineItems(
+          (current.items || []).filter((entry) => entry && !attempted.has(entry.id)),
+          priorityContexts.get(String(userId)) || null
+        );
+        const item = remaining[0];
+        if (!item) break;
+        attempted.add(item.id);
         if (!item?.available || !preferences.types[item.type]) continue;
         if (await isOfflineItemRemoved(userId, item.id)) continue;
         if (!(await offlineAccessStatus(userId)).available) return failedDownloads;
         try {
           if (await isOfflineItemStored(userId, item, current)) continue;
+          await yieldToActiveReader(assertCurrent);
           assertCurrent();
           publish("downloading", { itemId: item.id });
           await downloadOfflineItem(userId, item, () => {}, { manifest: current, assertCurrent });
