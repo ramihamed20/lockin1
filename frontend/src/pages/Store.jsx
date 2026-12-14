@@ -141,7 +141,7 @@ export default function Store({ user, onLockBalanceChange, onCartCountChange, on
       setConfirmTheme(null);
       setPurchasedBanner({
         code: res.code,
-        title: isAr ? res.title_ar : res.title_en,
+        title: res.title_en,
         balance: res.balance
       });
       await loadStore();
@@ -262,7 +262,7 @@ export default function Store({ user, onLockBalanceChange, onCartCountChange, on
             <div className="store-purchase-toast" role="status" data-testid="store-purchase-success">
               <div>
                 <strong>{isAr ? "أصبح الثيم ملكك" : "Theme is now yours"}</strong>
-                <span> — {purchasedBanner.title}</span>
+                <span> — <bdi lang="en">{purchasedBanner.title}</bdi></span>
               </div>
               <div className="store-v1-header-actions">
                 <button
@@ -413,7 +413,7 @@ export default function Store({ user, onLockBalanceChange, onCartCountChange, on
               <div>
                 <strong>
                   {isAr ? "معاينة مؤقتة: " : "Live preview: "}
-                  {isAr ? previewTheme.title_ar : previewTheme.title_en}
+                  <bdi lang="en">{previewTheme.title_en}</bdi>
                 </strong>
               </div>
               <div className="store-v1-header-actions">
@@ -443,7 +443,7 @@ export default function Store({ user, onLockBalanceChange, onCartCountChange, on
                 <div className="store-modal-summary">
                   <div className="store-modal-row">
                     <span>{isAr ? "الثيم" : "Theme"}</span>
-                    <strong>{isAr ? confirmTheme.title_ar : confirmTheme.title_en}</strong>
+                    <strong lang="en" dir="ltr">{confirmTheme.title_en}</strong>
                   </div>
                   <div className="store-modal-row">
                     <span>{isAr ? "السعر" : "Price"}</span>

@@ -12,7 +12,7 @@ export default function ThemePreviewCard({
   onApply
 }) {
   const isAr = locale === "ar";
-  const title = isAr ? theme.title_ar : theme.title_en;
+  const title = theme.title_en;
   const description = isAr ? theme.description_ar : theme.description_en;
   const previewVars = deriveThemeCssVars(theme.palette, theme.color_scheme);
 
@@ -58,7 +58,7 @@ export default function ThemePreviewCard({
       <div className="store-theme-body">
         <div className="store-theme-head">
           <div>
-            <h3 className="store-theme-name">{title}</h3>
+            <h3 className="store-theme-name" lang="en" dir="ltr">{title}</h3>
             {description && <p className="store-theme-desc">{description}</p>}
           </div>
           <span className={`store-state-badge store-state-badge--${theme.state || "available"}`}>

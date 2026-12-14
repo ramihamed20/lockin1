@@ -595,7 +595,7 @@ def purchase_theme(
             "product_id": str(product.id),
             "theme_code": product.code,
             "title_en": product.title_en,
-            "title_ar": product.title_ar,
+            "title_ar": product.title_en,
         },
     )
     ownership = CosmeticOwnership.objects.create(
@@ -688,7 +688,7 @@ def get_active_theme_payload(user: User) -> dict[str, Any]:
             "ownership_id": str(equipped.ownership_id),
             "product_id": str(product.id),
             "title_en": product.title_en,
-            "title_ar": product.title_ar,
+            "title_ar": product.title_en,
             "color_scheme": product.color_scheme,
             "palette": product.default_palette,
             "auto_theme": False,
@@ -700,7 +700,7 @@ def get_active_theme_payload(user: User) -> dict[str, Any]:
         "ownership_id": None,
         "product_id": None,
         "title_en": user.theme_preference.title(),
-        "title_ar": user.theme_preference,
+        "title_ar": user.theme_preference.title(),
         "color_scheme": "dark" if user.theme_preference == "night" else "light",
         "palette": next(
             (

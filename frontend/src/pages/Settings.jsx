@@ -178,11 +178,12 @@ export default function Settings({
     }
   }
 
+  const builtinThemeName = theme => themeOptions.find(option => option.id === theme)?.label || "Night";
   const themeValue = activeStoreTheme?.source === "store"
-    ? (locale === "ar" ? activeStoreTheme.title_ar : activeStoreTheme.title_en)
+    ? activeStoreTheme.title_en
     : settings.autoTheme
-      ? t("settings.autoThemeValue", { name: t(`settings.theme.${activeTheme}`) })
-      : t(`settings.theme.${settings.theme}`);
+      ? t("settings.autoThemeValue", { name: builtinThemeName(activeTheme) })
+      : builtinThemeName(settings.theme);
   const sectionValues = {
     account: user?.username || "",
     appearance: themeValue,
@@ -296,8 +297,8 @@ export default function Settings({
                         value={option.id}
                         disabled={settings.autoTheme || Boolean(saving)}
                       >
-                        <span className="settings-v2-choice-art"><img src={assetPath(option.preview)} alt={t("settings.themePreviewNamed", { name: t(`settings.theme.${option.id}`) })} width="640" height="640" loading="lazy" decoding="async" /></span>
-                        <span className="settings-v2-choice-label">{t(`settings.theme.${option.id}`)}</span>
+                        <span className="settings-v2-choice-art"><img src={assetPath(option.preview)} alt={t("settings.themePreviewNamed", { name: option.label })} width="640" height="640" loading="lazy" decoding="async" /></span>
+                        <span className="settings-v2-choice-label" lang="en" dir="ltr">{option.label}</span>
                         <small><span dir="ltr">{option.time}</span></small>
                       </RadioOption>
                     );

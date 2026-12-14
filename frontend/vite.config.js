@@ -338,6 +338,10 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/StudyCompanion-*",
           "assets/study-companion-*",
           "assets/Settings-*",
+          // The Store requires an online session for its catalogue and purchases.
+          // Cache it on demand rather than downloading it on every PWA install.
+          "assets/Store-*",
+          "assets/storeThemeEngine-*",
           "assets/Profile-*",
           "assets/Progress-*",
           "assets/Biweekly-*",

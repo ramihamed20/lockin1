@@ -65,8 +65,8 @@ class WalletParityTests(unittest.TestCase):
         self.assertIn("api/v1/wallet-admin-pilot/trial-balance", routes)
         # Only the signed, synthetic staging transport and its operator monitor
         # are permitted. Real settlement and bank refunds remain forbidden.
-        self.assertIn('path("api/v1/wallet-gateway-pilot/events", GatewayEventView.as_view()', routes)
-        self.assertIn('path("api/v1/wallet-admin-pilot/gateway", WalletGatewayReviewView.as_view()', routes)
+        self.assertRegex(routes, r'path\(\s*"api/v1/wallet-gateway-pilot/events",\s*GatewayEventView\.as_view\(\)')
+        self.assertRegex(routes, r'path\(\s*"api/v1/wallet-admin-pilot/gateway",\s*WalletGatewayReviewView\.as_view\(\)')
         self.assertEqual(routes.count("wallet-gateway-pilot"), 1)
         self.assertEqual(routes.count("wallet-admin-pilot/gateway"), 1)
         for path in ("backend/config/urls.py", "backend/platform_core/api/urls.py",
@@ -79,8 +79,8 @@ class WalletParityTests(unittest.TestCase):
                 self.assertNotIn("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED", source)
         staging = (ROOT / "backend/config/settings/staging.py").read_text()
         self.assertIn('ROOT_URLCONF = "config.urls_wallet_staging"', staging)
-        self.assertIn('LIBYANA_STAGING_GATEWAY_PROBES_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED", False)', staging)
-        self.assertIn('LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False)', staging)
+        self.assertRegex(staging, r'LIBYANA_STAGING_GATEWAY_PROBES_ENABLED\s*=\s*env_bool\(\s*"LIBYANA_STAGING_GATEWAY_PROBES_ENABLED",\s*False,?\s*\)')
+        self.assertRegex(staging, r'LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED\s*=\s*env_bool\(\s*"LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED",\s*False,?\s*\)')
         self.assertIn("LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED = False", staging)
         self.assertIn("LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED = False", staging)
         self.assertIn("WALLET3_GATEWAY_ENABLED = WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED = False", staging)

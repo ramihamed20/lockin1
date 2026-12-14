@@ -58,9 +58,9 @@ if not staging_wallet_environment(SimpleNamespace(**{**globals(), "SETTINGS_MODU
 # Domain-separated stable HMAC key; existing staging hosts need no new secret.
 # Do not rotate the Django secret without planning voucher-key migration.
 WALLET2_CODE_HMAC_KEY = hmac.digest(
-    SECRET_KEY.encode("utf-8"),
+    SECRET_KEY.encode("utf-8"),  # noqa: F405
     b"lockin/staging/wallet-voucher/v1",
-    "sha256",  # noqa: F405
+    "sha256",
 ).hex()
 
 INSTALLED_APPS = [

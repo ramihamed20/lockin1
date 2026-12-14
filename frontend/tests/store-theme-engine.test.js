@@ -21,7 +21,7 @@ test("Store 1.0 catalog defines exactly 15 purchasable themes at 750 Lock Coin a
   for (const theme of STORE_THEME_CATALOG) {
     assert.equal(theme.price_coins, 750);
     assert.ok(theme.title_en.length > 0);
-    assert.ok(theme.title_ar.length > 0);
+    assert.equal(theme.title_ar, theme.title_en);
     assert.ok(["dark", "light"].includes(theme.color_scheme));
     const vars = deriveThemeCssVars(theme.palette, theme.color_scheme);
     for (const token of ["--bg", "--surface", "--surface-2", "--border", "--text", "--muted", "--accent", "--on-accent"]) {

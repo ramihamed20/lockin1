@@ -56,7 +56,7 @@ export default function AppearanceThemesSection({
       source: "store",
       code: theme.code,
       title_en: theme.title_en,
-      title_ar: theme.title_ar,
+      title_ar: theme.title_en,
       color_scheme: theme.color_scheme,
       palette: theme.palette,
       auto_theme: false
@@ -121,7 +121,7 @@ export default function AppearanceThemesSection({
                 onClick={() => void handleApplyOwned(theme)}
               >
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                  <strong>{isAr ? theme.title_ar : theme.title_en}</strong>
+                  <strong lang="en" dir="ltr">{theme.title_en}</strong>
                   <span className={`store-state-badge ${isActive ? "store-state-badge--active" : "store-state-badge--owned"}`}>
                     {isActive ? (isAr ? "مستخدم حاليًا" : "Active") : (isAr ? "مملوك" : "Owned")}
                   </span>
