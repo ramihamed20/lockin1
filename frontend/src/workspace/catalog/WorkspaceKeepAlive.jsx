@@ -1,6 +1,7 @@
 import "../../styles/route-workspace.css";
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- An ARIA grid pane may be selected by pointer; dividers accept arrows and pointer drag. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ownerStorageKey } from "../storage/workspaceSnapshot.js";
 import { FocusVideoPlayer } from "./FocusVideoPlayer.jsx";
@@ -354,7 +355,8 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     event.preventDefault();
     splitDragRef.current = {
       key, pointerId: event.pointerId, element: event.currentTarget, rows, percent, value: percent, applied: percent,
-      origin: rows ? event.clientY : event.clientX, size: end - start, raf: 0,
+      origin: rows ? event.clientY : event.clientX, lastPointer: rows ? event.clientY : event.clientX,
+      size: end - start, raf: 0,
       tree: resolvedSplit, layout, panes, dividers, geometry: splitGridGeometry(resolvedSplit)
     };
     layout.setAttribute("data-split-resizing", rows ? "rows" : "cols");
@@ -367,7 +369,12 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     const drag = splitDragRef.current;
     if (!drag || drag.key !== key || drag.pointerId !== event.pointerId) return;
     const current = drag.rows ? event.clientY : event.clientX;
-    drag.value = clampSplitPercent(drag.percent + (current - drag.origin) * 100 / drag.size);
+    // Pointer-up can quantize the final coordinate differently from pointer-move.
+    // Preserve the already displayed ratio for subpixel release jitter.
+    if (!immediate || Math.abs(current - drag.lastPointer) > 1) {
+      drag.lastPointer = current;
+      drag.value = clampSplitPercent(drag.percent + (current - drag.origin) * 100 / drag.size);
+    }
     if (immediate) {
       if (drag.raf) globalThis.cancelAnimationFrame(drag.raf);
       drag.raf = 0;
@@ -385,7 +392,9 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     if (drag.raf) globalThis.cancelAnimationFrame(drag.raf);
     applySplitRatio(drag);
     splitDragRef.current = null;
-    setSplit(previous => resizeSplitPane(previous, key, drag.value));
+    // Commit the exact preview before readers receive resize-end and refit.
+    // Otherwise their synchronous layout work can observe the previous tree.
+    flushSync(() => setSplit(previous => resizeSplitPane(previous, key, drag.value)));
     finishPreview(drag, drag.layout);
   }
 

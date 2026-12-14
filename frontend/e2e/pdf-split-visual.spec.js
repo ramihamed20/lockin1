@@ -149,11 +149,19 @@ for (const viewport of [
     await page.mouse.move(axisIsRows ? grip.x + grip.width / 2 : target,
       axisIsRows ? target : grip.y + grip.height / 2, { steps: 6 });
     await expect.poll(async () => Number(await seam.getAttribute("aria-valuenow"))).toBe(63);
-    const held = await seam.boundingBox();
+    const coordinate = async () => seam.evaluate((node, rows) => {
+      const bounds = node.getBoundingClientRect();
+      return rows ? bounds.y : bounds.x;
+    }, axisIsRows);
+    // Wait for the preview frame and require a stable seam, not just rounded ARIA.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const held = await coordinate();
     await page.mouse.up();
     await expect(seam).toHaveAttribute("aria-valuenow", "63");
-    const released = await seam.boundingBox();
-    expect(axisIsRows ? released.y : released.x).toBeCloseTo(axisIsRows ? held.y : held.x, 1);
+    const released = await coordinate();
+    expect(Math.abs(released - held)).toBeLessThanOrEqual(1);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(Math.abs(await coordinate() - held)).toBeLessThanOrEqual(1);
   });
 }
 

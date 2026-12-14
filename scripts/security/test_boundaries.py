@@ -35,9 +35,13 @@ def test_expired_catalog_grant():
     student = create_user(email="expired@example.com", cohort=own, verified=False)
     grant_focus(student)
     now = timezone.now()
-    assert EntitlementGrant.objects.filter(user=student).update(
+    grants = EntitlementGrant.objects.filter(user=student)
+    assert set(grants.values_list("entitlement__code", flat=True)) == {
+        "content.premium", "focus.workspace"
+    }
+    assert grants.update(
         starts_at=now - timedelta(days=2), ends_at=now - timedelta(days=1)
-    ) == 1
+    ) == 2
     response = client_for(student).get("/api/v1/catalog/documents/anatomy/cranial-nerves")
     assert response.status_code == 403
 
