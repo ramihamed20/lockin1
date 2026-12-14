@@ -1874,7 +1874,7 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "c9af9a0aea81be4ade97c07c3a581335121e27bf46b25802f4bd69d5f611ffa6",
+    "frontend/src/App.jsx": "2d07ea22bfc1a7a2d11edd7f795624a11a540fb9b17fd8e38bc5b55f511015ed",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
     "frontend/tests/materials-catalog.test.js": "96234e60d88ceddbabe15fdb604b45b12c963d72f7fe3bb5c0d9cbe17b9b2454",
     "frontend/src/lib/i18n.js": "5498531bce83ec7fbb63d924ca49d76b7337fdd281ec97c934fe0e0917db5903",
@@ -1903,7 +1903,7 @@
     "backend/apps/biweekly/services.py": "406b87bc93e2c508c3eb3f31570d9583772ebf86a056962bcea182f5163a2fb1",
     "backend/apps/biweekly/tests/test_biweekly.py": "7c72e6de21d58ff812244a013cceebd4b595bab0d71ca579f9e921225d48cabf",
     "frontend/src/components/auth/AuthPage.jsx": "3ba431705e219ef7ba4640bf881552d9f8ca0ab2202229ff639769a37d1ac682",
-    "frontend/src/pages/Settings.jsx": "564355351060da4f4a76ef918f8d311eec9687c8146e10e5bd5f6f63616e07f4",
+    "frontend/src/pages/Settings.jsx": "2a95298c2a851e1a45c118ded4e91e747aa60ee67a83ca3275d0df87d8a8c8a5",
     "frontend/src/api/accounts.js": "d61c3d459b2b0ad46ee0230a0f6f652c1557f8deb36975ef4665e99e946d4461",
     "backend/apps/accounts/tests/test_api.py": "d7e0571992881856b9dabe3728987070a693300de62b6ffe3b0ed77db96f3363",
     "frontend/src/pages/Feedback.jsx": "92204acf6852db18570eae60564de67c24ca68d118628fbdb1c8337087b4d4cb",
@@ -1943,7 +1943,7 @@
     "backend/apps/study_plans/review_priorities.py": "2fb5bbc0a9768fd66e1f069f1789f31ffa09eab0ba20ecf5167fb8af9231f5a4",
     "frontend/src/review/MistakeReflection.jsx": "ec784becdba011cce4a992d88ed724a0f233f81dbe663aa4c4cba4932e03436c",
     "frontend/src/review/RecoveryPass.jsx": "6dd817301f447b99277ec1d833196c51586bd08c4fbc3dc4490b1a9af54c7e53",
-    "frontend/src/pages/MaterialsDirectory.jsx": "2c339a71d2b596243d78b6d9b05d9574c0a521e910a08c16c290afcab3204037",
+    "frontend/src/pages/MaterialsDirectory.jsx": "98a58982809dc24b2312127a1a336847e8a04b936eff28d52c16cc4a9a2c3bde",
     "frontend/src/lib/navigationRoute.js": "b6d64632bbb551b52338cff6821640dfb5b7b1ed318f7512bb77aa3660630db7",
     "frontend/tests/catalog-visibility.test.js": "1670b38d35e2ec7c9f9cebd306b36630c47d3a08844a224f56b059abfdf76c1b"
   }

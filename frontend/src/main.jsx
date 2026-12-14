@@ -18,11 +18,13 @@ import "./styles/motion-system.css";
 import "./styles/motion-expressive.css";
 // Shared loading system is intentionally last within the system cascade layer.
 import "./styles/apple-skeleton.css";
+import "./styles/store-themes.css";
 
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App.jsx";
+import { applyBootCachedTheme } from "./lib/themes/storeThemeEngine.js";
 import { EXPRESSIVE_MOTION, STAGING_MOTION6 } from "./lib/motionVariant.js";
 import { prepareMotionLaunch } from "./lib/motionLaunch.js";
 import { installStartupHandoff } from "./lib/startupHandoff.js";
@@ -41,6 +43,7 @@ import { getSessionMarker } from "./api/client.js";
 import { startEarlySessionCheck } from "./lib/sessionBootstrap.js";
 
 if (STAGING_MOTION6) document.documentElement.dataset.lockinMotionVersion = EXPRESSIVE_MOTION ? "6.0" : "5.2";
+applyBootCachedTheme();
 const handoffStartup = prepareMotionLaunch();
 installInteractionRuntime();
 // Installed before the first render so the keyboard token already has a value

@@ -23,6 +23,14 @@ import { useI18n } from "./components/I18nProvider.jsx";
 import { NotificationInboxProvider } from "./components/notifications/NotificationInboxProvider.jsx";
 import { NavigationDataProvider } from "./hooks/navigationData.js";
 import { CURRENT_USER_KEY } from "./offline/sessionScope.js";
+import { storeApi } from "./api/store.js";
+import {
+  applyStoreThemeToDocument,
+  clearActiveAccountThemePointer,
+  clearStoreThemeOverrides,
+  readAccountThemeCache,
+  writeAccountThemeCache
+} from "./lib/themes/storeThemeEngine.js";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
 // --- Lazy-loaded conditional surfaces (kept out of the initial entry bundle) ---
@@ -191,6 +199,7 @@ function App() {
   const resumedSessionRef = useRef(Boolean(user));
   const [storeCartCount, setStoreCartCount] = useState(0);
   const [lockBalance, setLockBalance] = useState(0);
+  const [activeStoreTheme, setActiveStoreTheme] = useState(null);
   const activeTheme = themeSettings.autoTheme
     ? autoThemeBucket
     : themeSettings.theme;
@@ -243,6 +252,9 @@ function App() {
     writeSessionUserSnapshot(null);
     void import("./lib/subscriptionSession.js").then(({ clearSubscriptionSnapshots }) => clearSubscriptionSnapshots()).catch(() => undefined);
     setVerifiedNavigationId("");
+    setActiveStoreTheme(null);
+    clearStoreThemeOverrides();
+    clearActiveAccountThemePointer();
     setUser(null);
     clearOperationsSession();
   }, [clearOperationsSession]);
@@ -327,13 +339,59 @@ function App() {
   }, [clearAuthenticatedUi, loadOperationsSession]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = activeTheme;
+    if (!activeUserId) {
+      setActiveStoreTheme(null);
+      clearStoreThemeOverrides();
+      return undefined;
+    }
+    const cached = readAccountThemeCache(activeUserId);
+    if (cached?.activeTheme?.source === "store") {
+      setActiveStoreTheme(cached.activeTheme);
+    } else {
+      setActiveStoreTheme(null);
+      clearStoreThemeOverrides();
+    }
+    if (!online) return undefined;
+    const controller = new AbortController();
+    (async () => {
+      try {
+        if (cached?.pendingThemeCode) {
+          const applied = await storeApi.applyTheme(cached.pendingThemeCode, false);
+          if (controller.signal.aborted) return;
+          setActiveStoreTheme(applied.active_theme);
+          writeAccountThemeCache(activeUserId, {
+            activeTheme: applied.active_theme,
+            pendingThemeCode: null
+          });
+        }
+        const summary = await storeApi.summary(controller.signal);
+        if (controller.signal.aborted) return;
+        setLockBalance(summary.balance ?? 0);
+        setActiveStoreTheme(summary.active_theme ?? null);
+        writeAccountThemeCache(activeUserId, {
+          activeTheme: summary.active_theme ?? null,
+          ownedThemeCodes: summary.owned_theme_codes ?? []
+        });
+      } catch {
+        // Store API may be disabled in production or offline; preserve safe fallback.
+      }
+    })();
+    return () => controller.abort();
+  }, [activeUserId, online]);
+
+  useEffect(() => {
+    if (activeStoreTheme?.source === "store") {
+      applyStoreThemeToDocument(activeStoreTheme);
+    } else {
+      clearStoreThemeOverrides();
+      document.documentElement.dataset.theme = activeTheme;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_META_COLORS[activeTheme] || THEME_META_COLORS.night);
+    }
     document.documentElement.dataset.character = themeSettings.character;
     document.documentElement.dataset.appIcon = themeSettings.appIcon;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_META_COLORS[activeTheme] || THEME_META_COLORS.night);
     localStorage.setItem("lock-in.theme", activeTheme);
     localStorage.setItem("lock-in.theme.settings", JSON.stringify(themeSettings));
-  }, [activeTheme, themeSettings]);
+  }, [activeStoreTheme, activeTheme, themeSettings]);
 
   useEffect(() => {
     const selectedIcon = appIconOptions.find((option) => option.id === themeSettings.appIcon) || appIconOptions[0];
@@ -926,12 +984,12 @@ function App() {
                 <Route path="/progression" element={<Progress user={user} />} />
                 <Route path="/achievements" element={<Achievements />} />
                 <Route path="/notifications" element={<Notifications />} />
-                <Route path="/store" element={<Store commerceEnabled={false} onLockBalanceChange={setLockBalance} onCartCountChange={setStoreCartCount} />} />
+                <Route path="/store" element={<Store user={user} onLockBalanceChange={setLockBalance} onCartCountChange={setStoreCartCount} onActiveThemeApplied={setActiveStoreTheme} />} />
                 <Route path="/profile" element={<Profile user={user} onUserUpdate={setUser} />} />
                 <Route path="/security" element={<Navigate to="/settings" replace />} />
                 <Route path="/subscription" element={<Subscription onPoliciesAccepted={setUser} />} />
                 {import.meta.env.VITE_WALLET_PILOT === "true" && <Route path="/wallet" element={<WalletPilot />} />}
-                <Route path="/settings" element={<Settings user={user} onUserUpdate={setUser} settings={themeSettings} activeTheme={activeTheme} onSettingsChange={updateThemeSettings} onSignedOut={clearAuthenticatedUi} />} />
+                <Route path="/settings" element={<Settings user={user} onUserUpdate={setUser} settings={themeSettings} activeTheme={activeTheme} activeStoreTheme={activeStoreTheme} onActiveThemeApplied={setActiveStoreTheme} onSettingsChange={updateThemeSettings} onSignedOut={clearAuthenticatedUi} />} />
                 {/* Same content.view gate as /creator; /admin/* also requires the administrator role. */}
                 <Route path="/creator/*" element={<Navigate to="/operations/admin/content" replace />} />
                 <Route path="/moderation/*" element={<Moderation user={user} />} />

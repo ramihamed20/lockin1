@@ -10,6 +10,15 @@ export const learnFromOthersApi = {
     body: { destination_id: destinationId },
     allowOfflineQueue: false
   }),
+  saveSelection: ({ enabled, destinationIds }) => request(`${base}/options`, {
+    method: "PUT",
+    body: {
+      enabled: Boolean(enabled),
+      destination_ids: destinationIds,
+      destination_id: enabled && destinationIds.length ? destinationIds[0] : null
+    },
+    allowOfflineQueue: false
+  }),
   sheets: (destination, signal) => request(`${base}/${encodeURIComponent(destination)}/sheets`, { signal }),
   pdfUrl: (destination, documentId) => `${API_BASE_PATH}${base}/${encodeURIComponent(destination)}/sheets/${encodeURIComponent(documentId)}/view`,
   questions: (destination, source, sheetId, signal) => request(

@@ -1,5 +1,6 @@
 import "../styles/route-settings.css";
 import { CompanionCard } from "../components/profile/CompanionCard.jsx";
+import AppearanceThemesSection from "../components/settings/AppearanceThemesSection.jsx";
 import LearnFromOthersSettings from "../components/settings/LearnFromOthersSettings.jsx";
 import EmailChangeSettings from "../components/settings/EmailChangeSettings.jsx";
 import SettingsAction from "../components/settings/SettingsAction.jsx";
@@ -7,6 +8,8 @@ import AccountDataExport from "../components/settings/AccountDataExport.jsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { accountsApi } from "../api/accounts.js";
+import { storeApi } from "../api/store.js";
+import { clearStoreThemeOverrides, writeAccountThemeCache } from "../lib/themes/storeThemeEngine.js";
 import { motivationApi } from "../api/motivation.js";
 import { Icon } from "../lib/icons.jsx";
 import { useSubscriptionSession } from "../lib/SubscriptionSessionContext.jsx";
@@ -49,7 +52,16 @@ import { usePwaUpdates } from "../pwa/usePwaUpdates.js";
 const SECTIONS = SETTINGS_SECTIONS;
 const DEFAULT_WIDE_SECTION = "account";
 
-export default function Settings({ user, onUserUpdate, settings, activeTheme, onSettingsChange, onSignedOut }) {
+export default function Settings({
+  user,
+  onUserUpdate,
+  settings,
+  activeTheme,
+  activeStoreTheme = null,
+  onActiveThemeApplied,
+  onSettingsChange,
+  onSignedOut
+}) {
   const { t, locale } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
@@ -151,6 +163,13 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
         themePreference: normalized.theme,
         dynamicTheme: normalized.autoTheme
       });
+      if (source.startsWith("theme-") || source === "auto" || source === "reset-default") {
+        clearStoreThemeOverrides();
+        const builtinActive = { source: "builtin", code: normalized.theme, auto_theme: normalized.autoTheme };
+        onActiveThemeApplied?.(builtinActive);
+        if (user?.id) writeAccountThemeCache(user.id, { activeTheme: builtinActive, pendingThemeCode: null });
+        storeApi.applyTheme(source === "reset-default" ? "default" : normalized.theme, normalized.autoTheme).catch(() => {});
+      }
       onUserUpdate(updated);
     } catch (requestError) {
       onSettingsChange(previous);
@@ -161,9 +180,11 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
     }
   }
 
-  const themeValue = settings.autoTheme
-    ? t("settings.autoThemeValue", { name: t(`settings.theme.${activeTheme}`) })
-    : t(`settings.theme.${settings.theme}`);
+  const themeValue = activeStoreTheme?.source === "store"
+    ? (locale === "ar" ? activeStoreTheme.title_ar : activeStoreTheme.title_en)
+    : settings.autoTheme
+      ? t("settings.autoThemeValue", { name: t(`settings.theme.${activeTheme}`) })
+      : t(`settings.theme.${settings.theme}`);
   const sectionValues = {
     account: user?.username || "",
     appearance: themeValue,
@@ -321,6 +342,15 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
                 </div>
               </div>
             </div>
+
+            {user?.id && (
+              <AppearanceThemesSection
+                userId={user.id}
+                activeStoreTheme={activeStoreTheme}
+                onActiveThemeChange={onActiveThemeApplied}
+                onResetDefault={() => saveSettings({ ...settings, theme: "night", autoTheme: false }, "reset-default")}
+              />
+            )}
 
             <LanguageCard onUserUpdate={onUserUpdate} />
 
