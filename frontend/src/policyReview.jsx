@@ -9,6 +9,7 @@ import "./styles/policy-review.css";
 
 import { createRoot } from "react-dom/client";
 import { Brand } from "./components/layout/index.jsx";
+import { STAGING_MOTION6 } from "./lib/motionVariant.js";
 import {
   CANDIDATE_POLICY,
   CANDIDATE_SECTIONS,
@@ -58,7 +59,7 @@ function PolicyReview({ locale, direction }) {
   );
 }
 
-if (import.meta.env.DEV || __LOCKIN_MOTION6_STAGING__) {
+if (import.meta.env.DEV || STAGING_MOTION6) {
   const locale = new URLSearchParams(window.location.search).get("lang") === "ar" ? "ar" : "en";
   const direction = locale === "ar" ? "rtl" : "ltr";
   document.documentElement.lang = locale;

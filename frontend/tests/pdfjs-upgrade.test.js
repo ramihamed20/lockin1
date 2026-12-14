@@ -15,7 +15,7 @@ test("the catalog reader bundles one matching maintained PDF.js runtime and work
   assert.match(adapter, /import\("pdfjs-dist\/legacy\/build\/pdf\.mjs"\)/);
   assert.match(adapter, /libraryPromise \?\?= import\(/);
   assert.match(adapter, /pdfjs-dist\/legacy\/build\/pdf\.worker\.min\.mjs\?url/);
-  assert.match(reader, /import \{ loadPdfLibrary \} from "\.\/pdfJsAdapter\.js"/);
+  assert.match(reader, /import \{[^}]*\bloadPdfLibrary\b[^}]*\} from "\.\/pdfJsAdapter\.js"/);
   assert.doesNotMatch(reader, /window\.pdfjsLib|\/pdf\.min\.js|\/pdf\.worker\.min\.js/);
 });
 

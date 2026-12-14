@@ -203,7 +203,7 @@ test("the OAuth outcome catalogue carries a message for every backend error code
 test("logging out is confirmed through the shared dialog before the API is called", () => {
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 
-  assert.match(app, /import \{ ConfirmDialog \} from "\.\/components\/shared\/ConfirmDialog\.jsx"/);
+  assert.match(app, /(?:import \{ ConfirmDialog \} from|const ConfirmDialog = lazyWithRecovery\(\(\) => import\()\s*"\.\/components\/shared\/ConfirmDialog\.jsx"/);
   assert.doesNotMatch(app, /window\.confirm|globalThis\.confirm/);
 
   // Every entry point receives the request, never the logout itself.
