@@ -327,15 +327,15 @@ jobs:
           retention-days: 1
 
   browser:
-    name: browser (${{ matrix.shard }}/12)
+    name: browser (${{ matrix.shard }}/16)
     needs: [browser-build]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # Balance roughly 1,000 E2E cases across smaller independent jobs.
-        # Keep every test, retry, and the aggregate release gate unchanged.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        # Smaller shards reduce the long tail from gesture-heavy and timeout-heavy specs.
+        # Every test still runs; all shards remain mandatory for the quality gate.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     # Chromium and its system dependencies ship inside this image, so the job
     # downloads neither. `playwright install --with-deps chromium` stalled
     # indefinitely right after its 167 MB download reported 100%, twice in a
@@ -371,7 +371,23 @@ jobs:
           path: frontend/
       - name: Production-bundle browser regression
         working-directory: frontend
-        run: pnpm run test:e2e --shard=${{ matrix.shard }}/12
+        # PRs fail on the first failed attempt rather than paying for a second
+        # execution of known regressions. Keep the main release retry policy.
+        # Retain a trace for PR failures since there is no retry to capture it.
+        env:
+          E2E_RETRIES: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          E2E_TRACE: ${{ github.event_name == 'pull_request' && 'retain-on-failure' || 'on-first-retry' }}
+        run: >-
+          pnpm run test:e2e --shard=${{ matrix.shard }}/16
+          --retries="$E2E_RETRIES" --trace="$E2E_TRACE"
+      - name: Upload browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-failure-${{ matrix.shard }}
+          path: frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 3
       # This real two-tab worker lifecycle failed intermittently after previous
       # green PR checks. Repeat it on every CI run, without any test mocks or
       # increased timeouts, so a one-off green result cannot hide the race.
