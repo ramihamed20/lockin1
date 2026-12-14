@@ -1,0 +1,74 @@
+name: Materialize reviewed lint preview (review branch only)
+
+on:
+  push:
+    branches: ["release-lint-review-0-1-6"]
+    paths: [".github/workflows/materialize-lint-review.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  materialize:
+    if: github.ref == 'refs/heads/release-lint-review-0-1-6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: true
+          fetch-depth: 2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13.14"
+      - name: Reproduce exact preview and validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "38c8e1998088153ead6295d5c0fbe726e478de7a"
+          python -m pip install "ruff==0.15.21"
+          cd backend
+          python -m ruff check . --fix --exit-zero >/dev/null
+          python -m ruff format . >/dev/null
+          python -m compileall -q .
+          cd ..
+          git diff --check
+          git diff --binary -- backend > "$RUNNER_TEMP/ruff-safe.patch"
+          echo "97ec94ab010fd7c16be701ffcdf7031cc21f5aaba53365ee8959e323506a43bb  $RUNNER_TEMP/ruff-safe.patch" | sha256sum -c -
+          test -z "$(git diff --name-only -- backend | grep '/migrations/' || true)"
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          import subprocess
+
+          manifest = Path("frontend/content/public-knowledge.json")
+          original = manifest.read_text(encoding="utf-8")
+          updated = original
+          paths = set(subprocess.check_output(["git", "diff", "--name-only", "--", "backend"], text=True).splitlines())
+          for path, old in json.loads(original)["evidenceDigests"].items():
+              if path not in paths:
+                  continue
+              previous = subprocess.check_output(["git", "show", f"HEAD:{path}"]).replace(b"\r\n", b"\n")
+              assert hashlib.sha256(previous).hexdigest() == old, path
+              new = hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+              source = f'"{path}": "{old}"'
+              assert updated.count(source) == 1, path
+              updated = updated.replace(source, f'"{path}": "{new}"')
+          if updated != original:
+              manifest.write_text(updated, encoding="utf-8")
+          PY
+          git diff --check
+          git diff --stat
+      - name: Commit exact preview to review branch only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/release-lint-review-0-1-6"
+          git config user.name "lockin-release-review[bot]"
+          git config user.email "lockin-release-review[bot]@users.noreply.github.com"
+          git add -- backend frontend/content/public-knowledge.json
+          git commit -m "style(backend): materialize reviewed Ruff safe-fix and formatting preview"
+          git push origin HEAD:refs/heads/release-lint-review-0-1-6
