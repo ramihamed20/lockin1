@@ -43,18 +43,7 @@ function CatalogPlanMaterials({ user, onClose, children }) {
   return children(selected);
 }
 
-const TABS = ["today", "plan", "pool", "analytics", "settings"];
-const TIERS = ["urgent", "core", "remedial", "review", "optional"];
-const POOL_STATES = [
-  "pool_ready",
-  "curriculum_backlog",
-  "scheduled",
-  "in_progress",
-  "completed",
-  "deferred",
-  "dismissed",
-  "remediation_capped"
-];
+const TABS = ["today", "plan", "analytics", "settings"];
 
 function shiftIsoDate(iso, deltaDays) {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -73,7 +62,7 @@ function formatIsoDay(iso) {
 
 /**
  * Study Plan 3.0 Student Workspace.
- * Five core sections (Today, Plan, Task Pool, Analytics, Settings) plus
+ * Four core sections (Today, Plan, Analytics, Settings) plus
  * lazy-loaded Creation Wizard and Assistant Drawer.
  */
 export default function StudyPlanV3({
@@ -134,9 +123,9 @@ export default function StudyPlanV3({
   const calendarRequest = useRef(null);
   const calendarFresh = useRef({ key: "", at: 0 });
 
-  // Pool tab
-  const [poolTier, setPoolTier] = useState("");
-  const [poolState, setPoolState] = useState("");
+  // Optional recovery controls, not a student-facing task pool.
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [poolState, setPoolState] = useState("dismissed");
   const [poolData, setPoolData] = useState({ total: 0, results: [], offset: 0, limit: 50 });
   const [poolLoading, setPoolLoading] = useState(false);
   const poolRequest = useRef(null);
@@ -190,7 +179,6 @@ export default function StudyPlanV3({
     setPoolLoading(true);
     try {
       const res = await studyPlanV3Api.getPool({
-        tier: poolTier,
         state: poolState,
         limit: 25,
         offset,
@@ -198,7 +186,7 @@ export default function StudyPlanV3({
         signal
       });
       if (signal.aborted) return;
-      poolFresh.current = { key: JSON.stringify([poolTier, poolState]), at: Date.now() };
+      poolFresh.current = { key: poolState, at: Date.now() };
       setPoolData((prev) => ({
         ...res,
         results: append ? [...prev.results, ...(res.results || [])] : (res.results || [])
@@ -208,14 +196,14 @@ export default function StudyPlanV3({
     } finally {
       if (!signal.aborted) setPoolLoading(false);
     }
-  }, [poolTier, poolState, user]);
+  }, [poolState, user]);
 
   useEffect(() => {
-    if (activeTab !== "pool") return undefined;
-    if (poolFresh.current.key !== JSON.stringify([poolTier, poolState]) || Date.now() - poolFresh.current.at > 15000) void loadPool(0, false);
+    if (activeTab !== "plan" || !recoveryOpen) return undefined;
+    if (poolFresh.current.key !== poolState || Date.now() - poolFresh.current.at > 15000) void loadPool(0, false);
     else setPoolLoading(false);
     return () => poolRequest.current?.abort();
-  }, [activeTab, poolTier, poolState, loadPool]);
+  }, [activeTab, recoveryOpen, poolState, loadPool]);
 
   useEffect(() => {
     const refresh = () => {
@@ -225,7 +213,7 @@ export default function StudyPlanV3({
       lastFocusRefreshRef.current = now;
       void refreshToday();
       if (activeTab === "plan") void loadCalendar();
-      if (activeTab === "pool") void loadPool(0, false);
+      if (activeTab === "plan" && recoveryOpen) void loadPool(0, false);
     };
     const timer = window.setInterval(refresh, 60_000);
     window.addEventListener("focus", refresh);
@@ -235,7 +223,7 @@ export default function StudyPlanV3({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [activeTab, busyKey, loadCalendar, loadPool, outsidePlan, refreshToday, wizardOpen]);
+  }, [activeTab, busyKey, loadCalendar, loadPool, outsidePlan, recoveryOpen, refreshToday, wizardOpen]);
 
   async function runAction(key, fn, { reloadPlan = false, reloadPool = false } = {}) {
     if (busyRef.current || busyKey) return;
@@ -249,7 +237,7 @@ export default function StudyPlanV3({
       poolFresh.current.at = 0;
       await refreshToday();
       if (reloadPlan || activeTab === "plan") await loadCalendar();
-      if (reloadPool || activeTab === "pool") await loadPool(0, false);
+      if (activeTab === "plan" && recoveryOpen && reloadPool) await loadPool(0, false);
     } catch (err) {
       if (err?.status === 409) {
         const fresh = await refreshToday();
@@ -563,12 +551,11 @@ export default function StudyPlanV3({
           </div>
         )}
 
-        {/* 5 Core Sections */}
+        {/* 4 Core Sections */}
         <div ref={tabsRef} className="sp3-tabs" role="tablist" aria-label={tr("title")}>
           {[
             ["today", tr("tabToday")],
             ["plan", tr("tabPlan")],
-            ["pool", tr("tabPool")],
             ["analytics", tr("tabAnalytics")],
             ["settings", tr("tabSettings")]
           ].map(([key, label]) => (
@@ -593,7 +580,6 @@ export default function StudyPlanV3({
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className="sp3-tab-icon">
                 {key === "today" ? <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></> :
                   key === "plan" ? <><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5h2m3 0h2"/></> :
-                  key === "pool" ? <><path d="m3 6 2 2 3-4m3 3h10M3 13l2 2 3-4m3 3h10m-18 6h5m3 0h10"/></> :
                   key === "analytics" ? <><path d="M4 20V4m0 16h16M9 16v-5m5 5V7m5 9V4"/></> :
                   <><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="8"/></>}
               </svg>
@@ -818,103 +804,61 @@ export default function StudyPlanV3({
               )}
             </div>
 
-          </section>
-        )}
-
-        {/* TAB 3: TASK POOL */}
-        {activeTab === "pool" && (
-          <section style={{ display: "grid", gap: 14 }} aria-label={tr("tabPool")}>
-            <div className="sp3-filters">
-              <div className="sp3-field">
-                <label htmlFor="sp3-pool-tier">{tr("poolFilterTier")}</label>
-                <select id="sp3-pool-tier" value={poolTier} onChange={(e) => { poolRequest.current?.abort(); poolFresh.current.at = 0; setPoolData({ total: 0, results: [], offset: 0, limit: 50 }); setPoolTier(e.target.value); }}>
-                  <option value="">{tr("poolAllTiers")}</option>
-                  {TIERS.map((tier) => (
-                    <option key={tier} value={tier}>{tr(`tier_${tier}`)}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="sp3-field">
-                <label htmlFor="sp3-pool-state">{tr("poolFilterState")}</label>
-                <select id="sp3-pool-state" value={poolState} onChange={(e) => { poolRequest.current?.abort(); poolFresh.current.at = 0; setPoolData({ total: 0, results: [], offset: 0, limit: 50 }); setPoolState(e.target.value); }}>
-                  <option value="">{tr("state_all")}</option>
-                  {POOL_STATES.map((st) => (
-                    <option key={st} value={st}>{tr(`state_${st}`)}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {poolLoading && poolData.results.length === 0 ? (
-              <LoadingPanel />
-            ) : poolData.results.length === 0 ? (
-              <div className="sp3-card">
-                <p className="sp3-reason">{tr("poolEmpty")}</p>
-              </div>
-            ) : (
-              <div className="sp3-task-list">
-                {poolData.results.map((item) => (
-                  <article key={item.id} className="sp3-task">
-                    <div className="sp3-task-head">
-                      <div>
-                        <h3 className="sp3-task-title">{item.title}</h3>
-                        <div className="sp3-meta-row" style={{ marginTop: 4 }}>
-                          <span className="sp3-pill accent">{tr(`tier_${item.tier}`)}</span>
-                          <span className="sp3-pill">{tr(`activity_${item.activity}`)}</span>
-                          <span className="sp3-pill">{tr(`state_${item.state}`)}</span>
-                          <span>{item.remaining_minutes} / {item.estimated_minutes} {tr("minutesUnit")}</span>
-                          {item.is_past_years && <span className="sp3-pill warn">{tr("pastYearsBadge")}</span>}
-                          {item.effective_deadline && <span>{formatIsoDay(item.effective_deadline)}</span>}
-                        </div>
-                      </div>
-                      <div className="sp3-task-actions">
-                        {(item.state === "dismissed" || item.state === "deferred") && (
-                          <button
-                            type="button"
-                            className="btn btn-primary compact"
-                            disabled={Boolean(busyKey)}
-                            onClick={() => runAction(`restore-${item.id}`, () => studyPlanV3Api.restoreTask(item.id), { reloadPool: true })}
-                          >
+            <div className="sp3-card">
+              <button type="button" className="btn btn-soft compact" aria-expanded={recoveryOpen} aria-controls="sp3-task-recovery"
+                onClick={() => {
+                  if (recoveryOpen) poolRequest.current?.abort();
+                  else poolFresh.current.at = 0;
+                  setRecoveryOpen(!recoveryOpen);
+                }}>
+                {tr("recoverTasksTitle")}
+              </button>
+              {recoveryOpen && (
+                <div id="sp3-task-recovery" className="sp3-task-list" style={{ marginTop: 12 }}>
+                  <div className="sp3-field">
+                    <label htmlFor="sp3-recovery-state">{tr("poolFilterState")}</label>
+                    <select id="sp3-recovery-state" value={poolState} onChange={(e) => {
+                      poolRequest.current?.abort();
+                      poolFresh.current.at = 0;
+                      setPoolData({ total: 0, results: [], offset: 0, limit: 25 });
+                      setPoolState(e.target.value);
+                    }}>
+                      <option value="dismissed">{tr("state_dismissed")}</option>
+                      <option value="deferred">{tr("state_deferred")}</option>
+                    </select>
+                  </div>
+                  {poolLoading && poolData.results.length === 0 ? <LoadingPanel /> :
+                    poolData.results.length === 0 ? <p className="sp3-reason">{tr("recoverTasksEmpty")}</p> :
+                    poolData.results.map((item) => (
+                      <article key={item.id} className="sp3-task">
+                        <div className="sp3-task-head">
+                          <h3 className="sp3-task-title">{item.title}</h3>
+                          <button type="button" className="btn btn-primary compact"
+                            disabled={Boolean(busyKey) || Boolean(todayData?.offline)}
+                            onClick={() => runAction(`restore-${item.id}`, () => studyPlanV3Api.restoreTask(item.id), { reloadPool: true })}>
                             {tr("restoreTask")}
                           </button>
-                        )}
-                        {(item.state === "pool_ready" || item.state === "scheduled") && (
-                          <button
-                            type="button"
-                            className="btn btn-soft compact"
-                            disabled={Boolean(busyKey)}
-                            onClick={() => setDismissTarget(item)}
-                          >
-                            {tr("dismissTask")}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                ))}
-                {poolData.results.length < poolData.total && (
-                  <button
-                    type="button"
-                    className="btn btn-soft"
-                    disabled={poolLoading}
-                    onClick={() => loadPool(poolData.results.length, true)}
-                  >
-                    {tr("poolLoadMore")} ({poolData.results.length} / {poolData.total})
-                  </button>
-                )}
-              </div>
-            )}
+                        </div>
+                      </article>
+                    ))}
+                  {poolData.results.length < poolData.total && (
+                    <button type="button" className="btn btn-soft" disabled={poolLoading}
+                      onClick={() => loadPool(poolData.results.length, true)}>{tr("poolLoadMore")}</button>
+                  )}
+                </div>
+              )}
+            </div>
           </section>
         )}
 
-        {/* TAB 4: ANALYTICS (lazy-loaded) */}
+        {/* TAB 3: ANALYTICS (lazy-loaded) */}
         {activeTab === "analytics" && (
           <Suspense fallback={<LoadingPanel />}>
             <AnalyticsPanel />
           </Suspense>
         )}
 
-        {/* TAB 5: SETTINGS */}
+        {/* TAB 4: SETTINGS */}
         {activeTab === "settings" && (
           <StudyPlanSettings
             locale={locale}
@@ -1089,7 +1033,7 @@ export default function StudyPlanV3({
                   if (fresh?.availability) setAvailDraft(availabilityDraft(fresh.availability));
                 });
                 if (activeTab === "plan") void loadCalendar();
-                if (activeTab === "pool") void loadPool(0, false);
+                if (activeTab === "plan" && recoveryOpen) void loadPool(0, false);
               }}
             />
             )}
@@ -1109,7 +1053,7 @@ export default function StudyPlanV3({
                 poolFresh.current.at = 0;
                 void refreshToday();
                 if (activeTab === "plan") void loadCalendar();
-                if (activeTab === "pool") void loadPool(0, false);
+                if (activeTab === "plan" && recoveryOpen) void loadPool(0, false);
               }}
             />
           </Suspense>

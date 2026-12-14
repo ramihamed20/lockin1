@@ -360,7 +360,7 @@ test("Starmo displays a plan explanation in Arabic", async ({ page }) => {
   });
 });
 
-test("Study Plan 3.0 V3-enabled workspace covers Today, Plan (revision history hidden), Pool (curriculum_backlog + restore), Analytics, and Settings privacy reset in EN", async ({ page }) => {
+test("Study Plan 3.0 V3-enabled workspace covers Today, Plan (history and pool hidden, task recovery preserved), Analytics, and Settings privacy reset in EN", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const calls = await mountStudyPlanV3(page, { locale: "en" });
 
@@ -386,15 +386,13 @@ test("Study Plan 3.0 V3-enabled workspace covers Today, Plan (revision history h
   await expect(page.getByRole("button", { name: "Roll Back Future" })).toHaveCount(0);
   await expect(page.getByText("auto_48h")).toHaveCount(0);
 
-  // Task Pool tab: filter curriculum_backlog (80-task cap overflow) and restore dismissed item
-  await page.getByRole("tab", { name: "Task Pool", exact: true }).click();
-  await page.locator("#sp3-pool-state").selectOption("curriculum_backlog");
-  await expect(page.getByText("Dental Anatomy — Overflow Backlog Sheet 81")).toBeVisible();
-  await expect(page.locator("#sp3-pool-state option[value='curriculum_backlog']")).toHaveText("Curriculum backlog");
-
-  await page.locator("#sp3-pool-state").selectOption("dismissed");
+  // Internal pool is not a tab; restore remains available on demand.
+  await expect(page.getByRole("tab", { name: "Task Pool", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab")).toHaveCount(4);
+  await expect(page.locator("#sp3-task-recovery")).toHaveCount(0);
+  await page.getByRole("button", { name: "Restore dismissed or deferred tasks" }).click();
   await expect(page.getByText("Optional Past Paper — 2024")).toBeVisible();
-  await page.getByRole("button", { name: "Restore" }).click();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
   await expect.poll(() => calls.restoredIds).toEqual(["pool-dismissed-1"]);
 
   // Progress tab: study metrics and automatically generated recommendations.
@@ -429,11 +427,14 @@ test("Study Plan 3.0 V3-enabled workspace renders cleanly in Arabic RTL at 390px
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByText("Oral Histology — Sheet 1")).toBeVisible();
 
-  // Switch to Task Pool tab in Arabic and confirm curriculum_backlog Arabic translation renders
-  await page.getByRole("tab").nth(2).click();
-  await page.locator("#sp3-pool-state").selectOption("curriculum_backlog");
-  await expect(page.locator("#sp3-pool-state option[value='curriculum_backlog']")).toHaveText("قائمة انتظار المنهج");
-  await expect(page.getByText("Dental Anatomy — Overflow Backlog Sheet 81")).toBeVisible();
+  // Four tabs in RTL, and old pool URLs fall back to Today.
+  await expect(page.getByRole("tab")).toHaveCount(4);
+  await expect(page.getByRole("tab", { name: "مخزون المهام" })).toHaveCount(0);
+  await page.goto("/#/study-plan?tab=pool");
+  await expect(page.getByRole("tab", { name: "اليوم", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "الخطة", exact: true }).click();
+  await page.getByRole("button", { name: "استعادة المهام المستبعدة أو المؤجلة" }).click();
+  await expect(page.getByText("Optional Past Paper — 2024")).toBeVisible();
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
