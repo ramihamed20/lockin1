@@ -187,8 +187,10 @@ test("a phone keeps starred pens inside the scrollable tool row and in the pen p
   await expect(toolbar.locator(".workspace-toolbar-accessories")).toHaveCount(0);
   await expect(toolbar.locator(".workspace-tool-dock .workspace-favorite-pens.is-toolbar")).toBeVisible();
   for (const button of await strip.getByRole("button").all()) {
-    const box = await button.boundingBox();
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await expect.poll(async () => {
+      const box = await button.boundingBox();
+      return box ? Math.min(box.width, box.height) : 0;
+    }).toBeGreaterThanOrEqual(44);
   }
 });
 

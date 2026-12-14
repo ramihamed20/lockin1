@@ -104,7 +104,7 @@ async function startEdge(upstreamOrigin) {
       return;
     }
     try {
-      const isCard = ["/card/", "/en/card/", "/service-worker.js"].includes(pathname);
+      const isCard = ["/home/", "/en/home/", "/service-worker.js"].includes(pathname);
       const newAsset = cardDeployment && pathname.startsWith(`/card/release/${cardDeployment.next}/`);
       const assetURL = newAsset ? request.url.replace(cardDeployment.next, cardDeployment.current) : request.url || "/";
       const upstream = await asset(newAsset && pathname.endsWith("/visuals/annotation.webp")
@@ -312,9 +312,11 @@ test.describe("PWA updates", () => {
   });
 
   test("a silent release waits for open tabs to close and leaves manual updates available", async ({ page, context }) => {
-    await page.addInitScript(() => {
+    await page.addInitScript((seenId) => {
       localStorage.setItem("lock-in.whats-new.e2e", "1");
-    });
+      // This account has already read the currently installed announcement.
+      localStorage.setItem("lock-in.whats-new.seen:viewport-student", seenId);
+    }, WHATS_NEW.id);
     await prepare(page);
     await openControlled(page);
     await expect(page.getByRole("dialog", { name: "What's new" })).toHaveCount(0);
@@ -435,7 +437,7 @@ test("both Card editions work offline before their first visit and switch releas
     };
 
     await context.setOffline(true);
-    await openCard(first, "/card/");
+    await openCard(first, "/home/");
     const current = await tokenOn(first);
     expect(current).toMatch(/^[a-f0-9]{16}$/);
     await expect(first.locator(".feature-details")).toHaveCount(9);
@@ -450,7 +452,7 @@ test("both Card editions work offline before their first visit and switch releas
       return image.naturalWidth;
     }, await annotationSrc(page));
     const annotationWidth = await widthOf(first);
-    await openCard(second, "/en/card/#reader");
+    await openCard(second, "/en/home/#reader");
     expect(await tokenOn(second)).toBe(current);
     await expect(second.locator("#reader")).toHaveAttribute("data-current", "");
     await assertAssets(second, current);
@@ -474,7 +476,7 @@ test("both Card editions work offline before their first visit and switch releas
     const previousAsset = await second.locator('img[src*="/card/release/"]').first().getAttribute("src");
     expect(await second.evaluate(async (path) =>
       (await fetch(path, { cache: "reload" })).ok, previousAsset)).toBe(true);
-    for (const [page, route] of [[first, "/card/"], [second, "/en/card/"]]) {
+    for (const [page, route] of [[first, "/home/"], [second, "/en/home/"]]) {
       await openCard(page, route);
       expect(await tokenOn(page)).toBe(next);
       await assertAssets(page, next);
@@ -486,7 +488,7 @@ test("both Card editions work offline before their first visit and switch releas
       cache: "downloaded pdf", record: "annotation", marker: "kept"
     });
     await context.setOffline(false);
-    await openCard(first, "/card/?src=qr");
+    await openCard(first, "/home/?src=qr");
     expect(await tokenOn(first)).toBe(next);
   } finally {
     await context.close();

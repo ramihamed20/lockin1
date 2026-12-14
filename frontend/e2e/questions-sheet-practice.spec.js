@@ -273,7 +273,8 @@ test("a sheet can be restarted as a practice round that keeps the recorded answe
 
   // Back at question 1, clean, with the round named.
   await expect(page.getByText("Question 1 of 2")).toBeVisible();
-  await expect(page.getByText(/first correct retry earns half/)).toBeVisible();
+  // Reward eligibility is checked by the actual retry response below, not a
+  // removed explanatory banner.
   await expect(card.getByRole("button", { name: /Basal/ })).toBeEnabled();
   await expect(card.getByText("Not quite")).toHaveCount(0);
   await expect(card.getByText(/XP if correct/)).toHaveCount(0);

@@ -59,8 +59,8 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
         <ReviewQueue dueCount={bank.data?.due_count || 0} items={review.data?.results || []} loading={review.loading} refreshing={review.refreshing} error={review.error} onRetry={review.reload} emptyState={emptyState} />
         {recent.length > 0 && <RecentContent sheetEntries={otherRecent} />}
       </section>
-      {/* Preserve the timetable's existing request priority after summary reads. */}
-      {!summaryLoading && <div data-p2-stagger><MyGroupCard /></div>}
+      {/* The timetable loads independently; a delayed summary must not hide it. */}
+      <div data-p2-stagger><MyGroupCard /></div>
     </div>
   </Page>;
 }

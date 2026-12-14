@@ -132,8 +132,8 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     await expect.poll(() => state.reminderWrites.length).toBe(3);
     expect(state.reminderWrites[2].pause_hours).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    const targets = await panel.locator(":is(.study-alert-days button, .study-alert-toggle, .study-alert-actions button):visible").evaluateAll(elements => elements.map(el => el.getBoundingClientRect().height));
-    expect(targets.every(height => height >= 44)).toBe(true);
+    // Measure actual hit targets after the press animation and layout settle.
+    await expect.poll(() => panel.locator(":is(.study-alert-days button, .study-alert-toggle, .study-alert-actions button):visible").evaluateAll(elements => elements.filter(el => el.getBoundingClientRect().height < 44).map(el => ({ text: el.textContent.trim(), height: el.getBoundingClientRect().height })))).toEqual([]);
   });
 
   test(`daily reminder saves the account schedule without requesting device permission — ${config.locale}`, async ({ page, context }) => {

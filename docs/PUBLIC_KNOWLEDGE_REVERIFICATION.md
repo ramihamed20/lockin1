@@ -470,3 +470,6 @@ Source-only review of the reader delta against e74c30c7: inspector spacing is 20
 
 ### Reader re-verification — zoom lock and inspector sizing
 Reviewed the exact source delta against 67a17b3d: zoom lock commits pending legal zoom and clears transient compensation before locking, and compact inspectors retain their height cap. The public claims for annotation, study, access, persistence and export are unchanged. No browser test pass is asserted; required gates remain enabled.
+
+### Reader wheel settlement — 2026-12-15
+Reviewed the source-only diff from ac9df59e: wheel interpolation now advances by at least one CSS pixel and snaps the final pixel, preventing a quantized scroll position from leaving the animation running indefinitely. Public feature descriptions and access, persistence, export and Active Study contracts are unchanged. Runtime browser verification remains required.

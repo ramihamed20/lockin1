@@ -5274,10 +5274,13 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         glide.targetTop = Math.min(liveBounds.maxScrollTop, Math.max(liveBounds.minScrollTop, glide.targetTop));
         const dx = glide.targetLeft - stage.scrollLeft;
         const dy = glide.targetTop - stage.scrollTop;
-        const doneX = Math.abs(dx) < 0.45;
-        const doneY = Math.abs(dy) < 0.45;
-        stage.scrollLeft = doneX ? glide.targetLeft : stage.scrollLeft + dx * alpha;
-        stage.scrollTop = doneY ? glide.targetTop : stage.scrollTop + dy * alpha;
+        // DOM scroll positions can be quantized to whole CSS pixels.
+        // Snap the final pixel and guarantee progress even on fast frames.
+        const doneX = Math.abs(dx) <= 1;
+        const doneY = Math.abs(dy) <= 1;
+        const step = (delta) => Math.sign(delta) * Math.min(Math.abs(delta), Math.max(1, Math.abs(delta) * alpha));
+        stage.scrollLeft = doneX ? glide.targetLeft : stage.scrollLeft + step(dx);
+        stage.scrollTop = doneY ? glide.targetTop : stage.scrollTop + step(dy);
         if (doneX && doneY) {
           wheelScrollGlideRef.current = null;
           if (!wheelScrollEndTimerRef.current && gestureRef.current.mode === INTERACTION_STATE.IDLE) endScrollActivity();
