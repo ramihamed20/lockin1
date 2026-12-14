@@ -75,7 +75,17 @@ def apply_restriction(
 
 @sensitive_variables("password_hash")
 @transaction.atomic
-def _apply_locked(*, wallet_id, actor_id, capability, password_hash, action, revision, reason, key):
+def _apply_locked(
+    *,
+    wallet_id: UUID,
+    actor_id: UUID,
+    capability: str,
+    password_hash: str,
+    action: str,
+    revision: int,
+    reason: str,
+    key: str,
+) -> WalletRestrictionEvent:
     actor = (
         User.objects.select_for_update()
         .filter(

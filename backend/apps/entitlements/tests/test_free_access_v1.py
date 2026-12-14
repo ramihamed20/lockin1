@@ -19,6 +19,8 @@ from apps.content.models import (
     LearningObject,
     LearningObjectAsset,
     LearningObjectVersion,
+    PracticeSet,
+    PracticeSlide,
 )
 from apps.education.models import AcademicProgram, EducationNode, StudentCohort
 from apps.entitlements.free_access_policy import (
@@ -655,3 +657,33 @@ def test_concurrent_written_ai_budget_reservation_prevents_overrun() -> None:
     )
     assert dup_ok is False
     assert dup_reason == "duplicate_request"
+
+
+@override_settings(FREE_ACCESS_V1_ENABLED=True, COHORT_CONTENT_ENFORCEMENT=True)
+def test_practice_image_free_access_uses_managed_file_relation() -> None:
+    owner = _make_user("practice-image-owner@example.test")
+    cohort, subject, _ = _setup_subject_with_sheets(owner)
+    student = _make_user("practice-image-student@example.test", cohort=cohort)
+    image = ManagedFile.objects.create(
+        owner=owner,
+        kind=ManagedFile.Kind.PRACTICE_IMAGE,
+        original_name="practice.png",
+        content_type="image/png",
+        size_bytes=4,
+        checksum_sha256=uuid4().hex + uuid4().hex,
+        validation_status=ManagedFile.ValidationStatus.READY,
+        scan_status=ManagedFile.ScanStatus.CLEAN,
+    )
+    image.blob.save("practice.png", ContentFile(b"test"), save=True)
+    practice = PracticeSet.objects.create(
+        subject=subject, title="Practice images", is_published=True, created_by=owner
+    )
+    PracticeSlide.objects.create(practice_set=practice, managed_file=image, answer="Test")
+    client = _client(student)
+    response = client.get(f"/api/v1/files/{image.id}/view")
+    assert response.status_code == 200
+    response.close()
+    assert client.get(f"/api/v1/files/{image.id}/download").status_code == 404
+    practice.is_published = False
+    practice.save(update_fields=("is_published",))
+    assert client.get(f"/api/v1/files/{image.id}/view").status_code == 404

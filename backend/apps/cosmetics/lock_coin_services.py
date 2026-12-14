@@ -302,7 +302,7 @@ def _get_or_lock_account(user: User) -> LockCoinAccount:
 
 
 def _policy_reward_for_source(policy: LockCoinPolicy, source: str) -> int:
-    mapping = {
+    mapping: dict[str, int] = {
         LockCoinLedgerEntry.Source.DAILY_LOGIN: policy.login_reward,
         LockCoinLedgerEntry.Source.READING_TASK: policy.reading_task_reward,
         LockCoinLedgerEntry.Source.PRACTICE_TASK: policy.practice_task_reward,

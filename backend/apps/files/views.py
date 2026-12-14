@@ -158,7 +158,7 @@ class ManagedFileDeliveryView(APIView):
                     if managed_file.kind == ManagedFile.Kind.PRACTICE_IMAGE:
                         slides = PracticeSlide.objects.select_related(
                             "practice_set__subject__source_node"
-                        ).filter(image_file=managed_file, practice_set__is_published=True)
+                        ).filter(managed_file=managed_file, practice_set__is_published=True)
                         subjects = [s.practice_set.subject for s in slides]
                         free_map = resolve_free_sheet_ids_for_subjects(subjects)
                         allowed_free = any(bool(free_map.get(s.id)) for s in subjects)

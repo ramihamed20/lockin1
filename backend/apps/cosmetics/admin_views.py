@@ -48,7 +48,10 @@ class AdminThemeDraftView(ListCreateAPIView[CosmeticProduct]):
     @extend_schema(request=DraftThemeSerializer, responses={201: CosmeticProductSerializer})
     @transaction.atomic
     def post(self, request: Request) -> Response:
-        actor = User.objects.select_for_update().get(pk=request.user.pk)
+        user = request.user
+        if not isinstance(user, User):
+            raise PermissionDenied("Active superuser required.")
+        actor = User.objects.select_for_update().get(pk=user.pk)
         if not actor.is_active or actor.status != User.Status.ACTIVE or not actor.is_superuser:
             raise PermissionDenied("Active superuser required.")
         serializer = DraftThemeSerializer(data=request.data)

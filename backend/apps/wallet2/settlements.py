@@ -47,7 +47,7 @@ def needs_bank_evidence(topup: TransferTopup) -> bool:
     return topup.evidence_required or (topup.channel == "bank" and bank_statements_enabled())
 
 
-def bank_review_rows(topups):
+def bank_review_rows(topups: models.QuerySet[TransferTopup]) -> models.QuerySet[TransferTopup]:
     topups = topups.annotate(
         statement_match_start=TruncSecond("created_at"),
         statement_match_end=models.F("created_at") + BANK_MATCH_WINDOW,
@@ -69,7 +69,7 @@ def bank_review_rows(topups):
     )
 
 
-def unclaimed_bank_credits():
+def unclaimed_bank_credits() -> models.QuerySet[ProviderSettlement]:
     claimed = TransferTopup.objects.filter(
         settlement_id=models.OuterRef("reference"),
         status="credited",

@@ -2,14 +2,16 @@
 
 from django.conf import settings
 
-from apps.subscriptions.models import Subscription
+from apps.subscriptions.models import Subscription, SubscriptionAccount
 
 
 def trial_conversion_enabled() -> bool:
     return getattr(settings, "WALLET2_TRIAL_CONVERSION_ENABLED", False) is True
 
 
-def conversion_trial(*, account, live, lock=False) -> Subscription | None:
+def conversion_trial(
+    *, account: SubscriptionAccount, live: list[Subscription], lock: bool = False
+) -> Subscription | None:
     if not trial_conversion_enabled() or len(live) > 1:
         return None
     if live:

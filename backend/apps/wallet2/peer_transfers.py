@@ -1,7 +1,7 @@
 """Move preview credit between two eligible wallets in one posting."""
 
 import re
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.db import connection, transaction
@@ -15,7 +15,7 @@ from .models import PeerTransfer, Wallet, WalletEntry
 from .services import WalletUnavailable, next_balance
 
 
-def peer_transfers_enabled():
+def peer_transfers_enabled() -> bool:
     return (
         getattr(settings, "WALLET2_PEER_TRANSFERS_ENABLED", False) is True
         and accounting_enabled()
@@ -24,7 +24,14 @@ def peer_transfers_enabled():
 
 
 @transaction.atomic
-def send_credit(*, sender_account_id, recipient_account_id, user_id, amount, key):
+def send_credit(
+    *,
+    sender_account_id: UUID,
+    recipient_account_id: UUID,
+    user_id: UUID,
+    amount: int,
+    key: str,
+) -> PeerTransfer:
     if not peer_transfers_enabled() or sender_account_id == recipient_account_id:
         raise WalletUnavailable()
     if not re.fullmatch(r"[A-Za-z0-9_-]{12,100}", key):
