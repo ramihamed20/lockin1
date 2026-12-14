@@ -15,6 +15,17 @@ from .v3_models import PlanScopeExclusion, StudyPlan
 from .v3_services import DAILY_TECHNICAL_CAP_MINUTES, MAX_SESSION_MINUTES
 
 
+class V3AssistantMessageSerializer(StrictSerializer):
+    message = serializers.CharField(max_length=600)
+    client_request_id = serializers.UUIDField(required=False)
+    language = serializers.ChoiceField(choices=("ar", "en"), default="en")
+    thread_token = serializers.CharField(max_length=1024, allow_blank=True, required=False)
+
+
+class V3AssistantConfirmSerializer(StrictSerializer):
+    confirm_token = serializers.CharField(max_length=64)
+
+
 class V3AvailabilityWriteSerializer(StrictSerializer):
     expected_revision = serializers.IntegerField(min_value=0, required=False)
     mode = serializers.ChoiceField(choices=StudyPlanProfile.Mode.choices, required=False)

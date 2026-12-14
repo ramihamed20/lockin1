@@ -26,6 +26,8 @@ from .serializers import StudyPlanRangeSerializer
 from .services import plan_today, profile_for
 from .v3_models import PlanRevision, StudyPlan
 from .v3_serializers import (
+    V3AssistantConfirmSerializer,
+    V3AssistantMessageSerializer,
     V3AvailabilityWriteSerializer,
     V3FeasibilityPreviewSerializer,
     V3PlanPauseSerializer,
@@ -358,13 +360,17 @@ class V3AssistantStatusView(StudyPlanV3View):
 
 
 class V3AssistantMessageView(StudyPlanV3View):
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(request=V3AssistantMessageSerializer, responses={200: OpenApiTypes.OBJECT})
     def post(self, request: Request) -> Response:
         user = _user(request)
         try:
             assistant_mod = importlib.import_module("apps.study_plans.assistant_v3")
-            payload: dict[str, Any] = dict(request.data)
-            return Response(assistant_mod.handle_assistant_message(user, payload))
+            serializer = V3AssistantMessageSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            return Response(
+                assistant_mod.handle_assistant_message(user, serializer.validated_data),
+                headers={"Cache-Control": "private, no-store"},
+            )
         except ModuleNotFoundError:
             return Response(
                 {"detail": "Study Plan assistant is not enabled yet."},
@@ -373,13 +379,17 @@ class V3AssistantMessageView(StudyPlanV3View):
 
 
 class V3AssistantConfirmView(StudyPlanV3View):
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(request=V3AssistantConfirmSerializer, responses={200: OpenApiTypes.OBJECT})
     def post(self, request: Request) -> Response:
         user = _user(request)
         try:
             assistant_mod = importlib.import_module("apps.study_plans.assistant_v3")
-            payload: dict[str, Any] = dict(request.data)
-            return Response(assistant_mod.confirm_assistant_action(user, payload))
+            serializer = V3AssistantConfirmSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            return Response(
+                assistant_mod.confirm_assistant_action(user, serializer.validated_data),
+                headers={"Cache-Control": "private, no-store"},
+            )
         except ModuleNotFoundError:
             return Response(
                 {"detail": "Study Plan assistant is not enabled yet."},

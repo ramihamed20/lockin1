@@ -266,11 +266,12 @@ export const studyPlanV3Api = {
     return objectPayload(await request("/study-plan/v3/assistant/status", { signal }), "Could not load assistant status.");
   },
 
-  async sendAssistantMessage({ message, clientRequestId = generateIdempotencyKey() }) {
+  async sendAssistantMessage({ message, language, threadToken, signal, clientRequestId = generateIdempotencyKey() }) {
     return objectPayload(
       await request("/study-plan/v3/assistant/message", {
         method: "POST",
-        body: { message, client_request_id: clientRequestId },
+        body: { message, language, thread_token: threadToken, client_request_id: clientRequestId },
+        signal,
         retryable: true,
         allowOfflineQueue: false
       }),

@@ -196,3 +196,33 @@ Seeded exclusively through Lock-in's real backend domain services (`create_manag
   - Expected `403` console entries appear when student sessions probe `/api/v1/operations/session` or unauthenticated `/#/auth` probes `/api/v1/auth/session` before login.
   - Expected `404` console entry appears when opening a sheet with no bookmark yet (`/api/v1/bookmarks/catalog/...`).
   - Live external Gemini chat remains gated behind `GOOGLE_AI_STUDENT_APPROVED = False` (intentional privacy hold) and requires a valid `GEMINI_API_KEY` when authorized for Staging/Production.
+
+---
+
+## 8. Study Plan Awareness regression extension
+
+The PostgreSQL extension uses the repository's synthetic curriculum and real Django planner records. They cover exam and rest dates, missed and completed
+tasks, changing mastery estimates, recorded Intelligence decisions, follow-ups,
+account isolation, stale proposals, duplicate confirmations and provider
+failures. Chromium and WebKit exercise the assistant drawer with API fixtures. The
+PostgreSQL checks mock the model transport and use real permissions, plan
+records, quotas, and confirmation services.
+
+The focused run passed 12 PostgreSQL tests, 13 Chromium tests, 13 WebKit
+tests, and 12 frontend unit tests. The repository-wide TypeScript check
+reported diagnostics in files outside this change.
+
+Run the planning simulations with PostgreSQL in the backend directory.
+
+```sh
+pytest --no-cov apps/intelligence/tests/test_student_simulation_study_plan.py apps/study_plans/tests/test_pkg5_ai.py
+```
+
+From the frontend directory, build the browser fixtures and run the Starmo
+scenario with `--project=chromium` and `--project=webkit-study-plan`.
+
+Private planning context requires explicit deployment approval through
+`STUDY_PLAN_CONTEXT_AI_APPROVED`, the existing Study Plan Workers AI
+configuration, and the existing cohort, budget and student opt-out controls.
+The approval setting defaults to false. Saved plan facts are shown when live
+AI is unavailable.

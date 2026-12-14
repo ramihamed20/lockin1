@@ -1,5 +1,7 @@
 # Study Plan 3.0 — Verification & Test Report
 
+See [AI Student Simulation 1.0](../LOCKIN_AI_STUDENT_SIMULATION_REPORT.md#8-study-plan-awareness-regression-extension) for the Study Plan assistant regression extension.
+
 > The repair matrix tracks verification on the current PR. The sections below preserve historical results for `4e5bd28`. GitHub blocked hosted jobs before startup due to account payments or a spending limit. [Repair evidence](STUDY_PLAN_3_REPAIR_MATRIX.md).
 
 **Date:** 2026-11-29  

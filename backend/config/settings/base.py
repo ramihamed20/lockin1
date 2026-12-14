@@ -434,6 +434,8 @@ GOOGLE_AI_FREE_MODELS = frozenset(
 )
 # Keep closed until age, regional, provider and privacy review is complete.
 GOOGLE_AI_STUDENT_APPROVED = False
+# Explicit approval for private Study Plan context through the Workers AI route.
+STUDY_PLAN_CONTEXT_AI_APPROVED = env_bool("STUDY_PLAN_CONTEXT_AI_APPROVED", False)
 # PDF text may leave Lock-in only for content licensed for the approved provider.
 STARMO_APPROVED_PDF_CHECKSUMS = frozenset(
     checksum.strip().lower()

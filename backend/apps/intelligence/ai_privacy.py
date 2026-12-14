@@ -21,6 +21,7 @@ PRIVACY_RESTRICTED_STUDENT = "restricted_student_data"
 
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(r"(?<!\w)(?:\+?\d[\d\s\-()]{7,16}\d)(?!\w)")
+_ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _UUID_RE = re.compile(
     r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
 )
@@ -106,6 +107,12 @@ def sanitize_for_free_tier(
                 f"forbidden_pii_metadata_keys:{','.join(sorted(forbidden_hit))}"
             )
 
+    text, redactions = sanitize_student_prompt_text(text)
+    return SanitizedPayload(text=text, privacy_class=privacy_class, redactions_applied=redactions)
+
+
+def sanitize_student_prompt_text(text: str, *, preserve_iso_dates: bool = False) -> tuple[str, int]:
+    """Apply common text guards independently of the provider's data approval."""
     raw = str(text or "").strip()
     if not raw:
         raise PrivacyComplianceBlock("empty_payload")
@@ -126,16 +133,21 @@ def sanitize_for_free_tier(
     for pat, repl in (
         (_EMAIL_RE, "[REDACTED_EMAIL]"),
         (_UUID_RE, "[REDACTED_ID]"),
-        (_PHONE_RE, "[REDACTED_PHONE]"),
     ):
         cleaned, count = pat.subn(repl, cleaned)
         redactions += count
 
-    return SanitizedPayload(
-        text=cleaned,
-        privacy_class=privacy_class,
-        redactions_applied=redactions,
-    )
+    def redact_phone(match: re.Match[str]) -> str:
+        nonlocal redactions
+        value = match.group()
+        if preserve_iso_dates and _ISO_DATE_RE.fullmatch(value):
+            return value
+        redactions += 1
+        return "[REDACTED_PHONE]"
+
+    cleaned = _PHONE_RE.sub(redact_phone, cleaned)
+
+    return cleaned, redactions
 
 
 def google_free_tier_compliance_status() -> dict[str, Any]:

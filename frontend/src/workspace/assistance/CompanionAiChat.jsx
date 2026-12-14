@@ -29,7 +29,7 @@ export function CompanionAiChat({
   messages = [],
   onMessagesChange,
   onClose,
-  onMotionPhase,
+  onMotionPhase = null,
   planContext = false,
   sendPlanMessage = null,
   renderMessageActions = null,
@@ -42,7 +42,7 @@ export function CompanionAiChat({
   const companionKey = character === "girl" ? "starsea" : "starmo";
   const companionName = t(character === "girl" ? "studyCompanion.girl" : "studyCompanion.boy");
   const prompts = planContext
-    ? (isAr ? ["اشرح خطتي اليوم", "أنهيت مبكرًا، اسحب المهمة التالية", "أجّل مهمتي إلى الغد"] : ["Explain today's plan", "I finished early — pull next task", "Defer my next task to tomorrow"])
+    ? (isAr ? ["اشرح خطتي اليوم", "ما أولوياتي قبل الامتحان؟", "كيف تؤثر أيام الراحة على خطتي؟"] : ["Explain today's plan", "What should I prioritize before my exam?", "How do rest days affect my plan?"])
     : STARTER_PROMPTS[isAr ? "ar" : "en"];
 
   const [draft, setDraft] = useState("");
@@ -60,7 +60,7 @@ export function CompanionAiChat({
   const visibleMessages = pendingMessage ? [...messages, pendingMessage] : messages;
 
   useLayoutEffect(() => {
-    if (!readerScope) return undefined;
+    if (!readerScope && !planContext) return undefined;
     setPendingMessage(null);
     setSending(false);
     setError("");
@@ -69,11 +69,13 @@ export function CompanionAiChat({
       readerRequestRef.current = null;
       requestIdRef.current += 1;
     };
-  }, [readerScope]);
+  }, [readerScope, planContext]);
 
   useEffect(() => {
-    if (window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus({ preventScroll: true });
-  }, []);
+    if (!embedded && window.matchMedia("(pointer: fine)").matches) {
+      inputRef.current?.focus({ preventScroll: true });
+    }
+  }, [embedded]);
 
   useEffect(() => {
     const input = inputRef.current;
@@ -100,7 +102,7 @@ export function CompanionAiChat({
     const clean = String(rawText || "").trim();
     if (!clean || sending || disabledReason || readerRequestRef.current) return;
     const reqId = ++requestIdRef.current;
-    const controller = planContext ? null : new AbortController();
+    const controller = new AbortController();
     readerRequestRef.current = controller;
     const userMsg = {
       id: `u-${Date.now()}-${reqId}`,
@@ -114,7 +116,10 @@ export function CompanionAiChat({
     setError("");
     setSending(true);
     try {
-      const res = planContext ? await sendPlanMessage(clean) : await intelligenceApi.starmoMessage(clean, {
+      const res = planContext ? await sendPlanMessage(clean, {
+        threadToken: messages.at(-1)?.planAction?.thread_token,
+        signal: controller.signal,
+      }) : await intelligenceApi.starmoMessage(clean, {
         document_id: readerSource.documentId,
         version_id: readerSource.versionId,
         file_id: readerSource.fileId,
@@ -244,7 +249,7 @@ export function CompanionAiChat({
         {visibleMessages.length === 0 ? (
           <div className="study-companion-chat-empty">
             <p dir="auto">
-              {planContext ? (isAr ? "اسألني عن خطة اليوم، أو المهام القادمة، أو تعديل وقت دراستك." : "Ask me about today’s plan, upcoming tasks, or changing your study time.") : isAr
+              {planContext ? (isAr ? "اسألني عن خطة اليوم، أو المهام القادمة، أو أيام الراحة." : "Ask me about today’s plan, upcoming tasks, or rest days.") : isAr
                 ? `اسأل ${companionName} عن أي مفهوم في هذا الشيت (صفحة ${page}) وسأشرحه لك ببساطة.`
                 : `Ask ${companionName} anything about this sheet (page ${page}) for a quick study explanation.`}
             </p>

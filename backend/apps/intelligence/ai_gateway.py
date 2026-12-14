@@ -26,7 +26,7 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from django.conf import settings
@@ -39,6 +39,7 @@ from .ai_privacy import (
     PrivacyComplianceBlock,
     google_free_tier_compliance_status,
     sanitize_for_free_tier,
+    sanitize_student_prompt_text,
 )
 from .ai_quota import (
     estimate_tokens,
@@ -49,9 +50,85 @@ from .ai_quota import (
 from .ai_router import ensure_default_models_seeded, select_candidate_models
 from .flags import google_ai_flags_status, is_flag_enabled
 
+if TYPE_CHECKING:
+    from apps.accounts.models import User
+
 CIRCUIT_FAILURE_THRESHOLD = 3
 MAX_WIRE_BYTES = 131072
 DEFAULT_CACHE_TTL_SECONDS = 3600
+
+
+def invoke_study_plan_ai(
+    *,
+    user: User,
+    message: str,
+    facts: dict[str, Any],
+    previous_reply: str,
+    system_instruction: str,
+    cached_reply: str = "",
+) -> GatewayResult:
+    """Route private planning context exclusively to the approved Study Plan transport."""
+    from apps.study_plans.ai_gateway import AIGatewayError, call_cloudflare_json, is_ai_permitted
+    from apps.study_plans.v3_models import StudentLearningProfile
+
+    def unavailable(reason: str) -> GatewayResult:
+        return GatewayResult(False, "deterministic_fallback", "deterministic", "", {}, reason)
+
+    if settings.STUDY_PLAN_CONTEXT_AI_APPROVED is not True:
+        return unavailable("private_context_approval_required")
+    if StudentLearningProfile.objects.filter(user=user, ai_opt_in=False).exists():
+        return unavailable("student_opted_out")
+    try:
+        question, _ = sanitize_student_prompt_text(message, preserve_iso_dates=True)
+        history, _ = (
+            sanitize_student_prompt_text(previous_reply, preserve_iso_dates=True)
+            if previous_reply
+            else ("", 0)
+        )
+    except PrivacyComplianceBlock as exc:
+        return unavailable("privacy_blocked:" + exc.reason)
+    if cached_reply:
+        permitted, reason = is_ai_permitted(user=user, purpose="assistant")
+        if not permitted:
+            return unavailable(reason)
+        return GatewayResult(
+            True,
+            "cache",
+            "cloudflare_workers_ai",
+            "",
+            {"reply": cached_reply, "action": "explain_plan"},
+        )
+    payload = {"question": question, "facts": facts, "previous_reply": history}
+    if len(json.dumps(payload, ensure_ascii=False)) > 16_000:
+        return unavailable("private_context_limit")
+    try:
+        response = call_cloudflare_json(
+            user=user,
+            purpose="assistant",
+            system_prompt=system_instruction,
+            user_payload=payload,
+            max_tokens=480,
+        )
+        wire = response.text.strip()
+        if wire.startswith("```json") and wire.endswith("```"):
+            wire = wire[7:-3].strip()
+        payload = json.loads(wire)
+    except AIGatewayError as exc:
+        return unavailable(exc.code)
+    except (ValueError, TypeError):
+        return unavailable("invalid_provider_json")
+    if not isinstance(payload, dict):
+        return unavailable("invalid_provider_json")
+    return GatewayResult(
+        True,
+        response.provider,
+        response.provider,
+        response.model,
+        payload,
+        latency_ms=response.latency_ms,
+        input_tokens=response.prompt_tokens,
+        output_tokens=response.completion_tokens,
+    )
 
 
 @dataclass(frozen=True)

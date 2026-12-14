@@ -44,6 +44,7 @@ export default defineConfig({
       // a service-worker controlled page on WebKit, which is a limitation of the
       // harness rather than of the workspace.
       { name: "webkit-focus", testMatch: /focus-.*\.spec\.js/, grepInvert: /@chromium-only/, use: { ...devices["Desktop Safari"] } },
+      { name: "webkit-study-plan", testMatch: /study-plan-v3\.spec\.js/, use: { ...devices["Desktop Safari"] } },
       { name: "webkit-navigation", testMatch: /(?:shell-navigation|interaction-states)\.spec\.js/, use: { ...devices["iPad (gen 7)"] } }
     ]
     : [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chromium" } }],

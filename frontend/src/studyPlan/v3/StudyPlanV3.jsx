@@ -2,7 +2,6 @@ import { PRODUCT_ROLES } from "../../api/contracts.js";
 import { hasProductRole } from "../../lib/authz.js";
 import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import starmoAvatar from "../../assets/study-companion/boy.png";
 import { studyPlanV3Api } from "../../api/studyPlanV3.js";
 import { ContextualIntelligenceStrip } from "../../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { LoadingPanel, Page } from "../../components/ui/index.jsx";
@@ -15,6 +14,8 @@ import { useGlide } from "../../lib/motionGlide.js";
 import { sp3Text } from "./studyPlanV3Copy.js";
 import StudyPlanSettings, { availabilityDraft, availabilityInput, OutsideStudyFields } from "./StudyPlanSettings.jsx";
 import "./study-plan-v3.css";
+
+const starmoAvatar = new URL("../../assets/study-companion/boy.png", import.meta.url).href;
 
 // Heavy sub-views split into separate chunks so opening Today stays lean.
 const PlanWizardModal = lazyWithRecovery(() => import("./PlanWizardModal.jsx"));
@@ -1137,6 +1138,7 @@ export default function StudyPlanV3({
         {assistantOpen && (
           <Suspense fallback={null}>
             <AssistantDrawer
+              key={user?.id}
               assistantEnabled={rollout.assistant_enabled !== false}
               onClose={() => setAssistantOpen(false)}
               onPlanMutated={() => {

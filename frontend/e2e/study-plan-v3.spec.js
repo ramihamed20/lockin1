@@ -90,7 +90,9 @@ async function mountStudyPlanV3(page, { locale = "en" } = {}) {
     availabilitySaves: [],
     profileResets: 0,
     replanCalls: 0,
-    creations: []
+    creations: [],
+    assistantMessages: [],
+    assistantConfirmations: []
   };
 
   await page.addInitScript((loc) => {
@@ -110,6 +112,44 @@ async function mountStudyPlanV3(page, { locale = "en" } = {}) {
       return send({ user: studentSession({ id: "v3-student", preferred_language: locale }) });
     }
     if (path === "/api/v1/auth/csrf") return send({ csrf_token: "v3-csrf" });
+    if (path === "/api/v1/study-plan/v3/assistant/status") {
+      return send({ used: 0, remaining: 5, limit: 5 });
+    }
+    if (path === "/api/v1/study-plan/v3/assistant/message") {
+      const body = req.postDataJSON();
+      calls.assistantMessages.push(body);
+      if (["Why this task?", "لماذا هذه المهمة؟", "What should I study?"].includes(body.message)) {
+        return send({
+          status: "executed", action: "explain_plan", thread_token: "plan-thread",
+          result: {
+            reply: locale === "ar"
+              ? "مراجعة أنسجة الفم مقررة قبل الامتحان."
+              : "Oral Histology is scheduled before the exam.",
+            source: "ai",
+          },
+        });
+      }
+      if (body.message === "Can I defer it?") {
+        return send({
+          status: "proposed", action: "defer_today_task", requires_confirmation: true,
+          confirm_token: "proposal", thread_token: "plan-followup",
+          args: { task_id: "task-1", until_date: "2026-10-17" },
+          result: { reply: "I can defer that task.", source: "ai", target_label: todayTasks[0].title },
+        });
+      }
+      return send({
+        status: "executed", action: "explain_plan",
+        result: {
+          source: "saved_plan", reply: "AI is unavailable right now. Here is your saved plan.",
+          summary: { total_tasks: 1, completed_tasks: 0, overdue_tasks: 1 },
+          active_plans: 1, due_reviews_count: 4,
+        },
+      });
+    }
+    if (path === "/api/v1/study-plan/v3/assistant/confirm") {
+      calls.assistantConfirmations.push(req.postDataJSON());
+      return send({ error: { code: "conflict", message: "The plan has changed." } }, 409);
+    }
     if (path === "/api/v1/operations/session") return send({}, 403);
     if (path === "/api/v1/catalog/materials") {
       return send({
@@ -276,6 +316,50 @@ async function mountStudyPlanV3(page, { locale = "en" } = {}) {
   return calls;
 }
 
+test("Starmo carries the plan conversation, confirms changes explicitly and marks fallback", async ({ page }) => {
+  const calls = await mountStudyPlanV3(page);
+  await page.goto("/#/study-plan");
+  await page.getByRole("button", { name: "Starmo", exact: true }).click();
+  const chat = page.getByTestId("study-companion-ai-chat");
+  const input = chat.locator("textarea");
+  const sendQuestion = async (question) => {
+    await input.click();
+    await input.fill(question);
+    await expect(input).toHaveValue(question);
+    await chat.getByRole("button", { name: "Send", exact: true }).click();
+  };
+
+  await sendQuestion("Why this task?");
+  await expect(chat.getByText("Oral Histology is scheduled before the exam.")).toBeVisible();
+  await expect(chat.getByText("Starmo · AI", { exact: true })).toBeVisible();
+
+  await sendQuestion("Can I defer it?");
+  await expect(chat.getByText("Oral Histology — Sheet 1", { exact: true })).toBeVisible();
+  expect(calls.assistantMessages[1].thread_token).toBe("plan-thread");
+  expect(calls.assistantConfirmations).toEqual([]);
+  await chat.getByRole("button", { name: /^Confirm/ }).click();
+  expect(calls.assistantConfirmations).toEqual([{ confirm_token: "proposal" }]);
+  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+
+  await sendQuestion("Is tomorrow a rest day?");
+  await expect(chat.getByText(/AI is unavailable right now/)).toBeVisible();
+  await expect(chat.getByText("Starmo · Study plan", { exact: true })).toBeVisible();
+  await expect(chat.getByText("Applied", { exact: true })).toHaveCount(0);
+});
+
+test("Starmo displays a plan explanation in Arabic", async ({ page }) => {
+  const calls = await mountStudyPlanV3(page, { locale: "ar" });
+  await page.goto("/#/study-plan");
+  await page.getByRole("button", { name: "Starmo", exact: true }).click();
+  const chat = page.getByTestId("study-companion-ai-chat");
+  await chat.locator("textarea").fill("لماذا هذه المهمة؟");
+  await chat.locator("button[type=submit]").click();
+  await expect(chat.getByText("مراجعة أنسجة الفم مقررة قبل الامتحان.")).toBeVisible();
+  expect(calls.assistantMessages[0]).toMatchObject({
+    message: "لماذا هذه المهمة؟", language: "ar",
+  });
+});
+
 test("Study Plan 3.0 V3-enabled workspace covers Today, Plan (auto_48h), Pool (curriculum_backlog + restore), Analytics, and Settings privacy reset in EN", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const calls = await mountStudyPlanV3(page, { locale: "en" });
@@ -352,7 +436,7 @@ test("Study Plan 3.0 V3-enabled workspace renders cleanly in Arabic RTL at 390px
 });
 
 
-test("automatic Study Plan creation asks only for availability and outside study", async ({ page }) => {
+test("automatic Study Plan creation uses the selected goal, outside study, and days off", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const calls = await mountStudyPlanV3(page, { locale: "en" });
   await page.goto("/#/study-plan");
@@ -361,19 +445,25 @@ test("automatic Study Plan creation asks only for availability and outside study
   await page.getByRole("button", { name: "+ New Plan", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Create Study Plan" });
   await expect(dialog).toBeVisible();
+  const target = await dialog.getByLabel("Target completion date").inputValue();
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await dialog.getByText("Studied outside Lock-in (0)", { exact: true }).click();
+  await dialog.getByRole("checkbox", { name: "Oral Histology · Sheet A" }).check();
+  await dialog.getByRole("button", { name: "Next" }).click();
   await dialog.getByLabel("Default daily minutes").fill("150");
   await dialog.getByRole("checkbox", { name: "Mon", exact: true }).check();
   await dialog.getByLabel("Date", { exact: true }).fill("2026-12-20");
   await dialog.getByRole("button", { name: "Add date" }).click();
-  await dialog.getByText("Studied outside Lock-in (0)", { exact: true }).click();
-  await dialog.getByRole("checkbox", { name: "Oral Histology · Sheet A" }).check();
+  await dialog.getByRole("button", { name: "Next" }).click();
   await dialog.getByRole("button", { name: "Create & Schedule Plan" }).click();
   await expect.poll(() => calls.creations.length).toBe(1);
-  expect(calls.creations[0]).toEqual({
+  expect(calls.creations[0]).toMatchObject({
     client_request_id: expect.any(String),
+    goal_type: "custom_date",
+    target_date: target,
     availability: {
       expected_revision: 1, daily_minutes: 150, weekdays: [1, 2, 3, 4],
-      date_minutes: { "2026-12-20": 0 }, acknowledge_over_8h: false
+      weekly_minutes: {}, date_minutes: { "2026-12-20": 0 }, acknowledge_over_8h: false
     },
     exclusions: [{ sheet_id: "sheet-a", reason: "studied_externally" }]
   });
@@ -422,6 +512,7 @@ test("Starmo Study Plan recommendations appear within one conversation and obey 
   let delivered = 0, applied = 0;
   await page.route("**/api/v1/intelligence/starmo/context?*", route => route.fulfill({ json: {
     mode: "balanced", can_surface_proactively: true, recommendations: [recommendation],
+    plan_patch_mutations_enabled: true,
     flags: { personal_bundle_deterministic: true },
   }}));
   await page.route("**/api/v1/intelligence/starmo/nudge-surface", route => {
@@ -464,15 +555,16 @@ test("Starmo quiet mode shows suggestions only on request", async ({ page }) => 
   });
   await page.goto("/#/study-plan");
   await page.getByRole("button", { name: "Starmo", exact: true }).click();
-  const thread = page.getByRole("dialog", { name: "Starmo" }).getByRole("log");
-  await expect(thread.getByRole("button", { name: "Suggest what to study" })).toBeVisible();
+  const chat = page.getByTestId("study-companion-ai-chat");
+  const thread = chat.getByRole("log");
   await expect(thread.getByText("Review Oral Histology", { exact: true })).toHaveCount(0);
-  await thread.getByRole("button", { name: "Suggest what to study" }).click();
-  await expect(thread.getByText("Review Oral Histology", { exact: true })).toBeVisible();
+  await chat.locator("textarea").fill("What should I study?");
+  await chat.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(thread.getByText("Oral Histology is scheduled before the exam.")).toBeVisible();
   expect(delivered).toBe(0);
 });
 
-test("automatic Study Plan settings save rest and commitment time with confirmation", async ({page}) => {
+test("automatic Study Plan settings save rest days and validate high daily availability", async ({page}) => {
   await page.setViewportSize({width:390,height:844});
   const calls = await mountStudyPlanV3(page,{locale:"en"});
   await page.goto("/#/study-plan");
@@ -488,12 +580,12 @@ test("automatic Study Plan settings save rest and commitment time with confirmat
   await settings.getByRole("checkbox", { name: "Wed", exact: true }).check();
   await settings.getByLabel("Date", { exact: true }).fill("2026-12-22");
   await settings.getByRole("button", { name: "Add date" }).click();
-  await settings.getByLabel(/2026-12-22.*Available minutes/).fill("45");
+  await expect(settings.getByText(/2026-12-22.*No study/)).toBeVisible();
   await settings.getByRole("button",{name:"Save Availability"}).click();
   await expect.poll(()=>calls.availabilitySaves.length).toBe(1);
   expect(calls.availabilitySaves[0]).toEqual({
     expected_revision: 1, daily_minutes: 180, weekdays: [0, 1, 3, 4],
-    date_minutes: { "2026-12-22": 45 }, acknowledge_over_8h: false
+    weekly_minutes: {}, date_minutes: { "2026-12-22": 0 }, acknowledge_over_8h: false
   });
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });

@@ -615,11 +615,15 @@ def route_starmo_deterministic_message(
     mentions_plan = any(
         tok in lower for tok in ("plan", "today", "task", "خطة", "خطتي", "جدول", "اليوم", "مهمة")
     )
-    if sp_action in ("pull_next_task", "defer_today_task") or (
-        sp_action == "explain_plan" and (mentions_plan or not is_flag_enabled("google_ai_starmo"))
-    ):
-        mapped = "explain_today_plan" if sp_action == "explain_plan" else sp_action
-        return execute_starmo_typed_action(user=user, action=mapped, args=sp_args, now=now)
+    if sp_action != "explain_plan":
+        return {
+            "action": "open_study_plan",
+            "reply_en": "Open Study Plan to review and confirm changes to your schedule.",
+            "reply_ar": "افتح خطة الدراسة لمراجعة تعديلات جدولك وتأكيدها.",
+            "ai_cost_usd": 0.0,
+        }
+    if mentions_plan or not is_flag_enabled("google_ai_starmo"):
+        return execute_starmo_typed_action(user=user, action="explain_today_plan", now=now)
 
     if is_flag_enabled("google_ai_starmo") and sp_action not in (
         "reschedule",
