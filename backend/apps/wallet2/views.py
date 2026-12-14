@@ -4,15 +4,9 @@ from datetime import timedelta
 from uuid import UUID
 
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.utils import timezone
-from apps.system_configuration.models import ConfigurationEntry
-from apps.system_configuration.services import get_configuration_value
-from .gateway import gateway_enabled, heartbeat_timeout
-from .libyana_autopay import staging_test_auto_credit_configured
-from .libyana_sms import normalize_libyana_phone
-from platform_core.wallet_environment import wallet_pilot_environment
-from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, Throttled, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -20,24 +14,30 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
-from apps.invoices.models import Invoice
 from apps.accounts.rate_limits import AttemptBudget, reserve_attempts
 from apps.accounts.services import auth_attempt_fingerprint
+from apps.invoices.models import Invoice
 from apps.payments.models import Payment
-from apps.subscriptions.models import SubscriptionAccount
-from platform_core.network import client_ip
-
-from .checkout import _KEY, _result, purchase_subscription, to_millimes
-from .bank_refunds import bank_refunds_enabled
 from apps.refunds.models import RefundClaim
-from .refunds import consent_to_wallet_refund, withdraw_wallet_refund_consent
+from apps.subscriptions.models import SubscriptionAccount
+from apps.system_configuration.models import ConfigurationEntry
+from apps.system_configuration.services import get_configuration_value
+from platform_core.network import client_ip
+from platform_core.wallet_environment import wallet_pilot_environment
+
+from .bank_refunds import bank_refunds_enabled
+from .checkout import _KEY, _result, purchase_subscription, to_millimes
+from .gateway import gateway_enabled, heartbeat_timeout
 from .installment_checkout import pay_next_installment
-from .quotes import checkout_quotes
+from .libyana_autopay import staging_test_auto_credit_configured
+from .libyana_sms import normalize_libyana_phone
 from .models import GatewayDevice, PeerTransfer, TransferTopup, Wallet, WalletEntry
 from .peer_transfers import peer_transfers_enabled, send_credit
+from .quotes import checkout_quotes
+from .refunds import consent_to_wallet_refund, withdraw_wallet_refund_consent
 from .services import redeem_prepaid_code
 from .settlements import bank_statements_enabled
-from .transfers import cancel_topup, request_topup, request_libyana_card
+from .transfers import cancel_topup, request_libyana_card, request_topup
 
 
 def _user(request):
@@ -48,7 +48,12 @@ def _user(request):
     ):
         raise NotFound()
     user = request.user
-    if not isinstance(user, User) or not user.is_active or user.status != User.Status.ACTIVE or not user.is_email_verified:
+    if (
+        not isinstance(user, User)
+        or not user.is_active
+        or user.status != User.Status.ACTIVE
+        or not user.is_email_verified
+    ):
         raise NotFound()
     if user.policy_version != settings.ACCOUNT_POLICY_VERSION or user.policy_accepted_at is None:
         raise NotFound()
@@ -57,32 +62,65 @@ def _user(request):
 
 def _account(user):
     return SubscriptionAccount.objects.filter(
-        primary_user=user, kind=SubscriptionAccount.Kind.INDIVIDUAL,
+        primary_user=user,
+        kind=SubscriptionAccount.Kind.INDIVIDUAL,
         status=SubscriptionAccount.Status.ACTIVE,
     ).first()
 
 
 def _budget(request, user):
-    scopes = [("wallet2_student", str(user.pk), "", 10),
-              ("wallet2_source", "", client_ip(request) or "", 30)]
-    budgets = [AttemptBudget(scope, auth_attempt_fingerprint(
-        scope=scope, identifier=identity, remote_address=ip), 300, limit)
-        for scope, identity, ip, limit in scopes]
+    scopes = [
+        ("wallet2_student", str(user.pk), "", 10),
+        ("wallet2_source", "", client_ip(request) or "", 30),
+    ]
+    budgets = [
+        AttemptBudget(
+            scope,
+            auth_attempt_fingerprint(scope=scope, identifier=identity, remote_address=ip),
+            300,
+            limit,
+        )
+        for scope, identity, ip, limit in scopes
+    ]
     if reserve_attempts(budgets) is None:
         raise Throttled(wait=300)
 
 
 class ActionSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=("redeem", "request_card", "request", "cancel", "send_credit", "purchase", "renewal", "upgrade", "installments", "next_installment", "trial_conversion", "trial_installments", "consent_refund", "withdraw_refund_consent"))
+    action = serializers.ChoiceField(
+        choices=(
+            "redeem",
+            "request_card",
+            "request",
+            "cancel",
+            "send_credit",
+            "purchase",
+            "renewal",
+            "upgrade",
+            "installments",
+            "next_installment",
+            "trial_conversion",
+            "trial_installments",
+            "consent_refund",
+            "withdraw_refund_consent",
+        )
+    )
     recipient_code = serializers.RegexField(r"\ALW-[0-9A-F]{32}\Z", required=False)
-    code = serializers.CharField(max_length=29, required=False, trim_whitespace=False, write_only=True)
+    code = serializers.CharField(
+        max_length=29, required=False, trim_whitespace=False, write_only=True
+    )
     card_codes = serializers.ListField(
         child=serializers.RegexField(r"\A(?:[0-9]{13}|LK-[A-Z2-7]{26})\Z", trim_whitespace=False),
-        min_length=1, max_length=5, required=False, write_only=True,
+        min_length=1,
+        max_length=5,
+        required=False,
+        write_only=True,
     )
     wallet_contribution_millimes = serializers.RegexField(r"^(0|[1-9][0-9]{0,17})$", required=False)
     channel = serializers.ChoiceField(choices=("libyana", "bank"), required=False)
-    sender_phone = serializers.CharField(max_length=24, required=False, allow_blank=True, write_only=True)
+    sender_phone = serializers.CharField(
+        max_length=24, required=False, allow_blank=True, write_only=True
+    )
     amount_millimes = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
     topup_id = serializers.UUIDField(required=False)
     plan_id = serializers.UUIDField(required=False)
@@ -92,30 +130,72 @@ class ActionSerializer(serializers.Serializer):
     expected_revision = serializers.RegexField(r"^[1-9][0-9]{0,18}$", max_length=19, required=False)
     agreement_id = serializers.UUIDField(required=False)
     expected_number = serializers.IntegerField(min_value=2, required=False)
-    schedule_millimes = serializers.ListField(child=serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18), min_length=2, max_length=24, required=False)
+    schedule_millimes = serializers.ListField(
+        child=serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18),
+        min_length=2,
+        max_length=24,
+        required=False,
+    )
 
     claim_id = serializers.UUIDField(required=False)
-    approved_amount_minor = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
+    approved_amount_minor = serializers.RegexField(
+        r"^[1-9][0-9]{0,17}$", max_length=18, required=False
+    )
     consent_to_wallet = serializers.BooleanField(required=False)
 
     def validate(self, attrs):
-        fields = {"redeem": {"code"}, "request_card": {"code", "amount_millimes"}, "request": {"channel", "amount_millimes"},
-                  "send_credit": {"recipient_code", "amount_millimes"},
-                  "cancel": {"topup_id"}, "purchase": {"plan_id", "price_id", "amount_millimes"},
-                  "renewal": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
-                  "upgrade": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
-                  "trial_conversion": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision"},
-                  "trial_installments": {"plan_id", "price_id", "amount_millimes", "subscription_id", "expected_revision", "schedule_millimes"},
-                  "installments": {"plan_id", "price_id", "amount_millimes", "schedule_millimes"},
-                  "next_installment": {"agreement_id", "expected_number", "amount_millimes"},
-                  "consent_refund": {"claim_id", "approved_amount_minor", "consent_to_wallet"},
-                  "withdraw_refund_consent": {"claim_id"}}
+        fields = {
+            "redeem": {"code"},
+            "request_card": {"code", "amount_millimes"},
+            "request": {"channel", "amount_millimes"},
+            "send_credit": {"recipient_code", "amount_millimes"},
+            "cancel": {"topup_id"},
+            "purchase": {"plan_id", "price_id", "amount_millimes"},
+            "renewal": {
+                "plan_id",
+                "price_id",
+                "amount_millimes",
+                "subscription_id",
+                "expected_revision",
+            },
+            "upgrade": {
+                "plan_id",
+                "price_id",
+                "amount_millimes",
+                "subscription_id",
+                "expected_revision",
+            },
+            "trial_conversion": {
+                "plan_id",
+                "price_id",
+                "amount_millimes",
+                "subscription_id",
+                "expected_revision",
+            },
+            "trial_installments": {
+                "plan_id",
+                "price_id",
+                "amount_millimes",
+                "subscription_id",
+                "expected_revision",
+                "schedule_millimes",
+            },
+            "installments": {"plan_id", "price_id", "amount_millimes", "schedule_millimes"},
+            "next_installment": {"agreement_id", "expected_number", "amount_millimes"},
+            "consent_refund": {"claim_id", "approved_amount_minor", "consent_to_wallet"},
+            "withdraw_refund_consent": {"claim_id"},
+        }
         allowed = fields[attrs["action"]] | {"action"}
         if attrs["action"] == "request" and "sender_phone" in attrs:
             allowed |= {"sender_phone"}
         funding = {"card_codes", "wallet_contribution_millimes"}
         if set(attrs) & funding and attrs["action"] in {
-            "purchase", "renewal", "upgrade", "installments", "trial_conversion", "trial_installments",
+            "purchase",
+            "renewal",
+            "upgrade",
+            "installments",
+            "trial_conversion",
+            "trial_installments",
         }:
             allowed |= funding
         if set(attrs) != allowed:
@@ -142,7 +222,9 @@ class WalletOperationView(WalletPrivateView):
             raise NotFound()
         kind = request.query_params.get("kind")
         if kind == "peer_transfer" and peer_transfers_enabled():
-            transfer = PeerTransfer.objects.filter(sender__account=account, idempotency_key=key).first()
+            transfer = PeerTransfer.objects.filter(
+                sender__account=account, idempotency_key=key
+            ).first()
             if transfer is not None:
                 return Response({"transfer_id": str(transfer.pk)})
         if kind == "topup":
@@ -151,99 +233,177 @@ class WalletOperationView(WalletPrivateView):
                 return Response({"topup_id": str(item.pk), "status": item.status})
         if kind == "payment":
             payment = Payment.objects.filter(
-                account=account, idempotency_key=f"wallet2:{key}", method=Payment.Method.WALLET,
-                status__in=(Payment.Status.SUCCEEDED, Payment.Status.PARTIALLY_REFUNDED,
-                            Payment.Status.REFUNDED),
+                account=account,
+                idempotency_key=f"wallet2:{key}",
+                method=Payment.Method.WALLET,
+                status__in=(
+                    Payment.Status.SUCCEEDED,
+                    Payment.Status.PARTIALLY_REFUNDED,
+                    Payment.Status.REFUNDED,
+                ),
             ).first()
             if payment is not None:
                 try:
                     result = _result(payment, account.pk, created=False)
                 except (ValueError, ObjectDoesNotExist):
-                    raise ValidationError({"detail": "Operation requires reconciliation."}) from None
-                return Response({
-                    "payment_id": str(result.payment_id), "invoice_id": str(result.invoice_id),
-                    "status": payment.status,
-                })
+                    raise ValidationError(
+                        {"detail": "Operation requires reconciliation."}
+                    ) from None
+                return Response(
+                    {
+                        "payment_id": str(result.payment_id),
+                        "invoice_id": str(result.invoice_id),
+                        "status": payment.status,
+                    }
+                )
         raise NotFound()
 
 
 class WalletPilotView(WalletPrivateView):
-
     def get(self, request):
         user = _user(request)
         account = _account(user)
         # Read top-up state before balance so a committed credit can never be
         # returned alongside a wallet balance read before that credit posted.
-        topups = list(
-            TransferTopup.objects.filter(account=account).order_by("-created_at", "-id")[:50]
-        ) if account else []
+        topups = (
+            list(TransferTopup.objects.filter(account=account).order_by("-created_at", "-id")[:50])
+            if account
+            else []
+        )
         wallet = Wallet.objects.filter(account=account).first() if account else None
-        entries = WalletEntry.objects.filter(wallet=wallet).order_by("-created_at", "-id")[:50] if wallet else []
+        entries = (
+            WalletEntry.objects.filter(wallet=wallet).order_by("-created_at", "-id")[:50]
+            if wallet
+            else []
+        )
         bank_enabled = bank_statements_enabled()
         demo_cards = getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False) is True
         can_purchase = bool(
-            account and getattr(settings, "WALLET2_CHECKOUT_ENABLED", False)
+            account
+            and getattr(settings, "WALLET2_CHECKOUT_ENABLED", False)
             and (not wallet.frozen if wallet else demo_cards)
         )
         peers_enabled = peer_transfers_enabled()
-        receiving_phone = normalize_libyana_phone(get_configuration_value("wallet.libyana_receiving_phone"))
-        can_libyana_transfer = bool(account and not (wallet and wallet.frozen) and receiving_phone
-            and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False) and gateway_enabled()
-            and (getattr(settings, "ENVIRONMENT", "") == "testing" or
-                 getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False) is True))
+        receiving_phone = normalize_libyana_phone(
+            get_configuration_value("wallet.libyana_receiving_phone")
+        )
+        can_libyana_transfer = bool(
+            account
+            and not (wallet and wallet.frozen)
+            and receiving_phone
+            and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)
+            and gateway_enabled()
+            and (
+                getattr(settings, "ENVIRONMENT", "") == "testing"
+                or getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False) is True
+            )
+        )
         gateway_online = False
         if can_libyana_transfer:
             # Android's persisted periodic heartbeat has a 15-minute minimum
             # interval and can be deferred by power management.
             freshness = max(heartbeat_timeout(), timedelta(minutes=30))
             gateways = GatewayDevice.objects.filter(
-                revoked_at=None, last_heartbeat_at__gte=timezone.now() - freshness,
+                revoked_at=None,
+                last_heartbeat_at__gte=timezone.now() - freshness,
             )
             if staging_test_auto_credit_configured():
                 gateways = gateways.filter(pk=settings.LIBYANA_STAGING_SMS_TEST_DEVICE_ID)
             gateway_online = gateways.exists()
         refunds = []
         if account and getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True:
-            for claim in RefundClaim.objects.filter(user=user, payment__account=account, payment__method="wallet", status="approved", remedy="refund", kind__in=("voluntary", "platform_error")).select_related("payment", "wallet_consent")[:50]:
+            for claim in RefundClaim.objects.filter(
+                user=user,
+                payment__account=account,
+                payment__method="wallet",
+                status="approved",
+                remedy="refund",
+                kind__in=("voluntary", "platform_error"),
+            ).select_related("payment", "wallet_consent")[:50]:
                 if not claim.approved_amount_minor:
                     continue
                 try:
-                    value = to_millimes(claim.approved_amount_minor, claim.payment.currency_exponent, claim.payment.currency)
+                    value = to_millimes(
+                        claim.approved_amount_minor,
+                        claim.payment.currency_exponent,
+                        claim.payment.currency,
+                    )
                 except ValueError:
                     continue
                 consent = getattr(claim, "wallet_consent", None)
                 bank_selected = consent is not None and consent.bank_destination is not None
-                refunds.append({
-                    "id": str(claim.pk), "approved_amount_minor": str(claim.approved_amount_minor),
-                    "amount_millimes": str(value), "bank_selected": bank_selected,
-                    "consented": consent is not None and consent.withdrawn_at is None and not bank_selected,
-                })
-        return Response({
-            "test_only": True,
-            "refund_claims": refunds,
-            "bank_refunds_enabled": bank_refunds_enabled(),
-            "wallet_code": f"LW-{account.pk.hex.upper()}" if account and peers_enabled else None,
-            "can_send_credit": bool(wallet and not wallet.frozen and peers_enabled),
-            "checkout_quotes": checkout_quotes(user, account) if can_purchase else [],
-            "balance_millimes": str(wallet.balance_millimes if wallet else 0),
-            "frozen": bool(wallet and wallet.frozen),
-            "libyana_demo_cards_enabled": demo_cards,
-            "can_request_libyana_card": bool(demo_cards and account and not (wallet and wallet.frozen) and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
-            "checkout_codes_enabled": demo_cards,
-            "can_redeem": bool(account and not (wallet and wallet.frozen)),
-            "can_transfer": bool(account and not (wallet and wallet.frozen) and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
-            "can_libyana_transfer": can_libyana_transfer,
-            "libyana_gateway_online": gateway_online,
-            "can_cancel_topup": bool(account and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)),
-            "can_purchase": can_purchase,
-            "entries": [{"id": str(e.pk), "direction": e.direction, "source": e.source,
-                         "amount_millimes": str(e.amount_millimes), "created_at": e.created_at.isoformat()} for e in entries],
-            "topups": [{"id": str(t.pk), "channel": t.channel, "status": t.status,
+                refunds.append(
+                    {
+                        "id": str(claim.pk),
+                        "approved_amount_minor": str(claim.approved_amount_minor),
+                        "amount_millimes": str(value),
+                        "bank_selected": bank_selected,
+                        "consented": consent is not None
+                        and consent.withdrawn_at is None
+                        and not bank_selected,
+                    }
+                )
+        return Response(
+            {
+                "test_only": True,
+                "refund_claims": refunds,
+                "bank_refunds_enabled": bank_refunds_enabled(),
+                "wallet_code": f"LW-{account.pk.hex.upper()}"
+                if account and peers_enabled
+                else None,
+                "can_send_credit": bool(wallet and not wallet.frozen and peers_enabled),
+                "checkout_quotes": checkout_quotes(user, account) if can_purchase else [],
+                "balance_millimes": str(wallet.balance_millimes if wallet else 0),
+                "frozen": bool(wallet and wallet.frozen),
+                "libyana_demo_cards_enabled": demo_cards,
+                "can_request_libyana_card": bool(
+                    demo_cards
+                    and account
+                    and not (wallet and wallet.frozen)
+                    and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)
+                ),
+                "checkout_codes_enabled": demo_cards,
+                "can_redeem": bool(account and not (wallet and wallet.frozen)),
+                "can_transfer": bool(
+                    account
+                    and not (wallet and wallet.frozen)
+                    and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)
+                ),
+                "can_libyana_transfer": can_libyana_transfer,
+                "libyana_gateway_online": gateway_online,
+                "can_cancel_topup": bool(
+                    account and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)
+                ),
+                "can_purchase": can_purchase,
+                "entries": [
+                    {
+                        "id": str(e.pk),
+                        "direction": e.direction,
+                        "source": e.source,
+                        "amount_millimes": str(e.amount_millimes),
+                        "created_at": e.created_at.isoformat(),
+                    }
+                    for e in entries
+                ],
+                "topups": [
+                    {
+                        "id": str(t.pk),
+                        "channel": t.channel,
+                        "status": t.status,
                         "approval_mode": t.approval_mode or None,
-                        "auto_verify_expires_at": t.auto_verify_expires_at.isoformat() if t.auto_verify_expires_at else None,
-                        "bank_intent_reference": str(t.pk) if t.evidence_required or (bank_enabled and t.channel == "bank") else None,
-                        "amount_millimes": str(t.amount_millimes), "created_at": t.created_at.isoformat()} for t in topups],
-        })
+                        "auto_verify_expires_at": t.auto_verify_expires_at.isoformat()
+                        if t.auto_verify_expires_at
+                        else None,
+                        "bank_intent_reference": str(t.pk)
+                        if t.evidence_required or (bank_enabled and t.channel == "bank")
+                        else None,
+                        "amount_millimes": str(t.amount_millimes),
+                        "created_at": t.created_at.isoformat(),
+                    }
+                    for t in topups
+                ],
+            }
+        )
 
     def post(self, request):
         user = _user(request)
@@ -259,42 +419,86 @@ class WalletPilotView(WalletPrivateView):
         try:
             if data["action"] == "send_credit":
                 transfer = send_credit(
-                    sender_account_id=account.pk, recipient_account_id=UUID(data["recipient_code"][3:]),
-                    user_id=user.pk, amount=int(data["amount_millimes"]), key=key,
+                    sender_account_id=account.pk,
+                    recipient_account_id=UUID(data["recipient_code"][3:]),
+                    user_id=user.pk,
+                    amount=int(data["amount_millimes"]),
+                    key=key,
                 )
                 return Response({"transfer_id": str(transfer.pk)})
             if data["action"] == "request_card":
-                topup = request_libyana_card(account_id=account.pk, authenticated_user_id=user.pk,
-                    code=data["code"], amount_millimes=int(data["amount_millimes"]), idempotency_key=key)
+                topup = request_libyana_card(
+                    account_id=account.pk,
+                    authenticated_user_id=user.pk,
+                    code=data["code"],
+                    amount_millimes=int(data["amount_millimes"]),
+                    idempotency_key=key,
+                )
                 return Response({"topup_id": str(topup.pk), "status": topup.status})
             if data["action"] == "redeem":
                 if getattr(settings, "ENVIRONMENT", "") != "testing" and len(data["code"]) == 13:
                     raise ValidationError({"detail": "Submit Libyana cards for manual review."})
-                entry = redeem_prepaid_code(account_id=account.pk, authenticated_user_id=user.pk, code=data["code"])
+                entry = redeem_prepaid_code(
+                    account_id=account.pk, authenticated_user_id=user.pk, code=data["code"]
+                )
                 return Response({"entry_id": str(entry.pk)})
-            if data["action"] == "request" and data["channel"] == "libyana" and (getattr(settings, "ENVIRONMENT", "") != "testing" or get_configuration_value("wallet.libyana_receiving_phone")):
+            if (
+                data["action"] == "request"
+                and data["channel"] == "libyana"
+                and (
+                    getattr(settings, "ENVIRONMENT", "") != "testing"
+                    or get_configuration_value("wallet.libyana_receiving_phone")
+                )
+            ):
                 with transaction.atomic():
-                    entry = ConfigurationEntry.objects.select_for_update().filter(key="wallet.libyana_receiving_phone").first()
+                    entry = (
+                        ConfigurationEntry.objects.select_for_update()
+                        .filter(key="wallet.libyana_receiving_phone")
+                        .first()
+                    )
                     phone = normalize_libyana_phone(entry.value) if entry else None
-                    if not phone or not gateway_enabled() or (getattr(settings, "ENVIRONMENT", "") != "testing" and not getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False)):
+                    if (
+                        not phone
+                        or not gateway_enabled()
+                        or (
+                            getattr(settings, "ENVIRONMENT", "") != "testing"
+                            and not getattr(
+                                settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False
+                            )
+                        )
+                    ):
                         raise ValidationError({"detail": "Libyana transfers are unavailable."})
-                    if not normalize_libyana_phone(data.get("sender_phone", "")) or normalize_libyana_phone(data["sender_phone"]) == phone:
-                        raise ValidationError({"detail": "Enter a valid sender number different from the receiving number."})
-                    topup = request_topup(account_id=account.pk, authenticated_user_id=user.pk,
-                        channel="libyana", amount_millimes=int(data["amount_millimes"]),
-                        idempotency_key=key, sender_phone=data["sender_phone"])
+                    if (
+                        not normalize_libyana_phone(data.get("sender_phone", ""))
+                        or normalize_libyana_phone(data["sender_phone"]) == phone
+                    ):
+                        raise ValidationError(
+                            {
+                                "detail": "Enter a valid sender number different from the receiving number."
+                            }
+                        )
+                    topup = request_topup(
+                        account_id=account.pk,
+                        authenticated_user_id=user.pk,
+                        channel="libyana",
+                        amount_millimes=int(data["amount_millimes"]),
+                        idempotency_key=key,
+                        sender_phone=data["sender_phone"],
+                    )
                     expires = topup.auto_verify_expires_at
                     active = (
                         topup.status == TransferTopup.Status.PENDING
                         and expires is not None
                         and expires > timezone.now()
                     )
-                    return Response({
-                        "topup_id": str(topup.pk),
-                        "status": topup.status,
-                        "auto_verify_expires_at": expires.isoformat() if expires else None,
-                        "receiving_phone": phone if active else None,
-                    })
+                    return Response(
+                        {
+                            "topup_id": str(topup.pk),
+                            "status": topup.status,
+                            "auto_verify_expires_at": expires.isoformat() if expires else None,
+                            "receiving_phone": phone if active else None,
+                        }
+                    )
             if data["action"] == "request":
                 topup = request_topup(
                     account_id=account.pk,
@@ -306,32 +510,63 @@ class WalletPilotView(WalletPrivateView):
                 )
                 return Response({"topup_id": str(topup.pk), "status": topup.status})
             if data["action"] == "cancel":
-                topup = cancel_topup(account_id=account.pk, authenticated_user_id=user.pk, topup_id=data["topup_id"])
+                topup = cancel_topup(
+                    account_id=account.pk, authenticated_user_id=user.pk, topup_id=data["topup_id"]
+                )
                 return Response({"topup_id": str(topup.pk), "status": topup.status})
             if data["action"] == "consent_refund":
-                consent = consent_to_wallet_refund(claim_id=data["claim_id"], authenticated_user_id=user.pk,
-                    approved_amount_minor=int(data["approved_amount_minor"]))
+                consent = consent_to_wallet_refund(
+                    claim_id=data["claim_id"],
+                    authenticated_user_id=user.pk,
+                    approved_amount_minor=int(data["approved_amount_minor"]),
+                )
                 return Response({"claim_id": str(consent.claim_id), "accepted": True})
             if data["action"] == "withdraw_refund_consent":
-                withdraw_wallet_refund_consent(claim_id=data["claim_id"], authenticated_user_id=user.pk)
+                withdraw_wallet_refund_consent(
+                    claim_id=data["claim_id"], authenticated_user_id=user.pk
+                )
                 return Response({"claim_id": str(data["claim_id"]), "accepted": False})
             if data["action"] == "next_installment":
-                result = pay_next_installment(authenticated_user_id=user.pk, agreement_id=data["agreement_id"],
-                    expected_number=data["expected_number"], quoted_millimes=int(data["amount_millimes"]), idempotency_key=key)
+                result = pay_next_installment(
+                    authenticated_user_id=user.pk,
+                    agreement_id=data["agreement_id"],
+                    expected_number=data["expected_number"],
+                    quoted_millimes=int(data["amount_millimes"]),
+                    idempotency_key=key,
+                )
             else:
                 trial = data["action"] in ("trial_conversion", "trial_installments")
-                result = purchase_subscription(authenticated_user_id=user.pk, plan_id=data["plan_id"],
-                    quoted_price_id=data["price_id"], quoted_millimes=int(data["amount_millimes"]), idempotency_key=key,
+                result = purchase_subscription(
+                    authenticated_user_id=user.pk,
+                    plan_id=data["plan_id"],
+                    quoted_price_id=data["price_id"],
+                    quoted_millimes=int(data["amount_millimes"]),
+                    idempotency_key=key,
                     renewal_subscription_id=None if trial else data.get("subscription_id"),
                     trial_subscription_id=data["subscription_id"] if trial else None,
-                    expected_revision=int(data["expected_revision"]) if "expected_revision" in data else None,
-                    upgrade=data["action"] == "upgrade", pay_in_installments=data["action"] in ("installments", "trial_installments"),
+                    expected_revision=int(data["expected_revision"])
+                    if "expected_revision" in data
+                    else None,
+                    upgrade=data["action"] == "upgrade",
+                    pay_in_installments=data["action"] in ("installments", "trial_installments"),
                     expected_schedule_millimes=data.get("schedule_millimes"),
                     card_codes=tuple(data.get("card_codes", ())),
-                    wallet_contribution=int(data["wallet_contribution_millimes"]) if "wallet_contribution_millimes" in data else None)
+                    wallet_contribution=int(data["wallet_contribution_millimes"])
+                    if "wallet_contribution_millimes" in data
+                    else None,
+                )
             invoice = Invoice.objects.get(pk=result.invoice_id)
-            return Response({"payment_id": str(result.payment_id), "invoice_id": str(result.invoice_id), "invoice_number": invoice.number,
-                             "subscription_id": str(result.subscription_id), "created": result.created})
+            return Response(
+                {
+                    "payment_id": str(result.payment_id),
+                    "invoice_id": str(result.invoice_id),
+                    "invoice_number": invoice.number,
+                    "subscription_id": str(result.subscription_id),
+                    "created": result.created,
+                }
+            )
         except (ValueError, ObjectDoesNotExist):
             # Do not echo secret codes, raw exception text or other users' records.
-            raise ValidationError({"detail": "Wallet request unavailable. Check the current balance and eligibility."}) from None
+            raise ValidationError(
+                {"detail": "Wallet request unavailable. Check the current balance and eligibility."}
+            ) from None

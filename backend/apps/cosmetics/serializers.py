@@ -58,6 +58,10 @@ class EquipmentChangeSerializer(serializers.Serializer[Any]):
     def to_internal_value(self, data: Any) -> Any:
         if not isinstance(data, dict) or set(data) != {"slot", "ownership_id"}:
             raise serializers.ValidationError(
-                {"non_field_errors": ["Supply exactly slot and ownership_id; use null to reset the slot."]}
+                {
+                    "non_field_errors": [
+                        "Supply exactly slot and ownership_id; use null to reset the slot."
+                    ]
+                }
             )
         return super().to_internal_value(data)

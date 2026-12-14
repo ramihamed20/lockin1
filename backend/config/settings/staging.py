@@ -3,6 +3,7 @@
 Keep ENVIRONMENT=production for the existing deploy checks and release command.
 DEPLOYMENT_ENVIRONMENT identifies the actual deployment without bypassing them.
 """
+
 import hmac
 import os
 from types import SimpleNamespace
@@ -11,8 +12,8 @@ from django.core.exceptions import ImproperlyConfigured
 
 from platform_core.wallet_environment import staging_wallet_environment
 
-from .production import *  # noqa: F403
 from .env import env_bool, secret_env
+from .production import *  # noqa: F403
 
 DEPLOYMENT_ENVIRONMENT = "staging"
 STAGING_FEATURE_PARITY = True
@@ -25,10 +26,18 @@ WALLET3_VOUCHER_HMAC_KEYS = {}
 WALLET3_VOUCHER_PRIMARY_KEY_ID = "legacy"
 WALLET3_GATEWAY_HEARTBEAT_TIMEOUT_SECONDS = 300
 LIBYANA_STAGING_GATEWAY_PROBES_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_PROBES_ENABLED", False)
-LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED = env_bool("LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False)
-LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED = env_bool("LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED", False)
-LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID = os.environ.get("LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID", "").strip()
-LIBYANA_STAGING_SMS_TEST_DEVICE_ID = os.environ.get("LIBYANA_STAGING_SMS_TEST_DEVICE_ID", "").strip()
+LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED = env_bool(
+    "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False
+)
+LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED = env_bool(
+    "LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED", False
+)
+LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID = os.environ.get(
+    "LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID", ""
+).strip()
+LIBYANA_STAGING_SMS_TEST_DEVICE_ID = os.environ.get(
+    "LIBYANA_STAGING_SMS_TEST_DEVICE_ID", ""
+).strip()
 LIBYANA_STAGING_GATEWAY_PRIVACY_KEY = secret_env("LIBYANA_STAGING_GATEWAY_PRIVACY_KEY")
 LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED = env_bool(
     "LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED", False
@@ -43,15 +52,15 @@ if LIBYANA_STAGING_GATEWAY_PROBES_ENABLED:
     WALLET3_GATEWAY_HEARTBEAT_TIMEOUT_SECONDS = 2700
 
 # Validate the resolved database and security profile before loading wallet apps.
-if not staging_wallet_environment(SimpleNamespace(
-    **{**globals(), "SETTINGS_MODULE": __name__}
-)):
+if not staging_wallet_environment(SimpleNamespace(**{**globals(), "SETTINGS_MODULE": __name__})):
     raise ImproperlyConfigured("Wallet staging requires the isolated staging deployment.")
 
 # Domain-separated stable HMAC key; existing staging hosts need no new secret.
 # Do not rotate the Django secret without planning voucher-key migration.
 WALLET2_CODE_HMAC_KEY = hmac.digest(
-    SECRET_KEY.encode("utf-8"), b"lockin/staging/wallet-voucher/v1", "sha256"  # noqa: F405
+    SECRET_KEY.encode("utf-8"),
+    b"lockin/staging/wallet-voucher/v1",
+    "sha256",  # noqa: F405
 ).hex()
 
 INSTALLED_APPS = [

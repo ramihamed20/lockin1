@@ -87,9 +87,7 @@ def test_pause_resume_lifecycle_guards_and_calendar_hides_paused(curriculum):
     plan_a.refresh_from_db()
     assert plan_a.status == StudyPlan.Status.PAUSED
     cal = v3_calendar_payload(user, today, today + timedelta(days=14))
-    cal_statuses = {
-        item["status"] for day in cal["days"] for item in day["items"]
-    }
+    cal_statuses = {item["status"] for day in cal["days"] for item in day["items"]}
     assert StudyPlanItem.Status.PAUSED not in cal_statuses
 
     # Create Plan B while Plan A is paused -> resuming Plan A must be blocked.

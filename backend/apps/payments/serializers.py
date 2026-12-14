@@ -74,9 +74,7 @@ class ManualRechargeRequestSerializer(StrictSerializer):
     plan_id = serializers.UUIDField()
     recharge_codes = _recharge_codes_field()
     pay_in_installments = serializers.BooleanField(required=False, default=False)
-    lockin_code = serializers.CharField(
-        max_length=40, required=False, allow_blank=True, default=""
-    )
+    lockin_code = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
 
 
 class LockinCodePreviewRequestSerializer(StrictSerializer):

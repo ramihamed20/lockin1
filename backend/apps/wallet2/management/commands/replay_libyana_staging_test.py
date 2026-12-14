@@ -1,4 +1,5 @@
 """Explicit one-request synthetic replay; never a real provider settlement."""
+
 from uuid import UUID
 
 from django.conf import settings
@@ -45,13 +46,19 @@ class Command(BaseCommand):
         ):
             raise CommandError("Requires isolated staging with real auto-credit disabled.")
 
-        device = GatewayDevice.objects.select_for_update().filter(
-            pk=options["device"], revoked_at__isnull=True,
-        ).first()
+        device = (
+            GatewayDevice.objects.select_for_update()
+            .filter(
+                pk=options["device"],
+                revoked_at__isnull=True,
+            )
+            .first()
+        )
         if device is None:
             raise CommandError("Enrolled device unavailable.")
         observation = GatewayObservation.objects.filter(
-            device=device, event_id=options["observation"],
+            device=device,
+            event_id=options["observation"],
         ).first()
         if observation is None:
             raise CommandError("Observation unavailable.")
@@ -97,7 +104,9 @@ class Command(BaseCommand):
                 <= topup.auto_verify_expires_at
             )
             or observation.received_at - observation.observation_at > AUTO_VERIFY_WINDOW
-            or not timezone.now() - AUTO_VERIFY_WINDOW * 48 <= observation.received_at <= timezone.now()
+            or not timezone.now() - AUTO_VERIFY_WINDOW * 48
+            <= observation.received_at
+            <= timezone.now()
         ):
             raise CommandError("Request is not eligible for this synthetic replay.")
 
@@ -111,9 +120,13 @@ class Command(BaseCommand):
         )
         if list(matches.values_list("pk", flat=True)[:2]) != [topup.pk]:
             raise CommandError("Ambiguous request.")
-        if GatewayObservation.objects.filter(
-            transfer_digest=observation.transfer_digest,
-        ).exclude(pk=observation.pk).exists():
+        if (
+            GatewayObservation.objects.filter(
+                transfer_digest=observation.transfer_digest,
+            )
+            .exclude(pk=observation.pk)
+            .exists()
+        ):
             raise CommandError("Duplicate observation requires review.")
         if TransferTopup.objects.filter(matched_observation=observation).exists():
             raise CommandError("Observation has already been used.")
@@ -128,7 +141,8 @@ class Command(BaseCommand):
             return
 
         reservation = FundingReference.objects.create(
-            reference=reference, purpose=FundingReference.Purpose.TOPUP,
+            reference=reference,
+            purpose=FundingReference.Purpose.TOPUP,
         )
         topup.settlement = reservation
         entry = settle_topup_credit(
@@ -155,6 +169,8 @@ class Command(BaseCommand):
                 "status": topup.status,
             },
         )
-        transaction.on_commit(lambda: self.stdout.write(
-            f"TEST_CREDITED: balance_millimes={entry.balance_after_millimes}"
-        ))
+        transaction.on_commit(
+            lambda: self.stdout.write(
+                f"TEST_CREDITED: balance_millimes={entry.balance_after_millimes}"
+            )
+        )

@@ -13,7 +13,9 @@ from .validation import validate_invoice_totals
 
 
 @transaction.atomic
-def issue_paid_invoice(*, payment_id: UUID, period_override: tuple[datetime, datetime] | None = None) -> tuple[Invoice, bool]:
+def issue_paid_invoice(
+    *, payment_id: UUID, period_override: tuple[datetime, datetime] | None = None
+) -> tuple[Invoice, bool]:
     payment = (
         Payment.objects.select_for_update(of=("self",))
         .select_related("account", "subscription", "price")
@@ -21,9 +23,12 @@ def issue_paid_invoice(*, payment_id: UUID, period_override: tuple[datetime, dat
     )
     if period_override is not None:
         start, end = period_override
-        if (payment.method != Payment.Method.WALLET or start >= end
-                or payment.price_snapshot.get("wallet2_paid_start") != start.isoformat()
-                or payment.price_snapshot.get("wallet2_paid_end") != end.isoformat()):
+        if (
+            payment.method != Payment.Method.WALLET
+            or start >= end
+            or payment.price_snapshot.get("wallet2_paid_start") != start.isoformat()
+            or payment.price_snapshot.get("wallet2_paid_end") != end.isoformat()
+        ):
             raise ValueError("Invalid wallet invoice segment.")
     existing = Invoice.objects.filter(payment=payment).first()
     if existing is not None:
@@ -64,8 +69,12 @@ def issue_paid_invoice(*, payment_id: UUID, period_override: tuple[datetime, dat
         discount_minor=discount_minor,
         total_minor=payment.amount_minor,
         amount_paid_minor=payment.amount_minor,
-        period_started_at=period_override[0] if period_override else payment.subscription.current_period_started_at,
-        period_ends_at=period_override[1] if period_override else payment.subscription.current_period_ends_at,
+        period_started_at=period_override[0]
+        if period_override
+        else payment.subscription.current_period_started_at,
+        period_ends_at=period_override[1]
+        if period_override
+        else payment.subscription.current_period_ends_at,
         issued_at=issued_at,
         paid_at=issued_at,
     )

@@ -261,9 +261,7 @@ TASK_REQUIRED_CAPABILITY: dict[str, str] = {
 def ensure_default_models_seeded() -> list[AIModelRegistry]:
     """Idempotently seed all candidate models (Google models default disabled/unverified)."""
     spec_ids = [spec["model_id"] for spec in DEFAULT_MODEL_SPECS]
-    existing = {
-        m.model_id: m for m in AIModelRegistry.objects.filter(model_id__in=spec_ids)
-    }
+    existing = {m.model_id: m for m in AIModelRegistry.objects.filter(model_id__in=spec_ids)}
     rows: list[AIModelRegistry] = []
     for spec in DEFAULT_MODEL_SPECS:
         obj = existing.get(spec["model_id"])

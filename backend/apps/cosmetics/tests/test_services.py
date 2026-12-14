@@ -2,7 +2,12 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 
-from apps.cosmetics.models import CosmeticEquipment, CosmeticGrant, CosmeticOwnership, CosmeticProduct
+from apps.cosmetics.models import (
+    CosmeticEquipment,
+    CosmeticGrant,
+    CosmeticOwnership,
+    CosmeticProduct,
+)
 from apps.cosmetics.services import (
     equip_cosmetic,
     equipped_cosmetics,
@@ -42,8 +47,11 @@ def make_product(code, kind="theme", status="active"):
 
 def grant(admin, student, product, reference="gift-1", reason="Test grant"):
     return grant_cosmetic(
-        actor_id=admin.pk, user_id=student.pk, product_id=product.pk,
-        reference=reference, reason=reason,
+        actor_id=admin.pk,
+        user_id=student.pk,
+        product_id=product.pk,
+        reference=reference,
+        reason=reason,
     )
 
 
@@ -95,7 +103,8 @@ def test_equipment_switch_and_reset_preserve_ownership(admin, student):
     assert equip_cosmetic(user_id=student.pk, ownership_id=second.pk).pk == initial.pk
     equip_cosmetic(user_id=student.pk, ownership_id=frame.pk)
     assert list(equipped_cosmetics(user_id=student.pk).values_list("slot", flat=True)) == [
-        "frame", "theme"
+        "frame",
+        "theme",
     ]
     unequip_cosmetic(user_id=student.pk, slot="theme")
     unequip_cosmetic(user_id=student.pk, slot="theme")

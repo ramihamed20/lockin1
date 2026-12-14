@@ -339,4 +339,3 @@ class LockinCodeCreateSerializer(StrictSerializer):
 class LockinCodeActionSerializer(StrictSerializer):
     action = serializers.ChoiceField(choices=("disable", "enable"))
     reason = serializers.CharField(min_length=8, max_length=500, trim_whitespace=True)
-

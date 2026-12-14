@@ -581,11 +581,19 @@ def update_sheet(
         if classification not in ("unclassified", "midterm", "final", "both"):
             raise ContentRuleError("Invalid exam classification.")
         if current.exam_classification != classification:
-            before = {"exam_classification": current.exam_classification, "revision": current.revision}
+            before = {
+                "exam_classification": current.exam_classification,
+                "revision": current.revision,
+            }
             current.exam_classification = classification
             current.revision += 1
             current.save(update_fields=("exam_classification", "revision", "updated_at"))
-            _audit(actor=actor, action="content.sheet_exam_classification_updated", sheet=current, previous=before)
+            _audit(
+                actor=actor,
+                action="content.sheet_exam_classification_updated",
+                sheet=current,
+                previous=before,
+            )
         return current
     if "block_file_export" in changes:
         if len(changes) != 1:

@@ -34,7 +34,14 @@ class PublishedThemeSerializer(serializers.ModelSerializer[CosmeticProduct]):
     class Meta:
         model = CosmeticProduct
         fields = (
-            "id", "code", "title_en", "title_ar", "status", "version", "palette", "ownership_id"
+            "id",
+            "code",
+            "title_en",
+            "title_ar",
+            "status",
+            "version",
+            "palette",
+            "ownership_id",
         )
         read_only_fields = fields
 
@@ -95,7 +102,8 @@ class ThemePublishView(GenericAPIView[ThemeRelease]):
         serializer.is_valid(raise_exception=True)
         try:
             release = publish_theme(
-                actor_id=user.pk, product_id=product_id,
+                actor_id=user.pk,
+                product_id=product_id,
                 expected_version=serializer.validated_data["expected_version"],
                 palette=serializer.validated_data["palette"],
             )

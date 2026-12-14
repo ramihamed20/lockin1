@@ -1,4 +1,5 @@
 """Student API access and data-isolation tests for the disposable pilot."""
+
 from unittest import skipUnless
 
 from django.apps import apps
@@ -10,7 +11,8 @@ from rest_framework.test import APITestCase
 
 if apps.is_installed("apps.wallet2"):
     from apps.subscriptions.models import SubscriptionAccount
-    from .models import Wallet, WalletEntry, TransferTopup
+
+    from .models import TransferTopup, Wallet, WalletEntry
 
 
 @skipUnless(apps.is_installed("apps.wallet2"), "Wallet pilot not installed")
@@ -24,25 +26,35 @@ class WalletPilotApiTests(APITestCase):
         self.other, self.other_account = self.make_account("pilot-other@example.test", now)
         self.wallet = Wallet.objects.create(account=self.account, balance_millimes=10000)
         self.own_entry = WalletEntry.objects.create(
-            wallet=self.wallet, direction="credit", source="transfer",
-            source_reference="synthetic-own-credit", amount_millimes=10000,
+            wallet=self.wallet,
+            direction="credit",
+            source="transfer",
+            source_reference="synthetic-own-credit",
+            amount_millimes=10000,
             balance_after_millimes=10000,
         )
         other_wallet = Wallet.objects.create(account=self.other_account, balance_millimes=99000)
         self.other_entry = WalletEntry.objects.create(
-            wallet=other_wallet, direction="credit", source="transfer",
-            source_reference="synthetic-other-private-reference", amount_millimes=99000,
+            wallet=other_wallet,
+            direction="credit",
+            source="transfer",
+            source_reference="synthetic-other-private-reference",
+            amount_millimes=99000,
             balance_after_millimes=99000,
         )
         self.client.force_authenticate(user=self.user)
 
     def make_account(self, email, now):
         user = get_user_model().objects.create_user(
-            email=email, full_name="Pilot reader", email_verified_at=now,
-            policy_accepted_at=now, policy_version=settings.ACCOUNT_POLICY_VERSION,
+            email=email,
+            full_name="Pilot reader",
+            email_verified_at=now,
+            policy_accepted_at=now,
+            policy_version=settings.ACCOUNT_POLICY_VERSION,
         )
         account, _ = SubscriptionAccount.objects.get_or_create(
-            primary_user=user, kind=SubscriptionAccount.Kind.INDIVIDUAL,
+            primary_user=user,
+            kind=SubscriptionAccount.Kind.INDIVIDUAL,
             defaults={"display_name": "Pilot reader"},
         )
         return user, account
@@ -69,10 +81,14 @@ class WalletPilotApiTests(APITestCase):
     @override_settings(WALLET2_TRANSFERS_ENABLED=True)
     def test_cannot_cancel_other_account_request(self):
         topup = TransferTopup.objects.create(
-            account=self.other_account, channel="libyana",
-            amount_millimes=10000, idempotency_key="other-test-001",
+            account=self.other_account,
+            channel="libyana",
+            amount_millimes=10000,
+            idempotency_key="other-test-001",
         )
-        result = self.client.post(self.path, {"action": "cancel", "topup_id": str(topup.pk)}, format="json")
+        result = self.client.post(
+            self.path, {"action": "cancel", "topup_id": str(topup.pk)}, format="json"
+        )
         self.assertEqual(result.status_code, 400)
         topup.refresh_from_db()
         self.assertEqual(topup.status, "pending")
@@ -89,8 +105,14 @@ class WalletPilotApiTests(APITestCase):
             self.assertEqual(response.status_code, 400)
 
     def test_refund_requires_explicit_destination_consent(self):
-        response = self.client.post(self.path, {
-            "action": "consent_refund", "claim_id": str(self.wallet.pk),
-            "approved_amount_minor": "10000", "consent_to_wallet": False,
-        }, format="json")
+        response = self.client.post(
+            self.path,
+            {
+                "action": "consent_refund",
+                "claim_id": str(self.wallet.pk),
+                "approved_amount_minor": "10000",
+                "consent_to_wallet": False,
+            },
+            format="json",
+        )
         self.assertEqual(response.status_code, 400)

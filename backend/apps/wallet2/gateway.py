@@ -252,7 +252,9 @@ def receive_event(
     else:
         raise GatewayRejected("Unexpected gateway event type.")
     payload_keys = set(payload)
-    if not required_fields <= payload_keys or not payload_keys <= (required_fields | optional_fields):
+    if not required_fields <= payload_keys or not payload_keys <= (
+        required_fields | optional_fields
+    ):
         raise GatewayRejected("Unexpected gateway fields.")
     identifier, raw_sender, amount, occurred_at = (
         payload["event_id"],

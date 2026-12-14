@@ -42,7 +42,9 @@ def create_checkout_session(*, payment: Payment) -> dict[str, object]:
 @transaction.atomic
 def create_refund_request(*, refund: Refund) -> dict[str, object]:
     if refund.payment.method == Payment.Method.WALLET:
-        raise ValueError("Wallet refunds require dedicated reconciliation; no provider request was sent.")
+        raise ValueError(
+            "Wallet refunds require dedicated reconciliation; no provider request was sent."
+        )
     provider = configured_provider()
     response = provider.create_refund(refund_id=str(refund.id))
     external_id = str(response["reference"])

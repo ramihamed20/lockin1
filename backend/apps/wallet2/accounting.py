@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from django.conf import settings
-from platform_core.wallet_environment import wallet_pilot_environment
 from django.db import connection
+
+from platform_core.wallet_environment import wallet_pilot_environment
 
 from .ledger import LedgerMismatch
 from .models import JournalEntry

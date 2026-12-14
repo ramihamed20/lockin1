@@ -153,7 +153,8 @@ class GatewayTests(TestCase):
         self.device.last_heartbeat_at = timezone.now() - timedelta(minutes=16)
         self.device.save(update_fields=["last_heartbeat_at"])
         operator = get_user_model().objects.create_user(
-            email="gateway-reviewer@example.test", full_name="Synthetic Gateway Reviewer",
+            email="gateway-reviewer@example.test",
+            full_name="Synthetic Gateway Reviewer",
         )
         view, _ = OperationalCapability.objects.get_or_create(pk="payments.view")
         client = APIClient()
@@ -167,7 +168,10 @@ class GatewayTests(TestCase):
         self.assertEqual([item["state"] for item in response.json()["test_observations"]], ["test"])
         self.assertEqual(response.json()["devices"][0]["status"], "online")
         self.assertEqual(response.json()["last_seven_days"], {"unmatched": 1, "test": 1})
-        filtered = client.get("/api/v1/wallet-admin-pilot/gateway", {"q": self.message["event_id"], "state": "unmatched"})
+        filtered = client.get(
+            "/api/v1/wallet-admin-pilot/gateway",
+            {"q": self.message["event_id"], "state": "unmatched"},
+        )
         self.assertEqual(filtered.status_code, 200)
         self.assertEqual(filtered.json()["observations"][0]["event_id"], self.message["event_id"])
         self.assertEqual(filtered.json()["test_observations"], [])
@@ -199,23 +203,33 @@ class GatewayTests(TestCase):
     def test_duplicate_key_rotation_rolls_back_revocation_and_audit(self):
         with self.assertRaises(CommandError):
             call_command(
-                "rotate_wallet_gateway", device=self.device.pk, public_key=self.device.public_key,
-                reason="Synthetic credential rotation", stdout=StringIO(),
+                "rotate_wallet_gateway",
+                device=self.device.pk,
+                public_key=self.device.public_key,
+                reason="Synthetic credential rotation",
+                stdout=StringIO(),
             )
         self.device.refresh_from_db()
         self.assertIsNone(self.device.revoked_at)
-        self.assertFalse(AuditRecord.objects.filter(action="wallet3.gateway_device_revoked").exists())
+        self.assertFalse(
+            AuditRecord.objects.filter(action="wallet3.gateway_device_revoked").exists()
+        )
 
     def test_rotation_revokes_old_signer_without_losing_observation_history(self):
         self.assertEqual(self.submit(self.message).status_code, 201)
         key = ec.generate_private_key(ec.SECP256R1())
-        public_key = key.public_key().public_bytes(
-            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
-        ).hex()
+        public_key = (
+            key.public_key()
+            .public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+            .hex()
+        )
         output = StringIO()
         call_command(
-            "rotate_wallet_gateway", device=self.device.pk, public_key=public_key,
-            reason="Synthetic credential rotation", stdout=output,
+            "rotate_wallet_gateway",
+            device=self.device.pk,
+            public_key=public_key,
+            reason="Synthetic credential rotation",
+            stdout=output,
         )
         replacement = GatewayDevice.objects.get(pk=output.getvalue().strip())
         self.assertEqual(self.submit({"type": "heartbeat"}).status_code, 403)
@@ -229,7 +243,10 @@ class GatewayTests(TestCase):
         body = b'{"type":"heartbeat"}'
         for _ in range(60):
             response = APIClient().post(
-                self.path, body, content_type="application/json", secure=True,
+                self.path,
+                body,
+                content_type="application/json",
+                secure=True,
                 HTTP_X_WALLET_GATEWAY_DEVICE=str(uuid4()),
             )
             self.assertEqual(response.status_code, 403)
@@ -253,6 +270,7 @@ class GatewayTests(TestCase):
                 self.assertEqual(self.submit(probe).status_code, 404)
         self.assertFalse(WalletEntry.objects.exists())
 
+
 @skipUnless(
     apps.is_installed("apps.wallet2") and connection.vendor == "postgresql",
     "Requires PostgreSQL wallet migrations",
@@ -268,16 +286,20 @@ class GatewayConcurrencyTests(TransactionTestCase):
         key = ec.generate_private_key(ec.SECP256R1())
         device = enroll_device(
             label="Concurrency fixture",
-            public_key=key.public_key().public_bytes(
-                serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
-            ).hex(),
+            public_key=key.public_key()
+            .public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+            .hex(),
             recipient="0920000000",
         )
         stamp = int(timezone.now().timestamp())
-        body = json.dumps({
-            "type": "test_transfer", "event_id": str(uuid4()), "amount_millimes": 1000,
-            "occurred_at": stamp,
-        }).encode()
+        body = json.dumps(
+            {
+                "type": "test_transfer",
+                "event_id": str(uuid4()),
+                "amount_millimes": 1000,
+                "occurred_at": stamp,
+            }
+        ).encode()
         frame = f"lockin-gateway/v1\n{device.pk}\n{stamp}\n".encode()
         signature = key.sign(frame + body, ec.ECDSA(hashes.SHA256())).hex()
         start = Barrier(2)
@@ -285,12 +307,16 @@ class GatewayConcurrencyTests(TransactionTestCase):
         def submit():
             try:
                 start.wait(timeout=10)
-                return receive_event(device_id=device.pk, issued_at=str(stamp), signature=signature, body=body)
+                return receive_event(
+                    device_id=device.pk, issued_at=str(stamp), signature=signature, body=body
+                )
             finally:
                 connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             futures = [executor.submit(submit) for _ in range(2)]
-            self.assertCountEqual([future.result(timeout=15) for future in futures], [("test", True), ("test", False)])
+            self.assertCountEqual(
+                [future.result(timeout=15) for future in futures], [("test", True), ("test", False)]
+            )
         self.assertEqual(GatewayObservation.objects.count(), 1)
         self.assertFalse(WalletEntry.objects.exists())

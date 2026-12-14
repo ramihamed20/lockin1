@@ -1,4 +1,5 @@
 """Isolated refund endpoints. No production URL registration."""
+
 from django.core.exceptions import ObjectDoesNotExist
 from django.views.decorators.debug import sensitive_variables
 from rest_framework import serializers
@@ -41,9 +42,11 @@ class WalletRefundConsentView(PrivateView):
         if serializer.validated_data["consent_to_wallet"] is not True:
             raise ValidationError("Explicit destination consent required.")
         try:
-            consent = consent_to_wallet_refund(claim_id=claim_id,
+            consent = consent_to_wallet_refund(
+                claim_id=claim_id,
                 authenticated_user_id=user.pk,
-                approved_amount_minor=int(serializer.validated_data["approved_amount_minor"]))
+                approved_amount_minor=int(serializer.validated_data["approved_amount_minor"]),
+            )
         except (ValueError, ObjectDoesNotExist):
             raise ValidationError("Refund consent unavailable.") from None
         return Response({"claim_id": str(consent.claim_id), "accepted": True})
@@ -58,8 +61,9 @@ class WalletRefundCompletionView(PrivateView):
         if serializer.validated_data["confirmed"] is not True:
             raise ValidationError("Explicit completion confirmation required.")
         try:
-            entry = complete_wallet_refund(claim_id=claim_id, actor_id=actor.pk,
-                reason=serializer.validated_data["reason"])
+            entry = complete_wallet_refund(
+                claim_id=claim_id, actor_id=actor.pk, reason=serializer.validated_data["reason"]
+            )
         except (ValueError, ObjectDoesNotExist):
             raise ValidationError("Refund unavailable. Reconcile claim and wallet first.") from None
         return Response({"entry_id": str(entry.pk)})
@@ -87,7 +91,9 @@ class BankRefundConsentView(PrivateView):
         data = serializer.validated_data
         try:
             consent = select_bank_refund(
-                claim_id=claim_id, user_id=user.pk, destination=data["destination"],
+                claim_id=claim_id,
+                user_id=user.pk,
+                destination=data["destination"],
                 approved_amount_minor=int(data["approved_amount_minor"]),
             )
         except (ValueError, ObjectDoesNotExist):
@@ -108,9 +114,13 @@ class BankRefundCompletionView(PrivateView):
         data = serializer.validated_data
         try:
             claim = complete_bank_refund(
-                claim_id=claim_id, actor_id=actor.pk, reason=data["reason"],
+                claim_id=claim_id,
+                actor_id=actor.pk,
+                reason=data["reason"],
                 current_password=data["current_password"],
             )
         except (ValueError, ObjectDoesNotExist):
-            raise ValidationError("Bank refund unavailable. Verify approval and bank debits.") from None
+            raise ValidationError(
+                "Bank refund unavailable. Verify approval and bank debits."
+            ) from None
         return Response({"claim_id": str(claim.pk), "status": claim.status})

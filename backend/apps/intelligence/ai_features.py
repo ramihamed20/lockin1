@@ -102,9 +102,7 @@ def enhance_starmo_educational_reply(
 ) -> dict[str, Any]:
     """Optional zero-PII Google AI educational explanation for Starmo/Starsea."""
     clean_companion = "Starsea" if str(companion_name).strip().lower() == "starsea" else "Starmo"
-    topic_label = (
-        concept_title_ar if (language == "ar" and concept_title_ar) else concept_title_en
-    )
+    topic_label = concept_title_ar if (language == "ar" and concept_title_ar) else concept_title_en
     sys_inst = (
         f"You are {clean_companion}, an academic study companion for dentistry and medical "
         "students. Provide clear, friendly, concise academic study explanations in the "
@@ -123,8 +121,7 @@ def enhance_starmo_educational_reply(
         "راجع صفحات الشيت المعتمدة وبطاقات المراجعة."
     )
     fallback_en = (
-        f"Quick study guide for {topic_label or 'this topic'}: "
-        "review your verified sheet pages."
+        f"Quick study guide for {topic_label or 'this topic'}: review your verified sheet pages."
     )
     res: GatewayResult = invoke_ai(
         task_type="starmo_chat",

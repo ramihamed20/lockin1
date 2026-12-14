@@ -11,8 +11,10 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture
 def product():
     return CosmeticProduct.objects.create(
-        code="galaxy", kind=CosmeticProduct.Kind.THEME,
-        title_en="Galaxy", title_ar="المجرة",
+        code="galaxy",
+        kind=CosmeticProduct.Kind.THEME,
+        title_en="Galaxy",
+        title_ar="المجرة",
     )
 
 
@@ -25,7 +27,9 @@ def student():
 
 def own(student, product, reference="test-grant-1"):
     return CosmeticOwnership.objects.create(
-        user=student, product=product, source=CosmeticOwnership.Source.GRANT,
+        user=student,
+        product=product,
+        source=CosmeticOwnership.Source.GRANT,
         source_reference=reference,
     )
 
@@ -66,7 +70,10 @@ def test_grant_reference_cannot_be_reused_for_same_product_and_other_student(stu
 @pytest.mark.parametrize("patch", [{"source": "unknown"}, {"source_reference": ""}])
 def test_database_rejects_invalid_ownership_source(student, product, patch):
     fields = {
-        "user": student, "product": product, "source": "grant", "source_reference": "test-grant-1"
+        "user": student,
+        "product": product,
+        "source": "grant",
+        "source_reference": "test-grant-1",
     }
     fields.update(patch)
     with pytest.raises(IntegrityError), transaction.atomic():

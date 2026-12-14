@@ -1,4 +1,5 @@
 """Read-only reconciliation and posting precondition."""
+
 from django.db.models import Sum
 
 from .models import WalletEntry
@@ -19,7 +20,12 @@ def reconcile_amount(balance: int, credits: int, debits: int) -> int:
 
 def assert_wallet_reconciled(wallet):
     """Caller must hold the wallet row lock for the entire posting transaction."""
-    totals = dict(WalletEntry.objects.filter(wallet=wallet).order_by()
-                  .values_list("direction").annotate(total=Sum("amount_millimes")))
-    return reconcile_amount(wallet.balance_millimes, int(totals.get("credit", 0)),
-                            int(totals.get("debit", 0)))
+    totals = dict(
+        WalletEntry.objects.filter(wallet=wallet)
+        .order_by()
+        .values_list("direction")
+        .annotate(total=Sum("amount_millimes"))
+    )
+    return reconcile_amount(
+        wallet.balance_millimes, int(totals.get("credit", 0)), int(totals.get("debit", 0))
+    )

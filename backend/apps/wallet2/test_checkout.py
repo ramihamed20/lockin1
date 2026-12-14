@@ -1,4 +1,5 @@
 """Test-only checkout unit checks; database integration still required."""
+
 from unittest import skipUnless
 
 from django.apps import apps
@@ -20,7 +21,11 @@ class WalletCheckoutTests(SimpleTestCase):
             to_millimes(250001, 4, "LYD")
 
     def test_invalid_money(self):
-        for amount, exponent, currency in [(0, 3, "LYD"), (True, 3, "LYD"),
-                                           (10, 5, "LYD"), (10, 3, "USD")]:
+        for amount, exponent, currency in [
+            (0, 3, "LYD"),
+            (True, 3, "LYD"),
+            (10, 5, "LYD"),
+            (10, 3, "USD"),
+        ]:
             with self.assertRaises(ValueError):
                 to_millimes(amount, exponent, currency)

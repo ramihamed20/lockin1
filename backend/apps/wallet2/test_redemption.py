@@ -1,4 +1,5 @@
 """Opt-in database tests; run only with config.settings.wallet2_test."""
+
 from datetime import timedelta
 from unittest import skipUnless
 
@@ -9,6 +10,7 @@ from django.utils import timezone
 
 if apps.is_installed("apps.wallet2"):
     from apps.subscriptions.models import SubscriptionAccount
+
     from .models import PrepaidCode, VoucherFunding, Wallet, WalletEntry
     from .services import InvalidCode, WalletUnavailable, code_digest, redeem_prepaid_code
     from .vouchers import generate_code
@@ -19,21 +21,33 @@ if apps.is_installed("apps.wallet2"):
 class WalletRedemptionTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
-        self.owner = user_model.objects.create_user(email="wallet-owner@example.test", full_name="Owner")
-        self.other = user_model.objects.create_user(email="wallet-other@example.test", full_name="Other")
+        self.owner = user_model.objects.create_user(
+            email="wallet-owner@example.test", full_name="Owner"
+        )
+        self.other = user_model.objects.create_user(
+            email="wallet-other@example.test", full_name="Other"
+        )
         self.account = self.account_for(self.owner)
         self.other_account = self.account_for(self.other)
         self.raw = generate_code()
         self.voucher = PrepaidCode.objects.create(
-            digest=code_digest(self.raw), amount_millimes=25000,
+            digest=code_digest(self.raw),
+            amount_millimes=25000,
             funding_reference="synthetic-test-funding",
         )
 
-        requester = user_model.objects.create_user(email="funding-request@example.test", full_name="Requester")
-        reviewer = user_model.objects.create_user(email="funding-review@example.test", full_name="Reviewer")
+        requester = user_model.objects.create_user(
+            email="funding-request@example.test", full_name="Requester"
+        )
+        reviewer = user_model.objects.create_user(
+            email="funding-review@example.test", full_name="Reviewer"
+        )
         VoucherFunding.objects.create(
-            reference=self.voucher.funding_reference, amount_millimes=25000,
-            requested_by=requester, approved_by=reviewer, approved_at=timezone.now(),
+            reference=self.voucher.funding_reference,
+            amount_millimes=25000,
+            requested_by=requester,
+            approved_by=reviewer,
+            approved_at=timezone.now(),
             voucher=self.voucher,
         )
 
@@ -45,7 +59,8 @@ class WalletRedemptionTests(TestCase):
 
     def account_for(self, user):
         account, _ = SubscriptionAccount.objects.get_or_create(
-            primary_user=user, kind=SubscriptionAccount.Kind.INDIVIDUAL,
+            primary_user=user,
+            kind=SubscriptionAccount.Kind.INDIVIDUAL,
             defaults={"display_name": user.full_name, "status": SubscriptionAccount.Status.ACTIVE},
         )
         return account
@@ -53,7 +68,8 @@ class WalletRedemptionTests(TestCase):
     def redeem(self, account=None, user=None):
         return redeem_prepaid_code(
             account_id=(account or self.account).pk,
-            authenticated_user_id=(user or self.owner).pk, code=self.raw,
+            authenticated_user_id=(user or self.owner).pk,
+            code=self.raw,
         )
 
     def test_redeem_and_replay(self):

@@ -92,9 +92,7 @@ def equip_cosmetic(
         raise PermissionDenied("Account is unavailable.")
 
     ownership = (
-        CosmeticOwnership.objects.select_for_update()
-        .filter(pk=ownership_id, user=user)
-        .first()
+        CosmeticOwnership.objects.select_for_update().filter(pk=ownership_id, user=user).first()
     )
     if ownership is None:
         raise PermissionDenied("Cosmetic is unavailable.")
