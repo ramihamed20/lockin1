@@ -16,10 +16,11 @@ from .content import (
     pages,
     public_page_copy,
 )
+from .models import PublicPage
 from .views import NOINDEX, _editions, _visible, is_indexable_host, legacy_search_paths
 
 
-def _markdown(key, language, editions):
+def _markdown(key: str, language: str, editions: dict[str, PublicPage]) -> str:
     page = dict(pages(language)[key])
     edition = editions.get(key)
     if edition:
@@ -45,7 +46,13 @@ def _markdown(key, language, editions):
     return "\n".join(lines) + "\n"
 
 
-def _response(request, text, media_type, status=200, language=None):
+def _response(
+    request: HttpRequest,
+    text: str,
+    media_type: str,
+    status: int = 200,
+    language: str | None = None,
+) -> HttpResponse:
     response = HttpResponse(text, status=status, content_type=media_type + "; charset=utf-8")
     # Supplemental representations are not competing HTML search results.
     response.headers["X-Robots-Tag"] = "noindex, follow" if is_indexable_host(request) else NOINDEX
@@ -59,7 +66,7 @@ def _response(request, text, media_type, status=200, language=None):
     return response
 
 
-def _feature_keys():
+def _feature_keys() -> tuple[str, ...]:
     return tuple(key for key, entry in feature_registry().items() if entry["public_indexable"])
 
 
@@ -89,7 +96,7 @@ def learning_markdown(request: HttpRequest, slug: str, language: str = "ar") -> 
     return response
 
 
-def _published_keys(language, editions):
+def _published_keys(language: str, editions: dict[str, PublicPage]) -> tuple[str, ...]:
     return tuple(
         key
         for key in pages(language)

@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import re
+from uuid import UUID
 
 from django.conf import settings
 from django.db import transaction
@@ -91,7 +92,9 @@ def next_balance(current: int, amount: int, direction: str) -> int:
 
 
 @transaction.atomic
-def redeem_prepaid_code(*, account_id, authenticated_user_id, code: str) -> WalletEntry:
+def redeem_prepaid_code(
+    *, account_id: UUID | str, authenticated_user_id: UUID | None, code: str
+) -> WalletEntry:
     """Internal pilot only; replay by same owner returns the original entry.
 
     The test API imposes throttling and account authorization. The flag defaults to disabled.
@@ -137,7 +140,7 @@ def redeem_prepaid_code(*, account_id, authenticated_user_id, code: str) -> Wall
         raise InvalidCode("Invalid or unavailable code.")
     if voucher.redeemed_entry_id is not None:
         existing = voucher.redeemed_entry
-        if existing.wallet.account_id != account.id:
+        if existing is None or existing.wallet.account_id != account.id:
             raise InvalidCode("Invalid or unavailable code.")
         return existing
     if funding.batch_id is not None and not accounting_enabled():
@@ -168,7 +171,7 @@ def redeem_prepaid_code(*, account_id, authenticated_user_id, code: str) -> Wall
     method = "Lock-in Code" if code.startswith("LK-") else "Libyana demo card"
     amount = entry.amount_millimes
 
-    def notify_redeemed():
+    def notify_redeemed() -> None:
         from apps.payments.telegram import notify_wallet_financial_event
 
         notify_wallet_financial_event(

@@ -54,18 +54,23 @@ jobs:
         working-directory: backend
         run: python -m pip install -e ".[dev]"
       - name: Static analysis and migration drift
+        id: static_checks
         working-directory: backend
         run: |
           python -m pip_audit . --strict
           python -m ruff check .
           python -m ruff format --check .
-          DJANGO_SETTINGS_MODULE=config.settings.wallet2_test python -m mypy .
           python manage.py makemigrations --check --dry-run
           python manage.py check
+      - name: Strict Python type checking
+        working-directory: backend
+        run: DJANGO_SETTINGS_MODULE=config.settings.wallet2_test python -m mypy .
       # This database is thrown away with the runner, so durability buys
       # nothing; without fsync the 149 migrations each worker replays run far
       # faster. Production configuration is untouched.
       - name: Disable durability on the throwaway CI database
+        id: test_db_setup
+        if: ${{ !cancelled() && steps.static_checks.outcome == 'success' }}
         run: >-
           docker exec "${{ job.services.postgres.id }}"
           psql --username lockin_owner --dbname lockin_test --set ON_ERROR_STOP=1
@@ -76,6 +81,9 @@ jobs:
       # One worker per runner core, each with its own test database. The
       # slowest tests are reported so the next bottleneck is visible in the log.
       - name: PostgreSQL test suite
+        # Obtain runtime evidence even when mypy fails. The failed mypy step
+        # still fails this job and blocks the production quality gate.
+        if: ${{ !cancelled() && steps.static_checks.outcome == 'success' && steps.test_db_setup.outcome == 'success' }}
         working-directory: backend
         run: >-
           python -m pytest -n auto --durations=15

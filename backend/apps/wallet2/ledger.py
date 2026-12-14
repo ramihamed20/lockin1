@@ -2,7 +2,7 @@
 
 from django.db.models import Sum
 
-from .models import WalletEntry
+from .models import Wallet, WalletEntry
 
 
 class LedgerMismatch(ValueError):
@@ -18,7 +18,7 @@ def reconcile_amount(balance: int, credits: int, debits: int) -> int:
     return balance
 
 
-def assert_wallet_reconciled(wallet):
+def assert_wallet_reconciled(wallet: Wallet) -> int:
     """Caller must hold the wallet row lock for the entire posting transaction."""
     totals = dict(
         WalletEntry.objects.filter(wallet=wallet)

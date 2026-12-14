@@ -1,4 +1,4 @@
-from django.http import HttpResponseRedirect
+from django.http import HttpRequest, HttpResponseRedirect
 from django.urls import path, re_path
 from django.urls.resolvers import URLPattern
 from django.views.decorators.http import require_safe
@@ -8,7 +8,7 @@ from .views import PUBLIC_ROUTES, canonical_redirect, public_page, sitemap, tool
 
 
 @require_safe
-def app_entry(request):
+def app_entry(request: HttpRequest) -> HttpResponseRedirect:
     query = request.META.get("QUERY_STRING", "")
     response = HttpResponseRedirect("/index.html" + ("?" + query if query else ""))
     response.headers["X-Robots-Tag"] = "noindex, follow"
