@@ -103,6 +103,7 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     const panel = page.locator("#settings-reminder");
     const checks = panel.getByRole("checkbox");
     await checks.nth(0).check();
+    await panel.locator(".study-alert-advanced > summary").click();
     await checks.nth(2).check();
     await checks.nth(3).check();
     await panel.locator("select").first().selectOption("4");
@@ -120,6 +121,7 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     expect(state.reminderWrites[0]).toMatchObject({ review_enabled: true, weekly_enabled: true, weekly_day: 4, quiet_enabled: true, push_preview: false, weekdays: [0, 2, 3, 4, 5, 6] });
     await expect(panel.locator(".study-alert-schedule")).toBeVisible();
     await page.reload();
+    await panel.locator(".study-alert-advanced > summary").click();
     await expect(panel.getByRole("checkbox").nth(2)).toBeChecked();
     await expect(panel.locator(".study-alert-days button").nth(1)).toHaveAttribute("aria-pressed", "false");
     await panel.getByRole("button", { name: config.locale === "ar" ? "إيقاف تنبيهات الدراسة لمدة 24 ساعة" : "Pause study alerts for 24 hours", exact: true }).click();
@@ -146,8 +148,8 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     await page.setViewportSize({ width: config.width, height: config.height });
     await page.goto("/#/settings?section=notifications");
     const panel = page.locator("#settings-reminder");
-    await expect(panel.locator('input[type="time"]')).toHaveValue("18:00");
     await panel.getByRole("checkbox", { name: config.locale === "ar" ? "تفعيل التنبيهات الدراسية المجدولة" : "Enable scheduled study notifications", exact: true }).check();
+    await expect(panel.locator('.study-alert-main-time input')).toHaveValue("18:00");
     await panel.locator('input[type="time"]').fill("20:30");
     await panel.getByRole("button", { name: config.locale === "ar" ? "حفظ" : "Save", exact: true }).click();
     await expect.poll(() => state.reminderWrites.length).toBe(1);

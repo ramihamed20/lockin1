@@ -26,31 +26,35 @@ async function studentApi(page, handlers) {
   });
 }
 
-test("a student chooses a university before enabling the same switch in both directories", async ({ page }) => {
-  let selected = null;
+test("a student selects other colleges and persists the curriculum selection", async ({ page }) => {
+  let selectedIds = [];
   await studentApi(page, {
     "/api/v1/catalog/learn-from-others/options": route => {
       if (route.request().method() === "PUT") {
-        selected = destinations.find(item => item.id === route.request().postDataJSON().destination_id) ?? null;
+        const body = route.request().postDataJSON();
+        selectedIds = body.enabled ? body.destination_ids : [];
       }
-      return route.fulfill({ json: { results: destinations, selected } });
+      return route.fulfill({ json: { results: destinations, selected_ids: selectedIds, selected: destinations.find(item => item.id === selectedIds[0]) ?? null } });
     },
   });
   await page.goto("/#/settings?section=personalization");
-  const enable = page.getByRole("switch", { name: "تفعيل التعلّم من الآخرين" });
+  const enable = page.getByRole("switch", { name: "عرض مناهج الكليات الأخرى" });
   await expect(enable).not.toBeChecked();
-  await page.getByRole("combobox", { name: "الجامعة" }).selectOption("zawiya");
-  await enable.click();
+  const zawiya = page.locator(".curriculum-option-card").filter({ hasText: "جامعة الزاوية" });
+  const benghazi = page.locator(".curriculum-option-card").filter({ hasText: "جامعة بنغازي" });
+  await zawiya.getByRole("button", { name: "إظهار", exact: true }).click();
   await expect(enable).toBeChecked();
-  expect(selected?.id).toBe("zawiya");
-
-  for (const path of ["materials", "questions"]) {
-    await page.goto(`/#/${path}`);
-    await page.locator(".curriculum-switch").getByRole("link", { name: /جامعة الزاوية/ }).click();
-    await expect(page).toHaveURL(new RegExp(`#/${path}\\?curriculum=zawiya$`));
-    await page.getByRole("link", { name: "منهجي الأساسي" }).click();
-    await expect(page).toHaveURL(new RegExp(`#/${path}$`));
-  }
+  await expect.poll(() => selectedIds).toEqual(["zawiya"]);
+  await benghazi.getByRole("button", { name: "إظهار", exact: true }).click();
+  await expect.poll(() => selectedIds).toEqual(["zawiya", "benghazi"]);
+  await page.reload();
+  await expect(zawiya.getByRole("button", { name: "إخفاء", exact: true })).toBeVisible();
+  await expect(benghazi.getByRole("button", { name: "إخفاء", exact: true })).toBeVisible();
+  await zawiya.getByRole("button", { name: "إخفاء", exact: true }).click();
+  await expect.poll(() => selectedIds).toEqual(["benghazi"]);
+  await enable.click();
+  await expect(enable).not.toBeChecked();
+  await expect.poll(() => selectedIds).toEqual([]);
 });
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {

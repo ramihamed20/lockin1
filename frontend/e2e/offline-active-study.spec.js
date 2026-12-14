@@ -137,7 +137,7 @@ test("Active Study downloads, runs a checkpoint with the server unreachable and 
   await expect(offlineSection.getByText("Offline access available")).toBeVisible({ timeout: 20_000 });
   await offlineSection.getByRole("button", { name: "Manage Downloads" }).click();
   await offlineSection.getByRole("button", { name: "Download University Sheet" }).click();
-  await expect(offlineSection.getByRole("button", { name: /University Sheet · ✓ Available Offline/ })).toBeVisible({ timeout: 20_000 });
+  await expect(offlineSection.getByRole("button", { name: /University Sheet · Available Offline/ })).toBeVisible({ timeout: 20_000 });
 
   await page.goto(WORKSPACE_ROUTE);
   const dialog = page.getByRole("dialog", { name: "Choose study mode" });
@@ -207,7 +207,7 @@ async function downloadUniversitySheet(page, { waitForController = true } = {}) 
   await expect(offlineSection.getByText("Offline access available")).toBeVisible({ timeout: 20_000 });
   await offlineSection.getByRole("button", { name: "Manage Downloads" }).click();
   await offlineSection.getByRole("button", { name: "Download University Sheet" }).click();
-  await expect(offlineSection.getByRole("button", { name: /University Sheet · ✓ Available Offline/ })).toBeVisible({ timeout: 20_000 });
+  await expect(offlineSection.getByRole("button", { name: /University Sheet · Available Offline/ })).toBeVisible({ timeout: 20_000 });
 }
 
 test.describe("navigation during PDF startup", () => {

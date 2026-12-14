@@ -74,8 +74,9 @@ async function enrollDevice(page, context) {
   await panel.getByRole("button", { name: "Enable notifications" }).click();
   await expect(panel.getByText("Enabled on this device", { exact: true })).toBeVisible();
   expect(changes).toEqual(["POST"]);
-  await panel.getByRole("button", { name: "Send a test notification" }).click();
-  await expect(panel.getByRole("status")).toContainText("requested");
+  // The simplified settings no longer expose a synthetic test-push button.
+  // The tests below deliver a real service-worker push through Chromium CDP.
+  await expect(panel.getByRole("button", { name: "Send a test notification" })).toHaveCount(0);
   return { changes, cdp, registrations: () => registrations, worker, panel };
 }
 

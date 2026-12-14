@@ -9,7 +9,10 @@ async function openNotifications(page, state = {}) {
     if (pathname === "/api/v1/auth/session") return route.fulfill({ json: { user: studentSession() } });
     if (await fulfillAccessContract(route, pathname)) return;
     if (pathname === "/api/v1/operations/session") return route.fulfill({ status: 403, json: {} });
-    if (pathname === "/api/v1/notifications") await state.refreshGate;
+    if (pathname === "/api/v1/notifications") {
+      await state.refreshGate;
+      if (state.failFeed) return route.fulfill({ status: 503, json: {} });
+    }
     if (pathname === "/api/v1/notifications/summary") return route.fulfill({ json: { unread_count: 0 } });
     return route.fulfill({ json: { count: 0, results: [] } });
   });
@@ -18,28 +21,18 @@ async function openNotifications(page, state = {}) {
   await expect(page.getByRole("tab", { name: "All" })).toBeVisible();
 }
 
-test("notification refresh uses the refresh glyph and exposes the in-flight state", async ({ page }) => {
-  const state = {};
+test("notification feed recovers through the compact retry action", async ({ page }) => {
+  const state = { failFeed: true };
   await openNotifications(page, state);
-  const refresh = page.getByRole("button", { name: "Refresh", exact: true });
-  const icon = refresh.locator("svg");
-  await expect(refresh).toBeEnabled();
-  await expect(icon).toHaveClass(/lucide-refresh-cw/);
-
-  const gate = Promise.withResolvers();
-  state.refreshGate = gate.promise;
-  try {
-    await refresh.click();
-    await expect(refresh).toHaveAttribute("aria-busy", "true");
-    await expect(refresh).toBeDisabled();
-    await expect(icon).toHaveCSS("animation-name", "notifications-refresh-spin");
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(icon).toHaveCSS("animation-name", "none");
-  } finally {
-    gate.resolve();
-  }
-  await expect(refresh).toBeEnabled();
-  await expect(refresh).toHaveAttribute("aria-busy", "false");
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh", exact: true })).toHaveCount(0);
+  state.failFeed = false;
+  const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api/v1/notifications" && r.ok());
+  await retry.click();
+  await response;
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByText("No notifications yet", { exact: true })).toBeVisible();
 });
 
 test("mobile tab selection glides with transform and remains visible with reduced motion", async ({ page }) => {

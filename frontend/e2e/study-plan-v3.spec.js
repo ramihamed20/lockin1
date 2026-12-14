@@ -402,7 +402,7 @@ test("Study Plan 3.0 V3-enabled workspace covers Today, Plan (history and pool h
 
   // Settings tab: save availability + reset learning profile
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
-  await page.getByLabel("Default daily minutes").fill("150");
+  await page.getByLabel("Custom time (minutes)").fill("150");
   await page.getByRole("button", { name: "Save Availability" }).click();
   await expect.poll(() => calls.availabilitySaves.length).toBe(1);
   expect(calls.availabilitySaves[0].daily_minutes).toBe(150);
@@ -455,7 +455,7 @@ test("automatic Study Plan creation uses the selected goal, outside study, and d
   await dialog.getByText("Studied outside Lock-in (0)", { exact: true }).click();
   await dialog.getByRole("checkbox", { name: "Oral Histology · Sheet A" }).check();
   await dialog.getByRole("button", { name: "Next" }).click();
-  await dialog.getByLabel("Default daily minutes").fill("150");
+  await dialog.getByLabel("Custom time (minutes)").fill("150");
   await dialog.getByRole("checkbox", { name: "Mon", exact: true }).check();
   await dialog.getByLabel("Date", { exact: true }).fill("2026-12-20");
   await dialog.getByRole("button", { name: "Add date" }).click();
@@ -576,7 +576,7 @@ test("automatic Study Plan settings save rest days and validate high daily avail
   await page.getByRole("tab", { name: "Settings", exact: true }).click();
   const settings = page.locator(".sp3-settings");
   await expect(settings).toBeVisible();
-  const minutes = settings.getByLabel("Default daily minutes");
+  const minutes = settings.getByLabel("Custom time (minutes)");
   await minutes.fill("500");
   await expect(minutes).toHaveValue("500");
   await expect(settings.getByRole("checkbox", { name: /confirm I intentionally/ })).toBeVisible();
