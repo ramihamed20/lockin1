@@ -429,7 +429,8 @@ def test_06_07_active_study_dimensions_and_failed_assessment_preserves_reading(c
     assert ev.assessment_attempted is True
     assert ev.mastery_established is False
 
-    # Failed Active Study checkpoint on page 1 -> preserves reading_covered AND sets review_required!
+    # Failed Active Study checkpoint on page 1 preserves reading_covered
+    # and sets review_required.
     run = ActiveStudyRun.objects.create(
         user=ctx["user"],
         sheet=ctx["sheet"],

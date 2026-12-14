@@ -89,7 +89,8 @@ class Command(BaseCommand):
                     "wallet2_journalline",
                 ):
                     cursor.execute(
-                        "SELECT has_table_privilege(current_user, %s, 'INSERT, UPDATE, DELETE, TRUNCATE')",
+                        "SELECT has_table_privilege("
+                        "current_user, %s, 'INSERT, UPDATE, DELETE, TRUNCATE')",
                         [table],
                     )
                     if cursor.fetchone()[0]:

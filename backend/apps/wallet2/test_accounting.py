@@ -553,7 +553,9 @@ class AccountingTests(AccountingFixture, TestCase):
                 cursor.execute("""SELECT
                     NOT has_table_privilege(current_user, 'wallet2_bankrefundevidence', 'INSERT'),
                     NOT has_table_privilege(current_user, 'wallet2_bankrefundevidence', 'UPDATE'),
-                    has_function_privilege(current_user, 'wallet3_post_bank_refund(uuid)', 'EXECUTE')
+                    has_function_privilege(
+                        current_user, 'wallet3_post_bank_refund(uuid)', 'EXECUTE'
+                    )
                 """)
                 self.assertEqual(cursor.fetchone(), (True, True, True))
             with (

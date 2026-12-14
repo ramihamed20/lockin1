@@ -342,6 +342,8 @@ export default defineConfig(async ({ mode, command }) => {
           // Cache it on demand rather than downloading it on every PWA install.
           "assets/Store-*",
           "assets/storeThemeEngine-*",
+          // Operator-only control surface; the runtime caches code on demand.
+          "assets/adminControl-*",
           "assets/Profile-*",
           "assets/Progress-*",
           "assets/Biweekly-*",

@@ -210,7 +210,8 @@ def format_libyana_topup_telegram_text(topup: TransferTopup) -> str:
             (
                 "🔔 طلب شحن بكرت ليبيانا",
                 f"Account: {topup.account.display_name}",
-                f"القيمة المصرح بها: {topup.amount_millimes // 1000}.{topup.amount_millimes % 1000:03d} LYD",
+                f"القيمة المصرح بها: {topup.amount_millimes // 1000}."
+                f"{topup.amount_millimes % 1000:03d} LYD",
                 f"Request: #{topup.pk}",
                 "بانتظار التحقق اليدوي في المركز المالي. رمز الكرت محفوظ مشفرًا وليس في Telegram.",
             )

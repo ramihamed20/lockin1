@@ -301,7 +301,8 @@ def review_claim(
             related_payments.count() > 1 or claim.payment.installment_agreement_id
         ):
             raise ValueError(
-                "Wallet renewal or installment claim needs segment-aware financial review; request retained."
+                "Wallet renewal or installment claim needs segment-aware "
+                "financial review; request retained."
             )
         claim.allocations = allocation_quote(
             claim.payment, kind=claim.kind, received_at=claim.received_at

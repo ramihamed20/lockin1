@@ -190,7 +190,10 @@ class StudyPlanItemDetailView(APIView):
         if item.pool_item_id is not None or item.plan_revision_id is not None:
             return Response(
                 {
-                    "detail": "This task is managed by Study Plan 3.0 and cannot be modified via legacy endpoints.",
+                    "detail": (
+                        "This task is managed by Study Plan 3.0 "
+                        "and cannot be modified via legacy endpoints."
+                    ),
                     "code": "v3_managed_task",
                 },
                 status=status.HTTP_409_CONFLICT,

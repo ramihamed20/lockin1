@@ -220,9 +220,11 @@ def _briefing(reminder: StudyReminder, now: datetime) -> dict[str, str] | None:
             "body": " ".join(
                 part
                 for part in (
-                    f"المهام المتبقية اليوم: {plan['count']}، والوقت المقدّر {plan['minutes']} دقيقة."
+                    f"المهام المتبقية اليوم: {plan['count']}، "
+                    f"والوقت المقدّر {plan['minutes']} دقيقة."
                     if arabic
-                    else f"Remaining tasks today: {plan['count']}. Estimated time: {plan['minutes']} min.",
+                    else f"Remaining tasks today: {plan['count']}. "
+                    f"Estimated time: {plan['minutes']} min.",
                     deadline,
                 )
                 if part

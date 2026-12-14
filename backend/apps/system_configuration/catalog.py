@@ -163,7 +163,10 @@ DEFINITIONS = {
         ConfigurationDefinition(
             key="wallet.libyana_receiving_phone",
             name="Libyana receiving number",
-            description="Staging transfer destination. Leave blank to disable new student transfer requests.",
+            description=(
+                "Staging transfer destination. Leave blank to disable "
+                "new student transfer requests."
+            ),
             value_type="string",
             default="",
         ),
@@ -300,7 +303,8 @@ DEFINITIONS = {
             name="Other colleges curriculum discovery",
             description=(
                 "Controls visibility of same-specialty curricula from other colleges in "
-                "Settings and Materials. Visibility only; never bypasses cohort/entitlement rules. Default OFF."
+                "Settings and Materials. Visibility only; "
+                "never bypasses cohort/entitlement rules. Default OFF."
             ),
             value_type="boolean",
             default=False,

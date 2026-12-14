@@ -117,7 +117,8 @@ def llms_index(request: HttpRequest) -> HttpResponse:
     parts = [
         "# Lock-in",
         "",
-        "> Independent educational platform for students in Libya. Official public documentation in Arabic and English.",
+        "> Independent educational platform for students in Libya. "
+        "Official public documentation in Arabic and English.",
         "",
         "Public guides describe product behavior, not individual account access.",
         "HTML is canonical. Do not infer live enablement from a development reference.",
@@ -155,7 +156,8 @@ def llms_full(request: HttpRequest) -> HttpResponse:
     parts = [
         "# Lock-in — Official product documentation",
         "",
-        "Public product guides and learning articles in Arabic and English. HTML is the canonical source.",
+        "Public product guides and learning articles in Arabic and English. "
+        "HTML is the canonical source.",
         "The index at https://lockin.ly/llms.txt also lists support answers.",
         "Feature access depends on deployment, account permissions and published content.",
         "For current prices and registration paths, consult the live HTML pages.",

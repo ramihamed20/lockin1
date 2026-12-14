@@ -559,7 +559,8 @@ def test_public_feature_names_are_stable_across_representations(settings):
                 continue
             copy = json.dumps(page, ensure_ascii=False)
             assert not re.search(
-                r"(?:Study Plan|Written Questions|Written Exams|الخطة الدراسية|الأسئلة الكتابية)\s+\d+\.\d+",
+                r"(?:Study Plan|Written Questions|Written Exams|"
+                r"الخطة الدراسية|الأسئلة الكتابية)\s+\d+\.\d+",
                 copy,
                 re.I,
             )

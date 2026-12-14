@@ -474,7 +474,10 @@ class WalletPilotView(WalletPrivateView):
                     ):
                         raise ValidationError(
                             {
-                                "detail": "Enter a valid sender number different from the receiving number."
+                                "detail": (
+                                    "Enter a valid sender number different "
+                                    "from the receiving number."
+                                )
                             }
                         )
                     topup = request_topup(
