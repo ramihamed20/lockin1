@@ -704,10 +704,10 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   return (
     <main className="auth-v2" dir={direction}>
       <header className="auth-v2-topbar">
-        <div className="auth-v2-brand" aria-label="Lock-in">
+        <a className="auth-v2-brand" href={locale === "en" ? "/en/home/" : "/home/"} aria-label={t("auth.aboutLockin")} {...POLICY_LINK_PROPS}>
           <img src={assetPath("/icons/lockin-logo.svg")} alt="" width="38" height="38" />
           <div><strong>Lock-in</strong><span>{t("auth.platform")}</span></div>
-        </div>
+        </a>
         <label className="auth-v2-language">
           <Icon name="globe" size={16} aria-hidden="true" />
           <span className="auth-v2-language-label">{t("auth.language")}</span>
