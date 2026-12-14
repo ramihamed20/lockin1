@@ -24,8 +24,7 @@ import { CURRENT_USER_KEY } from "./offline/sessionScope.js";
 import {
   clearActiveAccountThemePointer,
   clearStoreThemeOverrides,
-  readAccountThemeCache,
-  writeAccountThemeCache
+  readAccountThemeCache
 } from "./lib/themes/storeThemeState.js";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
@@ -365,31 +364,9 @@ function App() {
     }
     if (!online || verifiedNavigationId !== activeUserId || onboardingRequired || welcomeRequired) return undefined;
     const controller = new AbortController();
-    (async () => {
-      try {
-        const { storeApi } = await import("./api/store.js");
-        if (controller.signal.aborted) return;
-        if (cached?.pendingThemeCode) {
-          const applied = await storeApi.applyTheme(cached.pendingThemeCode, false, controller.signal);
-          if (controller.signal.aborted) return;
-          setActiveStoreTheme(applied.active_theme);
-          writeAccountThemeCache(activeUserId, {
-            activeTheme: applied.active_theme,
-            pendingThemeCode: null
-          });
-        }
-        const summary = await storeApi.summary(controller.signal);
-        if (controller.signal.aborted) return;
-        setLockBalance(summary.balance ?? 0);
-        setActiveStoreTheme(summary.active_theme ?? null);
-        writeAccountThemeCache(activeUserId, {
-          activeTheme: summary.active_theme ?? null,
-          ownedThemeCodes: summary.owned_theme_codes ?? []
-        });
-      } catch {
-        // Store API may be disabled in production or offline; preserve safe fallback.
-      }
-    })();
+    void import("./lib/themes/syncAccountStore.js")
+      .then(({ syncAccountStore }) => syncAccountStore(activeUserId, cached, controller.signal, setActiveStoreTheme, setLockBalance))
+      .catch(() => {});
     return () => controller.abort();
   }, [activeUserId, online, verifiedNavigationId, onboardingRequired, welcomeRequired]);
 
