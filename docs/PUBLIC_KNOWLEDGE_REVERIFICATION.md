@@ -1,3 +1,9 @@
+## 15 December 2026 — Review browser startup synchronization evidence
+
+Compared the complete watched `frontend/e2e/review-bank.spec.js` at `0d33e825` and `b5fe2d7c`. Removing the single helper import and eleven added readiness waits reproduces the prior file byte-for-byte. The helper only waits for the actual root inert state to clear and the startup overlay to disappear; it does not alter application state or suppress motion. All original review assertions, mocked API data, actions and conditions remain intact. Reviewed the review feature and find-mistakes, saved-mistakes, repeat-mistake, mastered-question and empty-review help claims. No production review code, grading, persistence, eligibility, scheduling, published copy or availability changed.
+
+Verified the previous normalized UTF-8/LF SHA-256 against the registry before updating only the watched test digest to `b8e53b3926f49c6b5d3515b22b59be2d2dbe2025477fe00cd140964e626ff771`. This is an exact test-diff and claims review, not a successful rerun; the two previously failing review browser cases still require CI execution. All required evidence and browser gates remain enabled.
+
 ## 15 December 2026 — Touch pinch release evidence review (pre-deployment)
 
 Compared `5b24ccb7` against the previous verified reader source. Its only runtime
