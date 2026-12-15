@@ -53,6 +53,26 @@ def test_anonymous_and_disabled_domain_denied(client):
         assert client.get(CATALOG).status_code == 403
 
 
+def test_explicit_production_store_gate(client):
+    with override_settings(
+        SETTINGS_MODULE="config.settings.production",
+        ENVIRONMENT="production",
+        COSMETICS_API_ENABLED=True,
+        STORE_V1_ENABLED=True,
+    ):
+        assert client.get("/api/v1/store/summary").status_code == 200
+        response = client.get("/api/v1/store/themes")
+        assert response.status_code == 200
+        assert len(response.json()["themes"]) == 15
+        assert APIClient().get("/api/v1/store/summary").status_code in (401, 403)
+    with override_settings(
+        SETTINGS_MODULE="config.settings.production",
+        ENVIRONMENT="production",
+        COSMETICS_API_ENABLED=False,
+    ):
+        assert client.get("/api/v1/store/summary").status_code == 403
+
+
 def test_catalog_is_paginated_and_does_not_show_unpublished_products(client, student, other):
     galaxy = product("galaxy")
     own(student, galaxy)

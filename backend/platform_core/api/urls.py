@@ -49,6 +49,6 @@ urlpatterns = [
     path("", include("apps.intelligence.urls")),
 ]
 
-# Cosmetics are registered only in test and isolated staging settings.
+# Cosmetics routes are registered when the app is installed; permissions gate access.
 if apps.is_installed("apps.cosmetics"):
     urlpatterns += [path("", include("apps.cosmetics.urls"))]

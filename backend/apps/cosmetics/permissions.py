@@ -8,7 +8,7 @@ from platform_core.wallet_environment import staging_wallet_environment
 
 
 class CosmeticsAccountPermission(BasePermission):
-    """Fail closed outside the explicitly enabled, isolated test or staging environment."""
+    """Allow active accounts in the explicitly enabled store environment."""
 
     message = "Cosmetics are not available for this account."
 
@@ -19,6 +19,10 @@ class CosmeticsAccountPermission(BasePermission):
             and (
                 getattr(settings, "ENVIRONMENT", "") == "testing"
                 or staging_wallet_environment(settings)
+                or (
+                    getattr(settings, "SETTINGS_MODULE", "") == "config.settings.production"
+                    and getattr(settings, "ENVIRONMENT", "") == "production"
+                )
             )
             and isinstance(user, User)
             and user.is_authenticated

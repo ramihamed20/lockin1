@@ -57,6 +57,17 @@ export default function StudyPlanEntry({ user }) {
         return;
       }
 
+      // Only an explicit cohort-rollout denial should select the legacy planner.
+      // Accept both the current error envelope and the older DRF detail response.
+      const v3Failure = v3Result.status === "rejected" ? v3Result.reason : null;
+      const denialMessage = v3Failure?.payload?.error?.message ?? v3Failure?.payload?.detail;
+      const rolloutDenied = denialMessage === "Study Plan 3.0 is not enabled for your cohort yet."
+        || denialMessage === "Study Plan 3.0 not enabled.";
+      if (v3Failure?.status === 403 && !rolloutDenied) {
+        setState({ status: "denied", v3Today: null, exams, examStatus });
+        return;
+      }
+
       if (v3Result.status === "rejected" && v3Result.reason?.status !== 403) {
         setState((previous) => previous.status === "v3"
           ? previous
@@ -96,6 +107,17 @@ export default function StudyPlanEntry({ user }) {
           onRetryExams={retryExams}
         />
       </Suspense>
+    );
+  }
+
+  if (state.status === "denied") {
+    return (
+      <section role="alert">
+        <p>{locale === "ar" ? "لا تتوفر الخطة الدراسية لهذا الحساب حالياً. تحقق من اشتراكك أو سجّل الدخول مجدداً." : "Study planning is not available for this account. Check your subscription or sign in again."}</p>
+        <button type="button" className="btn btn-soft" onClick={retryExams}>
+          {locale === "ar" ? "حاول مرة أخرى" : "Try again"}
+        </button>
+      </section>
     );
   }
 
