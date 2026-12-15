@@ -4066,11 +4066,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         y: neutral.translateY + resistedDistance(neutral.overflowY, WORKSPACE_GESTURE.pinchElasticLimit)
       };
     }
-    // X always obeys the physical PDF edges. While magnifying, preserve the
-    // vertical point under the fingers even near page one's toolbar inset.
-    // Zoom-out remains elastic; on release the legal layout and its spring
-    // compensation reconcile the physical scroll bounds without a jump.
-    const constrainY = renderedScale <= pinch.initialScale + Number.EPSILON;
+    // X always obeys the physical PDF edges. Y stays focal-exact inside the
+    // document, and smoothly rubber-bands whenever zooming out or whenever
+    // zooming in would pull past the top edge (preventing a post-commit jump).
+    const constrainY = renderedScale <= pinch.initialScale + Number.EPSILON || constrained.overflowY > 0;
     const rawX = constrained.translateX + resistedDistance(constrained.overflowX, WORKSPACE_GESTURE.pinchElasticLimit);
     const rawY = constrainY
       ? constrained.translateY + resistedDistance(constrained.overflowY, WORKSPACE_GESTURE.pinchElasticLimit)
