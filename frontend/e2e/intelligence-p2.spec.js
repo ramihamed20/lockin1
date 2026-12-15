@@ -9,7 +9,7 @@ test.use({ serviceWorkers: "block" });
 const SCREENSHOT_DIR = process.env.LOCKIN_SCREENSHOT_DIR || "output/playwright";
 mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
-async function mountStudentP2Mocks(page, { locale = "en", expired = false } = {}) {
+async function mountStudentP2Mocks(page, { locale = "en", expired = false, policy = { planPatchMutationsEnabled: false } } = {}) {
   let starmoMode = "balanced";
   let bundleItems = [
     {
@@ -270,6 +270,7 @@ async function mountStudentP2Mocks(page, { locale = "en", expired = false } = {}
         quiet_hours_active: false,
         distraction_free: false,
         can_surface_proactively: starmoMode !== "quiet",
+        plan_patch_mutations_enabled: policy.planPatchMutationsEnabled,
         daily_cap: starmoMode === "quiet" ? 0 : starmoMode === "proactive" ? 4 : 2,
         surfaced_today: 0,
         estimated_tokens: 218,
@@ -283,10 +284,14 @@ async function mountStudentP2Mocks(page, { locale = "en", expired = false } = {}
             title_ar: "جسر المتطلب السابق: فسيولوجيا نظام رينين",
             priority: 0.84,
             est_min: 15,
+            proactive_eligible: true,
           },
         ],
         ai_cost_usd: 0.0,
       });
+    }
+    if (pathname.endsWith("/intelligence/starmo/nudge-surface") && req.method() === "POST") {
+      return json({ allowed: starmoMode !== "quiet" });
     }
     if (pathname.endsWith("/intelligence/starmo/action") && req.method() === "POST") {
       const body = JSON.parse(req.postData() || "{}");
@@ -469,11 +474,12 @@ test("P2 Admin 3.0: Decision Engine Console, 7-Flag Dependency DAG, Policy Publi
   await expect(page.getByTestId("flag-effective-intelligence_core")).toContainText("ON");
 });
 
-test("P2 Unified Starmo & Starsea inside Study Plan 3.0 AssistantDrawer: 3 modes, propose patch, confirm & undo", async ({
+test("P2 Starmo chat in Study Plan 3.0: guidance modes, quota, mutation fence, confirm and undo", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await mountStudentP2Mocks(page, { locale: "en", expired: false });
+  const policy = { planPatchMutationsEnabled: false };
+  await mountStudentP2Mocks(page, { locale: "en", expired: false, policy });
 
   // Layer Study Plan 3.0 & active subscription contract mocks on top.
   await page.route("**/api/v1/**", async (route) => {
@@ -535,22 +541,42 @@ test("P2 Unified Starmo & Starsea inside Study Plan 3.0 AssistantDrawer: 3 modes
     if (pathname === "/api/v1/study-plan/v3/assistant/status") {
       return json({ used: 0, limit: 5, remaining: 5 });
     }
+    if (pathname === "/api/v1/study-plan/v3/assistant/message") {
+      expect(route.request().postDataJSON().message).toBe("Explain today\'s plan");
+      return json({ action: "explain_plan", result: { reply: "Review RAAS before Pharmacology." }, quota: { used: 1, limit: 5, remaining: 4 } });
+    }
     return route.fallback();
   });
 
+  // Mode preferences now live in Learning Memory, not a second assistant panel.
+  await page.goto("/#/memory");
+  const mode = page.getByRole("combobox", { name: "Starmo guidance mode" });
+  for (const value of ["quiet", "proactive", "balanced"]) {
+    await mode.selectOption(value);
+    await expect(mode).toHaveValue(value);
+    await expect(mode).toBeEnabled();
+  }
+
   await page.goto("/#/study-plan");
   await expect(page.locator(".sp3-shell")).toBeVisible();
-  await page.getByRole("button", { name: "Assistant" }).click();
+  await page.getByRole("button", { name: "Starmo", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Starmo", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByTestId("study-companion-ai-chat")).toBeVisible();
+  await expect(drawer).toContainText("5 / 5 messages left today");
+  await expect(drawer.getByTestId("starmo-top-rec")).toBeVisible();
+  await expect(drawer.getByTestId("starmo-tokens-badge")).toHaveCount(0);
+  await expect(drawer.getByTestId("starmo-action-propose-patch")).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Explain today's plan" }).click();
+  await expect(drawer).toContainText("Review RAAS before Pharmacology.");
+  await expect(drawer).toContainText("4 / 5 messages left today");
 
-  await expect(page.getByTestId("starmo-intelligence-panel")).toBeVisible();
-  await expect(page.getByTestId("starmo-tokens-badge")).toContainText("218 tok");
-  await expect(page.getByTestId("starmo-top-rec")).toBeVisible();
-
-  // Switch across modes: quiet -> proactive -> balanced
-  await page.getByTestId("starmo-mode-quiet").click();
-  await expect(page.getByTestId("starmo-mode-quiet")).toHaveAttribute("aria-pressed", "true");
-  await page.getByTestId("starmo-mode-proactive").click();
-  await expect(page.getByTestId("starmo-mode-proactive")).toHaveAttribute("aria-pressed", "true");
+  // Exercise the guarded workflow only in a fixture that explicitly allows
+  // plan mutations. The default MVP must remain recommendation-only.
+  policy.planPatchMutationsEnabled = true;
+  await page.reload();
+  await page.getByRole("button", { name: "Starmo", exact: true }).click();
+  await expect(drawer.getByTestId("starmo-action-propose-patch")).toBeVisible();
 
   // Propose Study Plan patch -> Confirm -> Undo (lossless rollback)
   await page.getByTestId("starmo-action-propose-patch").click();
