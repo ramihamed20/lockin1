@@ -1,3 +1,4 @@
+import { waitForStartupReady } from "./helpers/startupReady.js";
 import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
@@ -40,6 +41,7 @@ async function mockAuthenticatedWorkspace(page) {
 async function openWorkspace(page, viewport = IPAD_PORTRAIT) {
   await page.setViewportSize(viewport);
   await openNormalReader(page, ROUTE);
+  await waitForStartupReady(page);
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => page.locator(".workspace-v2-a4-canvas.is-visible").first().evaluate((canvas) => canvas.width > 0)).toBe(true);
 }
