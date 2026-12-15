@@ -153,9 +153,7 @@ def test_preview_permissions_and_confirmation_fail_closed(report_operator):
         preview_report(
             user=report_operator, report_code="user_directory", filters={}, output_format="exe"
         )
-    export, token = preview_report(
-        user=report_operator, report_code="user_directory", filters={}
-    )
+    export, token = preview_report(user=report_operator, report_code="user_directory", filters={})
     for export_id, actor, confirmation in (
         (str(uuid4()), report_operator, token),
         (str(export.pk), stranger, token),

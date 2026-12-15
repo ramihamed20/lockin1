@@ -90,39 +90,44 @@ test("returning to the directory restores scroll with motion reduced", async ({ 
   await expect.poll(scrollPosition).toBeCloseTo(originalPosition, 0);
 });
 
-test("the material title transition completes in both directions", async ({ page }) => {
+test("the material catalog pop transition completes in both directions", async ({ page }) => {
   await mockStudent(page);
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.addInitScript(() => {
-    const start = document.startViewTransition?.bind(document);
-    if (!start) return;
-    document.startViewTransition = (callback) => {
-      const transition = start(callback);
-      transition.ready.then(() => {
-        const root = document.documentElement;
-        const count = Number(root.dataset.readyTitleTransitions || 0);
-        const sharedTitle = Array.from(document.querySelectorAll("[data-material-transition-title]"))
-          .find((node) => node.style.viewTransitionName === "lockin-material-title");
-        if (sharedTitle) root.dataset.readyTitleTransitions = String(count + 1);
-      }, () => undefined);
-      return transition;
+    const animate = Element.prototype.animate;
+    window.__catalogEntrances = [];
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (this.closest(".page--sheets") && Array.isArray(frames)) {
+        const transforms = frames.map(frame => frame.transform).filter(Boolean);
+        if (transforms.some(value => /scale\(/.test(value))) {
+          const route = location.hash;
+          const entry = { route, transforms, settled: false };
+          window.__catalogEntrances.push(entry);
+          animation.finished.then(() => { entry.settled = true; }, () => { entry.settled = true; });
+        }
+      }
+      return animation;
     };
   });
   await page.goto("/#/materials");
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  const nativeSupported = await page.evaluate(() => typeof document.startViewTransition === "function");
-  test.skip(!nativeSupported, "Native view transitions are optional on this browser");
-
   const main = page.locator("#main-content");
-  const root = page.locator("html");
   const subject = main.getByRole("link", { name: /Navigation Subject 1\b/ });
+  await expect(subject).toBeVisible();
+  await page.evaluate(() => { window.__catalogEntrances = []; });
+
+  const expectEntrance = async (route) => {
+    await expect.poll(() => page.evaluate(route => window.__catalogEntrances.filter(entry => entry.route === route).length, route)).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(route => window.__catalogEntrances.filter(entry => entry.route === route).every(entry => entry.settled), route)).toBe(true);
+    const transforms = await page.evaluate(route => window.__catalogEntrances.filter(entry => entry.route === route).flatMap(entry => entry.transforms), route);
+    expect(transforms.some(value => /scale\((?:0?\.\d+)/.test(value))).toBe(true);
+    await expect(main.locator(".page--sheets")).toHaveCSS("transform", "none");
+  };
   await subject.click();
   await expect(main.getByRole("heading", { name: "Navigation Subject 1", exact: true })).toBeVisible();
-  await expect(root).toHaveAttribute("data-ready-title-transitions", "1");
-  await expect(root).not.toHaveAttribute("data-material-view-transition");
-
+  await expectEntrance("#/materials/catalog/navigation-subject-1");
   await main.locator(".catalog-back-link").click();
   await expect(subject).toBeVisible();
-  await expect(root).toHaveAttribute("data-ready-title-transitions", "2");
-  await expect(root).not.toHaveAttribute("data-material-view-transition");
+  await expectEntrance("#/materials");
 });

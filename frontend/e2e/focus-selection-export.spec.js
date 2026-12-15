@@ -4,6 +4,9 @@ import { OPS, getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
+// These routed fixtures test the reader, not the browser service worker.
+test.use({ serviceWorkers: "block" });
+
 /**
  * The Focus Workspace's object layer and export path: selecting, moving and
  * editing marks with mouse, finger and stylus; the context toolbar's

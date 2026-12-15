@@ -490,9 +490,7 @@ def test_graph_relation_review_and_bulk_validation():
     assert rejected.status_code == 200
     assert rejected.data["review_status"] == ConceptRelation.ReviewStatus.REJECTED
     for ids in ([], ["invalid-uuid"]):
-        invalid = client.post(
-            f"{base}/relations/bulk-approve", {"relation_ids": ids}, format="json"
-        )
+        invalid = client.post(f"{base}/relations/bulk-approve", {"relation_ids": ids}, format="json")
         assert invalid.status_code == 400
     bulk = client.post(
         f"{base}/relations/bulk-approve",
@@ -511,9 +509,7 @@ def test_graph_relation_review_and_bulk_validation():
         target_id="bulk-sheet",
     )
     for ids in ([], ["invalid-uuid"]):
-        invalid = client.post(
-            f"{base}/anchors/bulk-review", {"anchor_ids": ids}, format="json"
-        )
+        invalid = client.post(f"{base}/anchors/bulk-review", {"anchor_ids": ids}, format="json")
         assert invalid.status_code == 400
     for review_status in (ContentAnchor.ReviewStatus.APPROVED, ContentAnchor.ReviewStatus.REJECTED):
         reviewed = client.post(
@@ -526,6 +522,5 @@ def test_graph_relation_review_and_bulk_validation():
         anchor.refresh_from_db()
         assert anchor.review_status == review_status
     assert client.get(f"{base}/coverage", {"subject_id": "invalid"}).status_code == 400
-    assert client.post(
-        f"{base}/anchors/suggest", {"sheet_id": "invalid"}, format="json"
-    ).status_code == 400
+    invalid = client.post(f"{base}/anchors/suggest", {"sheet_id": "invalid"}, format="json")
+    assert invalid.status_code == 400

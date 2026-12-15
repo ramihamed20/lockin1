@@ -405,8 +405,17 @@ test("a horizontal trackpad gesture pans a zoomed page", async ({ page }) => {
   expect(await stage.evaluate((node) => node.scrollLeft)).toBe(fittedScrollLeft);
 
   await page.keyboard.down("Control");
-  for (let step = 0; step < 12; step += 1) await page.mouse.wheel(0, -120);
-  await page.keyboard.up("Control");
+  // The initial reader scale is device-dependent. Send real wheel input
+  // in bounded bursts until a horizontally pannable page exists.
+  try {
+    for (let burst = 0; burst < 5; burst += 1) {
+      for (let step = 0; step < 12; step += 1) await page.mouse.wheel(0, -120);
+      await expect.poll(() => page.locator(".workspace-v2-a4-live-layer").evaluate(node => node.style.transform)).toBe("");
+      if (await stage.evaluate(node => node.scrollWidth - node.clientWidth > 50)) break;
+    }
+  } finally {
+    await page.keyboard.up("Control");
+  }
   await expect.poll(async () => stage.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(50);
 
   const before = await stage.evaluate((node) => node.scrollLeft);

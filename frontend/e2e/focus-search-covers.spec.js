@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
+// These routed fixtures test the reader, not the browser service worker.
+test.use({ serviceWorkers: "block" });
+
 /**
  * Searching inside the open PDF, and hiding parts of a page to recall them:
  * covers drawn over an area, covers laid over every search match, revealing

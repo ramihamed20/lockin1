@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { WORKSPACE_ZOOM } from "../src/workspace/config.js";
 
+// These routed fixtures test the reader, not the browser service worker.
+test.use({ serviceWorkers: "block" });
+
 /**
  * Guards for the blocking findings of the phone/iPad responsive audit. Each
  * test names the condition that made a core task impossible, so a regression
