@@ -1,3 +1,4 @@
+import { waitForStartupReady } from "./helpers/startupReady.js";
 import { expect, test } from '@playwright/test';
 import { studentSession, fulfillAccessContract } from './fixtures/productionApi.js';
 
@@ -27,6 +28,7 @@ for (const locale of ['en','ar']) {
    ['/questions/categories/ai-sheet/subjects/subject-0', '.catalog-material-grid']
   ]) {
    await page.goto('/#'+path);
+   await waitForStartupReady(page);
    const links = page.locator(selector).getByRole('link');
    // A sheet directory may also include a Sheet Summary link. Check that
    // every fixture entry is present instead of rejecting a valid extra card.
@@ -47,6 +49,7 @@ for (const locale of ['en','ar']) {
    ['/review/bank','اساسيات تشريح','.review-bank-subjects']
   ]){
    await page.goto('/#'+path);
+   await waitForStartupReady(page);
    const input=page.getByRole('searchbox',{name:label});
    await input.fill(query);
    await expect(page.locator(selector).getByRole('link')).toHaveCount(1);
