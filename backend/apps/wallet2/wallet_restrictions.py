@@ -12,7 +12,7 @@ from apps.administration.catalog import Capability
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 from apps.subscriptions.models import SubscriptionAccount
-from platform_core.wallet_environment import wallet_pilot_environment
+from platform_core.wallet_environment import wallet_financial_environment
 
 from .models import Wallet, WalletRestrictionEvent
 from .notifications import notify_wallet
@@ -23,7 +23,7 @@ _KEY = re.compile(r"[A-Za-z0-9_-]{12,100}", re.ASCII)
 
 def wallet_restrictions_enabled() -> bool:
     return (
-        wallet_pilot_environment()
+        wallet_financial_environment()
         and getattr(settings, "WALLET2_ENABLED", False) is True
         and getattr(settings, "WALLET3_RESTRICTIONS_ENABLED", False) is True
         and connection.vendor == "postgresql"

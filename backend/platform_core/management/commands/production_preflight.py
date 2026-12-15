@@ -18,7 +18,10 @@ from platform_core.production.database import (
     collect_database_evidence,
     evidence_as_dict,
 )
-from platform_core.wallet_environment import staging_wallet_environment
+from platform_core.wallet_environment import (
+    staging_wallet_environment,
+    wallet_production_environment,
+)
 
 
 def scanner_is_reachable() -> bool:
@@ -95,6 +98,81 @@ class Command(BaseCommand):
                     )
                     if cursor.fetchone()[0]:
                         raise CommandError("Staging runtime can modify protected wallet journals.")
+        if (
+            settings.SETTINGS_MODULE == "config.settings.production"
+            and getattr(settings, "WALLET_PRODUCTION_SCHEMA_ENABLED", False) is True
+            and getattr(settings, "WALLET_PRODUCTION_WRITES_ENABLED", False) is not True
+        ):
+            if not apps.is_installed("apps.wallet2"):
+                raise CommandError("Production wallet schema is not installed.")
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT tablename FROM pg_tables WHERE schemaname = 'public' "
+                    "AND left(tablename, 8) = 'wallet2_'"
+                )
+                tables = [row[0] for row in cursor.fetchall()]
+                if not tables:
+                    raise CommandError("Production wallet tables are missing.")
+                for table in tables:
+                    cursor.execute(
+                        "SELECT has_table_privilege("
+                        "current_user, %s, 'INSERT, UPDATE, DELETE, TRUNCATE')",
+                        [table],
+                    )
+                    if cursor.fetchone()[0]:
+                        raise CommandError("Production wallet runtime must be read-only.")
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_proc p "
+                    "JOIN pg_namespace n ON n.oid = p.pronamespace "
+                    "WHERE n.nspname = 'public' AND p.prosecdef "
+                    "AND left(p.proname, 8) IN ('wallet2_', 'wallet3_') "
+                    "AND has_function_privilege(current_user, p.oid, 'EXECUTE'))"
+                )
+                if cursor.fetchone()[0]:
+                    raise CommandError("Production wallet posting must remain disabled.")
+            resolve("/api/v1/wallet/summary")
+        if getattr(settings, "WALLET_PRODUCTION_WRITES_ENABLED", False) is True:
+            if not wallet_production_environment():
+                raise CommandError("Production wallet financial profile is invalid.")
+            from apps.wallet2.accounting import accounting_snapshot
+            from apps.wallet2.ledger import LedgerMismatch
+
+            for route in (
+                "/api/v1/wallet/live",
+                "/api/v1/wallet/live/admin/trial-balance",
+            ):
+                resolve(route)
+            with connection.cursor() as cursor:
+                for table in (
+                    "wallet2_ledgeraccount",
+                    "wallet2_journalentry",
+                    "wallet2_journalline",
+                    "wallet2_providersettlement",
+                    "wallet2_bankrefundevidence",
+                    "wallet2_walletrestrictionevent",
+                ):
+                    cursor.execute(
+                        "SELECT has_table_privilege("
+                        "current_user, %s, 'INSERT, UPDATE, DELETE, TRUNCATE')",
+                        [table],
+                    )
+                    if cursor.fetchone()[0]:
+                        raise CommandError("Runtime can modify protected financial evidence.")
+                for signature in (
+                    "public.wallet3_post(text,uuid)",
+                    "public.wallet3_restrict(uuid,uuid,text,bigint,text,text)",
+                ):
+                    cursor.execute(
+                        "SELECT has_function_privilege(current_user, %s, 'EXECUTE')", [signature]
+                    )
+                    if not cursor.fetchone()[0]:
+                        raise CommandError("Runtime lacks the required financial posting grant.")
+            try:
+                reconciled = accounting_snapshot().reconciled
+            except LedgerMismatch as error:
+                raise CommandError(str(error)) from error
+            if not reconciled:
+                raise CommandError("Production wallet ledger requires reconciliation.")
         # Scan evidence is only meaningful where the deployment enforces it.
         # When enforcement is off the count is not collected, and the evidence
         # below records that the deployment stated the decision.

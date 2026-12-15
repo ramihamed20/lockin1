@@ -1,3 +1,4 @@
+import re
 from ipaddress import ip_network
 from urllib.parse import urlparse
 
@@ -18,6 +19,52 @@ ENVIRONMENT = "production"
 # Keep the API explicitly disabled unless the operator enables Store 1.0.
 INSTALLED_APPS = [*INSTALLED_APPS, "apps.cosmetics.apps.CosmeticsConfig"]  # noqa: F405
 COSMETICS_API_ENABLED = env_bool("STORE_V1_ENABLED", False)
+
+# Install the real wallet schema only on explicit operator opt-in.
+# Synthetic routes remain disabled; writes require a separate explicit opt-in.
+WALLET_PRODUCTION_SCHEMA_ENABLED = env_bool("WALLET_PRODUCTION_SCHEMA_ENABLED", False)
+WALLET_PRODUCTION_READ_ENABLED = env_bool("WALLET_PRODUCTION_READ_ENABLED", False)
+if WALLET_PRODUCTION_READ_ENABLED and not WALLET_PRODUCTION_SCHEMA_ENABLED:
+    raise ImproperlyConfigured("Wallet production reads require the production schema.")
+if WALLET_PRODUCTION_SCHEMA_ENABLED:
+    INSTALLED_APPS = [*INSTALLED_APPS, "apps.wallet2.apps.Wallet2Config"]
+WALLET_PRODUCTION_WRITES_ENABLED = env_bool("WALLET_PRODUCTION_WRITES_ENABLED", False)
+WALLET2_ENABLED = WALLET_PRODUCTION_WRITES_ENABLED
+WALLET2_STUDENT_API_ENABLED = WALLET2_ADMIN_API_ENABLED = WALLET2_ENABLED
+WALLET2_TRANSFERS_ENABLED = WALLET2_ISSUANCE_ENABLED = WALLET2_ENABLED
+WALLET2_CHECKOUT_ENABLED = WALLET2_REFUNDS_ENABLED = WALLET2_ENABLED
+WALLET2_RENEWALS_ENABLED = WALLET2_UPGRADES_ENABLED = WALLET2_ENABLED
+WALLET2_INSTALLMENTS_ENABLED = WALLET2_TRIAL_CONVERSION_ENABLED = WALLET2_ENABLED
+WALLET3_LEDGER_ENABLED = WALLET3_RESTRICTIONS_ENABLED = WALLET2_ENABLED
+WALLET3_BANK_STATEMENTS_ENABLED = WALLET3_VOUCHER_BATCHES_ENABLED = WALLET2_ENABLED
+WALLET2_PEER_TRANSFERS_ENABLED = WALLET2_ENABLED and env_bool(
+    "WALLET_PRODUCTION_PEER_TRANSFERS_ENABLED", False
+)
+WALLET2_LIBYANA_DEMO_CARDS_ENABLED = False
+WALLET3_GATEWAY_ENABLED = WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED = False
+LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED = False
+WALLET3_BANK_REFUNDS_ENABLED = False
+WALLET3_BANK_STATEMENT_KEYS: dict[str, tuple[str, str]] = {}
+WALLET2_CODE_HMAC_KEY = ""
+if WALLET_PRODUCTION_WRITES_ENABLED:
+    if not WALLET_PRODUCTION_SCHEMA_ENABLED or not WALLET_PRODUCTION_READ_ENABLED:
+        raise ImproperlyConfigured("Production wallet writes require the schema and read API.")
+    if env_bool("LEGACY_RECHARGE_NEW_PURCHASES_PAUSED", False):
+        raise ImproperlyConfigured("Preserve the legacy checkout during wallet rollout.")
+    WALLET2_CODE_HMAC_KEY = require_secret_env("WALLET2_CODE_HMAC_KEY")
+    signer = require_env("WALLET_PRODUCTION_BANK_SIGNER_ID")
+    recipient = require_env("WALLET_PRODUCTION_BANK_RECIPIENT_ALIAS")
+    public_key = require_env("WALLET_PRODUCTION_BANK_SIGNER_PUBLIC_KEY")
+    if (
+        len(WALLET2_CODE_HMAC_KEY.encode("utf-8")) < 32
+        or WALLET2_CODE_HMAC_KEY.startswith(("test-", "replace-", "unsafe-"))
+        or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", signer)
+        or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", recipient)
+        or not re.fullmatch(r"[0-9a-f]{64}", public_key)
+    ):
+        raise ImproperlyConfigured("Production wallet requires a dedicated key and real signer.")
+    WALLET3_BANK_STATEMENT_KEYS = {signer: (recipient, public_key)}
+
 SECRET_KEY = require_secret_env("DJANGO_SECRET_KEY")
 OFFLINE_LEASE_ED25519_PRIVATE_KEY = require_secret_env("OFFLINE_LEASE_ED25519_PRIVATE_KEY")
 if len(SECRET_KEY) < 50 or SECRET_KEY.startswith(("unsafe-", "replace-", "test-")):

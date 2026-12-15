@@ -1,3 +1,4 @@
+import { walletAdminPath } from "../../api/wallet.js";
 import { useRef, useState } from "react";
 import { request } from "../../api/client.js";
 import { generateIdempotencyKey } from "../../api/pagination.js";
@@ -50,7 +51,7 @@ export function WalletRestrictionForm({ wallet, action, locale, onCancel, onComp
     const proof = password;
     setPassword("");
     try {
-      await request("/wallet-admin-pilot/restrictions", {
+      await request(walletAdminPath + "/restrictions", {
         method:"POST", idempotencyKey:pending.current.key,
         body:{ action, wallet_id:wallet.id, revision:wallet.restriction_revision,
           reason:intent, current_password:proof },

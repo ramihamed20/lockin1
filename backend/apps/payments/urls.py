@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .production_wallet import ProductionWalletSummaryView
 from .telegram_views import TelegramWebhookView
 from .views import (
     LockinCodePreviewView,
@@ -15,6 +16,7 @@ app_name = "payments"
 
 urlpatterns = [
     path("payments", MyPaymentsView.as_view(), name="mine"),
+    path("wallet/summary", ProductionWalletSummaryView.as_view(), name="wallet-summary"),
     path("payments/intents", PaymentIntentView.as_view(), name="intent"),
     path("payments/manual-libyana", ManualLibyanaPaymentView.as_view(), name="manual-libyana"),
     path(

@@ -12,7 +12,7 @@ export const STUDIO_AREAS = [
   ["analytics", "Analytics", "analytics.view", "analytics", "Workspace"],
   ["users", "Students", "users.view", "user", "Students"],
   ["purchases", "Payments", "payments.view", "coins", "Students"],
-  ...(import.meta.env?.VITE_WALLET_PILOT === "true" ? [["wallet-finance", "Financial center (pilot)", "payments.view", "coins", "Students"]] : []),
+  ...(import.meta.env?.VITE_WALLET_PILOT === "true" ? [["wallet-finance", (import.meta.env?.VITE_WALLET_LIVE === "true" ? "Financial center" : "Financial center (pilot)"), "payments.view", "coins", "Students"]] : []),
   ["subscriptions", "Subscriptions", "subscriptions.view", "layers", "Students"],
   ["codes", "Lock-in Codes", "subscriptions.view", "sparkles", "Students"],
   ["free-access", "Free Access Management", "subscriptions.view", "sparkles", "Students"],

@@ -25,7 +25,10 @@ from apps.subscriptions.models import SubscriptionAccount
 from apps.system_configuration.models import ConfigurationEntry
 from apps.system_configuration.services import get_configuration_value
 from platform_core.network import client_ip
-from platform_core.wallet_environment import wallet_pilot_environment
+from platform_core.wallet_environment import (
+    wallet_financial_environment,
+    wallet_production_environment,
+)
 
 from .bank_refunds import bank_refunds_enabled
 from .checkout import _KEY, _result, purchase_subscription, to_millimes
@@ -44,7 +47,7 @@ from .transfers import cancel_topup, request_libyana_card, request_topup
 
 def _user(request: Request) -> User:
     if (
-        not wallet_pilot_environment()
+        not wallet_financial_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_STUDENT_API_ENABLED", False) is not True
     ):
@@ -351,7 +354,7 @@ class WalletPilotView(WalletPrivateView):
                 )
         return Response(
             {
-                "test_only": True,
+                "test_only": not wallet_production_environment(),
                 "refund_claims": refunds,
                 "bank_refunds_enabled": bank_refunds_enabled(),
                 "wallet_code": f"LW-{account.pk.hex.upper()}"
@@ -421,6 +424,14 @@ class WalletPilotView(WalletPrivateView):
         if not serializer.is_valid():
             raise ValidationError({"detail": "Invalid wallet request."})
         data = serializer.validated_data
+        if wallet_production_environment() and (
+            data["action"] == "request_card"
+            or (data["action"] == "request" and data["channel"] != "bank")
+            or (data["action"] == "redeem" and not data["code"].startswith("LK-"))
+            or data.get("card_codes")
+            or "wallet_contribution_millimes" in data
+        ):
+            raise ValidationError("This funding method is not enabled for the live wallet.")
         key = request.headers.get("Idempotency-Key", "")
         try:
             if data["action"] == "send_credit":

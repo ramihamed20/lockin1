@@ -12,15 +12,18 @@ from django.core.exceptions import ImproperlyConfigured
 
 from platform_core.wallet_environment import staging_wallet_environment
 
+from . import production
 from .env import env_bool, secret_env
 from .production import *  # noqa: F403
 
 DEPLOYMENT_ENVIRONMENT = "staging"
 STAGING_FEATURE_PARITY = True
+if WALLET_PRODUCTION_WRITES_ENABLED:  # noqa: F405
+    raise ImproperlyConfigured("Real wallet writes cannot be configured in staging.")
 
 WALLET3_GATEWAY_ENABLED = WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED = False
 WALLET3_BANK_STATEMENTS_ENABLED = WALLET3_BANK_REFUNDS_ENABLED = False
-WALLET3_BANK_STATEMENT_KEYS: dict[str, tuple[str, str]] = {}
+WALLET3_BANK_STATEMENT_KEYS = {}
 WALLET3_BANK_REFUND_KEYS: dict[str, str] = {}
 WALLET3_GATEWAY_PRIVACY_KEY = ""
 WALLET3_VOUCHER_HMAC_KEYS: dict[str, str] = {}
@@ -64,10 +67,9 @@ WALLET2_CODE_HMAC_KEY = hmac.digest(
     "sha256",
 ).hex()
 
-INSTALLED_APPS = [
-    *INSTALLED_APPS,  # noqa: F405
-    "apps.wallet2.apps.Wallet2Config",
-]
+INSTALLED_APPS = list(production.INSTALLED_APPS)
+if "apps.wallet2.apps.Wallet2Config" not in INSTALLED_APPS:
+    INSTALLED_APPS.append("apps.wallet2.apps.Wallet2Config")
 # Store 1.0, Lock Coin rewards, paid themes, and curriculum discovery in staging.
 COSMETICS_API_ENABLED = True
 STORE_V1_ENABLED = env_bool("STORE_V1_ENABLED", True)

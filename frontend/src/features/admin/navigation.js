@@ -19,7 +19,7 @@ export const titles = {
   "ai-management": ["AI Management (Google AI)", "إدارة الذكاء الاصطناعي"],
   quality: ["Content Readiness", "جاهزية المحتوى"],
   users: ["Student Management", "إدارة الطلبة"], purchases: ["Payments", "المدفوعات"],
-  "wallet-finance": ["Financial center (pilot)", "المركز المالي التجريبي"],
+  "wallet-finance": import.meta.env?.VITE_WALLET_LIVE === "true" ? ["Financial center", "المركز المالي"] : ["Financial center (pilot)", "المركز المالي التجريبي"],
   subscriptions: ["Subscriptions & plans", "الاشتراكات والباقات"],
   codes: ["Lock-in Codes", "رموز لوك إن"],
   "free-access": ["Free Access Management", "إدارة الوصول المجاني"],

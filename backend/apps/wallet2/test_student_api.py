@@ -121,3 +121,67 @@ class WalletPilotApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+
+@skipUnless(apps.is_installed("apps.wallet2"), "Wallet schema not installed")
+@override_settings(
+    SETTINGS_MODULE="config.settings.production",
+    ENVIRONMENT="production",
+    ROOT_URLCONF="config.urls",
+    WALLET_PRODUCTION_SCHEMA_ENABLED=True,
+    WALLET_PRODUCTION_READ_ENABLED=True,
+)
+class ProductionWalletSummaryTests(APITestCase):
+    path = "/api/v1/wallet/summary"
+
+    def setUp(self) -> None:
+        now = timezone.now()
+        self.user = get_user_model().objects.create_user(
+            email="production-wallet-reader@example.test",
+            full_name="Wallet reader",
+            email_verified_at=now,
+            policy_accepted_at=now,
+            policy_version=settings.ACCOUNT_POLICY_VERSION,
+        )
+        self.account, _ = SubscriptionAccount.objects.get_or_create(
+            primary_user=self.user,
+            kind=SubscriptionAccount.Kind.INDIVIDUAL,
+            defaults={"display_name": "Wallet reader"},
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def test_missing_wallet_is_not_a_synthetic_balance(self) -> None:
+        response = self.client.get(self.path)
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data["balance_millimes"])
+        self.assertFalse(response.data["wallet_exists"])
+        self.assertTrue(response.data["read_only"])
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertFalse(Wallet.objects.filter(account=self.account).exists())
+
+    def test_own_balance_only_and_writes_rejected(self) -> None:
+        wallet = Wallet.objects.create(account=self.account, balance_millimes=0)
+        other = get_user_model().objects.create_user(
+            email="production-wallet-other@example.test", full_name="Other reader"
+        )
+        account, _ = SubscriptionAccount.objects.get_or_create(
+            primary_user=other,
+            kind=SubscriptionAccount.Kind.INDIVIDUAL,
+            defaults={"display_name": "Other reader"},
+        )
+        other_wallet = Wallet.objects.create(account=account, balance_millimes=0)
+        response = self.client.get(self.path + "?account=" + str(account.pk))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["balance_millimes"], "0")
+        self.assertNotContains(response, str(other_wallet.pk))
+        self.assertEqual(self.client.post(self.path, {"amount": 1000}).status_code, 405)
+        wallet.refresh_from_db()
+        self.assertEqual(wallet.balance_millimes, 0)
+
+    @override_settings(WALLET_PRODUCTION_READ_ENABLED=False)
+    def test_flag_disabled(self) -> None:
+        self.assertEqual(self.client.get(self.path).data, {"enabled": False})
+
+    def test_anonymous_denied(self) -> None:
+        self.client.force_authenticate(user=None)
+        self.assertIn(self.client.get(self.path).status_code, (401, 403))
