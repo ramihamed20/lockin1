@@ -93,6 +93,31 @@ def apply_runtime_grants(*, connection: BaseDatabaseWrapper, runtime_role: str) 
             cursor.execute(f"GRANT EXECUTE ON FUNCTION {signature} TO {role}")
 
 
+def restrict_wallet_runtime_to_reads(
+    *, connection: BaseDatabaseWrapper, runtime_role: str
+) -> None:
+    """Remove wallet writes and privileged posting calls for the read-only rollout."""
+    role = connection.ops.quote_name(validate_role_name(runtime_role))
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'public' "
+            "AND left(tablename, 8) = 'wallet2_'"
+        )
+        for (name,) in cursor.fetchall():
+            table = connection.ops.quote_name(name)
+            cursor.execute(
+                f"REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.{table} FROM {role}"
+            )
+        cursor.execute(
+            "SELECT p.oid::regprocedure::text FROM pg_proc p "
+            "JOIN pg_namespace n ON n.oid = p.pronamespace "
+            "WHERE n.nspname = 'public' AND p.prosecdef "
+            "AND left(p.proname, 8) IN ('wallet2_', 'wallet3_')"
+        )
+        for (signature,) in cursor.fetchall():
+            cursor.execute(f"REVOKE EXECUTE ON FUNCTION {signature} FROM {role}, PUBLIC")
+
+
 def collect_database_evidence(*, connection: BaseDatabaseWrapper) -> DatabaseEvidence:
     if connection.vendor != "postgresql":
         raise DatabaseReleaseError("Production preflight requires PostgreSQL.")

@@ -6,7 +6,11 @@ from django.conf import settings
 from django.core.management import BaseCommand, CommandError, call_command
 from django.db import connection
 
-from platform_core.production.database import DatabaseReleaseError, apply_runtime_grants
+from platform_core.production.database import (
+    DatabaseReleaseError,
+    apply_runtime_grants,
+    restrict_wallet_runtime_to_reads,
+)
 
 # An arbitrary but fixed key, so every replica of every version contends for the
 # same lock. Advisory locks are namespaced per database, which is the scope we
@@ -73,6 +77,13 @@ class Command(BaseCommand):
                     connection=connection,
                     runtime_role=runtime_role,
                 )
+                if (
+                    settings.SETTINGS_MODULE == "config.settings.production"
+                    and getattr(settings, "WALLET_PRODUCTION_SCHEMA_ENABLED", False) is True
+                ):
+                    restrict_wallet_runtime_to_reads(
+                        connection=connection, runtime_role=runtime_role
+                    )
             except DatabaseReleaseError as error:
                 raise CommandError(str(error)) from error
         self.stdout.write(self.style.SUCCESS("Production release step completed."))

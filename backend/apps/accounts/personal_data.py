@@ -157,6 +157,11 @@ NON_PERSONAL_USER_MODEL_CLASSIFICATIONS: dict[str, str] = {
     "subscriptions.SubscriptionAccount": "retained_financial_pseudonymized",
     "subscriptions.SubscriptionTransition": "retained_financial",
     "system_configuration.ConfigurationEntry": "operator_metadata",
+    "wallet2.TransferTopup": "retained_financial",
+    "wallet2.VoucherBatch": "retained_financial",
+    "wallet2.VoucherFunding": "retained_financial",
+    "wallet2.WalletRefundConsent": "retained_financial",
+    "wallet2.WalletRestrictionEvent": "retained_financial",
 }
 
 

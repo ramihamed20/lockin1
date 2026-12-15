@@ -95,6 +95,38 @@ class Command(BaseCommand):
                     )
                     if cursor.fetchone()[0]:
                         raise CommandError("Staging runtime can modify protected wallet journals.")
+        if (
+            settings.SETTINGS_MODULE == "config.settings.production"
+            and getattr(settings, "WALLET_PRODUCTION_SCHEMA_ENABLED", False) is True
+        ):
+            if not apps.is_installed("apps.wallet2"):
+                raise CommandError("Production wallet schema is not installed.")
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT tablename FROM pg_tables WHERE schemaname = 'public' "
+                    "AND left(tablename, 8) = 'wallet2_'"
+                )
+                tables = [row[0] for row in cursor.fetchall()]
+                if not tables:
+                    raise CommandError("Production wallet tables are missing.")
+                for table in tables:
+                    cursor.execute(
+                        "SELECT has_table_privilege("
+                        "current_user, %s, 'INSERT, UPDATE, DELETE, TRUNCATE')",
+                        [table],
+                    )
+                    if cursor.fetchone()[0]:
+                        raise CommandError("Production wallet runtime must be read-only.")
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_proc p "
+                    "JOIN pg_namespace n ON n.oid = p.pronamespace "
+                    "WHERE n.nspname = 'public' AND p.prosecdef "
+                    "AND left(p.proname, 8) IN ('wallet2_', 'wallet3_') "
+                    "AND has_function_privilege(current_user, p.oid, 'EXECUTE'))"
+                )
+                if cursor.fetchone()[0]:
+                    raise CommandError("Production wallet posting must remain disabled.")
+            resolve("/api/v1/wallet/summary")
         # Scan evidence is only meaningful where the deployment enforces it.
         # When enforcement is off the count is not collected, and the evidence
         # below records that the deployment stated the decision.
