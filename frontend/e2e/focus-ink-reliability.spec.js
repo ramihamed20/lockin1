@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { catalogWorkspaceStorageKey, parseCatalogWorkspace } from "../src/workspace/catalog/catalogWorkspaceState.js";
+import { WORKSPACE_ZOOM } from "../src/workspace/config.js";
 
 test.use({ serviceWorkers: "block" });
 
@@ -90,34 +91,44 @@ for (const device of [
     await openWorkspace(page, device.viewport);
     const stage = page.locator(".workspace-v2-document-stage");
     const bounds = await stage.boundingBox();
-    const x = bounds.x + bounds.width * .3;
-    const y = bounds.y + bounds.height * .35;
-    // wheelSensitivity was smoothed in 0.1.6 (0.00011 with 60px delta clamp),
-    // so zoom in until the document crosses 3x rather than assuming 8 events.
-    for (let step = 0; step < 320; step += 1) {
-      await stage.dispatchEvent("wheel", { bubbles: true, cancelable: true, clientX: x, clientY: y, ctrlKey: true, deltaY: -320 });
-      if (step % 20 === 19) {
-        const currentZoom = await page.locator(".workspace-v2-a4-document").evaluate((node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom")));
-        if (currentZoom > 3) break;
+    const document = page.locator(".workspace-v2-a4-document");
+    const readZoom = () => document.evaluate((node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom")));
+    const initialZoom = await readZoom();
+    const { wheelMaximumDelta, wheelSensitivity } = WORKSPACE_ZOOM;
+    const steps = Math.ceil(Math.log(3.3 / initialZoom) / (wheelMaximumDelta * wheelSensitivity));
+    // Send one burst, then let the reader commit its real zoom and scroll.
+    await stage.evaluate((node, { steps, clientX, clientY, deltaY }) => {
+      for (let index = 0; index < steps; index += 1) {
+        node.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX, clientY, ctrlKey: true, deltaY }));
       }
-    }
-    await expect.poll(() => page.locator(".workspace-v2-a4-document").evaluate((node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom")))).toBeGreaterThan(3);
+    }, { steps, clientX: bounds.x + bounds.width * .3, clientY: bounds.y + bounds.height * .35, deltaY: -wheelMaximumDelta });
+    await expect.poll(readZoom).toBeGreaterThan(3);
+    await expect(document).not.toHaveClass(/is-live-pinching|is-zoom-settling/);
+    const viewport = await stage.boundingBox();
+    const sheet = await firstPageBox(page);
+    const left = Math.max(viewport.x, sheet.x);
+    const right = Math.min(viewport.x + viewport.width, sheet.x + sheet.width);
+    const top = Math.max(viewport.y, sheet.y);
+    const bottom = Math.min(viewport.y + viewport.height, sheet.y + sheet.height);
+    expect(right - left).toBeGreaterThan(175);
+    const x = left + (right - left - 170) * .3;
+    const y = top + (bottom - top) * .35;
     await dispatchPointer(stage, "pointerdown", 901, x, y);
     for (let i = 1; i < 35; i += 1) await dispatchPointer(stage, "pointermove", 901, x + i * 5, y + Math.sin(i * .4) * 24);
     const canvas = page.locator(".workspace-v2-live-annotation-canvas");
     await expect.poll(() => canvas.evaluate((node) => node.width)).toBeGreaterThan(0);
-    await page.screenshot({ path: testInfo.outputPath("retina-live.png") });
     const pixels = await canvas.evaluate((node) => {
       const box = node.getBoundingClientRect();
       return { perScreenPixel: node.width / box.width, pixels: node.width * node.height, dpr: devicePixelRatio };
     });
-    const alpha = await canvas.evaluate((node, point) => {
+    await expect.poll(() => canvas.evaluate((node, point) => {
       const box = node.getBoundingClientRect();
       const px = Math.floor((point.x - box.left) * node.width / box.width);
       const py = Math.floor((point.y - box.top) * node.height / box.height);
-      return node.getContext("2d").getImageData(px, py, 1, 1).data[3];
-    }, { x: x + 80, y: y + Math.sin(16 * .4) * 24 });
-    expect(alpha).toBeGreaterThan(0);
+      const data = node.getContext("2d").getImageData(px - 2, py - 2, 5, 5).data;
+      return data.some((value, index) => index % 4 === 3 && value > 0);
+    }, { x: x + 80, y: y + Math.sin(16 * .4) * 24 })).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("retina-live.png") });
     await testInfo.attach("ink-density.json", { body: Buffer.from(JSON.stringify(pixels)), contentType: "application/json" });
     await dispatchPointer(stage, "pointerup", 901, x + 170, y + Math.sin(34 * .4) * 24);
     await expect(page.locator('.workspace-v2-annotation-layer [data-annotation-type="pen"]')).toHaveCount(1);
@@ -872,7 +883,25 @@ test('dense precision previews keep native pixels and exact one-step history', a
   await page.getByRole('button', { name: 'Redo (Ctrl+Shift+Z)' }).click();
   await expect.poll(() => savedAnnotations(page), { timeout: 15000 }).toEqual(committed);
   await expect(layer).toBeVisible();
-  expect(before.equals(after)).toBe(true);
+  // SVG mask compositing can round channels differently when a shared live
+  // mask becomes a saved per-stroke mask. Compare the decoded native pixels.
+  const maxChannelDelta = await page.evaluate(async (screenshots) => {
+    const [preview, committed] = await Promise.all(screenshots.map(async (png) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext("2d");
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
+    }));
+    if (preview.width !== committed.width || preview.height !== committed.height) return 255;
+    let delta = 0;
+    for (let index = 0; index < preview.data.length; index += 1) {
+      delta = Math.max(delta, Math.abs(preview.data[index] - committed.data[index]));
+    }
+    return delta;
+  }, [before.toString("base64"), after.toString("base64")]);
+  expect(maxChannelDelta).toBeLessThanOrEqual(2);
 });
 
  test('object eraser preserves locked cards and restores exact complete history', async ({page}) => {

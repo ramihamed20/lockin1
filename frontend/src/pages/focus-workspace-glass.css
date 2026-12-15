@@ -1076,7 +1076,8 @@ html.ix-hover .workspace-v8-selection-toolbar button:not(:disabled):hover,
 /* One sheet with two choices. Normal Study is a single row; Active Study is
    the block with the decision in it (difficulty, then Start). No card sits
    inside another card, and only Start carries the accent. */
-.workspace-v2-mode-backdrop { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+/* The PDF can still be painting beneath this chooser. Its scrim dims the
+   reader without asking the compositor to blur every new PDF frame. */
 .workspace-v2-mode-dialog {
   width: min(440px, 100%);
   padding: 24px 20px 20px;
