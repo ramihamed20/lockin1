@@ -93,6 +93,8 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
   const visibleCanvasRef = useRef(0);
   const loadedPageRef = useRef(null);
   const renderedRef = useRef({ documentProxy: null, qualityScale: 0 });
+  /** @type {import("react").MutableRefObject<null | { documentProxy: any, revision: number, wakeToken: number }>} */
+  const failedRenderRef = useRef(null);
   const evictionTimerRef = useRef(null);
   const retiredCanvasRafRef = useRef(null);
   const wakeTokenRef = useRef(wakeToken);
@@ -339,6 +341,12 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
     // Keep the old bitmap invalid until its replacement actually finishes.
     // A resume revision can cancel this first attempt before it paints.
     if (woken) renderedRef.current = { documentProxy: null, qualityScale: 0 };
+    // Do not retry a failed foreground canvas just because layout or render
+    // priority changed. Keep Retry available until an explicit retry or wake.
+    const failure = failedRenderRef.current;
+    if (failure?.documentProxy === documentProxy && failure.revision === renderRevision
+      && failure.wakeToken === wakeToken) return undefined;
+    failedRenderRef.current = null;
     if (!woken && renderedRef.current.documentProxy === documentProxy
       && renderedRef.current.qualityScale >= qualityScale
       && canvasRefs.current[visibleCanvasRef.current]?.width > 0) return undefined;
@@ -450,10 +458,12 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
             });
           });
           onPageRendered?.(window.performance.now() - renderStarted);
+          failedRenderRef.current = null;
           onPageOutcome?.(pageNumber, false);
         } catch (error) {
           if (!isCancelled() && error?.name !== "RenderingCancelledException") {
             renderedRef.current = { documentProxy: null, qualityScale: 0 };
+            failedRenderRef.current = { documentProxy, revision: renderRevision, wakeToken };
             console.error("Could not render PDF page", error);
             // A blank page shell with no explanation looks like missing
             // content. The reader is told, and offered the page again.

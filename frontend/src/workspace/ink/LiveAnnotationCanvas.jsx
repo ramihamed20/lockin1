@@ -349,6 +349,12 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
   }, [ensureSize, paintLiveStroke, resetSurface]);
 
   const draw = useCallback((annotation, diagnostics = null, predicted = null) => {
+    // A pointer can arrive in the same browser turn as a committed zoom,
+    // before the resize/mutation observer has published the new geometry.
+    // Remeasure once at stroke start; never read layout on each move.
+    if (frameRef.current?.kind !== "annotation" || frameRef.current.annotation?.id !== annotation?.id) {
+      sizeDirtyRef.current = true;
+    }
     const frame = { kind: "annotation", annotation, diagnostics, predicted };
     frameRef.current = frame;
     return paintFrame(frame);

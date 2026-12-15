@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
+test.use({ serviceWorkers: "block" });
+
 // Ink controls retain their behavior while captions and repeated rows are compacted.
 
 const ROUTE = "/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace";
@@ -93,4 +95,29 @@ test('long press reveals accessible pen name without permanent captions',async({
  await expect(first.getByRole('tooltip')).toBeVisible();
  await page.mouse.up();
  await page.mouse.move(380,800);await expect(first.getByRole('tooltip')).toBeHidden();
+});
+
+
+test("normal reading opens while active study availability is still pending", async ({ page }) => {
+  await mockWorkspace(page);
+  let releaseAvailability;
+  const availability = new Promise(resolve => { releaseAvailability = resolve; });
+  let requested = false;
+  await page.route("**/api/v1/focus/managed-active-study/sheets/**", async route => {
+    requested = true;
+    await availability;
+    await route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "Temporary failure" } } }).catch(() => {});
+  });
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(ROUTE);
+    await expect.poll(() => requested).toBe(true);
+    const normal = page.getByRole("button", { name: /Normal Study/ });
+    await expect(normal).toBeEnabled();
+    await normal.click();
+    await expect(page.locator(".workspace-v2-mode-dialog")).toHaveCount(0);
+    await expect(page.locator(".workspace-pane.is-active .workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
+  } finally {
+    releaseAvailability();
+  }
 });

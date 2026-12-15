@@ -49,6 +49,7 @@ export function createPrecisionEraser(){
   let active=null;
   function detach(s){
     for(const group of s.groups)group.removeAttribute("mask");
+    for(const entry of s.previousMasks)entry.sweep.remove();
     for(const mark of s.hidden)mark.style.visibility="";
     s.defs.remove();
   }
@@ -67,6 +68,7 @@ export function createPrecisionEraser(){
     }else if(s.layer.isConnected){
       s.layer.append(s.defs);
       for(const group of s.groups)group.setAttribute("mask",s.maskUrl);
+      for(const entry of s.previousMasks)entry.mask.append(entry.sweep);
       for(const mark of s.hidden)mark.style.visibility="hidden";
     }
     s.visible=visible;
@@ -112,16 +114,31 @@ export function createPrecisionEraser(){
     setVisible,
     begin(layer,point,{radius,scale,annotations}){
       release();if(!layer)return false;
-      const groups=[...layer.querySelectorAll("[data-precision-ink] > *")];
+      const targets=[...layer.querySelectorAll("[data-precision-ink] > *")];
+      const groups=[];
+      const previousMasks=[];
       const marks=new Map([...layer.querySelectorAll('[data-annotation-type="shape"]')].map(mark=>[mark.getAttribute("data-annotation-id"),mark]));
       const id="precision-sweep-"+(++serial);
       const defs=svg("defs",{"aria-hidden":"true"});
       const mask=svg("mask",{id,x:-100,y:-100,width:1200,height:1200,maskUnits:"userSpaceOnUse",maskContentUnits:"userSpaceOnUse"});
       mask.append(svg("rect",{x:-100,y:-100,width:1200,height:1200,fill:"white"}));
-      const sweeps=svg("g",{transform:`scale(${1/scale.x} ${1/scale.y})`});
+      const sweeps=svg("g",{id:id+"-path",transform:`scale(${1/scale.x} ${1/scale.y})`});
       mask.append(sweeps);defs.append(mask);layer.append(defs);
-      for(const group of groups)group.setAttribute("mask",`url(#${id})`);
-      active={layer,visible:true,maskUrl:`url(#${id})`,radius,scale,annotations,groups,marks,defs,sweeps,points:[],painted:0,tail:null,dot:null,count:0,d:"",frame:0,hidden:new Set(),shapeIds:new Set(),shapes:annotations.filter(a=>a.type==="shape"&&!a.locked)};
+      for(const target of targets){
+        // Existing marks have their own committed mask. Compose the new
+        // sweep inside it, exactly as the saved vector mask does, rather than
+        // applying a second mask to already antialiased pixels.
+        const previous=target.querySelector(":scope > defs > mask");
+        if(previous){
+          const sweep=svg("use",{href:"#"+id+"-path"});
+          previous.append(sweep);
+          previousMasks.push({mask:previous,sweep});
+        }else{
+          groups.push(target);
+          target.setAttribute("mask",`url(#${id})`);
+        }
+      }
+      active={layer,visible:true,maskUrl:`url(#${id})`,radius,scale,annotations,groups,previousMasks,marks,defs,sweeps,points:[],painted:0,tail:null,dot:null,count:0,d:"",frame:0,hidden:new Set(),shapeIds:new Set(),shapes:annotations.filter(a=>a.type==="shape"&&!a.locked)};
       active.dot=svg("circle",{cx:point.x*scale.x,cy:point.y*scale.y,r:radius,fill:"black"});
       sweeps.append(active.dot);
       append(point);return true;

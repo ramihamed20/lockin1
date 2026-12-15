@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { catalogWorkspaceStorageKey, parseCatalogWorkspace } from "../src/workspace/catalog/catalogWorkspaceState.js";
 
+test.use({ serviceWorkers: "block" });
+
 const ROUTE = "/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace";
 const IPAD_PORTRAIT = { width: 834, height: 1194 };
 const IPAD_LANDSCAPE = { width: 1194, height: 834 };
@@ -81,7 +83,7 @@ for (const device of [
   { name: "iPad portrait", viewport: IPAD_PORTRAIT, dpr: 2 },
   { name: "iPad landscape", viewport: { width: 1194, height: 834 }, dpr: 2 }
 ]) test(`${device.name}: zoomed Retina handwriting uses screen-resolution pixels and hands off to vector ink`, async ({ browser }, testInfo) => {
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: device.dpr, reducedMotion: "reduce" });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: device.dpr, reducedMotion: "reduce", serviceWorkers: "block" });
   const page = await context.newPage();
   try {
     await mockAuthenticatedWorkspace(page);

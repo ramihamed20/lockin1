@@ -128,7 +128,7 @@ export function StudyModeDialog({ customization, setCustomization, availability,
         <p id="study-mode-hint" dir="auto">{t(activeOnly ? "materials.chooseDifficulty" : "materials.switchModesLater")}</p>
         {picker && view !== "choose" && <button type="button" className="workspace-v2-mode-back" onClick={backToStyles} disabled={busy}><ArrowLeft size={16} aria-hidden="true" />{t("pomodoro.backToStyles")}</button>}
         <div className="workspace-v2-mode-grid">
-          {!activeOnly && showCards && <button type="button" className="workspace-v2-mode-card" onClick={onNormal} disabled={busy}>
+          {!activeOnly && showCards && <button type="button" className="workspace-v2-mode-card" onClick={onNormal} disabled={busy && !checking}>
             <span className="workspace-v2-mode-icon"><BookOpen size={20} /></span>
             <span className="workspace-v2-mode-copy"><strong>{t("materials.normalStudy")}</strong><small>{t("materials.readSheetDescription")}</small></span>
             <ChevronRight className="workspace-v2-mode-chevron" size={18} aria-hidden="true" />
