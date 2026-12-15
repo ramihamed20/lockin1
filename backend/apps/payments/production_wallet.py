@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.subscriptions.models import SubscriptionAccount
+from platform_core.wallet_environment import wallet_production_environment
 
 
 class WalletReconciliationRequired(APIException):
@@ -79,7 +80,8 @@ class ProductionWalletSummaryView(APIView):
         return Response(
             {
                 "enabled": True,
-                "read_only": True,
+                "read_only": not wallet_production_environment(),
+                "transactions_enabled": wallet_production_environment(),
                 "wallet_exists": wallet is not None,
                 "balance_millimes": balance,
                 "frozen": bool(wallet and wallet.frozen),

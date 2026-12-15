@@ -18,7 +18,10 @@ from apps.accounts.models import User
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 from apps.subscriptions.models import SubscriptionAccount
-from platform_core.wallet_environment import wallet_pilot_environment
+from platform_core.wallet_environment import (
+    wallet_financial_environment,
+    wallet_production_environment,
+)
 
 from .accounting import accounting_enabled, post_event
 from .gateway import gateway_enabled, hash_sender_phone
@@ -54,7 +57,7 @@ _LIMITS = {"libyana": (1000, 50000), "bank": (1000, 100000)}
 
 def _enabled() -> None:
     if (
-        not wallet_pilot_environment()
+        not wallet_financial_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_TRANSFERS_ENABLED", False) is not True
     ):
@@ -149,6 +152,17 @@ def settle_topup_credit(
     Callers MUST hold row locks on ``account`` and ``topup`` in canonical order
     (SubscriptionAccount -> TransferTopup) inside ``transaction.atomic()``.
     """
+    if wallet_production_environment():
+        if (
+            topup.channel != TransferTopup.Channel.BANK
+            or approval_mode != TransferTopup.ApprovalMode.MANUAL
+            or actor is None
+            or topup.reviewed_by_id is None
+            or actor.pk in (topup.reviewed_by_id, account.primary_user_id)
+            or not topup.settlement_id
+        ):
+            raise WalletUnavailable("Production credit requires independently reviewed evidence.")
+        require_bank_evidence(topup, topup.settlement_id)
     if topup.status == TransferTopup.Status.CREDITED and topup.entry_id is not None:
         if topup.entry is None:
             raise WalletUnavailable("Transfer credit entry missing.")
@@ -218,7 +232,9 @@ def request_libyana_card(
 ) -> TransferTopup:
     """Isolated card submission; never credits a wallet or contacts the carrier."""
     _enabled()
-    if not getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False):
+    if wallet_production_environment() or not getattr(
+        settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False
+    ):
         raise WalletUnavailable("Card requests unavailable.")
     if not isinstance(code, str) or not re.fullmatch(r"[0-9]{13}", code):
         raise ValueError("Invalid recharge card.")
@@ -307,6 +323,8 @@ def request_topup(
     sender_phone: str = "",
 ) -> TransferTopup:
     _enabled()
+    if wallet_production_environment() and channel != TransferTopup.Channel.BANK:
+        raise WalletUnavailable("Carrier settlement is not enabled for the live wallet.")
     if not isinstance(channel, str) or channel not in _LIMITS:
         raise ValueError("Unsupported transfer channel.")
     low, high = _LIMITS[channel]
@@ -366,6 +384,8 @@ def review_transfer(
     account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)
     account = _lock_account(account_id)
     topup = TransferTopup.objects.select_for_update().get(pk=topup_id, account=account)
+    if wallet_production_environment() and topup.channel != TransferTopup.Channel.BANK:
+        raise WalletUnavailable("Carrier settlement is not enabled for the live wallet.")
     if actor.pk == account.primary_user_id:
         raise WalletUnavailable("Cannot review your own deposit.")
     if (
@@ -435,6 +455,8 @@ def approve_transfer(*, actor_id: UUID, topup_id: UUID) -> WalletEntry:
     account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)
     account = _lock_account(account_id)
     topup = TransferTopup.objects.select_for_update().get(pk=topup_id, account=account)
+    if wallet_production_environment() and topup.channel != TransferTopup.Channel.BANK:
+        raise WalletUnavailable("Carrier settlement is not enabled for the live wallet.")
     if actor.pk in (account.primary_user_id, topup.reviewed_by_id):
         raise WalletUnavailable("Independent financial approver required.")
     if topup.status == TransferTopup.Status.CREDITED:
@@ -479,11 +501,9 @@ def approve_libyana_topup_telegram(
     reason: str,
     source: str = "payments.telegram",
 ) -> tuple[TransferTopup, bool]:
-    """Approve a pending Libyana top-up from an authorized Telegram operator.
-
-    Shares the exact same atomic settlement service and PostgreSQL lock order as
-    automatic approval so the first valid approval always wins.
-    """
+    """Approve a pending Libyana top-up in the isolated pilot."""
+    if wallet_production_environment():
+        raise WalletUnavailable("Telegram cannot authorize live-wallet funding.")
     _enabled()
     actor = _operator(actor_id)
     account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)

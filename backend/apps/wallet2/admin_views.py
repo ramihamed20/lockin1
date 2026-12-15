@@ -29,7 +29,10 @@ from apps.audit.models import AuditRecord
 from apps.refunds.models import RefundClaim
 from apps.system_configuration.models import ConfigurationEntry
 from apps.system_configuration.services import update_configuration
-from platform_core.wallet_environment import wallet_pilot_environment
+from platform_core.wallet_environment import (
+    wallet_financial_environment,
+    wallet_production_environment,
+)
 
 from .accounting import accounting_enabled, accounting_snapshot
 from .bank_refunds import bank_refunds_enabled
@@ -74,7 +77,7 @@ from .wallet_restrictions import wallet_restrictions_enabled
 
 def operator(request: Request, *, write: bool = False) -> User:
     if (
-        not wallet_pilot_environment()
+        not wallet_financial_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_ADMIN_API_ENABLED", False) is not True
     ):
@@ -522,7 +525,7 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                 )
         return no_store(
             {
-                "test_only": True,
+                "test_only": not wallet_production_environment(),
                 "accounting_enabled": accounting_enabled(),
                 "gateway_enabled": gateway_enabled(),
                 "bank_statements_enabled": bank_enabled,
@@ -675,6 +678,15 @@ class WalletAdminPilotView(WalletAdminPrivateView):
         if not serializer.is_valid():
             raise ValidationError({"detail": "Invalid financial action."})
         d = serializer.validated_data
+        if wallet_production_environment() and d["action"] not in (
+            "complete_refund",
+            "review_transfer",
+            "approve_transfer",
+            "request_batch",
+            "approve_batch",
+            "issue_batch",
+        ):
+            raise ValidationError("This funding action is not enabled for the live wallet.")
         try:
             if d["action"] == "complete_refund":
                 entry = complete_wallet_refund(
