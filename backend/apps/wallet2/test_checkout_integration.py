@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest import skipUnless
@@ -19,6 +19,7 @@ from apps.accounts.models import User
 if apps.is_installed("apps.wallet2"):
     from django.conf import settings
 
+    from apps.education.models import StudentCohort
     from apps.invoices.models import Invoice
     from apps.payments.models import Payment
     from apps.payments.services import apply_provider_payment_state, apply_successful_refund
@@ -31,6 +32,7 @@ if apps.is_installed("apps.wallet2"):
     from .checkout import CheckoutResult, purchase_subscription
     from .installment_checkout import pay_next_installment
     from .models import Wallet, WalletEntry
+    from .quotes import checkout_quotes
     from .refunds import complete_wallet_refund, consent_to_wallet_refund
     from .services import WalletUnavailable
 
@@ -484,6 +486,73 @@ class WalletCheckoutIntegrationTests(TestCase):
                 expected_revision=sub.revision,
             )
         self.assertEqual(WalletEntry.objects.filter(source="purchase").count(), 1)
+
+    @override_settings(WALLET2_INSTALLMENTS_ENABLED=True)
+    def test_benghazi_wallet_installment_quotes_and_payment(self) -> None:
+        self.user.cohort = StudentCohort.objects.get(
+            program__code="dentistry-benghazi", code="year-2"
+        )
+        self.user.save(update_fields=["cohort"])
+        now = datetime(2026, 12, 16, 12, tzinfo=UTC)
+        with patch("django.utils.timezone.now", return_value=now):
+            offers = checkout_quotes(self.user, self.account)
+            schedules = {
+                offer["plan_code"]: offer
+                for offer in offers
+                if offer["mode"] == "installments"
+                and offer["plan_code"].startswith("benghazi_dentistry_")
+            }
+            self.assertEqual(
+                set(schedules), {"benghazi_dentistry_midterm", "benghazi_dentistry_final"}
+            )
+            midterm = schedules["benghazi_dentistry_midterm"]
+            final = schedules["benghazi_dentistry_final"]
+            self.assertEqual(midterm["total_millimes"], "35000")
+            self.assertEqual(midterm["schedule_millimes"], ["15000", "10000", "10000"])
+            self.assertEqual(final["total_millimes"], "60000")
+            self.assertEqual(
+                final["schedule_millimes"], ["20000", "10000", "10000", "10000", "10000"]
+            )
+            self.assertFalse(
+                any(offer.get("plan_code") == "dentistry_full_year" for offer in offers)
+            )
+            result = purchase_subscription(
+                authenticated_user_id=self.user.pk,
+                plan_id=Plan.objects.get(code="benghazi_dentistry_final").pk,
+                quoted_price_id=Price.objects.get(code="benghazi_dentistry_final_60_lyd").pk,
+                quoted_millimes=20000,
+                idempotency_key="benghazi-wallet-final-first",
+                pay_in_installments=True,
+                expected_schedule_millimes=final["schedule_millimes"],
+            )
+        self.wallet.refresh_from_db()
+        self.assertEqual(self.wallet.balance_millimes, 30000)
+        payment = Payment.objects.get(pk=result.payment_id)
+        self.assertEqual(payment.method, Payment.Method.WALLET)
+        self.assertEqual(payment.installment_number, 1)
+        sub = Subscription.objects.get(pk=result.subscription_id)
+        self.assertEqual(sub.current_period_ends_at, datetime(2027, 8, 6, 21, 59, 59, tzinfo=UTC))
+
+    @override_settings(WALLET2_INSTALLMENTS_ENABLED=True)
+    def test_benghazi_wallet_checkout_denies_other_colleges(self) -> None:
+        self.user.cohort = StudentCohort.objects.get(
+            program__code="dentistry-tripoli", code="year-2"
+        )
+        self.user.save(update_fields=["cohort"])
+        with (
+            patch("django.utils.timezone.now", return_value=datetime(2026, 12, 16, tzinfo=UTC)),
+            self.assertRaises(WalletUnavailable),
+        ):
+            purchase_subscription(
+                authenticated_user_id=self.user.pk,
+                plan_id=Plan.objects.get(code="benghazi_dentistry_midterm").pk,
+                quoted_price_id=Price.objects.get(code="benghazi_dentistry_midterm_35_lyd").pk,
+                quoted_millimes=15000,
+                idempotency_key="benghazi-wallet-denied",
+                pay_in_installments=True,
+                expected_schedule_millimes=["15000", "10000", "10000"],
+            )
+        self.assert_unchanged()
 
     def assert_unchanged(self) -> None:
         self.wallet.refresh_from_db()
