@@ -298,3 +298,14 @@ def test_simulation_confirmed_defer_reuses_receipt_and_preserves_date(student, s
     assert client.post(CONFIRM, request, format="json").status_code == 200
     task.refresh_from_db()
     assert task.revision == revision
+
+
+def test_cloudflare_approval_does_not_authorize_google_private_context(student, settings):
+    settings.STUDY_PLAN_CONTEXT_AI_APPROVED = True
+    settings.STUDY_PLAN_GOOGLE_PAID_APPROVED = False
+    _, client, _, _, _ = student
+    with patch(PROVIDER) as provider:
+        result = client.post(MESSAGE, {"message": "Explain my plan"}, format="json").json()
+        assert result["result"]["source"] == "saved_plan"
+        assert "Google AI setup" in result["result"]["reply"]
+        provider.assert_not_called()
