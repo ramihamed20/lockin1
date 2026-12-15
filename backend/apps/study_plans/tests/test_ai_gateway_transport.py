@@ -44,8 +44,13 @@ def test_google_receives_only_public_guidance():
         patch(
             "apps.intelligence.ai_gateway.invoke_ai",
             return_value=GatewayResult(
-                True, "google_ai", "google_ai", "verified-model",
-                {"text": "Use active recall."}, input_tokens=9, output_tokens=6,
+                True,
+                "google_ai",
+                "google_ai",
+                "verified-model",
+                {"text": "Use active recall."},
+                input_tokens=9,
+                output_tokens=6,
             ),
         ) as send,
     ):
@@ -59,8 +64,13 @@ def test_google_receives_only_public_guidance():
         "active recall and practice. Respond in English."
     )
     for private in (
-        "Private plan", "Private subject", "42", "student@example.test",
-        "Private previous reply", "Private legacy instructions", "private-user-id",
+        "Private plan",
+        "Private subject",
+        "42",
+        "student@example.test",
+        "Private previous reply",
+        "Private legacy instructions",
+        "private-user-id",
     ):
         assert private not in send.call_args.kwargs["prompt"]
         assert private not in send.call_args.kwargs["system_instruction"]
