@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from functools import lru_cache
 from uuid import UUID
 
-from django.conf import settings
 from django.db.models import F, Q
 from rest_framework.exceptions import NotFound, ValidationError
 
@@ -17,7 +16,8 @@ from apps.files.services import managed_file_delivery_ready
 
 from .edition_documents import edition_asset
 from .editions import STUDY, SUMMARY, UNIVERSITY, annotation_document_id
-from .models import CatalogDocument, CatalogSubject, LearningObjectAsset, SheetPageTranslation
+from .models import CatalogDocument, CatalogSubject, SheetPageTranslation
+from .reader_ai_approval import pdf_approved, pdf_export_restricted
 from .sheet_translation_batch import extract_pdf_page_text
 from .views import CatalogFileUnavailable, _catalog_document_by_id
 
@@ -42,14 +42,8 @@ class ReaderPage:
         ).exists()
 
     def provider_use_allowed(self) -> bool:
-        if self.file.checksum_sha256.lower() not in settings.STARMO_APPROVED_PDF_CHECKSUMS:
-            return False
-        # A shared file inherits restrictions from any published reference.
-        return not LearningObjectAsset.objects.filter(
-            managed_file=self.file,
-            version__learning_object__published_version_id=F("version_id"),
-            version__learning_object__block_file_export=True,
-        ).exists()
+        checksum = self.file.checksum_sha256
+        return pdf_approved(checksum) and not pdf_export_restricted(checksum)
 
     def text(self) -> tuple[str, bool]:
         source_text = (

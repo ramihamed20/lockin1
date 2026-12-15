@@ -14,7 +14,6 @@ from apps.accounts.tests.helpers import create_user
 from apps.intelligence.ai_gateway import GatewayResult
 from apps.operations_integrations.management.commands.run_operations_scheduler import JOBS
 
-from ..ai_gateway import AICallResult, AIGatewayError, reset_circuit_breaker
 from ..analysis_v3 import (
     reset_learning_profile_privacy,
     run_ai_analysis_tick,
@@ -66,7 +65,6 @@ def test_t18_ai_analysis_resilience_fallback_allowlist_and_fingerprint_dedup(cur
     setup_plan(curriculum, pages=10)
     user = curriculum["user"]
     subject = curriculum["subject"]
-    reset_circuit_breaker()
 
     # 1. Kill switch OFF (ai_monthly_budget_approved=False by default) -> deterministic fallback!
     CohortRolloutRule.objects.update_or_create(
@@ -82,23 +80,14 @@ def test_t18_ai_analysis_resilience_fallback_allowlist_and_fingerprint_dedup(cur
     r_dedup = run_student_analysis_48h(user, force=False)
     assert r_dedup["reused"] is True
 
-    # 3. Provider timeout / 429 / malformed JSON / bad UUID all degrade cleanly to fallback.
+    # Private analysis remains local even when all cohort AI switches are enabled.
     _enable_v3_with_ai(user)
-    with patch(
-        "apps.study_plans.analysis_v3.call_cloudflare_json",
-        side_effect=AIGatewayError("provider_timeout"),
-    ):
-        r_timeout = run_student_analysis_48h(user, force=True)
-    assert r_timeout["status"] == AnalysisRun.Status.FALLBACK
-    assert r_timeout["error_code"] == "provider_timeout"
-
-    with patch(
-        "apps.study_plans.analysis_v3.call_cloudflare_json",
-        side_effect=AIGatewayError("provider_rate_limited"),
-    ):
-        r_429 = run_student_analysis_48h(user, force=True)
-    assert r_429["status"] == AnalysisRun.Status.FALLBACK
-    assert r_429["error_code"] == "provider_rate_limited"
+    with patch("apps.intelligence.ai_gateway.invoke_ai") as provider:
+        r_local = run_student_analysis_48h(user, force=True)
+    provider.assert_not_called()
+    assert r_local["status"] == AnalysisRun.Status.FALLBACK
+    assert r_local["error_code"] == "private_analysis_local_only"
+    assert r_local["output"]["deterministic"] is True
 
     # Malformed / unauthorized UUID hallucination rejected by strict validator!
     bad_json = (
@@ -115,27 +104,6 @@ def test_t18_ai_analysis_resilience_fallback_allowlist_and_fingerprint_dedup(cur
     )
     with pytest.raises(ValueError, match="flashcard"):
         validate_analysis_output(fc_json, allowed_subject_ids={str(subject.pk)})
-
-    # Valid AI JSON succeeds and logs tokens + latency.
-    good_json = (
-        '{"summary":"Solid progress","strengths":["Anatomy"],"weak_areas":[],'
-        f'"recommended_actions":["Keep steady pace"],"referenced_subject_ids":["{subject.pk}"]}}'
-    )
-    with patch(
-        "apps.study_plans.analysis_v3.call_cloudflare_json",
-        return_value=AICallResult(
-            text=good_json,
-            provider="cloudflare_workers_ai",
-            model="@cf/google/gemma-4-26b-a4b-it",
-            prompt_tokens=150,
-            completion_tokens=60,
-            latency_ms=420,
-        ),
-    ):
-        r_ok = run_student_analysis_48h(user, force=True)
-    assert r_ok["status"] == AnalysisRun.Status.SUCCEEDED
-    assert r_ok["fallback_used"] is False
-    assert r_ok["output"]["summary"] == "Solid progress"
 
     # Privacy reset clears inferred profile multipliers cleanly.
     lp = StudentLearningProfile.objects.get(user=user)
@@ -184,14 +152,14 @@ def test_t19_assistant_quota_5_per_day_idempotency_injection_and_confirm_token(c
 
     request_id = str(uuid4())
     original = ask("Explain my study plan today", request_id).json()
-    assert original["result"]["source"] == "saved_plan"
+    assert original["result"]["source"] == "local_plan"
     assert original["quota"]["used"] == 1
     assert ask("Explain my study plan today", request_id).json()["quota"]["used"] == 1
 
     answer = GatewayResult(
         True,
-        "cloudflare_workers_ai",
-        "cloudflare_workers_ai",
+        "local_plan",
+        "local_plan",
         "test-model",
         {"reply": "I can pause [P1].", "action": "pause_plan", "target": "P1"},
     )
@@ -273,17 +241,10 @@ def test_second_analysis_request_reuses_the_in_flight_window(curriculum):
     user = curriculum["user"]
     _enable_v3_with_ai(user)
 
-    def simulated_provider(**kwargs):
-        repeated = run_student_analysis_48h(user, force=True)
-        assert repeated["status"] == AnalysisRun.Status.RUNNING
-        assert repeated["reused"] is True
-        raise AIGatewayError("provider_timeout")
-
-    with patch(
-        "apps.study_plans.analysis_v3.call_cloudflare_json",
-        side_effect=simulated_provider,
-    ) as provider:
+    with patch("apps.intelligence.ai_gateway.invoke_ai") as provider:
         result = run_student_analysis_48h(user)
-    assert provider.call_count == 1
+        repeated = run_student_analysis_48h(user)
+    provider.assert_not_called()
+    assert repeated["reused"] is True
     assert result["status"] == AnalysisRun.Status.FALLBACK
     assert AnalysisRun.objects.filter(user=user).count() == 1

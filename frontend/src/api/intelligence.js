@@ -403,3 +403,10 @@ export const reviewAdminAIArtifact = (artifactId, payload) =>
     body: payload,
   });
 
+
+/** @param {string} q */
+export const searchAdminAIPDFs = (q) =>
+  request(`/operations/admin/ai/pdf-approvals${buildQueryString({ q })}`);
+/** @param {{asset_id: string, checksum: string, approved: boolean, reason: string, rights_confirmed: boolean}} payload */
+export const setAdminAIPDFApproval = (payload) =>
+  request("/operations/admin/ai/pdf-approvals", { method: "POST", body: payload });

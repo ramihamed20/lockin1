@@ -235,7 +235,10 @@ def _log_payload(log: AssistantActionLog, *, quota_used: int, quota_limit: int) 
         if key not in {"conversation_reply", "question_key"}
     }
     thread_token = ""
-    if result.get("source") == "ai" and log.status != AssistantActionLog.Status.REJECTED:
+    if (
+        result.get("source") in {"ai", "local_plan"}
+        and log.status != AssistantActionLog.Status.REJECTED
+    ):
         thread_token = signing.dumps(
             {"user": str(log.user_id), "receipt": str(log.pk)}, salt=THREAD_SALT
         )
@@ -323,13 +326,33 @@ def _proposed_action(
 
 
 def _saved_plan_summary(context: PlanChatContext, language: str) -> dict[str, Any]:
+    facts = context.facts
+    total = facts["today_tasks"]
+    completed = facts["today_completed"]
+    overdue = facts["overdue_tasks"]
+    reviews = facts["due_reviews"]
+    if language == "ar":
+        reply = (
+            "الذكاء الاصطناعي غير متاح الآن. بناءً على بيانات خطتك المحفوظة، "
+            f"أنجزت {completed} من {total} مهام اليوم، ولديك {overdue} مهام متأخرة "
+            f"و{reviews} مراجعات مستحقة."
+        )
+    else:
+        reply = (
+            "AI is unavailable right now. From your saved plan, "
+            f"you completed {completed} of {total} tasks today, with {overdue} overdue "
+            f"and {reviews} reviews due."
+        )
+    next_task = next((task for task in context.tasks.values() if task.status in OPEN), None)
+    if next_task:
+        reply += (
+            f" إحدى المهام المفتوحة في خطتك: {next_task.title}."
+            if language == "ar"
+            else f" An open task in your plan is: {next_task.title}."
+        )
     return {
         "source": "saved_plan",
-        "reply": (
-            "الذكاء الاصطناعي غير متاح الآن. هذه بيانات خطتك المحفوظة."
-            if language == "ar"
-            else "AI is unavailable right now. Here is your saved plan."
-        ),
+        "reply": reply,
         "summary": {
             "total_tasks": context.facts["today_tasks"],
             "completed_tasks": context.facts["today_completed"],
@@ -415,7 +438,9 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
     previous, context_refreshed = _previous_reply(user, token, context.version)
     # Reuse read-only prose only for the same account, question and snapshot.
     question_key = (
-        salted_hmac(THREAD_SALT, f"{user.pk}:{message}").hexdigest() if not previous else ""
+        salted_hmac(THREAD_SALT + "-local-v1", f"{user.pk}:{message}").hexdigest()
+        if not previous
+        else ""
     )
     cached_reply = ""
     if question_key:
@@ -441,6 +466,8 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
         cached_reply=cached_reply,
     )
     reply = _ground_reply(context, ai.data.get("reply")) if ai.ok else ""
+    if ai.ok and ai.data.get("privacy_blocked"):
+        reply = str(ai.data["reply"])
     proposed = _proposed_action(context, ai.data) if ai.ok else None
     action = "explain_plan"
     args: dict[str, Any] = {}
@@ -459,11 +486,16 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
             current = read_plan_chat_context(user, language=language)
             if current.version == context.version:
                 action, args, label = proposed
+                tip = ai.data.get("general_guidance")
+                if isinstance(tip, str) and tip:
+                    heading = "نصيحة عامة" if language == "ar" else "General study tip"
+                    reply += f"\n\n{heading}: {tip}"
+                topic = ai.data.get("topic")
                 result = {
-                    "source": "ai",
+                    "source": "local_plan" if ai.source == "local_plan" else "ai",
                     "reply": reply,
                     "target_label": label,
-                    "conversation_reply": ai.data["reply"],
+                    "conversation_reply": f"topic:{topic}" if topic else ai.data["reply"],
                     "question_key": question_key,
                     "cached": ai.source == "cache",
                 }

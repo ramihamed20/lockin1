@@ -173,6 +173,8 @@ def respond_to_reader_page(
         )
     if not source.is_current():
         raise NotFound("This published document has changed or is unavailable.")
+    if not source.provider_use_allowed():
+        return unavailable("source_restricted")
 
     answer = gateway.data.get("structured")
     if not isinstance(answer, dict):

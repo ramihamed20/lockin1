@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import F, Q, QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -20,8 +21,16 @@ from apps.accounts.models import User
 from apps.administration.catalog import Capability
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
-from apps.content.models import LearningObject
+from apps.content.models import LearningObject, LearningObjectAsset
+from apps.content.reader_ai_approval import (
+    approval_key,
+    pdf_approved,
+    pdf_export_restricted,
+    valid_checksum,
+)
 from apps.entitlements.services import entitlement_decision
+from apps.files.models import ManagedFile
+from apps.files.services import managed_file_delivery_ready
 from apps.knowledge.models import CanonicalConcept
 from apps.system_configuration.models import ConfigurationEntry
 
@@ -179,6 +188,112 @@ class AdminAIManagementOverviewView(APIView):
             ),
         )
         return Response(snap)
+
+
+class AdminAIPDFApprovalView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @staticmethod
+    def _published_assets() -> QuerySet[LearningObjectAsset]:
+        return LearningObjectAsset.objects.filter(
+            managed_file__kind=ManagedFile.Kind.PDF,
+            role__in=("primary", "summary", "lockin_primary", "lockin_summary"),
+            version__learning_object__published_version_id=F("version_id"),
+            version__catalog_documents__is_active=True,
+        )
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request: Request) -> Response:
+        _require_admin(_user(request))
+        query = str(request.query_params.get("q", "")).strip()[:120]
+        if len(query) < 2:
+            return Response({"items": []})
+        assets = (
+            self._published_assets()
+            .filter(
+                Q(version__title__icontains=query)
+                | Q(managed_file__original_name__icontains=query)
+                | Q(managed_file__checksum_sha256__iexact=query)
+            )
+            .select_related("version", "managed_file")
+            .order_by("version__title", "role", "id")
+            .distinct()[:50]
+        )
+        items = []
+        for asset in assets:
+            file = asset.managed_file
+            checksum = file.checksum_sha256
+            eligible = (
+                valid_checksum(checksum)
+                and managed_file_delivery_ready(file)
+                and not pdf_export_restricted(checksum)
+            )
+            items.append(
+                {
+                    "asset_id": str(asset.pk),
+                    "title": asset.version.title,
+                    "role": asset.role,
+                    "filename": file.original_name,
+                    "checksum": checksum,
+                    "approved": pdf_approved(checksum),
+                    "eligible": eligible,
+                }
+            )
+        return Response({"items": items})
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT)
+    @transaction.atomic
+    def post(self, request: Request) -> Response:
+        actor = _user(request)
+        _require_admin(actor)
+        body = request.data if isinstance(request.data, dict) else {}
+        try:
+            asset_id = UUID(str(body.get("asset_id", "")))
+        except ValueError as exc:
+            raise ValidationError({"asset_id": "Expected a UUID."}) from exc
+        checksum = str(body.get("checksum", "")).lower()
+        approved = body.get("approved")
+        reason = body.get("reason")
+        if not valid_checksum(checksum) or not isinstance(approved, bool):
+            raise ValidationError("A valid checksum and approval boolean are required.")
+        if not isinstance(reason, str) or not 8 <= len(reason.strip()) <= 300:
+            raise ValidationError({"reason": "Enter a reason of 8–300 characters."})
+        asset = get_object_or_404(
+            LearningObjectAsset.objects.select_related("managed_file"),
+            pk=asset_id,
+            managed_file__kind=ManagedFile.Kind.PDF,
+        )
+        if asset.managed_file.checksum_sha256.lower() != checksum:
+            raise ValidationError("The file has changed; search again.")
+        if approved:
+            if body.get("rights_confirmed") is not True:
+                raise ValidationError("Explicit permission for Google AI processing is required.")
+            if (
+                not self._published_assets().filter(pk=asset_id).exists()
+                or not managed_file_delivery_ready(asset.managed_file)
+                or pdf_export_restricted(checksum)
+            ):
+                raise ValidationError("This PDF is not eligible for AI processing.")
+        ConfigurationEntry.objects.update_or_create(
+            key=approval_key(checksum),
+            defaults={
+                "value_type": ConfigurationEntry.ValueType.BOOLEAN,
+                "value": approved,
+                "updated_by": actor,
+            },
+        )
+        AuditRecord.objects.create(
+            actor=actor,
+            action="intelligence.ai.pdf_approval",
+            target_type="managed_file",
+            target_id=str(asset.managed_file_id),
+            metadata={
+                "checksum": checksum,
+                "approved": approved,
+                "reason": reason.strip(),
+            },
+        )
+        return Response({"approved": approved, "checksum": checksum})
 
 
 class AdminAIDiscoverModelsView(APIView):
