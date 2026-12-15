@@ -285,8 +285,7 @@ def test_admin_pdf_approval_requires_rights_and_supports_revocation(reader, sett
     listed = admin.get(endpoint, {"q": "university"})
     assert listed.status_code == 200
     assert any(
-        row["asset_id"] == str(asset.pk) and not row["approved"]
-        for row in listed.json()["items"]
+        row["asset_id"] == str(asset.pk) and not row["approved"] for row in listed.json()["items"]
     )
     assert (
         admin.post(endpoint, {**body, "rights_confirmed": False}, format="json").status_code == 400
