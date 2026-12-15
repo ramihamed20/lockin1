@@ -174,6 +174,18 @@ test("a manual check finds, downloads, and offers a new version", async () => {
   manager.stop();
 });
 
+test("a rejected concurrent check cannot hide a worker installed by another tab", async () => {
+  const { manager, registration } = setup();
+  registration.updateImpl = async () => {
+    publishUpdate(registration).finishInstall();
+    throw new Error("concurrent update request failed");
+  };
+  await manager.check({ manual: true });
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.AVAILABLE);
+  assert.equal(manager.getSnapshot().error, "");
+  manager.stop();
+});
+
 test("a waiting worker found at registration is offered immediately", () => {
   const env = fakeEnvironment();
   const manager = createUpdateManager(env);
