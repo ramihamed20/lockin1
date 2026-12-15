@@ -144,3 +144,27 @@ test("question checks distinguish repeated prompts from a different answer key",
   assert.equal(audit.duplicates[0].answers.size, 2);
   assert.equal(audit.missingPage, 3);
 });
+
+test("exam admin uses scoped Django endpoints and audited writes", async () => {
+  setup();
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), method: options.method, body: options.body ? JSON.parse(options.body) : null, csrf: new Headers(options.headers).get("X-CSRFToken") });
+    return response({ id: USER_ID, results: [], placements: [] });
+  };
+  const fields = { title: "Midterms", status: "draft" };
+  const exam = { exam_type: "theory", scheduled_on: "2027-01-15", sheet_ids: [], include_future_sheets: true };
+  await adminControlApi.examPeriods();
+  await adminControlApi.saveExamPeriod(null, fields, "Approved calendar");
+  await adminControlApi.examPeriod(USER_ID);
+  await adminControlApi.saveExamPeriod(USER_ID, fields, "Updated calendar");
+  await adminControlApi.examSubject(USER_ID, PAYMENT_ID);
+  await adminControlApi.saveExamSubject(USER_ID, PAYMENT_ID, exam, "Approved syllabus");
+  const base = "/api/v1/operations/admin/study-plan/exam-periods";
+  assert.deepEqual(calls.map(call => call.url), [base, base, base + "/" + USER_ID, base + "/" + USER_ID, base + "/" + USER_ID + "/subjects/" + PAYMENT_ID, base + "/" + USER_ID + "/subjects/" + PAYMENT_ID]);
+  assert.equal(calls[1].method, "POST");
+  assert.equal(calls[3].method, "PUT");
+  assert.equal(calls[5].method, "PUT");
+  assert.deepEqual(calls[5].body, { ...exam, reason: "Approved syllabus" });
+  assert.equal([calls[1], calls[3], calls[5]].every(call => call.csrf === "csrf-value"), true);
+});

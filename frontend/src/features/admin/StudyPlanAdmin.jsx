@@ -6,9 +6,11 @@ import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { hasOperationalCapability } from "../../lib/authz.js";
 import { formatNumber } from "../../lib/i18n.js";
 import { FormButton, humanize, MetricCard, Notice, shortDate } from "./shared.jsx";
+import ExamScheduleAdmin from "./ExamScheduleAdmin.jsx";
 
 const SECTIONS = [
   ["overview", "Overview", "نظرة عامة"],
+  ["exams", "Exam Schedule", "جدول الامتحانات"],
   ["rollout", "Cohort Rollout", "التفعيل بالدفعات"],
   ["configs", "Planner Configs", "إعدادات الخوارزمية"],
   ["difficulty", "Sheet Difficulty", "صعوبة الشيتات"],
@@ -130,6 +132,8 @@ export default function StudyPlanAdmin({ operationsSession }) {
       </div>
 
       <Notice error={notice.error} message={notice.message} />
+
+      {section === "exams" && <ExamScheduleAdmin canManage={canManage} isAr={isAr} />}
 
       {/* 1. OVERVIEW */}
       {section === "overview" && (

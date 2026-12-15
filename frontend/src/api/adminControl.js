@@ -331,6 +331,20 @@ export const adminControlApi = {
   },
 
   // Admin 3.0 Study Plan Control Center (`/api/v1/operations/admin/study-plan/*`)
+  examPeriods: (signal) => request("/operations/admin/study-plan/exam-periods", { signal }),
+  examPeriod: (periodId, signal) => request(`/operations/admin/study-plan/exam-periods/${id(periodId)}`, { signal }),
+  saveExamPeriod(periodId, fields, changeReason) {
+    const base = "/operations/admin/study-plan/exam-periods";
+    return request(periodId ? `${base}/${id(periodId)}` : base, {
+      method: periodId ? "PUT" : "POST", body: { ...fields, reason: reason(changeReason) }
+    });
+  },
+  examSubject: (periodId, subjectId, signal) => request(`/operations/admin/study-plan/exam-periods/${id(periodId)}/subjects/${id(subjectId)}`, { signal }),
+  saveExamSubject(periodId, subjectId, fields, changeReason) {
+    return request(`/operations/admin/study-plan/exam-periods/${id(periodId)}/subjects/${id(subjectId)}`, {
+      method: "PUT", body: { ...fields, reason: reason(changeReason) }
+    });
+  },
   studyPlanOverview: () => request("/operations/admin/study-plan/overview"),
   studyPlanDifficulties: () => request("/operations/admin/study-plan/difficulties"),
   updateStudyPlanDifficulties({ items, changeReason }) {
