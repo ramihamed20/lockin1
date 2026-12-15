@@ -93,9 +93,7 @@ def apply_runtime_grants(*, connection: BaseDatabaseWrapper, runtime_role: str) 
             cursor.execute(f"GRANT EXECUTE ON FUNCTION {signature} TO {role}")
 
 
-def restrict_wallet_runtime_to_reads(
-    *, connection: BaseDatabaseWrapper, runtime_role: str
-) -> None:
+def restrict_wallet_runtime_to_reads(*, connection: BaseDatabaseWrapper, runtime_role: str) -> None:
     """Remove wallet writes and privileged posting calls for the read-only rollout."""
     role = connection.ops.quote_name(validate_role_name(runtime_role))
     with connection.cursor() as cursor:
