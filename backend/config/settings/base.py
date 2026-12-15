@@ -438,12 +438,8 @@ GOOGLE_AI_FREE_MODELS = frozenset(
 )
 # Keep closed until age, regional, provider and privacy review is complete.
 GOOGLE_AI_STUDENT_APPROVED = env_bool("GOOGLE_AI_STUDENT_APPROVED", False)
-# Existing context approval does not transfer to a different provider.
-STUDY_PLAN_CONTEXT_AI_APPROVED = env_bool("STUDY_PLAN_CONTEXT_AI_APPROVED", False)
-# Private context must use a separately approved billing-enabled Google project.
-STUDY_PLAN_GOOGLE_PAID_APPROVED = env_bool("STUDY_PLAN_GOOGLE_PAID_APPROVED", False)
-STUDY_PLAN_GOOGLE_API_KEY = secret_env("STUDY_PLAN_GOOGLE_API_KEY", "")
-STUDY_PLAN_GOOGLE_MODEL = env("STUDY_PLAN_GOOGLE_MODEL", "")
+# Legacy approval is retained for diagnostics only; plan context never leaves Lock-in.
+STUDY_PLAN_CONTEXT_AI_APPROVED = False
 # PDF text may leave Lock-in only for content licensed for the approved provider.
 STARMO_APPROVED_PDF_CHECKSUMS = frozenset(
     checksum.strip().lower()
