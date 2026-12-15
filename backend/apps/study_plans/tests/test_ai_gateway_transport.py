@@ -1,10 +1,8 @@
-"""Transport and budget regressions for the study-plan AI gateway (no real network)."""
+"""Transport and budget regressions for Google study-plan AI (no real network)."""
 
-import io
 import json
 from types import SimpleNamespace
 from unittest.mock import patch
-from urllib.error import HTTPError
 
 import pytest
 
@@ -21,9 +19,9 @@ def reset_breaker():
 
 @pytest.fixture
 def provider(settings):
-    settings.STUDY_PLAN_AI_ACCOUNT_ID = "test-account"
-    settings.STUDY_PLAN_AI_API_TOKEN = "test-token"
-    settings.STUDY_PLAN_AI_MODEL = "test-model"
+    settings.GEMINI_API_KEY = "free-key"
+    settings.STUDY_PLAN_GOOGLE_API_KEY = "paid-key"
+    settings.STUDY_PLAN_GOOGLE_MODEL = "gemini-test"
     config = {
         "ai_site_daily_analysis_cap": 5,
         "ai_site_daily_assistant_cap": 3,
@@ -38,7 +36,7 @@ def provider(settings):
 
 
 def invoke():
-    return gateway.call_cloudflare_json(
+    return gateway.call_google_json(
         user=SimpleNamespace(),
         purpose="analysis",
         system_prompt="Return JSON",
@@ -46,39 +44,64 @@ def invoke():
     )
 
 
-def response(result):
-    return io.BytesIO(json.dumps({"success": True, "result": result}).encode())
+def response(text="answer", *, finish="STOP", usage=None):
+    return (
+        200,
+        json.dumps({
+            "candidates": [{
+                "finishReason": finish,
+                "content": {"parts": [
+                    {"text": "private reasoning", "thought": True},
+                    {"text": text},
+                ]},
+            }],
+            "usageMetadata": usage or {},
+        }).encode(),
+    )
 
 
 @pytest.mark.django_db
-def test_provider_success_records_budget_and_disables_stream_and_storage(provider):
-    wire = response(
-        {
-            "response": "  hello  ",
-            "usage": {"prompt_tokens": 7, "completion_tokens": 3},
-        }
-    )
-    with patch.object(gateway.urllib.request, "urlopen", return_value=wire) as send:
+def test_provider_success_records_budget_and_ignores_thoughts(provider):
+    wire = response("  hello  ", usage={
+        "promptTokenCount": 7,
+        "candidatesTokenCount": 3,
+        "thoughtsTokenCount": 2,
+    })
+    with patch.object(gateway, "_send_google_json", return_value=wire) as send:
         result = invoke()
     assert result.text == "hello"
+    assert result.provider == "google_ai_paid"
     assert result.prompt_tokens == 7
-    assert result.completion_tokens == 3
-    request = send.call_args.args[0]
-    assert request.full_url.endswith("/ai/run/test-model")
-    assert request.get_header("Authorization") == "Bearer test-token"
-    payload = json.loads(request.data)
-    assert payload["stream"] is False
-    assert payload["store"] is False
+    assert result.completion_tokens == 5
+    assert send.call_args.kwargs["key"] == "paid-key"
+    assert send.call_args.kwargs["model"] == "gemini-test"
+    body = send.call_args.kwargs["body"]
+    assert body["generationConfig"]["responseMimeType"] == "application/json"
+    assert body["systemInstruction"]["parts"][0]["text"] == "Return JSON"
     budget = StudyPlanAIBudget.objects.get()
     assert budget.analysis_calls == 1
-    assert budget.total_tokens == 10
+    assert budget.total_tokens == 12
+
+
+def test_fixed_google_host_header_and_no_redirects():
+    with patch.object(gateway, "HTTPSConnection") as connect:
+        conn = connect.return_value
+        conn.getresponse.return_value.status = 302
+        conn.getresponse.return_value.read.return_value = b""
+        status, _ = gateway._send_google_json(
+            key="paid-key", model="gemini-test", body={}, timeout=12
+        )
+        assert status == 302
+        connect.assert_called_once_with("generativelanguage.googleapis.com", timeout=12)
+        assert conn.request.call_args.args == ("POST", "/v1beta/models/gemini-test:generateContent")
+        assert conn.request.call_args.kwargs["headers"]["x-goog-api-key"] == "paid-key"
+        conn.close.assert_called_once()
 
 
 @pytest.mark.django_db
-def test_retry_reserves_a_second_call_and_supports_choices(provider):
-    wire = response({"choices": [{"message": {"content": "answer"}}]})
+def test_retry_reserves_a_second_call(provider):
     with patch.object(
-        gateway.urllib.request, "urlopen", side_effect=[TimeoutError(), wire]
+        gateway, "_send_google_json", side_effect=[TimeoutError(), response()]
     ) as send:
         assert invoke().text == "answer"
     assert send.call_count == 2
@@ -89,7 +112,7 @@ def test_retry_reserves_a_second_call_and_supports_choices(provider):
 def test_retry_cannot_exceed_daily_budget(provider):
     provider["ai_site_daily_analysis_cap"] = 1
     with (
-        patch.object(gateway.urllib.request, "urlopen", side_effect=TimeoutError()) as send,
+        patch.object(gateway, "_send_google_json", side_effect=TimeoutError()) as send,
         pytest.raises(gateway.AIGatewayError, match="site_daily_budget_exhausted"),
     ):
         invoke()
@@ -102,21 +125,38 @@ def test_retry_cannot_exceed_daily_budget(provider):
     ("payload", "code"),
     [
         (b"not-json", "invalid_provider_json"),
-        (b'{"success":false}', "provider_unsuccessful"),
-        (b'{"success":true,"result":[]}', "empty_response"),
-        (b'{"success":true,"result":"unexpected"}', "invalid_provider_json"),
-        (b'{"success":true,"result":{"response":"x","usage":"bad"}}', "invalid_provider_json"),
-        (b'{"success":true,"result":{"response":" "}}', "empty_response"),
+        (b"[]", "invalid_provider_json"),
+        (b'{"candidates":[]}', "empty_response"),
+        (b'{"candidates":"unexpected"}', "invalid_provider_json"),
+        (b'{"candidates":[{"content":{"parts":"unexpected"}}]}', "invalid_provider_json"),
+        (b'{"usageMetadata":"bad"}', "invalid_provider_json"),
         (b"x" * (gateway.MAX_RESPONSE_BYTES + 1), "response_too_large"),
     ],
 )
 def test_rejects_invalid_provider_responses(provider, payload, code):
     with (
-        patch.object(gateway.urllib.request, "urlopen", return_value=io.BytesIO(payload)),
+        patch.object(gateway, "_send_google_json", return_value=(200, payload)),
         pytest.raises(gateway.AIGatewayError, match=code),
     ):
         invoke()
     assert StudyPlanAIBudget.objects.get().total_tokens == 0
+
+
+@pytest.mark.django_db
+def test_truncated_response_counts_usage_and_is_not_delivered(provider):
+    with (
+        patch.object(
+            gateway, "_send_google_json",
+            return_value=response("", finish="MAX_TOKENS", usage={
+                "promptTokenCount": 7,
+                "candidatesTokenCount": 3,
+                "thoughtsTokenCount": 20,
+            }),
+        ),
+        pytest.raises(gateway.AIGatewayError, match="empty_or_incomplete_response"),
+    ):
+        invoke()
+    assert StudyPlanAIBudget.objects.get().total_tokens == 30
 
 
 @pytest.mark.django_db
@@ -129,9 +169,8 @@ def test_rejects_invalid_provider_responses(provider, payload, code):
     ],
 )
 def test_http_errors_are_bounded(provider, status, code, attempts):
-    error = HTTPError("https://example.test", status, "test", {}, None)
     with (
-        patch.object(gateway.urllib.request, "urlopen", side_effect=error) as send,
+        patch.object(gateway, "_send_google_json", return_value=(status, b"")) as send,
         pytest.raises(gateway.AIGatewayError, match=code),
     ):
         invoke()
@@ -166,8 +205,21 @@ def test_site_token_cap_and_independent_call_limits():
 def test_disabled_provider_is_not_contacted():
     with (
         patch.object(gateway, "is_ai_permitted", return_value=(False, "disabled")),
-        patch.object(gateway.urllib.request, "urlopen") as send,
+        patch.object(gateway, "_send_google_json") as send,
         pytest.raises(gateway.AIGatewayError, match="disabled"),
+    ):
+        invoke()
+    send.assert_not_called()
+
+
+@pytest.mark.parametrize("key", ["", "free-key"])
+def test_free_or_missing_key_never_used_for_private_context(provider, settings, key):
+    settings.STUDY_PLAN_GOOGLE_API_KEY = key
+    settings.WRITTEN_AI_ACCOUNT_ID = "configured-cloudflare"
+    settings.WRITTEN_AI_API_TOKEN = "cloudflare-key"
+    with (
+        patch.object(gateway, "_send_google_json") as send,
+        pytest.raises(gateway.AIGatewayError, match="google_paid_provider_not_configured"),
     ):
         invoke()
     send.assert_not_called()
