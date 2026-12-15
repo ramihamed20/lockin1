@@ -16,7 +16,7 @@ from apps.content.tests.test_catalog_workspace import catalog_fixture, client_fo
 from apps.content.tests.test_study_assistance import idea
 from apps.files.services import create_managed_file
 from apps.intelligence.ai_gateway import GatewayResult
-from apps.intelligence.tests.test_google_ai_integration import _grant_entitlement
+from apps.intelligence.tests.test_google_ai_integration import _grant_entitlement, _make_user
 
 URL = "/api/v1/intelligence/starmo/message"
 pytestmark = pytest.mark.django_db
@@ -263,3 +263,59 @@ def test_gateway_blocks_prompt_injection_in_the_question_and_pdf_text(reader, se
         )
         assert post(client, document).json()["status"] == "privacy_blocked"
         provider.assert_not_called()
+
+
+def test_admin_pdf_approval_requires_rights_and_supports_revocation(reader, settings):
+    document, user, _ = reader
+    settings.STARMO_APPROVED_PDF_CHECKSUMS = set()
+    checksum = document.managed_file.checksum_sha256
+    endpoint = "/api/v1/operations/admin/ai/pdf-approvals"
+    student = client_for(user)
+    admin = client_for(_make_user("reader-approval-admin@example.test", staff=True))
+    asset = document.version.assets.get(role="primary")
+    body = {
+        "asset_id": str(asset.pk),
+        "checksum": checksum,
+        "approved": True,
+        "reason": "Confirmed curriculum processing rights",
+        "rights_confirmed": True,
+    }
+    assert student.get(endpoint, {"q": "university"}).status_code == 403
+    assert student.post(endpoint, body, format="json").status_code == 403
+    listed = admin.get(endpoint, {"q": "university"})
+    assert listed.status_code == 200
+    assert any(
+        row["asset_id"] == str(asset.pk) and not row["approved"]
+        for row in listed.json()["items"]
+    )
+    assert (
+        admin.post(endpoint, {**body, "rights_confirmed": False}, format="json").status_code == 400
+    )
+    assert admin.post(endpoint, {**body, "checksum": "0" * 64}, format="json").status_code == 400
+
+    with patch("apps.intelligence.sheet_chat.invoke_ai", side_effect=model_answer) as ai:
+        assert post(student, document).json()["status"] == "source_restricted"
+        ai.assert_not_called()
+        assert admin.post(endpoint, body, format="json").status_code == 200
+        assert post(student, document).json()["status"] == "answered"
+        assert ai.call_count == 1
+
+        # A restriction supersedes an earlier approval.
+        sheet = document.version.learning_object
+        sheet.block_file_export = True
+        sheet.save(update_fields=["block_file_export"])
+        assert post(student, document).json()["status"] == "source_restricted"
+        assert admin.post(endpoint, body, format="json").status_code == 400
+        sheet.block_file_export = False
+        sheet.save(update_fields=["block_file_export"])
+
+        # Explicit revocation also wins over a legacy environment approval.
+        settings.STARMO_APPROVED_PDF_CHECKSUMS = {checksum}
+        assert (
+            admin.post(
+                endpoint, {**body, "approved": False, "rights_confirmed": False}, format="json"
+            ).status_code
+            == 200
+        )
+        assert post(student, document).json()["status"] == "source_restricted"
+        assert ai.call_count == 1
