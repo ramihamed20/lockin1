@@ -317,9 +317,9 @@ BIWEEKLY_LAUNCH_AT = env("BIWEEKLY_LAUNCH_AT", "2026-10-01T00:00:00+00:00")
 
 DEFAULT_TRIAL_PLAN_CODE = env("DEFAULT_TRIAL_PLAN_CODE", "lockin_trial")
 # Lock-in Free Access 1.0 replaces time-limited free trials with permanent
-# first-sheet-free access per subject. Default off in production until staging
-# validation completes; disabling this flag NEVER re-enables new trial creation.
-FREE_ACCESS_V1_ENABLED = env_bool("FREE_ACCESS_V1_ENABLED", False)
+# first-sheet-free access per subject. Enabled by default; an explicit
+# rollback flag NEVER re-enables new trial creation.
+FREE_ACCESS_V1_ENABLED = env_bool("FREE_ACCESS_V1_ENABLED", True)
 FREE_TRIAL_CREATION_ENABLED = False
 FREE_ACCESS_WRITTEN_AI_DAILY_LIMIT = env_int("FREE_ACCESS_WRITTEN_AI_DAILY_LIMIT", 10)
 FREE_ACCESS_WRITTEN_AI_GLOBAL_DAILY_LIMIT = env_int(
