@@ -17,6 +17,8 @@ from .production import *  # noqa: F403
 
 DEPLOYMENT_ENVIRONMENT = "staging"
 STAGING_FEATURE_PARITY = True
+if WALLET_PRODUCTION_WRITES_ENABLED:  # noqa: F405
+    raise ImproperlyConfigured("Real wallet writes cannot be configured in staging.")
 
 WALLET3_GATEWAY_ENABLED = WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED = False
 WALLET3_BANK_STATEMENTS_ENABLED = WALLET3_BANK_REFUNDS_ENABLED = False

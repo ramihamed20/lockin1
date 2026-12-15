@@ -56,3 +56,47 @@ def wallet_pilot_environment(config: object | None = None) -> bool:
 
         config = settings
     return getattr(config, "ENVIRONMENT", "") == "testing" or staging_wallet_environment(config)
+
+
+def wallet_production_environment(config: object | None = None) -> bool:
+    """Real-money profile. Never widen the synthetic pilot predicate."""
+    if config is None:
+        from django.conf import settings
+
+        config = settings
+    database = getattr(config, "DATABASES", {}).get("default", {})
+    return (
+        getattr(config, "SETTINGS_MODULE", "") == "config.settings.production"
+        and getattr(config, "DEPLOYMENT_ENVIRONMENT", "production") == "production"
+        and getattr(config, "ENVIRONMENT", "") == "production"
+        and getattr(config, "DEBUG", True) is False
+        and database.get("ENGINE") == "django.db.backends.postgresql"
+        and database.get("NAME") not in (None, "", "lockin_staging")
+        and getattr(config, "PAYMENT_PROVIDER", "") == "none"
+        and all(
+            getattr(config, flag, False) is True
+            for flag in (
+                "WALLET_PRODUCTION_SCHEMA_ENABLED",
+                "WALLET_PRODUCTION_READ_ENABLED",
+                "WALLET_PRODUCTION_WRITES_ENABLED",
+                "WALLET2_ENABLED",
+                "WALLET3_LEDGER_ENABLED",
+                "WALLET3_BANK_STATEMENTS_ENABLED",
+            )
+        )
+        and bool(getattr(config, "WALLET3_BANK_STATEMENT_KEYS", {}))
+        and not any(
+            getattr(config, flag, False)
+            for flag in (
+                "WALLET2_LIBYANA_DEMO_CARDS_ENABLED",
+                "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED",
+                "WALLET3_GATEWAY_ENABLED",
+                "LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED",
+                "LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED",
+            )
+        )
+    )
+
+
+def wallet_financial_environment(config: object | None = None) -> bool:
+    return wallet_pilot_environment(config) or wallet_production_environment(config)

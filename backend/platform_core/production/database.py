@@ -105,9 +105,7 @@ def restrict_wallet_runtime_to_reads(
         )
         for (name,) in cursor.fetchall():
             table = connection.ops.quote_name(name)
-            cursor.execute(
-                f"REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.{table} FROM {role}"
-            )
+            cursor.execute(f"REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.{table} FROM {role}")
         cursor.execute(
             "SELECT p.oid::regprocedure::text FROM pg_proc p "
             "JOIN pg_namespace n ON n.oid = p.pronamespace "

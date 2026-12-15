@@ -80,6 +80,7 @@ class Command(BaseCommand):
                 if (
                     settings.SETTINGS_MODULE == "config.settings.production"
                     and getattr(settings, "WALLET_PRODUCTION_SCHEMA_ENABLED", False) is True
+                    and getattr(settings, "WALLET_PRODUCTION_WRITES_ENABLED", False) is not True
                 ):
                     restrict_wallet_runtime_to_reads(
                         connection=connection, runtime_role=runtime_role
