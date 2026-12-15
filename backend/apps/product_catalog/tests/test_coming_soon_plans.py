@@ -28,6 +28,7 @@ def test_the_half_year_placeholder_gave_way_to_the_term_plans() -> None:
             "program_code_prefix": "dentistry-",
             "all_colleges": True,
             "all_years": True,
+            "excluded_program_codes": ["dentistry-benghazi"],
         }
 
 
