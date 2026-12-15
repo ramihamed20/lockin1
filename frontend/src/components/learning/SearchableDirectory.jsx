@@ -17,11 +17,16 @@ export function SearchableDirectory({ items, getTitle = (item) => item.title, ch
   }, [enableListAnimation, reducedMotion]);
   // Small directories need no additional controls.
   const searchable = items.length > 5 || Boolean(query);
+  function updateQuery(value) {
+    // Route entrance and user-triggered list reflow have separate owners.
+    enableListAnimation(!reducedMotion);
+    setQuery(value);
+  }
   const visible = filterDirectory(items, query, getTitle);
   return <div className="searchable-directory">
     {searchable && <div className="directory-search-controls">
-      <label className="field"><span>{copy.label}</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} autoComplete="off" dir="auto" /></label>
-      {query && <button type="button" className="btn btn-soft" onClick={() => setQuery("")}>{copy.clear}</button>}
+      <label className="field"><span>{copy.label}</span><input type="search" value={query} onChange={event => updateQuery(event.target.value)} autoComplete="off" dir="auto" /></label>
+      {query && <button type="button" className="btn btn-soft" onClick={() => updateQuery("")}>{copy.clear}</button>}
     </div>}
     {visible.length ? children(visible, reducedMotion ? undefined : animateListRef) : <p role="status">{copy.empty}</p>}
   </div>;
