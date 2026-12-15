@@ -4281,7 +4281,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const remaining = gesture.touches.size === 1 ? gesture.touches.values().next().value : null;
     const scale = pinch.renderedScale ?? pinch.initialScale;
     const compensationAnchor = remaining ? captureZoomAnchor(remaining.currentX, remaining.currentY, scale) : pinch;
-    const velocity = pinch.velocity && window.performance.now() - pinch.velocity.at < 90
+    // Touch release commits the zoom where the fingers stopped. Do not
+    // inject pinch velocity into the settling spring as a second pan.
+    // Keep wheel zoom's existing continuous-motion behavior.
+    const velocity = pinch.source === "wheel" && pinch.velocity && window.performance.now() - pinch.velocity.at < 90
       ? pinch.velocity
       : { x: 0, y: 0, scale: 0 };
     const visual = captureZoomPose(compensationAnchor, scale, { ...velocity });
@@ -4584,8 +4587,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (isTouchLikePointer(event.pointerType) && gesture.touches.has(event.pointerId)) {
       const touch = gesture.touches.get(event.pointerId);
       if (touch.resumePanAt != null && gesture.touches.size === 1) {
-        if (event.timeStamp < touch.resumePanAt) return;
-        beginPan({ ...touch, timeStamp: touch.resumePanAt }, GESTURE_DIRECTION.PENDING);
+        event.preventDefault();
+        // A remaining finger is not a new pan until it travels deliberately.
+        // Ignore release jitter without cancelling the paused zoom settlement.
+        if (event.timeStamp < touch.resumePanAt || Math.hypot(horizontalPanLocked ? 0 : event.clientX - touch.currentX, event.clientY - touch.currentY) < WORKSPACE_GESTURE.intentDistance) return;
+        beginPan({ ...touch, timeStamp: event.timeStamp }, GESTURE_DIRECTION.PENDING);
         if (!gesture.pan) return;
         gesture.pan.fromPinch = true;
         if (gesture.zoomSettle) {
@@ -4798,7 +4804,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       // Once a page extends past the viewport, swipes pan its contents instead
       // of unexpectedly turning to the next page near the fit-zoom threshold.
       const panStartPage = stageRef.current?.querySelector(`[data-workspace-page="${completedPan.startPageKey}"]`);
-      const horizontalTarget = pageDirection === "horizontal" && sheet?.pdfUrl
+      const horizontalTarget = !completedPan.fromPinch && pageDirection === "horizontal" && sheet?.pdfUrl
         && horizontalPageFitsViewport(panStartPage?.getBoundingClientRect().width, stageRef.current?.clientWidth)
         && gesture.touches.size === 0
         ? horizontalSwipeTarget(
@@ -4812,7 +4818,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       gesture.pan = null;
       gesture.mode = INTERACTION_STATE.IDLE;
       const hasElasticOffset = Math.abs(completedPan.elasticX) > .1 || Math.abs(completedPan.elasticY) > .1;
-      const releaseVelocity = pendingDirection
+      const releaseVelocity = pendingDirection || completedPan.fromPinch
         ? { x: 0, y: 0, speed: 0 }
         : lockedGestureVelocity(completedPan.direction, estimateReleaseScrollVelocity(completedPan.samples, event.timeStamp));
       if (horizontalTarget !== null) {
@@ -4831,7 +4837,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         stopSpringBack({ discard: true });
         // A flick glides on whether it came from a finger or a stylus; a mouse
         // drag stops where it is released, as on a desktop.
-        const momentumStarted = (isTouchLikePointer(event.pointerType) || event.pointerType === "pen") && !suppressMomentum && startScrollMomentum(releaseVelocity);
+        const momentumStarted = !completedPan.fromPinch && (isTouchLikePointer(event.pointerType) || event.pointerType === "pen") && !suppressMomentum && startScrollMomentum(releaseVelocity);
         if (!momentumStarted) endScrollActivity();
       }
       if (event.pointerType !== "mouse") event.preventDefault();
