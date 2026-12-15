@@ -37,10 +37,8 @@ def _topic(message: str, previous_reply: str) -> str:
     for topic, pattern in _TOPIC_PATTERNS:
         if re.search(pattern, lower):
             return topic
-    if (
-        re.fullmatch(r"(?:and|more|explain|continue|كمل|وضح|اشرح|المزيد)[.!؟? ]*", lower)
-        and previous_reply.startswith("topic:")
-    ):
+    follow_up = re.fullmatch(r"(?:and|more|explain|continue|كمل|وضح|اشرح|المزيد)[.!؟? ]*", lower)
+    if follow_up and previous_reply.startswith("topic:"):
         previous_topic = previous_reply.split(":", 1)[1]
         if previous_topic in TOPICS:
             return previous_topic
@@ -52,6 +50,10 @@ def local_plan_answer(
 ) -> dict[str, Any]:
     """Read only server-provided facts. Never forward them, or raw questions, externally."""
     ar = facts.get("language") == "ar"
+
+    def localized(arabic: str, english: str) -> str:
+        return arabic if ar else english
+
     result: dict[str, Any] = {
         "action": "explain_plan",
         "target": "",
@@ -61,10 +63,9 @@ def local_plan_answer(
     try:
         question, _ = sanitize_student_prompt_text(message, preserve_iso_dates=True)
     except PrivacyComplianceBlock:
-        result["reply"] = (
-            "أعد صياغة سؤالك عن الدراسة دون بيانات شخصية أو طلب نصيحة سريرية."
-            if ar
-            else "Please rephrase as an academic question without personal or clinical details."
+        result["reply"] = localized(
+            "أعد صياغة سؤالك عن الدراسة دون بيانات شخصية أو طلب نصيحة سريرية.",
+            "Please rephrase as an academic question without personal or clinical details.",
         )
         result["privacy_blocked"] = True
         return result
@@ -75,27 +76,23 @@ def local_plan_answer(
     plans = facts.get("plans", [])
     schedule = facts.get("schedule", {})
     open_statuses = ("planned", "in_progress")
-    open_tasks = [
-        row
-        for section in ("today", "overdue", "upcoming")
-        for row in schedule.get(section, [])
-        if row.get("status") in open_statuses
-    ]
+    open_tasks = []
+    for section in ("today", "overdue", "upcoming"):
+        rows = schedule.get(section, [])
+        open_tasks.extend(row for row in rows if row.get("status") in open_statuses)
     # Only explicit unambiguous commands may propose an existing confirmed action.
     # The existing domain service and revision fence still authorize execution.
     if re.fullmatch(r"(?:pause (?:my |the )?plan|أوقف خطتي|اوقف خطتي|إيقاف الخطة)[.! ]*", lower):
         if len(plans) == 1:
             result.update(action="pause_plan", target=plans[0]["ref"])
-            result["reply"] = (
-                "يمكنك تأكيد إيقاف الخطة، ولن تتغير قبل التأكيد."
-                if ar
-                else "Confirm to pause your plan; nothing changes before confirmation."
+            result["reply"] = localized(
+                "يمكنك تأكيد إيقاف الخطة، ولن تتغير قبل التأكيد.",
+                "Confirm to pause your plan; nothing changes before confirmation.",
             )
         else:
-            result["reply"] = (
-                "حدد الخطة التي تقصدها من صفحة إدارة الخطة."
-                if ar
-                else "Select the specific plan in Study Plan settings."
+            result["reply"] = localized(
+                "حدد الخطة التي تقصدها من صفحة إدارة الخطة.",
+                "Select the specific plan in Study Plan settings.",
             )
         result["local_only"] = True
         return result
@@ -109,33 +106,33 @@ def local_plan_answer(
             valid = False
         if len(overdue) == 1 and valid:
             result.update(
-                action="defer_today_task", target=overdue[0]["ref"], until_date=defer.group(1)
+                action="defer_today_task",
+                target=overdue[0]["ref"],
+                until_date=defer.group(1),
             )
-            result["reply"] = (
-                "أكد التأجيل أولًا." if ar else "Confirm the requested deferral first."
+            result["reply"] = localized(
+                "أكد التأجيل أولًا.",
+                "Confirm the requested deferral first.",
             )
         else:
-            result["reply"] = (
-                "حدد مهمة واحدة وتاريخًا مستقبليًا من الخطة."
-                if ar
-                else "Choose one task and a future date in the plan."
+            result["reply"] = localized(
+                "حدد مهمة واحدة وتاريخًا مستقبليًا من الخطة.",
+                "Choose one task and a future date in the plan.",
             )
         result["local_only"] = True
         return result
     if re.fullmatch(r"(?:pull next task|أضف المهمة التالية|اضف المهمة التالية)[.! ]*", lower):
         result.update(action="pull_next_task", local_only=True)
-        result["reply"] = (
-            "أكد طلب إضافة المهمة التالية أولًا."
-            if ar
-            else "Confirm before pulling the next task into today's plan."
+        result["reply"] = localized(
+            "أكد طلب إضافة المهمة التالية أولًا.",
+            "Confirm before pulling the next task into today's plan.",
         )
         return result
 
     if not plans:
-        result["reply"] = (
-            "لا توجد خطة دراسية نشطة. أنشئ خطة لتتمكن من متابعة تقدمك ومهامك."
-            if ar
-            else "You have no active study plan. Create one to track your progress and tasks."
+        result["reply"] = localized(
+            "لا توجد خطة دراسية نشطة. أنشئ خطة لتتمكن من متابعة تقدمك ومهامك.",
+            "You have no active study plan. Create one to track your progress and tasks.",
         )
         return result
 
@@ -149,13 +146,15 @@ def local_plan_answer(
     lines: list[str] = []
 
     def add(arabic: str, english: str) -> None:
-        lines.append(arabic if ar else english)
+        lines.append(localized(arabic, english))
 
     if topic in ("overview", "progress", "schedule"):
         add(
-            f"أنجزت {completed} من {total} مهام اليوم. لديك {overdue_count} مهام متأخرة، "
-            f"و{remaining} مهام متبقية في المنهج.",
-            f"You completed {completed} of {total} tasks today. "
+            f"أنجزت {completed} من {total} مهام اليوم.",
+            f"You completed {completed} of {total} tasks today.",
+        )
+        add(
+            f"لديك {overdue_count} مهام متأخرة، و{remaining} مهام متبقية في المنهج.",
             f"There are {overdue_count} overdue tasks and {remaining} remaining curriculum tasks.",
         )
     if topic in ("overview", "schedule") and open_tasks:
@@ -186,11 +185,10 @@ def local_plan_answer(
                     subject = row["subject"]
                     sample_size = row["sample_size"]
                     add(
-                        f"{subject}: تقدير الإتقان {score}% من {sample_size} إجابات؛ "
-                        "ليس درجة امتحان.",
-                        f"{subject}: mastery estimate {score}% from {sample_size} "
-                        "answers, not an exam grade.",
+                        f"{subject}: تقدير الإتقان {score}% من {sample_size} إجابات؛",
+                        f"{subject}: mastery estimate {score}% from {sample_size} answers,",
                     )
+                    add("ليس درجة امتحان.", "not an exam grade.")
             if not lines:
                 add("لا توجد تقديرات كافية بعد.", "No mastery estimates yet.")
         else:
@@ -238,10 +236,8 @@ def local_plan_answer(
             )
         decisions = evidence.get("intelligence_decisions", [])
         if decisions and decisions[0].get("reason"):
-            lines.append(
-                ("سبب توصية Intelligence: " if ar else "Intelligence recommendation: ")
-                + str(decisions[0]["reason"])[:260]
-            )
+            prefix = localized("سبب توصية Intelligence: ", "Intelligence recommendation: ")
+            lines.append(prefix + str(decisions[0]["reason"])[:260])
         if not lines:
             add(
                 "لا يوجد سبب مفصل مسجل للقرار الأخير؛ لن أخمّن.",
