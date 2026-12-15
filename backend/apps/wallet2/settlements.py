@@ -291,6 +291,8 @@ def import_statement(
             lock_bank_intent(intent_id)
         for row in sorted(credits, key=lambda item: item.reference):
             if provider == "libyana":
+                if row.intent_reference is None:
+                    raise StatementRejected("Libyana evidence must bind an exact top-up intent.")
                 # The verifier must inspect the original transaction, sender,
                 # recipient and exact request before signing.
                 matching_intent = TransferTopup.objects.filter(
