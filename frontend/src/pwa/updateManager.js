@@ -276,13 +276,28 @@ export function createUpdateManager(overrides = {}) {
     inFlightManual = manual;
     inFlight = (async () => {
       try {
-        await withTimeout(target.update(), UPDATE_REQUEST_TIMEOUT_MS);
-        await waitForInstall(target.installing);
+        // The registration is shared by every window. Join an installation
+        // already started elsewhere instead of issuing a competing update job.
+        if (!target.installing) {
+          try {
+            await withTimeout(target.update(), UPDATE_REQUEST_TIMEOUT_MS);
+          } catch (error) {
+            // A different window can start installation while update() is
+            // pending. A failed request does not mean that install failed.
+            if (!target.installing) throw error;
+          }
+        }
+        const installing = target.installing;
+        watchInstallingWorker(installing);
+        await waitForInstall(installing);
         // An automatic check started before the click must not overwrite an
         // explicit activation or a reload-required notice in a second window.
         if (!checkCanPublish()) return;
         if (hasUpdate()) {
-          set({ status: UPDATE_STATUS.AVAILABLE, lastCheckedAt: environment().now() });
+          set({ status: UPDATE_STATUS.AVAILABLE, lastCheckedAt: environment().now(), error: "" });
+        } else if (installing?.state === "redundant") {
+          // A failed precache is not evidence that this build is up to date.
+          throw new Error("download-failed");
         } else if (target.installing) {
           // Still downloading after the wait. The statechange watcher moves to
           // "available" when it finishes; do not claim "latest" meanwhile.
