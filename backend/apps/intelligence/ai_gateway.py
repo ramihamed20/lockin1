@@ -113,7 +113,10 @@ def invoke_study_plan_ai(
     if not tip.strip() or len(tip) > 600:
         return local
     return GatewayResult(
-        True, guidance.source, guidance.provider, guidance.model_id,
+        True,
+        guidance.source,
+        guidance.provider,
+        guidance.model_id,
         {**answer, "general_guidance": tip.strip()},
         latency_ms=guidance.latency_ms,
         input_tokens=guidance.input_tokens,
