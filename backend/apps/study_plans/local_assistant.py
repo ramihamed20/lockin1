@@ -25,8 +25,16 @@ _TOPIC_PATTERNS = (
     ("availability", r"\b(?:rest|availability|hours|time off)\b|راحة|راحه|متاح|ساعات"),
     ("review", r"\b(?:review|revision|reviews|recall)\b|مراجع|استرجاع"),
     ("mastery", r"\b(?:mastery|weak|weakness|understand|concept)\b|ضعف|إتقان|اتقان|مفهوم|فهم"),
-    ("progress", r"\b(?:progress|improv|improved|improving|doing|completed|readiness)\b|تقدم|تحسن|تحسنت|انجاز|إنجاز|مستوا"),
-    ("schedule", r"\b(?:today|tomorrow|task|tasks|schedule|overdue|next)\b|اليوم|بكرة|غد|مهام|مهمة|جدول|متأخر|ابدأ"),
+    (
+        "progress",
+        r"\b(?:progress|improv|improved|improving|doing|completed|readiness)\b"
+        r"|تقدم|تحسن|تحسنت|انجاز|إنجاز|مستوا",
+    ),
+    (
+        "schedule",
+        r"\b(?:today|tomorrow|task|tasks|schedule|overdue|next)\b"
+        r"|اليوم|بكرة|غد|مهام|مهمة|جدول|متأخر|ابدأ",
+    ),
 )
 
 
@@ -35,11 +43,13 @@ def _topic(message: str, previous_reply: str) -> str:
     for topic, pattern in _TOPIC_PATTERNS:
         if re.search(pattern, lower):
             return topic
-    if re.fullmatch(r"(?:and|more|explain|continue|كمل|وضح|اشرح|المزيد)[.!؟? ]*", lower):
-        if previous_reply.startswith("topic:"):
-            previous_topic = previous_reply.split(":", 1)[1]
-            if previous_topic in TOPICS:
-                return previous_topic
+    if (
+        re.fullmatch(r"(?:and|more|explain|continue|كمل|وضح|اشرح|المزيد)[.!؟? ]*", lower)
+        and previous_reply.startswith("topic:")
+    ):
+        previous_topic = previous_reply.split(":", 1)[1]
+        if previous_topic in TOPICS:
+            return previous_topic
     return "overview"
 
 
@@ -83,12 +93,14 @@ def local_plan_answer(
             result.update(action="pause_plan", target=plans[0]["ref"])
             result["reply"] = (
                 "يمكنك تأكيد إيقاف الخطة، ولن تتغير قبل التأكيد."
-                if ar else "Confirm to pause your plan; nothing changes before confirmation."
+                if ar
+                else "Confirm to pause your plan; nothing changes before confirmation."
             )
         else:
             result["reply"] = (
                 "حدد الخطة التي تقصدها من صفحة إدارة الخطة."
-                if ar else "Select the specific plan in Study Plan settings."
+                if ar
+                else "Select the specific plan in Study Plan settings."
             )
         result["local_only"] = True
         return result
@@ -103,12 +115,17 @@ def local_plan_answer(
         except (ValueError, KeyError):
             valid = False
         if len(overdue) == 1 and valid:
-            result.update(action="defer_today_task", target=overdue[0]["ref"], until_date=defer.group(1))
-            result["reply"] = "أكد التأجيل أولًا." if ar else "Confirm the requested deferral first."
+            result.update(
+                action="defer_today_task", target=overdue[0]["ref"], until_date=defer.group(1)
+            )
+            result["reply"] = (
+                "أكد التأجيل أولًا." if ar else "Confirm the requested deferral first."
+            )
         else:
             result["reply"] = (
                 "حدد مهمة واحدة وتاريخًا مستقبليًا من الخطة."
-                if ar else "Choose one task and a future date in the plan."
+                if ar
+                else "Choose one task and a future date in the plan."
             )
         result["local_only"] = True
         return result
@@ -116,14 +133,16 @@ def local_plan_answer(
         result.update(action="pull_next_task", local_only=True)
         result["reply"] = (
             "أكد طلب إضافة المهمة التالية أولًا."
-            if ar else "Confirm before pulling the next task into today's plan."
+            if ar
+            else "Confirm before pulling the next task into today's plan."
         )
         return result
 
     if not plans:
         result["reply"] = (
             "لا توجد خطة دراسية نشطة. أنشئ خطة لتتمكن من متابعة تقدمك ومهامك."
-            if ar else "You have no active study plan. Create one to track your progress and tasks."
+            if ar
+            else "You have no active study plan. Create one to track your progress and tasks."
         )
         return result
 
@@ -140,16 +159,15 @@ def local_plan_answer(
         lines.append(
             f"أنجزت {completed} من {total} مهام اليوم. لديك {overdue_count} مهام متأخرة، "
             f"و{remaining} مهام متبقية في المنهج."
-            if ar else
-            f"You completed {completed} of {total} tasks today. "
+            if ar
+            else f"You completed {completed} of {total} tasks today. "
             f"There are {overdue_count} overdue tasks and {remaining} remaining curriculum tasks."
         )
     if topic in ("overview", "schedule") and open_tasks:
         row = open_tasks[0]
         ref = row["ref"]
         lines.append(
-            f"إحدى مهامك المفتوحة هي [{ref}]."
-            if ar else f"One of your open tasks is [{ref}]."
+            f"إحدى مهامك المفتوحة هي [{ref}]." if ar else f"One of your open tasks is [{ref}]."
         )
     if topic in ("overview", "exams"):
         exams = sorted(facts.get("exams", []), key=lambda row: row["date"])
@@ -157,23 +175,27 @@ def local_plan_answer(
             row = exams[0]
             lines.append(
                 f"أقرب امتحان منشور: {row['subject']} بتاريخ {row['date']}."
-                if ar else f"Next published exam: {row['subject']} on {row['date']}."
+                if ar
+                else f"Next published exam: {row['subject']} on {row['date']}."
             )
         else:
             lines.append(
                 "لا توجد مواعيد امتحانات قادمة منشورة."
-                if ar else "No upcoming published exam dates are available."
+                if ar
+                else "No upcoming published exam dates are available."
             )
     if topic in ("progress", "mastery"):
         if estimates:
             for row in estimates[:3]:
                 score = row.get("mastery_score")
                 if score is not None:
+                    subject = row["subject"]
+                    sample_size = row["sample_size"]
                     lines.append(
-                        f"{row['subject']}: تقدير الإتقان {score}% من {row['sample_size']} إجابات؛ "
+                        f"{subject}: تقدير الإتقان {score}% من {sample_size} إجابات؛ "
                         "ليس درجة امتحان."
-                        if ar else
-                        f"{row['subject']}: mastery estimate {score}% from {row['sample_size']} "
+                        if ar
+                        else f"{subject}: mastery estimate {score}% from {sample_size} "
                         "answers, not an exam grade."
                     )
             if not lines:
@@ -181,17 +203,18 @@ def local_plan_answer(
         else:
             lines.append(
                 "لا توجد أدلة إتقان كافية بعد."
-                if ar else "There is not enough mastery evidence yet."
+                if ar
+                else "There is not enough mastery evidence yet."
             )
         if re.search(r"improv|تحسن", lower):
             lines.append(
                 "هذا التقدير الحالي؛ لا أستطيع إثبات التحسن دون مقارنة زمنية."
-                if ar else "This is the current estimate; improvement needs a historical comparison."
+                if ar
+                else "This is the current estimate; improvement needs a historical comparison."
             )
     if topic in ("overview", "review"):
         lines.append(
-            f"لديك {reviews} مراجعات مستحقة."
-            if ar else f"You have {reviews} reviews due."
+            f"لديك {reviews} مراجعات مستحقة." if ar else f"You have {reviews} reviews due."
         )
     if topic == "availability":
         availability = facts.get("availability", {})
@@ -199,18 +222,21 @@ def local_plan_answer(
         if daily is not None:
             lines.append(
                 f"الوقت الدراسي الأساسي المضبوط: {daily} دقيقة يوميًا."
-                if ar else f"Your configured baseline is {daily} study minutes per day."
+                if ar
+                else f"Your configured baseline is {daily} study minutes per day."
             )
-        rests = [day for day, minutes in availability.get("date_overrides", {}).items() if minutes == 0]
+        rests = [
+            day for day, minutes in availability.get("date_overrides", {}).items() if minutes == 0
+        ]
         if rests:
             dates = "، ".join(rests[:3]) if ar else ", ".join(rests[:3])
             lines.append(
-                f"أيام الراحة المحددة: {dates}."
-                if ar else f"Configured rest dates: {dates}."
+                f"أيام الراحة المحددة: {dates}." if ar else f"Configured rest dates: {dates}."
             )
         lines.append(
             "يمكن تعديل الأوقات من إعدادات الخطة."
-            if ar else "Adjust availability in Study Plan settings."
+            if ar
+            else "Adjust availability in Study Plan settings."
         )
     if topic == "reasons":
         decision = facts.get("latest_planning_decision") or {}
@@ -218,7 +244,8 @@ def local_plan_answer(
         if "rest_day" in codes:
             lines.append(
                 "آخر قرار تخطيط مسجل يراعي يوم الراحة."
-                if ar else "The latest recorded planning decision accounts for a rest day."
+                if ar
+                else "The latest recorded planning decision accounts for a rest day."
             )
         decisions = evidence.get("intelligence_decisions", [])
         if decisions and decisions[0].get("reason"):
@@ -229,7 +256,8 @@ def local_plan_answer(
         if not lines:
             lines.append(
                 "لا يوجد سبب مفصل مسجل للقرار الأخير؛ لن أخمّن."
-                if ar else "No detailed reason is recorded for the latest decision; I won't guess."
+                if ar
+                else "No detailed reason is recorded for the latest decision; I won't guess."
             )
 
     result["reply"] = " ".join(lines)[:1200]
