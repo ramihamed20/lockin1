@@ -1,3 +1,25 @@
+## 15 December 2026 — Touch pinch release evidence review (pre-deployment)
+
+Compared `5b24ccb7` against the previous verified reader source. Its only runtime
+changes suppress touch-pinch release velocity, require existing gesture-intent
+distance before the remaining finger starts panning, and prevent that continuation
+from triggering inertial scroll or horizontal page turning. Wheel zoom and normal
+single-finger scroll retain their existing paths.
+
+Reviewed the published reader, private notes, original PDF and conditional
+Active Study / custom study / Pomodoro help entries watching
+`frontend/src/pages/CatalogFocusWorkspace.jsx`. The patch does not change
+content entitlement, study-mode readiness, grading, question availability, PDF
+bytes, annotation persistence, sharing or synchronization semantics. No public
+copy, availability, or crawler policy has changed. The existing digest was
+recomputed and matched before replacing only that watched SHA-256 with
+`bfbd8746b053105f259352ccd4d6c50a0085325071a8ca83aaadde95ac912e0e`
+(UTF-8, normalized LF).
+
+This is a source-diff and claims review, not an executed browser test or device
+acceptance. The new staggered-release regression test still requires execution.
+The public evidence gate and all required CI checks remain enabled.
+
 ## 15 December 2026 — Pinch focal Y and orientation reading-position review (pre-deployment)
 
 Reviewed the exact diff in `frontend/src/pages/CatalogFocusWorkspace.jsx`:
