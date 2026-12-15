@@ -1,0 +1,19 @@
+name: PR 152 Ruff diagnostic
+on:
+  push:
+    branches: [diagnostics/pr152-ruff-format]
+    paths: [.github/workflows/pr152-ruff-diagnostic.yml]
+permissions:
+  contents: read
+jobs:
+  format-diff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --disable-pip-version-check ruff==0.15.21
+      - run: python -m ruff format --diff apps/study_plans/local_assistant.py
+        working-directory: backend
