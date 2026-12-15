@@ -205,8 +205,7 @@ class AdminExamPeriodDetailView(AdminStudyPlanBaseView):
             {
                 **_period_payload(period),
                 "subjects": [
-                    {"id": str(subject.pk), "title": subject.title}
-                    for subject in _subjects(period)
+                    {"id": str(subject.pk), "title": subject.title} for subject in _subjects(period)
                 ],
             }
         )
@@ -267,9 +266,7 @@ class AdminExamSubjectView(AdminStudyPlanBaseView):
                 # Retain archived sheets already explicitly selected, but do not
                 # allow a new ID from another subject or an unpublished sheet.
                 allowed = set(
-                    _available_sheets(subject)
-                    .filter(pk__in=sheet_ids)
-                    .values_list("pk", flat=True)
+                    _available_sheets(subject).filter(pk__in=sheet_ids).values_list("pk", flat=True)
                 )
                 allowed.update(UUID(pk) for pk in previous["sheet_ids"])
                 if not sheet_ids.issubset(allowed):
@@ -302,9 +299,7 @@ class AdminExamSubjectView(AdminStudyPlanBaseView):
                     target_id=str(row.pk),
                     reason=reason,
                     source="admin_study_plan",
-                    previous_state={
-                        key: val for key, val in previous.items() if key != "sheets"
-                    },
+                    previous_state={key: val for key, val in previous.items() if key != "sheets"},
                     new_state={key: val for key, val in payload.items() if key != "sheets"},
                 )
         except IntegrityError as exc:
