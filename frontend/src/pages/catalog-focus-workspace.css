@@ -395,7 +395,7 @@ button.workspace-v2-mode-card:disabled { opacity: .55; cursor: progress; }
 .workspace-v2-quiz-dialog h2 { max-width: 620px; color: var(--workspace-chrome-text); text-wrap: pretty; }
 .workspace-v2-answer-list { display: grid; }
 .workspace-v2-answer-list button { width: 100%; display: grid; align-items: center; cursor: pointer; text-align: start; }
-.workspace-v2-answer-list button > span { display: grid; place-items: center; }
+.workspace-v2-answer-list button > span:first-child { display: grid; place-items: center; }
 .workspace-v2-answer-list button.is-selected { border-color: var(--workspace-gold); }
 @media (hover: hover) and (pointer: fine) {
   .workspace-v2-answer-list button:hover:not(.is-selected) { border-color: var(--accent-border); background: var(--workspace-control-hover); }
