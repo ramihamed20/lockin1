@@ -35,7 +35,6 @@ import { PwaLifecycleProvider } from "./pwa/PwaLifecycleProvider.jsx";
 import { BUILD_INFO } from "./pwa/buildInfo.js";
 import { installInteractionRuntime } from "./lib/interaction.js";
 import { installViewportSync } from "./lib/viewport.js";
-import { installClientErrorReporting } from "./lib/clientErrorReporting.js";
 import { loadLocaleMessages } from "./lib/i18n.js";
 import { authApi, prefetchSignInData } from "./lib/api.js";
 import { getSessionMarker } from "./api/client.js";
@@ -58,7 +57,15 @@ installInteractionRuntime();
 // on the first painted frame. The application's height is owned by CSS, so the
 // layout is never waiting on this.
 installViewportSync();
-installClientErrorReporting();
+// Register immediately; load the telemetry implementation only on an error.
+function reportBootError(type, error) {
+  const { hash, pathname } = window.location;
+  void import("./lib/clientErrorReporting.js")
+    .then(({ reportClientError }) => reportClientError(type, error, { hash, pathname }))
+    .catch(() => {});
+}
+window.addEventListener("error", event => reportBootError("error", event.error || { name: "ScriptError" }));
+window.addEventListener("unhandledrejection", event => reportBootError("unhandledrejection", event.reason));
 // `__LOCKIN_BUILD__` in the console answers "which build is this device on?"
 // when diagnosing a stale deployment. Settings shows the same values.
 window.__LOCKIN_BUILD__ = BUILD_INFO;
