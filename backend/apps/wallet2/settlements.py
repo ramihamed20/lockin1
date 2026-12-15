@@ -24,6 +24,7 @@ from .services import WalletUnavailable
 
 MAX_STATEMENT_BYTES = 65_536
 BANK_REFERENCE_PREFIX = "bank:statement:"
+LIBYANA_REFERENCE_PREFIX = "libyana:carrier:"
 BANK_MATCH_WINDOW = timedelta(days=3)
 _ALIAS = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}", re.ASCII)
 _KEY_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}", re.ASCII)
@@ -41,6 +42,19 @@ def bank_statements_enabled() -> bool:
         (getattr(settings, "ENVIRONMENT", "") == "testing" or wallet_production_environment())
         and getattr(settings, "WALLET2_ENABLED", False) is True
         and getattr(settings, "WALLET3_BANK_STATEMENTS_ENABLED", False) is True
+        and connection.vendor == "postgresql"
+    )
+
+
+def libyana_statements_enabled() -> bool:
+    return (
+        getattr(settings, "SETTINGS_MODULE", "") == "config.settings.production"
+        and getattr(settings, "DEPLOYMENT_ENVIRONMENT", "production") == "production"
+        and getattr(settings, "ENVIRONMENT", "") == "production"
+        and getattr(settings, "DEBUG", True) is False
+        and getattr(settings, "WALLET_PRODUCTION_SCHEMA_ENABLED", False) is True
+        and getattr(settings, "WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED", False) is True
+        and bool(getattr(settings, "WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS", {}))
         and connection.vendor == "postgresql"
     )
 
@@ -177,44 +191,86 @@ class BankStatementAdapter:
     @staticmethod
     @sensitive_variables("body", "payload")
     def verify(*, body: bytes, key_id: str, signature: bytes) -> tuple[str, list[BankCredit]]:
-        if not _KEY_ID.fullmatch(key_id) or not _SIGNATURE.fullmatch(signature):
-            raise StatementRejected("Invalid statement signature metadata.")
-        keys = getattr(settings, "WALLET3_BANK_STATEMENT_KEYS", {})
-        key = keys.get(key_id) if isinstance(keys, dict) else None
-        if (
-            not isinstance(key, (list, tuple))
-            or len(key) != 2
-            or not isinstance(key[0], str)
-            or not _ALIAS.fullmatch(key[0])
-            or not isinstance(key[1], str)
-            or not _PUBLIC_KEY.fullmatch(key[1])
-        ):
-            raise StatementRejected("Bank statement signing key unavailable.")
-        recipient, public_key = key
-        try:
-            Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_key)).verify(
-                bytes.fromhex(signature.decode("ascii")),
-                f"lockin-settlement/bank/v1\n{key_id}\n".encode("ascii") + body,
+        return _verify_credit_statement(
+            body=body,
+            key_id=key_id,
+            signature=signature,
+            provider="bank",
+            keys=getattr(settings, "WALLET3_BANK_STATEMENT_KEYS", {}),
+        )
+
+
+class LibyanaStatementAdapter:
+    @staticmethod
+    @sensitive_variables("body", "payload")
+    def verify(*, body: bytes, key_id: str, signature: bytes) -> tuple[str, list[BankCredit]]:
+        return _verify_credit_statement(
+            body=body,
+            key_id=key_id,
+            signature=signature,
+            provider="libyana",
+            keys=getattr(settings, "WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS", {}),
+        )
+
+
+@sensitive_variables("body", "payload")
+def _verify_credit_statement(
+    *, body: bytes, key_id: str, signature: bytes, provider: str, keys: object
+) -> tuple[str, list[BankCredit]]:
+    if not _KEY_ID.fullmatch(key_id) or not _SIGNATURE.fullmatch(signature):
+        raise StatementRejected("Invalid statement signature metadata.")
+    key = keys.get(key_id) if isinstance(keys, dict) else None
+    if (
+        not isinstance(key, (list, tuple))
+        or len(key) != 2
+        or not isinstance(key[0], str)
+        or not _ALIAS.fullmatch(key[0])
+        or not isinstance(key[1], str)
+        or not _PUBLIC_KEY.fullmatch(key[1])
+    ):
+        raise StatementRejected("Bank statement signing key unavailable.")
+    recipient, public_key = key
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_key)).verify(
+            bytes.fromhex(signature.decode("ascii")),
+            f"lockin-settlement/{provider}/v1\n{key_id}\n".encode("ascii") + body,
+        )
+        payload = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_keys)
+    except (InvalidSignature, ValueError, RecursionError):
+        raise StatementRejected("Invalid bank statement signature or encoding.") from None
+    if (
+        not isinstance(payload, dict)
+        or set(payload) != {"recipient", "credits"}
+        or payload["recipient"] != recipient
+        or not isinstance(payload["credits"], list)
+        or not 1 <= len(payload["credits"]) <= 100
+    ):
+        raise StatementRejected("Invalid bank statement or recipient.")
+    now = timezone.now()
+    credits = [_bank_credit(row, recipient=recipient, now=now) for row in payload["credits"]]
+    if len({credit.reference for credit in credits}) != len(credits):
+        raise StatementRejected("Repeated credit in statement.")
+    if provider == "libyana":
+        if any(credit.purpose != "topup" or credit.intent_reference is None for credit in credits):
+            raise StatementRejected("Libyana evidence must bind an exact top-up intent.")
+        prefix = f"{BANK_REFERENCE_PREFIX}{recipient}:"
+        credits = [
+            BankCredit(
+                LIBYANA_REFERENCE_PREFIX + credit.reference.removeprefix(prefix),
+                credit.intent_reference,
+                credit.amount_millimes,
+                credit.occurred_at,
+                credit.purpose,
             )
-            payload = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_keys)
-        except (InvalidSignature, ValueError, RecursionError):
-            raise StatementRejected("Invalid bank statement signature or encoding.") from None
-        if (
-            not isinstance(payload, dict)
-            or set(payload) != {"recipient", "credits"}
-            or payload["recipient"] != recipient
-            or not isinstance(payload["credits"], list)
-            or not 1 <= len(payload["credits"]) <= 100
-        ):
-            raise StatementRejected("Invalid bank statement or recipient.")
-        now = timezone.now()
-        credits = [_bank_credit(row, recipient=recipient, now=now) for row in payload["credits"]]
-        if len({credit.reference for credit in credits}) != len(credits):
-            raise StatementRejected("Repeated credit in statement.")
-        return recipient, credits
+            for credit in credits
+        ]
+    return recipient, credits
 
 
-_ADAPTERS = {"bank": BankStatementAdapter()}
+_ADAPTERS: dict[str, BankStatementAdapter | LibyanaStatementAdapter] = {
+    "bank": BankStatementAdapter(),
+    "libyana": LibyanaStatementAdapter(),
+}
 
 
 @sensitive_variables("body")
@@ -222,7 +278,8 @@ def import_statement(
     *, provider: str, body: bytes, key_id: str, signature: bytes
 ) -> tuple[int, int]:
     adapter = _ADAPTERS.get(provider)
-    if not bank_statements_enabled() or adapter is None:
+    enabled = libyana_statements_enabled() if provider == "libyana" else bank_statements_enabled()
+    if not enabled or adapter is None:
         raise StatementRejected("Provider statement intake is disabled.")
     if not 0 < len(body) <= MAX_STATEMENT_BYTES:
         raise StatementRejected("Statement exceeds the intake size limit.")
@@ -233,6 +290,24 @@ def import_statement(
         for intent_id in sorted({row.intent_reference for row in credits if row.intent_reference}):
             lock_bank_intent(intent_id)
         for row in sorted(credits, key=lambda item: item.reference):
+            if provider == "libyana":
+                if row.intent_reference is None:
+                    raise StatementRejected("Libyana evidence must bind an exact top-up intent.")
+                # The verifier must inspect the original transaction, sender,
+                # recipient and exact request before signing.
+                matching_intent = TransferTopup.objects.filter(
+                    pk=row.intent_reference,
+                    channel=TransferTopup.Channel.LIBYANA,
+                    amount_millimes=row.amount_millimes,
+                    status__in=(TransferTopup.Status.PENDING, TransferTopup.Status.REVIEW),
+                    created_at__lte=row.occurred_at,
+                    created_at__gt=row.occurred_at - BANK_MATCH_WINDOW,
+                ).exists()
+                known_reference = ProviderSettlement.objects.filter(
+                    reference=row.reference, provider="libyana"
+                ).exists()
+                if not matching_intent and not known_reference:
+                    raise StatementRejected("No matching Libyana top-up intent.")
             values = {
                 "provider": provider,
                 "recipient": recipient,
