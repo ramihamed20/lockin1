@@ -235,7 +235,7 @@ def _log_payload(log: AssistantActionLog, *, quota_used: int, quota_limit: int) 
         if key not in {"conversation_reply", "question_key"}
     }
     thread_token = ""
-    if result.get("source") == "ai" and log.status != AssistantActionLog.Status.REJECTED:
+    if result.get("source") in {"ai", "local_plan"} and log.status != AssistantActionLog.Status.REJECTED:
         thread_token = signing.dumps(
             {"user": str(log.user_id), "receipt": str(log.pk)}, salt=THREAD_SALT
         )
@@ -435,7 +435,7 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
     previous, context_refreshed = _previous_reply(user, token, context.version)
     # Reuse read-only prose only for the same account, question and snapshot.
     question_key = (
-        salted_hmac(THREAD_SALT + "-google", f"{user.pk}:{message}").hexdigest()
+        salted_hmac(THREAD_SALT + "-local-v1", f"{user.pk}:{message}").hexdigest()
         if not previous
         else ""
     )
@@ -463,23 +463,13 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
         cached_reply=cached_reply,
     )
     reply = _ground_reply(context, ai.data.get("reply")) if ai.ok else ""
+    if ai.ok and ai.data.get("privacy_blocked"):
+        reply = str(ai.data["reply"])
     proposed = _proposed_action(context, ai.data) if ai.ok else None
     action = "explain_plan"
     args: dict[str, Any] = {}
     label = ""
     result = _saved_plan_summary(context, language)
-    if ai.fallback_reason in {
-        "private_google_approval_required",
-        "student_approval_required",
-        "google_paid_provider_not_configured",
-        "google_gateway_disabled",
-        "google_starmo_disabled",
-    }:
-        result["reply"] = (
-            "إعداد Google AI لمساعد الخطة غير مكتمل. "
-            if language == "ar"
-            else "Google AI setup for the plan assistant is incomplete. "
-        ) + result["reply"]
     if ai.fallback_reason.startswith("privacy_blocked:"):
         result["reply"] = (
             "أعد صياغة سؤالك عن خطتك الدراسية دون بيانات شخصية."
@@ -493,11 +483,17 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
             current = read_plan_chat_context(user, language=language)
             if current.version == context.version:
                 action, args, label = proposed
+                tip = ai.data.get("general_guidance")
+                if isinstance(tip, str) and tip:
+                    heading = "نصيحة عامة" if language == "ar" else "General study tip"
+                    reply += f"\n\n{heading}: {tip}"
                 result = {
-                    "source": "ai",
+                    "source": "local_plan" if ai.source == "local_plan" else "ai",
                     "reply": reply,
                     "target_label": label,
-                    "conversation_reply": ai.data["reply"],
+                    "conversation_reply": (
+                        f'topic:{ai.data["topic"]}' if ai.data.get("topic") else ai.data["reply"]
+                    ),
                     "question_key": question_key,
                     "cached": ai.source == "cache",
                 }
