@@ -211,6 +211,9 @@ export function createUpdateManager(overrides = {}) {
         if (worker.state !== "installing") done();
       }
       worker.addEventListener("statechange", onChange);
+      // The other client may have completed installation between the first
+      // state read and subscription. Do not wait for an event already fired.
+      onChange();
     });
   }
 
@@ -289,7 +292,12 @@ export function createUpdateManager(overrides = {}) {
         }
       } catch {
         if (!checkCanPublish()) return;
-        if (environment().isOffline()) {
+        // Another tab can finish installation while this tab’s update()
+        // rejects or times out. The registration is authoritative: never
+        // overwrite an actually available update with a stale check error.
+        if (hasUpdate()) {
+          set({ status: UPDATE_STATUS.AVAILABLE, lastCheckedAt: environment().now(), error: "" });
+        } else if (environment().isOffline()) {
           set({ status: UPDATE_STATUS.OFFLINE });
         } else if (manual) {
           set({ status: UPDATE_STATUS.ERROR, error: "check-failed" });
