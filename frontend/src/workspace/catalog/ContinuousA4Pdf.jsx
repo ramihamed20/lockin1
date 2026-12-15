@@ -533,7 +533,6 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
  *   stageRef: import("react").RefObject<HTMLDivElement>,
  *   documentRootRef: import("react").RefObject<HTMLDivElement>,
  *   onlineOnly?: boolean,
- *   deferRaster?: boolean,
  *   onPageCount: (count: number) => void,
  *   onDocumentReady?: () => void,
  *   onDocumentLoaded?: (documentProxy: any) => void,
@@ -546,7 +545,6 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
 export function ContinuousA4Pdf({
   pdfUrl,
   onlineOnly = false,
-  deferRaster = false,
   pageCount,
   visiblePageStart = 1,
   visiblePageCount = pageCount,
@@ -759,33 +757,6 @@ export function ContinuousA4Pdf({
 
   const gestureActiveRef = useRef(false);
   const loadTimingRef = useRef(null);
-  // Rendering effects depend on this callback; parent commits must not
-  // cancel an in-flight PDF.js render merely to report timing.
-  const handlePageRendered = useCallback((pageRenderMs) => {
-    const timing = loadTimingRef.current;
-    if (timing && !timing.recordedFirstPaint) {
-      timing.recordedFirstPaint = true;
-      const now = window.performance.now();
-      const prevSeq = /** @type {any} */ (window).__LOCKIN_LAST_PDF_TIMING__?.seq || 0;
-      /** @type {any} */ (window).__LOCKIN_LAST_PDF_TIMING__ = {
-        seq: prevSeq + 1,
-        pdfUrl: timing.pdfUrl,
-        preparedHit: timing.preparedHit,
-        sourceKind: timing.sourceKind,
-        pageCount: timing.pageCount,
-        pageRenderMs: Math.round(Number(pageRenderMs) || 0),
-        libraryMs: timing.libraryMs,
-        storageMs: timing.storageMs,
-        integrityMs: timing.integrityMs,
-        sourceMs: timing.sourceMs,
-        parseMs: timing.parseMs,
-        geometryMs: timing.geometryMs,
-        firstRenderMs: Math.round(now - timing.readyAt),
-        totalReaderMs: Math.round(now - timing.started),
-      };
-    }
-    onPdfPageRendered?.(pageRenderMs);
-  }, [onPdfPageRendered]);
   const setRenderSuspension = useCallback((reason, value, { renderOnResume = true } = {}) => {
     if (suspensionRef.current[reason] === value) return;
     suspensionRef.current[reason] = value;
@@ -1538,7 +1509,7 @@ export function ContinuousA4Pdf({
             }}
             aria-label={entry.kind === "virtual" ? `${entry.background} workspace page after PDF page ${entry.pdfPage}` : `PDF page ${entry.pdfPage} of ${pageCount}`}
           >
-            {entry.kind === "pdf" && !deferRaster && paneActive && (pagesToRender.has(entry.pdfPage) || Math.abs(entry.pdfPage - primaryPage) <= renderReach * 2) && <A4PdfCanvas
+            {entry.kind === "pdf" && paneActive && (pagesToRender.has(entry.pdfPage) || Math.abs(entry.pdfPage - primaryPage) <= renderReach * 2) && <A4PdfCanvas
               documentProxy={documentProxy}
               pageNumber={entry.pdfPage}
               pageAspectRatio={pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio}
@@ -1551,10 +1522,34 @@ export function ContinuousA4Pdf({
               priority={entry.pdfPage === primaryPage ? 0 : Math.abs(entry.pdfPage - primaryPage) * 10 + (entry.pdfPage < primaryPage ? 1 : 0)}
               renderQueue={renderQueueRef.current}
               onPageGeometry={commitPageGeometry}
-              onPageRendered={handlePageRendered}
+              onPageRendered={(pageRenderMs) => {
+                const timing = loadTimingRef.current;
+                if (timing && !timing.recordedFirstPaint) {
+                  timing.recordedFirstPaint = true;
+                  const now = window.performance.now();
+                  const prevSeq = /** @type {any} */ (window).__LOCKIN_LAST_PDF_TIMING__?.seq || 0;
+                  /** @type {any} */ (window).__LOCKIN_LAST_PDF_TIMING__ = {
+                    seq: prevSeq + 1,
+                    pdfUrl: timing.pdfUrl,
+                    preparedHit: timing.preparedHit,
+                    sourceKind: timing.sourceKind,
+                    pageCount: timing.pageCount,
+                    pageRenderMs: Math.round(Number(pageRenderMs) || 0),
+                    libraryMs: timing.libraryMs,
+                    storageMs: timing.storageMs,
+                    integrityMs: timing.integrityMs,
+                    sourceMs: timing.sourceMs,
+                    parseMs: timing.parseMs,
+                    geometryMs: timing.geometryMs,
+                    firstRenderMs: Math.round(now - timing.readyAt),
+                    totalReaderMs: Math.round(now - timing.started),
+                  };
+                }
+                onPdfPageRendered?.(pageRenderMs);
+              }}
               onPageOutcome={notePageOutcome}
             />}
-            {!deferRaster && (entry.kind === "virtual" || pagesToRender.has(entry.pdfPage)) && renderPageOverlay(entry.key, entry.kind === "virtual" ? A4_PAGE_RATIO : pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio)}
+            {(entry.kind === "virtual" || pagesToRender.has(entry.pdfPage)) && renderPageOverlay(entry.key, entry.kind === "virtual" ? A4_PAGE_RATIO : pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio)}
             {entry.kind === "pdf" && documentProxy && failedPages.has(entry.pdfPage) && <div className="workspace-v2-a4-status" role="alert">
               <p>Page {entry.pdfPage} could not be drawn.</p>
               <button type="button" onClick={() => retryPage(entry.pdfPage)}>Retry page {entry.pdfPage}</button>

@@ -1108,29 +1108,20 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }, [currentTabId, personal, showWorkspaceTabs, studyMode, updateWorkspaceTabs, whiteboard]);
   const chooseActiveStudyRef = useRef(/** @type {null | ((difficulty?: string, options?: { resuming?: boolean, settings?: any, replaceExisting?: boolean }) => Promise<void>)} */ (null));
   const activeEntryCheckedRef = useRef("");
-  const explicitStudyChoiceRef = useRef("");
-  const resumeGenerationRef = useRef(0);
-  const activeStartRef = useRef(/** @type {object | null} */ (null));
-  useEffect(() => () => {
-    resumeGenerationRef.current += 1;
-    activeEntryCheckedRef.current = "";
-    activeStartRef.current = null;
-  }, [activeEntryKey]);
 
   // A sheet left with "Save" reopens in that run, once the reader has restored
   // its saved view. A run that has since finished or gone falls back to Normal.
   useEffect(() => {
-    if (summaryMode || !restored || !sheet?.learningObjectId || activeEntryCheckedRef.current === activeEntryKey || explicitStudyChoiceRef.current === activeEntryKey) return;
+    if (summaryMode || !restored || !sheet?.learningObjectId || activeEntryCheckedRef.current === activeEntryKey) return;
     const entryKey = activeEntryKey;
-    const generation = resumeGenerationRef.current;
     activeEntryCheckedRef.current = entryKey;
     const saved = readActiveStudyEntry(entryKey);
     if (!saved) return;
     const { difficulty } = saved;
-    // An explicit choice or a change of document invalidates this check.
+    // Only a move to another sheet abandons the check; a re-render does not.
     managedStudyApi.getManagedActiveStudyAvailability(sheet.learningObjectId, sheetEdition?.edition)
       .then((payload) => {
-        if (activeEntryCheckedRef.current !== entryKey || resumeGenerationRef.current !== generation || explicitStudyChoiceRef.current === entryKey) return;
+        if (activeEntryCheckedRef.current !== entryKey) return;
         setActiveStudyAvailability(payload);
         const item = (/** @type {any[]} */ (payload?.difficulties) || []).find((entry) => entry.difficulty === difficulty);
         if (item?.status !== "ready" || savedStudyProgress(saved, item)?.status !== "active") {
@@ -1165,10 +1156,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }, [activeStudy, activeQuiz]);
 
   useEffect(() => {
-    if (summaryMode || !modeDialogOpen || !sheet?.learningObjectId) {
-      setActiveStudyAvailabilityLoading(false);
-      return undefined;
-    }
+    if (summaryMode || !modeDialogOpen || !sheet?.learningObjectId) return undefined;
     let cancelled = false;
     setActiveStudyAvailabilityLoading(true);
     managedStudyApi.getManagedActiveStudyAvailability(sheet.learningObjectId, sheetEdition?.edition)
@@ -5885,12 +5873,6 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   chooseActiveStudyRef.current = chooseActiveStudy;
 
   function chooseNormalStudy() {
-    explicitStudyChoiceRef.current = activeEntryKey;
-    resumeGenerationRef.current += 1;
-    if (activeStartRef.current) {
-      activeStartRef.current = null;
-      setActiveStudyBusy(false);
-    }
     clearActiveStudyEntry(activeEntryKey);
     setStudyMode("normal");
     setModeDialogOpen(false);
@@ -5899,13 +5881,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   async function chooseActiveStudy(difficulty = activeDifficulty, { resuming = false, settings = activeCustomization, replaceExisting = false } = {}) {
-    if (activeStudyBusy || activeStartRef.current || (!resuming && !activeStudyReady) || (resuming && explicitStudyChoiceRef.current === activeEntryKey)) return;
-    if (!resuming) {
-      explicitStudyChoiceRef.current = activeEntryKey;
-      resumeGenerationRef.current += 1;
-    }
-    const start = {};
-    activeStartRef.current = start;
+    if (activeStudyBusy || (!resuming && !activeStudyReady)) return;
     setActiveStudyBusy(true);
     setActiveStudyError("");
     try {
@@ -5913,7 +5889,6 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       // in-progress difficulty here: it can already be at a checkpoint and
       // would make choosing Easy / Medium / Hard appear to open a quiz.
       const payload = await managedStudyApi.startManagedActiveStudy({ sheetId: sheet.learningObjectId, difficulty, edition: sheetEdition?.edition, ...settings, replaceExisting });
-      if (activeStartRef.current !== start) return;
       const run = /** @type {any} */ (payload.run);
       setActiveDifficulty(run.difficulty);
       setActiveCustomization({ studyMode: run.study_mode || "standard", pagesPerCheckpoint: run.pages_per_checkpoint || 3, questionsPerCheckpoint: run.questions_per_checkpoint || 5 });
@@ -5931,12 +5906,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         : 1);
       setFocusMessage(run.study_mode === "custom" ? t("activeStudy.pageRange", { start: run.current_page_range?.start_page, end: run.current_page_range?.end_page }) : t(payload.resumed ? "focus.partResumed" : "focus.partStarted", { part: run.current_part }));
     } catch (error) {
-      if (activeStartRef.current === start) setActiveStudyError(error.message || t("focus.activeStudyStartFailed"));
+      setActiveStudyError(error.message || t("focus.activeStudyStartFailed"));
     } finally {
-      if (activeStartRef.current === start) {
-        activeStartRef.current = null;
-        setActiveStudyBusy(false);
-      }
+      setActiveStudyBusy(false);
     }
   }
 
@@ -7214,7 +7186,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
             onLostPointerCapture={lostWorkspacePointer}
             onPointerLeave={() => { hideStylusHover(); hideEraserHitbox(); }}
           >
-            {sheet.pdfUrl ? <ContinuousA4Pdf deferRaster={modeDialogOpen && studyMode === null && !summaryMode} pageDirection={pageDirection === "horizontal" ? "horizontal" : "vertical"} pdfUrl={sheet.pdfUrl} onlineOnly={Boolean(curriculum)} pageCount={pageCount} visiblePageStart={accessiblePageStart} visiblePageCount={accessiblePageCount} zoom={zoom} stageRef={stageRef} documentRootRef={documentRef} onPageCount={syncPdfPageCount} onDocumentReady={markPdfDocumentReady} onDocumentLoaded={handlePdfDocumentLoaded} onCurrentPageChange={handleCurrentWorkspacePage} virtualPages={readerVirtualPages} renderPageOverlay={renderPdfPageOverlay} onPdfPageRendered={recordPdfPageRender} documentFooter={whiteboard ? <div className="workspace-whiteboard-footer"><button type="button" onClick={addWhiteboardPage}><Plus size={18} /><span>{t("workspaceTabs.addPage")}</span></button></div> : null} /> : <article ref={documentRef} className="workspace-v2-document" onDoubleClick={smartZoom} style={cssVars({ "--workspace-document-width": `${PAGE_WIDTH * zoom}px`, "--workspace-document-min-height": `${760 * zoom}px`, "--workspace-document-max-width": "none" })}>
+            {sheet.pdfUrl ? <ContinuousA4Pdf pageDirection={pageDirection === "horizontal" ? "horizontal" : "vertical"} pdfUrl={sheet.pdfUrl} onlineOnly={Boolean(curriculum)} pageCount={pageCount} visiblePageStart={accessiblePageStart} visiblePageCount={accessiblePageCount} zoom={zoom} stageRef={stageRef} documentRootRef={documentRef} onPageCount={syncPdfPageCount} onDocumentReady={markPdfDocumentReady} onDocumentLoaded={handlePdfDocumentLoaded} onCurrentPageChange={handleCurrentWorkspacePage} virtualPages={readerVirtualPages} renderPageOverlay={renderPdfPageOverlay} onPdfPageRendered={recordPdfPageRender} documentFooter={whiteboard ? <div className="workspace-whiteboard-footer"><button type="button" onClick={addWhiteboardPage}><Plus size={18} /><span>{t("workspaceTabs.addPage")}</span></button></div> : null} /> : <article ref={documentRef} className="workspace-v2-document" onDoubleClick={smartZoom} style={cssVars({ "--workspace-document-width": `${PAGE_WIDTH * zoom}px`, "--workspace-document-min-height": `${760 * zoom}px`, "--workspace-document-max-width": "none" })}>
               <svg className={annotationLayerClass} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label={t("focus.documentAnnotations")}>
                 <AnnotationVisuals annotations={annotationsHidden ? [] : pageAnnotations} prefix={`document-${page}`} includeHitTargets={activeTool === "select" && !annotationsHidden} revealedIds={revealedCoverIds} />
                 <DraftAnnotationLayer ref={draftLayerRef} latest={draftAnnotationRef} />

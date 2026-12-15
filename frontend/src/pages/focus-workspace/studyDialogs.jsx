@@ -45,8 +45,8 @@ export function useDialogFocus(onEscape = null) {
     const focusableSelector = "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex='-1'])";
     const focusFirst = () => {
       const first = dialog.querySelector(focusableSelector);
-      if (first instanceof HTMLElement) first.focus({ preventScroll: true });
-      else dialog.focus({ preventScroll: true });
+      if (first instanceof HTMLElement) first.focus();
+      else dialog.focus();
     };
     const frame = requestAnimationFrame(focusFirst);
     const handleKeyDown = (event) => {
@@ -85,7 +85,7 @@ export function useDialogFocus(onEscape = null) {
         else element.setAttribute("aria-hidden", ariaHidden);
         element.inert = inert;
       });
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected && !previousFocus.closest("[inert]")) previousFocus.focus({ preventScroll: true });
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
   }, []);
   return dialogRef;

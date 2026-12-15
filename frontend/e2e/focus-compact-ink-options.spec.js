@@ -114,7 +114,6 @@ test("normal reading opens while active study availability is still pending", as
     await expect.poll(() => requested).toBe(true);
     const normal = page.getByRole("button", { name: /Normal Study/ });
     await expect(normal).toBeEnabled();
-    await expect(page.locator(".workspace-v2-a4-canvas")).toHaveCount(0);
     await normal.click();
     await expect(page.locator(".workspace-v2-mode-dialog")).toHaveCount(0);
     await expect(page.locator(".workspace-pane.is-active .workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
