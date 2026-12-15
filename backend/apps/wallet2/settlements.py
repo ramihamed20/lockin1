@@ -17,6 +17,8 @@ from django.db.models.functions import TruncSecond
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from platform_core.wallet_environment import wallet_production_environment
+
 from .models import ProviderSettlement, TransferTopup
 from .services import WalletUnavailable
 
@@ -36,7 +38,7 @@ class StatementRejected(ValueError):
 
 def bank_statements_enabled() -> bool:
     return (
-        getattr(settings, "ENVIRONMENT", "") == "testing"
+        (getattr(settings, "ENVIRONMENT", "") == "testing" or wallet_production_environment())
         and getattr(settings, "WALLET2_ENABLED", False) is True
         and getattr(settings, "WALLET3_BANK_STATEMENTS_ENABLED", False) is True
         and connection.vendor == "postgresql"
@@ -55,6 +57,7 @@ def bank_review_rows(topups: models.QuerySet[TransferTopup]) -> models.QuerySet[
     eligible = (
         ProviderSettlement.objects.filter(
             provider="bank",
+            purpose="topup",
             intent_reference=models.OuterRef("pk"),
             amount_millimes=models.OuterRef("amount_millimes"),
             occurred_at__gte=models.OuterRef("statement_match_start"),
@@ -98,6 +101,7 @@ def require_bank_evidence(topup: TransferTopup, reference: str) -> None:
     matches = list(
         ProviderSettlement.objects.filter(
             provider="bank",
+            purpose="topup",
             intent_reference=topup.pk,
             amount_millimes=topup.amount_millimes,
             occurred_at__gte=topup.created_at.replace(microsecond=0),

@@ -15,14 +15,14 @@ from apps.payments.models import PARTIAL_COLLECTION_FAILURE_CODE, InstallmentAgr
 from apps.product_catalog.models import PlanVersion
 from apps.subscriptions.models import Subscription, SubscriptionTransition
 from apps.subscriptions.services import transition_subscription
-from platform_core.wallet_environment import wallet_pilot_environment
+from platform_core.wallet_environment import wallet_financial_environment
 
 from .models import RefundClaim
 
 
 def wallet_refunds_enabled() -> bool:
     return (
-        wallet_pilot_environment()
+        wallet_financial_environment()
         and getattr(settings, "WALLET2_ENABLED", False) is True
         and getattr(settings, "WALLET2_REFUNDS_ENABLED", False) is True
     )

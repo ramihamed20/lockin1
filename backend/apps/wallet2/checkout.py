@@ -40,7 +40,7 @@ from apps.subscriptions.services import (
     transition_subscription,
 )
 from platform_core.events import publish_after_commit
-from platform_core.wallet_environment import wallet_pilot_environment
+from platform_core.wallet_environment import wallet_financial_environment
 
 from .accounting import post_event
 from .ledger import assert_wallet_reconciled
@@ -112,9 +112,9 @@ def purchase_subscription(
     card_codes: tuple[str, ...] = (),
     wallet_contribution: int | None = None,
 ) -> CheckoutResult:
-    # Hard test-only boundary in addition to the independent feature flag.
+    # Explicit financial environment and independent checkout flag.
     if (
-        not wallet_pilot_environment()
+        not wallet_financial_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_CHECKOUT_ENABLED", False) is not True
     ):

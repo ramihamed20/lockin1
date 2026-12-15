@@ -12,7 +12,10 @@ from django.views.decorators.debug import sensitive_variables
 from apps.accounts.models import User
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
-from platform_core.wallet_environment import wallet_pilot_environment
+from platform_core.wallet_environment import (
+    wallet_financial_environment,
+    wallet_production_environment,
+)
 
 from .accounting import post_event
 from .models import FundingReference, JournalEntry, PrepaidCode, VoucherFunding
@@ -32,7 +35,7 @@ class IssuedVoucher:
 
 def _operator(actor_id: UUID) -> User:
     if (
-        not wallet_pilot_environment()
+        not wallet_financial_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_ISSUANCE_ENABLED", False) is not True
     ):
@@ -64,6 +67,8 @@ def _audit(actor: User, funding: VoucherFunding, action: str) -> None:
 @transaction.atomic
 def request_funding(*, actor_id: UUID, reference: str, amount_millimes: int) -> VoucherFunding:
     actor = _operator(actor_id)
+    if wallet_production_environment():
+        raise WalletUnavailable("Production issuance requires signed batch funding.")
     if not isinstance(reference, str) or not _REFERENCE.fullmatch(reference):
         raise ValueError("Canonical external funding reference required.")
     if reference.startswith(("bank:statement:", BATCH_ITEM_PREFIX)):
@@ -93,6 +98,8 @@ def request_funding(*, actor_id: UUID, reference: str, amount_millimes: int) -> 
 def approve_funding(*, actor_id: UUID, funding_id: UUID) -> VoucherFunding:
     """Operator must independently inspect settlement evidence before approval."""
     actor = _operator(actor_id)
+    if wallet_production_environment():
+        raise WalletUnavailable("Production issuance requires signed batch funding.")
     funding = VoucherFunding.objects.select_for_update().get(pk=funding_id)
     if funding.requested_by_id == actor.pk:
         raise WalletUnavailable("Independent reviewer required.")
@@ -110,6 +117,8 @@ def approve_funding(*, actor_id: UUID, funding_id: UUID) -> VoucherFunding:
 @transaction.atomic
 def issue_voucher(*, actor_id: UUID, funding_id: UUID) -> IssuedVoucher:
     actor = _operator(actor_id)
+    if wallet_production_environment():
+        raise WalletUnavailable("Production issuance requires signed batch funding.")
     funding = VoucherFunding.objects.select_for_update().get(pk=funding_id)
     if funding.approved_at is None or funding.approved_by_id is None:
         raise WalletUnavailable("Funding has not been independently approved.")
@@ -126,6 +135,8 @@ def issue_voucher(*, actor_id: UUID, funding_id: UUID) -> IssuedVoucher:
 @sensitive_variables("raw")
 def issue_funded_voucher(funding: VoucherFunding) -> IssuedVoucher:
     """The caller has locked and validated the funding inside its transaction."""
+    if wallet_production_environment() and funding.batch_id is None:
+        raise WalletUnavailable("Production issuance requires signed batch funding.")
     raw = generate_code()
     voucher = PrepaidCode.objects.create(
         digest=code_digest(raw),

@@ -21,7 +21,7 @@ from apps.payments.services import create_payment
 from apps.refunds.models import Refund, RefundClaim
 from apps.subscriptions.models import Subscription, SubscriptionAccount
 from apps.subscriptions.services import lock_individual_account, refresh_subscription
-from platform_core.wallet_environment import wallet_pilot_environment
+from platform_core.wallet_environment import wallet_financial_environment
 
 from .accounting import post_event
 from .checkout import _KEY, CheckoutResult, _result, to_millimes
@@ -41,7 +41,7 @@ def pay_next_installment(
     idempotency_key: str,
 ) -> CheckoutResult:
     if (
-        not wallet_pilot_environment()
+        not wallet_financial_environment()
         or getattr(settings, "WALLET2_ENABLED", False) is not True
         or getattr(settings, "WALLET2_CHECKOUT_ENABLED", False) is not True
         or getattr(settings, "WALLET2_INSTALLMENTS_ENABLED", False) is not True

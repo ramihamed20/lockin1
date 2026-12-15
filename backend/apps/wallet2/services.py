@@ -11,7 +11,11 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.subscriptions.models import SubscriptionAccount
-from platform_core.wallet_environment import wallet_pilot_environment
+from platform_core.wallet_environment import (
+    wallet_financial_environment,
+    wallet_pilot_environment,
+    wallet_production_environment,
+)
 
 from .accounting import accounting_enabled, post_event
 from .ledger import assert_wallet_reconciled
@@ -99,7 +103,7 @@ def redeem_prepaid_code(
 
     The test API imposes throttling and account authorization. The flag defaults to disabled.
     """
-    if not wallet_pilot_environment() or getattr(settings, "WALLET2_ENABLED", False) is not True:
+    if not wallet_financial_environment() or getattr(settings, "WALLET2_ENABLED", False) is not True:
         raise WalletUnavailable("Wallet is disabled.")
     if authenticated_user_id is None:
         raise WalletUnavailable("Wallet unavailable.")
@@ -136,7 +140,7 @@ def redeem_prepaid_code(
         .only("batch_id")
         .first()
     )
-    if funding is None:
+    if funding is None or (wallet_production_environment() and funding.batch_id is None):
         raise InvalidCode("Invalid or unavailable code.")
     if voucher.redeemed_entry_id is not None:
         existing = voucher.redeemed_entry

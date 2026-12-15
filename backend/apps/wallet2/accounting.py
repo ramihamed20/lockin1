@@ -6,7 +6,7 @@ from uuid import UUID
 from django.conf import settings
 from django.db import connection
 
-from platform_core.wallet_environment import wallet_pilot_environment
+from platform_core.wallet_environment import wallet_financial_environment
 
 from .ledger import LedgerMismatch
 from .models import JournalEntry
@@ -14,7 +14,7 @@ from .models import JournalEntry
 
 def accounting_enabled() -> bool:
     return (
-        wallet_pilot_environment()
+        wallet_financial_environment()
         and getattr(settings, "WALLET2_ENABLED", False) is True
         and getattr(settings, "WALLET3_LEDGER_ENABLED", False) is True
     )
@@ -22,6 +22,8 @@ def accounting_enabled() -> bool:
 
 def post_event(kind: JournalEntry.Kind, source_id: UUID) -> None:
     if not accounting_enabled():
+        if getattr(settings, "WALLET_PRODUCTION_WRITES_ENABLED", False):
+            raise LedgerMismatch("Production wallet posting requires active journal accounting.")
         return
     if connection.vendor != "postgresql" or not connection.in_atomic_block:
         raise LedgerMismatch("Accounting requires a PostgreSQL posting transaction.")
