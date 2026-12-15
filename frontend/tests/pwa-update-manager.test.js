@@ -186,6 +186,48 @@ test("a rejected concurrent check cannot hide a worker installed by another tab"
   manager.stop();
 });
 
+test("a manual check joins an installation already started by another window", async () => {
+  const { manager, registration } = setup();
+  const update = publishUpdate(registration);
+  const pending = manager.check({ manual: true });
+  assert.equal(registration.updateCalls, 0, "do not compete with the shared installation");
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.CHECKING);
+  update.finishInstall();
+  await pending;
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.AVAILABLE);
+  assert.equal(manager.getSnapshot().error, "");
+  manager.stop();
+});
+
+test("a rejected check waits for a concurrent installation to finish", async () => {
+  const { manager, registration } = setup();
+  let update;
+  registration.updateImpl = async () => {
+    update = publishUpdate(registration);
+    throw new Error("concurrent update request failed");
+  };
+  const pending = manager.check({ manual: true });
+  await flush();
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.CHECKING);
+  update.finishInstall();
+  await pending;
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.AVAILABLE);
+  assert.equal(manager.getSnapshot().error, "");
+  manager.stop();
+});
+
+test("a concurrent installation that becomes redundant reports a manual check failure", async () => {
+  const { manager, registration } = setup();
+  const update = publishUpdate(registration);
+  const pending = manager.check({ manual: true });
+  registration.installing = null;
+  update.worker.setState("redundant");
+  await pending;
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.ERROR);
+  assert.equal(manager.getSnapshot().error, "check-failed");
+  manager.stop();
+});
+
 test("a waiting worker found at registration is offered immediately", () => {
   const env = fakeEnvironment();
   const manager = createUpdateManager(env);
