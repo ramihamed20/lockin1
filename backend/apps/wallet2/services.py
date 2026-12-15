@@ -103,7 +103,10 @@ def redeem_prepaid_code(
 
     The test API imposes throttling and account authorization. The flag defaults to disabled.
     """
-    if not wallet_financial_environment() or getattr(settings, "WALLET2_ENABLED", False) is not True:
+    if (
+        not wallet_financial_environment()
+        or getattr(settings, "WALLET2_ENABLED", False) is not True
+    ):
         raise WalletUnavailable("Wallet is disabled.")
     if authenticated_user_id is None:
         raise WalletUnavailable("Wallet unavailable.")
