@@ -940,7 +940,9 @@ def gateway_health_snapshot() -> dict[str, Any]:
     from django.db.models import Count, Q
 
     from apps.questions.written_ai_transport import credentials_ready as cf_credentials_ready
+    from apps.study_plans.ai_gateway import ai_credentials as plan_google_credentials
 
+    plan_key, plan_model = plan_google_credentials()
     models = ensure_default_models_seeded()
     quota_snapshots = get_models_quota_snapshots(models)
     model_rows = []
@@ -983,6 +985,16 @@ def gateway_health_snapshot() -> dict[str, Any]:
     return {
         "providers": {
             "google_ai": masked_google_key_status(),
+            "google_ai_private_plan": {
+                "configured": bool(plan_key and plan_model),
+                "model_id": plan_model,
+                "context_approved": settings.STUDY_PLAN_CONTEXT_AI_APPROVED,
+                "paid_project_approved": settings.STUDY_PLAN_GOOGLE_PAID_APPROVED,
+                "student_approved": settings.GOOGLE_AI_STUDENT_APPROVED,
+                "gateway_flag": is_flag_enabled("google_ai_gateway"),
+                "assistant_flag": is_flag_enabled("google_ai_starmo"),
+                "cost_policy": "SEPARATE_PAID_PROJECT",
+            },
             "cloudflare_workers_ai": {
                 "configured": cf_credentials_ready(),
                 "purpose": "Written Questions 2.0 (preserved intact)",
