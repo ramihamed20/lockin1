@@ -242,8 +242,19 @@ export function usePresence(open, exitMs = motionTokens.panelExit) {
 
     const controller = expressive.current;
     if (controller) {
+      // A suspended animation frame must never retain a closed surface.
+      const inspector = node?.classList.contains("lockin-tool-inspector");
+      const timeout = window.setTimeout(finish, inspector ? Math.min(200, exitMs + 32) : 650);
+      const environmentChanged = () => { if (prefersReducedMotion() || document.hidden) finish(); };
+      window.addEventListener(MOTION_CHANGE, environmentChanged);
+      document.addEventListener("visibilitychange", environmentChanged);
       controller.move(false, finish);
-      return () => { settled = true; };
+      return () => {
+        settled = true;
+        window.clearTimeout(timeout);
+        window.removeEventListener(MOTION_CHANGE, environmentChanged);
+        document.removeEventListener("visibilitychange", environmentChanged);
+      };
     }
 
     const onEnd = (event) => {
