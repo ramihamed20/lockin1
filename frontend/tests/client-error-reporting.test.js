@@ -84,6 +84,6 @@ test("the route error boundary resets on navigation and reports what it catches"
     readFile(new URL("../src/App.jsx", import.meta.url), "utf8")
   ]);
   assert.match(boundary, /previousProps\.resetKey !== this\.props\.resetKey/);
-  assert.match(boundary, /reportClientError\("error", error\)/);
+  assert.match(boundary, /reportClientError\("error", error, \{ hash, pathname \}\)/);
   assert.match(app, /<ErrorBoundary resetKey=\{location\.pathname\}>/);
 });

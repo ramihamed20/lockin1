@@ -181,7 +181,7 @@ for (const entry of ["sidebar", "bottom", "drawer"]) {
     await page.goto("/#/");
     await expect(page.locator("#startup-intro")).toHaveCount(0, { timeout: 15000 });
     await page.locator(".page-shell").waitFor();
-    test.skip(await page.locator("html").getAttribute("data-lockin-motion-version") !== "6.0", "Requires the staging Motion 6 build");
+    test.skip(await page.locator("html").getAttribute("data-lockin-motion-version") !== "6.0", "Requires a Motion 6 build");
     await page.evaluate(() => {
       window.__materialsEntrances = [];
       const observer = new MutationObserver(records => {
@@ -214,7 +214,7 @@ for (const entry of ["sidebar", "bottom", "drawer"]) {
 
 test("long materials directory animates visible cards and opens the drawer before any scroll", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await mockStudent(page, 18);
+  await mockStudent(page, 40);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/");
   await expect(page.locator("#startup-intro")).toHaveCount(0, { timeout: 15000 });
@@ -247,8 +247,12 @@ test("long materials directory animates visible cards and opens the drawer befor
   await expect.poll(() => main.evaluate(element => element.scrollTop)).toBe(0);
 
   for (const scrollTop of [0, 300, 0]) {
-    await main.evaluate((element, top) => { element.scrollTop = top; }, scrollTop);
-    await expect.poll(() => main.evaluate(element => element.scrollTop)).toBe(scrollTop);
+    if (scrollTop) await expect.poll(() => main.evaluate(element => Math.max(element.scrollHeight - element.clientHeight, document.documentElement.scrollHeight - window.innerHeight))).toBeGreaterThanOrEqual(scrollTop);
+    await main.evaluate((element, top) => {
+      if (element.scrollHeight - element.clientHeight >= top && element.scrollHeight > element.clientHeight) element.scrollTo({ top, behavior: "instant" });
+      else window.scrollTo({ top, behavior: "instant" });
+    }, scrollTop);
+    await expect.poll(() => main.evaluate(element => element.scrollTop + window.scrollY)).toBe(scrollTop);
     const before = await page.evaluate(() => window.__catalogMotion.filter(entry => entry.drawer).length);
     await page.getByRole("button", { name: "Open navigation" }).click();
     await expect.poll(() => page.evaluate(() => window.__catalogMotion.filter(entry => entry.drawer).length)).toBeGreaterThan(before);

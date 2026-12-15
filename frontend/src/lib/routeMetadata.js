@@ -1,46 +1,56 @@
 import { translate } from "./i18n.js";
 
-const routeDefinitions = [
-  { match: (path) => path === "/" || path === "/dashboard", key: "route.dashboard" },
-  { match: (path) => path === "/my-group", key: "route.myGroup" },
-  { match: (path) => path === "/study-plan", key: "route.studyPlan" },
-  { match: (path) => path === "/materials", key: "route.materials" },
-  { match: (path) => path === "/materials/catalog", key: "route.notFound" },
-  { match: (path) => path.startsWith("/materials/catalog/") && path.endsWith("/workspace"), key: "route.focus" },
-  { match: (path) => path.startsWith("/whiteboards/") && path.endsWith("/workspace"), key: "route.focus" },
-  { match: (path) => path.startsWith("/materials/catalog/"), key: "route.material" },
-  { match: (path) => path === "/paper-workspace", key: "route.paperWorkspace" },
-  { match: (path) => path === "/materials/summaries", key: "summary.mine" },
-  { match: (path) => path === "/lock-in" || path.startsWith("/lock-in/"), key: "route.lockIn" },
-  { match: (path) => path.startsWith("/search"), key: "route.search" },
-  { match: (path) => path.startsWith("/questions/results"), key: "route.assessmentResult" },
-  { match: (path) => path.startsWith("/questions/attempts") || path.startsWith("/questions/quizzes"), key: "route.assessment" },
-  { match: (path) => path.startsWith("/questions"), key: "route.questions" },
-  { match: (path) => path.startsWith("/review"), key: "route.review" },
-  { match: (path) => path.startsWith("/community/discussions"), key: "route.discussion" },
-  { match: (path) => path.startsWith("/community"), key: "route.community" },
-  { match: (path) => path.startsWith("/ranked"), key: "route.ranked" },
-  { match: (path) => path.startsWith("/bookmarks"), key: "route.bookmarks" },
-  { match: (path) => path.startsWith("/progress"), key: "route.progress" },
-  { match: (path) => path.startsWith("/memory"), key: "route.memory" },
-  { match: (path) => path.startsWith("/bundles"), key: "route.memory" },
-  { match: (path) => path.startsWith("/analysis"), key: "route.analysis" },
-  { match: (path) => path.startsWith("/achievements"), key: "route.achievements" },
-  { match: (path) => path.startsWith("/notifications"), key: "route.notifications" },
-  { match: (path) => path.startsWith("/store"), key: "route.store" },
-  { match: (path) => path.startsWith("/profile"), key: "route.profile" },
-  { match: (path) => path.startsWith("/settings"), key: "route.settings" },
-  { match: (path) => path.startsWith("/security"), key: "route.security" },
-  { match: (path) => path.startsWith("/subscription"), key: "route.subscription" },
-  { match: (path) => path === "/wallet" && import.meta.env?.VITE_WALLET_PILOT === "true", key: "route.wallet" },
-  { match: (path) => path.startsWith("/moderation"), key: "route.moderation" },
-  { match: (path) => path.startsWith("/operations") || path.startsWith("/admin"), key: "route.operations" },
-  { match: (path) => path.startsWith("/creator"), key: "route.creator" }
+// Keep the ordered prefix rules compact: this metadata is in the initial bundle.
+const exactRoutes = {
+  "/": "dashboard",
+  "/dashboard": "dashboard",
+  "/my-group": "myGroup",
+  "/study-plan": "studyPlan",
+  "/materials": "materials",
+  "/materials/catalog": "notFound",
+  "/paper-workspace": "paperWorkspace",
+  "/lock-in": "lockIn"
+};
+const prefixRoutes = [
+  ["/materials/catalog/", "material"],
+  ["/lock-in/", "lockIn"],
+  ["/search", "search"],
+  ["/questions/results", "assessmentResult"],
+  ["/questions/attempts", "assessment"],
+  ["/questions/quizzes", "assessment"],
+  ["/questions", "questions"],
+  ["/review", "review"],
+  ["/community/discussions", "discussion"],
+  ["/community", "community"],
+  ["/ranked", "ranked"],
+  ["/bookmarks", "bookmarks"],
+  ["/progress", "progress"],
+  ["/memory", "memory"],
+  ["/bundles", "memory"],
+  ["/analysis", "analysis"],
+  ["/achievements", "achievements"],
+  ["/notifications", "notifications"],
+  ["/store", "store"],
+  ["/profile", "profile"],
+  ["/settings", "settings"],
+  ["/security", "security"],
+  ["/subscription", "subscription"],
+  ["/moderation", "moderation"],
+  ["/operations", "operations"],
+  ["/admin", "operations"],
+  ["/creator", "creator"]
 ];
 
+function routeKey(path) {
+  if (path === "/materials/summaries") return "summary.mine";
+  if (path.endsWith("/workspace") && (path.startsWith("/materials/catalog/") || path.startsWith("/whiteboards/"))) return "route.focus";
+  if (path === "/wallet" && import.meta.env?.VITE_WALLET_PILOT === "true") return "route.wallet";
+  const name = Object.hasOwn(exactRoutes, path) ? exactRoutes[path] : prefixRoutes.find(([prefix]) => path.startsWith(prefix))?.[1];
+  return "route." + (name || "notFound");
+}
+
 export function routeMetadata(pathname, t = (key) => key) {
-  const definition = routeDefinitions.find((entry) => entry.match(pathname));
-  const key = definition?.key || "route.notFound";
+  const key = routeKey(pathname);
   const label = t(key);
   return {
     key,

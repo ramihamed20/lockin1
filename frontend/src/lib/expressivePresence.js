@@ -79,7 +79,8 @@ export function createExpressivePresence(node) {
         finish?.();
         return;
       }
-      player.track.move(open ? REST_POSE : offscreen, { duration, finish });
+      const moveDuration = !open && panel.classList.contains("lockin-tool-inspector") ? 150 : duration;
+      player.track.move(open ? REST_POSE : offscreen, { duration: moveDuration, finish });
       shade?.track.move({ ...REST_POSE, opacity: open ? 1 : 0 }, { duration });
     },
     dispose() {

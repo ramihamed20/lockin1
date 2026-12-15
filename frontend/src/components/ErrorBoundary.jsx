@@ -1,7 +1,6 @@
 import { Component } from "react";
 import { isStaleClientError, reloadForUpdate } from "../lib/lazyWithRecovery.js";
 import { currentAppLocale, translate } from "../lib/i18n.js";
-import { reportClientError } from "../lib/clientErrorReporting.js";
 
 export class ErrorBoundary extends Component {
   constructor(props) {
@@ -16,7 +15,12 @@ export class ErrorBoundary extends Component {
   componentDidCatch(error, errorInfo) {
     // React keeps errors it catches away from window.onerror, so the global
     // reporter never saw a crashed page. Report the type and route only.
-    if (!isStaleClientError(error)) reportClientError("error", error);
+    if (!isStaleClientError(error)) {
+      const { hash, pathname } = window.location;
+      void import("../lib/clientErrorReporting.js")
+        .then(({ reportClientError }) => reportClientError("error", error, { hash, pathname }))
+        .catch(() => {});
+    }
     this.props.onError?.({ error, errorInfo });
   }
 
