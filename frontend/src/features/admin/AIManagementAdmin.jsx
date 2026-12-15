@@ -185,8 +185,8 @@ export default function AIManagementAdmin({ canManage = false }) {
             <h2>{isAr ? "إدارة الذكاء الاصطناعي — Google AI والأسئلة الكتابية" : "AI Management — Google AI / Written Questions"}</h2>
             <p className="a3-muted">
               {isAr
-                ? "بوابة مجانية للمحتوى الأكاديمي، ومسار Google مستقل للخطط الخاصة يتطلب اعتماد مشروع مدفوع، مع Cloudflare للأسئلة الكتابية."
-                : "Public curriculum uses the free-tier gateway. Private study-plan Google AI requires separate paid-project approval; written questions retain Cloudflare."}
+                ? "بيانات الخطة الخاصة تبقى داخل Lock-in، ويقدم Google إرشادات أكاديمية عامة ضمن الطبقة المجانية، مع Cloudflare للأسئلة الكتابية."
+                : "Private study-plan data stays in Lock-in. Google free-tier provides general academic guidance; Cloudflare handles written questions."}
             </p>
           </div>
           {canManage && (
