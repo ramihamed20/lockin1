@@ -45,8 +45,8 @@ export function useDialogFocus(onEscape = null) {
     const focusableSelector = "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex='-1'])";
     const focusFirst = () => {
       const first = dialog.querySelector(focusableSelector);
-      if (first instanceof HTMLElement) first.focus();
-      else dialog.focus();
+      if (first instanceof HTMLElement) first.focus({ preventScroll: true });
+      else dialog.focus({ preventScroll: true });
     };
     const frame = requestAnimationFrame(focusFirst);
     const handleKeyDown = (event) => {
@@ -85,7 +85,7 @@ export function useDialogFocus(onEscape = null) {
         else element.setAttribute("aria-hidden", ariaHidden);
         element.inert = inert;
       });
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected && !previousFocus.closest("[inert]")) previousFocus.focus({ preventScroll: true });
     };
   }, []);
   return dialogRef;
@@ -128,7 +128,7 @@ export function StudyModeDialog({ customization, setCustomization, availability,
         <p id="study-mode-hint" dir="auto">{t(activeOnly ? "materials.chooseDifficulty" : "materials.switchModesLater")}</p>
         {picker && view !== "choose" && <button type="button" className="workspace-v2-mode-back" onClick={backToStyles} disabled={busy}><ArrowLeft size={16} aria-hidden="true" />{t("pomodoro.backToStyles")}</button>}
         <div className="workspace-v2-mode-grid">
-          {!activeOnly && showCards && <button type="button" className="workspace-v2-mode-card" onClick={onNormal} disabled={busy && !checking}>
+          {!activeOnly && showCards && <button type="button" className="workspace-v2-mode-card" data-ix-press="none" onClick={onNormal} disabled={busy && !checking}>
             <span className="workspace-v2-mode-icon"><BookOpen size={20} /></span>
             <span className="workspace-v2-mode-copy"><strong>{t("materials.normalStudy")}</strong><small>{t("materials.readSheetDescription")}</small></span>
             <ChevronRight className="workspace-v2-mode-chevron" size={18} aria-hidden="true" />
@@ -156,7 +156,7 @@ export function StudyModeDialog({ customization, setCustomization, availability,
             {pomodoroView ? <div className="active-study-customization"><PomodoroPreferences disabled={busy} /></div>
               : <ActiveStudyCustomization availability={availability} value={customization} onChange={(value) => { setCustomization(value); setConfirmCustom(false); }} disabled={busy} />}
             {confirmCustom && <div className="workspace-v2-study-restart"><p>{t("activeStudy.replaceCustom")}</p><button type="button" onClick={() => setConfirmCustom(false)}>{t("common.cancel")}</button><button type="button" onClick={() => onActive(true)} disabled={busy}>{t("activeStudy.newCustom")}</button></div>}
-            <button type="button" className="workspace-v2-active-start" onClick={() => changesSavedCustomization(customization, availability) ? setConfirmCustom(true) : onActive(false)} disabled={busy || !activeAvailable || !validStudyCustomization(customization, availability)}>{t(checking ? "materials.activeStudyChecking" : busy ? "materials.activeStudyStarting" : activeAvailable ? "materials.startActiveStudy" : "materials.activeStudyUnavailable")}<ChevronRight size={16} /></button>
+            <button type="button" className="workspace-v2-active-start" data-ix-press="none" onClick={() => changesSavedCustomization(customization, availability) ? setConfirmCustom(true) : onActive(false)} disabled={busy || !activeAvailable || !validStudyCustomization(customization, availability)}>{t(checking ? "materials.activeStudyChecking" : busy ? "materials.activeStudyStarting" : activeAvailable ? "materials.startActiveStudy" : "materials.activeStudyUnavailable")}<ChevronRight size={16} /></button>
             {restartProgress && <div className="workspace-v2-study-restart">
               {!confirmRestart ? <button type="button" onClick={() => setConfirmRestart(true)} disabled={busy}>{t("materials.restartSavedStudy", { difficulty: t(`questions.difficulty.${difficulty}`) })}</button> : <>
                 <p>{t("materials.restartStudyConfirm")}</p>

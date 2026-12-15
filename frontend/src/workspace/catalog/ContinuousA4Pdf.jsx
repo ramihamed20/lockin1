@@ -757,6 +757,33 @@ export function ContinuousA4Pdf({
 
   const gestureActiveRef = useRef(false);
   const loadTimingRef = useRef(null);
+  // Keep the render effect stable when only the parent UI changes. A new
+  // timing callback must not cancel an already queued PDF.js render.
+  const handlePageRendered = useCallback((pageRenderMs) => {
+    const timing = loadTimingRef.current;
+    if (timing && !timing.recordedFirstPaint) {
+      timing.recordedFirstPaint = true;
+      const now = window.performance.now();
+      const prevSeq = /** @type {any} */ (window).__LOCKIN_LAST_PDF_TIMING__?.seq || 0;
+      /** @type {any} */ (window).__LOCKIN_LAST_PDF_TIMING__ = {
+        seq: prevSeq + 1,
+        pdfUrl: timing.pdfUrl,
+        preparedHit: timing.preparedHit,
+        sourceKind: timing.sourceKind,
+        pageCount: timing.pageCount,
+        pageRenderMs: Math.round(Number(pageRenderMs) || 0),
+        libraryMs: timing.libraryMs,
+        storageMs: timing.storageMs,
+        integrityMs: timing.integrityMs,
+        sourceMs: timing.sourceMs,
+        parseMs: timing.parseMs,
+        geometryMs: timing.geometryMs,
+        firstRenderMs: Math.round(now - timing.readyAt),
+        totalReaderMs: Math.round(now - timing.started),
+      };
+    }
+    onPdfPageRendered?.(pageRenderMs);
+  }, [onPdfPageRendered]);
   const setRenderSuspension = useCallback((reason, value, { renderOnResume = true } = {}) => {
     if (suspensionRef.current[reason] === value) return;
     suspensionRef.current[reason] = value;
@@ -1522,31 +1549,7 @@ export function ContinuousA4Pdf({
               priority={entry.pdfPage === primaryPage ? 0 : Math.abs(entry.pdfPage - primaryPage) * 10 + (entry.pdfPage < primaryPage ? 1 : 0)}
               renderQueue={renderQueueRef.current}
               onPageGeometry={commitPageGeometry}
-              onPageRendered={(pageRenderMs) => {
-                const timing = loadTimingRef.current;
-                if (timing && !timing.recordedFirstPaint) {
-                  timing.recordedFirstPaint = true;
-                  const now = window.performance.now();
-                  const prevSeq = /** @type {any} */ (window).__LOCKIN_LAST_PDF_TIMING__?.seq || 0;
-                  /** @type {any} */ (window).__LOCKIN_LAST_PDF_TIMING__ = {
-                    seq: prevSeq + 1,
-                    pdfUrl: timing.pdfUrl,
-                    preparedHit: timing.preparedHit,
-                    sourceKind: timing.sourceKind,
-                    pageCount: timing.pageCount,
-                    pageRenderMs: Math.round(Number(pageRenderMs) || 0),
-                    libraryMs: timing.libraryMs,
-                    storageMs: timing.storageMs,
-                    integrityMs: timing.integrityMs,
-                    sourceMs: timing.sourceMs,
-                    parseMs: timing.parseMs,
-                    geometryMs: timing.geometryMs,
-                    firstRenderMs: Math.round(now - timing.readyAt),
-                    totalReaderMs: Math.round(now - timing.started),
-                  };
-                }
-                onPdfPageRendered?.(pageRenderMs);
-              }}
+              onPageRendered={handlePageRendered}
               onPageOutcome={notePageOutcome}
             />}
             {(entry.kind === "virtual" || pagesToRender.has(entry.pdfPage)) && renderPageOverlay(entry.key, entry.kind === "virtual" ? A4_PAGE_RATIO : pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio)}
