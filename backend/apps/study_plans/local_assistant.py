@@ -76,7 +76,7 @@ def local_plan_answer(
     plans = facts.get("plans", [])
     schedule = facts.get("schedule", {})
     open_statuses = ("planned", "in_progress")
-    open_tasks = []
+    open_tasks: list[dict[str, Any]] = []
     for section in ("today", "overdue", "upcoming"):
         rows = schedule.get(section, [])
         open_tasks.extend(row for row in rows if row.get("status") in open_statuses)
