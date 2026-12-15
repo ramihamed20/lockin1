@@ -45,7 +45,7 @@ const PwaUpdatePrompt = React.lazy(() =>
   import("./components/shared/PwaUpdatePrompt.jsx").then((m) => ({ default: m.PwaUpdatePrompt }))
 );
 
-if (STAGING_MOTION6) document.documentElement.dataset.lockinMotionVersion = EXPRESSIVE_MOTION ? "6.0" : "5.2";
+if (STAGING_MOTION6 || EXPRESSIVE_MOTION) document.documentElement.dataset.lockinMotionVersion = EXPRESSIVE_MOTION ? "6.0" : "5.2";
 const cachedStoreTheme = readBootCachedTheme();
 const storeThemeReady = cachedStoreTheme
   ? import("./lib/themes/storeThemeRuntime.js")
