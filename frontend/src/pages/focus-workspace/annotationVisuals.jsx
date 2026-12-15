@@ -1,5 +1,4 @@
 /** How each annotation is drawn on a page, the drag preview, and a page's whole layer. */
-import { inkSvgMaskBounds } from "../../workspace/ink/inkSvgMaskBounds.js";
 import { forwardRef, memo, useId, useImperativeHandle, useState } from "react";
 import { layoutNoteCard } from "../../workspace/catalog/noteCardLayout.js";
 import { shapeOutlines } from "../../workspace/ink/shapeHitTesting.js";
@@ -31,8 +30,8 @@ function WorkspaceAnnotation({ annotation, draft = false, interactionOnly = fals
     // Erasure radii are in eraser space (1/1000 of the page's longer side), so
     // the swept area is drawn as a true circle on this non-square page.
     const scale = eraserSpaceScale(pageAspect);
-    return <g><defs><mask id={maskId} {...inkSvgMaskBounds(annotation)} maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
-      <rect x="0" y="0" width="1000" height="1000" fill="white" />
+    return <g><defs><mask id={maskId} x="-100" y="-100" width="1200" height="1200" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
+      <rect x="-100" y="-100" width="1200" height="1200" fill="white" />
       <g transform={`scale(${1 / scale.x} ${1 / scale.y})`}>
         {annotation.erasures.map((erasure, index) => erasure.points.length === 1
           ? <circle key={index} cx={erasure.points[0].x * scale.x} cy={erasure.points[0].y * scale.y} r={erasure.radius} fill="black" />

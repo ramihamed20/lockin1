@@ -112,7 +112,7 @@ export function createPrecisionEraser(){
     setVisible,
     begin(layer,point,{radius,scale,annotations}){
       release();if(!layer)return false;
-      const groups=[...layer.querySelectorAll("[data-precision-ink]")];
+      const groups=[...layer.querySelectorAll("[data-precision-ink] > *")];
       const marks=new Map([...layer.querySelectorAll('[data-annotation-type="shape"]')].map(mark=>[mark.getAttribute("data-annotation-id"),mark]));
       const id="precision-sweep-"+(++serial);
       const defs=svg("defs",{"aria-hidden":"true"});

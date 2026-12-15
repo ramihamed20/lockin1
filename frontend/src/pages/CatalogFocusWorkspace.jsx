@@ -555,6 +555,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // position it left. The anchor is carried the way a pinch carries one.
   const pendingFitAnchorRef = useRef(null);
   const fittedStageWidthRef = useRef(null);
+  const fittedStageHeightRef = useRef(null);
   const pendingPinchCommitRef = useRef(null);
   const initialPageViewRef = useRef("");
   const wheelZoomEndTimerRef = useRef(null);
@@ -1887,13 +1888,25 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       if (gestureRef.current.pinch?.active || gestureRef.current.zoomSettle) return;
       if (stage.closest(".workspace-split-layout[data-split-resizing]")) return;
       const stageWidth = stage.clientWidth;
+      const stageHeight = stage.clientHeight;
       const fitZoom = minimumPdfZoom();
       const nextZoom = pdfZoomModeRef.current === "fit"
         ? fitZoom
         : clampReaderZoom(zoomRef.current);
       const previousStageWidth = fittedStageWidthRef.current;
+      const previousStageHeight = fittedStageHeightRef.current;
       fittedStageWidthRef.current = stageWidth;
-      if (Math.abs(zoomRef.current - nextZoom) < .001) return;
+      fittedStageHeightRef.current = stageHeight;
+      if (Math.abs(zoomRef.current - nextZoom) < .001) {
+        if (pageDirection !== "horizontal"
+          && previousStageWidth !== null && previousStageWidth !== stageWidth
+          && previousStageHeight !== null && previousStageHeight !== stageHeight
+          && stage.scrollTop > 0) {
+          const maxTop = Math.max(0, stage.scrollHeight - stageHeight);
+          stage.scrollTop = Math.max(0, Math.min(maxTop, stage.scrollTop + (previousStageHeight - stageHeight) / 2));
+        }
+        return;
+      }
       // Docking the side panel narrows the stage, and a narrower stage fits the
       // page at a smaller scale. The document shrinks around a scroll position
       // that does not move, which slides the reader forward - two pages deep
@@ -4066,10 +4079,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         y: neutral.translateY + resistedDistance(neutral.overflowY, WORKSPACE_GESTURE.pinchElasticLimit)
       };
     }
-    // X always obeys the physical PDF edges. Y stays focal-exact inside the
-    // document, and smoothly rubber-bands whenever zooming out or whenever
-    // zooming in would pull past the top edge (preventing a post-commit jump).
-    const constrainY = renderedScale <= pinch.initialScale + Number.EPSILON || constrained.overflowY > 0;
+    // X always obeys the physical PDF edges. While magnifying, preserve the
+    // vertical point under the fingers even near page one's toolbar inset.
+    // Zoom-out remains elastic; on release the legal layout and its spring
+    // compensation reconcile the physical scroll bounds without a jump.
+    const constrainY = renderedScale <= pinch.initialScale + Number.EPSILON;
     const rawX = constrained.translateX + resistedDistance(constrained.overflowX, WORKSPACE_GESTURE.pinchElasticLimit);
     const rawY = constrainY
       ? constrained.translateY + resistedDistance(constrained.overflowY, WORKSPACE_GESTURE.pinchElasticLimit)

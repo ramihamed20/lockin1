@@ -45,7 +45,7 @@ export function useExitGuard({ active, onRequestExit }) {
   useEffect(() => {
     if (!active || typeof window === "undefined") return undefined;
     installDispatcher();
-    window.clearTimeout(releaseTimerRef.current);
+    releaseTimerRef.current += 1;
     // A remount inside one render pass (React StrictMode) keeps the entry it
     // already pushed instead of stacking a second one.
     if (!tokenRef.current || window.history.state?.[GUARD_KEY] !== tokenRef.current) {
@@ -68,12 +68,17 @@ export function useExitGuard({ active, onRequestExit }) {
     return () => {
       if (activeHandler === onPopState) activeHandler = null;
       window.removeEventListener("beforeunload", onBeforeUnload);
-      // Deferred so an immediate remount can reclaim the entry (see above).
-      releaseTimerRef.current = window.setTimeout(() => {
+      // Deferred to a microtask so a synchronous StrictMode remount can
+      // reclaim the entry without leaving a macrotask history.back() racing
+      // with a subsequent navigation or reload.
+      releaseTimerRef.current += 1;
+      const releaseId = releaseTimerRef.current;
+      queueMicrotask(() => {
+        if (releaseTimerRef.current !== releaseId) return;
         if (window.history.state?.[GUARD_KEY] !== token) return;
         releasesInFlight += 1;
         window.history.back();
-      }, 0);
+      });
     };
   }, [active]);
 }

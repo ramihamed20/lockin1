@@ -134,6 +134,10 @@ test("None mascot keeps iPad portrait study cards full-width", async ({ browser 
   const page = await context.newPage();
   await mockDashboard(page, "none");
   await page.goto("/#/");
+  await expect(page.locator("html")).toHaveAttribute("data-character", "none");
+  await expect(page.locator(".continue-card")).toBeVisible();
+  await expect(page.locator(".dashboard-review-queue")).toBeVisible();
+  await expect(page.locator(".scene-card")).toHaveCount(0);
 
   const [mainWidth, continueWidth, queueWidth] = await Promise.all([
     page.locator(".dashboard").evaluate((element) => element.getBoundingClientRect().width),

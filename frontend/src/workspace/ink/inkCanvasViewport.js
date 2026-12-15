@@ -69,11 +69,15 @@ export function observeInkCanvas(canvas, invalidate) {
   }
   observer?.observe(canvas.parentElement);
   if (stage) observer?.observe(stage);
+  documentElement?.addEventListener("workspace:livezoomcommit", invalidate);
+  documentElement?.addEventListener("workspace:zoomgeometrysettled", invalidate);
   stage?.addEventListener("scroll", invalidate, { passive: true });
   window.addEventListener("resize", invalidate, { passive: true });
   return () => {
     observer?.disconnect();
     zoomObserver.disconnect();
+    documentElement?.removeEventListener("workspace:livezoomcommit", invalidate);
+    documentElement?.removeEventListener("workspace:zoomgeometrysettled", invalidate);
     stage?.removeEventListener("scroll", invalidate);
     window.removeEventListener("resize", invalidate);
   };

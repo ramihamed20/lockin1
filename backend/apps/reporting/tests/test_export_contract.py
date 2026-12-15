@@ -26,7 +26,11 @@ from apps.subscriptions.models import Subscription
 
 @pytest.fixture
 def report_operator(db):
-    user = User.objects.create_user(email="report-operator@example.test", password=None)
+    user = User.objects.create_user(
+        email="report-operator@example.test",
+        password=None,
+        full_name="Report Operator",
+    )
     for code in {definition.capability for definition in REPORTS.values()}:
         capability, _ = OperationalCapability.objects.get_or_create(
             code=code, defaults={"name": code, "description": code}
@@ -142,7 +146,11 @@ def test_xlsx_export_is_formula_safe_and_confirmation_is_single_use(report_opera
 
 @pytest.mark.django_db
 def test_preview_permissions_and_confirmation_fail_closed(report_operator):
-    stranger = User.objects.create_user(email="report-stranger@example.test", password=None)
+    stranger = User.objects.create_user(
+        email="report-stranger@example.test",
+        password=None,
+        full_name="Report Stranger",
+    )
     assert not report_catalog_for(user=stranger)
     assert {item["code"] for item in report_catalog_for(user=report_operator)} == set(REPORTS)
     with pytest.raises(ReportingError, match="not available"):

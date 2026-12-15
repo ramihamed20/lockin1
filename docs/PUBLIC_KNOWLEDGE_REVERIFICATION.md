@@ -1,3 +1,11 @@
+## 15 December 2026 — Pinch focal Y and orientation reading-position review (pre-deployment)
+
+Reviewed the exact diff in `frontend/src/pages/CatalogFocusWorkspace.jsx`:
+1. In `keepPdfFitted`, tracked stage height alongside stage width and preserved the vertical viewport midpoint when both dimensions change (tablet orientation rotation) at unchanged manual zoom in vertical mode.
+2. In live pinch zoom-in, restored focal-exact vertical tracking (`renderedScale <= pinch.initialScale + Number.EPSILON`) while keeping zoom-out elastic and deferring physical scroll-bound reconciliation to release.
+
+No annotation persistence, ownership, original PDF bytes, content entitlement, Active Study readiness, grading, question inventory, Notes sync, or Pomodoro logic changed. All 22 affected public knowledge entries retain their existing scope and wording. Refreshed only the watched `frontend/src/pages/CatalogFocusWorkspace.jsx` digest (UTF-8, normalized LF) to `9e709172bd9a2be6bae0046bb41b7aede69aaf8cebe6c4843ac2c7a3afbf58c8` in `frontend/content/public-knowledge.json`. The evidence verifier remains enabled and mandatory.
+
 ## 14 December 2026 — Wheel input and zoom-lock source review (pre-deployment)
 
 Compared the complete watched reader file against the preceding verified evidence.

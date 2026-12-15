@@ -490,7 +490,11 @@ def test_graph_relation_review_and_bulk_validation():
     assert rejected.status_code == 200
     assert rejected.data["review_status"] == ConceptRelation.ReviewStatus.REJECTED
     for ids in ([], ["invalid-uuid"]):
-        invalid = client.post(f"{base}/relations/bulk-approve", {"relation_ids": ids}, format="json")
+        invalid = client.post(
+            f"{base}/relations/bulk-approve",
+            {"relation_ids": ids},
+            format="json",
+        )
         assert invalid.status_code == 400
     bulk = client.post(
         f"{base}/relations/bulk-approve",
