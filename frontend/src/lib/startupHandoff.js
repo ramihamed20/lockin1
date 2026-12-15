@@ -7,9 +7,8 @@ export function installStartupHandoff(root) {
   if (!intro) return;
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const started = Number(intro.dataset.motionStarted);
   const hadInert = root.inert;
-  if (Number.isFinite(started)) root.inert = true;
+  if (intro.dataset.motion === "play") root.inert = true;
 
   let exitTimer = 0;
   let done = false;
@@ -23,7 +22,7 @@ export function installStartupHandoff(root) {
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("pagehide", onPageHide);
     root.inert = hadInert;
-    if (immediate || reducedMotion.matches || document.hidden) {
+    if (immediate) {
       window.clearTimeout(exitTimer);
       intro.remove();
       return;
@@ -58,14 +57,18 @@ export function installStartupHandoff(root) {
     const installScreen = root.querySelector(".pwa-launch-screen");
     if (!installScreen && (!view || view.hasAttribute("data-startup-pending"))) return;
 
-    // The signature is a loading surface, not an additional loading phase.
-    // Once the actual route is ready, let the student interact immediately.
-    releaseIntro(false);
+    // Finish the original signature before starting its crossfade, even
+    // when the route has already rendered behind it. Reduced motion and
+    // background tabs bypass the animation rather than holding the route.
+    const immediate = reducedMotion.matches || document.hidden;
+    if (!immediate && intro.dataset.motion === "play") return;
+    releaseIntro(immediate);
   }
 
   reducedMotion.addEventListener("change", handoff);
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("pagehide", onPageHide, { once: true });
   observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-startup-pending"] });
+  observer.observe(intro, { attributes: true, attributeFilter: ["data-motion"] });
   handoff();
 }

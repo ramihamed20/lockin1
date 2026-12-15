@@ -1,3 +1,4 @@
+import { waitForStartupReady } from "./helpers/startupReady.js";
 import { expect, test } from "@playwright/test";
 import { mockStudentApi } from "./helpers/mock-student-api.js";
 import { studentSession } from "./fixtures/productionApi.js";
@@ -36,6 +37,7 @@ for (const config of [
       await mock(page, config.locale, config.theme);
       for (const route of ["settings", "materials", "questions", "review", "notifications", "progress", "subscription"]) {
         await page.goto(`/#/${route}`);
+        await waitForStartupReady(page);
         const loaded = { settings: ".settings-search", materials: ".catalog-directory", questions: ".question-directory", review: ".review-v2", notifications: ".notifications-v2", progress: ".progress-stat-grid", subscription: ".subscription-v2" };
         await expect(page.locator(loaded[route])).toBeVisible({ timeout: 20000 });
         const title = page.getByRole("main").getByRole("heading", { level: 1 });
@@ -50,6 +52,7 @@ for (const config of [
     test("settings keeps keyboard navigation, concise controls and optional explanations", async ({ page }) => {
       await mock(page, config.locale, config.theme);
       await page.goto("/#/settings?section=notifications");
+      await waitForStartupReady(page);
       await expect(page.locator("#settings-reminder").getByRole("checkbox").first()).toBeVisible({ timeout: 20000 });
       await expect(page.locator(".settings-notification-preview, .settings-detail-description")).toHaveCount(0);
       expect(Number.parseFloat(await page.locator("#settings-notifications-heading").evaluate(node => getComputedStyle(node).fontSize))).toBeLessThanOrEqual(22);
@@ -59,6 +62,7 @@ for (const config of [
       await expect(reminder).toBeChecked();
       expect((await reminder.locator("..").boundingBox()).height).toBeGreaterThanOrEqual(44);
       await page.goto("/#/settings?section=devices");
+      await waitForStartupReady(page);
       const info = page.locator(".settings-info");
       await expect(info.locator("p")).toBeHidden();
       await info.locator("summary").focus(); await page.keyboard.press("Enter");

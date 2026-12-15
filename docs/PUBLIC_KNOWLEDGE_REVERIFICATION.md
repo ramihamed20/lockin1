@@ -1,3 +1,31 @@
+## 15 December 2026 — Review browser startup synchronization evidence
+
+Compared the complete watched `frontend/e2e/review-bank.spec.js` at `0d33e825` and `b5fe2d7c`. Removing the single helper import and eleven added readiness waits reproduces the prior file byte-for-byte. The helper only waits for the actual root inert state to clear and the startup overlay to disappear; it does not alter application state or suppress motion. All original review assertions, mocked API data, actions and conditions remain intact. Reviewed the review feature and find-mistakes, saved-mistakes, repeat-mistake, mastered-question and empty-review help claims. No production review code, grading, persistence, eligibility, scheduling, published copy or availability changed.
+
+Verified the previous normalized UTF-8/LF SHA-256 against the registry before updating only the watched test digest to `b8e53b3926f49c6b5d3515b22b59be2d2dbe2025477fe00cd140964e626ff771`. This is an exact test-diff and claims review, not a successful rerun; the two previously failing review browser cases still require CI execution. All required evidence and browser gates remain enabled.
+
+## 15 December 2026 — Touch pinch release evidence review (pre-deployment)
+
+Compared `5b24ccb7` against the previous verified reader source. Its only runtime
+changes suppress touch-pinch release velocity, require existing gesture-intent
+distance before the remaining finger starts panning, and prevent that continuation
+from triggering inertial scroll or horizontal page turning. Wheel zoom and normal
+single-finger scroll retain their existing paths.
+
+Reviewed the published reader, private notes, original PDF and conditional
+Active Study / custom study / Pomodoro help entries watching
+`frontend/src/pages/CatalogFocusWorkspace.jsx`. The patch does not change
+content entitlement, study-mode readiness, grading, question availability, PDF
+bytes, annotation persistence, sharing or synchronization semantics. No public
+copy, availability, or crawler policy has changed. The existing digest was
+recomputed and matched before replacing only that watched SHA-256 with
+`bfbd8746b053105f259352ccd4d6c50a0085325071a8ca83aaadde95ac912e0e`
+(UTF-8, normalized LF).
+
+This is a source-diff and claims review, not an executed browser test or device
+acceptance. The new staggered-release regression test still requires execution.
+The public evidence gate and all required CI checks remain enabled.
+
 ## 15 December 2026 — Pinch focal Y and orientation reading-position review (pre-deployment)
 
 Reviewed the exact diff in `frontend/src/pages/CatalogFocusWorkspace.jsx`:

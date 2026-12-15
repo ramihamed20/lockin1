@@ -1,3 +1,4 @@
+import { waitForStartupReady } from "./helpers/startupReady.js";
 import { mkdir } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
@@ -298,6 +299,7 @@ test("Review Bank stays responsive and preserves mistake and recall behavior", a
 
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/#/review");
+  await waitForStartupReady(page);
   await expect(page.getByRole("heading", { name: "Your review today", exact: true })).toBeVisible();
   for (const viewport of [
     { width: 320, height: 700 },
@@ -324,6 +326,7 @@ test("Review Bank stays responsive and preserves mistake and recall behavior", a
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/review/bank");
+  await waitForStartupReady(page);
   await expect(page.getByRole("heading", { name: "3 questions to review" })).toBeVisible();
   await page.getByRole("link", { name: /Oral Histology/ }).click();
   await expect(page.getByRole("heading", { name: histologyItem.prompt })).toBeVisible();
@@ -340,6 +343,7 @@ test("Review Bank stays responsive and preserves mistake and recall behavior", a
 
   await page.setViewportSize({ width: 820, height: 1180 });
   await page.goto("/#/review/weekly");
+  await waitForStartupReady(page);
   await expect(page.getByRole("heading", { name: "1 question is ready" })).toBeVisible();
   await page.getByRole("button", { name: "Start Weekly Recall" }).click();
   await expect(page.getByRole("heading", { name: anatomyItem.prompt })).toBeVisible();
@@ -364,6 +368,7 @@ test("daily review limits a mixed session, grades normally and reports recovery"
   await mockReviewApi(page, { dailyItems });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/review");
+  await waitForStartupReady(page);
   await expect(page.getByText("10 questions · About 5 min", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "10 min", exact: true }).click();
   await expect(page.getByText("12 questions · About 6 min", { exact: true })).toBeVisible();
@@ -390,6 +395,7 @@ test("daily home reflows in Arabic and leaves recall available when caught up", 
   await page.addInitScript(() => localStorage.setItem("lock-in.locale", "ar"));
   await mockReviewApi(page, { dailyItems: [], language: "ar" });
   await page.goto("/#/review");
+  await waitForStartupReady(page);
   await expect(page.getByRole("heading", { name: "مراجعتك اليوم" })).toBeVisible();
   for (const viewport of [{ width: 320, height: 700 }, { width: 820, height: 1180 }, { width: 1180, height: 820 }]) {
     await page.setViewportSize(viewport);
@@ -403,6 +409,7 @@ test("daily home reflows in Arabic and leaves recall available when caught up", 
 test("a daily loading failure keeps the bank and weekly recall usable", async ({ page }) => {
   await mockReviewApi(page, { dailyError: true });
   await page.goto("/#/review");
+  await waitForStartupReady(page);
   await expect(page.getByRole("heading", { name: "Weekly Recall", exact: true })).toBeVisible();
   await expect(page.locator(".review-subject-list").getByRole("link", { name: /Oral Histology/ })).toBeVisible();
   await expect(page.locator(".review-daily-entry")).toHaveCount(0);
@@ -412,6 +419,7 @@ test("a daily loading failure keeps the bank and weekly recall usable", async ({
 test("dashboard starts the existing daily review route directly", async ({ page }) => {
   await mockReviewApi(page);
   await page.goto("/#/dashboard");
+  await waitForStartupReady(page);
   const start = page.getByRole("link", { name: "Start today’s review", exact: false });
   await expect(start).toHaveAttribute("href", "#/review/daily");
   await start.click();
@@ -424,6 +432,7 @@ test("daily review adapts its budget and keeps uncertainty separate from correct
   await mockReviewApi(page, { dailyItems, dailySeconds: 60 });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/review");
+  await waitForStartupReady(page);
   await expect(page.getByText("5 questions · About 5 min", { exact: true })).toBeVisible();
   await expect(page.getByText("Estimated from your recent answering pace", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Start review", exact: true }).click();
@@ -454,6 +463,7 @@ test("reflection guides mistakes and recovery never submits another graded attem
   page.on("request", request => { if (request.method() === "POST" && request.url().includes("/review-bank/items/")) submissions.push(request.url()); });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/review/daily?limit=5");
+  await waitForStartupReady(page);
   for (let index = 0; index < 5; index += 1) {
     await page.getByRole("radio", { name: index === 2 ? "A Enamel" : "C Cementum", exact: true }).click({ force: true });
     await page.getByRole("button", { name: "Check answer", exact: true }).click();
@@ -490,6 +500,7 @@ test("reflection guides mistakes and recovery never submits another graded attem
 test("the last mistake alone does not trigger an immediate recovery repeat", async ({ page }) => {
   await mockReviewApi(page, { dailyItems: [histologyItem] });
   await page.goto("/#/review/daily?limit=1");
+  await waitForStartupReady(page);
   await page.getByRole("radio", { name: "C Cementum", exact: true }).click({ force: true });
   await page.getByRole("button", { name: "Check answer", exact: true }).click();
   await page.getByRole("button", { name: "Finish review", exact: true }).click();
@@ -503,6 +514,7 @@ test("Arabic mistake reflection and recovery controls reflow on a narrow phone",
   await mockReviewApi(page, { dailyItems, language: "ar" });
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/#/review/daily?limit=3");
+  await waitForStartupReady(page);
   for (let index = 0; index < 3; index += 1) {
     await page.locator("label.review-choice").filter({ has: page.getByRole("radio", { name: index ? "A Enamel" : "C Cementum", exact: true }) }).click();
     await expect(page.getByRole("radio", { name: index ? "A Enamel" : "C Cementum", exact: true })).toBeChecked();

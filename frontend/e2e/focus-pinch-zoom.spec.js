@@ -156,6 +156,69 @@ test.describe("iPad gesture interruption", () => {
     await expect(page.locator(".workspace-v2-a4-live-layer")).not.toHaveClass(/is-live-pinching|is-zoom-settling/);
   });
 
+  test("a fast pinch release does not coast or turn a small remaining-finger movement into scrolling", async ({ page }) => {
+    await mockAuthenticatedWorkspace(page);
+    await openWorkspace(page, { width: 834, height: 1194 });
+    await page.locator('[data-pdf-page="12"]').scrollIntoViewIfNeeded();
+    await waitForStableDocumentGeometry(page);
+
+    const result = await page.locator(".workspace-v2-document-stage").evaluate(async (stage) => {
+      const pdfPage = stage.querySelector('[data-pdf-page="12"]');
+      const root = stage.querySelector(".workspace-v2-a4-live-layer");
+      const bounds = stage.getBoundingClientRect();
+      const x = bounds.left + stage.clientWidth / 2;
+      const y = bounds.top + 380;
+      stage.scrollTop += pdfPage.getBoundingClientRect().top + pdfPage.offsetHeight * .38 - y;
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const pose = () => {
+        const rect = pdfPage.getBoundingClientRect();
+        return { top: rect.top + rect.height * .38, width: rect.width, scrollTop: stage.scrollTop };
+      };
+      const touch = (type, id, dx, dy = 0) => stage.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, pointerType: "touch", isPrimary: id === 11, clientX: x + dx, clientY: y + dy,
+        bubbles: true, cancelable: true, buttons: type === "pointerup" ? 0 : 1
+      }));
+      let momentum = 0;
+      root.addEventListener("workspace:scrollmomentumstart", () => momentum++);
+      const initial = pose();
+      touch("pointerdown", 11, -80);
+      touch("pointerdown", 12, 80);
+      touch("pointermove", 11, -120, -20);
+      touch("pointermove", 12, 120, -20);
+      await frame();
+      await frame();
+      touch("pointermove", 11, -150, -60);
+      touch("pointermove", 12, 150, -60);
+      await frame();
+      await frame();
+      const before = pose();
+      touch("pointerup", 11, -150, -60);
+      const released = pose();
+      touch("pointermove", 12, 151, -63);
+      await frame();
+      touch("pointerup", 12, 151, -63);
+      let maxScrollDrift = 0;
+      let maxVisualDrift = 0;
+      let maxWidthDrift = 0;
+      const deadline = performance.now() + 600;
+      do {
+        await frame();
+        const current = pose();
+        maxScrollDrift = Math.max(maxScrollDrift, Math.abs(current.scrollTop - released.scrollTop));
+        maxVisualDrift = Math.max(maxVisualDrift, Math.abs(current.top - released.top));
+        maxWidthDrift = Math.max(maxWidthDrift, Math.abs(current.width - released.width));
+      } while (performance.now() < deadline);
+      return { initial, before, released, momentum, maxScrollDrift, maxVisualDrift, maxWidthDrift };
+    });
+    expect(result.before.width).toBeGreaterThan(result.initial.width * 1.15);
+    expect(Math.abs(result.released.top - result.before.top)).toBeLessThan(3);
+    expect(result.momentum).toBe(0);
+    expect(result.maxScrollDrift).toBeLessThan(3);
+    expect(result.maxVisualDrift).toBeLessThan(3);
+    expect(result.maxWidthDrift).toBeLessThan(3);
+    await expect(page.locator(".workspace-v2-a4-live-layer")).not.toHaveClass(/is-live-pinching|is-zoom-settling/);
+  });
+
   test("reversing animated zoom keeps the current visual scale and focal position", async ({ page }) => {
     await mockAuthenticatedWorkspace(page);
     await openWorkspace(page, { width: 1194, height: 834 });
