@@ -60,3 +60,34 @@ checkout, discounts, recharge requests and refunds.
 
 Funding and checkout with real wallet credit remain blocked pending verified
 settlement evidence, accounting reconciliation, policy and operator approval.
+
+
+## Journal-backed live operations (phase three candidate)
+
+An additional explicit `WALLET_PRODUCTION_WRITES_ENABLED=false` default
+keeps all financial writes off. The new production profile requires schema
+and read flags, a dedicated HMAC secret, and independent bank statement
+signer ID, recipient alias and Ed25519 public key. Do not reuse staging
+secrets, sign invented settlements, or copy any staging balance.
+The independent signer verifies original provider records and keeps the
+private key off the application server. The existing statement import
+command must use a dedicated evidence-only PostgreSQL role. Runtime
+must not have write privileges on provider settlement evidence.
+
+Production routes are separate from the pilot. Wallet checkout and refunds
+reuse the existing journal-backed services. Paid voucher batches require
+a signed, exact funding receipt, independent operator approval and
+single disclosure. Bank deposits require a uniquely matched signed
+statement and independent review and approval. Peer transfers have a
+separate opt-in, pending the business/compliance decision.
+Individual manually attested vouchers, demo card codes, split demo
+checkout, direct Telegram credits, carrier top-ups and synthetic gateway
+events stay blocked in the live profile. Existing Libyana subscription
+payments and Lock-in discount/free-access codes remain unchanged.
+
+Before enabling writes, test the release on an isolated restored copy,
+configure at least two authorized financial operators, arrange real
+settlement/signing and reconciliation, verify policy/refund rights and
+complete the PostgreSQL and browser gates. Real carrier settlement intake,
+production device enrollment and live SMS matching are not delivered in
+this candidate. Do not claim automatic Libyana funding is available.

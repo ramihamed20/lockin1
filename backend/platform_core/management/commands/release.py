@@ -4,13 +4,14 @@ from typing import Any
 
 from django.conf import settings
 from django.core.management import BaseCommand, CommandError, call_command
-from django.db import connection
+from django.db import connection, transaction
 
 from platform_core.production.database import (
     DatabaseReleaseError,
     apply_runtime_grants,
     restrict_wallet_runtime_to_reads,
 )
+from platform_core.wallet_environment import wallet_production_environment
 
 # An arbitrary but fixed key, so every replica of every version contends for the
 # same lock. Advisory locks are namespaced per database, which is the scope we
@@ -64,6 +65,11 @@ class Command(BaseCommand):
         migration_role = str(settings.DATABASES["default"]["USER"])
         if migration_role == runtime_role:
             raise CommandError("The migration owner and runtime PostgreSQL role must differ.")
+        if (
+            getattr(settings, "WALLET_PRODUCTION_WRITES_ENABLED", False) is True
+            and not wallet_production_environment()
+        ):
+            raise CommandError("Production wallet financial profile is invalid.")
         call_command("check", deploy=True, fail_level="ERROR")
         with release_lock() as acquired_immediately:
             if not acquired_immediately:
@@ -73,18 +79,18 @@ class Command(BaseCommand):
             # not this instance owned the migration.
             call_command("collectstatic", interactive=False, verbosity=0)
             try:
-                apply_runtime_grants(
-                    connection=connection,
-                    runtime_role=runtime_role,
-                )
-                if (
-                    settings.SETTINGS_MODULE == "config.settings.production"
-                    and getattr(settings, "WALLET_PRODUCTION_SCHEMA_ENABLED", False) is True
-                    and getattr(settings, "WALLET_PRODUCTION_WRITES_ENABLED", False) is not True
-                ):
-                    restrict_wallet_runtime_to_reads(
-                        connection=connection, runtime_role=runtime_role
+                with transaction.atomic():
+                    apply_runtime_grants(
+                        connection=connection,
+                        runtime_role=runtime_role,
                     )
+                    if (
+                        settings.SETTINGS_MODULE == "config.settings.production"
+                        and not wallet_production_environment()
+                    ):
+                        restrict_wallet_runtime_to_reads(
+                            connection=connection, runtime_role=runtime_role
+                        )
             except DatabaseReleaseError as error:
                 raise CommandError(str(error)) from error
         self.stdout.write(self.style.SUCCESS("Production release step completed."))

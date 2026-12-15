@@ -568,7 +568,8 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                 "actor_id": str(user.pk),
                 "can_manage": can_manage,
                 "transfers_enabled": getattr(settings, "WALLET2_TRANSFERS_ENABLED", False) is True,
-                "issuance_enabled": getattr(settings, "WALLET2_ISSUANCE_ENABLED", False) is True,
+                "issuance_enabled": not wallet_production_environment()
+                and getattr(settings, "WALLET2_ISSUANCE_ENABLED", False) is True,
                 "metrics": {
                     "wallet_count": wallets.count(),
                     "frozen_count": wallets.filter(frozen=True).count(),
