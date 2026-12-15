@@ -1,3 +1,4 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { OPS, getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -36,8 +37,7 @@ async function mockWorkspace(page, { language = "en" } = {}) {
 async function openWorkspace(page, viewport = { width: 1280, height: 900 }) {
   await page.setViewportSize(viewport);
   await page.addInitScript(() => localStorage.setItem("lock-in.pwa-launch.dismissed-at", String(Date.now())));
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study|الدراسة العادية/ }).first().click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => page.locator(".workspace-v2-a4-canvas.is-visible").first().evaluate((canvas) => canvas.width > 0)).toBe(true);
 }
@@ -207,7 +207,6 @@ test.describe("text objects", () => {
     await expect.poll(async () => (await saved(page)).find((item) => item.type === "text")?.x).toBeCloseTo(moved.x, 1);
 
     await page.reload();
-    await page.getByRole("button", { name: /Normal Study/ }).click();
     const restored = layer(page).locator('[data-annotation-type="text"]').first();
     await expect(restored).toBeVisible();
     const after = await textPosition(restored);
@@ -619,7 +618,6 @@ test.describe("settings", () => {
     await expect(pageNumber).toHaveAttribute("aria-checked", "false");
     await expect(page.locator(".workspace-v2-page-number")).toHaveCount(0);
     await page.reload();
-    await page.getByRole("button", { name: /Normal Study/ }).click();
     await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(".workspace-v2-page-number")).toHaveCount(0);
     await page.getByRole("button", { name: "More workspace actions" }).click();

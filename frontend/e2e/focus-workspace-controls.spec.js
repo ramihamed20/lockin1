@@ -1,3 +1,4 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -33,8 +34,7 @@ async function mockAuthenticatedWorkspace(page) {
 
 async function openWorkspace(page, viewport = { width: 1280, height: 900 }) {
   await page.setViewportSize(viewport);
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => page.locator(".workspace-v2-a4-canvas.is-visible").first().evaluate((canvas) => canvas.width > 0)).toBe(true);
 }
@@ -284,7 +284,6 @@ test("handwriting improvement smooths new ink without replacing its saved points
     return key ? JSON.parse(localStorage.getItem(key)).annotations.find((item) => item.type === "pen")?.points?.length ?? 0 : 0;
   })).toBeGreaterThan(2);
   await page.reload();
-  await page.getByRole("button", { name: /Normal Study/ }).click();
   await page.getByRole("button", { name: "More workspace actions" }).click();
   await page.getByRole("button", { name: "Workspace settings" }).click();
   await expect(page.getByRole("switch", { name: "Improve new handwriting" })).toHaveAttribute("aria-checked", "true");

@@ -1,3 +1,4 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
@@ -37,8 +38,7 @@ async function mockWorkspace(page, { language = "en" } = {}) {
 async function openWorkspace(page, viewport, options) {
   await mockWorkspace(page, options);
   await page.setViewportSize(viewport);
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study|الدراسة العادية/ }).click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-pane.is-active .workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
 }
 

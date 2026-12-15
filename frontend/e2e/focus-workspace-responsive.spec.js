@@ -1,3 +1,4 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 
@@ -90,8 +91,7 @@ for (const orientation of ["portrait", "landscape"]) {
       test.setTimeout(60_000);
       await mockAuthenticatedWorkspace(page);
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      await page.goto(ROUTE);
-      await page.getByRole("button", { name: /Normal Study/ }).click();
+      await openNormalReader(page, ROUTE);
       await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
       // The toolbar is the reader's top edge at every size: flush with the top
       // and both sides. Its padding, not a gap, clears the status-bar band.
@@ -178,10 +178,8 @@ for (const viewport of [
   test(`the workspace keeps a stable fixed toolbar at ${viewport.name}`, async ({ page }) => {
     await mockAuthenticatedWorkspace(page);
     await page.setViewportSize(viewport);
-    await page.goto(ROUTE);
-    await page.getByRole("button", { name: /Normal Study/ }).click();
+    await openNormalReader(page, ROUTE);
     await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
-    await auditViewport(page, viewport);
     await auditViewport(page, viewport);
     await expect(page.locator(".workspace-v2-toolbar")).toHaveCSS("overflow-x", "hidden");
   });
@@ -190,8 +188,7 @@ for (const viewport of [
 test("writing controls open immediately and preserve tool state while every secondary tool remains reachable", async ({ page }) => {
   await mockAuthenticatedWorkspace(page);
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   const pen = page.locator('.workspace-v2-toolbar [data-workspace-tool="pen"]');
   await pen.click();
   await page.getByRole("slider", { name: "Thickness" }).fill("9");
@@ -240,8 +237,7 @@ test("the iPad toolbar keeps direct tools, quick colors, and Active Study usable
   test.setTimeout(60_000);
   await mockAuthenticatedWorkspace(page);
   await page.setViewportSize({ width: 834, height: 1194 });
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
   const toolbar = page.locator(".workspace-v2-toolbar");
   await expect(toolbar).toHaveCSS("border-radius", "0px");
@@ -376,8 +372,7 @@ test("the iPad toolbar keeps direct tools, quick colors, and Active Study usable
 test("the contextual inspector overlays the reader and preserves page and zoom", async ({ page }) => {
   await mockAuthenticatedWorkspace(page);
   await page.setViewportSize({ width: 834, height: 1194 });
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-label", "PDF page 1 of 41");
   const before = await page.locator(".workspace-v2-document-stage").evaluate((node) => ({ height: node.clientHeight, zoom: getComputedStyle(document.querySelector(".workspace-v2-a4-document")).getPropertyValue("--workspace-a4-zoom") }));
   const pen = page.locator('.workspace-v2-toolbar button[data-workspace-tool="pen"]');

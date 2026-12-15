@@ -1,3 +1,4 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { catalogWorkspaceStorageKey, parseCatalogWorkspace } from "../src/workspace/catalog/catalogWorkspaceState.js";
@@ -38,8 +39,7 @@ async function mockAuthenticatedWorkspace(page) {
 
 async function openWorkspace(page, viewport = IPAD_PORTRAIT) {
   await page.setViewportSize(viewport);
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => page.locator(".workspace-v2-a4-canvas.is-visible").first().evaluate((canvas) => canvas.width > 0)).toBe(true);
 }
@@ -974,7 +974,6 @@ test("rapid overlapping handwriting stays saved even with scribble erase enabled
   const saved = await savedAnnotations(page);
   expect(new Set(saved.map(item => item.id)).size).toBe(12);
   await page.reload();
-  await page.getByRole("button", { name: /Normal Study/ }).click();
   await expect.poll(async () => (await savedAnnotations(page)).filter(item => item.type === "pen").length).toBe(12);
   await expect(page.locator('.workspace-v2-annotation-layer [data-annotation-type="pen"]')).toHaveCount(12);
 });

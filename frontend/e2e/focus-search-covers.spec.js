@@ -1,3 +1,4 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
@@ -29,8 +30,7 @@ async function mockWorkspace(page, { language = "en" } = {}) {
 async function openWorkspace(page, viewport = { width: 1280, height: 900 }) {
   await page.setViewportSize(viewport);
   await page.addInitScript(() => localStorage.setItem("lock-in.pwa-launch.dismissed-at", String(Date.now())));
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study|الدراسة العادية/ }).first().click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => page.locator(".workspace-v2-a4-canvas.is-visible").first().evaluate((canvas) => canvas.width > 0)).toBe(true);
 }
@@ -196,7 +196,6 @@ test("an area hidden from the Add menu stays hidden after reopening the sheet", 
   // Saved with the sheet; a new visit starts with every answer hidden again.
   await expect.poll(async () => (await storedAnnotationTypes(page)).includes("cover"), { timeout: 15_000 }).toBe(true);
   await page.reload();
-  await page.getByRole("button", { name: /Normal Study|الدراسة العادية/ }).first().click();
   const restored = page.locator('[data-annotation-type="cover"]');
   await expect(restored).toHaveCount(1, { timeout: 20_000 });
   await expect(restored).not.toHaveClass(/is-revealed/);

@@ -1,3 +1,4 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { devices, expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { WORKSPACE_GESTURE, WORKSPACE_ZOOM } from "../src/workspace/config.js";
@@ -61,8 +62,7 @@ async function openWorkspace(page, viewport) {
   // A fresh navigation rather than reload(): reloading a service-worker
   // controlled page truncates mocked API responses on WebKit.
   if (page.url().includes(ROUTE.slice(1))) await page.goto("about:blank");
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => page.locator(".workspace-v2-a4-canvas.is-visible").first().evaluate((canvas) => canvas.width > 0 && canvas.height > 0)).toBe(true);
 }
