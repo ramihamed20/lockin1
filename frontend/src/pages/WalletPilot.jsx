@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Copy, History, Plus, RefreshCw, Send, Wallet, X } from "lucide-react";
-import { walletApi } from "../api/wallet.js";
+import { walletApi, walletLiveEnabled } from "../api/wallet.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
@@ -85,7 +85,13 @@ function claimCelebration(id) {
 export default function WalletPilot() {
   const { locale, direction } = useI18n();
   const ar = locale === "ar";
-  const t = langs[ar ? "ar" : "en"];
+  const t = walletLiveEnabled ? {
+    ...langs[ar ? "ar" : "en"],
+    preview: ar ? "رصيد المحفظة" : "Wallet balance",
+    transferStart: ar ? "إنشاء طلب شحن" : "Create top-up request",
+    transferTest: ar ? "حوّل فقط إلى الرقم الظاهر بعد إنشاء الطلب." : "Transfer only to the displayed number after creating a request.",
+    libyanaHint: ar ? "أدخل 13 رقمًا من كرت ليبيانا وقيمته. الطلب يخضع للتحقق اليدوي." : "Enter the 13-digit card and its face value. Requests require manual review.",
+  } : langs[ar ? "ar" : "en"];
   const [searchParams] = useSearchParams();
   const { state: checkoutState } = useLocation();
   const navigate = useNavigate();
@@ -307,7 +313,7 @@ export default function WalletPilot() {
         <div className="wallet-panel-title"><h2>{t.methods}</h2><button className="wallet-icon-button" aria-label={t.close} type="button" onClick={closePanel} disabled={busy}><X size={18} aria-hidden="true" /></button></div>
         <div className="wallet-brands" role="group" aria-label={t.methods}>
           {[[ "libyana", "/icons/libyana-mark.svg"], ["libyanaTransfer", "/icons/libyana-mark.svg"], ["lockin", "/icons/lockin-logo-transparent.svg"]]
-            .filter(([value]) => value === "libyanaTransfer" ? data.can_libyana_transfer : value !== "libyana" || data.libyana_demo_cards_enabled)
+            .filter(([value]) => value === "libyanaTransfer" ? data.can_libyana_transfer : value !== "libyana" || data.libyana_demo_cards_enabled || data.can_request_libyana_card)
             .map(([value, logo]) => <button className="wallet-brand" type="button" key={value} aria-pressed={method === value} disabled={busy || !!cardAttempt.current} onClick={() => { setMethod(value); setCode(""); setMessage(""); }}>
               <span className={"wallet-brand-logo " + value}><img src={logo} alt="" width="32" height="32" /></span>
               <span><strong>{t[value]}</strong>{value === "libyana" && <small>{t.available}</small>}</span>

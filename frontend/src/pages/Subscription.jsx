@@ -1,4 +1,5 @@
 import SubscriptionWalletCheckout from "./SubscriptionWalletCheckout.jsx";
+import { walletLiveEnabled } from "../api/wallet.js";
 import ProductionWalletSummary from "../components/subscription/ProductionWalletSummary.jsx";
 import "../styles/route-subscription.css";
 import { RefundRequests } from "../components/subscription/RefundRequests.jsx";
@@ -283,6 +284,7 @@ export default function Subscription({ onPoliciesAccepted }) {
   const subscriptionSession = useSubscriptionSession();
   const details = useAsyncData(signal => billingApi.details({ signal }), [], { cacheKey: "billing:details", freshMs: 0, maxAge: 15_000 });
   const myCodes = useAsyncData(signal => billingApi.myLockinCodes({ signal }), [], { cacheKey: "billing:codes", freshMs: 0, maxAge: 15_000 });
+  const [legacyCheckout, setLegacyCheckout] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState("");
   const [codes, setCodes] = useState([""]);
   const [payInInstallments, setPayInInstallments] = useState(false);
@@ -366,9 +368,10 @@ export default function Subscription({ onPoliciesAccepted }) {
       ? t("subscription.verified")
       : "—";
 
-  if (import.meta.env.VITE_WALLET_PILOT === "true") {
+  if (import.meta.env.VITE_WALLET_PILOT === "true" && !legacyCheckout) {
     const reloadAccount = () => { details.reload(); void subscriptionSession.refresh(); };
     return <Page title={t("subscription.title")} headingHandled>
+      {walletLiveEnabled && <button className="btn btn-soft" type="button" onClick={() => setLegacyCheckout(true)}>{locale === "ar" ? "طرق الدفع السابقة" : "Other payment methods"}</button>}
       <SubscriptionWalletCheckout subscription={subscription?.access_allowed ? subscription : null} payments={payments}
         catalogOffers={lydOffers(catalog)} planCopy={PLAN_COPY} onPaid={reloadAccount} onRefundChanged={reloadAccount} />
     </Page>;
@@ -383,6 +386,7 @@ export default function Subscription({ onPoliciesAccepted }) {
     return (
       <Page title={heading} subtitle={body}>
         <ProductionWalletSummary locale={locale} />
+        {walletLiveEnabled && <button className="btn btn-soft" type="button" onClick={() => setLegacyCheckout(false)}>{locale === "ar" ? "الدفع من المحفظة" : "Pay from wallet"}</button>}
         <section className="subscription-saved-banner subscription-direct-access">
           <div><h2>{heading}</h2><p>{body}</p></div>
         </section>
@@ -444,6 +448,7 @@ export default function Subscription({ onPoliciesAccepted }) {
     <Page title={t("subscription.title")} headingHandled>
       <div className="subscription-premium subscription-v2">
         <ProductionWalletSummary locale={locale} />
+        {walletLiveEnabled && <button className="btn btn-soft" type="button" onClick={() => setLegacyCheckout(false)}>{locale === "ar" ? "الدفع من المحفظة" : "Pay from wallet"}</button>}
         {/* While an installment holds access back, the review banner's "your
             access is on" is not true; the installment panel says what is. */}
         {!installmentHold && <ReviewBanner review={review} t={t} />}
