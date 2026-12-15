@@ -15,7 +15,7 @@ export default function ProductionWalletSummary({ locale }) {
         <p>{wallet.wallet_exists && wallet.balance_millimes !== null
           ? walletAmount(wallet.balance_millimes, ar)
           : ar ? "لم تُفتح محفظة مالية لهذا الحساب بعد." : "No financial wallet has been opened for this account."}</p>
-        <p>{ar ? "عرض فقط. استخدم طرق الدفع الحالية للاشتراك." : "Read only. Continue using the existing subscription payment methods."}</p>
+        <p>{wallet.read_only ? (ar ? "عرض فقط. استخدم طرق الدفع الحالية للاشتراك." : "Read only. Continue using the existing subscription payment methods.") : (ar ? "رصيدك المالي في Lock-in." : "Your Lock-in wallet balance.")}</p>
         {wallet.frozen && <p>{ar ? "المحفظة مجمّدة" : "Wallet frozen"}</p>}
         {wallet.entries.length > 0 && <details>
           <summary>{ar ? "سجل المعاملات" : "Transaction history"}</summary>

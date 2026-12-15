@@ -1,3 +1,4 @@
+import { walletAdminPath, walletLiveEnabled } from "../../api/wallet.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { request } from "../../api/client.js";
 import { ConfirmDialog } from "../../components/shared/ConfirmDialog.jsx";
@@ -92,8 +93,8 @@ export default function WalletAdminPilot() {
     setLoading(true);
     setFailed(false);
     try {
-      const result = await request("/wallet-admin-pilot?q=" + encodeURIComponent(search), { signal: next.signal });
-      if (result?.test_only !== true || !result.metrics || !Array.isArray(result.wallets) ||
+      const result = await request(walletAdminPath + "?q=" + encodeURIComponent(search), { signal: next.signal });
+      if (result?.test_only !== !walletLiveEnabled || !result.metrics || !Array.isArray(result.wallets) ||
           !Array.isArray(result.topups) || !Array.isArray(result.fundings) ||
           !Array.isArray(result.entries) || !Array.isArray(result.audit)) throw new Error("Invalid response");
       if (!next.signal.aborted) setData(result);
@@ -112,7 +113,7 @@ export default function WalletAdminPilot() {
     inFlight.current = true;
     setBusy(true); setNotice("");
     try {
-      const result = await request("/wallet-admin-pilot", {
+      const result = await request(walletAdminPath, {
         method: "POST", body: { ...confirmation.body, attested: true },
         retryable: false, allowOfflineQueue: false
       });
@@ -153,10 +154,10 @@ export default function WalletAdminPilot() {
   const totalBatch = validBatchQuantity ? String(BigInt(batchDenomination) * BigInt(batchQuantity)) : null;
 
   return <section className="wallet-admin wallet-pilot">
-    <aside className="wallet-warning">Synthetic test environment only. No real funds, provider settlement or live vouchers.</aside>
+    <aside className="wallet-warning">{walletLiveEnabled ? "Live financial operations. Verify independent settlement evidence before approval." : "Synthetic test environment only. No real funds, provider settlement or live vouchers."}</aside>
     <header className="wallet-pilot-header"><div><h2>Financial center</h2><p>Wallet balances, deposits, vouchers and financial audit.</p></div><button type="button" disabled={loading || busy} onClick={refresh}>Refresh</button></header>
     {loading && !data && <p role="status">Loading financial records…</p>}
-    {failed && <p role="alert">Financial center unavailable. Check test settings and permissions.</p>}
+    {failed && <p role="alert">Financial center unavailable. Check settings and permissions.</p>}
     {notice && <p className="wallet-notice" role="status">{notice}</p>}
     {issued && <section className="wallet-panel" aria-label="One-time test voucher">
       <h2>One-time voucher disclosure</h2><p>This synthetic code cannot be recovered. Do not enter it in logs or send it to real students.</p>
@@ -245,11 +246,11 @@ export default function WalletAdminPilot() {
             </div>
             <div><strong>{money(t.amount_millimes)}</strong>
               {canAct && canReview && <button type="button" onClick={() => { setReview(t); setReference(t.statement_reference || ""); setConfirmedAmount(""); }}>{t.statement_required ? bank.record : "Review"}</button>}
-              {canAct && canApprove && <button type="button" onClick={() => confirm("Approve deposit", "I independently checked synthetic settlement evidence for " + money(t.amount_millimes) + ". This posts a test credit.", { action:"approve_transfer", topup_id:t.id })}>Approve</button>}
+              {canAct && canApprove && <button type="button" onClick={() => confirm("Approve deposit", (walletLiveEnabled ? "I independently verified actual settlement for " : "I independently checked synthetic settlement evidence for ") + money(t.amount_millimes) + (walletLiveEnabled ? ". This posts real credit." : ". This posts a test credit."), { action:"approve_transfer", topup_id:t.id })}>Approve</button>}
             </div>
           </li>;
         })}</ul>
-        {review && <form className="wallet-admin-form" onSubmit={e => { e.preventDefault(); confirm("Review transfer", "I checked independent synthetic settlement evidence and the exact amount. SMS alone is not evidence.", { action:"review_transfer", topup_id:review.id, reference, amount_millimes:amount(confirmedAmount) }); }}>
+        {review && <form className="wallet-admin-form" onSubmit={e => { e.preventDefault(); confirm("Review transfer", walletLiveEnabled ? "I verified independent actual settlement and the exact amount. SMS alone is not evidence." : "I checked independent synthetic settlement evidence and the exact amount. SMS alone is not evidence.", { action:"review_transfer", topup_id:review.id, reference, amount_millimes:amount(confirmedAmount) }); }}>
           <h3>Review {review.name} · {money(review.amount_millimes)}</h3>
           <label>Canonical settlement reference<input dir="ltr" required maxLength={160} value={reference} readOnly={review.statement_required} onChange={e => setReference(e.target.value)} placeholder={review.channel + ":test:reference"} /></label>
           <label>Independently confirmed amount (LYD)<input required inputMode="decimal" value={confirmedAmount} onChange={e => setConfirmedAmount(e.target.value)} /></label>

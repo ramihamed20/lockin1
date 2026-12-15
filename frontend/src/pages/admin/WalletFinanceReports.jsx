@@ -1,3 +1,4 @@
+import { walletAdminPath } from "../../api/wallet.js";
 import { useEffect, useState } from "react";
 import { request } from "../../api/client.js";
 import { useI18n } from "../../components/I18nProvider.jsx";
@@ -114,7 +115,7 @@ export default function WalletFinanceReports({ kind }) {
     if (kind === "gateway" && query) filters.set("q", query);
     if (kind === "gateway" && state) filters.set("state", state);
     const suffix = filters.size ? `?${filters}` : "";
-    request("/wallet-admin-pilot/" + path + suffix, { signal: controller.signal })
+    request(walletAdminPath + "/" + path + suffix, { signal: controller.signal })
       .then(data => { if (!controller.signal.aborted) setResult(data); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
@@ -132,7 +133,7 @@ export default function WalletFinanceReports({ kind }) {
     setSwitchBusy(true);
     setSwitchNotice("");
     try {
-      await request("/wallet-admin-pilot/gateway", {
+      await request(walletAdminPath + "/gateway", {
         method: "POST",
         body: {
           action: "toggle_autopay",
@@ -162,7 +163,7 @@ export default function WalletFinanceReports({ kind }) {
       const payload = { action, topup_id: item.id, attested: true };
       if (action === "review_card") payload.amount_millimes = item.amount_millimes;
       if (action === "reject_card") payload.reason = "Rejected unused card after manual review";
-      const response = await request("/wallet-admin-pilot", { method: "POST", body: payload, retryable: false, allowOfflineQueue: false });
+      const response = await request(walletAdminPath, { method: "POST", body: payload, retryable: false, allowOfflineQueue: false });
       if (action === "reveal_card") setCardShown({ id: item.id, code: response.code });
       else refresh();
     } catch { setCardNotice(copy.cardFailed); }
@@ -177,7 +178,7 @@ export default function WalletFinanceReports({ kind }) {
     setReceivingBusy(true);
     setReceivingNotice("");
     try {
-      await request("/wallet-admin-pilot/gateway", { method: "POST", body: {
+      await request(walletAdminPath + "/gateway", { method: "POST", body: {
         action: "set_receiving_phone", receiving_phone: phone, expected_version: result.receiving_phone.version,
         reason: receivingReason.trim(), attested: true,
       }, retryable: false, allowOfflineQueue: false });
@@ -212,7 +213,7 @@ export default function WalletFinanceReports({ kind }) {
         <li>{copy.missing} <bdi>{result.unaccounted_wallet_entries}</bdi></li>
         <li>{copy.vouchers} <bdi>{result.unaccounted_issued_vouchers}</bdi></li>
       </ul>}
-      {result.can_export && <a className="wallet-link" href="/api/v1/wallet-admin-pilot/trial-balance?download=csv">{copy.csv}</a>}
+      {result.can_export && <a className="wallet-link" href={"/api/v1" + walletAdminPath + "/trial-balance?download=csv"}>{copy.csv}</a>}
       <table className="wallet-trial-balance">
         <thead><tr><th scope="col">{copy.account}</th><th scope="col">{copy.debit}</th><th scope="col">{copy.credit}</th></tr></thead>
         <tbody>{result.trial_balance.map(row =>
