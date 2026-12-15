@@ -23,7 +23,7 @@ class LibyanaStatementAdapterTests(SimpleTestCase):
             override_settings(WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS={"carrier": ("ly", public)})
         )
         self.intent = uuid4()
-        self.row = {
+        self.row: dict[str, str | int | None] = {
             "reference": "carrier-ref-1",
             "intent_reference": str(self.intent),
             "amount_millimes": 1000,
