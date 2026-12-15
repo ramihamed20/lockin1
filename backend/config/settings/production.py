@@ -18,6 +18,15 @@ ENVIRONMENT = "production"
 # Keep the API explicitly disabled unless the operator enables Store 1.0.
 INSTALLED_APPS = [*INSTALLED_APPS, "apps.cosmetics.apps.CosmeticsConfig"]  # noqa: F405
 COSMETICS_API_ENABLED = env_bool("STORE_V1_ENABLED", False)
+
+# Install the real wallet schema only on explicit operator opt-in.
+# No synthetic routes or financial mutations are enabled by this setting.
+WALLET_PRODUCTION_SCHEMA_ENABLED = env_bool("WALLET_PRODUCTION_SCHEMA_ENABLED", False)
+WALLET_PRODUCTION_READ_ENABLED = env_bool("WALLET_PRODUCTION_READ_ENABLED", False)
+if WALLET_PRODUCTION_READ_ENABLED and not WALLET_PRODUCTION_SCHEMA_ENABLED:
+    raise ImproperlyConfigured("Wallet production reads require the production schema.")
+if WALLET_PRODUCTION_SCHEMA_ENABLED:
+    INSTALLED_APPS = [*INSTALLED_APPS, "apps.wallet2.apps.Wallet2Config"]
 SECRET_KEY = require_secret_env("DJANGO_SECRET_KEY")
 OFFLINE_LEASE_ED25519_PRIVATE_KEY = require_secret_env("OFFLINE_LEASE_ED25519_PRIVATE_KEY")
 if len(SECRET_KEY) < 50 or SECRET_KEY.startswith(("unsafe-", "replace-", "test-")):

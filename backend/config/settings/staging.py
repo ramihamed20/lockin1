@@ -64,10 +64,11 @@ WALLET2_CODE_HMAC_KEY = hmac.digest(
     "sha256",
 ).hex()
 
-INSTALLED_APPS = [
-    *INSTALLED_APPS,  # noqa: F405
-    "apps.wallet2.apps.Wallet2Config",
-]
+if "apps.wallet2.apps.Wallet2Config" not in INSTALLED_APPS:  # noqa: F405
+    INSTALLED_APPS = [
+        *INSTALLED_APPS,  # noqa: F405
+        "apps.wallet2.apps.Wallet2Config",
+    ]
 # Store 1.0, Lock Coin rewards, paid themes, and curriculum discovery in staging.
 COSMETICS_API_ENABLED = True
 STORE_V1_ENABLED = env_bool("STORE_V1_ENABLED", True)

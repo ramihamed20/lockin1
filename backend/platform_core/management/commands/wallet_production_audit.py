@@ -87,7 +87,9 @@ class Command(BaseCommand):
             or wallet_pilot_environment()
             or connection.vendor != "postgresql"
         ):
-            raise CommandError("Run this inventory only with actual production PostgreSQL settings.")
+            raise CommandError(
+                "Run this inventory only with actual production PostgreSQL settings."
+            )
         with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
