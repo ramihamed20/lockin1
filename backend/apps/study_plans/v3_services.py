@@ -156,8 +156,8 @@ def active_planner_config(
     defaults = default_planner_config()
     effective = _deep_merge(defaults, dict(version.config or {})) if version else defaults
     # Provider identity is deployment-controlled, not a historical cohort config override.
-    effective["ai_provider"] = "google_ai_paid"
-    effective["ai_model"] = settings.STUDY_PLAN_GOOGLE_MODEL
+    effective["ai_provider"] = "local_with_google_public_guidance"
+    effective["ai_model"] = "google_free_tier_router"
     # Cadence is a product policy, not a historical cohort-config override.
     effective["auto_replan_interval_hours"] = AUTO_REPLAN_INTERVAL_HOURS
     return effective, version
