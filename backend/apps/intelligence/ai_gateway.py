@@ -68,14 +68,17 @@ def invoke_study_plan_ai(
     cached_reply: str = "",
 ) -> GatewayResult:
     """Route private planning context exclusively to the approved Study Plan transport."""
-    from apps.study_plans.ai_gateway import AIGatewayError, call_cloudflare_json, is_ai_permitted
+    from apps.study_plans.ai_gateway import AIGatewayError, call_google_json, is_ai_permitted
     from apps.study_plans.v3_models import StudentLearningProfile
 
     def unavailable(reason: str) -> GatewayResult:
         return GatewayResult(False, "deterministic_fallback", "deterministic", "", {}, reason)
 
-    if settings.STUDY_PLAN_CONTEXT_AI_APPROVED is not True:
-        return unavailable("private_context_approval_required")
+    if (
+        settings.STUDY_PLAN_CONTEXT_AI_APPROVED is not True
+        or settings.STUDY_PLAN_GOOGLE_PAID_APPROVED is not True
+    ):
+        return unavailable("private_google_approval_required")
     if StudentLearningProfile.objects.filter(user=user, ai_opt_in=False).exists():
         return unavailable("student_opted_out")
     try:
@@ -94,7 +97,7 @@ def invoke_study_plan_ai(
         return GatewayResult(
             True,
             "cache",
-            "cloudflare_workers_ai",
+            "google_ai_paid",
             "",
             {"reply": cached_reply, "action": "explain_plan"},
         )
@@ -102,7 +105,7 @@ def invoke_study_plan_ai(
     if len(json.dumps(payload, ensure_ascii=False)) > 16_000:
         return unavailable("private_context_limit")
     try:
-        response = call_cloudflare_json(
+        response = call_google_json(
             user=user,
             purpose="assistant",
             system_prompt=system_instruction,
