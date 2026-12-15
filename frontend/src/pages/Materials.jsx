@@ -90,6 +90,7 @@ export function CatalogMaterialSheets({ user = null }) {
                 const entry = readingFor(sheet);
                 return (
                   <div
+                    className="sheet-library-card-slot"
                     key={sheet.slug}
                     onPointerEnter={() => prepareSheetHover(sheet)}
                     onFocus={() => prepareSheetHover(sheet)}
