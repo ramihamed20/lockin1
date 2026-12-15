@@ -1,15 +1,15 @@
-"""Reusable Cloudflare Workers AI gateway with atomic daily budgets and circuit breaker (SP25).
+"""Private study-plan Google AI transport with explicit paid-project approval and budgets.
 
-Follows Lock-in's stdlib `urllib.request` pattern (`written_grading.py`): zero heavy AI SDKs,
-12s hard timeout, short atomic DB budget reservation BEFORE any network I/O, and kill switches.
+The public-curriculum Google free-tier gateway must never receive private plan context.
+Cloudflare credentials are reserved for written questions and are never used here.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import time
-import urllib.error
-import urllib.request
+from http.client import HTTPException, HTTPSConnection
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,11 +19,11 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.entitlements.services import entitlement_decision
+from apps.intelligence.flags import is_flag_enabled
 
-from .v3_models import StudyPlanAIBudget
+from .v3_models import StudentLearningProfile, StudyPlanAIBudget
 from .v3_services import active_planner_config, is_v3_enabled_for_user
 
-DEFAULT_MODEL = "@cf/google/gemma-4-26b-a4b-it"
 MAX_RESPONSE_BYTES = 32768
 CIRCUIT_FAILURE_THRESHOLD = 5
 CIRCUIT_OPEN_SECONDS = 120.0
@@ -74,23 +74,15 @@ def _record_circuit_success() -> None:
     _circuit_state["open_until"] = 0.0
 
 
-def ai_credentials() -> tuple[str, str, str]:
-    account_id = str(
-        getattr(settings, "STUDY_PLAN_AI_ACCOUNT_ID", "")
-        or getattr(settings, "WRITTEN_AI_ACCOUNT_ID", "")
-        or ""
-    ).strip()
-    token = str(
-        getattr(settings, "STUDY_PLAN_AI_API_TOKEN", "")
-        or getattr(settings, "WRITTEN_AI_API_TOKEN", "")
-        or ""
-    ).strip()
-    model = str(
-        getattr(settings, "STUDY_PLAN_AI_MODEL", "")
-        or getattr(settings, "WRITTEN_AI_MODEL", "")
-        or DEFAULT_MODEL
-    ).strip()
-    return account_id, token, model
+def ai_credentials() -> tuple[str, str]:
+    """Use only an independently approved, explicitly configured Google paid project."""
+    key = str(settings.STUDY_PLAN_GOOGLE_API_KEY or "").strip()
+    model = str(settings.STUDY_PLAN_GOOGLE_MODEL or "").strip()
+    if key == str(settings.GEMINI_API_KEY or "").strip():
+        key = ""
+    if not re.fullmatch(r"gemini-[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}", model):
+        model = ""
+    return key, model
 
 
 def is_ai_permitted(*, user: User, purpose: str) -> tuple[bool, str]:
@@ -114,9 +106,19 @@ def is_ai_permitted(*, user: User, purpose: str) -> tuple[bool, str]:
         else:
             return False, "cohort_rule_missing"
 
-    account_id, token, _ = ai_credentials()
-    if not account_id or not token:
-        return False, "provider_not_configured"
+    if not settings.STUDY_PLAN_CONTEXT_AI_APPROVED or not settings.STUDY_PLAN_GOOGLE_PAID_APPROVED:
+        return False, "private_google_approval_required"
+    if not settings.GOOGLE_AI_ENABLED or not settings.GOOGLE_AI_STUDENT_APPROVED:
+        return False, "student_approval_required"
+    if not is_flag_enabled("google_ai_gateway", fresh=True):
+        return False, "google_gateway_disabled"
+    if purpose == "assistant" and not is_flag_enabled("google_ai_starmo", fresh=True):
+        return False, "google_starmo_disabled"
+    if StudentLearningProfile.objects.filter(user=user, ai_opt_in=False).exists():
+        return False, "student_opted_out"
+    key, model = ai_credentials()
+    if not key or not model:
+        return False, "google_paid_provider_not_configured"
     if _circuit_is_open():
         return False, "circuit_breaker_open"
     return True, "ok"
@@ -157,7 +159,25 @@ def record_site_ai_tokens(*, prompt_tokens: int, completion_tokens: int) -> None
     budget.save(update_fields=["total_tokens", "updated_at"])
 
 
-def call_cloudflare_json(
+def _send_google_json(
+    *, key: str, model: str, body: dict[str, Any], timeout: int
+) -> tuple[int, bytes]:
+    """Use a fixed HTTPS host, no redirects, and no credentials in URLs or logs."""
+    conn = HTTPSConnection("generativelanguage.googleapis.com", timeout=timeout)
+    try:
+        conn.request(
+            "POST",
+            f"/v1beta/models/{model}:generateContent",
+            body=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+        )
+        response = conn.getresponse()
+        return response.status, response.read(MAX_RESPONSE_BYTES + 1)
+    finally:
+        conn.close()
+
+
+def call_google_json(
     *,
     user: User,
     purpose: str,
@@ -165,89 +185,92 @@ def call_cloudflare_json(
     user_payload: dict[str, Any],
     max_tokens: int = 420,
 ) -> AICallResult:
-    """Execute a bounded Cloudflare Workers AI JSON request with budget + circuit protection."""
+    """Execute bounded private-context JSON requests, never using the free-tier key."""
     permitted, reason = is_ai_permitted(user=user, purpose=purpose)
     if not permitted:
         raise AIGatewayError(reason)
 
+    key, model = ai_credentials()
+    if not key or not model:
+        raise AIGatewayError("google_paid_provider_not_configured")
     cfg, _ = active_planner_config(user)
-    if not reserve_site_ai_budget(purpose=purpose, config=cfg):
-        raise AIGatewayError("site_daily_budget_exhausted")
-
-    account_id, token, env_model = ai_credentials()
-    model = str(cfg.get("ai_model") or env_model or DEFAULT_MODEL)
     timeout = max(3, min(20, int(cfg.get("ai_timeout_seconds", 12))))
-
+    prompt = json.dumps(user_payload, ensure_ascii=False)
+    if len(prompt) > 16_000:
+        raise AIGatewayError("private_context_limit")
     body = {
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
-        ],
-        "temperature": 0,
-        "max_completion_tokens": max(64, min(1024, int(max_tokens))),
-        "stream": False,
-        "store": False,
-    }
-    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
-    req = urllib.request.Request(  # noqa: S310
-        url,
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
+        "systemInstruction": {"parts": [{"text": system_prompt}]},
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0,
+            "maxOutputTokens": max(64, min(1024, int(max_tokens))),
+            "responseMimeType": "application/json",
         },
-        method="POST",
-    )
+    }
 
     started = time.monotonic()
     last_error = "provider_unavailable"
     for attempt in range(2):
-        if attempt and not reserve_site_ai_budget(purpose=purpose, config=cfg):
+        # Recheck kill switches before every attempt; a retry also consumes quota.
+        permitted, reason = is_ai_permitted(user=user, purpose=purpose)
+        if not permitted:
+            raise AIGatewayError(reason)
+        if not reserve_site_ai_budget(purpose=purpose, config=cfg):
             raise AIGatewayError("site_daily_budget_exhausted")
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
-                wire = resp.read(MAX_RESPONSE_BYTES + 1)
-            if len(wire) > MAX_RESPONSE_BYTES:
-                raise AIGatewayError("response_too_large")
-            payload = json.loads(wire.decode("utf-8"))
-            if not isinstance(payload, dict) or not payload.get("success"):
-                raise AIGatewayError("provider_unsuccessful")
-            result = payload.get("result") or {}
-            if not isinstance(result, dict):
-                raise AIGatewayError("invalid_provider_json")
-            raw = result.get("response")
-            if not isinstance(raw, str):
-                choices = result.get("choices") or []
-                raw = choices[0]["message"]["content"] if choices else ""
-            if not isinstance(raw, str) or not raw.strip():
-                raise AIGatewayError("empty_response")
-
-            usage = result.get("usage") or {}
-            if not isinstance(usage, dict):
-                raise AIGatewayError("invalid_provider_json")
-            p_tok = int(usage.get("prompt_tokens") or max(1, len(json.dumps(body)) // 4))
-            c_tok = int(usage.get("completion_tokens") or max(1, len(raw) // 4))
-            latency_ms = max(1, round((time.monotonic() - started) * 1000))
-            _record_circuit_success()
-            record_site_ai_tokens(prompt_tokens=p_tok, completion_tokens=c_tok)
-            return AICallResult(
-                text=raw.strip(),
-                provider="cloudflare_workers_ai",
-                model=model,
-                prompt_tokens=p_tok,
-                completion_tokens=c_tok,
-                latency_ms=latency_ms,
-            )
-        except urllib.error.HTTPError as exc:
-            if exc.code == 429:
+            status, wire = _send_google_json(key=key, model=model, body=body, timeout=timeout)
+            if status == 429:
                 _record_circuit_failure()
-                raise AIGatewayError("provider_rate_limited") from exc
-            if 400 <= exc.code < 500:
-                raise AIGatewayError(f"provider_http_{exc.code}") from exc
-            last_error = f"provider_http_{exc.code}"
-        except (TimeoutError, OSError):
+                raise AIGatewayError("provider_rate_limited")
+            if 400 <= status < 500:
+                raise AIGatewayError(f"provider_http_{status}")
+            if status != 200:
+                last_error = f"provider_http_{status}"
+            else:
+                if len(wire) > MAX_RESPONSE_BYTES:
+                    raise AIGatewayError("response_too_large")
+                payload = json.loads(wire.decode("utf-8"))
+                if not isinstance(payload, dict):
+                    raise AIGatewayError("invalid_provider_json")
+                usage = payload.get("usageMetadata") or {}
+                if not isinstance(usage, dict):
+                    raise AIGatewayError("invalid_provider_json")
+                candidates = payload.get("candidates") or []
+                if not isinstance(candidates, list):
+                    raise AIGatewayError("invalid_provider_json")
+                if not candidates:
+                    raise AIGatewayError("empty_response")
+                candidate = candidates[0]
+                if not isinstance(candidate, dict):
+                    raise AIGatewayError("invalid_provider_json")
+                parts = (candidate.get("content") or {}).get("parts") or []
+                if not isinstance(parts, list):
+                    raise AIGatewayError("invalid_provider_json")
+                raw = "".join(
+                    p["text"]
+                    for p in parts
+                    if isinstance(p, dict)
+                    and p.get("thought") is not True
+                    and isinstance(p.get("text"), str)
+                ).strip()
+                p_tok = int(usage.get("promptTokenCount") or max(1, len(prompt) // 4))
+                c_tok = int(usage.get("candidatesTokenCount") or max(1, len(raw) // 4))
+                c_tok += int(usage.get("thoughtsTokenCount") or 0)
+                record_site_ai_tokens(prompt_tokens=p_tok, completion_tokens=c_tok)
+                if candidate.get("finishReason") != "STOP" or not raw:
+                    raise AIGatewayError("empty_or_incomplete_response")
+                _record_circuit_success()
+                return AICallResult(
+                    text=raw,
+                    provider="google_ai_paid",
+                    model=model,
+                    prompt_tokens=p_tok,
+                    completion_tokens=c_tok,
+                    latency_ms=max(1, round((time.monotonic() - started) * 1000)),
+                )
+        except (HTTPException, TimeoutError, OSError):
             last_error = "provider_timeout"
-        except (ValueError, KeyError, TypeError, IndexError) as exc:
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
             _record_circuit_failure()
             raise AIGatewayError("invalid_provider_json") from exc
 
