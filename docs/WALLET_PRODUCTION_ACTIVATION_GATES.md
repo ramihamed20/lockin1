@@ -37,3 +37,26 @@ Never sum different currency/exponent groups without explicit conversion.
 
 This inventory is only the first gate. It is not a proof of settlement,
 a migration plan for any particular existing account, or a launch approval.
+
+
+## Read-only schema and student view (phase two)
+
+Both `WALLET_PRODUCTION_SCHEMA_ENABLED` and
+`WALLET_PRODUCTION_READ_ENABLED` default to false. Enable the schema only
+after inventory and an isolated restore rehearsal. Run the normal release
+and preflight with the migration-owner/runtime roles unchanged.
+The release revokes wallet-table writes and security-definer posting
+functions from the runtime role for this phase. Preflight checks that
+these rights remain unavailable. Keep the schema flag on after migrating;
+disable the read flag to hide the wallet summary without reversing migrations.
+
+The separate GET `/api/v1/wallet/summary` exposes only a reconciled balance
+and recent ledger entries owned by the authenticated, verified individual
+account with the current policy accepted. Missing wallets do not acquire
+a fabricated zero balance or a new record. No POST, pilot routes, voucher
+issuance or settlement are enabled. The legacy subscription page displays
+the summary only after the server enables it, and retains the existing
+checkout, discounts, recharge requests and refunds.
+
+Funding and checkout with real wallet credit remain blocked pending verified
+settlement evidence, accounting reconciliation, policy and operator approval.

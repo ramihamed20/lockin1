@@ -1,4 +1,5 @@
 import SubscriptionWalletCheckout from "./SubscriptionWalletCheckout.jsx";
+import ProductionWalletSummary from "../components/subscription/ProductionWalletSummary.jsx";
 import "../styles/route-subscription.css";
 import { RefundRequests } from "../components/subscription/RefundRequests.jsx";
 import { LockinCodeWallet } from "../components/subscription/LockinCodeWallet.jsx";
@@ -381,6 +382,7 @@ export default function Subscription({ onPoliciesAccepted }) {
       : t("subscription.directAccessBody");
     return (
       <Page title={heading} subtitle={body}>
+        <ProductionWalletSummary locale={locale} />
         <section className="subscription-saved-banner subscription-direct-access">
           <div><h2>{heading}</h2><p>{body}</p></div>
         </section>
@@ -441,6 +443,7 @@ export default function Subscription({ onPoliciesAccepted }) {
   return (
     <Page title={t("subscription.title")} headingHandled>
       <div className="subscription-premium subscription-v2">
+        <ProductionWalletSummary locale={locale} />
         {/* While an installment holds access back, the review banner's "your
             access is on" is not true; the installment panel says what is. */}
         {!installmentHold && <ReviewBanner review={review} t={t} />}
