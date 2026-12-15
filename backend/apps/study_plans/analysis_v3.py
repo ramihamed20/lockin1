@@ -16,7 +16,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.entitlements.services import entitlement_decision
 
-from .ai_gateway import AIGatewayError, call_cloudflare_json
+from .ai_gateway import AIGatewayError, call_google_json
 from .mastery_v3 import student_analytics_payload
 from .v3_models import AnalysisRun, StudentLearningProfile, StudyPlan
 from .v3_services import is_v3_enabled_for_user
@@ -307,7 +307,7 @@ def run_student_analysis_48h(user: User, *, force: bool = False) -> dict[str, An
     latency_ms = 0
 
     try:
-        ai_res = call_cloudflare_json(
+        ai_res = call_google_json(
             user=user,
             purpose="analysis",
             system_prompt=ANALYSIS_SYSTEM_PROMPT,
