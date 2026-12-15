@@ -235,7 +235,10 @@ def _log_payload(log: AssistantActionLog, *, quota_used: int, quota_limit: int) 
         if key not in {"conversation_reply", "question_key"}
     }
     thread_token = ""
-    if result.get("source") in {"ai", "local_plan"} and log.status != AssistantActionLog.Status.REJECTED:
+    if (
+        result.get("source") in {"ai", "local_plan"}
+        and log.status != AssistantActionLog.Status.REJECTED
+    ):
         thread_token = signing.dumps(
             {"user": str(log.user_id), "receipt": str(log.pk)}, salt=THREAD_SALT
         )
