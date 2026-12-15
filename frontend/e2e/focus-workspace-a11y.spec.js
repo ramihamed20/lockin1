@@ -1,3 +1,4 @@
+import { waitForStartupReady } from "./helpers/startupReady.js";
 import { expect, test } from "@playwright/test";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
@@ -33,6 +34,7 @@ async function mockWorkspace(page) {
 async function openWorkspace(page, viewport = { width: 1280, height: 900 }) {
   await page.setViewportSize(viewport);
   await page.goto(ROUTE);
+  await waitForStartupReady(page);
   await page.getByRole("button", { name: /Normal Study/ }).click();
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
 }
@@ -205,6 +207,7 @@ test("the study dialog traps focus and hides the workspace behind it", async ({ 
   await mockWorkspace(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(ROUTE);
+  await waitForStartupReady(page);
 
   const dialog = page.getByRole("dialog", { name: "Choose study mode" });
   await expect(dialog).toBeVisible();
