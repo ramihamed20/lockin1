@@ -85,7 +85,7 @@ def test_t18_ai_analysis_resilience_fallback_allowlist_and_fingerprint_dedup(cur
     # 3. Provider timeout / 429 / malformed JSON / bad UUID all degrade cleanly to fallback.
     _enable_v3_with_ai(user)
     with patch(
-        "apps.study_plans.analysis_v3.call_cloudflare_json",
+        "apps.study_plans.analysis_v3.call_google_json",
         side_effect=AIGatewayError("provider_timeout"),
     ):
         r_timeout = run_student_analysis_48h(user, force=True)
@@ -93,7 +93,7 @@ def test_t18_ai_analysis_resilience_fallback_allowlist_and_fingerprint_dedup(cur
     assert r_timeout["error_code"] == "provider_timeout"
 
     with patch(
-        "apps.study_plans.analysis_v3.call_cloudflare_json",
+        "apps.study_plans.analysis_v3.call_google_json",
         side_effect=AIGatewayError("provider_rate_limited"),
     ):
         r_429 = run_student_analysis_48h(user, force=True)
@@ -122,11 +122,11 @@ def test_t18_ai_analysis_resilience_fallback_allowlist_and_fingerprint_dedup(cur
         f'"recommended_actions":["Keep steady pace"],"referenced_subject_ids":["{subject.pk}"]}}'
     )
     with patch(
-        "apps.study_plans.analysis_v3.call_cloudflare_json",
+        "apps.study_plans.analysis_v3.call_google_json",
         return_value=AICallResult(
             text=good_json,
-            provider="cloudflare_workers_ai",
-            model="@cf/google/gemma-4-26b-a4b-it",
+            provider="google_ai_paid",
+            model="gemini-test",
             prompt_tokens=150,
             completion_tokens=60,
             latency_ms=420,
@@ -190,8 +190,8 @@ def test_t19_assistant_quota_5_per_day_idempotency_injection_and_confirm_token(c
 
     answer = GatewayResult(
         True,
-        "cloudflare_workers_ai",
-        "cloudflare_workers_ai",
+        "google_ai_paid",
+        "google_ai_paid",
         "test-model",
         {"reply": "I can pause [P1].", "action": "pause_plan", "target": "P1"},
     )
@@ -280,7 +280,7 @@ def test_second_analysis_request_reuses_the_in_flight_window(curriculum):
         raise AIGatewayError("provider_timeout")
 
     with patch(
-        "apps.study_plans.analysis_v3.call_cloudflare_json",
+        "apps.study_plans.analysis_v3.call_google_json",
         side_effect=simulated_provider,
     ) as provider:
         result = run_student_analysis_48h(user)
