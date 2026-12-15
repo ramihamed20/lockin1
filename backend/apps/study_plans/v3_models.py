@@ -92,8 +92,8 @@ def default_planner_config() -> dict[str, Any]:
         "ai_site_daily_assistant_cap": 1000,
         "ai_site_daily_token_cap": 2_000_000,
         "ai_monthly_budget_approved": False,
-        "ai_provider": "cloudflare_workers_ai",
-        "ai_model": "@cf/google/gemma-4-26b-a4b-it",
+        "ai_provider": "local_with_google_public_guidance",
+        "ai_model": "google_free_tier_router",
     }
 
 
