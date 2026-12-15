@@ -530,3 +530,11 @@ html.ix-hover .workspace-v2 :is(.workspace-v2-color-swatch:hover::before, .works
     min-width: 44px; min-height: 44px; width: 44px; height: 44px;
   }
 }
+
+/* Compact phone settings keep the reading surface visible and scroll their
+   own contents rather than expanding beyond the reader's height. */
+@media (max-width: 699px) {
+  :root[data-theme] .workspace-v2 .workspace-v8-settings {
+    max-height: min(52dvh, calc(100dvh - var(--workspace-toolbar-height, 56px) - 24px));
+  }
+}

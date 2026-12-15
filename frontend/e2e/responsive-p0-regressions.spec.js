@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
+import { WORKSPACE_ZOOM } from "../src/workspace/config.js";
 
 /**
  * Guards for the blocking findings of the phone/iPad responsive audit. Each
@@ -352,8 +353,9 @@ test("fit-width PDF follows a live resize while manual zoom preserves magnificat
   await pinchReaderIn(page);
   // The live compositor settles and React commits on different frames.
   // Do not use the old fit scale as the manual-zoom baseline while that
-  // commit is pending. The gesture expands 110px to 156px and snaps to 5%.
-  const expectedManualZoom = Math.round(fittedZoom * (156 / 110) * 20) / 20;
+  // commit is pending. The gesture expands 110px to 156px with the
+  // configured sensitivity, and commits the exact continuous scale.
+  const expectedManualZoom = fittedZoom * Math.pow(156 / 110, WORKSPACE_ZOOM.pinchSensitivity);
   await expect.poll(readZoom, { message: "Pinch must commit its new magnification" })
     .toBeCloseTo(expectedManualZoom, 2);
   await expect(liveLayer).not.toHaveClass(/is-live-pinching|is-zoom-settling/);

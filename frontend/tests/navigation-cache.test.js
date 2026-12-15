@@ -136,3 +136,23 @@ test("an explicit reload cancels a previous same-key read and discards its late 
   assert.deepEqual(cache.snapshot("catalog:full").data, ["latest"]);
   unsubscribe();
 });
+
+
+test("a My Group write invalidates a cached timetable before the student returns to Dashboard", async () => {
+  const cache = createNavigationCache();
+  let configured = false;
+  const read = async () => ({ configured });
+  const leave = cache.subscribe("my-group", noRender, read);
+  await settle();
+  assert.equal(cache.snapshot("my-group").data.configured, false);
+  leave();
+  configured = true;
+  const matches = affectedNavigationReads("/my-group");
+  assert.equal(matches("my-group"), true);
+  assert.equal(matches("progress:dashboard"), false);
+  cache.invalidate(matches);
+  const returnToDashboard = cache.subscribe("my-group", noRender, read);
+  await settle();
+  assert.equal(cache.snapshot("my-group").data.configured, true);
+  returnToDashboard();
+});

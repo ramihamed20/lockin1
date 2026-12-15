@@ -145,6 +145,7 @@ export function createNavigationCache({ now = Date.now } = {}) {
 const WRITE_DEPENDENCIES = [
   [/^\/study-plan(?:\/|$)/, ["study-plan:"]],
   [/^\/bookmarks(?:\/|$)/, ["bookmarks:"]],
+  [/^\/my-group\/?$/, ["my-group"]],
   [/^\/catalog\/(?:summaries|documents\/[^/]+\/summaries)(?:\/|$)/, ["summaries:"]],
   [/^\/catalog\/added-subjects(?:\/|$)/, ["catalog:", "questions:"]],
   [/^\/catalog\/learn-from-others\/options$/, ["curriculum:"]],

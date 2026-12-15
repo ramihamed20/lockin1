@@ -661,7 +661,7 @@ test("reader navigation reaches horizontal edges and keeps page one below the to
   const stage = page.locator(".workspace-v2-document-stage");
   await stage.evaluate((node) => { node.scrollLeft = 0; });
   await stage.dispatchEvent("wheel", { deltaX: -100_000, deltaY: -100_000, bubbles: true, cancelable: true });
-  await expect.poll(async () => stage.evaluate((node) => ({ left: node.scrollLeft, top: node.scrollTop }))).toEqual(expect.objectContaining({ left: expect.any(Number), top: expect.any(Number) }));
+  await expect.poll(() => stage.evaluate(node => node.scrollTop)).toBeLessThanOrEqual(1);
   const leading = await page.evaluate(() => {
     const stage = document.querySelector(".workspace-v2-document-stage");
     const viewport = stage.getBoundingClientRect();
@@ -675,6 +675,11 @@ test("reader navigation reaches horizontal edges and keeps page one below the to
 
   await stage.evaluate((node) => { node.scrollLeft = node.scrollWidth; });
   await stage.dispatchEvent("wheel", { deltaX: 100_000, deltaY: 100_000, bubbles: true, cancelable: true });
+  await expect.poll(() => stage.evaluate(node => {
+    const viewport = node.getBoundingClientRect();
+    const pdf = node.querySelector(".workspace-v2-a4-live-layer").getBoundingClientRect();
+    return Math.abs(viewport.bottom - pdf.bottom - 20);
+  })).toBeLessThan(1.5);
   const trailing = await page.evaluate(() => {
     const viewport = document.querySelector(".workspace-v2-document-stage").getBoundingClientRect();
     const pdf = document.querySelector(".workspace-v2-a4-live-layer").getBoundingClientRect();
@@ -690,7 +695,11 @@ test("diagonal one-finger pan preserves the complete 2D finger vector", async ({
   await openWorkspace(page, { width: 1280, height: 800 });
   await exactPinch(page, { xRatio: 0.5, yRatio: 0.08, targetScale: 2.478 });
   const stage = page.locator(".workspace-v2-document-stage");
+  const wheelOrigin = await stage.evaluate(node => ({left: node.scrollLeft, top: node.scrollTop}));
   await stage.dispatchEvent("wheel", { deltaX: 360, deltaY: 520, bubbles: true, cancelable: true });
+  // The wheel glide is asynchronous. Measure the next touch's 2D vector
+  // after it reaches the requested position, not during a competing glide.
+  await expect.poll(() => stage.evaluate(node => node.scrollTop)).toBeCloseTo(wheelOrigin.top + 520, 0);
   const viewport = await stage.boundingBox();
   const before = await stage.evaluate((node) => ({ left: node.scrollLeft, top: node.scrollTop }));
   const start = { x: viewport.x + viewport.width * 0.55, y: viewport.y + viewport.height * 0.5 };

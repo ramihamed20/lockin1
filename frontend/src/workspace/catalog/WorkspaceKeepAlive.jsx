@@ -124,7 +124,8 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     // A restored reader can be scrolled 30-100px *past* its first page after
     // the grid changes shape. Align those small offsets at split setup, but
     // never override a scroll the student initiated in a visible pane.
-    // Once the student scrolls or resizes a pane, let its reader own its position.
+    // Once the student scrolls a document, let its reader own its position.
+    // Resizing the grid itself must not disable first-page alignment.
     let mutationObserver = null;
     const stopObservingMutations = () => {
       if (mutationObserver) {
@@ -134,7 +135,7 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     };
     const markInteraction = (event) => {
       if (event.target instanceof globalThis.Element &&
-          event.target.closest(".workspace-v2-document-stage, .workspace-split-divider")) {
+          event.target.closest(".workspace-v2-document-stage")) {
         studentInteracted = true;
         stopObservingMutations();
       }
@@ -161,12 +162,14 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
         }
       }
     };
-    const queueAlign = () => {
-      if (studentInteracted || Date.now() >= settleUntil) return;
+    const queueAlign = (resized = false) => {
+      if (studentInteracted || (!resized && Date.now() >= settleUntil)) return;
       if (!frame) frame = globalThis.requestAnimationFrame(alignTopEdges);
     };
-    const resizeObserver = new globalThis.ResizeObserver(queueAlign);
-    mutationObserver = new globalThis.MutationObserver(queueAlign);
+    // Geometry changes, including keyboard resizing, can happen after the
+    // initial PDF load window. Only align readers that have not been touched.
+    const resizeObserver = new globalThis.ResizeObserver(() => queueAlign(true));
+    mutationObserver = new globalThis.MutationObserver(() => queueAlign());
     for (const pane of host.querySelectorAll(".workspace-pane[data-split-slot]")) {
       resizeObserver.observe(pane);
       const stage = pane.querySelector(".workspace-v2-document-stage");
@@ -184,7 +187,6 @@ export function WorkspaceKeepAlive({ user = null, Workspace }) {
     const settling = [120, 360, 700].map((ms) => globalThis.setTimeout(queueAlign, ms));
     const settleDisconnectTimer = globalThis.setTimeout(() => {
       stopObservingMutations();
-      resizeObserver.disconnect();
     }, 6000);
     return () => {
       resizeObserver.disconnect();
