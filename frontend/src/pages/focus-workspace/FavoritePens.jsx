@@ -50,14 +50,30 @@ export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave,
     document.addEventListener("keydown", closeEscape, true);
     window.addEventListener("resize", closeLayout);
     const scroller = rootRef.current?.closest(".workspace-v3-primary");
-    scroller?.addEventListener("scroll", closeLayout, { passive: true });
+    // Focusing a favorite can itself scroll the rail. Keep its menu attached
+    // to the trigger instead of immediately closing on that scroll event.
+    const reposition = () => {
+      if (!className.includes("is-toolbar") || !triggerRef.current) return;
+      const box = triggerRef.current.getBoundingClientRect();
+      const track = scroller?.getBoundingClientRect();
+      if (track && (box.right <= track.left || box.left >= track.right)) {
+        setMenuIndex(null);
+        return;
+      }
+      setMenuPosition(position => position ? {
+        ...position,
+        left: Math.max(8, Math.min(box.left, window.innerWidth - (window.innerWidth >= 900 ? 228 : 210) - 8)),
+        top: box.bottom + 112 < window.innerHeight - 8 ? box.bottom + 6 : Math.max(8, box.top - 112)
+      } : position);
+    };
+    scroller?.addEventListener("scroll", reposition, { passive: true });
     return () => {
       document.removeEventListener("pointerdown", closePointer, true);
       document.removeEventListener("keydown", closeEscape, true);
       window.removeEventListener("resize", closeLayout);
-      scroller?.removeEventListener("scroll", closeLayout);
+      scroller?.removeEventListener("scroll", reposition);
     };
-  }, [menuIndex]);
+  }, [menuIndex, className]);
 
   if (!favorites.length && !canSave) return null;
 

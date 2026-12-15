@@ -356,3 +356,106 @@ def test_student_anchors_enforce_cohort_isolation_and_entitlements(settings):
     # Expired / unentitled student sees ZERO premium anchors
     visible_expired = authorized_anchors_for_student(user=expired_student, concept_id=concept.pk)
     assert visible_expired == []
+
+
+@pytest.mark.django_db
+def test_admin_graph_api_edit_alias_and_anchor_review_lifecycle():
+    """Check real API writes, normalization, filters and explicit review transitions."""
+    admin = _make_admin("kg_lifecycle@example.com")
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    base = "/api/v1/operations/admin/knowledge"
+    created = client.post(
+        f"{base}/concepts",
+        {
+            "canonical_key": "med.lifecycle",
+            "title_en": "Lifecycle",
+            "title_ar": "دورة",
+            "domain": "physiology",
+            "academic_year": 2,
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    concept_id = created.data["id"]
+    assert created.data["status"] == CanonicalConcept.Status.DRAFT
+    updated = client.patch(
+        f"{base}/concepts/{concept_id}",
+        {
+            "title_en": "Updated lifecycle",
+            "title_ar": "دورة محدثة",
+            "description_en": "Reviewed description",
+            "description_ar": "وصف",
+            "domain": "pathology",
+            "academic_year": 3,
+            "status": CanonicalConcept.Status.IN_REVIEW,
+        },
+        format="json",
+    )
+    assert updated.status_code == 200
+    assert updated.data["title_en"] == "Updated lifecycle"
+    assert updated.data["academic_year"] == 3
+    assert updated.data["status"] == CanonicalConcept.Status.IN_REVIEW
+    forbidden = client.patch(
+        f"{base}/concepts/{concept_id}",
+        {"status": CanonicalConcept.Status.PUBLISHED},
+        format="json",
+    )
+    assert forbidden.status_code == 400
+
+    alias = client.post(
+        f"{base}/concepts/{concept_id}/aliases",
+        {"alias": "  LIFE   CYCLE ", "language": "en"},
+        format="json",
+    )
+    assert alias.status_code == 201
+    assert alias.data["normalized_alias"] == "life cycle"
+    duplicate = client.post(
+        f"{base}/concepts/{concept_id}/aliases",
+        {"alias": "life cycle", "language": "en"},
+        format="json",
+    )
+    assert duplicate.status_code == 201
+    assert duplicate.data["id"] == alias.data["id"]
+    for approve, expected in ((False, "rejected"), (True, "approved")):
+        review = client.post(
+            f'{base}/aliases/{alias.data["id"]}/review',
+            {"approve": approve},
+            format="json",
+        )
+        assert review.status_code == 200
+        assert review.data["review_status"] == expected
+
+    anchor = client.post(
+        f"{base}/anchors",
+        {
+            "concept_id": concept_id,
+            "target_type": ContentAnchor.TargetType.SHEET_PAGE,
+            "target_id": "sheet-lifecycle",
+            "page_start": 2,
+            "page_end": 4,
+            "relevance_weight": 0.8,
+        },
+        format="json",
+    )
+    assert anchor.status_code == 201
+    assert anchor.data["review_status"] == ContentAnchor.ReviewStatus.DRAFT
+    review = client.post(
+        f'{base}/anchors/{anchor.data["id"]}/review',
+        {"review_status": ContentAnchor.ReviewStatus.APPROVED},
+        format="json",
+    )
+    assert review.status_code == 200
+    assert review.data["review_status"] == ContentAnchor.ReviewStatus.APPROVED
+    listing = client.get(
+        f"{base}/concepts",
+        {"q": "Updated lifecycle", "domain": "pathology", "limit": 1, "offset": 0},
+    )
+    assert listing.status_code == 200
+    assert listing.data["total"] == 1
+    assert listing.data["results"][0]["alias_count"] == 1
+    assert listing.data["results"][0]["anchor_count"] == 1
+    detail = client.get(f"{base}/concepts/{concept_id}")
+    assert detail.status_code == 200
+    assert detail.data["aliases"][0]["normalized_alias"] == "life cycle"
+    assert detail.data["anchors"][0]["page_end"] == 4

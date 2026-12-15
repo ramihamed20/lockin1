@@ -1,11 +1,12 @@
 import { Component, createRef } from "react";
 import { DASHBOARD_ROUTE_MOTION, navigationEntranceKeyframes } from "../../lib/expressiveMotion.js";
 import { usesStudentRouteEntrance } from "../../lib/navigationRoute.js";
-import { currentMotion, MOTION_CHANGE } from "../../lib/motionPolicy.js";
+import { currentMotion, isMaterialCatalogRoute, MOTION_CHANGE } from "../../lib/motionPolicy.js";
 
 const pending = "[data-route-fallback], [data-route-loading], .loading-panel[aria-busy='true']";
 const protectedContent = "canvas, iframe, video, [data-motion6-protected]";
 const keyframes = navigationEntranceKeyframes();
+const materialKeyframes = navigationEntranceKeyframes(true);
 
 function motionAvailable() {
   return currentMotion() === "full" && !document.hidden;
@@ -101,7 +102,7 @@ export default class ExpressiveRoutes extends Component {
     };
     try {
       for (const target of targets) {
-        const animation = target.animate(keyframes, { duration: DASHBOARD_ROUTE_MOTION.enterDuration, easing: "linear", fill: "both" });
+        const animation = target.animate(isMaterialCatalogRoute(this.props.path) ? materialKeyframes : keyframes, { duration: DASHBOARD_ROUTE_MOTION.enterDuration, easing: "linear", fill: "both" });
         animations.push(animation);
         if (catalog) {
           animation.pause();

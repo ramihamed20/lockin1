@@ -32,12 +32,12 @@ export function expressiveSpring(spec = APPROVED_MOTION, duration = spec.duratio
  * Sample the approved spring, normalize its endpoint, and let the browser
  * interpolate transform/opacity on its animation timeline rather than
  * depending on a route's JS/render workload for every frame. */
-export function navigationEntranceKeyframes() {
+export function navigationEntranceKeyframes(materialPop = false) {
   const duration = DASHBOARD_ROUTE_MOTION.enterDuration;
   const config = expressiveSpring(APPROVED_MOTION, duration);
   const steps = Math.max(2, Math.round(duration * 120 / 1000));
   const endpoint = stepSpring(0, 0, 1, config, duration / 1000).value;
-  const from = DASHBOARD_ROUTE_MOTION.enter;
+  const from = materialPop ? { ...DASHBOARD_ROUTE_MOTION.enter, y: 0, sx: .96, sy: .96 } : DASHBOARD_ROUTE_MOTION.enter;
   return Array.from({ length: steps + 1 }, (_, index) => {
     const offset = index / steps;
     const raw = stepSpring(0, 0, 1, config, offset * duration / 1000).value;

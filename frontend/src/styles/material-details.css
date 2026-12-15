@@ -215,3 +215,6 @@
     .catalog-sheet-detail .catalog-edition-offline-row > .catalog-edition-option { padding: 12px; }
   }
 }
+
+/* Keep the detail page anchored to its top throughout and after the pop. */
+.page--sheets:has(.catalog-material-detail) { transform-origin: center top; }
