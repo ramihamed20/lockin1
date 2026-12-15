@@ -367,7 +367,8 @@ test.describe("touch", () => {
         const el = document.getElementById("mobile-drawer");
         const begin = performance.now();
         const sample = () => {
-          const offset = Math.abs(parseFloat(el.style.getPropertyValue("--motion6-drawer-offset")));
+          const transform = getComputedStyle(el).transform;
+          const offset = transform === "none" ? 0 : Math.abs(new DOMMatrixReadOnly(transform).m41);
           if (el.classList.contains("open") && Number.isFinite(offset)) {
             if (window.__drawerOpeningStart == null) window.__drawerOpeningStart = performance.now();
             if (offset <= el.offsetWidth * .1) {
@@ -399,11 +400,28 @@ test.describe("touch", () => {
     await page.goto("/#/");
     const drawer = page.locator("#mobile-drawer");
     await page.locator(".bottom-nav button", { hasText: "More" }).tap();
-    await expect.poll(() => drawer.evaluate(el => Math.abs(parseFloat(el.style.getPropertyValue("--motion6-drawer-offset"))))).toBeLessThan(2);
+    await expect.poll(() => drawer.evaluate(el => {
+      const transform = getComputedStyle(el).transform;
+      return transform === "none" ? 0 : Math.abs(new DOMMatrixReadOnly(transform).m41);
+    })).toBeLessThan(2);
+    const expressive = await drawer.evaluate(el => el.hasAttribute("data-motion6-drawer"));
+    // Both builds must animate transform. Only the isolated Motion 6 build
+    // exposes the spring's private compositor marker; production uses a CSS
+    // transform transition instead, so observe that real track.
+    await drawer.evaluate(el => {
+      el.addEventListener("transitionrun", event => {
+        if (event.target === el && event.propertyName === "transform") el.setAttribute("data-test-close-transform", "true");
+      });
+    });
     await drawer.locator(".drawer-close").tap();
-    await expect(drawer).toHaveAttribute("data-motion6-compositor", "");
+    if (expressive) {
+      await expect(drawer).toHaveAttribute("data-motion6-compositor", "");
+    } else {
+      await expect(drawer).toHaveAttribute("data-test-close-transform", "true");
+    }
     await expect(drawer).toHaveCSS("visibility", "hidden");
     await expect(drawer).not.toHaveAttribute("data-motion6-compositor", "");
+    await expect.poll(() => drawer.evaluate(el => el.getAnimations().filter(animation => animation.playState === "running").length)).toBe(0);
   });
 
   test("drawer closure stays offscreen after its first hidden frame", async ({ page }) => {
@@ -413,13 +431,16 @@ test.describe("touch", () => {
     const drawer = page.locator("#mobile-drawer");
     await page.locator(".bottom-nav button", { hasText: "More" }).tap();
     await expect(drawer).toHaveCSS("visibility", "visible");
-    await expect.poll(() => drawer.evaluate(el => Math.abs(parseFloat(el.style.getPropertyValue("--motion6-drawer-offset"))))).toBeLessThan(2);
+    await expect.poll(() => drawer.evaluate(el => {
+      const transform = getComputedStyle(el).transform;
+      return transform === "none" ? 0 : Math.abs(new DOMMatrixReadOnly(transform).m41);
+    })).toBeLessThan(2);
     await page.evaluate(() => {
       window.__drawerVisibilityFrames = [];
       const el = document.getElementById("mobile-drawer");
       const start = performance.now();
       const sample = () => {
-        window.__drawerVisibilityFrames.push(el.style.getPropertyValue("--motion6-drawer-visible"));
+        window.__drawerVisibilityFrames.push(getComputedStyle(el).visibility);
         if (performance.now() - start < 1400) requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
