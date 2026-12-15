@@ -405,9 +405,25 @@ test("the static signature hands off once when the first route is ready", async 
   await expect(intro).toHaveCount(0);
 });
 
-test("the animated signature releases the ready route and replays on reload", async ({ page }) => {
+test("the animated signature completes before the ready route is revealed and replays on reload", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.addInitScript(() => localStorage.setItem("lock-in.locale", "en"));
+  await page.addInitScript(() => {
+    localStorage.setItem("lock-in.locale", "en");
+    let completed = false;
+    document.addEventListener("animationend", (event) => {
+      if (event.animationName === "signature-reflect" && event.target instanceof Element && event.target.matches("#startup-intro .signature-reflection")) completed = true;
+    }, true);
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.target instanceof HTMLElement && record.target.id === "startup-intro") {
+          document.documentElement.dataset.signatureCompletedBeforeExit = String(completed);
+          observer.disconnect();
+          break;
+        }
+      }
+    });
+    observer.observe(document, { subtree: true, attributes: true, attributeFilter: ["data-exit"] });
+  });
   await mockAuth(page);
 
   for (const reload of [false, true]) {
@@ -418,7 +434,8 @@ test("the animated signature releases the ready route and replays on reload", as
     const root = page.locator("#root");
     const heading = root.getByRole("heading", { name: "Welcome back", includeHidden: true });
     await expect(heading).toBeVisible();
-    // The signature must never hold an already rendered form inert.
+    // The original final reflection must finish before the crossfade begins.
+    await expect(page.locator("html")).toHaveAttribute("data-signature-completed-before-exit", "true");
     await expect(root).toHaveJSProperty("inert", false);
     await page.getByLabel("Email").fill("student@example.test");
     await expect(page.getByLabel("Email")).toHaveValue("student@example.test");
