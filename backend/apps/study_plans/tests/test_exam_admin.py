@@ -119,9 +119,7 @@ def test_exam_admin_rejects_invalid_placement_dates_times_and_sheet_ids(curricul
         name_en="Unrelated",
         name_ar="أخرى",
     )
-    assert (
-        admin.post(BASE, {**data, "cohort_id": str(cohort.pk)}, format="json").status_code == 400
-    )
+    assert admin.post(BASE, {**data, "cohort_id": str(cohort.pk)}, format="json").status_code == 400
     assert admin.post(BASE, {**data, "ends_on": "2000-01-01"}, format="json").status_code == 400
     created = admin.post(BASE, data, format="json")
     assert created.status_code == 201
