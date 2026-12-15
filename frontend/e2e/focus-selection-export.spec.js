@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { OPS, getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
+import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
 /**
  * The Focus Workspace's object layer and export path: selecting, moving and
@@ -17,6 +18,7 @@ const STORAGE_PREFIX = "lock-in.catalog-workspace.v1.";
 const PRODUCTION_CSP = "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://www.youtube-nocookie.com; img-src 'self' blob: https://i.ytimg.com; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; style-src-elem 'self'; worker-src 'self' blob:";
 
 async function mockWorkspace(page, { language = "en" } = {}) {
+  await withoutServiceWorker(page);
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     const json = (payload, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(payload) });

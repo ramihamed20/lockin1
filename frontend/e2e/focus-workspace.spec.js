@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { toggleNotesPanel } from "./helpers/workspaceToolbar.js";
 
@@ -911,6 +912,7 @@ test("an online True/False checkpoint is answered and submitted through the serv
 
 test("toolbar Add Color stays beside saved inks and persists when another sheet opens", async ({ page }) => {
   test.setTimeout(75_000);
+  await withoutServiceWorker(page);
   await mockAuthenticatedWorkspace(page);
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(WORKSPACE_ROUTE);

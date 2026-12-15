@@ -32,7 +32,7 @@ test("a cold Materials route keeps its loading layout through code and data", as
   const chunk = Promise.withResolvers();
   const catalog = Promise.withResolvers();
   await mockStudent(page, catalog.promise);
-  await page.route(/\/(?:assets\/Materials-[^/?]+\.js|src\/pages\/Materials\.jsx)(?:\?|$)/, async (route) => {
+  await page.route(/\/(?:assets\/MaterialsDirectory-[^/?]+\.js|src\/pages\/MaterialsDirectory\.jsx)(?:\?|$)/, async (route) => {
     await chunk.promise;
     await route.continue();
   });

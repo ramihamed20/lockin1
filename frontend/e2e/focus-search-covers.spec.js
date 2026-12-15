@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
+import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
 /**
  * Searching inside the open PDF, and hiding parts of a page to recall them:
@@ -10,6 +11,7 @@ import { fulfillAccessContract } from "./fixtures/productionApi.js";
 const ROUTE = "/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace";
 
 async function mockWorkspace(page, { language = "en" } = {}) {
+  await withoutServiceWorker(page);
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     const json = (payload, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(payload) });

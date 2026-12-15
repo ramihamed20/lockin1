@@ -81,14 +81,16 @@ for (const language of ['en', 'ar']) {
 }
 test('drag detaches, stays floating, snaps to right and preserves saved location',async({page})=>{
   await openWorkspace(page,{width:1180,height:820});
-  let b=await grip(page).boundingBox();
-  await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down();
+  await grip(page).hover();
+  await page.mouse.down();
   await page.mouse.move(480,300,{steps:15}); await page.mouse.up();
   await expect(rail(page)).toHaveAttribute('data-dock-edge','float');
   await expect.poll(()=>fits(page)).toBe(true);
-  b=await grip(page).boundingBox();
-  await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down();
-  await page.mouse.move(1168,320,{steps:15}); await page.mouse.up();
+  const reader = await page.locator('.workspace-pane.is-active .workspace-v2-reader').boundingBox();
+  const targetX = Math.min(reader.x + reader.width, 1180) - 12;
+  await grip(page).hover();
+  await page.mouse.down();
+  await page.mouse.move(targetX,320,{steps:15}); await page.mouse.up();
   await expect(rail(page)).toHaveAttribute('data-dock-edge','right');
   await expect.poll(()=>fits(page)).toBe(true);
   await page.reload();
