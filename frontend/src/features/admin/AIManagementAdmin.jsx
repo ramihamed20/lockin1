@@ -4,6 +4,8 @@ import {
   getAdminAIOverview,
   listAdminAIArtifacts,
   reviewAdminAIArtifact,
+  searchAdminAIPDFs,
+  setAdminAIPDFApproval,
   toggleAdminAIFlag,
   triggerAdminAIEmergencyKillSwitch,
   updateAdminAIModel,
@@ -19,6 +21,11 @@ export default function AIManagementAdmin({ canManage = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pdfQuery, setPDFQuery] = useState("");
+  const [pdfRows, setPDFRows] = useState([]);
+  const [pdfReason, setPDFReason] = useState("");
+  const [pdfRights, setPDFRights] = useState(false);
+  const [pdfSearched, setPDFSearched] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -120,6 +127,45 @@ export default function AIManagementAdmin({ canManage = false }) {
     }
   };
 
+  const searchPDFs = async () => {
+    if (!canManage || pdfQuery.trim().length < 2) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await searchAdminAIPDFs(pdfQuery.trim());
+      setPDFRows(res?.items || []);
+      setPDFSearched(true);
+    } catch (err) {
+      setError(err?.message || (isAr ? "تعذر البحث عن الملفات." : "PDF search failed."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changePDFApproval = async (row, approved) => {
+    if (!canManage || pdfReason.trim().length < 8 || (approved && !pdfRights)) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await setAdminAIPDFApproval({
+        asset_id: row.asset_id,
+        checksum: row.checksum,
+        approved,
+        reason: pdfReason.trim(),
+        rights_confirmed: approved && pdfRights,
+      });
+      setPDFRows((rows) => rows.map((item) => item.checksum === row.checksum ? { ...item, approved } : item));
+      setPDFReason("");
+      setPDFRights(false);
+      setNotice(isAr ? "تم حفظ قرار اعتماد الملف." : "PDF approval decision saved.");
+    } catch (err) {
+      setError(err?.message || (isAr ? "تعذر حفظ الاعتماد." : "PDF approval failed."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loading && !overview) {
     return <div className="a3-card">{isAr ? "جارٍ تحميل لوحة إدارة الذكاء الاصطناعي..." : "Loading AI Management console..."}</div>;
   }
@@ -136,11 +182,11 @@ export default function AIManagementAdmin({ canManage = false }) {
       <div className="a3-card">
         <div className="a3-card-head">
           <div>
-            <h2>{isAr ? "إدارة الذكاء الاصطناعي — Google AI Studio (الطبقة المجانية فقط)" : "AI Management — Google AI Studio (Free Tier Only)"}</h2>
+            <h2>{isAr ? "إدارة الذكاء الاصطناعي — Google AI والأسئلة الكتابية" : "AI Management — Google AI / Written Questions"}</h2>
             <p className="a3-muted">
               {isAr
-                ? "بوابة ذكاء اصطناعي موحدة بتكلفة إضافية 0.00$، وحماية خصوصية صارمة، وتراجع حتمي تلقائي."
-                : "Unified AI Gateway with $0.00 additional budget cap, strict zero-PII enforcement, and automatic deterministic fallback."}
+                ? "بوابة مجانية للمحتوى الأكاديمي، ومسار Google مستقل للخطط الخاصة يتطلب اعتماد مشروع مدفوع، مع Cloudflare للأسئلة الكتابية."
+                : "Public curriculum uses the free-tier gateway. Private study-plan Google AI requires separate paid-project approval; written questions retain Cloudflare."}
             </p>
           </div>
           {canManage && (
@@ -170,7 +216,7 @@ export default function AIManagementAdmin({ canManage = false }) {
             <small>{cfProv.model_id}</small>
           </div>
           <div className="a3-kpi">
-            <span className="a3-muted">{isAr ? "التكلفة الإضافية" : "Additional Spend"}</span>
+            <span className="a3-muted">{isAr ? "تكلفة البوابة المجانية" : "Free-tier gateway spend"}</span>
             <strong>${Number(telemetry.total_cost_usd || 0).toFixed(2)}</strong>
             <small>{isAr ? "الطبقة المجانية فقط" : "Free Tier Only"}</small>
           </div>
@@ -186,6 +232,61 @@ export default function AIManagementAdmin({ canManage = false }) {
           </div>
         </div>
       </div>
+
+      {canManage && (
+        <section className="a3-card" data-testid="ai-pdf-approvals">
+          <h3>{isAr ? "اعتماد ملفات Starmo وStarsea" : "Starmo & Starsea PDF approvals"}</h3>
+          <p className="a3-muted">
+            {isAr
+              ? "ابحث عن شيت منشور. اعتمد الملف فقط بعد التأكد من حق استخدام محتواه مع Google AI وفق شروط معالجة البيانات. الاعتماد خاص ببصمة الملف، والملفات المحمية من التصدير تبقى محجوبة."
+              : "Search published sheets. Approve a PDF only after confirming rights to use its content with Google AI under the applicable data-use terms. Approval is tied to the exact file checksum; export-restricted PDFs remain blocked."}
+          </p>
+          <div className="a3-actions">
+            <input
+              aria-label={isAr ? "البحث عن شيت" : "Search published sheets"}
+              value={pdfQuery}
+              disabled={busy}
+              onChange={(event) => {
+                setPDFQuery(event.target.value);
+                setPDFRows([]);
+                setPDFSearched(false);
+                setPDFRights(false);
+              }}
+              placeholder={isAr ? "اسم الشيت أو الملف" : "Sheet title or filename"}
+            />
+            <button type="button" className="a3-btn" disabled={busy || pdfQuery.trim().length < 2} onClick={searchPDFs}>
+              {isAr ? "بحث" : "Search"}
+            </button>
+          </div>
+          {pdfSearched && pdfRows.length === 0 && <p className="a3-muted">{isAr ? "لا توجد ملفات مطابقة." : "No matching PDFs."}</p>}
+          {pdfRows.length > 0 && (
+            <>
+              <label>
+                {isAr ? "سبب القرار (8 أحرف على الأقل)" : "Audit reason (at least 8 characters)"}
+                <input value={pdfReason} maxLength={300} disabled={busy} onChange={(event) => setPDFReason(event.target.value)} />
+              </label>
+              <label>
+                <input type="checkbox" checked={pdfRights} disabled={busy} onChange={(event) => setPDFRights(event.target.checked)} />
+                {isAr ? "أؤكد أن لدينا حق معالجة الملف المحدد عبر Google AI." : "I confirm permission to process the selected PDF with Google AI."}
+              </label>
+              <div className="a3-stack">
+                {pdfRows.map((row) => (
+                  <div className="a3-card" key={row.asset_id}>
+                    <strong>{row.title}</strong>
+                    <div className="a3-muted">{row.filename} · {row.role}</div>
+                    <small>{row.checksum}</small>
+                    <p>{row.approved ? (isAr ? "معتمد" : "Approved") : (isAr ? "غير معتمد" : "Not approved")}</p>
+                    {!row.eligible && <p className="a3-muted">{isAr ? "الملف غير مؤهل للمعالجة." : "File is not eligible for processing."}</p>}
+                    <button type="button" className="a3-btn" disabled={busy || pdfReason.trim().length < 8 || (!row.approved && (!row.eligible || !pdfRights))} onClick={() => changePDFApproval(row, !row.approved)}>
+                      {row.approved ? (isAr ? "إلغاء الاعتماد" : "Revoke") : (isAr ? "اعتماد الملف" : "Approve PDF")}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       <div className="a3-card">
         <h3>{isAr ? "مفاتيح تفعيل ميزات Google AI (مغلقة افتراضياً)" : "Google AI Feature Flags (Fail-Closed Default OFF)"}</h3>
