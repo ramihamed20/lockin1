@@ -58,9 +58,12 @@ export default function StudyPlanEntry({ user }) {
       }
 
       // Only an explicit cohort-rollout denial should select the legacy planner.
-      // A subscription/session denial must not silently present another blocked planner.
-      if (v3Result.status === "rejected" && v3Result.reason?.status === 403
-        && v3Result.reason?.payload?.error?.message !== "Study Plan 3.0 is not enabled for your cohort yet.") {
+      // Accept both the current error envelope and the older DRF detail response.
+      const v3Failure = v3Result.status === "rejected" ? v3Result.reason : null;
+      const denialMessage = v3Failure?.payload?.error?.message ?? v3Failure?.payload?.detail;
+      const rolloutDenied = denialMessage === "Study Plan 3.0 is not enabled for your cohort yet."
+        || denialMessage === "Study Plan 3.0 not enabled.";
+      if (v3Failure?.status === 403 && !rolloutDenied) {
         setState({ status: "denied", v3Today: null, exams, examStatus });
         return;
       }

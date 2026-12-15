@@ -3,7 +3,7 @@ import { fulfillAccessContract, studentSession } from "./fixtures/productionApi.
 
 const TODAY = "2026-10-16";
 const MATERIALS = [{ slug: "oral-histology", title: "Oral Histology", sheets: [] }, { slug: "dental-anatomy", title: "Dental Anatomy", sheets: [] }];
-async function planner(page, { configured = false, locale = "en", materials = [], items: seeded = [] } = {}) {
+async function planner(page, { configured = false, locale = "en", materials = [], items: seeded = [], v3Denial = { detail: "Study Plan 3.0 not enabled." } } = {}) {
   let profile = { configured, mode: "normal", revision: configured ? 1 : 0, daily_minutes: 60, session_minutes: 25, weekdays: [0,1,2,3,4], subjects: [], timezone: "Africa/Tripoli" };
   let items = seeded.map(item => ({ ...item }));
   let rejectSave = false;
@@ -18,7 +18,7 @@ async function planner(page, { configured = false, locale = "en", materials = []
     if (path === "/api/v1/auth/session") return send({ user: studentSession({ id: "planner-student", preferred_language: locale }) });
     if (path === "/api/v1/auth/csrf") return send({ csrf_token: "planner-csrf" });
     if (path === "/api/v1/operations/session") return send({}, 403);
-    if (path === "/api/v1/study-plan/v3/today") return send({ detail: "Study Plan 3.0 not enabled." }, 403);
+    if (path === "/api/v1/study-plan/v3/today") return send(v3Denial, 403);
     if (path === "/api/v1/catalog/materials") return send({ count: materials.length, results: materials });
     if (path === "/api/v1/study-plan") {
       const overdue = items.filter(item => item.status === "planned" && item.scheduled_date < TODAY);
@@ -459,4 +459,18 @@ test("returning from study refreshes completion without generating or changing t
   await expect(page.locator(".plan-daily-summary")).toContainText("1 of 1 completed");
   await expect(page.locator(".plan-daily-summary")).toContainText("0 min remaining");
   expect(state.getItems()).toHaveLength(1);
+});
+
+
+test("a production cohort-rollout denial still opens the legacy planner", async ({ page }) => {
+  await planner(page, { configured: true, v3Denial: { error: { code: "permission_denied", message: "Study Plan 3.0 is not enabled for your cohort yet." } } });
+  await page.goto("/#/study-plan");
+  await expect(page.locator(".plan-daily-summary")).toBeVisible();
+});
+
+test("a subscription denial does not silently open the legacy planner", async ({ page }) => {
+  await planner(page, { configured: true, v3Denial: { error: { code: "permission_denied", message: "An active Lock-in subscription is required for this study feature." } } });
+  await page.goto("/#/study-plan");
+  await expect(page.getByText("Study planning is not available for this account. Check your subscription or sign in again.")).toBeVisible();
+  await expect(page.locator(".plan-daily-summary")).toHaveCount(0);
 });
