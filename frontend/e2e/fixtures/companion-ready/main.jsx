@@ -13,6 +13,7 @@ const toolbarCompanion = new URLSearchParams(window.location.search).has('toolba
 function Fixture() {
   const { t } = useI18n();
   const [surface, setSurface] = useState(null);
+  const [activePage, setActivePage] = useState(1);
   const addMenu = (
     <div className="workspace-v2" style={{ minHeight: '100dvh' }}>
       <button type="button" data-workspace-surface="add" aria-label={t('focus.add')}
@@ -26,8 +27,9 @@ function Fixture() {
   );
   return <>
     {toolbarCompanion && addMenu}
+    <button type="button" onClick={() => setActivePage(2)}>Page 2</button>
     <StudyCompanion userId="test-student" documentId="test-document"
-      versionId="test-version" page={1}
+      versionId="test-version" fileId="test-file" page={activePage}
       active={!surface} phoneAddFromToolbar={toolbarCompanion} />
   </>;
 }

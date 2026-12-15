@@ -1,0 +1,59 @@
+name: Lock-in isolated security checks
+on:
+  push:
+    branches: ['0.1.6']
+permissions:
+  contents: read
+jobs:
+  boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.4-alpine
+        env:
+          POSTGRES_DB: lockin_test
+          POSTGRES_USER: lockin_owner
+          POSTGRES_PASSWORD: ci-owner-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lockin_owner -d lockin_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 18
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      DJANGO_SECRET_KEY: ci-only-django-secret-key-not-for-production
+      POSTGRES_DB: lockin_test
+      POSTGRES_USER: lockin_owner
+      POSTGRES_PASSWORD: ci-owner-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13.14"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Verify private admission policy
+        run: python3 -m unittest discover -s scripts/security -p test_admission.py
+      - name: Install backend
+        working-directory: backend
+        run: python -m pip install -e ".[dev]"
+      - name: Resolve method and policy metadata
+        run: python scripts/security/runtime_routes.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: route-policy
+          path: route-policy.json
+          if-no-files-found: error
+      - name: Exercise security boundaries on disposable PostgreSQL
+        working-directory: backend
+        run: |
+          cp ../scripts/security/test_boundaries.py apps/content/tests/test_security_boundaries.py
+          python -m pytest -c pyproject.toml --no-cov -q --tb=short \
+            apps/content/tests/test_security_boundaries.py apps/content/tests/test_catalog_workspace.py

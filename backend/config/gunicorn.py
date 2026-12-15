@@ -28,8 +28,8 @@ worker_class = "gthread"
 timeout = _positive_int("GUNICORN_TIMEOUT_SECONDS", 60)
 graceful_timeout = _positive_int("GUNICORN_GRACEFUL_TIMEOUT_SECONDS", 30)
 keepalive = _positive_int("GUNICORN_KEEPALIVE_SECONDS", 5)
-max_requests = _positive_int("GUNICORN_MAX_REQUESTS", 1_000)
-max_requests_jitter = _positive_int("GUNICORN_MAX_REQUESTS_JITTER", 100)
+max_requests = _positive_int("GUNICORN_MAX_REQUESTS", 5_000)
+max_requests_jitter = _positive_int("GUNICORN_MAX_REQUESTS_JITTER", 500)
 # Import the application once in the master and fork workers from it. This is
 # safe here because nothing is opened before the fork: Django's setup only
 # imports, database connections are created lazily per request, the S3 storage

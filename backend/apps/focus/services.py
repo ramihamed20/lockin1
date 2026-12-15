@@ -443,6 +443,35 @@ def start_workspace_session(
             )
         return existing, existing.workspace, False
 
+    # Prevent double-counting Focus time/XP across concurrent Lock-in live and reading sessions.
+    live_open = list(
+        FocusSession.objects.filter(
+            user=user,
+            lock_in_live=True,
+            status__in=(
+                FocusSession.Status.ACTIVE,
+                FocusSession.Status.PAUSED,
+                FocusSession.Status.ON_BREAK,
+            ),
+        )
+    )
+    if live_open:
+        from .live_accounting import settle_expired_session
+
+        still_active = False
+        for live in live_open:
+            settled = settle_expired_session(live)
+            if settled.status in (
+                FocusSession.Status.ACTIVE,
+                FocusSession.Status.PAUSED,
+                FocusSession.Status.ON_BREAK,
+            ):
+                still_active = True
+        if still_active:
+            raise FocusSessionStateError(
+                "Finish or leave your active Lock-in session before starting a reading session."
+            )
+
     # A reader who closed the tab left their last session open, and an open
     # session is never measured, so its study time was lost. Settling it here
     # is what makes the previous sitting count without a scheduler: the clamp
@@ -1047,7 +1076,25 @@ def complete_focus_session(
             _finish_participant_break(participant, finished_at)
             participant.save(update_fields=("break_started_at", "break_seconds"))
         publish_participant_completions(session, finished_at)
+        from apps.intelligence.backfill import (
+            build_focus_participant_event_kwargs,
+            build_focus_session_event_kwargs,
+        )
+        from apps.intelligence.events import emit_learning_event
+        from apps.intelligence.flags import is_flag_enabled
+
+        if is_flag_enabled("intelligence_core"):
+            emit_learning_event(**build_focus_session_event_kwargs(session))
+            for participant in session.participants.select_related("user"):
+                if participant.user_id != session.user_id:
+                    emit_learning_event(**build_focus_participant_event_kwargs(participant))
         return session
+    from apps.intelligence.backfill import build_focus_session_event_kwargs
+    from apps.intelligence.events import emit_learning_event
+    from apps.intelligence.flags import is_flag_enabled
+
+    if is_flag_enabled("intelligence_core"):
+        emit_learning_event(**build_focus_session_event_kwargs(session))
     publish_after_commit(
         FocusSessionCompleted(
             session_id=session.id,

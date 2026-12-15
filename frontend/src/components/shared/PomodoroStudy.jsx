@@ -21,6 +21,7 @@ function restoreClock(key, run) {
 }
 
 let audioContext = null;
+let audioSuspendTimer = 0;
 /** Browsers start audio only after a tap, so the context is woken by the first one. */
 function unlockAudio() {
   try {
@@ -28,26 +29,47 @@ function unlockAudio() {
     if (!AudioContext) return;
     audioContext ||= new AudioContext();
     if (audioContext.state === "suspended") audioContext.resume().catch(() => undefined);
+    // Do not keep mobile audio hardware running indefinitely when idle.
+    window.clearTimeout(audioSuspendTimer);
+    audioSuspendTimer = window.setTimeout(() => {
+      if (audioContext && audioContext.state === "running") {
+        audioContext.suspend().catch(() => undefined);
+      }
+    }, 1000);
   } catch { /* Sound is optional. */ }
 }
 
 /** Two soft notes, quiet enough for a library. */
 function playChime() {
   try {
-    if (!audioContext || audioContext.state !== "running") return;
-    const start = audioContext.currentTime;
-    for (const [index, frequency] of [880, 660].entries()) {
-      const tone = audioContext.createOscillator();
-      const gain = audioContext.createGain();
-      const at = start + index * .22;
-      tone.type = "sine";
-      tone.frequency.value = frequency;
-      gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(.12, at + .02);
-      gain.gain.exponentialRampToValueAtTime(.001, at + .5);
-      tone.connect(gain).connect(audioContext.destination);
-      tone.start(at);
-      tone.stop(at + .52);
+    if (!audioContext) return;
+    window.clearTimeout(audioSuspendTimer);
+    const play = () => {
+      if (!audioContext || audioContext.state !== "running") return;
+      const start = audioContext.currentTime;
+      for (const [index, frequency] of [880, 660].entries()) {
+        const tone = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        const at = start + index * .22;
+        tone.type = "sine";
+        tone.frequency.value = frequency;
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(.12, at + .02);
+        gain.gain.exponentialRampToValueAtTime(.001, at + .5);
+        tone.connect(gain).connect(audioContext.destination);
+        tone.start(at);
+        tone.stop(at + .52);
+      }
+      audioSuspendTimer = window.setTimeout(() => {
+        if (audioContext && audioContext.state === "running") {
+          audioContext.suspend().catch(() => undefined);
+        }
+      }, 900);
+    };
+    if (audioContext.state === "suspended") {
+      audioContext.resume().then(play).catch(() => undefined);
+    } else {
+      play();
     }
   } catch { /* Sound is optional. */ }
 }

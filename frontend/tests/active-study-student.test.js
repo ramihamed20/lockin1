@@ -44,11 +44,12 @@ test("unlocking a part keeps the reader in place and resume lands on the latest 
 });
 
 test("managed Active Study is unified with the old one-question quiz experience", () => {
+  assert.match(workspace, /const managedStudyApi = useMemo\(\(\) => curriculum \? curriculumStudyApi\(curriculum\) : focusApi, \[curriculum\]\);/);
   for (const name of [
     "startManagedActiveStudy",
     "getManagedActiveStudyQuestions",
     "submitManagedActiveStudy"
-  ]) assert.match(workspace, new RegExp(`focusApi\\.${name}`));
+  ]) assert.match(workspace, new RegExp(`managedStudyApi\\.${name}`));
   // The whole attempt is saved and graded by the submit request. One request
   // per question made a 50-question exam wait up to 40 seconds for its result.
   const submitActiveQuiz = workspace.slice(workspace.indexOf("async function submitActiveQuiz"), workspace.indexOf("async function continueActiveStudyAnyway"));

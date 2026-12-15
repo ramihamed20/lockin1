@@ -1,3 +1,4 @@
+import "../styles/route-community.css";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { motivationApi } from "../api/motivation.js";
@@ -21,16 +22,17 @@ function reveal(element) {
 export default function Ranked() {
   const { t } = useI18n();
   const [period, setPeriod] = useState("weekly");
-  const ranking = useAsyncData(() => motivationApi.liveRanking(period), [period]);
-  const profile = useAsyncData(() => motivationApi.rankingProfile(), []);
+  const ranking = useAsyncData(signal => motivationApi.liveRanking(period, { signal }), [period], { cacheKey: `ranking:live:${period}` });
+  const profile = useAsyncData(signal => motivationApi.rankingProfile({ signal }), [], { cacheKey: "ranking:profile", freshMs: 0, maxAge: 15_000 });
   const [draft, setDraft] = useState(null);
+  const draftEdited = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saved, setSaved] = useState(false);
   const privacyRef = useRef(null);
   const ownRowRef = useRef(null);
 
-  useEffect(() => { if (profile.data) setDraft(profile.data); }, [profile.data]);
+  useEffect(() => { if (profile.data && !draftEdited.current) setDraft(profile.data); }, [profile.data]);
 
   async function saveProfile(event) {
     event.preventDefault();
@@ -39,7 +41,9 @@ export default function Ranked() {
     setSaved(false);
     setSaveError("");
     try {
-      setDraft(await motivationApi.updateRankingProfile({ included: draft.included === true, displayMode: draft.display_mode }));
+      const updated = await motivationApi.updateRankingProfile({ included: draft.included === true, displayMode: draft.display_mode });
+      draftEdited.current = false;
+      setDraft(updated);
       setSaved(true);
       profile.reload();
       ranking.reload();
@@ -49,6 +53,7 @@ export default function Ranked() {
   }
 
   function changeDraft(change) {
+    draftEdited.current = true;
     setSaved(false);
     setSaveError("");
     setDraft((current) => ({ ...current, ...change }));

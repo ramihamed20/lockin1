@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { assetPath } from "../lib/utils.js";
-import { fetchPendingRelease } from "../lib/whatsNew.js";
 
 /** Undefined while checking, null if no announcement or policy is available. */
 export function usePendingRelease(active) {
@@ -11,9 +10,14 @@ export function usePendingRelease(active) {
       return undefined;
     }
     let cancelled = false;
-    fetchPendingRelease(assetPath("release-notes.json")).then((next) => {
-      if (!cancelled) setRelease(next);
-    });
+    void import("../lib/whatsNew.js")
+      .then(({ fetchPendingRelease }) => fetchPendingRelease(assetPath("release-notes.json")))
+      .then((next) => {
+        if (!cancelled) setRelease(next);
+      })
+      .catch(() => {
+        if (!cancelled) setRelease(null);
+      });
     return () => { cancelled = true; };
   }, [active]);
   return active ? release : undefined;

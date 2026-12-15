@@ -1,5 +1,5 @@
 const DEFAULT_MINIMUM_DISTANCE_PX = .35;
-const DEFAULT_MAXIMUM_GAP_PX = 6;
+const DEFAULT_MAXIMUM_GAP_PX = 3.5;
 const MAX_INTERPOLATED_POINTS = 48;
 const MAX_DIAGNOSTIC_POINTS = 256;
 // Simulated pressure for a finger or mouse, from speed in css px per ms: a slow

@@ -34,7 +34,7 @@ export function PracticeCategory({ user = null, category }) {
   const { subjects, loading, error, reload } = usePracticeDirectory(user?.id);
   const back = { backTo: BACK_TO_QUESTIONS, backLabel: t("route.questions") };
   if (!category) return <DirectoryState title={t("questions.sourceNotFoundTitle")} {...back}><ErrorPanel message={t("questions.sourceNotFoundText")} /></DirectoryState>;
-  if (loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel variant="material-list" /></DirectoryState>;
+  if (loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel routePending /></DirectoryState>;
   if (error) return <DirectoryState title={t(category.titleKey)} {...back}><ErrorPanel message={error} onRetry={reload} /></DirectoryState>;
   if (!subjects.length) return <DirectoryState title={t(category.titleKey)} {...back}><EmptyState icon="brain" title={t("practice.emptyTitle")} text={t("practice.emptyText")} /></DirectoryState>;
 
@@ -65,7 +65,7 @@ export function PracticeSubject({ user = null, category }) {
   const subject = subjects.find((item) => item.slug === subjectId) || null;
   const back = category ? { backTo: `/questions/categories/${category.id}`, backLabel: t(category.titleKey) } : { backTo: BACK_TO_QUESTIONS, backLabel: t("route.questions") };
   if (!category) return <DirectoryState title={t("materials.notFoundTitle")} {...back}><ErrorPanel message={t("questions.subjectUnavailable")} /></DirectoryState>;
-  if (loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel variant="card-list" /></DirectoryState>;
+  if (loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel routePending /></DirectoryState>;
   if (error) return <DirectoryState title={t(category.titleKey)} {...back}><ErrorPanel message={error} onRetry={reload} /></DirectoryState>;
   if (!subject) return <DirectoryState title={t("materials.notFoundTitle")} {...back}><ErrorPanel message={t("questions.subjectUnavailable")} /></DirectoryState>;
 
@@ -97,7 +97,7 @@ export function PracticePlayerPage({ category }) {
   const backTo = `/questions/categories/practice/subjects/${subjectId}`;
   const back = { backTo, backLabel: t("practice.backToSets") };
   if (!category) return <DirectoryState title={t("materials.notFoundTitle")} backTo={BACK_TO_QUESTIONS} backLabel={t("route.questions")}><ErrorPanel message={t("questions.subjectUnavailable")} /></DirectoryState>;
-  if (data.loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel variant="quiz" /></DirectoryState>;
+  if (data.loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel routePending /></DirectoryState>;
   if (data.error) return <DirectoryState title={t(category.titleKey)} {...back}><ErrorPanel message={data.errorDetails || data.error} onRetry={data.reload} /></DirectoryState>;
   const set = data.data;
   if (!set?.slides.length) return <DirectoryState title={set?.title || t(category.titleKey)} {...back}><EmptyState icon="brain" title={t("practice.emptyTitle")} text={t("practice.emptyText")} /></DirectoryState>;
@@ -223,7 +223,7 @@ function PracticePlayer({ set, backTo, onRoundEnd }) {
   const [queue, setQueue] = useState(/** @type {typeof set.slides | null} */ (null));
   const [round, setRound] = useState(0);
   const [sessionXp, setSessionXp] = useState(0);
-  if (!queue) return <PracticeStart set={set} onStart={(slides) => { setQueue(slides); setRound(1); }} />;
+  if (!queue) return <PracticeStart set={set} onStart={(slides) => { setQueue(slides); setRound(1); setSessionXp(0); }} />;
   return (
     <PracticeRound
       key={round}

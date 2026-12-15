@@ -1,5 +1,5 @@
 import hashlib
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
@@ -13,7 +13,7 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.generics import ListAPIView
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -29,7 +29,13 @@ from apps.content.editions import (
     normalize_edition,
     normalize_view,
 )
-from apps.content.models import LearningObject, LearningObjectAsset, LearningObjectVersion
+from apps.content.learn_from_others import selected_route
+from apps.content.models import (
+    LearnFromOthersRoute,
+    LearningObject,
+    LearningObjectAsset,
+    LearningObjectVersion,
+)
 from apps.content.policies import can_view_learning_object, is_version_available
 from apps.education.policies import is_content_administrator
 from apps.entitlements.services import require_entitlement
@@ -98,6 +104,7 @@ from .managed_active_study import (
     submit as submit_managed_active_study,
 )
 from .models import (
+    ActiveStudyRun,
     FocusSession,
     FocusSessionNote,
     FocusSessionParticipant,
@@ -265,16 +272,79 @@ def _view(request: Request) -> str:
         raise FocusRejected(str(error)) from error
 
 
-class ManagedActiveStudyAvailabilityView(APIView):
+class _ManagedStudyView(APIView):
+    pilot = False
+
+    def finalize_response(
+        self, request: Request, response: Response, *args: Any, **kwargs: Any
+    ) -> Response:
+        result = super().finalize_response(request, response, *args, **kwargs)
+        if self.pilot:
+            result["Cache-Control"] = "private, no-store"
+        return result
+
+    def study_scope(
+        self,
+        request: Request,
+        run_id: UUID | None = None,
+        sheet_id: UUID | None = None,
+    ) -> tuple[User, LearnFromOthersRoute | None]:
+        if not self.pilot:
+            user = _user(request)
+            from apps.content.models import LearningObject
+            from apps.entitlements.free_access_policy import require_sheet_access
+
+            if sheet_id is not None:
+                sheet = (
+                    LearningObject.objects.select_related("published_version__academic_node")
+                    .filter(pk=sheet_id)
+                    .first()
+                )
+                if sheet is not None:
+                    require_sheet_access(user=user, learning_object=sheet, action="active_study")
+                    return user, None
+            if run_id is not None:
+                run = (
+                    ActiveStudyRun.objects.select_related("sheet__published_version__academic_node")
+                    .filter(pk=run_id, user=user)
+                    .first()
+                )
+                if run is not None and run.sheet is not None:
+                    require_sheet_access(
+                        user=user, learning_object=run.sheet, action="active_study"
+                    )
+                    return user, None
+            return _authorize(request), None
+        user = _user(request)
+        try:
+            destination_id = UUID(request.query_params.get("curriculum", ""))
+        except ValueError as error:
+            raise NotFound("This curriculum is unavailable.") from error
+        route = selected_route(user, destination_id, "sheets")
+        if (
+            run_id is not None
+            and not ActiveStudyRun.objects.filter(
+                pk=run_id,
+                user=user,
+                pilot_route=route,
+            ).exists()
+        ):
+            raise NotFound("Active Study session not found.")
+        return user, route
+
+
+class ManagedActiveStudyAvailabilityView(_ManagedStudyView):
     @extend_schema(
         operation_id="managed_active_study_availability",
         responses={200: OpenApiTypes.OBJECT},
     )
     def get(self, request: Request, sheet_id: UUID) -> Response:
+        user, route = self.study_scope(request, sheet_id=sheet_id)
         try:
             return Response(
                 managed_active_study_availability(
-                    user=_authorize(request),
+                    user=user,
+                    route=route,
                     sheet_id=sheet_id,
                     edition=_edition(request),
                 )
@@ -283,7 +353,7 @@ class ManagedActiveStudyAvailabilityView(APIView):
             raise FocusRejected(str(error)) from error
 
 
-class ManagedActiveStudyStartView(APIView):
+class ManagedActiveStudyStartView(_ManagedStudyView):
     @extend_schema(
         operation_id="managed_active_study_start",
         request=ManagedActiveStudyStartSerializer,
@@ -291,9 +361,11 @@ class ManagedActiveStudyStartView(APIView):
     def post(self, request: Request) -> Response:
         serializer = ManagedActiveStudyStartSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        user, route = self.study_scope(request, sheet_id=serializer.validated_data["sheet_id"])
         try:
             run, created = start_managed_active_study(
-                user=_authorize(request),
+                user=user,
+                route=route,
                 sheet_id=serializer.validated_data["sheet_id"],
                 difficulty=str(serializer.validated_data["difficulty"]),
                 replace_existing=serializer.validated_data["replace_existing"],
@@ -301,6 +373,8 @@ class ManagedActiveStudyStartView(APIView):
                 pages_per_checkpoint=serializer.validated_data.get("pages_per_checkpoint"),
                 questions_per_checkpoint=serializer.validated_data.get("questions_per_checkpoint"),
                 edition=str(serializer.validated_data.get("edition") or UNIVERSITY),
+                page_start=serializer.validated_data.get("page_start"),
+                page_end=serializer.validated_data.get("page_end"),
             )
         except ManagedActiveStudyRuleError as error:
             raise FocusRejected(str(error)) from error
@@ -310,7 +384,7 @@ class ManagedActiveStudyStartView(APIView):
         )
 
 
-class ManagedActiveStudyRunView(APIView):
+class ManagedActiveStudyRunView(_ManagedStudyView):
     @extend_schema(
         request=ManagedActiveStudyReadingSerializer,
         description=(
@@ -319,7 +393,7 @@ class ManagedActiveStudyRunView(APIView):
         ),
     )
     def post(self, request: Request, run_id: UUID, action: str) -> Response:
-        user = _authorize(request)
+        user, _ = self.study_scope(request, run_id)
         try:
             if action == "complete-reading":
                 serializer = ManagedActiveStudyReadingSerializer(data=request.data)
@@ -356,22 +430,26 @@ class ManagedActiveStudyRunView(APIView):
         raise FocusRejected("Active Study action is invalid.")
 
 
-class ManagedActiveStudyQuestionsView(APIView):
+class ManagedActiveStudyQuestionsView(_ManagedStudyView):
     def get(self, request: Request, run_id: UUID) -> Response:
         try:
-            return Response(managed_active_study_questions(user=_authorize(request), run_id=run_id))
+            return Response(
+                managed_active_study_questions(
+                    user=self.study_scope(request, run_id)[0], run_id=run_id
+                )
+            )
         except ManagedActiveStudyRuleError as error:
             raise FocusRejected(str(error)) from error
 
 
-class ManagedActiveStudyAnswerView(APIView):
+class ManagedActiveStudyAnswerView(_ManagedStudyView):
     def post(self, request: Request, run_id: UUID) -> Response:
         serializer = ManagedActiveStudyAnswerSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
             return Response(
                 answer_managed_active_study(
-                    user=_authorize(request),
+                    user=self.study_scope(request, run_id)[0],
                     run_id=run_id,
                     **serializer.validated_data,
                 )
@@ -380,13 +458,13 @@ class ManagedActiveStudyAnswerView(APIView):
             raise FocusRejected(str(error)) from error
 
 
-class ManagedActiveStudySubmitView(APIView):
+class ManagedActiveStudySubmitView(_ManagedStudyView):
     def post(self, request: Request, run_id: UUID) -> Response:
         serializer = ManagedActiveStudySubmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
             run, result = submit_managed_active_study(
-                user=_authorize(request),
+                user=self.study_scope(request, run_id)[0],
                 run_id=run_id,
                 attempt_id=serializer.validated_data["attempt_id"],
                 answers=serializer.validated_data.get("answers", ()),
@@ -406,6 +484,26 @@ def _authorize(request: Request) -> User:
     user = _user(request)
     require_entitlement(user=user, entitlement_code="focus.workspace")
     return user
+
+
+def _authorize_document_version(
+    request: Request, document_version_id: UUID, *, action: str = "workspace"
+) -> User:
+    from apps.content.models import LearningObjectVersion
+    from apps.entitlements.free_access_policy import require_sheet_access
+
+    user = _user(request)
+    version = (
+        LearningObjectVersion.objects.select_related(
+            "learning_object__published_version__academic_node"
+        )
+        .filter(pk=document_version_id)
+        .first()
+    )
+    if version is not None:
+        require_sheet_access(user=user, learning_object=version.learning_object, action=action)
+        return user
+    return _authorize(request)
 
 
 def _rule_error(error: ValueError) -> APIException:
@@ -771,9 +869,13 @@ def _solo_rankings_payload(
     )
     anonymous = FocusSession.objects.filter(team__isnull=True, anonymous=True)
     if period == "weekly":
-        week_start = timezone.localdate() - timedelta(days=6)
-        solo = solo.filter(ended_at__date__gte=week_start)
-        anonymous = anonymous.filter(started_at__date__gte=week_start)
+        week_start_date = timezone.localdate() - timedelta(days=6)
+        week_start_dt = timezone.make_aware(
+            datetime(week_start_date.year, week_start_date.month, week_start_date.day),
+            timezone.get_current_timezone(),
+        )
+        solo = solo.filter(ended_at__gte=week_start_dt)
+        anonymous = anonymous.filter(started_at__gte=week_start_dt)
     rows = list(
         solo.values("user_id", "user__full_name")
         .annotate(active_seconds=Coalesce(Sum("active_duration_seconds"), 0))
@@ -814,10 +916,15 @@ def _lock_in_payload(*, user: User, session: FocusSession) -> dict[str, object]:
             # A retired material remains historically visible through its session metadata.
             document = None
     today = timezone.localdate()
+    tz = timezone.get_current_timezone()
+    day_start = timezone.make_aware(datetime(today.year, today.month, today.day), tz)
+    tomorrow = today + timedelta(days=1)
+    day_end = timezone.make_aware(datetime(tomorrow.year, tomorrow.month, tomorrow.day), tz)
     daily = FocusSession.objects.filter(
         user=user,
         status=FocusSession.Status.COMPLETED,
-        ended_at__date=today,
+        ended_at__gte=day_start,
+        ended_at__lt=day_end,
     )
     daily_totals = daily.aggregate(
         active_seconds=Coalesce(Sum("active_duration_seconds"), 0), completed_sessions=Count("id")
@@ -887,7 +994,7 @@ def _session_payload(*, user: User, session: FocusSession) -> dict[str, object]:
 class FocusDocumentView(APIView):
     @extend_schema(operation_id="focus_document_retrieve", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request, document_version_id: UUID) -> Response:
-        user = _authorize(request)
+        user = _authorize_document_version(request, document_version_id, action="workspace")
         document = resolve_focus_document(
             user=user,
             document_version_id=document_version_id,
@@ -1456,33 +1563,37 @@ class FocusWorkspaceStateView(APIView):
         return Response(FocusWorkspaceSerializer(workspace).data)
 
 
-def _page_numbers(value: str | None) -> tuple[int, ...]:
+def _page_numbers(value: str | None, *, wide: bool = False) -> tuple[int, ...]:
     if value is None:
         return (1,)
     try:
         pages = tuple(dict.fromkeys(int(item) for item in value.split(",")))
     except ValueError as error:
         raise ValidationError("Focus pages must be comma-separated positive integers.") from error
-    if not pages or len(pages) > 10 or any(page < 1 or page > 10_000 for page in pages):
-        raise ValidationError("Focus annotations can load at most ten valid pages at once.")
+    limit = 50 if wide else 10
+    if not pages or len(pages) > limit or any(page < 1 or page > 10_000 for page in pages):
+        raise ValidationError(f"Focus annotations can load at most {limit} valid pages at once.")
     return pages
 
 
 class FocusAnnotationsView(APIView):
     @extend_schema(operation_id="focus_annotations_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request, document_version_id: UUID) -> Response:
-        user = _authorize(request)
+        user = _authorize_document_version(request, document_version_id, action="annotations")
         document = resolve_annotation_document(
             user=user,
             document_version_id=document_version_id,
             edition=_edition(request),
             view=_view(request),
         )
-        pages = _page_numbers(request.query_params.get("pages"))
-        previous_workspace = latest_workspace(user_id=user.id, document_id=document.document_id)
-        page_count = document.page_count or (
-            previous_workspace.page_count if previous_workspace is not None else None
+        pages = _page_numbers(
+            request.query_params.get("pages"),
+            wide=request.query_params.get("wide") == "1",
         )
+        page_count = document.page_count
+        if not page_count:
+            previous_workspace = latest_workspace(user_id=user.id, document_id=document.document_id)
+            page_count = previous_workspace.page_count if previous_workspace is not None else None
         if page_count is not None and any(page > page_count for page in pages):
             raise ValidationError("A requested annotation page is outside the document.")
         revision, annotations = annotations_for_pages(
@@ -1507,7 +1618,7 @@ class FocusAnnotationsView(APIView):
         responses={200: OpenApiTypes.OBJECT},
     )
     def post(self, request: Request, document_version_id: UUID) -> Response:
-        user = _authorize(request)
+        user = _authorize_document_version(request, document_version_id, action="annotations")
         document = resolve_annotation_document(
             user=user,
             document_version_id=document_version_id,
@@ -1517,10 +1628,10 @@ class FocusAnnotationsView(APIView):
         serializer = AnnotationSyncSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        previous_workspace = latest_workspace(user_id=user.id, document_id=document.document_id)
-        page_count = document.page_count or (
-            previous_workspace.page_count if previous_workspace is not None else None
-        )
+        page_count = document.page_count
+        if not page_count:
+            previous_workspace = latest_workspace(user_id=user.id, document_id=document.document_id)
+            page_count = previous_workspace.page_count if previous_workspace is not None else None
         annotations = tuple(
             AnnotationMutation(
                 annotation_id=item["id"],
@@ -1581,18 +1692,26 @@ class LockInTeamImageView(APIView):
         upload = request.FILES.get("file")
         if not isinstance(upload, UploadedFile):
             raise ValidationError({"file": "Choose a JPEG, PNG or WebP image."})
-        with transaction.atomic():
-            team = (
-                FocusTeam.objects.select_for_update()
-                .filter(pk=team_id, owner=user, closed_at__isnull=True)
-                .first()
-            )
-            if team is None:
-                raise PermissionDenied("Only the team host can change its picture.")
-            try:
-                image = create_managed_file(owner=user, upload=upload, kind=ManagedFile.Kind.AVATAR)
-            except FileValidationError as error:
-                raise ValidationError({"file": str(error)}) from error
-            team.image = image
-            team.save(update_fields=("image", "updated_at"))
+        if not FocusTeam.objects.filter(pk=team_id, owner=user, closed_at__isnull=True).exists():
+            raise PermissionDenied("Only the team host can change its picture.")
+        try:
+            image = create_managed_file(owner=user, upload=upload, kind=ManagedFile.Kind.AVATAR)
+        except FileValidationError as error:
+            raise ValidationError({"file": str(error)}) from error
+        try:
+            with transaction.atomic():
+                team = (
+                    FocusTeam.objects.select_for_update()
+                    .filter(pk=team_id, owner=user, closed_at__isnull=True)
+                    .first()
+                )
+                if team is None:
+                    raise PermissionDenied("Only the team host can change its picture.")
+                team.image = image
+                team.save(update_fields=("image", "updated_at"))
+        except Exception:
+            if image.blob.name:
+                image.blob.delete(save=False)
+            ManagedFile.objects.filter(id=image.id).delete()
+            raise
         return Response({"team": _team_payload(user=user, team=team)}, status=201)

@@ -1,8 +1,15 @@
-import { Icon } from "../../lib/icons.jsx";
 import { assetPath } from "../../lib/utils.js";
 export { ForbiddenState } from "./ForbiddenState.jsx";
 export { PwaUpdatePrompt } from "./PwaUpdatePrompt.jsx";
 export { ConnectionStatus } from "./ConnectionStatus.jsx";
+
+export function StartupPending() {
+  return (
+    <main className="startup-wait" data-startup-pending aria-busy="true">
+      <p role="status">Opening your study room...</p>
+    </main>
+  );
+}
 
 export function FullScreenState({ message, actionLabel = "", onAction = null, startup = false }) {
   return (
@@ -26,18 +33,5 @@ export function FullScreenState({ message, actionLabel = "", onAction = null, st
       {startup && <span className="startup-progress" aria-hidden="true"><span /></span>}
       {actionLabel && onAction && <button className="btn btn-soft" type="button" onClick={onAction}>{actionLabel}</button>}
     </main>
-  );
-}
-
-export function ReminderToast({ message, onDismiss, title = "Study reminder", icon = "bell" }) {
-  return (
-    <div className="reminder-toast" role="status" aria-live="polite">
-      <span className="stat-icon"><Icon name={icon} size={16} /></span>
-      <div>
-        <p className="eyebrow">{title}</p>
-        <strong>{message}</strong>
-      </div>
-      <button className="icon-btn" onClick={onDismiss} aria-label="Dismiss reminder"><Icon name="x" size={17} /></button>
-    </div>
   );
 }

@@ -1,6 +1,6 @@
 import { offlineDatabase } from "./database.js";
 import { offlineAccessStatus } from "./lease.js";
-import { captureOfflineSession } from "./sessionScope.js";
+import { captureOfflineSession, currentOfflineUserId } from "./sessionScope.js";
 
 /**
  * The one place that decides where study content comes from.
@@ -50,7 +50,7 @@ export async function resolveContent(userId, online, offline, { remember } = {})
 
 /** A stored directory or page, keyed within the account's own database. */
 export function resolveStored(userId, key, online) {
-  return resolveContent(userId, online, () => offlineDatabase.get(userId, key), {
+  return resolveContent(currentOfflineUserId() === String(userId) ? userId : "", online, () => offlineDatabase.get(userId, key), {
     remember: (value, assertCurrent) => offlineDatabase.putScoped(userId, key, value, assertCurrent)
   });
 }
@@ -75,7 +75,7 @@ export async function resolveQuestions(userId, sheetId, source, online) {
 
 export async function resolveReviewData(userId, key, online) {
   const { readOfflineReview, rememberReviewRead } = await import("./review.js");
-  return resolveContent(userId, online, () => readOfflineReview(userId, key), {
+  return resolveContent(currentOfflineUserId() === String(userId) ? userId : "", online, () => readOfflineReview(userId, key), {
     remember: (value, assertCurrent) => rememberReviewRead(userId, key, value, assertCurrent)
   });
 }

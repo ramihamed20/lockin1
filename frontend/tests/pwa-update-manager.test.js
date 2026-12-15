@@ -174,6 +174,18 @@ test("a manual check finds, downloads, and offers a new version", async () => {
   manager.stop();
 });
 
+test("a rejected concurrent check cannot hide a worker installed by another tab", async () => {
+  const { manager, registration } = setup();
+  registration.updateImpl = async () => {
+    publishUpdate(registration).finishInstall();
+    throw new Error("concurrent update request failed");
+  };
+  await manager.check({ manual: true });
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.AVAILABLE);
+  assert.equal(manager.getSnapshot().error, "");
+  manager.stop();
+});
+
 test("a waiting worker found at registration is offered immediately", () => {
   const env = fakeEnvironment();
   const manager = createUpdateManager(env);
@@ -544,7 +556,129 @@ test("critical update files are revalidated while hashed assets stay immutable",
     const nginx = await readFile(new URL(path, import.meta.url), "utf8");
     assert.match(nginx, /location = \/service-worker\.js \{\s*expires epoch;/);
     assert.match(nginx, /location = \/manifest\.webmanifest \{[^}]*expires -1;/);
-    assert.match(nginx, /location \/ \{\s*try_files \$uri \$uri\/ \/index\.html;\s*expires -1;/);
+    assert.match(nginx, /location = \/index\.html \{[^}]*try_files \$uri =404;\s*expires -1;/);
+    assert.match(nginx, /location = \/ \{[^}]*try_files \/index\.html =404;\s*expires -1;/);
+    assert.match(nginx, /location \/ \{\s*try_files \$uri \$uri\/ @public_not_found;/);
     assert.match(nginx, /location \/assets\/ \{[^}]*expires max;/);
   }
+});
+
+test("an in-flight check cannot overwrite an activation requested by the same window", async () => {
+  const { env, manager, registration } = setup();
+  let completeCheck;
+  registration.updateImpl = () => new Promise(resolve => { completeCheck = resolve; });
+  const checking = manager.check();
+  const update = publishUpdate(registration);
+  update.finishInstall();
+  const applying = manager.applyUpdate();
+  await flush();
+  completeCheck();
+  await checking;
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.UPDATING);
+  update.worker.setState("activated");
+  await applying;
+  assert.equal(env.reloads, 1);
+  manager.stop();
+});
+
+test("an in-flight check cannot erase the second window reload-required notice", async () => {
+  const { env, manager, registration } = setup();
+  let completeCheck;
+  registration.updateImpl = () => new Promise(resolve => { completeCheck = resolve; });
+  const checking = manager.check();
+  env.navigator.serviceWorker.controller = {};
+  env.fire.controllerchange();
+  completeCheck();
+  await checking;
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.RELOAD_REQUIRED);
+  assert.equal(env.reloads, 0);
+  manager.stop();
+});
+
+test("an explicit activation follows a replaced waiting worker without another tap", async () => {
+  const { env, manager, registration } = setup();
+  const original = fakeWorker("installed");
+  registration.waiting = original;
+  const applying = manager.applyUpdate();
+  await flush();
+  assert.deepEqual(original.messages, [{ type: "SKIP_WAITING" }]);
+  original.setState("redundant");
+  const replacement = fakeWorker("installed");
+  registration.waiting = replacement;
+  env.advance(2000);
+  assert.deepEqual(replacement.messages, [{ type: "SKIP_WAITING" }]);
+  replacement.setState("activated");
+  await applying;
+  assert.equal(env.reloads, 1);
+  manager.stop();
+});
+
+test("a pending update check cannot override explicit activation", async () => {
+  const { env, manager, registration } = setup();
+  let completeCheck;
+  registration.updateImpl = () => new Promise((resolve) => { completeCheck = resolve; });
+  const checking = manager.check({ manual: true });
+  const waiting = fakeWorker("installed");
+  registration.waiting = waiting;
+  const applying = manager.applyUpdate();
+  await flush();
+
+  completeCheck();
+  await checking;
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.UPDATING);
+  waiting.setState("activated");
+  await applying;
+
+  assert.equal(env.reloads, 1);
+  manager.stop();
+});
+
+test("a hidden PWA defers automatic network checks until visible, not manual requests", async () => {
+  const { env, manager, registration } = setup();
+  env.document.visibilityState = "hidden";
+  env.advance(STARTUP_CHECK_DELAY_MS);
+  env.fire.window("focus");
+  env.fire.window("online");
+  await flush();
+  assert.equal(registration.updateCalls, 0);
+  await manager.check({ manual: true });
+  assert.equal(registration.updateCalls, 1);
+  env.advance(UPDATE_CHECK_MIN_GAP_MS);
+  env.document.visibilityState = "visible";
+  env.fire.document("visibilitychange");
+  await flush();
+  assert.equal(registration.updateCalls, 2);
+  manager.stop();
+});
+
+test("activation keeps retrying while installed within the bounded timeout", async () => {
+  const { env, manager, registration } = setup();
+  const waiting = fakeWorker("installed");
+  registration.waiting = waiting;
+  const applying = manager.applyUpdate();
+  await flush();
+  env.advance(8000);
+  assert.ok(waiting.messages.length > 3);
+  assert.equal(env.reloads, 0);
+  waiting.setState("activated");
+  await applying;
+  assert.equal(env.reloads, 1);
+  manager.stop();
+});
+
+test("a background tab detects external waiting-worker activation even if controllerchange is missed", async () => {
+  const { env, manager, registration } = setup();
+  const update = publishUpdate(registration);
+  update.finishInstall();
+  await flush();
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.AVAILABLE);
+  // Simulate another tab calling SKIP_WAITING while this tab is hidden.
+  env.document.visibilityState = "hidden";
+  registration.waiting = null;
+  registration.active = update.worker;
+  update.worker.setState("activated");
+  await flush();
+  assert.equal(manager.getSnapshot().status, UPDATE_STATUS.RELOAD_REQUIRED);
+  assert.equal(env.reloads, 0);
+  manager.stop();
 });

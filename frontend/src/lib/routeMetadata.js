@@ -22,6 +22,8 @@ const routeDefinitions = [
   { match: (path) => path.startsWith("/ranked"), key: "route.ranked" },
   { match: (path) => path.startsWith("/bookmarks"), key: "route.bookmarks" },
   { match: (path) => path.startsWith("/progress"), key: "route.progress" },
+  { match: (path) => path.startsWith("/memory"), key: "route.memory" },
+  { match: (path) => path.startsWith("/bundles"), key: "route.memory" },
   { match: (path) => path.startsWith("/analysis"), key: "route.analysis" },
   { match: (path) => path.startsWith("/achievements"), key: "route.achievements" },
   { match: (path) => path.startsWith("/notifications"), key: "route.notifications" },
@@ -30,6 +32,7 @@ const routeDefinitions = [
   { match: (path) => path.startsWith("/settings"), key: "route.settings" },
   { match: (path) => path.startsWith("/security"), key: "route.security" },
   { match: (path) => path.startsWith("/subscription"), key: "route.subscription" },
+  { match: (path) => path === "/wallet" && import.meta.env?.VITE_WALLET_PILOT === "true", key: "route.wallet" },
   { match: (path) => path.startsWith("/moderation"), key: "route.moderation" },
   { match: (path) => path.startsWith("/operations") || path.startsWith("/admin"), key: "route.operations" },
   { match: (path) => path.startsWith("/creator"), key: "route.creator" }

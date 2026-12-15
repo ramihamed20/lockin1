@@ -365,6 +365,48 @@ test("switching away dismisses a picker without letting its Escape handler steal
 test("split screen shows two independent PDF sheets and resizes on iPad and phone", async ({ page }) => {
   test.setTimeout(90_000);
   await mockAuthenticatedWorkspace(page);
+  const chatRequests = [];
+  const documents = Object.fromEntries([1, 2].map((number) => [`vitamin-${number}`, {
+    id: `578ce4cf-ba96-4a2f-aa60-00000000000${number}`,
+    document_version_id: `578ce4cf-ba96-4a2f-aa61-00000000000${number}`,
+    file_id: `578ce4cf-ba96-4a2f-aa62-00000000000${number}`,
+  }]));
+  await page.addInitScript(() => localStorage.setItem(
+    "lock-in.study-companion.v1:tabs-student", JSON.stringify({ phoneAdded: true }),
+  ));
+  await page.route("**/api/v1/catalog/documents/biochemistry-1/vitamin-*", (route) => {
+    const sheet = new URL(route.request().url()).pathname.split("/").at(-1);
+    const document = documents[sheet];
+    return route.fulfill({ json: { document: {
+      ...document,
+      view_url: `/api/v1/files/${document.file_id}/view`,
+    } } });
+  });
+  await page.route("**/api/v1/auth/csrf", (route) => route.fulfill({ json: { csrf_token: "test" } }));
+  await page.route("**/api/v1/intelligence/starmo/message", (route) => {
+    const body = route.request().postDataJSON();
+    chatRequests.push(body);
+    return route.fulfill({ json: {
+      status: "answered", reply: body.file_id, is_ai_generated: true, thread_token: "pane-thread",
+    } });
+  });
+
+  async function chatWithActivePane(sheet) {
+    const document = documents[sheet];
+    const pet = page.locator(".study-companion-pet");
+    await expect(pet).toHaveCount(1);
+    await pet.click();
+    const chat = page.getByTestId("study-companion-ai-chat");
+    await chat.locator("textarea").fill("Explain the active PDF");
+    await chat.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(chat.locator("article.is-assistant")).toContainText(document.file_id);
+    expect(chatRequests.at(-1)).toMatchObject({
+      document_id: document.id, version_id: document.document_version_id, file_id: document.file_id, page: 1,
+    });
+    expect(chatRequests.at(-1).thread_token).toBeUndefined();
+    await chat.locator("header button").click();
+  }
+
   await page.setViewportSize({ width: 1180, height: 820 });
   await page.goto(ROUTE);
   await page.getByRole("button", { name: /Normal Study/ }).click();
@@ -386,7 +428,7 @@ test("split screen shows two independent PDF sheets and resizes on iPad and phon
   await page.mouse.down();
   await page.mouse.move(source.x + source.width / 2 + 25, source.y + 36, { steps: 4 });
   await page.mouse.move(stage.x + stage.width * .77, stage.y + stage.height * .4, { steps: 12 });
-  await expect(page.locator('.workspace-tab-drop-highlight.is-end')).toBeVisible();
+  await expect(page.locator('.workspace-tab-drop-highlight[data-drop-side=right]')).toBeVisible();
   await expect(page.locator('.workspace-tab-drag-ghost')).toContainText('Vitamin -2');
   await page.mouse.up();
   const layout = page.locator(".workspace-split-layout.is-split");
@@ -406,16 +448,36 @@ test("split screen shows two independent PDF sheets and resizes on iPad and phon
   const resized = await page.locator(".workspace-pane.is-active").boundingBox();
   expect(resized.width).toBeGreaterThan(initial.width);
 
+  // The old grid behavior is live: both real reader viewports resize
+  // during the drag, without remounting the PDF or using a frozen preview.
+  const beforeDrag = await page.locator(".workspace-pane.is-active > .workspace-v2").evaluate(el => ({ width: el.offsetWidth, height: el.offsetHeight }));
+  const grip = await divider.boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await expect(layout).toHaveAttribute("data-split-resizing", "cols");
+  await page.mouse.move(grip.x + grip.width / 2 + 90, grip.y + grip.height / 2, { steps: 12 });
+  await expect.poll(() => page.locator(".workspace-pane.is-active").evaluate(el => el.offsetWidth)).toBeGreaterThan(resized.width + 50);
+  await expect.poll(() => page.locator(".workspace-pane.is-active > .workspace-v2").evaluate(el => el.offsetWidth)).toBeGreaterThan(beforeDrag.width + 50);
+  await expect(layout.locator("[data-split-preview]")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(layout).not.toHaveAttribute("data-split-resizing", "cols");
+  await expect.poll(() => page.locator(".workspace-pane.is-active > .workspace-v2").evaluate(el => el.offsetWidth)).toBeGreaterThan(beforeDrag.width + 50);
+  await expect(page.locator(".workspace-pane.is-active .workspace-v2-a4-canvas.is-visible").first()).toBeVisible();
+  await expect(page.locator(".workspace-pane.is-secondary .workspace-v2-a4-canvas.is-visible").first()).toBeVisible();
+
   // Both panes retain separate scroll containers and can take focus.
+  await chatWithActivePane("vitamin-1");
   await page.locator(".workspace-pane.is-secondary .workspace-v2-document-stage").click({ position: { x: 25, y: 80 } });
   await expect(page.locator(".workspace-pane.is-secondary .workspace-v2")).toBeVisible();
   await expect(onScreen(page, ".workspace-v2")).toBeVisible();
+  await chatWithActivePane("vitamin-2");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(layout).toBeVisible();
-  const top = await page.locator(".workspace-pane.is-active").boundingBox();
-  const bottom = await page.locator(".workspace-pane.is-secondary").boundingBox();
-  expect(bottom.y).toBeGreaterThan(top.y);
+  const primary = await page.locator(".workspace-pane.is-active").boundingBox();
+  const secondary = await page.locator(".workspace-pane.is-secondary").boundingBox();
+  expect(secondary.x).toBeGreaterThan(primary.x);
+  expect(secondary.y).toBeCloseTo(primary.y, 1);
   // Split view closes by removing one pane; there is no legacy
   // "Close split view" button in the current multi-reader header.
   await page.locator(".workspace-pane.is-secondary .workspace-split-pane-remove").click();
@@ -428,7 +490,7 @@ test("split screen shows two independent PDF sheets and resizes on iPad and phon
   await page.mouse.move(sourceLeft.x + sourceLeft.width / 2, sourceLeft.y + sourceLeft.height / 2);
   await page.mouse.down();
   await page.mouse.move(stageLeft.x + stageLeft.width * .22, stageLeft.y + stageLeft.height * .45, { steps: 15 });
-  await expect(page.locator(".workspace-tab-drop-highlight.is-start")).toBeVisible();
+  await expect(page.locator(".workspace-tab-drop-highlight[data-drop-side=left]")).toBeVisible();
   await page.mouse.up();
   await expect(page.locator(".workspace-split-layout.is-split")).toBeVisible();
   // The first grid slot, not a removed legacy data-secondary-side attribute,

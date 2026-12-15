@@ -115,7 +115,8 @@ function serveFixture(request, response, file) {
 }
 
 const server = createServer((request, response) => {
-  const pathname = decodeURIComponent(new URL(request.url || "/", `http://${host}`).pathname);
+  const url = new URL(request.url || "/", `http://${host}`);
+  const pathname = decodeURIComponent(url.pathname);
 
   if (process.env.LOCKIN_PERFORMANCE_API === "1" && pathname.startsWith("/api/v1/")) {
     const { status, body } = performanceApiResponse(pathname);
@@ -134,12 +135,20 @@ const server = createServer((request, response) => {
 
   const publicRoutes = JSON.parse(readFileSync(resolve(root, "public-search-routes.json"), "utf8"));
   const canonical = publicRoutes.find((path) => pathname === path.slice(0, -1) || pathname === path + "index.html");
-  const redirect = canonical;
+  const homeAliases = {
+    "/card": "/home/", "/card/": "/home/", "/card/index.html": "/home/",
+    "/home": "/home/", "/home/index.html": "/home/",
+    "/en": "/en/home/", "/en/": "/en/home/", "/en/card": "/en/home/",
+    "/en/card/": "/en/home/", "/en/card/index.html": "/en/home/",
+    "/card/en": "/en/home/", "/card/en/": "/en/home/", "/card/en/index.html": "/en/home/",
+    "/en/home": "/en/home/", "/en/home/index.html": "/en/home/"
+  };
+  const redirect = Object.hasOwn(homeAliases, pathname) ? homeAliases[pathname] : canonical;
   if (redirect) {
-    response.writeHead(308, { Location: redirect });
+    response.writeHead(308, { Location: redirect + url.search });
     return response.end();
   }
-  const isPublicPage = publicRoutes.includes(pathname);
+  const isPublicPage = publicRoutes.includes(pathname) || pathname === "/home/" || pathname === "/en/home/";
   const candidate = publicFile(isPublicPage ? `${pathname}index.html` : pathname);
   if ((isPublicPage || pathname === "/sitemap.xml" || pathname === "/robots.txt" || pathname === "/llms.txt") && !existsSync(candidate)) {
     response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
@@ -155,7 +164,7 @@ const server = createServer((request, response) => {
   const compress = process.env.LOCKIN_PERFORMANCE_GZIP === "1"
     && /\bgzip\b/.test(request.headers["accept-encoding"] || "")
     && [".js", ".css", ".html", ".svg", ".json"].includes(extname(file));
-  const cache = process.env.LOCKIN_PERFORMANCE_GZIP === "1" && pathname.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-store";
+  const cache = pathname.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-store";
   response.writeHead(200, {
     "Content-Type": types[extname(file)] || "application/octet-stream",
     "Cache-Control": cache,

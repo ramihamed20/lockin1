@@ -6,8 +6,11 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from apps.accounts.models import AccountSession, AuthAttempt, OAuthFlow, OneTimeToken
+from apps.assessments.models import AttemptSubmissionReceipt
 from apps.community.models import CommunityRateBucket
+from apps.focus.models import FocusSyncReceipt
 from apps.moderation.models import ModerationRateBucket
+from apps.notifications.models import PushDelivery
 
 
 class Command(BaseCommand):
@@ -29,6 +32,20 @@ class Command(BaseCommand):
             ).delete()[0],
             "moderation_rate_buckets": ModerationRateBucket.objects.filter(
                 window_started_at__lte=cutoff
+            ).delete()[0],
+            "focus_sync_receipts": FocusSyncReceipt.objects.filter(created_at__lte=cutoff).delete()[
+                0
+            ],
+            "attempt_submission_receipts": AttemptSubmissionReceipt.objects.filter(
+                created_at__lte=cutoff
+            ).delete()[0],
+            "push_deliveries": PushDelivery.objects.filter(
+                status__in=(
+                    PushDelivery.Status.ACCEPTED,
+                    PushDelivery.Status.FAILED,
+                    PushDelivery.Status.CANCELLED,
+                ),
+                created_at__lte=cutoff,
             ).delete()[0],
         }
         summary = ", ".join(f"{key}={value}" for key, value in deleted.items())

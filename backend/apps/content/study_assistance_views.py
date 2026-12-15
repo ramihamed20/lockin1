@@ -45,6 +45,8 @@ class AssistanceSaveSerializer(StrictSerializer):
 class AdminAssistanceQuerySerializer(StrictSerializer):
     edition = serializers.ChoiceField(choices=EDITIONS, default="university")
     view = serializers.ChoiceField(choices=VIEWS, default="study")
+    page = serializers.IntegerField(min_value=1, max_value=100000, default=1)
+    page_size = serializers.IntegerField(min_value=1, max_value=100, default=100)
 
 
 class AdminAssistanceSerializer(StrictSerializer):
@@ -118,6 +120,12 @@ class StudyAssistanceSavedView(APIView):
             raise NotFound("Idea not found.")
         if data["saved"]:
             SavedStudyAssistanceIdea.objects.get_or_create(user=user, idea=idea)
+            from apps.intelligence.backfill import build_companion_saved_event_kwargs
+            from apps.intelligence.events import emit_learning_event
+            from apps.intelligence.flags import is_flag_enabled
+
+            if is_flag_enabled("intelligence_core"):
+                emit_learning_event(**build_companion_saved_event_kwargs(user=user, idea=idea))
         else:
             SavedStudyAssistanceIdea.objects.filter(user=user, idea=idea).delete()
         return Response({"idea": idea_payload(idea, saved=data["saved"])})
@@ -137,13 +145,36 @@ class AdminStudyAssistanceView(_ContentPermissionView):
             count = scope_page_count(version=version, edition=data["edition"], view=data["view"])
         except AssistanceRuleError:
             count, available = None, False
-        rows = StudyAssistanceIdea.objects.filter(source_version=version, **data)
+        rows = StudyAssistanceIdea.objects.filter(
+            source_version=version, edition=data["edition"], view=data["view"]
+        )
+        total_count = rows.count()
+        published = rows.filter(is_published=True)
+        published_count = published.count()
+        published_page_count = (
+            published.filter(page__gte=1, page__lte=count or 0)
+            .order_by()
+            .values("page")
+            .distinct()
+            .count()
+        )
+        highest_position = rows.order_by("-position").values_list("position", flat=True).first()
+        start = (data["page"] - 1) * data["page_size"]
+        results = [admin_payload(idea) for idea in rows[start : start + data["page_size"]]]
         return Response(
             {
-                "results": [admin_payload(idea) for idea in rows[:200]],
+                "results": results,
                 "version_id": str(version.id),
                 "page_count": count,
                 "available": available,
+                "total_count": total_count,
+                "published_count": published_count,
+                "published_page_count": published_page_count,
+                "draft_count": total_count - published_count,
+                "next_position": highest_position + 1 if highest_position is not None else 0,
+                "page": data["page"],
+                "page_size": data["page_size"],
+                "has_next": start + data["page_size"] < total_count,
             }
         )
 

@@ -1,6 +1,26 @@
 from django.urls import path
 
+from .graph_views import (
+    AdminCanonicalConceptCollectionView,
+    AdminCanonicalConceptDetailView,
+    AdminCanonicalConceptMergeView,
+    AdminCanonicalConceptPublishView,
+    AdminConceptAliasCollectionView,
+    AdminConceptAliasReviewView,
+    AdminConceptBulkImportView,
+    AdminConceptRelationApproveView,
+    AdminConceptRelationBulkApproveView,
+    AdminConceptRelationCollectionView,
+    AdminConceptRelationRejectView,
+    AdminContentAnchorBulkReviewView,
+    AdminContentAnchorCollectionView,
+    AdminContentAnchorReviewView,
+    AdminContentAnchorSuggestView,
+    AdminLegacyConceptLinkView,
+    AdminMappingCoverageView,
+)
 from .views import (
+    AIEvaluationView,
     ArtifactView,
     AttemptView,
     BootstrapView,
@@ -38,5 +58,96 @@ urlpatterns = [
         "knowledge/documents/<uuid:document_id>/attempts/<uuid:attempt_id>",
         AttemptView.as_view(),
         name="attempt",
+    ),
+    path(
+        "knowledge/documents/<uuid:document_id>/attempts/<uuid:attempt_id>/ai-evaluation",
+        AIEvaluationView.as_view(),
+        name="ai-evaluation",
+    ),
+    # WP-02 Admin 3.0 Cross-Year Knowledge Graph Management
+    path(
+        "operations/admin/knowledge/concepts",
+        AdminCanonicalConceptCollectionView.as_view(),
+        name="admin-canonical-concepts",
+    ),
+    path(
+        "operations/admin/knowledge/concepts/bulk-import",
+        AdminConceptBulkImportView.as_view(),
+        name="admin-canonical-concepts-bulk-import",
+    ),
+    path(
+        "operations/admin/knowledge/concepts/<uuid:concept_id>",
+        AdminCanonicalConceptDetailView.as_view(),
+        name="admin-canonical-concept-detail",
+    ),
+    path(
+        "operations/admin/knowledge/concepts/<uuid:concept_id>/publish",
+        AdminCanonicalConceptPublishView.as_view(),
+        name="admin-canonical-concept-publish",
+    ),
+    path(
+        "operations/admin/knowledge/concepts/<uuid:concept_id>/merge",
+        AdminCanonicalConceptMergeView.as_view(),
+        name="admin-canonical-concept-merge",
+    ),
+    path(
+        "operations/admin/knowledge/concepts/<uuid:concept_id>/aliases",
+        AdminConceptAliasCollectionView.as_view(),
+        name="admin-concept-aliases",
+    ),
+    path(
+        "operations/admin/knowledge/aliases/<uuid:alias_id>/review",
+        AdminConceptAliasReviewView.as_view(),
+        name="admin-concept-alias-review",
+    ),
+    path(
+        "operations/admin/knowledge/relations",
+        AdminConceptRelationCollectionView.as_view(),
+        name="admin-concept-relations",
+    ),
+    path(
+        "operations/admin/knowledge/relations/bulk-approve",
+        AdminConceptRelationBulkApproveView.as_view(),
+        name="admin-concept-relations-bulk-approve",
+    ),
+    path(
+        "operations/admin/knowledge/relations/<uuid:relation_id>/approve",
+        AdminConceptRelationApproveView.as_view(),
+        name="admin-concept-relation-approve",
+    ),
+    path(
+        "operations/admin/knowledge/relations/<uuid:relation_id>/reject",
+        AdminConceptRelationRejectView.as_view(),
+        name="admin-concept-relation-reject",
+    ),
+    path(
+        "operations/admin/knowledge/anchors",
+        AdminContentAnchorCollectionView.as_view(),
+        name="admin-content-anchors",
+    ),
+    path(
+        "operations/admin/knowledge/anchors/suggest",
+        AdminContentAnchorSuggestView.as_view(),
+        name="admin-content-anchors-suggest",
+    ),
+    path(
+        "operations/admin/knowledge/anchors/bulk-review",
+        AdminContentAnchorBulkReviewView.as_view(),
+        name="admin-content-anchors-bulk-review",
+    ),
+    path(
+        "operations/admin/knowledge/anchors/<uuid:anchor_id>/review",
+        AdminContentAnchorReviewView.as_view(),
+        name="admin-content-anchor-review",
+    ),
+    path(
+        "operations/admin/knowledge/coverage",
+        AdminMappingCoverageView.as_view(),
+        name="admin-knowledge-coverage",
+    ),
+    path(
+        "operations/admin/knowledge/sheet-concepts/<uuid:sheet_concept_id>/link",
+        AdminLegacyConceptLinkView.as_view(),
+        name="admin-legacy-concept-link",
     ),
 ]

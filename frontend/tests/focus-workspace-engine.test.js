@@ -1,3 +1,4 @@
+import { commitPrecisionSweep } from "../src/workspace/ink/precisionEraser.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -53,7 +54,7 @@ import {
   recognizedShapeAnnotation,
   rectangleLassoPolygon
 } from "../src/workspace/ink/inkGestureRecognition.js";
-import { PdfRenderQueue, pdfRenderGenerationIsCurrent } from "../src/workspace/catalog/pdfRenderQueue.js";
+import { PdfRenderQueue, pdfRenderGenerationIsCurrent, releasePdfPageResources } from "../src/workspace/catalog/pdfRenderQueue.js";
 import { catalogCanvasPixelBudget, inkCanvasOutputScale } from "../src/workspace/catalog/renderBudget.js";
 import { WORKSPACE_RENDER } from "../src/workspace/config.js";
 import {
@@ -792,8 +793,12 @@ test("a long eraser drag keeps one masked stroke without fragment growth", () =>
   assert.equal(clipped.changed, true);
   assert.equal(clipped.fragments.length, 1);
   assert.deepEqual(clipped.fragments[0].points, original.points);
-  assert.equal(clipped.fragments[0].erasures.length, 1);
-  assert.ok(clipped.fragments[0].erasures[0].points.length <= 96);
+  const [firstMask, secondMask] = clipped.fragments[0].erasures;
+  assert.equal(firstMask.points.length, 96);
+  assert.deepEqual(firstMask.points, path.slice(0, 96));
+  assert.deepEqual(secondMask.points, path.slice(95));
+  const shorter = eraseStrokeWithPolyline(original, path.slice(0, 96), 7, ERASER_MODE.PRECISION);
+  assert.deepEqual(firstMask, shorter.fragments[0].erasures[0]);
 
   const session = createEraserSession({ idFactory: () => "session-right" });
   session.begin(path[0], 1);
@@ -803,8 +808,8 @@ test("a long eraser drag keeps one masked stroke without fragment growth", () =>
   const preview = session.getPreview();
   assert.equal(preview.annotations.length, 1);
   assert.deepEqual(preview.annotations[0].points, original.points);
-  assert.equal(preview.annotations[0].erasures.length, 1);
-  assert.ok(preview.annotations[0].erasures[0].points.length <= 96);
+  assert.equal(preview.svgCompatible, true);
+  assert.deepEqual(preview.annotations[0].erasures, clipped.fragments[0].erasures);
   assert.equal(session.getDiagnostics().pathPointCount, path.length);
 });
 
@@ -1130,4 +1135,84 @@ test("missing stylus angles remain null through storage and input normalization"
       assert.equal(stored.points[0][key], value ?? null);
     }
   }
+});
+
+test("thumbnail window changes cancel obsolete active and pending jobs", async () => {
+  const queue = new PdfRenderQueue({ concurrency: 1 });
+  const seen = [];
+  let release;
+  let activeCancelled = false;
+  const started = new Promise((resolve) => {
+    queue.enqueue({ key: "thumb:1", run: async (controls) => {
+      controls.registerCancel(() => { activeCancelled = true; release(); });
+      await new Promise((done) => { release = done; resolve(); });
+      if (!controls.isCancelled()) seen.push(1);
+    } });
+  });
+  queue.enqueue({ key: "thumb:2", run: async () => { seen.push(2); } });
+  await started;
+  queue.cancel("thumb:1");
+  queue.cancel("thumb:2");
+  queue.enqueue({ key: "thumb:90", run: async () => { seen.push(90); } });
+  await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+  assert.equal(activeCancelled, true);
+  assert.deepEqual(seen, [90]);
+  queue.destroy();
+});
+
+
+test("cancelled pending PDF renders release their closures while a lane is busy", async () => {
+  const queue = new PdfRenderQueue({ concurrency: 1 });
+  let finish;
+  queue.enqueue({ key: "active", run: () => new Promise((resolve) => { finish = resolve; }) });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  for (let index = 0; index < 200; index += 1) {
+    const cancel = queue.enqueue({ key: "obsolete", run: () => assert.fail("cancelled job ran") });
+    cancel();
+  }
+  assert.equal(queue.pending.length, 0);
+  assert.equal(queue.jobs.size, 1);
+  finish();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(queue.activeCount, 0);
+  queue.destroy();
+});
+
+
+test("continuous PDF listens for viewport settles only for live raster pages", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const reader = await readFile(new URL("../src/workspace/catalog/ContinuousA4Pdf.jsx", import.meta.url), "utf8");
+  assert.match(reader, /if \(!paneActive \|\| !documentProxy \|\| !shouldRender\) return undefined;\s*const listeners = renderController\.viewportListeners/);
+  assert.match(reader, /else renderVisibility\.delete\(pdfPage\)/);
+  assert.match(reader, /else intersectingPages\.delete\(key\)/);
+});
+
+
+test("evicted PDF pages release internal resources without failing on busy or destroyed pages", () => {
+  let calls = 0;
+  assert.equal(releasePdfPageResources({ cleanup: () => { calls += 1; return true; } }), true);
+  assert.equal(calls, 1);
+  assert.equal(releasePdfPageResources({ cleanup: () => false }), false);
+  assert.equal(releasePdfPageResources({ cleanup: () => { throw new Error("document destroyed"); } }), false);
+  assert.equal(releasePdfPageResources(null), false);
+});
+
+test("precision sweep stores local chunks and preserves locked ink",()=>{
+  const mark=(id,y,locked=false)=>({id,page:1,type:"pen",width:4,color:"#111",opacity:1,locked,points:[{x:100,y},{x:900,y}]});
+  const marks=[mark("hit",200),mark("untouched",700),mark("locked",200,true)];
+  const path=Array.from({length:640},(_,i)=>({x:300+Math.sin(i/5)*10,y:150+i*.17}));
+  const {command}=commitPrecisionSweep(marks,path,5,{x:1,y:1},new Set(),()=>"fragment");
+  assert.deepEqual(command.before.map(m=>m.id),["hit"]);
+  assert.deepEqual(command.after[0].points,marks[0].points);
+  assert.ok(command.after[0].erasures.length>0);
+  assert.ok(command.after[0].erasures.length<Math.ceil(path.length/95));
+});
+
+test("crossed pentagram and zigzag are recognized as distinct shapes",()=>{
+  const vertices=Array.from({length:5},(_,i)=>({x:200+80*Math.cos(-Math.PI/2+i*2*Math.PI/5),y:200+80*Math.sin(-Math.PI/2+i*2*Math.PI/5)}));
+  const star=[0,2,4,1,3,0].map(i=>vertices[i]);
+  const densify=points=>points.flatMap((p,i)=>i===0?[p]:Array.from({length:12},(_,j)=>({x:points[i-1].x+(p.x-points[i-1].x)*(j+1)/12,y:points[i-1].y+(p.y-points[i-1].y)*(j+1)/12})));
+  assert.equal(recognizeHeldStroke(densify(star)).kind,"star");
+  const zig=Array.from({length:9},(_,i)=>({x:50+i*24,y:100+(i%2?20:0)}));
+  assert.equal(recognizeHeldStroke(densify(zig)).kind,"zigzag");
 });

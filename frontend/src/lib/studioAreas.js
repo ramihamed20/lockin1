@@ -1,4 +1,4 @@
-import { hasOperationalCapability } from "./authz.js";
+import { AUTOMATION_CAPABILITIES, hasOperationalCapability } from "./authz.js";
 import { normalizeSearchText } from "./globalSearch.js";
 
 /**
@@ -12,17 +12,42 @@ export const STUDIO_AREAS = [
   ["analytics", "Analytics", "analytics.view", "analytics", "Workspace"],
   ["users", "Students", "users.view", "user", "Students"],
   ["purchases", "Payments", "payments.view", "coins", "Students"],
+  ...(import.meta.env?.VITE_WALLET_PILOT === "true" ? [["wallet-finance", "Financial center (pilot)", "payments.view", "coins", "Students"]] : []),
   ["subscriptions", "Subscriptions", "subscriptions.view", "layers", "Students"],
+  ["codes", "Lock-in Codes", "subscriptions.view", "sparkles", "Students"],
+  ["free-access", "Free Access Management", "subscriptions.view", "sparkles", "Students"],
   ["content", "Content", "content.view", "file", "Library"],
+  ["public-site", "Public Website", "content.manage", "globe", "Library"],
+  ["automation", "Automation", "content.view", "sparkles", "Library"],
+  ["quality", "Content readiness", "content.view", "check", "Library"],
   ["questions", "Questions", "assessments.view", "file-question", "Library"],
+  ["written", "Written Questions", "assessments.view", "file-question", "Library"],
+  ["study-plan", "Study Plan 3.0", "study_plan.view", "calendar", "Library"],
+  ["knowledge-graph", "Knowledge Graph", "content.view", "layers", "Library"],
+  ["content-quality", "Content Quality", "content.view", "check", "Library"],
+  ["decision-engine", "Decision Engine", "content.view", "sparkles", "Library"],
+  ["ai-management", "AI Management", "content.view", "sparkles", "Library"],
   ["notifications", "Notifications", "notifications.view", "bell", "Engagement"],
   ["feedback", "Suggestions", "moderation.view", "messages", "Engagement"],
   ["reports", "Moderation", "moderation.view", "messages", "Engagement"],
+  ["roles", "Role permissions", "operational_roles.manage", "user", "Platform"],
   ["audit", "Activity", "audit.view", "activity", "Platform"],
   ["exports", "Exports", "reports.export", "file", "Platform"],
   ["system", "System", "system_health.view", "activity", "Platform"],
   ["settings", "Settings", "configuration.view", "settings", "Platform"]
 ];
+
+export function canOpenStudioArea(session, area, capability) {
+  return area === "automation"
+    ? AUTOMATION_CAPABILITIES.some((code) => hasOperationalCapability(session, code))
+    : hasOperationalCapability(session, capability);
+}
+
+/** A single entry to the first area the operator can actually open. */
+export function adminEntryPath(session) {
+  const area = STUDIO_AREAS.find(([key, , capability]) => canOpenStudioArea(session, key, capability));
+  return area ? `/operations/admin/${area[0]}` : null;
+}
 
 /** Sidebar group order. */
 export const STUDIO_GROUPS = ["Workspace", "Students", "Library", "Engagement", "Platform"];
@@ -38,11 +63,20 @@ export function studioAreaFromPath(pathname) {
 
 // Words an operator types for an area that are not its label.
 const AREA_ALIASES = {
+  "public-site": "seo pricing faq marketing publish موقع عام",
   purchases: "payments approvals recharge libyana pending",
   subscriptions: "plans trials expired renewals",
+  codes: "lockin codes discount coupon voucher promo 25 50 75 free subscription",
   users: "students accounts people",
   content: "sheets pdf subjects library summaries active study",
+  automation: "bulk pdf upload drafts ai question generation import workflow antigravity",
   questions: "question bank import json",
+  written: "written questions complete enumerate explain rubric AI prompt أسئلة كتابية أكمل عدد علل",
+  "study-plan": "study plan v3 rollout shadow rescue difficulty scheduler assistant خطة الدراسة",
+  "knowledge-graph": "canonical concept prerequisite alias anchor merge cycle الرسم المعرفي مفاهيم",
+  "content-quality": "quarantine defective question flag outbox dead letter backfill جودة المحتوى عزل",
+  "decision-engine": "decision engine smart recovery personal bundle flags dag starmo محرك القرارات تعويض",
+  "ai-management": "google ai gemini gemma quota rpm tpm rpd kill switch gateway الذكاء الاصطناعي الحصص",
   audit: "activity log history",
   reports: "moderation reports",
   system: "health status"
@@ -65,7 +99,7 @@ export function studioSearchResults(query, operationsSession, subjects = []) {
   if (!needle) return [];
   const results = [];
   for (const [key, label, capability] of STUDIO_AREAS) {
-    if (!hasOperationalCapability(operationsSession, capability)) continue;
+    if (!canOpenStudioArea(operationsSession, key, capability)) continue;
     const haystack = normalizeSearchText(`${label} ${AREA_ALIASES[key] || ""}`);
     if (haystack.includes(needle)) {
       results.push({ type: "studio", title: label, subtitle: "Creator Studio", destination: `/operations/admin/${key}` });

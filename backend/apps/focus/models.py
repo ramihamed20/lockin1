@@ -178,6 +178,16 @@ class FocusSession(models.Model):
                 fields=("user", "status", "-last_activity_at"),
                 name="focus_user_activity_idx",
             ),
+            models.Index(
+                fields=("user", "-ended_at"),
+                condition=Q(status="completed"),
+                name="focus_user_completed_ended_idx",
+            ),
+            models.Index(
+                fields=("-ended_at",),
+                condition=Q(status="completed"),
+                name="focus_completed_ended_idx",
+            ),
         ]
 
         constraints = [
@@ -371,6 +381,12 @@ class ActiveStudyRun(models.Model):
         blank=True,
         related_name="active_study_runs",
     )
+    pilot_route = models.ForeignKey(
+        "content.LearnFromOthersRoute",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
     material_slug = models.SlugField(max_length=80)
     sheet_slug = models.SlugField(max_length=80)
     # Page numbers belong to one PDF, so reading position and unlocked pages
@@ -435,8 +451,13 @@ class ActiveStudyRun(models.Model):
             # NULLs as distinct, so they are untouched by this.
             models.UniqueConstraint(
                 fields=("user", "sheet", "difficulty", "edition", "study_mode"),
-                condition=Q(status="active"),
+                condition=Q(status="active", pilot_route__isnull=True),
                 name="active_study_one_active_run_per_sheet",
+            ),
+            models.UniqueConstraint(
+                fields=("user", "sheet", "difficulty", "edition", "study_mode", "pilot_route"),
+                condition=Q(status="active", pilot_route__isnull=False),
+                name="active_study_one_pilot_run_per_sheet",
             ),
         ]
 
@@ -460,6 +481,13 @@ class ActiveStudyAttempt(models.Model):
     total = models.PositiveSmallIntegerField()
     passed = models.BooleanField(null=True, blank=True)
     continued_anyway = models.BooleanField(default=False)
+    bank_version = models.ForeignKey(
+        "content.ActiveStudyBankVersion",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="attempts",
+    )
     source_evidence = models.JSONField(default=dict, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -471,6 +499,18 @@ class ActiveStudyAttempt(models.Model):
                 fields=("run", "kind", "part_number", "number"),
                 name="focus_active_attempt_unique",
             )
+        ]
+        indexes = [
+            models.Index(
+                fields=("run", "-submitted_at"),
+                condition=Q(submitted_at__isnull=False),
+                name="focus_active_att_run_sub_idx",
+            ),
+            models.Index(
+                fields=("kind", "-submitted_at"),
+                condition=Q(submitted_at__isnull=False),
+                name="focus_active_att_kind_sub_idx",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -485,6 +525,8 @@ class ActiveStudyAnswer(models.Model):
         ActiveStudyAttempt, on_delete=models.CASCADE, related_name="answers"
     )
     question_position = models.PositiveSmallIntegerField()
+    question_uid = models.CharField(max_length=160, blank=True, default="")
+    question_snapshot = models.JSONField(default=dict, blank=True)
     selected_answer = models.CharField(max_length=1)
     was_correct = models.BooleanField()
     answered_at = models.DateTimeField(auto_now_add=True)

@@ -1,6 +1,7 @@
 /** The Active Study checkpoint quiz shown over the Focus reader. */
 import { useState } from "react";
 import { CheckCircle2, ChevronLeft, ChevronRight, RotateCcw, Sparkles, X, Trophy } from "lucide-react";
+import { ContextualIntelligenceStrip } from "../../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { PomodoroResultDetails } from "../../components/shared/PomodoroStudy.jsx";
 import { CheckpointExitDialog, CheckpointRestartDialog } from "../../components/shared/CheckpointExitDialog.jsx";
@@ -57,6 +58,7 @@ export function ActiveStudyQuiz({ quiz, answers, setAnswers, locked = {}, result
       </ol>}
       {missed.length === 0 && explainLinks.length > 0 && <div className="workspace-v2-result-actions">{explainLinks.map((link) => <button type="button" key={link.position} disabled={busy} onClick={() => onExplain(link)}>{t("knowledge.explainConcept")} · {link.position}</button>)}</div>}
       {(missed.length > 0 || String(quiz.attempt_id).startsWith("result:")) && ["unprepared", "stale", "unavailable"].includes(explainAvailability) && <p>{t(`knowledge.mcq_${explainAvailability}`)}</p>}
+      <ContextualIntelligenceStrip surface="active_study_result" limit={1} compact />
       <div className="workspace-v2-result-actions">
         {passed && <button type="button" className="is-primary" onClick={onDismiss}>{t(isFinal ? "activeStudy.finish" : "activeStudy.continueStudying")}</button>}
         {advisory && <button type="button" className="is-primary" onClick={onContinue} disabled={busy}>{t("activeStudy.continueAnyway")}</button>}
@@ -72,9 +74,9 @@ export function ActiveStudyQuiz({ quiz, answers, setAnswers, locked = {}, result
         <div className="workspace-v2-quiz-progress"><span style={{ width: `${((index + 1) / quiz.questions.length) * 100}%` }} /></div>
         <main key={index} data-question-direction={questionDirection}>
           <span className="workspace-v2-question-number">{t("activeStudy.questionOf", { index: index + 1, total: quiz.questions.length })}</span>
-          <h2 id="active-question-title">{question.prompt}</h2>
+          <h2 id="active-question-title" dir="auto">{question.prompt}</h2>
           <div className="workspace-v2-answer-list" role="radiogroup" aria-label={t("activeStudy.answersFor", { index: index + 1 })}>
-            {question.options.map((option, optionIndex) => <button key={option.id} type="button" role="radio" aria-checked={answers[question.id] === option.id} tabIndex={answers[question.id] === option.id || (!answers[question.id] && optionIndex === 0) ? 0 : -1} onKeyDown={moveWithinRadioGroup} className={answers[question.id] === option.id ? "is-selected" : ""} aria-disabled={Boolean(locked[question.id]) && locked[question.id] !== option.id} onClick={() => { if (!locked[question.id]) setAnswers((current) => ({ ...current, [question.id]: option.id })); }}><span>{String.fromCharCode(65 + optionIndex)}</span>{option.text}{answers[question.id] === option.id && <CheckCircle2 size={18} />}</button>)}
+            {question.options.map((option, optionIndex) => <button key={option.id} type="button" role="radio" aria-checked={answers[question.id] === option.id} tabIndex={answers[question.id] === option.id || (!answers[question.id] && optionIndex === 0) ? 0 : -1} onKeyDown={moveWithinRadioGroup} className={answers[question.id] === option.id ? "is-selected" : ""} aria-disabled={Boolean(locked[question.id]) && locked[question.id] !== option.id} onClick={() => { if (!locked[question.id]) setAnswers((current) => ({ ...current, [question.id]: option.id })); }}><span>{String.fromCharCode(65 + optionIndex)}</span><span dir="auto">{option.text}</span>{answers[question.id] === option.id && <CheckCircle2 size={18} />}</button>)}
           </div>
         </main>
         <footer>

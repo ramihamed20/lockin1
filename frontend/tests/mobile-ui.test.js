@@ -74,7 +74,7 @@ test("confirmation dialogs keep focus and scrolling contained on small screens",
   assert.match(dialog, /aria-modal="true"/);
   assert.match(dialog, /acquireBodyScrollLock\(\)/);
   assert.match(scrollLock, /body\.style\.overflow = "hidden"/);
-  assert.match(dialog, /triggerRef\.current\?\.focus\?\.\(\)/);
+  assert.match(dialog, /triggerRef\.current\?\.focus\?\.\(\{ preventScroll: true \}\)/);
   assert.match(dialog, /type="button"/);
   assert.match(styles, /\.confirm-dialog\s*\{[\s\S]*max-height: calc\(var\(--app-viewport-height\)/);
   assert.match(styles, /\.confirm-actions\s*\{[\s\S]*flex-direction: column-reverse/);
@@ -142,10 +142,12 @@ test("the document, the shell and the opening frame share one height authority",
 
   // The opening frame is parsed before the application and would otherwise
   // outrank it: an unlayered rule beats every layered one.
-  assert.match(startup, /^\/\*[\s\S]*?\*\/\s*@layer startup \{/);
+  const order = /@layer startup, primitives, app, tokens, system, interaction;/;
+  assert.match(startup, order);
+  assert.match(startup, /^\/\*[\s\S]*?\*\/\s*@layer [^;]+;\s*@layer startup \{/);
   assert.match(startup, /html,\s*body,\s*#root \{[\s\S]*min-block-size: 100lvh/);
   assert.doesNotMatch(startup, /html,\s*body,\s*#root \{[\s\S]*min-block-size: 100%/);
-  assert.match(layers, /@layer startup, primitives, app, tokens, system, interaction;/);
+  assert.match(layers, order);
 });
 
 test("one module owns a stable application viewport and observes keyboard occlusion", async () => {

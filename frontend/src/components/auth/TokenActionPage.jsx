@@ -1,3 +1,4 @@
+import "../../styles/route-auth.css";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
@@ -138,7 +139,7 @@ export function TokenActionPage({ type, onAccountChanged }) {
               {!message && <button className="auth-v2-primary" type="submit" disabled={loading}>{loading && <span className="auth-v2-spinner auth-v2-spinner-light" aria-hidden="true" />}<span>{loading ? t("auth.working") : action}</span></button>}
               {message && <button className="auth-v2-primary" type="button" onClick={() => navigate("/")}><span>{t("token.continueSignIn")}</span></button>}
             </form>
-            {!message && <div className="auth-v2-switch"><Link to="/"><Icon name={direction === "rtl" ? "chevron-right" : "chevron-left"} size={17} />{t("token.backSignIn")}</Link></div>}
+            {!message && <div className="auth-v2-switch"><Link to="/"><Icon name="chevron-left" size={17} />{t("token.backSignIn")}</Link></div>}
           </div>
         </section>
       </div>

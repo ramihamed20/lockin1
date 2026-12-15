@@ -91,6 +91,9 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
     test("notification channels are grouped and required security alerts stay enabled", async ({ page }) => {
       await server(page, config.locale);
       await page.goto("/#/settings?section=notifications");
+      const preferences = page.locator("#settings-notification-preferences");
+      await expect(preferences.locator(".settings-notification-category")).toHaveCount(0);
+      await preferences.locator(".settings-action-trigger").click();
       await expect(page.locator(".settings-notification-category")).toHaveCount(2);
       const switches = page.locator(".settings-notification-category").first().getByRole("switch");
       await expect(switches.first()).toHaveAttribute("aria-checked", "true");
@@ -98,6 +101,8 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       await expect(switches.first()).toHaveAttribute("aria-checked", "false");
       await expect(page.locator(".settings-notification-category").last().getByRole("switch")).toBeDisabled();
       await expect(page.locator("#settings-reminder").getByRole("checkbox").first()).not.toBeChecked();
+      await expect(page.locator(".study-alert-advanced")).not.toHaveAttribute("open", "");
+      await expect(page.locator("#settings-device-push")).not.toContainText(/Send a test notification|إرسال إشعار تجريبي/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `test-results/settings-preview/${config.name}-notifications.png`, fullPage: true });
     });
@@ -111,9 +116,21 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       await expect(page.locator("#settings-deletion-form")).toHaveCount(0);
       await page.goto("/#/settings?section=security");
       const email = page.locator("#settings-email");
+      const password = page.locator("#settings-password");
+      await expect(password.locator("input")).toHaveCount(0);
+      await expect(email.locator("input")).toHaveCount(0);
+      await password.locator(".settings-action-trigger").click();
+      await expect(password.locator("input")).toHaveCount(3);
+      await password.locator("input").first().fill("discard-this-draft");
+      await password.locator(".settings-action-trigger").click();
+      await expect(password.locator("input")).toHaveCount(0);
+      await password.locator(".settings-action-trigger").click();
+      await expect(password.locator("input").first()).toHaveValue("");
+      await password.locator(".settings-action-trigger").click();
+      await email.locator(".settings-action-trigger").click();
       await email.locator('input[type="email"]').fill("new@example.test");
       await email.locator('input[type="password"]').fill("synthetic-password");
-      await email.getByRole("button").click();
+      await email.locator("form").getByRole("button", { name: config.locale === "ar" ? /البريد/ : /email/i }).click();
       await expect(email.getByRole("status")).toBeVisible();
       expect(state.emails).toEqual([{ new_email: "new@example.test", current_password: "synthetic-password" }]);
       await expect(email.locator('input[type="password"]')).toHaveValue("");

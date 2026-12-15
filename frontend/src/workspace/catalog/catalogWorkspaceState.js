@@ -1,3 +1,5 @@
+import { shapeOutlines } from "../ink/shapeHitTesting.js";
+import { WORKSPACE_ZOOM } from "../config.js";
 import { isVirtualPageKey, sanitizeVirtualPages } from "./virtualPages.js";
 const SNAPSHOT_VERSION = 1;
 const MAX_ANNOTATIONS = 5000;
@@ -89,7 +91,7 @@ export function sanitizeCatalogAnnotation(annotation) {
     page: isVirtualPageKey(annotation.page) ? annotation.page : Math.max(1, Math.round(finite(annotation.page, 1))),
     type: annotation.type,
     color: typeof annotation.color === "string" ? annotation.color.slice(0, 32) : "#8b5cf6",
-    width: Math.min(120, Math.max(1, finite(annotation.width, 4))),
+    width: Math.min(120, Math.max(["pen", "pencil", "highlighter"].includes(annotation.type) ? .35 : 1, finite(annotation.width, 4))),
     opacity: Math.min(1, Math.max(0.05, finite(annotation.opacity, 1))),
     profile: ["ball", "fountain", "brush", "pencil", "highlighter", "calligraphy"].includes(annotation.profile)
       ? annotation.profile
@@ -114,7 +116,7 @@ export function sanitizeCatalogAnnotation(annotation) {
     return points.length ? { ...base, points, ...(erasures.length ? { erasures } : {}) } : null;
   }
   if (annotation.type === "shape") {
-    const shape = ["line", "arrow", "circle", "ellipse", "square", "rectangle", "rounded", "polygon", "triangle"].includes(annotation.shape) ? annotation.shape : "rectangle";
+    const shape = ["line", "arrow", "circle", "ellipse", "square", "rectangle", "rounded", "polygon", "triangle", "star", "zigzag"].includes(annotation.shape) ? annotation.shape : "rectangle";
     return { ...base, shape, start: safePoint(annotation.start), end: safePoint(annotation.end), dashed: annotation.dashed === true, fill: annotation.fill === true, fillColor: typeof annotation.fillColor === "string" ? annotation.fillColor.slice(0, 32) : base.color };
   }
   if (annotation.type === "text") {
@@ -191,7 +193,7 @@ export function serializeCatalogWorkspace(snapshot) {
     version: SNAPSHOT_VERSION,
     savedAt: new Date().toISOString(),
     page: Math.max(1, Math.round(finite(snapshot?.page, 1))),
-    zoom: Math.min(5, Math.max(0.5, finite(snapshot?.zoom, 1))),
+    zoom: Math.min(5, Math.max(WORKSPACE_ZOOM.overviewMinimum, finite(snapshot?.zoom, 1))),
     // The fit-to-width scale the zoom was measured against, so reopening the
     // sheet on a narrower device restores the reading size rather than the
     // page width. Zero means unknown, which the reader treats as fit-to-width.
@@ -213,7 +215,7 @@ export function parseCatalogWorkspace(value) {
     return {
       savedAt: Number.isFinite(Date.parse(snapshot.savedAt)) ? snapshot.savedAt : null,
       page: Math.max(1, Math.round(finite(snapshot.page, 1))),
-      zoom: Math.min(5, Math.max(0.5, finite(snapshot.zoom, 1))),
+      zoom: Math.min(5, Math.max(WORKSPACE_ZOOM.overviewMinimum, finite(snapshot.zoom, 1))),
       zoomFitBasis: Math.min(5, Math.max(0, finite(snapshot.zoomFitBasis, 0))),
       scrollLeft: Math.max(0, finite(snapshot.scrollLeft, 0)),
       scrollTop: Math.max(0, finite(snapshot.scrollTop, 0)),
@@ -487,6 +489,7 @@ function annotationSelectionPolyline(annotation) {
     }
     return points;
   }
+  if (annotation.type === "shape" && ["star", "zigzag"].includes(annotation.shape)) return shapeOutlines(annotation)[0]?.points || [];
   if (annotation.type === "shape" && annotation.shape === "triangle") {
     return [
       { x: bounds.x + bounds.width / 2, y: bounds.y },

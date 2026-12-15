@@ -18,6 +18,7 @@ async function planner(page, { configured = false, locale = "en", materials = []
     if (path === "/api/v1/auth/session") return send({ user: studentSession({ id: "planner-student", preferred_language: locale }) });
     if (path === "/api/v1/auth/csrf") return send({ csrf_token: "planner-csrf" });
     if (path === "/api/v1/operations/session") return send({}, 403);
+    if (path === "/api/v1/study-plan/v3/today") return send({ detail: "Study Plan 3.0 not enabled." }, 403);
     if (path === "/api/v1/catalog/materials") return send({ count: materials.length, results: materials });
     if (path === "/api/v1/study-plan") {
       const overdue = items.filter(item => item.status === "planned" && item.scheduled_date < TODAY);

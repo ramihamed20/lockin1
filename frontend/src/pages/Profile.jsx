@@ -1,3 +1,4 @@
+import "../styles/route-profile.css";
 import { useEffect, useState } from "react";
 import { accountsApi } from "../api/accounts.js";
 import { motivationApi } from "../api/motivation.js";
@@ -290,7 +291,7 @@ export default function Profile({ user, onUserUpdate }) {
     finally { setChangingCohort(false); }
   }
 
-  if (profile.loading) return <Page title="Profile"><LoadingPanel variant="profile" /></Page>;
+  if (profile.loading) return <Page title="Profile"><LoadingPanel variant="profile" routePending /></Page>;
 
   const displayName = account?.name || t("profile.learner");
   const bestStreak = optionalNumber(streak.longest_days);

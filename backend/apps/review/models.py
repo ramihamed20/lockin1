@@ -59,6 +59,7 @@ class ReviewItem(models.Model):
     source_id = models.CharField(max_length=255, blank=True)
     source_label_snapshot = models.CharField(max_length=255, blank=True)
     source_question_index = models.PositiveIntegerField(null=True, blank=True)
+    source_reference = models.JSONField(default=dict, blank=True)
     prompt_snapshot = models.TextField()
     explanation_snapshot = models.TextField(blank=True)
     options_snapshot = models.JSONField(default=list)
@@ -133,6 +134,7 @@ class MistakeEvent(models.Model):
     subject_label_snapshot = models.CharField(max_length=220, blank=True)
     question_version_id_snapshot = models.UUIDField(null=True, blank=True)
     source_page_snapshot = models.PositiveIntegerField(null=True, blank=True)
+    source_reference_snapshot = models.JSONField(default=dict, blank=True)
     selected_answer_snapshot = models.JSONField(default=list)
     correct_answer_snapshot = models.JSONField(default=list)
     answered_at = models.DateTimeField()
@@ -267,9 +269,17 @@ class ReviewAnswerLog(models.Model):
         blank=True,
         related_name="answer_logs",
     )
+    question_version = models.ForeignKey(
+        QuestionVersion,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="review_answer_logs",
+    )
     idempotency_key = models.UUIDField()
     context = models.CharField(max_length=16, choices=Context.choices)
     selected_option_ids = models.JSONField(default=list)
+    options_snapshot = models.JSONField(default=list, blank=True)
     was_correct = models.BooleanField()
     confidence = models.CharField(max_length=12, choices=Confidence.choices, blank=True, default="")
     active_seconds = models.PositiveSmallIntegerField(null=True, blank=True)

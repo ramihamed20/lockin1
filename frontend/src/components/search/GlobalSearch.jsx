@@ -9,6 +9,7 @@ import { Icon } from "../../lib/icons.jsx";
 import { hasOperationalCapability } from "../../lib/authz.js";
 import { isStudioRoute, studioSearchResults } from "../../lib/studioAreas.js";
 import { useI18n } from "../I18nProvider.jsx";
+import { FreeAccessUpgradeModal } from "../subscription/FreeAccessUpgradeModal.jsx";
 
 const TYPE_PRESENTATION = {
   subject: { icon: "book-open", label: "search.typeSubject" },
@@ -53,12 +54,14 @@ function resultPresentation(type) {
 
 /** Reusable global-search field and type-ahead result surface. */
 export function GlobalSearch({ onOpenChange, operationsSession = null }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [lockedResult, setLockedResult] = useState(null);
   const navigate = useNavigate();
   const location = useLocation();
   const inputId = useId();
   const listboxId = useId();
   const desktopInputRef = useRef(null);
+  const dialogInputRef = useRef(null);
   const mobileInputRef = useRef(null);
   const triggerRef = useRef(null);
   const desktopPanelRef = useRef(null);
@@ -71,7 +74,6 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [position, setPosition] = useState({ left: 12, top: 12, width: 320 });
   // In the Studio, the same search also jumps to Studio areas, subjects and
   // the student directory, so Ctrl/Cmd+K works as the operator quick switcher.
   const inStudio = isStudioRoute(location.pathname) && Boolean(operationsSession);
@@ -125,7 +127,7 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
 
   const focusActiveInput = useCallback(() => {
     window.requestAnimationFrame(() => {
-      (isCompact ? mobileInputRef.current : desktopInputRef.current)?.focus({ preventScroll: true });
+      (isCompact ? mobileInputRef.current : (dialogInputRef.current || desktopInputRef.current))?.focus({ preventScroll: true });
     });
   }, [isCompact]);
 
@@ -211,25 +213,6 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
 
   useEffect(() => {
     if (!open || isCompact) return undefined;
-    const updatePosition = () => {
-      const anchor = triggerRef.current?.getBoundingClientRect();
-      if (!anchor) return;
-      const width = Math.min(480, Math.max(320, anchor.width));
-      const left = Math.min(Math.max(12, anchor.left), window.innerWidth - width - 12);
-      const top = Math.min(anchor.bottom + 8, Math.max(12, window.innerHeight - 160));
-      setPosition({ left, top, width });
-    };
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, { capture: true, passive: true });
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, { capture: true });
-    };
-  }, [isCompact, open]);
-
-  useEffect(() => {
-    if (!open || isCompact) return undefined;
     const handlePointerDown = (event) => {
       if (triggerRef.current?.contains(event.target) || desktopPanelRef.current?.contains(event.target)) return;
       close();
@@ -255,7 +238,13 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
   }, [openSearch]);
 
   function chooseResult(result) {
-    if (!result?.destination) return;
+    if (!result) return;
+    if (result.is_locked) {
+      close();
+      setLockedResult(result);
+      return;
+    }
+    if (!result.destination) return;
     close();
     navigate(result.destination);
   }
@@ -319,11 +308,15 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
             onFocus={() => setActiveIndex(index)}
             onClick={() => chooseResult(result)}
           >
-            <span className="global-search-result-icon"><Icon name={result.icon || presentation.icon} size={18} /></span>
+            <span className="global-search-result-icon"><Icon name={result.is_locked ? "lock" : (result.icon || presentation.icon)} size={18} /></span>
             <span className="global-search-result-copy" dir="auto">
-              <strong><HighlightMatch value={result.title} query={query} /></strong>
+              <strong>
+                <HighlightMatch value={result.title} query={query} />
+                {result.is_free && !result.is_locked && <span className="free-badge-pill" style={{ marginInlineStart: 8 }}>{locale === "ar" ? "مجاني" : "Free"}</span>}
+              </strong>
               {result.type !== "page" && <small>{[result.subtitle, t(presentation.label)].filter(Boolean).join(" · ")}</small>}
             </span>
+            {result.is_locked && <span className="locked-badge-pill" aria-hidden="true"><Icon name="lock" size={12} /></span>}
             {result.metadata?.bookmarked && <span className="global-search-bookmark" aria-label={t("search.bookmarked")}><Icon name="bookmark" size={15} /></span>}
           </button>
         </li>;
@@ -332,21 +325,33 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
   ) : null;
 
   const desktopPanel = open && !isCompact ? (
-    <section
-      ref={desktopPanelRef}
-      className="global-search-panel global-search-panel--desktop"
-      role="dialog"
-      aria-label={t("common.search")}
-      style={/** @type {import("react").CSSProperties & Record<string, string>} */ ({ "--global-search-left": `${position.left}px`, "--global-search-top": `${position.top}px`, "--global-search-width": `${position.width}px` })}
-    >
-      {status}
-      {resultsList}
-      {results.length > 0 && <footer className="global-search-footer" aria-hidden="true">
-        <span><kbd>↑</kbd><kbd>↓</kbd>{t("search.keyMove")}</span>
-        <span><kbd>↵</kbd>{t("search.keyOpen")}</span>
-        <span><kbd>esc</kbd>{t("search.keyClose")}</span>
-      </footer>}
-    </section>
+    <>
+      <div className="global-search-backdrop" aria-hidden="true" onClick={() => close()} />
+      <section
+        ref={desktopPanelRef}
+        className="global-search-panel global-search-panel--desktop"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("common.search")}
+      >
+        <div className="global-search-dialog-head">
+          <label className="search-box global-search-dialog-input">
+            <Icon name="search" size={18} />
+            <input ref={dialogInputRef} {...fieldProps} />
+          </label>
+          <button className="icon-btn" type="button" onClick={() => close()} aria-label={t("common.close")}><Icon name="x" size={18} /></button>
+        </div>
+        <div className="global-search-dialog-body">
+          {status}
+          {resultsList}
+        </div>
+        {results.length > 0 && <footer className="global-search-footer" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd>{t("search.keyMove")}</span>
+          <span><kbd>↵</kbd>{t("search.keyOpen")}</span>
+          <span><kbd>esc</kbd>{t("search.keyClose")}</span>
+        </footer>}
+      </section>
+    </>
   ) : null;
 
   const mobilePanel = open && isCompact ? (
@@ -367,15 +372,21 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
 
   return <>
     <div className="global-search">
-      <label className="search-box global-search-desktop-input" ref={triggerRef}>
+      <label className={`search-box global-search-desktop-input${open ? " is-open" : ""}`} ref={triggerRef}>
         <Icon name="search" size={18} />
         <input ref={desktopInputRef} {...fieldProps} onFocus={openSearch} />
         <kbd className="global-search-shortcut" aria-hidden="true">/</kbd>
       </label>
-      <button className="icon-btn topbar-search-action global-search-mobile-trigger" type="button" onClick={openSearch} aria-label={t("common.search")} aria-expanded={open} aria-controls={listboxId}>
+      <button className={`icon-btn topbar-search-action global-search-mobile-trigger${open ? " is-open" : ""}`} type="button" onClick={openSearch} aria-label={t("common.search")} aria-expanded={open} aria-controls={listboxId}>
         <Icon name="search" size={19} />
       </button>
     </div>
     {createPortal(<>{desktopPanel}{mobilePanel}</>, document.body)}
+    <FreeAccessUpgradeModal
+      open={Boolean(lockedResult)}
+      onClose={() => setLockedResult(null)}
+      surface="search"
+      resourceId={String(lockedResult?.id || lockedResult?.destination || "")}
+    />
   </>;
 }

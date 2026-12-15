@@ -28,7 +28,7 @@ from apps.content.views import _owned_question_sheet, _sheet_questions, _student
 from apps.entitlements.access_permissions import require_subscription_access
 from apps.entitlements.offline_lease import issue_offline_lease, verify_offline_lease
 from apps.entitlements.services import require_entitlement
-from apps.files.services import managed_file_delivery_size
+from apps.files.services import managed_file_delivery_ready
 from apps.focus.managed_active_study import ManagedActiveStudyRuleError, offline_bundle
 from apps.questions.models import Question, QuestionAnswer
 
@@ -89,7 +89,21 @@ class OfflineSyncView(APIView):
                 "This offline access lease is too old to sync saved work.",
                 code="offline_lease_expired",
             )
-        result = replay_batch(user=user, operations=data["operations"])
+        lease_epoch = int(cast(int, claims.get("memory_epoch", 1)))
+        current_epoch = int(getattr(user, "memory_epoch", 1))
+        if lease_epoch < current_epoch:
+            raise PermissionDenied(
+                "Your learning memory was reset after this offline lease was issued.",
+                code="offline_memory_epoch_stale",
+            )
+        from apps.intelligence.events import event_emission_context
+        from apps.intelligence.models import LearningEvent
+
+        with event_emission_context(
+            provenance=LearningEvent.Provenance.OFFLINE_REPLAY,
+            claimed_memory_epoch=lease_epoch,
+        ):
+            result = replay_batch(user=user, operations=data["operations"])
         result["cursor"] = timezone.now().isoformat()
         return Response(result)
 
@@ -111,9 +125,9 @@ class OfflineQuestionsView(APIView):
         )
         answers = {
             answer.question_id: answer
-            for answer in QuestionAnswer.objects.filter(
-                user=user, question__in=questions
-            ).prefetch_related("version__options")
+            for answer in QuestionAnswer.objects.filter(user=user, question__in=questions)
+            .select_related("version")
+            .prefetch_related("version__options")
         }
         results = [_student_question(question, answers.get(question.id)) for question in questions]
         keys = {
@@ -237,7 +251,7 @@ class OfflineManifestView(APIView):
                     if asset
                     else None
                 )
-                if file is None or managed_file_delivery_size(file) is None:
+                if file is None or not managed_file_delivery_ready(file):
                     continue
                 items.append(
                     {

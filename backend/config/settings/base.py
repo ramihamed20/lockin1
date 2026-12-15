@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 from .database import connection_max_age, database_options, resolve_database_target, resolve_sslmode
 from .env import env, env_bool, env_int, env_list, secret_env
 from .storage import storage_backend_name, storages_setting
@@ -28,6 +30,7 @@ INSTALLED_APPS = [
     "apps.education.apps.EducationConfig",
     "apps.files.apps.FilesConfig",
     "apps.content.apps.ContentConfig",
+    "apps.telegram_content.apps.TelegramContentConfig",
     "apps.questions.apps.QuestionsConfig",
     "apps.assessments.apps.AssessmentsConfig",
     "apps.progress.apps.ProgressConfig",
@@ -62,6 +65,8 @@ INSTALLED_APPS = [
     "apps.operations_integrations.apps.OperationsIntegrationsConfig",
     "apps.admin_control.apps.AdminControlConfig",
     "apps.feedback.apps.FeedbackConfig",
+    "apps.public_site",
+    "apps.intelligence.apps.IntelligenceConfig",
 ]
 
 MIDDLEWARE = [
@@ -83,6 +88,10 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+PUBLIC_SITE_SUPPORT_EMAIL = env("LOCKIN_SUPPORT_EMAIL", "lockin.support.team@gmail.com")
+PUBLIC_SITE_GOOGLE_VERIFICATION = env("LOCKIN_GOOGLE_SITE_VERIFICATION")
+PUBLIC_SITE_BING_VERIFICATION = env("LOCKIN_BING_SITE_VERIFICATION")
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -130,6 +139,9 @@ DATABASES = {
 AUTH_USER_MODEL = "accounts.User"
 
 ACCOUNT_POLICY_VERSION = env("ACCOUNT_POLICY_VERSION", "2026.10")
+if ACCOUNT_POLICY_VERSION == "2026.12":
+    raise ImproperlyConfigured("Policy 2026.12 is a review candidate and cannot be activated.")
+LEGACY_RECHARGE_NEW_PURCHASES_PAUSED = env_bool("LEGACY_RECHARGE_NEW_PURCHASES_PAUSED", False)
 USER_POLICY_EFFECTIVE_AT = env("USER_POLICY_EFFECTIVE_AT")
 # A six-digit code, not a link: short-lived on purpose, because a million
 # possibilities only stay safe while the window to guess them is small.
@@ -281,6 +293,14 @@ COMMUNITY_ENABLED = env_bool("COMMUNITY_ENABLED", False)
 # Study Plan 2.0 is opt-in. A nonempty allowlist restricts an enabled pilot.
 STUDY_PLAN_V2_ENABLED = env_bool("STUDY_PLAN_V2_ENABLED", False)
 STUDY_PLAN_V2_USER_IDS = env_list("STUDY_PLAN_V2_USER_IDS")
+# Study Plan 3.0 is opt-in (cohort rollout rules take precedence when present).
+STUDY_PLAN_V3_ENABLED = env_bool("STUDY_PLAN_V3_ENABLED", False)
+STUDY_PLAN_V3_USER_IDS = env_list("STUDY_PLAN_V3_USER_IDS")
+# Temporary MVP safety fences (recommendation-only Intelligence & single active V3 plan).
+STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP = env_bool("STUDY_PLAN_V3_SINGLE_ACTIVE_PLAN_MVP", True)
+INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED = env_bool(
+    "INTELLIGENCE_PLAN_PATCH_MUTATIONS_ENABLED", False
+)
 COMMUNITY_DISCUSSION_RATE_WINDOW_SECONDS = env_int("COMMUNITY_DISCUSSION_RATE_WINDOW_SECONDS", 300)
 COMMUNITY_DISCUSSION_RATE_LIMIT = env_int("COMMUNITY_DISCUSSION_RATE_LIMIT", 5)
 COMMUNITY_COMMENT_RATE_WINDOW_SECONDS = env_int("COMMUNITY_COMMENT_RATE_WINDOW_SECONDS", 300)
@@ -296,6 +316,15 @@ MODERATION_REPORT_RATE_LIMIT = env_int("MODERATION_REPORT_RATE_LIMIT", 10)
 BIWEEKLY_LAUNCH_AT = env("BIWEEKLY_LAUNCH_AT", "2026-10-01T00:00:00+00:00")
 
 DEFAULT_TRIAL_PLAN_CODE = env("DEFAULT_TRIAL_PLAN_CODE", "lockin_trial")
+# Lock-in Free Access 1.0 replaces time-limited free trials with permanent
+# first-sheet-free access per subject. Default off in production until staging
+# validation completes; disabling this flag NEVER re-enables new trial creation.
+FREE_ACCESS_V1_ENABLED = env_bool("FREE_ACCESS_V1_ENABLED", False)
+FREE_TRIAL_CREATION_ENABLED = False
+FREE_ACCESS_WRITTEN_AI_DAILY_LIMIT = env_int("FREE_ACCESS_WRITTEN_AI_DAILY_LIMIT", 10)
+FREE_ACCESS_WRITTEN_AI_GLOBAL_DAILY_LIMIT = env_int(
+    "FREE_ACCESS_WRITTEN_AI_GLOBAL_DAILY_LIMIT", 500
+)
 PAYMENT_PROVIDER = env("PAYMENT_PROVIDER", "none")
 PAYMENT_FAKE_WEBHOOK_SECRET = env("PAYMENT_FAKE_WEBHOOK_SECRET", "")
 PAYMENT_WEBHOOK_TOLERANCE_SECONDS = env_int("PAYMENT_WEBHOOK_TOLERANCE_SECONDS", 300)
@@ -382,7 +411,50 @@ LOGGING = {
 }
 
 KNOWLEDGE_ENABLED = env_bool("KNOWLEDGE_ENABLED", True)
-KNOWLEDGE_AI_ENABLED = False
+# Disabled until the owner enables a privacy-reviewed, source-grounded Explain pilot.
+KNOWLEDGE_AI_ENABLED = env_bool("KNOWLEDGE_AI_ENABLED", False)
+KNOWLEDGE_AI_ACCOUNT_ID = env("KNOWLEDGE_AI_ACCOUNT_ID", "")
+KNOWLEDGE_AI_API_TOKEN = secret_env("KNOWLEDGE_AI_API_TOKEN", "")
+KNOWLEDGE_AI_MODEL = env("KNOWLEDGE_AI_MODEL", "@cf/google/gemma-4-26b-a4b-it")
+KNOWLEDGE_AI_USER_DAILY_LIMIT = env_int("KNOWLEDGE_AI_USER_DAILY_LIMIT", 50)
+KNOWLEDGE_AI_USER_WEEKLY_LIMIT = env_int("KNOWLEDGE_AI_USER_WEEKLY_LIMIT", 200)
+KNOWLEDGE_AI_SITE_DAILY_LIMIT = env_int("KNOWLEDGE_AI_SITE_DAILY_LIMIT", 300)
+
+WRITTEN_EXAMS_ENABLED = env_bool("WRITTEN_EXAMS_ENABLED", False)
+WRITTEN_EXAM_INTERVAL_SECONDS = env_int("WRITTEN_EXAM_INTERVAL_SECONDS", 15)
+WRITTEN_AI_ENABLED = env_bool("WRITTEN_AI_ENABLED", False)
+WRITTEN_AI_ACCOUNT_ID = env("WRITTEN_AI_ACCOUNT_ID", "")
+WRITTEN_AI_API_TOKEN = secret_env("WRITTEN_AI_API_TOKEN", "")
+WRITTEN_AI_MODEL = env("WRITTEN_AI_MODEL", "@cf/google/gemma-4-26b-a4b-it")
+WRITTEN_AI_USER_DAILY_LIMIT = env_int("WRITTEN_AI_USER_DAILY_LIMIT", 10)
+WRITTEN_AI_SITE_DAILY_LIMIT = env_int("WRITTEN_AI_SITE_DAILY_LIMIT", 300)
+WRITTEN_AI_DAILY_NEURON_LIMIT = env_int("WRITTEN_AI_DAILY_NEURON_LIMIT", 9000)
+
+# Google AI Studio (Free Tier only, $0 additional budget; key read strictly from backend env).
+GOOGLE_AI_ENABLED = env_bool("GOOGLE_AI_ENABLED", False)
+# Project billing and eligibility require independent operator verification.
+GOOGLE_AI_FREE_MODELS = frozenset(
+    model.strip() for model in env("GOOGLE_AI_FREE_MODELS", "").split(",") if model.strip()
+)
+# Keep closed until age, regional, provider and privacy review is complete.
+GOOGLE_AI_STUDENT_APPROVED = False
+# Explicit approval for private Study Plan context through the Workers AI route.
+STUDY_PLAN_CONTEXT_AI_APPROVED = env_bool("STUDY_PLAN_CONTEXT_AI_APPROVED", False)
+# PDF text may leave Lock-in only for content licensed for the approved provider.
+STARMO_APPROVED_PDF_CHECKSUMS = frozenset(
+    checksum.strip().lower()
+    for checksum in env("STARMO_APPROVED_PDF_CHECKSUMS", "").split(",")
+    if checksum.strip()
+)
+GEMINI_API_KEY = secret_env("GEMINI_API_KEY", "")
+GOOGLE_AI_PROJECT_ID = env("GOOGLE_AI_PROJECT_ID", "lookin-yt")
+GOOGLE_AI_BASE_URL = env("GOOGLE_AI_BASE_URL", "https://generativelanguage.googleapis.com")
+GOOGLE_AI_BILLING_TIER = "free_only"
+GOOGLE_AI_SAFETY_RESERVE_PCT = env_int("GOOGLE_AI_SAFETY_RESERVE_PCT", 15)
+GOOGLE_AI_USER_DAILY_LIMIT = env_int("GOOGLE_AI_USER_DAILY_LIMIT", 20)
+GOOGLE_AI_CONNECT_TIMEOUT_SECONDS = env_int("GOOGLE_AI_CONNECT_TIMEOUT_SECONDS", 10)
+GOOGLE_AI_RESPONSE_TIMEOUT_SECONDS = env_int("GOOGLE_AI_RESPONSE_TIMEOUT_SECONDS", 25)
+GOOGLE_AI_EMBEDDING_DIMENSIONS = env_int("GOOGLE_AI_EMBEDDING_DIMENSIONS", 768)
 
 # Optional behavioral starts remain off until device validation and owner activation.
 START_RESCUE_ENABLED = env_bool("START_RESCUE_ENABLED", False)
@@ -399,3 +471,10 @@ LOCKIN_MODE_ENABLED = env_bool("LOCKIN_MODE_ENABLED", False)
 LOCKIN_MODE_PILOT_USER_IDS = tuple(
     value.strip() for value in env("LOCKIN_MODE_PILOT_USER_IDS", "").split(",") if value.strip()
 )
+
+# Store 1.0, Lock Coin rewards, paid themes, and cross-college curriculum discovery
+# remain independently gated and off by default in production until owner approval.
+STORE_V1_ENABLED = env_bool("STORE_V1_ENABLED", False)
+LOCK_COIN_REWARDS_ENABLED = env_bool("LOCK_COIN_REWARDS_ENABLED", False)
+PAID_THEMES_ENABLED = env_bool("PAID_THEMES_ENABLED", False)
+CURRICULUM_DISCOVERY_ENABLED = env_bool("CURRICULUM_DISCOVERY_ENABLED", False)

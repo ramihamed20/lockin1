@@ -1,3 +1,5 @@
+import "../styles/route-questions.css";
+import "../styles/study-flow.css";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { assessmentsApi } from "../api/assessments.js";
@@ -7,7 +9,7 @@ import { useAsyncData } from "../hooks/useAsyncData.js";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import { AttemptQuestionCard } from "../components/assessment/AttemptQuestionCard.jsx";
 import { AttemptTimer } from "../components/assessment/AttemptTimer.jsx";
-import { ErrorPanel, LoadingPanel, Page, ProgressLine } from "../components/ui/index.jsx";
+import { ErrorPanel, Page, ProgressLine, RouteLoadingPage } from "../components/ui/index.jsx";
 import { notifyProgressionUpdated } from "../lib/progressionEvents.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { flushAttemptChanges, queueAttemptChange } from "../workspace/assessment/offlineAttemptQueue.js";
@@ -183,9 +185,9 @@ export default function Attempt() {
     }
   }
 
-  if (detail.loading) return <LoadingPanel variant="quiz" />;
+  if (detail.loading) return <RouteLoadingPage />;
   if (detail.error) return <ErrorPanel message={detail.errorDetails || detail.error} onRetry={detail.reload} />;
-  if (!attempt) return <LoadingPanel variant="quiz" />;
+  if (!attempt) return <RouteLoadingPage />;
 
   const questions = Array.isArray(attempt.questions) ? attempt.questions : [];
   const currentQuestion = questions[activeIndex];

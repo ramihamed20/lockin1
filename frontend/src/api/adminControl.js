@@ -41,6 +41,7 @@ function reason(value) {
 
 /** Real, same-origin Django administration endpoints only. */
 export const adminControlApi = {
+  sheetLearningSignals: (sheetId, signal) => request(`/operations/admin/analytics/sheets/${id(sheetId)}/learning-signals`, { signal }),
   overview: () => request("/operations/dashboards/overview"),
   /** @param {{from?: string, to?: string}} [options] */
   analytics: ({ from, to } = {}) => request("/operations/admin/analytics/dashboard" + buildQueryString({ from, to })),
@@ -63,12 +64,31 @@ export const adminControlApi = {
   },
   audit: (options = {}) => request("/operations/audit" + buildQueryString({ page: options.page || 1, page_size: options.pageSize || 25, action: options.action, domain: options.domain })),
 
-  contentSubjects: (options = {}) => request("/operations/admin/content/subjects" + buildQueryString({ q: options.query?.trim() })),
+  automationJobs: (filters = {}, signal) => request("/operations/admin/automation/jobs" + buildQueryString(filters), { signal }),
+  automationJob: (jobId, signal) => request(`/operations/admin/automation/jobs/${id(jobId)}`, { signal }),
+  queueAutomationJob: (body) => request("/operations/admin/automation/jobs", { method: "POST", body }),
+  controlAutomationJob: (jobId, action, expectedRevision) => request(`/operations/admin/automation/jobs/${id(jobId)}`, { method: "POST", body: { action, expected_revision: expectedRevision } }),
+
+  automationCandidate: (jobId, signal) => request(`/operations/admin/automation/jobs/${id(jobId)}/questions`, { signal }),
+  validateAutomationCandidate: (jobId, payload, expectedRevision) => request(`/operations/admin/automation/jobs/${id(jobId)}/questions`, { method: "PUT", body: allQuestionsRequestBody({ payload, expected_revision: expectedRevision }) }),
+  reviewAutomationCandidate: (jobId, action, expectedRevision) => request(`/operations/admin/automation/jobs/${id(jobId)}/questions`, { method: "POST", body: { action, expected_revision: expectedRevision } }),
+
+  automationReferences: (subjectId, filters, signal) => request(`/operations/admin/automation/subjects/${id(subjectId)}/references` + buildQueryString(filters), { signal }),
+  automationReferenceHistory: (subjectId, referenceId, signal) => request(`/operations/admin/automation/subjects/${id(subjectId)}/references/${id(referenceId)}/history`, { signal }),
+  uploadAutomationReference: (subjectId, body) => request(`/operations/admin/automation/subjects/${id(subjectId)}/references`, { method: "POST", body }),
+
+  contentSubjects: (options = {}) => request("/operations/admin/content/subjects" + buildQueryString({ q: options.query?.trim() }), { signal: options.signal }),
   subjectSheets(subjectId, options = {}) {
-    return request(`/operations/admin/content/subjects/${id(subjectId, "subject identifier")}/sheets` + buildQueryString({ q: options.query?.trim(), status: options.status }));
+    return request(`/operations/admin/content/subjects/${id(subjectId, "subject identifier")}/sheets` + buildQueryString({ q: options.query?.trim(), status: options.status, page: options.page }));
   },
   createSheet(subjectId, body) {
     return request(`/operations/admin/content/subjects/${id(subjectId, "subject identifier")}/sheets`, { method: "POST", body });
+  },
+  uploadAutomationDraft(subjectId, title, file) {
+    const body = new FormData();
+    body.append("title", title);
+    body.append("pdf", file);
+    return request(`/operations/admin/content/subjects/${id(subjectId, "subject identifier")}/automation-drafts`, { method: "POST", body });
   },
   updateSheet(sheetId, body) {
     return request(`/operations/admin/content/sheets/${id(sheetId, "sheet identifier")}`, { method: "PATCH", body });
@@ -256,12 +276,39 @@ export const adminControlApi = {
     return request(`/operations/admin/plans/${id(planId, "plan identifier")}/actions`, { method: "POST", body: { ...body, reason: reason(body.reason) } });
   },
 
+  lockinCodes(options = {}) {
+    return request(
+      "/operations/admin/lockin-codes" + buildQueryString({
+        page: options.page || 1,
+        page_size: options.pageSize || 25,
+        q: options.query?.trim(),
+        kind: options.kind,
+        status: options.status
+      }),
+      { signal: options.signal }
+    ).then((data) => page(data, "The Lock-in codes response was incomplete."));
+  },
+  lockinCode: (codeId) => request(`/operations/admin/lockin-codes/${id(codeId, "Lock-in code identifier")}`),
+  createLockinCodes(body) {
+    return request("/operations/admin/lockin-codes", {
+      method: "POST",
+      body: { ...body, reason: reason(body.reason) }
+    });
+  },
+  lockinCodeAction(codeId, body) {
+    return request(`/operations/admin/lockin-codes/${id(codeId, "Lock-in code identifier")}/actions`, {
+      method: "POST",
+      body: { ...body, reason: reason(body.reason) }
+    });
+  },
+
   campaigns: (options = {}) => request(pagePath("/operations/admin/notifications/campaigns", options)).then((data) => page(data, "The notification campaign list response was incomplete.")),
   createCampaign(body) {
     return request("/operations/admin/notifications/campaigns", { method: "POST", body: { ...body, reason: reason(body.reason) } });
   },
-  dispatchCampaign(campaignId, dispatchReason) {
-    return request(`/operations/admin/notifications/campaigns/${id(campaignId, "campaign identifier")}/dispatch`, { method: "POST", body: { reason: reason(dispatchReason) } });
+  campaignAudience: (campaignId) => request(`/operations/admin/notifications/campaigns/${id(campaignId, "campaign identifier")}/audience`),
+  dispatchCampaign(campaignId, dispatchReason, recipientCount = undefined) {
+    return request(`/operations/admin/notifications/campaigns/${id(campaignId, "campaign identifier")}/dispatch`, { method: "POST", body: { reason: reason(dispatchReason), expected_recipient_count: recipientCount } });
   },
 
   moderationReports(options = {}) {
@@ -281,5 +328,66 @@ export const adminControlApi = {
       body: { confirmation_token: confirmationToken },
       responseType: "blob"
     });
-  }
+  },
+
+  // Admin 3.0 Study Plan Control Center (`/api/v1/operations/admin/study-plan/*`)
+  studyPlanOverview: () => request("/operations/admin/study-plan/overview"),
+  studyPlanDifficulties: () => request("/operations/admin/study-plan/difficulties"),
+  updateStudyPlanDifficulties({ items, changeReason }) {
+    return request("/operations/admin/study-plan/difficulties", {
+      method: "POST",
+      body: { items, reason: reason(changeReason) }
+    });
+  },
+  studyPlanConfigs: () => request("/operations/admin/study-plan/configs"),
+  createStudyPlanConfigDraft({ config, notes = "" }) {
+    return request("/operations/admin/study-plan/configs", {
+      method: "POST",
+      body: { config, notes: String(notes || "").trim() }
+    });
+  },
+  studyPlanConfigAction(configId, actionName, changeReason) {
+    return request(`/operations/admin/study-plan/configs/${id(configId, "config identifier")}/${encodeURIComponent(actionName)}`, {
+      method: "POST",
+      body: { reason: reason(changeReason) }
+    });
+  },
+  studyPlanRollouts: () => request("/operations/admin/study-plan/rollouts"),
+  updateStudyPlanRollout({ cohortId, enabled, shadowMode, aiEnabled, assistantEnabled, configVersionId = null, changeReason }) {
+    return request("/operations/admin/study-plan/rollouts", {
+      method: "PUT",
+      body: {
+        cohort_id: id(cohortId, "cohort identifier"),
+        enabled: Boolean(enabled),
+        shadow_mode: Boolean(shadowMode),
+        ai_enabled: Boolean(aiEnabled),
+        assistant_enabled: Boolean(assistantEnabled),
+        ...(configVersionId ? { config_version_id: id(configVersionId, "config version identifier") } : {}),
+        reason: reason(changeReason)
+      }
+    });
+  },
+  studyPlanAiTelemetry: () => request("/operations/admin/study-plan/ai-telemetry"),
+  updateStudyPlanAiControl({ aiMonthlyBudgetApproved = undefined, assistantDailyQuota = undefined, changeReason }) {
+    const body = { reason: reason(changeReason) };
+    if (aiMonthlyBudgetApproved !== undefined) body.ai_monthly_budget_approved = Boolean(aiMonthlyBudgetApproved);
+    if (assistantDailyQuota !== undefined) body.assistant_daily_quota = Number(assistantDailyQuota);
+    return request("/operations/admin/study-plan/ai-telemetry", { method: "POST", body });
+  },
+  studyPlanOperations: () => request("/operations/admin/study-plan/operations"),
+  freeAccessSubjects: (filters = {}) => request(`/operations/admin/free-access/subjects${buildQueryString({
+    q: filters.q?.trim(),
+    program: filters.program,
+    cohort: filters.cohort,
+    status: filters.status
+  })}`),
+  updateFreeAccessSubject: (subjectId, body) => request(
+    `/operations/admin/free-access/subjects/${id(subjectId, "subject identifier")}`,
+    { method: "PUT", body }
+  ),
+  bulkFreeAccess: (body) => request("/operations/admin/free-access/bulk", { method: "POST", body }),
+  freeAccessConfig: () => request("/operations/admin/free-access/config"),
+  updateFreeAccessConfig: (body) => request("/operations/admin/free-access/config", { method: "PUT", body }),
+  freeAccessAnalytics: (days = 30) => request(`/operations/admin/free-access/analytics?days=${Math.max(1, Number(days) || 30)}`),
+  freeAccessAudit: () => request("/operations/admin/free-access/audit")
 };

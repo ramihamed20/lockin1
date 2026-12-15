@@ -1,6 +1,10 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { catalogWorkspaceStorageKey, parseCatalogWorkspace } from "../src/workspace/catalog/catalogWorkspaceState.js";
+import { WORKSPACE_ZOOM } from "../src/workspace/config.js";
+
+test.use({ serviceWorkers: "block" });
 
 const ROUTE = "/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace";
 const IPAD_PORTRAIT = { width: 834, height: 1194 };
@@ -35,8 +39,7 @@ async function mockAuthenticatedWorkspace(page) {
 
 async function openWorkspace(page, viewport = IPAD_PORTRAIT) {
   await page.setViewportSize(viewport);
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => page.locator(".workspace-v2-a4-canvas.is-visible").first().evaluate((canvas) => canvas.width > 0)).toBe(true);
 }
@@ -81,33 +84,51 @@ for (const device of [
   { name: "iPad portrait", viewport: IPAD_PORTRAIT, dpr: 2 },
   { name: "iPad landscape", viewport: { width: 1194, height: 834 }, dpr: 2 }
 ]) test(`${device.name}: zoomed Retina handwriting uses screen-resolution pixels and hands off to vector ink`, async ({ browser }, testInfo) => {
-  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: device.dpr });
+  const context = await browser.newContext({ viewport: device.viewport, deviceScaleFactor: device.dpr, reducedMotion: "reduce", serviceWorkers: "block" });
   const page = await context.newPage();
   try {
     await mockAuthenticatedWorkspace(page);
     await openWorkspace(page, device.viewport);
     const stage = page.locator(".workspace-v2-document-stage");
     const bounds = await stage.boundingBox();
-    const x = bounds.x + bounds.width * .3;
-    const y = bounds.y + bounds.height * .35;
-    await stage.dispatchEvent("wheel", { bubbles: true, cancelable: true, clientX: x, clientY: y, ctrlKey: true, deltaY: -4000 });
-    await expect.poll(() => page.locator(".workspace-v2-a4-document").evaluate((node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom")))).toBeGreaterThan(3);
+    const document = page.locator(".workspace-v2-a4-document");
+    const readZoom = () => document.evaluate((node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom")));
+    const initialZoom = await readZoom();
+    const { wheelMaximumDelta, wheelSensitivity } = WORKSPACE_ZOOM;
+    const steps = Math.ceil(Math.log(3.3 / initialZoom) / (wheelMaximumDelta * wheelSensitivity));
+    // Send one burst, then let the reader commit its real zoom and scroll.
+    await stage.evaluate((node, { steps, clientX, clientY, deltaY }) => {
+      for (let index = 0; index < steps; index += 1) {
+        node.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX, clientY, ctrlKey: true, deltaY }));
+      }
+    }, { steps, clientX: bounds.x + bounds.width * .3, clientY: bounds.y + bounds.height * .35, deltaY: -wheelMaximumDelta });
+    await expect.poll(readZoom).toBeGreaterThan(3);
+    await expect(document).not.toHaveClass(/is-live-pinching|is-zoom-settling/);
+    const viewport = await stage.boundingBox();
+    const sheet = await firstPageBox(page);
+    const left = Math.max(viewport.x, sheet.x);
+    const right = Math.min(viewport.x + viewport.width, sheet.x + sheet.width);
+    const top = Math.max(viewport.y, sheet.y);
+    const bottom = Math.min(viewport.y + viewport.height, sheet.y + sheet.height);
+    expect(right - left).toBeGreaterThan(175);
+    const x = left + (right - left - 170) * .3;
+    const y = top + (bottom - top) * .35;
     await dispatchPointer(stage, "pointerdown", 901, x, y);
     for (let i = 1; i < 35; i += 1) await dispatchPointer(stage, "pointermove", 901, x + i * 5, y + Math.sin(i * .4) * 24);
     const canvas = page.locator(".workspace-v2-live-annotation-canvas");
     await expect.poll(() => canvas.evaluate((node) => node.width)).toBeGreaterThan(0);
-    await page.screenshot({ path: testInfo.outputPath("retina-live.png") });
     const pixels = await canvas.evaluate((node) => {
       const box = node.getBoundingClientRect();
       return { perScreenPixel: node.width / box.width, pixels: node.width * node.height, dpr: devicePixelRatio };
     });
-    const alpha = await canvas.evaluate((node, point) => {
+    await expect.poll(() => canvas.evaluate((node, point) => {
       const box = node.getBoundingClientRect();
       const px = Math.floor((point.x - box.left) * node.width / box.width);
       const py = Math.floor((point.y - box.top) * node.height / box.height);
-      return node.getContext("2d").getImageData(px, py, 1, 1).data[3];
-    }, { x: x + 80, y: y + Math.sin(16 * .4) * 24 });
-    expect(alpha).toBeGreaterThan(0);
+      const data = node.getContext("2d").getImageData(px - 2, py - 2, 5, 5).data;
+      return data.some((value, index) => index % 4 === 3 && value > 0);
+    }, { x: x + 80, y: y + Math.sin(16 * .4) * 24 })).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath("retina-live.png") });
     await testInfo.attach("ink-density.json", { body: Buffer.from(JSON.stringify(pixels)), contentType: "application/json" });
     await dispatchPointer(stage, "pointerup", 901, x + 170, y + Math.sin(34 * .4) * 24);
     await expect(page.locator('.workspace-v2-annotation-layer [data-annotation-type="pen"]')).toHaveCount(1);
@@ -116,7 +137,7 @@ for (const device of [
       return data.some((value, i) => i % 4 === 3 && value > 0);
     })).toBe(false);
     await page.screenshot({ path: testInfo.outputPath("retina-committed.png") });
-    expect(pixels.pixels).toBeLessThanOrEqual(6_000_000);
+    expect(pixels.pixels).toBeLessThanOrEqual(8_000_000);
     expect(pixels.perScreenPixel).toBeGreaterThanOrEqual(pixels.dpr * .85);
   } finally {
     await context.close().catch(() => {});
@@ -128,10 +149,18 @@ test("RTL zoom and pan keep the live pen on the same page coordinates as its sav
   await openWorkspace(page, IPAD_PORTRAIT);
   const stage = page.locator(".workspace-v2-document-stage");
   const stageBox = await stage.boundingBox();
-  await stage.dispatchEvent("wheel", {
-    bubbles: true, cancelable: true, ctrlKey: true, deltaY: -4000,
-    clientX: stageBox.x + stageBox.width / 2, clientY: stageBox.y + stageBox.height / 3
-  });
+  for (let step = 0; step < 320; step += 1) {
+    await stage.dispatchEvent("wheel", {
+      bubbles: true, cancelable: true, ctrlKey: true, deltaY: -320,
+      clientX: stageBox.x + stageBox.width / 2, clientY: stageBox.y + stageBox.height / 3
+    });
+    if (step % 20 === 19) {
+      const currentZoom = await page.locator(".workspace-v2-a4-document").evaluate(
+        (node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom"))
+      );
+      if (currentZoom > 3) break;
+    }
+  }
   await expect.poll(() => page.locator(".workspace-v2-a4-document").evaluate(
     (node) => Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom"))
   )).toBeGreaterThan(3);
@@ -292,7 +321,7 @@ test("the eraser shows its real reach at every zoom and one drag is one undo", a
   await page.mouse.down();
   for (let step = 1; step <= 12; step += 1) await page.mouse.move(x - 40 + step * 15, y + 40);
   await page.mouse.up();
-  const masks = page.locator('.workspace-v2-annotation-layer mask[id^="workspace-erase-"]');
+  const masks = page.locator('.workspace-v2-annotation-layer mask[id*="-erase-"]');
   await expect(masks).toHaveCount(2);
   await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
   await expect(masks).toHaveCount(0);
@@ -336,7 +365,7 @@ test("the stroke eraser removes each touched stroke whole and one drag is one un
   for (let step = 1; step <= 6; step += 1) await page.mouse.move(x - 30 + step * 12, y + 80);
   await page.mouse.up();
   await expect.poll(async () => (await savedAnnotations(page)).length).toBe(1);
-  await expect(page.locator('.workspace-v2-annotation-layer mask[id^="workspace-erase-"]')).toHaveCount(0);
+  await expect(page.locator('.workspace-v2-annotation-layer mask[id*="-erase-"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
   await expect.poll(async () => (await savedAnnotations(page)).length).toBe(2);
 });
@@ -344,6 +373,7 @@ test("the stroke eraser removes each touched stroke whole and one drag is one un
 test("a stylus flick with the Pan tool scrolls and keeps gliding after release", async ({ page }) => {
   await mockAuthenticatedWorkspace(page);
   await openWorkspace(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.getByRole("button", { name: "Hand", exact: true }).click();
   const stage = page.locator(".workspace-v2-document-stage");
   const box = await stage.boundingBox();
@@ -590,7 +620,7 @@ test("a stationary precision eraser retains its pixels without repainting and co
       return clear.apply(this, args);
     };
     Element.prototype.setAttribute = function (name, value) {
-      if (this.closest?.(".workspace-v2-svg-eraser-preview") && this.getAttribute(name) !== String(value)) count++;
+      if (this.closest?.("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])") && this.getAttribute(name) !== String(value)) count++;
       return setAttribute.call(this, name, value);
     };
     try {
@@ -653,12 +683,12 @@ test("precision preview preserves fractional viewport native pixels and releases
  await dispatchPointer(stage,"pointerdown",199,x,bounds.y+bounds.height*.38);
  await dispatchPointer(stage,"pointermove",199,x,bounds.y+bounds.height*.5);
  await page.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});
- const overlay=page.locator(".workspace-v2-svg-eraser-preview");await expect(overlay).toHaveCount(1);
+ const overlay=page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])");await expect(overlay).toHaveCount(1);
  await expect(overlay).toHaveAttribute("aria-hidden","true");await expect(overlay.locator("[data-annotation-id]")).toHaveCount(0);
  const clip={x:Math.ceil(bounds.x),y:Math.ceil(bounds.y),width:Math.floor(bounds.width)-2,height:Math.floor(bounds.height)-2};
  const geometry=await page.evaluate(()=>{
   const source=document.querySelector('[data-pdf-page="1"] > svg.workspace-v2-annotation-layer');
-  const preview=document.querySelector('.workspace-v2-svg-eraser-preview');
+  const preview=document.querySelector('defs[aria-hidden=true]:has(mask[id^=precision-sweep-])');
   const shape=(node)=>({rect:node.getBoundingClientRect().toJSON(),style:node.getAttribute('style'),viewBox:node.getAttribute('viewBox'),mask:[...node.querySelectorAll('mask')].map(m=>({id:m.id,x:m.getAttribute('x'),y:m.getAttribute('y'),width:m.getAttribute('width'),height:m.getAttribute('height')}))});
   return {source:shape(source),preview:shape(preview),dpr:devicePixelRatio};
  });
@@ -677,7 +707,7 @@ test("precision preview preserves fractional viewport native pixels and releases
 
 
 for (const maskCount of [31, 32, 33]) {
-  test(`precision preview falls back safely at ${maskCount} historical masks`, async ({ page }) => {
+  test(`precision preview stays vector-based at ${maskCount} historical masks`, async ({ page }) => {
     await mockAuthenticatedWorkspace(page);
     await seedMaskScopeWorkspace(page, maskCount);
     await openWorkspace(page);
@@ -688,10 +718,10 @@ for (const maskCount of [31, 32, 33]) {
     const bounds = await firstPageBox(page);
     const x = bounds.x + bounds.width * .7;
     await dispatchPointer(stage, "pointerdown", 220, x, bounds.y + bounds.height * .38);
-    await expect(page.locator(".workspace-v2-svg-eraser-preview")).toHaveCount(1);
+    await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(1);
     await dispatchPointer(stage, "pointermove", 220, x, bounds.y + bounds.height * .5);
     await page.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
-    await expect(page.locator(".workspace-v2-svg-eraser-preview")).toHaveCount(0);
+    await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(1);
     const pixel = await visiblePixel(page, bounds.x + bounds.width * .4, bounds.y + bounds.height * .38);
     expect(pixel[0]).toBeGreaterThan(250);
     expect(pixel[1]).toBeLessThan(5);
@@ -699,12 +729,12 @@ for (const maskCount of [31, 32, 33]) {
     await dispatchPointer(stage, "pointerup", 220, x, bounds.y + bounds.height * .5);
     await expect.poll(async () => JSON.stringify(await savedAnnotations(page))).not.toBe(JSON.stringify(original));
     const committed = await savedAnnotations(page);
-    await expect(page.locator('[mask*="eraser-preview-"]')).toHaveCount(0);
+    await expect(page.locator('[mask*="precision-sweep-"]')).toHaveCount(0);
     await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
     await expect.poll(() => savedAnnotations(page)).toEqual(original);
     await page.getByRole("button", { name: "Redo (Ctrl+Shift+Z)" }).click();
     await expect.poll(() => savedAnnotations(page)).toEqual(committed);
-    await expect(page.locator(".workspace-v2-svg-eraser-preview")).toHaveCount(0);
+    await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(0);
   });
 }
 
@@ -723,10 +753,10 @@ test("canceling a precision eraser restores the original pixels and removes temp
   const x = bounds.x + bounds.width * .7;
   await dispatchPointer(stage, "pointerdown", 230, x, bounds.y + bounds.height * .38);
   await dispatchPointer(stage, "pointermove", 230, x, bounds.y + bounds.height * .5);
-  await expect(page.locator(".workspace-v2-svg-eraser-preview")).toHaveCount(1);
+  await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(1);
   await dispatchPointer(stage, "pointercancel", 230, x, bounds.y + bounds.height * .5);
-  await expect(page.locator(".workspace-v2-svg-eraser-preview")).toHaveCount(0);
-  await expect(page.locator('[mask*="eraser-preview-"]')).toHaveCount(0);
+  await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(0);
+  await expect(page.locator('[mask*="precision-sweep-"]')).toHaveCount(0);
   await expect.poll(() => savedAnnotations(page)).toEqual(original);
   await expect(page.getByRole("button", { name: "Undo (Ctrl+Z)" })).toBeDisabled();
   await page.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
@@ -763,7 +793,7 @@ for (const maskCount of [1, 31]) {
     await dispatchPointer(stage, "pointerdown", 240, x, bounds.y + bounds.height * .38);
     await dispatchPointer(stage, "pointermove", 240, x, bounds.y + bounds.height * .5);
     await page.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); window.__restoreEraserCreate(); });
-    expect(await page.evaluate(() => window.__eraserOwnedCanvases.length)).toBe(maskCount === 1 ? 0 : 1);
+    expect(await page.evaluate(() => window.__eraserOwnedCanvases.length)).toBe(0);
     const clip = { x: Math.ceil(bounds.x), y: Math.ceil(bounds.y), width: Math.floor(bounds.width) - 2, height: Math.min(Math.floor(bounds.height) - 2, 1000) };
     const inspect = () => page.locator(".workspace-pane.is-active .workspace-v2-live-annotation-canvas").evaluate(canvas => ({ width: canvas.width, height: canvas.height, rect: canvas.getBoundingClientRect().toJSON(), clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight, dpr: devicePixelRatio }));
     const initialGeometry = await inspect();
@@ -771,7 +801,7 @@ for (const maskCount of [1, 31]) {
     await page.evaluate(() => { location.hash = "/materials/catalog/biochemistry-1/sheets/vitamin-2/workspace"; });
     await expect(page.locator(".workspace-pane.is-active .workspace-v3-document-context strong")).toHaveText("Vitamin -2");
     await page.getByRole("button", { name: /Normal Study/ }).click();
-    await expect(page.locator(".workspace-pane.is-kept .workspace-v2-svg-eraser-preview")).toHaveCount(0);
+    await expect(page.locator(".workspace-pane.is-kept defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => window.__eraserOwnedCanvases.every(canvas => canvas.width === 0 && canvas.height === 0))).toBe(true);
     await page.locator(".workspace-pane.is-active .workspace-v2-toolbar [role='tab']").filter({ hasText: "Vitamin -1" }).click();
     await expect(page.locator(".workspace-pane.is-active .workspace-v3-document-context strong")).toHaveText("Vitamin -1");
@@ -790,7 +820,7 @@ for (const maskCount of [1, 31]) {
     await dispatchPointer(stage, "pointerup", 240, x, bounds.y + bounds.height * .5);
     await expect.poll(async () => (await savedAnnotations(page)).map(annotation => annotation.erasures?.length || 0)).toEqual([1, maskCount + 1]);
     const committed = await savedAnnotations(page);
-    await expect(page.locator(".workspace-v2-svg-eraser-preview")).toHaveCount(0);
+    await expect(page.locator("defs[aria-hidden=true]:has(mask[id^=precision-sweep-])")).toHaveCount(0);
     await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
     await expect.poll(() => savedAnnotations(page)).toEqual(original);
     await page.getByRole("button", { name: "Redo (Ctrl+Shift+Z)" }).click();
@@ -834,10 +864,10 @@ test('dense precision previews keep native pixels and exact one-step history', a
       bounds.x + bounds.width * (.2 + step * .02), bounds.y + bounds.height * (.3 + step * .012));
     await page.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
   }
-  await expect(page.locator('.workspace-v2-svg-eraser-preview')).toHaveCount(1);
+  await expect(page.locator('defs[aria-hidden=true]:has(mask[id^=precision-sweep-])')).toHaveCount(1);
   const before = await page.screenshot({ type: 'png', scale: 'css', clip });
   await dispatchPointer(stage, 'pointerup', 701, bounds.x + bounds.width * .42, bounds.y + bounds.height * .432);
-  await expect(page.locator('.workspace-v2-svg-eraser-preview')).toHaveCount(0);
+  await expect(page.locator('defs[aria-hidden=true]:has(mask[id^=precision-sweep-])')).toHaveCount(0);
   await expect.poll(() => savedAnnotations(page), { timeout: 15000 }).not.toEqual(original);
   await awaitSavedOrder();
   const committed = await savedAnnotations(page);
@@ -853,7 +883,25 @@ test('dense precision previews keep native pixels and exact one-step history', a
   await page.getByRole('button', { name: 'Redo (Ctrl+Shift+Z)' }).click();
   await expect.poll(() => savedAnnotations(page), { timeout: 15000 }).toEqual(committed);
   await expect(layer).toBeVisible();
-  expect(before.equals(after)).toBe(true);
+  // SVG mask compositing can round channels differently when a shared live
+  // mask becomes a saved per-stroke mask. Compare the decoded native pixels.
+  const maxChannelDelta = await page.evaluate(async (screenshots) => {
+    const [preview, committed] = await Promise.all(screenshots.map(async (png) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext("2d");
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
+    }));
+    if (preview.width !== committed.width || preview.height !== committed.height) return 255;
+    let delta = 0;
+    for (let index = 0; index < preview.data.length; index += 1) {
+      delta = Math.max(delta, Math.abs(preview.data[index] - committed.data[index]));
+    }
+    return delta;
+  }, [before.toString("base64"), after.toString("base64")]);
+  expect(maxChannelDelta).toBeLessThanOrEqual(2);
 });
 
  test('object eraser preserves locked cards and restores exact complete history', async ({page}) => {
@@ -882,9 +930,50 @@ test('dense precision previews keep native pixels and exact one-step history', a
   await dispatchPointer(stage,'pointerup',702,x,bounds.y+bounds.height*.5);
   await expect.poll(()=>savedAnnotations(page)).toEqual(original.filter(mark=>mark.locked));
   const committed = await savedAnnotations(page);
-  await expect(page.locator('mask[id^="workspace-erase-"]')).toHaveCount(0);
+  await expect(page.locator('mask[id*="-erase-"]')).toHaveCount(0);
   await page.getByRole('button',{name:'Undo (Ctrl+Z)'}).click();
   await expect.poll(()=>savedAnnotations(page)).toEqual(original);
   await page.getByRole('button',{name:'Redo (Ctrl+Shift+Z)'}).click();
   await expect.poll(()=>savedAnnotations(page)).toEqual(committed);
+});
+
+test("rapid overlapping handwriting stays saved even with scribble erase enabled", async ({ page }) => {
+  await mockAuthenticatedWorkspace(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("lock-in.catalog-workspace.settings.v1", JSON.stringify({
+      scribbleToErase: true, drawAndHold: false, circleToErase: false
+    }));
+  });
+  await openWorkspace(page);
+  const stage = page.locator(".workspace-v2-document-stage");
+  const bounds = await firstPageBox(page);
+  const x = bounds.x + bounds.width * .30;
+  const y = bounds.y + bounds.height * .33;
+  // Keep all successive down/move/up sequences inside one browser task.
+  // React may not have rendered the previous committed stroke yet.
+  await stage.evaluate((node, { x, y }) => {
+    const send = (type, pointerId, clientX, clientY) => node.dispatchEvent(new PointerEvent(type, {
+      pointerId, pointerType: "pen", isPrimary: true, clientX, clientY,
+      button: 0, buttons: type === "pointerup" ? 0 : 1,
+      pressure: type === "pointerup" ? 0 : .5, width: 2, height: 2,
+      bubbles: true, cancelable: true
+    }));
+    for (let stroke = 0; stroke < 12; stroke += 1) {
+      const id = 810 + stroke;
+      const points = Array.from({ length: 36 }, (_, index) => ({
+        x: x + Math.sin(index * .57) * 23 + stroke * 2,
+        y: y + Math.sin(index * 1.12) * 14 + stroke * 2
+      }));
+      send("pointerdown", id, points[0].x, points[0].y);
+      for (const point of points.slice(1)) send("pointermove", id, point.x, point.y);
+      send("pointerup", id, points.at(-1).x, points.at(-1).y);
+    }
+  }, { x, y });
+  await expect.poll(async () => (await savedAnnotations(page)).filter(item => item.type === "pen").length).toBe(12);
+  await expect(page.locator('.workspace-v2-annotation-layer [data-annotation-type="pen"]')).toHaveCount(12);
+  const saved = await savedAnnotations(page);
+  expect(new Set(saved.map(item => item.id)).size).toBe(12);
+  await page.reload();
+  await expect.poll(async () => (await savedAnnotations(page)).filter(item => item.type === "pen").length).toBe(12);
+  await expect(page.locator('.workspace-v2-annotation-layer [data-annotation-type="pen"]')).toHaveCount(12);
 });

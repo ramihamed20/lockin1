@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { studentSession } from "./fixtures/productionApi.js";
 
+// These API fixtures require page.route to intercept requests after navigation.
+test.use({ serviceWorkers: "block" });
+
 /**
  * A student answering the questions an administrator published.
  *
@@ -82,6 +85,7 @@ const GRADING = {
 
 async function mockStudent(page, { directory = DIRECTORY, submissions = [], retries = [], retryGate = null } = {}) {
   const recorded = {};
+  const rewardedRetries = new Set();
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -130,17 +134,47 @@ async function mockStudent(page, { directory = DIRECTORY, submissions = [], retr
       retries.push({ questionId, choiceIds, retryKey });
       if (retryGate) await retryGate;
       const grading = GRADING[questionId];
+      const isCorrect = choiceIds.length === 1 && choiceIds[0] === grading.correct;
+      const award = isCorrect && !rewardedRetries.has(questionId) ? Math.floor(grading.xp / 2) : 0;
+      if (award) rewardedRetries.add(questionId);
       return json({
         question_id: questionId,
-        is_correct: choiceIds.length === 1 && choiceIds[0] === grading.correct,
+        is_correct: isCorrect,
         correct_choice_ids: [grading.correct],
-        mistake_count: 2
+        mistake_count: 2,
+        xp_awarded: award
       });
     }
     if (request.method() === "GET") return json({ count: 0, results: [] });
     return json({ error: { code: "not_found", message: "Unused" } }, 404);
   });
 }
+
+test("filtering subjects animates the cards without moving search focus", async ({ page }) => {
+  const titles = ["Oral Histology", "Anatomy", "Dental Materials", "Physiology", "Pathology", "Biochemistry"];
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      if (this.matches(".catalog-tile")) document.documentElement.dataset.animatedQuestionCards = "true";
+      return animate.apply(this, args);
+    };
+  });
+  await mockStudent(page, {
+    directory: {
+      count: titles.length,
+      results: titles.map((title, index) => ({ ...DIRECTORY.results[0], slug: `test-subject-${index}`, title }))
+    }
+  });
+  await page.goto("/#/questions/categories/ai-sheet");
+  const search = page.getByRole("searchbox");
+  await expect(page.locator(".catalog-tile")).toHaveCount(titles.length);
+  await expect.poll(() => page.locator("#root").evaluate(node => node.inert), { timeout: 8000 }).toBe(false);
+  await search.fill("Oral");
+  await expect(search).toBeFocused();
+  await expect(page.getByRole("link", { name: /Oral Histology/ })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-animated-question-cards", "true");
+  await expect(page.locator(".catalog-tile")).toHaveCount(1);
+});
 
 test("a published sheet is reachable from Questions and its questions can be answered", async ({
   page
@@ -224,8 +258,10 @@ test("a sheet can be restarted as a practice round that keeps the recorded answe
   await page.getByRole("button", { name: "Start Questions" }).click();
 
   const card = page.locator(".question-card");
-  // Nothing to restart before the first answer.
-  await expect(page.getByRole("button", { name: "Restart" })).toHaveCount(0);
+  // Restart is available with an empty round and doesn't submit an answer.
+  await page.getByRole("button", { name: "Restart" }).click();
+  await expect(page.getByText("Question 1 of 2")).toBeVisible();
+  expect(submissions).toHaveLength(0);
   await card.getByRole("button", { name: /Spinous/ }).click();
   await page.getByRole("button", { name: /Next question/ }).click();
   await card.getByRole("button", { name: /True/ }).click();
@@ -237,22 +273,22 @@ test("a sheet can be restarted as a practice round that keeps the recorded answe
 
   // Back at question 1, clean, with the round named.
   await expect(page.getByText("Question 1 of 2")).toBeVisible();
-  await expect(page.getByText(/recorded answers and XP stay/)).toBeVisible();
+  // Reward eligibility is checked by the actual retry response below, not a
+  // removed explanatory banner.
   await expect(card.getByRole("button", { name: /Basal/ })).toBeEnabled();
   await expect(card.getByText("Not quite")).toHaveCount(0);
   await expect(card.getByText(/XP if correct/)).toHaveCount(0);
 
-  // Re-answering is worth nothing and never touches the recorded answer; each
-  // try goes to the retry endpoint so a wrong one counts in Review.
+  // The retry earns reduced XP and preserves the first recorded answer.
   expect(retries).toHaveLength(0);
   await card.getByRole("button", { name: /Basal/ }).click();
   await expect(card.getByText("Correct")).toBeVisible();
-  await expect(card.getByText(/\+\d+ XP/)).toHaveCount(0);
+  await expect(card.getByText("+2 XP", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Next question/ }).click();
   await card.getByRole("button", { name: /True/ }).click();
   await page.getByRole("button", { name: "Finish" }).click();
   await expect(page.getByText("2 of 2 correct")).toBeVisible();
-  await expect(page.locator(".question-player-summary").getByText(/\+\d+ XP/)).toHaveCount(0);
+  await expect(page.locator(".question-player-summary").getByText("+7 XP", { exact: true })).toBeVisible();
   expect(submissions).toHaveLength(2);
   expect(retries.map((retry) => [retry.questionId, retry.choiceIds[0]])).toEqual([
     ["question-one", "one-a"],
@@ -261,7 +297,7 @@ test("a sheet can be restarted as a practice round that keeps the recorded answe
 
   // The in-question control restarts too.
   await page.locator(".question-player-summary").getByRole("button", { name: "Restart" }).click();
-  await expect(page.getByRole("button", { name: "Restart" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Restart" })).toBeEnabled();
   await card.getByRole("button", { name: /Spinous/ }).click();
   await expect(card.getByText("Not quite")).toBeVisible();
   expect(retries).toHaveLength(3);

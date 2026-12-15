@@ -1,9 +1,10 @@
 /// <reference lib="webworker" />
 /* global __APP_VERSION__ */
+import { allowsRuntimeResponse } from "./pwa/cachePolicy.js";
 import { readPushBinding, writePushBinding } from "./pwa/pushStorage.js";
-import { notificationFromPush } from "./pwa/pushMessage.js";
+import { hasPushOwner, notificationFromPush } from "./pwa/pushMessage.js";
 import { clientsClaim } from "workbox-core";
-import { cleanupOutdatedCaches, precacheAndRoute } from "workbox-precaching";
+import { cleanupOutdatedCaches, matchPrecache, PrecacheController, precacheAndRoute } from "workbox-precaching";
 
 clientsClaim();
 
@@ -11,18 +12,73 @@ clientsClaim();
 const workerScope = /** @type {any} */ (self);
 
 workerScope.addEventListener("message", (event) => {
-  if (event.data?.type === "SKIP_WAITING") workerScope.skipWaiting();
+  if (event.data?.type === "SKIP_WAITING") event.waitUntil(workerScope.skipWaiting());
 });
 
+const cardPages = new Set(["home/", "en/home/"]);
+const cardReleasePath = /^card\/release\/([a-f0-9]{16})\//;
+const cardCachePrefix = "lock-in-card-release-";
 // @ts-expect-error Workbox injects this compile-time manifest placeholder.
-precacheAndRoute(self.__WB_MANIFEST);
+const manifest = /** @type {typeof workerScope.__WB_MANIFEST} */ (self.__WB_MANIFEST);
+const entryPath = (entry) => typeof entry === "string" ? entry : entry.url;
+const cardEntries = manifest.filter((entry) => {
+  const path = entryPath(entry);
+  return cardPages.has(path) || cardReleasePath.test(path);
+});
+const cardToken = cardEntries.map((entry) => cardReleasePath.exec(entryPath(entry)))
+  .find(Boolean)?.[1];
+const cardPrecache = cardToken ? new PrecacheController({
+  cacheName: cardCachePrefix + cardToken,
+  plugins: [{
+    async cacheWillUpdate({ request, response }) {
+      if (response.status !== 200) return null;
+      const path = new URL(request.url).pathname;
+      if (cardPages.has(path.replace(/^\//, ""))) {
+        // Deployments can switch between the worker request and its install.
+        // Reject HTML from another release so activation remains atomic.
+        const marker = `name="lock-in-card-release" content="${cardToken}"`;
+        if (!(await response.clone().text()).includes(marker)) return null;
+      }
+      return response;
+    }
+  }]
+}) : null;
+
+if (cardPrecache) cardPrecache.precache(cardEntries);
+const appEntries = manifest.filter((entry) => !cardEntries.includes(entry));
+precacheAndRoute(appEntries, { directoryIndex: null });
 cleanupOutdatedCaches();
 
 const runtimeCachePrefix = "lock-in-optional-assets-";
 const optionalAssetCache = `${runtimeCachePrefix}${__APP_VERSION__}`;
-const optionalAssetExtensions = /\.(?:avif|webp|png|jpe?g|svg|gif|woff2?|js|css)$/i;
+const codeAssetCachePrefix = "lock-in-code-assets-";
+const codeAssetCache = `${codeAssetCachePrefix}${__APP_VERSION__}`;
+const codeAssetPattern = /^assets\/[^/]+\.(?:m?js|css)$/i;
+const optionalAssetExtensions = /\.(?:avif|webp|png|jpe?g|svg|gif|woff2?|m?js|css)$/i;
+const publicAssetDirectory = /^(?:assets|avatars|card|icons|static)\//;
+const publicStyles = new Set(["startup.css", "public-search.css", "public-search-tokens.css"]);
+
 const optionalAssetCacheLimit = 96;
+// Optional art is not a downloaded study document. Avoid retaining unusually
+// large responses whose transfer length exceeds this cap.
+const optionalAssetMaxTransferBytes = 2 * 1024 * 1024;
+// Hashed lazy code chunks (including the PDF.js worker) are served gzipped
+// without Content-Length, so their decoded blob size can exceed 2 MiB; match
+// Vite/Workbox's 8 MiB ceiling and keep them out of the media FIFO bucket.
+const codeAssetMaxBytes = 8 * 1024 * 1024;
 const pendingAssetRequests = new Map();
+const precachedPaths = new Set(
+  appEntries.map(entryPath)
+    .filter(Boolean)
+    .map((entryUrl) => {
+      try {
+        return new URL(entryUrl, workerScope.registration?.scope || workerScope.location.origin).pathname;
+      } catch {
+        return "";
+      }
+    })
+    .filter(Boolean)
+);
 
 async function trimOptionalAssetCache(cache) {
   const keys = await cache.keys();
@@ -30,20 +86,45 @@ async function trimOptionalAssetCache(cache) {
   if (overflow > 0) await Promise.all(keys.slice(0, overflow).map((request) => cache.delete(request)));
 }
 
-async function fetchAndCacheOptionalAsset(cache, request) {
+function fetchOptionalAsset(cache, request, { maxBytes = optionalAssetMaxTransferBytes, trim = true } = {}) {
   const key = request.url;
-  if (pendingAssetRequests.has(key)) return pendingAssetRequests.get(key).then((response) => response.clone());
-  const pending = fetch(request)
-    .then(async (response) => {
-      if (response.ok && response.type === "basic") {
-        await cache.put(request, response.clone());
-        await trimOptionalAssetCache(cache);
-      }
-      return response;
+  const active = pendingAssetRequests.get(key);
+  if (active) {
+    active.waiters += 1;
+    return active.promise.then(({ takeClone, cacheWrite }) => ({ response: takeClone(), cacheWrite }));
+  }
+  const entry = { waiters: 1, promise: null };
+  entry.promise = fetch(request)
+    .then((response) => {
+      // Clone synchronously for Cache.put and any overlapping same-URL callers
+      // before returning the primary response to event.respondWith.
+      const canCache = allowsRuntimeResponse(response);
+      const hasContentLength = response.headers.has("Content-Length");
+      const transferBytes = hasContentLength ? Number(response.headers.get("Content-Length")) : 0;
+      const cacheCopy = canCache && !(transferBytes > maxBytes) ? response.clone() : null;
+      const extraClones = Array.from({ length: Math.max(0, entry.waiters - 1) }, () => response.clone());
+      const takeClone = () => (extraClones.length ? extraClones.pop() : response.clone());
+      const cacheWrite = cacheCopy
+        ? (async () => {
+          if (!hasContentLength && typeof cacheCopy.blob === "function" && typeof Response === "function") {
+            const body = await cacheCopy.blob();
+            if (body.size > maxBytes) return;
+            await cache.put(request, new Response(body, {
+              status: cacheCopy.status,
+              statusText: cacheCopy.statusText,
+              headers: cacheCopy.headers
+            }));
+          } else {
+            await cache.put(request, cacheCopy);
+          }
+          if (trim) await trimOptionalAssetCache(cache);
+        })().catch(() => {})
+        : Promise.resolve();
+      return { response, takeClone, cacheWrite };
     })
     .finally(() => pendingAssetRequests.delete(key));
-  pendingAssetRequests.set(key, pending);
-  return pending;
+  pendingAssetRequests.set(key, entry);
+  return entry.promise;
 }
 
 // Cache public presentation assets only after they are requested. The cache is
@@ -54,17 +135,69 @@ async function fetchAndCacheOptionalAsset(cache, request) {
 // contain private account or study data.
 workerScope.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
+  if (request.method !== "GET" || request.cache === "no-store" || request.headers.has("Range") || request.headers.has("Authorization")) return;
   const url = new URL(request.url);
   if (url.origin !== workerScope.location.origin || url.pathname.startsWith("/api/")) return;
-  if (!url.pathname.startsWith("/assets/") && !optionalAssetExtensions.test(url.pathname)) return;
+  if (request.mode === "navigate") {
+    if (url.pathname === "/") {
+      event.respondWith(fetch(request).catch(async () =>
+        (await matchPrecache("/index.html")) || Response.error()
+      ));
+      return;
+    }
+    // Both locales stay on the active worker's complete Card release until
+    // the next worker activates. Uncontrolled visitors use the network.
+    if (cardPrecache && cardPages.has(url.pathname.slice(1))) {
+      event.respondWith(cardPrecache.matchPrecache(url.pathname)
+        .catch(() => undefined).then((cached) => cached || fetch(request)));
+    }
+    return;
+  }
+  // Workbox precacheAndRoute already responds to precached manifest entries.
+  // Handling them a second time would throw InvalidStateError and duplicate I/O.
+  if (precachedPaths.has(url.pathname)) return;
+  const scopePath = new URL(workerScope.registration.scope).pathname;
+  if (!url.pathname.startsWith(scopePath)) return;
+  const path = url.pathname.slice(scopePath.length);
+  // Keep routing aligned with servers that decode separators before dispatch.
+  if (/%(?:25|2e|2f|5c)/i.test(path)) return;
+  const release = cardReleasePath.exec(path);
+  if (release) {
+    // A tab that has not reloaded can still request its previous release.
+    event.respondWith(caches.match(request, { cacheName: cardCachePrefix + release[1] })
+      .catch(() => undefined).then((cached) => cached || fetch(request)));
+    return;
+  }
+  if (!publicStyles.has(path) && !(publicAssetDirectory.test(path) && optionalAssetExtensions.test(path))) return;
 
-  event.respondWith((async () => {
-    const cache = await caches.open(optionalAssetCache);
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    return await fetchAndCacheOptionalAsset(cache, request).catch(() => Response.error());
-  })());
+  const isCodeAsset = codeAssetPattern.test(path);
+  const targetCacheName = isCodeAsset ? codeAssetCache : optionalAssetCache;
+  let cacheWrite = Promise.resolve();
+  const delivery = (async () => {
+    let cache;
+    try {
+      cache = await caches.open(targetCacheName);
+      const cached = await cache.match(request);
+      if (cached && allowsRuntimeResponse(cached)) return cached;
+      if (cached) await cache.delete(request);
+    } catch {
+      // Private browsing, quota pressure or eviction may make the cache
+      // unavailable. Serve the asset directly without attempting a cache write.
+      return await fetch(request).catch(() => Response.error());
+    }
+    try {
+      const asset = await fetchOptionalAsset(cache, request, {
+        maxBytes: isCodeAsset ? codeAssetMaxBytes : optionalAssetMaxTransferBytes,
+        trim: !isCodeAsset
+      });
+      cacheWrite = asset.cacheWrite;
+      return asset.response;
+    } catch {
+      return Response.error();
+    }
+  })().catch(() => Response.error());
+  event.respondWith(delivery);
+  event.waitUntil(delivery.then(() => cacheWrite));
 });
 
 // Version 1 of the replacement cached authenticated API GET responses. Delete
@@ -74,8 +207,15 @@ workerScope.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     await caches.delete(legacyPrivateCacheName);
     const cacheNames = await caches.keys();
+    const cardCacheNames = cacheNames.filter((name) => name.startsWith(cardCachePrefix));
+    // CacheStorage preserves creation order. Keep the active and previous Card
+    // snapshot. A failed or waiting installation cannot evict either one.
+    const currentCard = cardCacheNames.indexOf(cardCachePrefix + cardToken);
+    await Promise.all(cardCacheNames.slice(0, Math.max(0, currentCard - 1))
+      .map((name) => caches.delete(name)));
     await Promise.all(cacheNames.map((cacheName) => {
       if (cacheName.startsWith(runtimeCachePrefix) && cacheName !== optionalAssetCache) return caches.delete(cacheName);
+      if (cacheName.startsWith(codeAssetCachePrefix) && cacheName !== codeAssetCache) return caches.delete(cacheName);
       return Promise.resolve(false);
     }));
   })());
@@ -96,9 +236,9 @@ workerScope.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil((async () => {
     const binding = await readPushBinding().catch(() => null);
-    if (!binding || binding.binding !== event.notification.data?.binding) return;
+    if (!hasPushOwner(binding) || binding.binding !== event.notification.data?.binding) return;
     // The account-owned inbox resolves protected destinations on the server.
-    const target = new URL("/#/notifications", workerScope.location.origin).href;
+    const target = new URL("/index.html#/notifications", workerScope.location.origin).href;
     const windows = await workerScope.clients.matchAll({ type: "window", includeUncontrolled: true });
     const existing = windows.find((client) => new URL(client.url).origin === workerScope.location.origin);
     if (existing) {
@@ -111,7 +251,7 @@ workerScope.addEventListener("notificationclick", (event) => {
 workerScope.addEventListener("pushsubscriptionchange", (event) => {
   event.waitUntil((async () => {
     const binding = await readPushBinding().catch(() => null);
-    if (!binding) return; // Never opt a signed-out installation back in.
+    if (!hasPushOwner(binding)) return; // Never opt a signed-out installation back in.
     try {
       const subscription = event.newSubscription || await workerScope.registration.pushManager.subscribe({
         userVisibleOnly: true, applicationServerKey: event.oldSubscription?.options.applicationServerKey

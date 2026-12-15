@@ -93,3 +93,23 @@ def test_revenue_keeps_legacy_null_primary_user_distinct_count() -> None:
     Payment.objects.filter(pk=payment.pk).update(status="succeeded", succeeded_at=now)
     payload = operational_analytics(start=now.date(), end=now.date())
     assert payload["revenue"]["paying_users"] == 1
+
+
+def test_revenue_display_preserves_currency_and_minor_unit_exponent() -> None:
+    now = timezone.now()
+    for i, (currency, exponent, amount) in enumerate([("LYD", 3, 5000), ("USD", 2, 700)]):
+        payment = _payment(100 + i, (f"currency-{i}",))
+        Payment.objects.filter(pk=payment.pk).update(
+            status="succeeded",
+            succeeded_at=now,
+            amount_minor=amount,
+            currency=currency,
+            currency_exponent=exponent,
+        )
+    revenue = operational_analytics(start=now.date(), end=now.date())["revenue"]
+    assert [
+        (r["currency"], r["currency_exponent"], r["net_minor"]) for r in revenue["by_currency"]
+    ] == [
+        ("LYD", 3, 5000),
+        ("USD", 2, 700),
+    ]

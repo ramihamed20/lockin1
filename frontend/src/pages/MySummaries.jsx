@@ -1,3 +1,4 @@
+import "../styles/route-workspace.css";
 import { Page } from "../components/ui/index.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import MySummariesList from "../workspace/summary/MySummariesList.jsx";

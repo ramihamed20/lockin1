@@ -1,4 +1,3 @@
-import { PolicyNotice } from "./components/PolicyNotice.jsx";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { authApi, isApiError, onUnauthorized } from "./lib/api.js";
@@ -8,73 +7,111 @@ import {
   normalizeThemeSettings,
   readLocalThemeSettings,
 } from "./lib/utils.js";
+import { hasOperationalCapability } from "./lib/authz.js";
+import { MOTION_LAB } from "./components/motion-lab/labAvailability.js";
+import { MOTION_SHOWCASE } from "./lib/motionPolicy.js";
 import { appIconOptions } from "./lib/constants.js";
-import { Shell } from "./components/layout/index.jsx";
-import { AuthPage } from "./components/auth/AuthPage.jsx";
-import { FullScreenState, ReminderToast } from "./components/shared/index.jsx";
+import { FullScreenState, StartupPending } from "./components/shared/index.jsx";
 import { OFFLINE_PENDING_LOGOUT_KEY, bootFailureMessage, bootRetryDelayMs, shouldRetryBootAutomatically, takeEarlySessionCheck } from "./lib/sessionBootstrap.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
-import { ConfirmDialog } from "./components/shared/ConfirmDialog.jsx";
-import { ProtectedRoute } from "./components/auth/ProtectedRoute.jsx";
-import { TokenActionPage } from "./components/auth/TokenActionPage.jsx";
 import { setSessionMarker } from "./api/client.js";
+import { loadNavigationRoute } from "./lib/navigationRoute.js";
 import { lazyWithRecovery } from "./lib/lazyWithRecovery.js";
 import { browserReportsOffline, getConnectionSnapshot, isDefinitelyOffline, reportBrowserOffline, reportConnectionFailure, retryConnectionNow, subscribeConnection } from "./lib/connectionState.js";
-import { useVisibleNow } from "./hooks/useVisibleNow.js";
 import { useI18n } from "./components/I18nProvider.jsx";
-import { DeferredLoadingPanel, NotFoundPage } from "./components/ui/index.jsx";
-import { PublicInfoPage } from "./components/PublicInfoPage.jsx";
-import { SubscriptionSessionProvider } from "./lib/SubscriptionSessionContext.jsx";
-import { clearSubscriptionSnapshots } from "./lib/subscriptionSession.js";
-import { FeatureComingSoon } from "./components/FeatureComingSoon.jsx";
+import { NavigationDataProvider } from "./hooks/navigationData.js";
+import { CURRENT_USER_KEY } from "./offline/sessionScope.js";
+import {
+  clearActiveAccountThemePointer,
+  clearStoreThemeOverrides,
+  readAccountThemeCache
+} from "./lib/themes/storeThemeState.js";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
-import { synchronizeOffline, refreshAutomaticDownloads } from "./offline/coordinator.js";
-import { forgetOfflineUser, rememberOfflineUser, restoreOfflineUser } from "./offline/profile.js";
-import { forgetPushAccount } from "./pwa/devicePush.js";
-import OfflineIndicator from "./offline/OfflineIndicator.jsx";
-import { WeeklyReadyToast } from "./components/biweekly/WeeklyReadyToast.jsx";
-import { WhatsNew } from "./components/WhatsNew.jsx";
+
+// --- Lazy-loaded conditional surfaces (kept out of the initial entry bundle) ---
+const ConfirmDialog = lazyWithRecovery(() => import("./components/shared/ConfirmDialog.jsx").then((m) => ({ default: m.ConfirmDialog })));
+const NotificationInboxProvider = lazyWithRecovery(() => import("./components/notifications/NotificationInboxProvider.jsx").then((m) => ({ default: m.NotificationInboxProvider })));
+const MotionLab = MOTION_LAB ? lazyWithRecovery(() => import("./components/motion-lab/MotionLab.jsx")) : null;
+const StarmoLivingLab = MOTION_LAB ? lazyWithRecovery(() => import("./components/starmo-lab/StarmoLivingLab.jsx")) : null;
+const MotionShowcase = MOTION_SHOWCASE ? lazyWithRecovery(() => import("./components/motion/MotionShowcase.jsx")) : null;
+const SubscriptionSessionProvider = lazyWithRecovery(() => import("./lib/SubscriptionSessionContext.jsx").then((m) => ({ default: m.SubscriptionSessionProvider })));
+const Shell = lazyWithRecovery(() => import("./components/layout/index.jsx").then((m) => ({ default: m.Shell })));
+const ProtectedRoute = lazyWithRecovery(() => import("./components/auth/ProtectedRoute.jsx").then((m) => ({ default: m.ProtectedRoute })));
+const OfflineIndicator = lazyWithRecovery(() => import("./offline/OfflineIndicator.jsx"));
+const AuthPage = lazyWithRecovery(() => import("./components/auth/AuthPage.jsx").then((m) => ({ default: m.AuthPage })));
+const TokenActionPage = lazyWithRecovery(() => import("./components/auth/TokenActionPage.jsx").then((m) => ({ default: m.TokenActionPage })));
+const PublicInfoPage = lazyWithRecovery(() => import("./components/PublicInfoPage.jsx").then((m) => ({ default: m.PublicInfoPage })));
+const PolicyNotice = lazyWithRecovery(() => import("./components/PolicyNotice.jsx").then((m) => ({ default: m.PolicyNotice })));
+const WeeklyReadyToast = lazyWithRecovery(() => import("./components/biweekly/WeeklyReadyToast.jsx").then((m) => ({ default: m.WeeklyReadyToast })));
+const WhatsNew = lazyWithRecovery(() => import("./components/WhatsNew.jsx").then((m) => ({ default: m.WhatsNew })));
+const ReminderToast = lazyWithRecovery(() => import("./components/shared/ReminderToast.jsx").then((m) => ({ default: m.ReminderToast })));
+const StudyTrackingFeedbackToast = lazyWithRecovery(() => import("./components/shared/StudyTrackingFeedbackToast.jsx").then((m) => ({ default: m.StudyTrackingFeedbackToast })));
+const FeatureComingSoon = lazyWithRecovery(() => import("./components/FeatureComingSoon.jsx").then((m) => ({ default: m.FeatureComingSoon })));
+const RouteLoadingBoundary = lazyWithRecovery(() => import("./components/ui/index.jsx").then((m) => ({ default: m.RouteLoadingBoundary })));
+const NotFoundPage = lazyWithRecovery(() => import("./components/ui/index.jsx").then((m) => ({ default: m.NotFoundPage })));
+function useAutoThemeBucket(enabled) {
+  const [bucket, setBucket] = useState(() => autoThemeForDate(new Date()));
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const check = () => {
+      if (document.visibilityState === "hidden") return;
+      const next = autoThemeForDate(new Date());
+      setBucket((current) => (current === next ? current : next));
+    };
+    check();
+    const timer = window.setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [enabled]);
+  return bucket;
+}
 
 // --- Lazy-loaded pages ---
-const StudyPlanEntry = lazyWithRecovery(() => import("./studyPlan/StudyPlanEntry.jsx"));
+const StudyPlanEntry = lazyWithRecovery(() => loadNavigationRoute("/study-plan"));
 const ReviewSource = lazyWithRecovery(() => import("./pages/ReviewSource.jsx"));
-const Dashboard = lazyWithRecovery(() => import("./pages/Dashboard.jsx"));
-const loadMaterialsPage = () => import("./pages/Materials.jsx");
+const Dashboard = lazyWithRecovery(() => loadNavigationRoute("/"));
+const loadMaterialsPage = () => loadNavigationRoute("/materials");
 const Materials = lazyWithRecovery(loadMaterialsPage);
-const CatalogMaterialSheets = lazyWithRecovery(() => loadMaterialsPage().then((m) => ({ default: m.CatalogMaterialSheets })));
-const CatalogSheetStudy = lazyWithRecovery(() => loadMaterialsPage().then((m) => ({ default: m.CatalogSheetStudy })));
-const PersonalSheetsPage = lazyWithRecovery(() => loadMaterialsPage().then((m) => ({ default: m.PersonalSheetsPage })));
+const loadMaterialsDetail = () => import("./pages/Materials.jsx");
+const CatalogMaterialSheets = lazyWithRecovery(() => loadMaterialsDetail().then((m) => ({ default: m.CatalogMaterialSheets })));
+const CatalogSheetStudy = lazyWithRecovery(() => loadMaterialsDetail().then((m) => ({ default: m.CatalogSheetStudy })));
+const PersonalSheetsPage = lazyWithRecovery(() => loadMaterialsDetail().then((m) => ({ default: m.PersonalSheetsPage })));
 const CatalogFocusWorkspace = lazyWithRecovery(() => import("./pages/CatalogFocusWorkspace.jsx"));
 const WorkspaceKeepAlive = lazyWithRecovery(() => import("./workspace/catalog/WorkspaceKeepAlive.jsx").then((module) => ({ default: module.WorkspaceKeepAlive })));
 const LockInMode = lazyWithRecovery(() => import("./pages/LockInEntry.jsx"));
-const PaperWorkspace = lazyWithRecovery(() => import("./pages/PaperWorkspace.jsx"));
-const MySummariesPage = lazyWithRecovery(() => import("./pages/MySummaries.jsx"));
-const MyGroup = lazyWithRecovery(() => import("./pages/MyGroup.jsx"));
-const Search = lazyWithRecovery(() => import("./pages/Search.jsx"));
-const Questions = lazyWithRecovery(() => import("./pages/Questions.jsx"));
-const QuestionCategory = lazyWithRecovery(() => import("./pages/Questions.jsx").then((module) => ({ default: module.QuestionCategory })));
-const QuestionSubjectSheets = lazyWithRecovery(() => import("./pages/Questions.jsx").then((module) => ({ default: module.QuestionSubjectSheets })));
-const QuestionSheetQuestions = lazyWithRecovery(() => import("./pages/Questions.jsx").then((module) => ({ default: module.QuestionSheetQuestions })));
+const PaperWorkspace = lazyWithRecovery(() => loadNavigationRoute("/paper-workspace"));
+const MySummariesPage = lazyWithRecovery(() => loadNavigationRoute("/materials/summaries"));
+const MyGroup = lazyWithRecovery(() => loadNavigationRoute("/my-group"));
+const Search = lazyWithRecovery(() => loadNavigationRoute("/search"));
+const Questions = lazyWithRecovery(() => loadNavigationRoute("/questions"));
+const QuestionCategory = lazyWithRecovery(() => loadNavigationRoute("/questions").then((module) => ({ default: module.QuestionCategory })));
+const QuestionSubjectSheets = lazyWithRecovery(() => loadNavigationRoute("/questions").then((module) => ({ default: module.QuestionSubjectSheets })));
+const QuestionSheetQuestions = lazyWithRecovery(() => loadNavigationRoute("/questions").then((module) => ({ default: module.QuestionSheetQuestions })));
 const QuizDetail = lazyWithRecovery(() => import("./pages/QuizDetail.jsx"));
 const Attempt = lazyWithRecovery(() => import("./pages/Attempt.jsx"));
 const AssessmentResult = lazyWithRecovery(() => import("./pages/AssessmentResult.jsx"));
-const Review = lazyWithRecovery(() => import("./pages/Review.jsx"));
-const ReviewBank = lazyWithRecovery(() => import("./pages/Review.jsx").then((module) => ({ default: module.ReviewBank })));
-const SubjectReviewSession = lazyWithRecovery(() => import("./pages/Review.jsx").then((module) => ({ default: module.SubjectReviewSession })));
-const WeeklyRecall = lazyWithRecovery(() => import("./pages/Review.jsx").then((module) => ({ default: module.WeeklyRecall })));
-const Bookmarks = lazyWithRecovery(() => import("./pages/Bookmarks.jsx"));
-const Progress = lazyWithRecovery(() => import("./pages/Progress.jsx"));
-const AnalysisPage = lazyWithRecovery(() => import("./pages/Biweekly.jsx").then((module) => ({ default: module.AnalysisPage })));
-const BiweeklyDetail = lazyWithRecovery(() => import("./pages/Biweekly.jsx").then((module) => ({ default: module.BiweeklyDetail })));
-const WeeklySummaryPage = lazyWithRecovery(() => import("./pages/Biweekly.jsx").then((module) => ({ default: module.WeeklySummaryPage })));
-const BiweeklyTest = lazyWithRecovery(() => import("./pages/Biweekly.jsx").then((module) => ({ default: module.BiweeklyTest })));
-const Ranked = lazyWithRecovery(() => import("./pages/Ranked.jsx"));
-const Achievements = lazyWithRecovery(() => import("./pages/Achievements.jsx"));
-const Notifications = lazyWithRecovery(() => import("./pages/Notifications.jsx"));
-const Store = lazyWithRecovery(() => import("./pages/Store.jsx"));
-const Profile = lazyWithRecovery(() => import("./pages/Profile.jsx"));
-const Settings = lazyWithRecovery(() => import("./pages/Settings.jsx"));
-const OperationsAdmin = lazyWithRecovery(() => import("./pages/OperationsAdmin.jsx"));
+const Review = lazyWithRecovery(() => loadNavigationRoute("/review"));
+const ReviewBank = lazyWithRecovery(() => loadNavigationRoute("/review").then((module) => ({ default: module.ReviewBank })));
+const SubjectReviewSession = lazyWithRecovery(() => loadNavigationRoute("/review").then((module) => ({ default: module.SubjectReviewSession })));
+const WeeklyRecall = lazyWithRecovery(() => loadNavigationRoute("/review").then((module) => ({ default: module.WeeklyRecall })));
+const Bookmarks = lazyWithRecovery(() => loadNavigationRoute("/bookmarks"));
+const Progress = lazyWithRecovery(() => loadNavigationRoute("/progress"));
+const LearningMemory = lazyWithRecovery(() => loadNavigationRoute("/memory"));
+const PersonalBundleView = lazyWithRecovery(() => import("./pages/PersonalBundleView.jsx"));
+const AnalysisPage = lazyWithRecovery(() => loadNavigationRoute("/analysis").then((module) => ({ default: module.AnalysisPage })));
+const BiweeklyDetail = lazyWithRecovery(() => loadNavigationRoute("/analysis").then((module) => ({ default: module.BiweeklyDetail })));
+const WeeklySummaryPage = lazyWithRecovery(() => loadNavigationRoute("/analysis").then((module) => ({ default: module.WeeklySummaryPage })));
+const BiweeklyTest = lazyWithRecovery(() => loadNavigationRoute("/analysis").then((module) => ({ default: module.BiweeklyTest })));
+const Ranked = lazyWithRecovery(() => loadNavigationRoute("/ranked"));
+const Achievements = lazyWithRecovery(() => loadNavigationRoute("/achievements"));
+const Notifications = lazyWithRecovery(() => loadNavigationRoute("/notifications"));
+const Store = lazyWithRecovery(() => loadNavigationRoute("/store"));
+const Profile = lazyWithRecovery(() => loadNavigationRoute("/profile"));
+const Settings = lazyWithRecovery(() => loadNavigationRoute("/settings"));
+const OperationsAdmin = lazyWithRecovery(() => loadNavigationRoute("/operations"));
 
 const THEME_META_COLORS = {
   light: "#F4F5F7",
@@ -83,9 +120,10 @@ const THEME_META_COLORS = {
   sunset: "#F3ECEA",
   night: "#070B16"
 };
-const Subscription = lazyWithRecovery(() => import("./pages/Subscription.jsx"));
+const Subscription = lazyWithRecovery(() => loadNavigationRoute("/subscription"));
+const WalletPilot = lazyWithRecovery(() => loadNavigationRoute("/wallet"));
 const WelcomeOnboarding = lazyWithRecovery(() => import("./pages/WelcomeOnboarding.jsx"));
-const Moderation = lazyWithRecovery(() => import("./pages/Moderation.jsx"));
+const Moderation = lazyWithRecovery(() => loadNavigationRoute("/moderation"));
 const SESSION_USER_SNAPSHOT_KEY = "lock-in.session-user";
 // How long a cold start waits for the session check before a device with a
 // valid signed offline lease opens its downloaded work instead. A radio can
@@ -123,14 +161,17 @@ function mergeRemoteThemeSettings(remoteSettings, currentSettings) {
 function App() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { setLocale, t } = useI18n();
+  const { locale, setLocale, t } = useI18n();
   const [themeSettings, setThemeSettings] = useState(readLocalThemeSettings);
-  const clockTick = useVisibleNow(themeSettings.autoTheme, 60_000);
+  const autoThemeBucket = useAutoThemeBucket(themeSettings.autoTheme);
   // If a browser recreates this document after a short background period, the
   // non-secret profile snapshot lets the existing route paint immediately.
   // The HttpOnly cookie is still checked in the background before any server
   // mutation is allowed; a missing/ended session clears this snapshot.
   const [user, setUser] = useState(readSessionUserSnapshot);
+  const [verifiedNavigationId, setVerifiedNavigationId] = useState("");
+  const userRef = useRef(user);
+  userRef.current = user;
   const [operationsSession, setOperationsSession] = useState(null);
   // "Not loaded yet" and "no capabilities" are different answers. A restored
   // session paints routes before /operations/session returns, and treating the
@@ -153,14 +194,14 @@ function App() {
   const authenticatedRef = useRef(false);
   const sessionRevalidationRef = useRef(null);
   const resumedSessionRef = useRef(Boolean(user));
-  const [notificationVersion, setNotificationVersion] = useState(0);
   const [storeCartCount, setStoreCartCount] = useState(0);
   const [lockBalance, setLockBalance] = useState(0);
+  const [activeStoreTheme, setActiveStoreTheme] = useState(() => readAccountThemeCache(user?.id)?.activeTheme ?? null);
   const activeTheme = themeSettings.autoTheme
-    ? autoThemeForDate(new Date(clockTick))
+    ? autoThemeBucket
     : themeSettings.theme;
   const inLockInMode = !isFeatureComingSoon("lock-in") && (location.pathname === "/lock-in" || location.pathname.startsWith("/lock-in/"));
-  const inFocusWorkspace = location.pathname.endsWith("/workspace");
+  const inFocusWorkspace = location.pathname.endsWith("/workspace") || location.pathname.endsWith("/summary");
 
   const clearOperationsSession = useCallback(() => {
     operationsRequestRef.current += 1;
@@ -191,7 +232,12 @@ function App() {
   const pushAccount = useRef(user?.id || "");
   pushAccount.current = user?.id || "";
   const clearAuthenticatedUi = useCallback(() => {
-    if (pushAccount.current) void forgetPushAccount(String(pushAccount.current)).catch(() => undefined);
+    if (pushAccount.current) {
+      const accountToForget = String(pushAccount.current);
+      void import("./pwa/devicePush.js")
+        .then(({ forgetPushAccount }) => forgetPushAccount(accountToForget))
+        .catch(() => undefined);
+    }
     // Lock In uses only a per-user return-route hint locally; authoritative
     // session data remains in Django. Never carry that hint into another user.
     try {
@@ -201,10 +247,11 @@ function App() {
     } catch { /* Storage may be unavailable in privacy-restricted browsers. */ }
     setSessionMarker(false);
     writeSessionUserSnapshot(null);
-    clearSubscriptionSnapshots();
-    // Screens remembered for quick return belong to this account only.
-    void import("./hooks/useAsyncData.js").then((module) => module.clearAsyncDataCache()).catch(() => undefined);
-    void import("./hooks/useCatalogMaterials.js").then((module) => module.clearCatalogMaterialsCache()).catch(() => undefined);
+    void import("./lib/subscriptionSession.js").then(({ clearSubscriptionSnapshots }) => clearSubscriptionSnapshots()).catch(() => undefined);
+    setVerifiedNavigationId("");
+    setActiveStoreTheme(null);
+    clearStoreThemeOverrides();
+    clearActiveAccountThemePointer();
     setUser(null);
     clearOperationsSession();
   }, [clearOperationsSession]);
@@ -213,25 +260,20 @@ function App() {
     writeSessionUserSnapshot(user);
   }, [user]);
 
-  // Remembered screens show instantly on return; they must never outlive the
-  // account they were loaded for, whatever way the account changed.
-  const rememberedAccount = useRef(user?.id || "");
-  useEffect(() => {
-    const accountId = user?.id || "";
-    if (rememberedAccount.current && rememberedAccount.current !== accountId) {
-      void import("./hooks/useAsyncData.js").then((module) => module.clearAsyncDataCache()).catch(() => undefined);
-    }
-    rememberedAccount.current = accountId;
-  }, [user?.id]);
+  const activeUserId = user?.id || "";
+  const onboardingRequired = Boolean(user?.onboardingRequired);
+  const welcomeRequired = Boolean(user?.welcomeRequired);
 
   useEffect(() => {
-    if (!user?.id || user.onboardingRequired || user.welcomeRequired) return undefined;
+    if (!activeUserId || onboardingRequired || welcomeRequired) return undefined;
     let disposed = false;
     // App open, resume and focus are throttled inside the coordinator; a
     // regained connection or newly queued work always syncs.
     const sync = (force) => {
       if (!disposed && !browserReportsOffline() && document.visibilityState !== "hidden") {
-        void synchronizeOffline(user.id, undefined, { force, backgroundDownloads: true }).catch(() => undefined);
+        void import("./offline/coordinator.js")
+          .then(({ synchronizeOffline }) => synchronizeOffline(activeUserId, undefined, { force, backgroundDownloads: true }))
+          .catch(() => undefined);
       }
     };
     const resume = () => sync(false);
@@ -242,10 +284,32 @@ function App() {
       queuedTimer = window.setTimeout(() => sync(true), 2_000);
     };
     // Account cleanup finishes before the first download captures its owner.
-    if (!browserReportsOffline()) void rememberOfflineUser(user).then(() => sync(true)).catch(() => undefined);
-    // Discover newly published sheets even while the student keeps reading.
+    // Defer the initial background sync slightly so cold startup prioritizes
+    // first paint and dashboard interactivity on low-end mobile devices.
+    let initialSyncTimer = 0;
+    let initialSyncIdle = 0;
+    if (!browserReportsOffline() && userRef.current) {
+      const snapshot = userRef.current;
+      const runInitialSync = () => {
+        if (disposed || browserReportsOffline()) return;
+        void import("./offline/profile.js")
+          .then(({ rememberOfflineUser }) => rememberOfflineUser(snapshot))
+          .then(() => sync(true))
+          .catch(() => undefined);
+      };
+      if (typeof window.requestIdleCallback === "function") {
+        initialSyncIdle = window.requestIdleCallback(runInitialSync, { timeout: 1_500 });
+      } else {
+        initialSyncTimer = window.setTimeout(runInitialSync, 800);
+      }
+    }
+    // Discover newly published sheets while visible; pause in background tabs.
     const contentTimer = window.setInterval(() => {
-      void refreshAutomaticDownloads(user.id).catch(() => undefined);
+      if (!disposed && document.visibilityState !== "hidden" && !browserReportsOffline()) {
+        void import("./offline/coordinator.js")
+          .then(({ refreshAutomaticDownloads }) => refreshAutomaticDownloads(activeUserId))
+          .catch(() => undefined);
+      }
     }, 60_000);
     window.addEventListener("online", reconnect);
     window.addEventListener("focus", resume);
@@ -256,6 +320,8 @@ function App() {
     return () => {
       disposed = true;
       unsubscribe();
+      if (initialSyncIdle && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(initialSyncIdle);
+      window.clearTimeout(initialSyncTimer);
       window.clearTimeout(queuedTimer);
       window.clearInterval(contentTimer);
       window.removeEventListener("online", reconnect);
@@ -264,55 +330,12 @@ function App() {
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("lock-in:offline-queued", queued);
     };
-  }, [user]);
-
-  useEffect(() => {
-    if (!user?.id || user.onboardingRequired || user.welcomeRequired) return;
-    // Materials is a primary destination. Warm both its small route chunk and
-    // its shared server directory after sign-in so tapping the nav does not
-    // begin two cold requests while leaving the previous page on screen.
-    void loadMaterialsPage();
-    void import("./hooks/useCatalogMaterials.js")
-      .then(({ preloadCatalogMaterials }) => preloadCatalogMaterials(user))
-      .catch(() => undefined);
-  }, [user]);
-
-  // Every other sidebar destination is warmed too, one at a time while the
-  // device is idle, so the first tap on each is not spent downloading its code.
-  useEffect(() => {
-    if (!user?.id || user.onboardingRequired || user.welcomeRequired) return undefined;
-    const pages = [
-      () => import("./pages/Dashboard.jsx"),
-      () => import("./pages/Questions.jsx"),
-      () => import("./pages/Review.jsx"),
-      () => import("./pages/Progress.jsx"),
-      () => import("./pages/Notifications.jsx"),
-      () => import("./pages/Settings.jsx"),
-      () => import("./pages/Subscription.jsx"),
-      () => import("./pages/Store.jsx")
-    ];
-    let cancelled = false;
-    let handle = 0;
-    const idle = (callback) => (typeof window.requestIdleCallback === "function"
-      ? window.requestIdleCallback(callback, { timeout: 3000 })
-      : window.setTimeout(callback, 400));
-    const cancelIdle = (id) => (typeof window.cancelIdleCallback === "function" ? window.cancelIdleCallback(id) : window.clearTimeout(id));
-    const next = (index) => {
-      if (cancelled || index >= pages.length) return;
-      handle = idle(() => {
-        pages[index]().catch(() => undefined).finally(() => next(index + 1));
-      });
-    };
-    next(0);
-    return () => {
-      cancelled = true;
-      cancelIdle(handle);
-    };
-  }, [user?.id, user?.onboardingRequired, user?.welcomeRequired]);
+  }, [activeUserId, onboardingRequired, welcomeRequired]);
 
   const refreshActiveAccount = useCallback(async () => {
     try {
       const nextUser = await authApi.me();
+      setVerifiedNavigationId(nextUser.id);
       setUser(nextUser);
       setThemeSettings((current) => mergeRemoteThemeSettings(nextUser.themeSettings, current));
       await loadOperationsSession();
@@ -327,13 +350,43 @@ function App() {
   }, [clearAuthenticatedUi, loadOperationsSession]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = activeTheme;
+    if (!activeUserId) {
+      setActiveStoreTheme(null);
+      clearStoreThemeOverrides();
+      return undefined;
+    }
+    const cached = readAccountThemeCache(activeUserId);
+    if (cached?.activeTheme?.source === "store") {
+      setActiveStoreTheme(cached.activeTheme);
+    } else {
+      setActiveStoreTheme(null);
+      clearStoreThemeOverrides();
+    }
+    if (!online || verifiedNavigationId !== activeUserId || onboardingRequired || welcomeRequired) return undefined;
+    const controller = new AbortController();
+    void import("./lib/themes/syncAccountStore.js")
+      .then(({ syncAccountStore }) => syncAccountStore(activeUserId, cached, controller.signal, setActiveStoreTheme, setLockBalance))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [activeUserId, online, verifiedNavigationId, onboardingRequired, welcomeRequired]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (activeStoreTheme?.source === "store") {
+      void import("./lib/themes/storeThemeRuntime.js").then(({ applyStoreThemeToDocument }) => {
+        if (!cancelled && userRef.current?.id === activeUserId) applyStoreThemeToDocument(activeStoreTheme);
+      }).catch(() => {});
+    } else {
+      clearStoreThemeOverrides();
+      document.documentElement.dataset.theme = activeTheme;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_META_COLORS[activeTheme] || THEME_META_COLORS.night);
+    }
     document.documentElement.dataset.character = themeSettings.character;
     document.documentElement.dataset.appIcon = themeSettings.appIcon;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_META_COLORS[activeTheme] || THEME_META_COLORS.night);
     localStorage.setItem("lock-in.theme", activeTheme);
     localStorage.setItem("lock-in.theme.settings", JSON.stringify(themeSettings));
-  }, [activeTheme, themeSettings]);
+    return () => { cancelled = true; };
+  }, [activeStoreTheme, activeTheme, themeSettings, activeUserId]);
 
   useEffect(() => {
     const selectedIcon = appIconOptions.find((option) => option.id === themeSettings.appIcon) || appIconOptions[0];
@@ -404,21 +457,30 @@ function App() {
   // in place; an actual ended session still clears the protected UI through
   // the normal unauthorized path.
   useEffect(() => {
-    function revalidateRestoredSession(event) {
-      if (!event.persisted || !authenticatedRef.current || sessionRevalidationRef.current) return;
-      const revalidation = refreshActiveAccount()
-        .catch(() => {
-          // Background validation must not replace a usable workspace with a
-          // boot error for a transient network interruption.
-        })
-        .finally(() => {
-          if (sessionRevalidationRef.current === revalidation) sessionRevalidationRef.current = null;
-        });
+    function revalidateRestoredSession(suspendNavigationCache = false) {
+      if (!authenticatedRef.current || sessionRevalidationRef.current) return;
+      if (suspendNavigationCache) setVerifiedNavigationId("");
+      const revalidation = refreshActiveAccount().catch(() => undefined).finally(() => {
+        if (sessionRevalidationRef.current === revalidation) sessionRevalidationRef.current = null;
+      });
       sessionRevalidationRef.current = revalidation;
     }
-    window.addEventListener("pageshow", revalidateRestoredSession);
-    return () => window.removeEventListener("pageshow", revalidateRestoredSession);
-  }, [refreshActiveAccount]);
+    const onPageShow = event => { if (event.persisted && !browserReportsOffline()) revalidateRestoredSession(); };
+    const onStorage = event => {
+      if (event.key === CURRENT_USER_KEY && event.newValue !== String(userRef.current?.id)) revalidateRestoredSession(true);
+    };
+    const onConnected = () => {
+      if (!verifiedNavigationId && !browserReportsOffline()) revalidateRestoredSession();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("online", onConnected);
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("online", onConnected);
+    };
+  }, [refreshActiveAccount, verifiedNavigationId]);
 
   // A transient failure retries a bounded number of times behind a short
   // backoff before the reader is asked to do anything.
@@ -494,7 +556,9 @@ function App() {
       // sign-in form that cannot work without a connection.
       if (browserReportsOffline()) {
         if (window.localStorage.getItem(OFFLINE_PENDING_LOGOUT_KEY)) return { user: null, offline: true };
-        const offlineUser = await restoreOfflineUser().catch(() => null);
+        const offlineUser = await import("./offline/profile.js")
+          .then(({ restoreOfflineUser }) => restoreOfflineUser())
+          .catch(() => null);
         if (offlineUser) return { user: offlineUser, offline: true };
       }
       const pendingLogout = window.localStorage.getItem(OFFLINE_PENDING_LOGOUT_KEY);
@@ -529,7 +593,11 @@ function App() {
         if ("error" in early) throw early.error;
         return early.value;
       }
-      const offlineUser = settled ? null : await restoreOfflineUser().catch(() => null);
+      const offlineUser = settled
+        ? null
+        : await import("./offline/profile.js")
+          .then(({ restoreOfflineUser }) => restoreOfflineUser())
+          .catch(() => null);
       if (!offlineUser) return onlineStart;
       // The server has not answered in time: say so, so reads fall back to
       // downloaded content quickly and the connection probe reports its return.
@@ -537,6 +605,7 @@ function App() {
       void outcome.then(({ value, error }) => {
         if (!active) return;
         if (value) {
+          setVerifiedNavigationId(value.user.id);
           setUser(value.user);
           setThemeSettings((current) => mergeRemoteThemeSettings(value.user.themeSettings, current));
           void loadOperationsSession();
@@ -551,10 +620,14 @@ function App() {
         bootRetryAttemptsRef.current = 0;
         if (offline) {
           setOperationsSessionPending(false);
+          setVerifiedNavigationId(nextUser.id);
           setUser(nextUser);
           return;
         }
-        if (oauthSessionBootRef.current) clearSubscriptionSnapshots();
+        if (oauthSessionBootRef.current) {
+          void import("./lib/subscriptionSession.js").then(({ clearSubscriptionSnapshots }) => clearSubscriptionSnapshots()).catch(() => undefined);
+        }
+        setVerifiedNavigationId(nextUser.id);
         setUser(nextUser);
         setThemeSettings((current) => mergeRemoteThemeSettings(nextUser.themeSettings, current));
         // Study routes need the confirmed user; privileged routes separately
@@ -575,8 +648,10 @@ function App() {
         }
         // A radio can appear online while the server is unreachable. The
         // signed lease, not navigator.onLine, decides whether local study opens.
-        const restored = await restoreOfflineUser().catch(() => null);
-        if (restored && active) { setUser(restored); return; }
+        const restored = await import("./offline/profile.js")
+          .then(({ restoreOfflineUser }) => restoreOfflineUser())
+          .catch(() => null);
+        if (restored && active) { setVerifiedNavigationId(restored.id); setUser(restored); return; }
         // A transient error while restoring a just-backgrounded tab must not
         // replace its visible route with the startup screen. The reader can
         // continue and the next request will revalidate normally.
@@ -593,8 +668,16 @@ function App() {
 
   function applyAuthedUser(nextUser, { newSession = false } = {}) {
     setSessionNotice("");
-    if (newSession) clearSubscriptionSnapshots();
-    if (user?.id && user.id !== nextUser?.id) void forgetOfflineUser(user.id).catch(() => undefined);
+    if (newSession) {
+      void import("./lib/subscriptionSession.js").then(({ clearSubscriptionSnapshots }) => clearSubscriptionSnapshots()).catch(() => undefined);
+    }
+    if (user?.id && user.id !== nextUser?.id) {
+      const previousId = user.id;
+      void import("./offline/profile.js")
+        .then(({ forgetOfflineUser }) => forgetOfflineUser(previousId))
+        .catch(() => undefined);
+    }
+    setVerifiedNavigationId(nextUser.id);
     setUser(nextUser);
     setThemeSettings((current) => mergeRemoteThemeSettings(nextUser.themeSettings, current));
     clearOperationsSession();
@@ -613,7 +696,12 @@ function App() {
   const handleLogout = useCallback(async () => {
     setSessionNotice("");
     const finishLocalLogout = async () => {
-      if (user?.id) await forgetOfflineUser(user.id).catch(() => undefined);
+      if (user?.id) {
+        const accountId = user.id;
+        await import("./offline/profile.js")
+          .then(({ forgetOfflineUser }) => forgetOfflineUser(accountId))
+          .catch(() => undefined);
+      }
       clearAuthenticatedUi();
       return true;
     };
@@ -682,23 +770,29 @@ function App() {
     }
   }, [handleLogout, navigate]);
 
-  const logoutConfirmDialog = (
-    <ConfirmDialog
-      open={logoutConfirmOpen}
-      busy={loggingOut}
-      title={t("auth.logoutConfirmTitle")}
-      message={t("auth.logoutConfirmMessage")}
-      confirmLabel={loggingOut ? t("auth.logoutWorking") : t("common.logout")}
-      onCancel={cancelLogout}
-      onConfirm={() => { void confirmLogout(); }}
-    />
-  );
+  const logoutConfirmDialog = logoutConfirmOpen ? (
+    <Suspense fallback={null}>
+      <ConfirmDialog
+        open={logoutConfirmOpen}
+        busy={loggingOut}
+        title={t("auth.logoutConfirmTitle")}
+        message={t("auth.logoutConfirmMessage")}
+        confirmLabel={loggingOut ? t("auth.logoutWorking") : t("common.logout")}
+        onCancel={cancelLogout}
+        onConfirm={() => { void confirmLogout(); }}
+      />
+    </Suspense>
+  ) : null;
 
   if (["/terms", "/privacy", "/refunds", "/support"].includes(location.pathname)) {
-    return <PublicInfoPage page={location.pathname.slice(1)} />;
+    return (
+      <Suspense fallback={<StartupPending />}>
+        <PublicInfoPage page={location.pathname.slice(1)} />
+      </Suspense>
+    );
   }
 
-  if (booting) return <FullScreenState message="Opening your study room..." startup />;
+  if (booting) return <StartupPending />;
   if (bootError) {
     return (
       <FullScreenState
@@ -715,28 +809,36 @@ function App() {
   // because both act on an account the reader may not be signed in to.
   if (["/confirm-email", "/reset-password"].includes(location.pathname)) {
     const tokenType = location.pathname === "/confirm-email" ? "confirm-email" : "reset-password";
-    return <TokenActionPage type={tokenType} onAccountChanged={refreshActiveAccount} />;
+    return (
+      <Suspense fallback={<StartupPending />}>
+        <TokenActionPage type={tokenType} onAccountChanged={refreshActiveAccount} />
+      </Suspense>
+    );
   }
 
   if (!user) {
     return (
-      <AuthPage
-        onAuthed={applyAuthedUser}
-        notice={sessionNotice}
-        onDismissNotice={() => setSessionNotice("")}
-      />
+      <Suspense fallback={<StartupPending />}>
+        <AuthPage
+          onAuthed={applyAuthedUser}
+          notice={sessionNotice}
+          onDismissNotice={() => setSessionNotice("")}
+        />
+      </Suspense>
     );
   }
 
   if (user.onboardingRequired) {
     return (
       <>
-        <AuthPage
-          key={user.usernameRequired ? "username" : user.requiredProfileFields.join("-")}
-          completionUser={user}
-          onAuthed={applyAuthedUser}
-          onSignOut={requestLogout}
-        />
+        <Suspense fallback={<StartupPending />}>
+          <AuthPage
+            key={user.usernameRequired ? "username" : user.requiredProfileFields.join("-")}
+            completionUser={user}
+            onAuthed={applyAuthedUser}
+            onSignOut={requestLogout}
+          />
+        </Suspense>
         {logoutConfirmDialog}
       </>
     );
@@ -744,28 +846,83 @@ function App() {
 
   if (user.welcomeRequired) {
     return (
-      <SubscriptionSessionProvider key={user.id} user={user}>
-        <Suspense fallback={null}>
-          <WelcomeOnboarding user={user} onUserUpdate={setUser} onThemeSettingsChange={updateThemeSettings} />
-        </Suspense>
-      </SubscriptionSessionProvider>
+      <Suspense fallback={<StartupPending />}>
+        <SubscriptionSessionProvider key={user.id} user={user}>
+          <Suspense fallback={null}>
+            <WelcomeOnboarding user={user} onUserUpdate={setUser} onThemeSettingsChange={updateThemeSettings} />
+          </Suspense>
+        </SubscriptionSessionProvider>
+      </Suspense>
+    );
+  }
+
+  if (StarmoLivingLab && location.pathname === "/starmo-lab") {
+    return <Suspense fallback={<FullScreenState message="Opening Starmo Living Lab…" />}>
+      <StarmoLivingLab />
+    </Suspense>;
+  }
+
+  if (MotionLab && location.pathname === "/motion-lab") {
+    return <Suspense fallback={<FullScreenState message="Opening Motion Lab…" />}>
+      <MotionLab />
+    </Suspense>;
+  }
+
+  if (MotionShowcase && location.pathname === "/motion-showcase") {
+    if (operationsSessionPending) return <FullScreenState message="Checking preview access…" />;
+    if (!hasOperationalCapability(operationsSession, "overview.view")) return <Navigate to="/dashboard" replace />;
+    return <Suspense fallback={<FullScreenState message="Opening Motion Showcase…" />}>
+      <MotionShowcase />
+    </Suspense>;
+  }
+
+  if (/^\/(admin|operations)(?:\/|$)/.test(location.pathname)) {
+    return (
+      <Suspense fallback={<StartupPending />}>
+        <SubscriptionSessionProvider key={user.id} user={user}>
+          <Suspense fallback={null}>
+            <PolicyNotice user={user} onAccepted={setUser} />
+          </Suspense>
+          <ErrorBoundary resetKey={location.pathname}>
+            <RouteLoadingBoundary>
+              <Routes>
+                <Route element={<ProtectedRoute user={user} operationsSession={operationsSession} operationsSessionPending={operationsSessionPending} />}>
+                  <Route path="/admin/*" element={<OperationsAdmin operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} onLogout={requestLogout} />} />
+                  <Route path="/operations/*" element={<OperationsAdmin operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} onLogout={requestLogout} />} />
+                </Route>
+              </Routes>
+            </RouteLoadingBoundary>
+          </ErrorBoundary>
+          {logoutConfirmDialog}
+        </SubscriptionSessionProvider>
+      </Suspense>
     );
   }
 
   return (
+    <Suspense fallback={<StartupPending />}>
     <SubscriptionSessionProvider key={user.id} user={user}>
-      <>
+      <NavigationDataProvider scope={verifiedNavigationId === user.id ? JSON.stringify([user.id, user.cohort?.id, locale]) : ""}>
+      <NotificationInboxProvider key={user.id} userId={verifiedNavigationId === user.id ? user.id : ""}>
       {/* The dashboard shows offline status inline, in its own content flow. */}
-      {!["/", "/dashboard"].includes(location.pathname) && <OfflineIndicator userId={user.id} />}
-      <WhatsNew user={user} suppressed={inFocusWorkspace} />
-      <Shell user={user} operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} onLogout={requestLogout} notificationVersion={notificationVersion} onNotificationsChanged={() => setNotificationVersion((version) => version + 1)} storeCartCount={storeCartCount} lockBalance={lockBalance} storeCommerceEnabled={false}>
-        {!inFocusWorkspace && <PolicyNotice user={user} onAccepted={setUser} />}
+      {!["/", "/dashboard"].includes(location.pathname) && (
+        <Suspense fallback={null}>
+          <OfflineIndicator userId={user.id} />
+        </Suspense>
+      )}
+      <Suspense fallback={null}>
+        <WhatsNew user={user} suppressed={inFocusWorkspace} />
+      </Suspense>
+      <Suspense fallback={<StartupPending />}>
+      <Shell user={user} operationsSession={operationsSession} theme={activeTheme} onThemeChange={setManualTheme} onLogout={requestLogout} storeCartCount={storeCartCount} lockBalance={lockBalance} storeCommerceEnabled={false}>
+        {!inFocusWorkspace && (
+          <Suspense fallback={null}>
+            <PolicyNotice user={user} onAccepted={setUser} />
+          </Suspense>
+        )}
         <ErrorBoundary resetKey={location.pathname}>
-        {/* Returning from background must keep the shell stable: navigations
-            are transitions, so a route chunk resolves in place and the screen
-            the reader is on stays up. The fallback is only reached on a cold
-            first render, and waits before showing the route's skeleton. */}
-        <Suspense fallback={<DeferredLoadingPanel />}>
+        {/* HashRouter commits at once while the shell keeps the navigation in place. */}
+        <RouteLoadingBoundary>
           <Routes>
               <Route element={<ProtectedRoute user={user} operationsSession={operationsSession} operationsSessionPending={operationsSessionPending} />}>
                 <Route path="/" element={<Dashboard user={user} themeSettings={themeSettings} activeTheme={activeTheme} />} />
@@ -773,6 +930,7 @@ function App() {
                 <Route path="/my-group" element={<MyGroup />} />
                 <Route path="/study-plan/*" element={<StudyPlanEntry key={`${user.id}-${user.cohort?.id || ""}`} user={user} />} />
                 <Route path="/materials" element={<Materials user={user} />} />
+                <Route path="/materials/extra/:destinationId/:documentId/workspace" element={<CatalogFocusWorkspace user={user} variant="curriculum" />} />
                 <Route path="/materials/summaries" element={<MySummariesPage />} />
                 <Route path="/materials/catalog" element={<NotFoundPage variant="material-catalog" />} />
                 <Route path="/materials/catalog/:materialSlug" element={<CatalogMaterialSheets user={user} />} />
@@ -813,33 +971,50 @@ function App() {
                 <Route path="/ranked/*" element={<Ranked />} />
                 <Route path="/bookmarks" element={<Bookmarks />} />
                 <Route path="/progress" element={<Progress user={user} />} />
+                <Route path="/memory" element={<LearningMemory />} />
+                <Route path="/bundles/:bundleId" element={<PersonalBundleView />} />
                 <Route path="/weekly-summary" element={<WeeklySummaryPage />} />
                 <Route path="/analysis" element={<AnalysisPage />} />
                 <Route path="/analysis/:id" element={<BiweeklyDetail type="analysis" />} />
                 <Route path="/progression" element={<Progress user={user} />} />
                 <Route path="/achievements" element={<Achievements />} />
-                <Route path="/notifications" element={<Notifications user={user} onNotificationsChanged={() => setNotificationVersion((version) => version + 1)} />} />
-                <Route path="/store" element={<Store commerceEnabled={false} onLockBalanceChange={setLockBalance} onCartCountChange={setStoreCartCount} />} />
+                <Route path="/notifications" element={<Notifications />} />
+                <Route path="/store" element={<Store user={user} onLockBalanceChange={setLockBalance} onCartCountChange={setStoreCartCount} onActiveThemeApplied={setActiveStoreTheme} />} />
                 <Route path="/profile" element={<Profile user={user} onUserUpdate={setUser} />} />
                 <Route path="/security" element={<Navigate to="/settings" replace />} />
                 <Route path="/subscription" element={<Subscription onPoliciesAccepted={setUser} />} />
-                <Route path="/settings" element={<Settings user={user} onUserUpdate={setUser} settings={themeSettings} activeTheme={activeTheme} onSettingsChange={updateThemeSettings} onSignedOut={clearAuthenticatedUi} />} />
-                <Route path="/admin/*" element={<OperationsAdmin operationsSession={operationsSession} />} />
+                {import.meta.env.VITE_WALLET_PILOT === "true" && <Route path="/wallet" element={<WalletPilot />} />}
+                <Route path="/settings" element={<Settings user={user} onUserUpdate={setUser} settings={themeSettings} activeTheme={activeTheme} activeStoreTheme={activeStoreTheme} onActiveThemeApplied={setActiveStoreTheme} onSettingsChange={updateThemeSettings} onSignedOut={clearAuthenticatedUi} />} />
                 {/* Same content.view gate as /creator; /admin/* also requires the administrator role. */}
                 <Route path="/creator/*" element={<Navigate to="/operations/admin/content" replace />} />
                 <Route path="/moderation/*" element={<Moderation user={user} />} />
-                <Route path="/operations/*" element={<OperationsAdmin operationsSession={operationsSession} />} />
               </Route>
               <Route path="*" element={<NotFoundPage />} />
           </Routes>
-          </Suspense>
+          </RouteLoadingBoundary>
         </ErrorBoundary>
       </Shell>
-      {!inLockInMode && !inFocusWorkspace && user && <WeeklyReadyToast />}
-      {!inLockInMode && !inFocusWorkspace && sessionNotice && <ReminderToast title="Session" icon="alert-triangle" message={sessionNotice} onDismiss={() => setSessionNotice("")} />}
+      </Suspense>
+      {!inLockInMode && !inFocusWorkspace && user && (
+        <Suspense fallback={null}>
+          <WeeklyReadyToast />
+        </Suspense>
+      )}
+      {!inLockInMode && !inFocusWorkspace && sessionNotice && (
+        <Suspense fallback={null}>
+          <ReminderToast title="Session" icon="alert-triangle" message={sessionNotice} onDismiss={() => setSessionNotice("")} />
+        </Suspense>
+      )}
+      {user && (
+        <Suspense fallback={null}>
+          <StudyTrackingFeedbackToast />
+        </Suspense>
+      )}
       {logoutConfirmDialog}
-      </>
+      </NotificationInboxProvider>
+      </NavigationDataProvider>
     </SubscriptionSessionProvider>
+    </Suspense>
   );
 }
 

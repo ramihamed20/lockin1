@@ -1,5 +1,32 @@
+import hashlib
+
 import pytest
 from django.db import connection
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--ci-shard", default=None, help="Deterministic file shard N/TOTAL")
+
+
+def _select_ci_shard(config: pytest.Config, items: list[pytest.Item]) -> None:
+    shard = config.getoption("--ci-shard")
+    if shard is None:
+        return
+    try:
+        index, total = (int(part) for part in shard.split("/"))
+        if not 1 <= index <= total:
+            raise ValueError
+    except ValueError as exc:
+        raise pytest.UsageError("--ci-shard must be N/TOTAL with 1 <= N <= TOTAL") from exc
+    selected: list[pytest.Item] = []
+    deselected: list[pytest.Item] = []
+    for item in items:
+        # Keep a file's fixtures together; every file belongs to exactly one shard.
+        path = item.nodeid.split("::", 1)[0]
+        bucket = int.from_bytes(hashlib.sha256(path.encode()).digest()[:8], "big")
+        (selected if bucket % total == index - 1 else deselected).append(item)
+    items[:] = selected
+    config.hook.pytest_deselected(items=deselected)
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -10,7 +37,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     tests fail there for reasons that say nothing about the code. PostgreSQL CI
     remains the authority for them; see config/settings/test.py.
     """
-    del config
+    _select_ci_shard(config, items)
     if connection.vendor == "postgresql":
         return
     skip = pytest.mark.skip(reason="requires PostgreSQL row locking")

@@ -21,6 +21,7 @@ from apps.subscriptions.services import transition_subscription
 from .models import Refund, RefundClaim, RefundTransition
 from .policy import voluntary_rate
 from .services import request_refund
+from .wallet_claims import wallet_refund_access, wallet_refunds_enabled
 
 
 class Allocation(TypedDict):
@@ -269,7 +270,7 @@ def review_claim(
     from apps.subscriptions.models import SubscriptionAccount
 
     SubscriptionAccount.objects.select_for_update().get(id=stub.payment.account_id)
-    Subscription.objects.select_for_update().get(id=stub.payment.subscription_id)
+    subscription = Subscription.objects.select_for_update().get(id=stub.payment.subscription_id)
     claim = (
         RefundClaim.objects.select_for_update(of=("self",))
         .select_related("payment__installment_agreement", "user")
@@ -290,6 +291,19 @@ def review_claim(
             or claim.remedy == "extension"
         ):
             raise ValueError("This request cannot be approved for a transfer.")
+        wallet_managed = claim.payment.method == Payment.Method.WALLET
+        if wallet_managed and actor.pk == claim.user_id:
+            raise ValueError("An independent reviewer must approve a wallet claim.")
+        related_payments = Payment.objects.filter(subscription_id=claim.payment.subscription_id)
+        if wallet_managed and wallet_refunds_enabled():
+            wallet_refund_access(claim=claim, subscription=subscription)
+        elif related_payments.filter(method=Payment.Method.WALLET).exists() and (
+            related_payments.count() > 1 or claim.payment.installment_agreement_id
+        ):
+            raise ValueError(
+                "Wallet renewal or installment claim needs segment-aware "
+                "financial review; request retained."
+            )
         claim.allocations = allocation_quote(
             claim.payment, kind=claim.kind, received_at=claim.received_at
         )
@@ -314,7 +328,7 @@ def review_claim(
             )
         # A payment error refunds only the wrong payment; the purchase it belongs
         # to, its access and its earlier installments stay as they are.
-        if claim.kind != RefundClaim.Kind.PAYMENT_ERROR:
+        if claim.kind != RefundClaim.Kind.PAYMENT_ERROR and not wallet_managed:
             _cancel_purchase(claim, actor)
         claim.status = (
             RefundClaim.Status.APPROVED
@@ -322,6 +336,8 @@ def review_claim(
             else RefundClaim.Status.RESOLVED
         )
     elif action == "complete":
+        if claim.payment.method == Payment.Method.WALLET:
+            raise ValueError("Wallet claims require the dedicated wallet refund workflow.")
         if before != RefundClaim.Status.APPROVED or not transfer_reference.strip():
             raise ValueError("Approve the request and supply the actual transfer reference first.")
         if agreed_alternative:

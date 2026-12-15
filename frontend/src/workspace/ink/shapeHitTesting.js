@@ -45,6 +45,23 @@ export function shapeOutlines(shape) {
       const angle = (index / ELLIPSE_SEGMENTS) * Math.PI * 2;
       return { x: x + width / 2 + Math.cos(angle) * width / 2, y: y + height / 2 + Math.sin(angle) * height / 2 };
     });
+  } else if (shape.shape === "star") {
+    const vertices = Array.from({ length: 5 }, (_, i) => ({
+      x: Math.cos(-Math.PI / 2 + i * 2 * Math.PI / 5),
+      y: Math.sin(-Math.PI / 2 + i * 2 * Math.PI / 5)
+    }));
+    const minX = Math.min(...vertices.map(p => p.x)), maxX = Math.max(...vertices.map(p => p.x));
+    const minY = Math.min(...vertices.map(p => p.y)), maxY = Math.max(...vertices.map(p => p.y));
+    points = [0, 2, 4, 1, 3].map(i => ({
+      x: x + (vertices[i].x - minX) / (maxX - minX) * width,
+      y: y + (vertices[i].y - minY) / (maxY - minY) * height
+    }));
+  } else if (shape.shape === "zigzag") {
+    const horizontal = width >= height;
+    points = Array.from({ length: 11 }, (_, i) => horizontal
+      ? { x: x + width * i / 10, y: y + (i % 2 ? 0 : height) }
+      : { x: x + (i % 2 ? width : 0), y: y + height * i / 10 });
+    return [{ points, closed: false }];
   } else if (shape.shape === "triangle") {
     points = [{ x: x + width / 2, y }, { x: x + width, y: y + height }, { x, y: y + height }];
   } else if (shape.shape === "polygon") {

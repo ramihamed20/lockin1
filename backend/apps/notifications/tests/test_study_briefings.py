@@ -302,3 +302,17 @@ def test_required_bypasses_quiet_and_scheduled_push_expires_in_two_hours():
     expires = datetime.fromisoformat(json.loads(send.call_args.kwargs["data"])["expires_at"])
     assert expires == NOW + timedelta(hours=2)
     assert send.call_args.kwargs["ttl"] == 5400
+
+
+def test_nearby_study_target_is_included_without_extra_notifications():
+    user = create_user()
+    scheduled(user, study_enabled=True, review_enabled=False)
+    with patch(
+        "apps.study_plans.reminders.daily_plan_briefing",
+        return_value={"count": 0, "minutes": 0, "upcoming_exam_days": 1},
+    ):
+        assert run()["created"] == 1
+    notice = Notification.objects.get(recipient=user)
+    assert notice.target_route == "/study-plan"
+    assert "tomorrow" in notice.body or "غدًا" in notice.body
+    assert run()["created"] == 0

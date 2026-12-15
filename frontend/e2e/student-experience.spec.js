@@ -103,6 +103,7 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     const panel = page.locator("#settings-reminder");
     const checks = panel.getByRole("checkbox");
     await checks.nth(0).check();
+    await panel.locator(".study-alert-advanced > summary").click();
     await checks.nth(2).check();
     await checks.nth(3).check();
     await panel.locator("select").first().selectOption("4");
@@ -120,6 +121,7 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     expect(state.reminderWrites[0]).toMatchObject({ review_enabled: true, weekly_enabled: true, weekly_day: 4, quiet_enabled: true, push_preview: false, weekdays: [0, 2, 3, 4, 5, 6] });
     await expect(panel.locator(".study-alert-schedule")).toBeVisible();
     await page.reload();
+    await panel.locator(".study-alert-advanced > summary").click();
     await expect(panel.getByRole("checkbox").nth(2)).toBeChecked();
     await expect(panel.locator(".study-alert-days button").nth(1)).toHaveAttribute("aria-pressed", "false");
     await panel.getByRole("button", { name: config.locale === "ar" ? "إيقاف تنبيهات الدراسة لمدة 24 ساعة" : "Pause study alerts for 24 hours", exact: true }).click();
@@ -130,8 +132,8 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     await expect.poll(() => state.reminderWrites.length).toBe(3);
     expect(state.reminderWrites[2].pause_hours).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    const targets = await panel.locator(".study-alert-days button, .study-alert-toggle, .study-alert-actions button").evaluateAll(elements => elements.map(el => el.getBoundingClientRect().height));
-    expect(targets.every(height => height >= 44)).toBe(true);
+    // Measure actual hit targets after the press animation and layout settle.
+    await expect.poll(() => panel.locator(":is(.study-alert-days button, .study-alert-toggle, .study-alert-actions button):visible").evaluateAll(elements => elements.filter(el => el.getBoundingClientRect().height < 44).map(el => ({ text: el.textContent.trim(), height: el.getBoundingClientRect().height })))).toEqual([]);
   });
 
   test(`daily reminder saves the account schedule without requesting device permission — ${config.locale}`, async ({ page, context }) => {
@@ -146,9 +148,9 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     await page.setViewportSize({ width: config.width, height: config.height });
     await page.goto("/#/settings?section=notifications");
     const panel = page.locator("#settings-reminder");
-    await expect(panel.locator('input[type="time"]')).toHaveValue("18:00");
-    await panel.getByRole("checkbox", { name: config.locale === "ar" ? "تفعيل التنبيهات الدراسية المجدولة" : "Enable scheduled study notifications", exact: true }).check();
-    await panel.locator('input[type="time"]').fill("20:30");
+    await panel.locator(".study-alert-fields > .study-alert-toggle input").check();
+    await expect(panel.locator('.study-alert-main-time input')).toHaveValue("18:00");
+    await panel.locator('.study-alert-main-time input').fill("20:30");
     await panel.getByRole("button", { name: config.locale === "ar" ? "حفظ" : "Save", exact: true }).click();
     await expect.poll(() => state.reminderWrites.length).toBe(1);
     expect(state.reminderWrites[0]).toMatchObject({ enabled: true, time: "20:30", timezone: "Africa/Tripoli", locale: config.locale, expected_revision: 0, study_enabled: true, review_enabled: false, weekly_enabled: false, weekdays: [0, 1, 2, 3, 4, 5, 6] });
@@ -163,6 +165,37 @@ test("notification feed is usable even when its unread summary fails", async ({ 
   await page.goto("/#/notifications");
   await expect(page.getByText("New sheet ready", { exact: true })).toBeVisible();
   await expect(page.locator(".notification-feed .notification-row")).toHaveCount(1);
+});
+
+test("the first bell opening uses the prefetched feed, even when the summary fails", async ({ page, context }) => {
+  await server(context);
+  let requests = 0;
+  const isFeed = request => {
+    const url = new URL(request.url());
+    return request.method() === "GET" && url.pathname === "/api/v1/notifications" && !url.searchParams.has("unread");
+  };
+  page.on("request", request => { if (isFeed(request)) requests += 1; });
+  await page.addInitScript(() => {
+    window.__bellLoadingSeen = false;
+    new MutationObserver(() => {
+      if (document.querySelector(".notifications-dropdown .notifications-loading")) window.__bellLoadingSeen = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const prefetched = page.waitForResponse(response => response.ok() && isFeed(response.request()));
+  await page.goto("/#/");
+  await prefetched;
+  await expect(page.locator("#startup-intro")).toHaveCount(0, { timeout: 15000 });
+  const bell = page.locator(".notification-bell");
+  const panel = page.locator(".notifications-dropdown");
+  for (let visit = 0; visit < 2; visit += 1) {
+    await bell.click();
+    await expect(panel.getByText("New sheet ready", { exact: true })).toBeVisible();
+    await expect(panel.locator(".notifications-loading")).toHaveCount(0);
+    await bell.click();
+    await expect(panel).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => window.__bellLoadingSeen)).toBe(false);
+  expect(requests).toBe(1);
 });
 
 test("first visit reaches sign-in without dismissing an installation screen", async ({ page, context }) => {

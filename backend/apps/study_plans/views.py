@@ -63,12 +63,24 @@ class StudyPlanView(APIView):
                 user=user,
                 scheduled_date__range=(start, end),
                 status__in=("planned", "completed"),
-            ).select_related("catalog_document", "review_item", "planner_run", "catalog_subject")
+            ).select_related(
+                "catalog_document",
+                "review_item",
+                "planner_run",
+                "catalog_subject",
+                "content_version__learning_object",
+            )
         )
         today = plan_today(profile)
         overdue = StudyPlanItem.objects.filter(
             user=user, status="planned", scheduled_date__lt=today
-        ).select_related("catalog_document", "review_item", "planner_run", "catalog_subject")
+        ).select_related(
+            "catalog_document",
+            "review_item",
+            "planner_run",
+            "catalog_subject",
+            "content_version__learning_object",
+        )
         completed_count = 0
         planned_minutes = 0
         completed_minutes = 0
@@ -168,14 +180,34 @@ class StudyPlanItemCollectionView(APIView):
 class StudyPlanItemDetailView(APIView):
     def _item(self, request: Request, item_id: UUID) -> StudyPlanItem:
         return get_object_or_404(
-            StudyPlanItem.objects.exclude(status="superseded"), id=item_id, user=_user(request)
+            StudyPlanItem.objects.exclude(status__in=("superseded", "dismissed")),
+            id=item_id,
+            user=_user(request),
         )
+
+    @staticmethod
+    def _reject_v3_managed(item: StudyPlanItem) -> Response | None:
+        if item.pool_item_id is not None or item.plan_revision_id is not None:
+            return Response(
+                {
+                    "detail": (
+                        "This task is managed by Study Plan 3.0 "
+                        "and cannot be modified via legacy endpoints."
+                    ),
+                    "code": "v3_managed_task",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        return None
 
     @transaction.atomic
     def patch(self, request: Request, item_id: UUID) -> Response:
         user = _user(request)
         User.objects.select_for_update().get(pk=user.pk)
         item = self._item(request, item_id)
+        blocked = self._reject_v3_managed(item)
+        if blocked is not None:
+            return blocked
         serializer = StudyPlanItemUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         changes = dict(serializer.validated_data)
@@ -208,7 +240,19 @@ class StudyPlanItemDetailView(APIView):
         if item.scheduled_date != previous_date or item.duration_minutes > previous_minutes:
             validate_day(user, item.scheduled_date, item.duration_minutes, exclude=item.pk)
         if previous_status == "completed" and item.status == "planned":
-            item.completed_page_end = None
+            from django.db.models import Max
+
+            from .models import StudyEvidence
+
+            confirmed_end = StudyEvidence.objects.filter(
+                user=user, task=item, page_end__isnull=False
+            ).aggregate(max_end=Max("page_end"))["max_end"]
+            if confirmed_end is None:
+                item.completed_page_end = None
+            else:
+                item.completed_page_end = (
+                    min(confirmed_end, item.page_end) if item.page_end else confirmed_end
+                )
         if item.status != previous_status:
             item.status_changed_at = timezone.now()
             item.completed_at = (
@@ -222,10 +266,30 @@ class StudyPlanItemDetailView(APIView):
     def delete(self, request: Request, item_id: UUID) -> Response:
         User.objects.select_for_update().get(pk=_user(request).pk)
         item = self._item(request, item_id)
+        blocked = self._reject_v3_managed(item)
+        if blocked is not None:
+            return blocked
         expected = request.query_params.get("revision")
         if expected is not None and expected != str(item.revision):
             raise PlanChanged()
-        item.delete()
+        # Planner-managed tasks become explicit tombstones so replanning never
+        # silently resurrects deleted work (T16); manual items preserve v1 delete.
+        if item.planning_key:
+            item.status = StudyPlanItem.Status.DISMISSED
+            item.status_changed_at = timezone.now()
+            item.generated_slot = None
+            item.revision += 1
+            item.save(
+                update_fields=[
+                    "status",
+                    "status_changed_at",
+                    "generated_slot",
+                    "revision",
+                    "updated_at",
+                ]
+            )
+        else:
+            item.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

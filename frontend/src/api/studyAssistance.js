@@ -24,6 +24,10 @@ export const studyAssistanceApi = {
   }
 };
 
+function integerOr(value, fallback) {
+  return typeof value === "number" && Number.isInteger(value) ? value : fallback;
+}
+
 export const studyAssistanceAdminApi = {
   async importContext(sheetId, edition, view, signal) {
     return objectPayload(await request(adminPath(sheetId) + "/import" + buildQueryString({ edition, view }), { signal }), "Import context could not be loaded.");
@@ -33,11 +37,24 @@ export const studyAssistanceAdminApi = {
       method: "POST", body: { payload, publish, ...(previewToken ? { preview_token: previewToken } : {}) }, allowOfflineQueue: false
     }), "Cards could not be imported.");
   },
-  /** @param {string} sheetId @param {{edition?: string, view?: string, signal?: AbortSignal}} [options] */
+  /** @param {string} sheetId @param {{edition?: string, view?: string, page?: number, pageSize?: number, signal?: AbortSignal}} [options] */
   async list(sheetId, options = {}) {
-    const { edition = "university", view = "study", signal } = options;
-    const payload = objectPayload(await request(adminPath(sheetId) + buildQueryString({ edition, view }), { signal }), "Study help could not be loaded.");
-    return { results: Array.isArray(payload.results) ? payload.results : [], version_id: String(payload.version_id || ""), available: payload.available === true, page_count: typeof payload.page_count === "number" ? payload.page_count : null };
+    const { edition = "university", view = "study", page = 1, pageSize = 100, signal } = options;
+    const payload = objectPayload(await request(adminPath(sheetId) + buildQueryString({ edition, view, page, page_size: pageSize }), { signal }), "Study help could not be loaded.");
+    return {
+      results: Array.isArray(payload.results) ? payload.results : [],
+      version_id: String(payload.version_id || ""),
+      available: payload.available === true,
+      page_count: typeof payload.page_count === "number" ? payload.page_count : null,
+      total_count: integerOr(payload.total_count, 0),
+      published_count: integerOr(payload.published_count, 0),
+      published_page_count: integerOr(payload.published_page_count, 0),
+      draft_count: integerOr(payload.draft_count, 0),
+      next_position: integerOr(payload.next_position, 0),
+      page: integerOr(payload.page, page),
+      page_size: integerOr(payload.page_size, pageSize),
+      has_next: payload.has_next === true
+    };
   },
   async save(sheetId, ideaId, body) {
     const path = adminPath(sheetId) + (ideaId ? "/" + encodeURIComponent(ideaId) : "");

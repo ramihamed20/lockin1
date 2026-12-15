@@ -1,3 +1,4 @@
+import "../styles/route-workspace.css";
 import "./bookmarks.css";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -14,7 +15,7 @@ import { useI18n } from "../components/I18nProvider.jsx";
 export default function Bookmarks() {
   const { t } = useI18n();
   const [page, setPage] = useState(1);
-  const bookmarks = useAsyncData(() => progressApi.listBookmarks({ page }), [page], { cacheKey: `bookmarks:${page}` });
+  const bookmarks = useAsyncData(signal => progressApi.listBookmarks({ page, signal }), [page], { cacheKey: `bookmarks:${page}` });
   const [confirmItem, setConfirmItem] = useState(null);
   const [mutationError, setMutationError] = useState(null);
   const [removing, setRemoving] = useState(false);
@@ -38,7 +39,7 @@ export default function Bookmarks() {
     }
   }
 
-  if (bookmarks.loading) return <Page width="reading" title="Bookmarks" showHeading><LoadingPanel variant="list" /></Page>;
+  if (bookmarks.loading) return <Page width="reading" title="Bookmarks" showHeading><LoadingPanel variant="list" routePending /></Page>;
   if (bookmarks.error) return <Page width="reading" title="Bookmarks" showHeading><ErrorPanel message={bookmarks.errorDetails || bookmarks.error} onRetry={bookmarks.reload} /></Page>;
 
   return (

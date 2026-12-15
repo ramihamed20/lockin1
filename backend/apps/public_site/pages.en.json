@@ -1,0 +1,1942 @@
+{
+  "home": {
+    "label": "Home",
+    "heading": "Everything in sync.",
+    "lead": "Lock-in is an independent educational platform for students, currently available in Libya. It brings together course sheets, a PDF reader, Active Study, practice questions, mistake review and study planning.",
+    "title": "Lock-in | Educational platform for students in Libya",
+    "description": "Read course sheets, annotate PDFs, practise with Active Study and available past questions, revisit mistakes and plan your study on Lock-in in Libya.",
+    "image": "workspace",
+    "blocks": [
+      {
+        "heading": "A platform connecting the steps of studying",
+        "text": "Studying begins with reading but does not end at the last page. In Lock-in, move between reading, annotations, assessment and review according to the tools available for the subject. If you need to understand a term, consult translation or a companion idea when provided. If you want to check your understanding, use Active Study or independent practice. Planning and progress indicators help organise the next step."
+      },
+      {
+        "heading": "Start in the way that suits you",
+        "text": "Begin with a new sheet, a question you want to answer or daily review. You do not need to use every tool in every session. Try reading a section, answering related questions and returning to mistakes later. Explore the feature guides to learn how each tool works, or open the interactive showcase to see the interface and illustrated examples."
+      },
+      {
+        "heading": "Who can access it now?",
+        "text": "Lock-in's educational identity is not limited to one discipline or institution. Current registration and content depend on open study paths, including medicine and dentistry in Libya. Check the current registration list and available plans before subscribing."
+      }
+    ]
+  },
+  "features": {
+    "label": "Features",
+    "heading": "Explore Lock-in study features",
+    "lead": "Explore tools that connect reading, understanding, practice and revision in one workflow.",
+    "title": "Study and review features | Lock-in",
+    "description": "Explore Active Study, Pomodoro, the PDF reader, question banks, translation, Study Companion, the Review Center and study planning.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Reading and understanding",
+        "text": "The reader brings course sheets and annotations into one workspace. Where translation or Study Companion is available, students can consult meanings or accompanying ideas without separating them from the original page. Split screen supports comparison where available, and published summaries help revisit key ideas."
+      },
+      {
+        "heading": "Practice and review",
+        "text": "Active Study connects reading sections with checkpoints. Students can also choose customization or Pomodoro on supported sheets, or open independent question banks. The Review Center collects recorded questions needing follow-up and offers Weekly Recall when an eligible session is ready."
+      },
+      {
+        "heading": "Planning and motivation",
+        "text": "Study Plan organises tasks using the path's available settings. Progress and points reflect recorded activity, and standings may appear under Rank Mode's rules. These tools support organisation and tracking, rather than replacing academic assessment or understanding."
+      },
+      {
+        "heading": "Which study tool should you choose?",
+        "text": "For unfamiliar material, start with the reader and available Companion or translation content. To check understanding of the section just read, use Active Study. For material you have already studied, select a relevant question bank. When errors recur, return to Review. Study Plan organizes these activities rather than performing them for you."
+      },
+      {
+        "heading": "Active Study or independent questions?",
+        "text": "Active Study starts with a sheet and checkpoints after reading according to the selected mode. Question banks start from the question source and subject, with independent practice where permitted. Written Questions require producing an answer instead of selecting an option; Review uses eligible questions from recorded practice."
+      },
+      {
+        "heading": "Translation, Companion and intelligent features",
+        "text": "Translation helps with the language of a passage, while Study Companion supplies page-linked educational ideas. AI-assisted marking and other intelligent functions have separate availability controls. Companion content or a practice button does not establish that open AI chat or a knowledge map is enabled for your account."
+      },
+      {
+        "heading": "Progress, rankings and planning",
+        "text": "Progress reports recorded activity, while Rank Mode presents participant standings within the displayed scope and rules. Study Plan schedules future work using available options, whereas Review focuses on eligible previous practice. These indicators are not university marks or comprehensive measures of academic ability."
+      }
+    ]
+  },
+  "pricing": {
+    "label": "Pricing",
+    "heading": "Lock-in subscriptions and pricing",
+    "lead": "Check the plans offered for your study path, their duration and what they include before subscribing.",
+    "title": "Subscription plans and prices in Libya | Lock-in",
+    "description": "See published Lock-in prices in Libyan dinars and compare full-access and questions-only plans where offered.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "How to compare plans",
+        "text": "Begin by identifying the study path you want to join, then read the offered plans and durations. If a questions-only plan is available, check the practice and review it includes. If you need sheets and reader tools, consult full-access details and included content. Price alone is not enough to compare plans; access rights should match your needs."
+      },
+      {
+        "heading": "Subscription steps",
+        "text": "Open your account, verify your study path and go to Subscription to choose an available offer. Follow the payment instructions shown to you and review the amount and duration before submitting. If the payment method requires review or confirmation, do not assume access is active before the platform shows its status. Contact support if the amount differs or the request status is unclear."
+      },
+      {
+        "heading": "Source of prices",
+        "text": "Prices come from published offers and may vary by path, duration, eligibility and temporary promotions. The subscription page in your account is the reference for your actual offer. This guide does not promise an amount that is not supplied by current data or renewal of an expired promotion."
+      },
+      {
+        "heading": "Understanding free access and offers",
+        "text": "An access policy may provide particular content or a limited access period without a full subscription. Check what your account shows for each sheet or question source. Free access does not mean all tools or resources are unlocked. Offers vary by path and time; this guide does not announce a specific offer or expiry date."
+      }
+    ]
+  },
+  "how-it-works": {
+    "label": "How it works",
+    "heading": "How do you study with Lock-in?",
+    "lead": "Start with your study path and choose a workflow: learning a new sheet, practising questions or revising before an exam.",
+    "title": "How to use Lock-in step by step | Lock-in",
+    "description": "Learn how to register, read course sheets, use Active Study, practise questions and revise on Lock-in.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "1. Choose your study path",
+        "text": "Register in an open path matching your details. The path determines accessible subjects, sheets and questions. Review the options before subscribing rather than assuming all content is available to everyone."
+      },
+      {
+        "heading": "2. Start with the source",
+        "text": "Open the subject, sheet and available edition. Read a section, annotate the relevant location and identify what needs more understanding."
+      },
+      {
+        "heading": "3. Understand before testing",
+        "text": "Use translation or Study Companion on supported pages, then try explaining the idea in your own words. Return to the original text when confused."
+      },
+      {
+        "heading": "4. Test what you read",
+        "text": "Choose Active Study or Pomodoro if the sheet supports it, or use an available question bank. Answer before revealing feedback to discover what you can retrieve."
+      },
+      {
+        "heading": "5. Review regularly",
+        "text": "Return to the Review Center when questions are due, and read explanations where available. Use Weekly Recall when a session is ready, and consult the source if an error persists."
+      },
+      {
+        "heading": "6. Organise the next step",
+        "text": "Review your study plan and progress indicators where available. Choose a task suited to your time and identify topics needing additional practice rather than relying solely on points."
+      }
+    ]
+  },
+  "dentistry": {
+    "label": "Dentistry",
+    "heading": "Lock-in for dentistry students",
+    "lead": "Read dental course sheets, revise terminology and practise questions linked to your cohort’s curriculum where available.",
+    "title": "Dentistry study platform in Libya | Lock-in",
+    "description": "Explore dentistry study tools in Libya: course-sheet reading, Active Study, past exam questions and revision for supported cohorts.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Using Lock-in for dentistry",
+        "text": "The platform organises materials and sheets published for supported dentistry paths. Open the sheet for your subject, read definitions and diagrams, then use reader tools to mark differences and terminology. When translations or companion ideas are available, use them to understand the content while retaining the original course terms."
+      },
+      {
+        "heading": "Practising subject questions",
+        "text": "After reading a topic, use Active Study on supported sheets or open the appropriate bank. Past exam questions may exist for specific subjects and cohorts; check the source before answering. Review recorded mistakes in the center and use explanations to understand the concept rather than memorise the answer letter. Past questions are not guaranteed to recur in an exam."
+      },
+      {
+        "heading": "Available universities and years",
+        "text": "Registration options depend on open paths. Before subscribing, confirm your institution, year and available account content through the registration and paths pages. An open path does not imply coverage of every subject or sheet."
+      }
+    ]
+  },
+  "medicine": {
+    "label": "Medicine",
+    "heading": "Lock-in for medical students",
+    "lead": "Break long course sheets into reading and practice sessions, and revise medical terms and concepts within your cohort’s available content.",
+    "title": "Medical study platform in Libya | Lock-in",
+    "description": "Explore medical study tools in Libya: course sheets, translation, question banks, Study Companion and revision for supported cohorts.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Reading medical material",
+        "text": "Students need to connect concepts, terms and diagrams rather than read each fact in isolation. Lock-in provides published sheets for supported medicine paths with reading and annotation tools. On pages with Arabic translation or Study Companion, use them to understand the material while returning to foreign-language terms in the source."
+      },
+      {
+        "heading": "Practice and retrieval",
+        "text": "Divide a long sheet into manageable sections and test your understanding through Active Study where supported. Independent banks or published past questions can provide additional practice. When mistakes are recorded in the Review Center, revisit them later and try explaining an answer before reading feedback. Use results to identify topics requiring further reading."
+      },
+      {
+        "heading": "Registration by study path",
+        "text": "Available subjects and cohorts can change over time. Check current paths and confirm that one matches your details before choosing a subscription. The platform is an educational aid, not a replacement for authoritative academic material."
+      }
+    ]
+  },
+  "universities": {
+    "label": "Universities and cohorts",
+    "heading": "Universities and cohorts open for registration",
+    "lead": "Check your study path before registering. Currently open registration options are listed below.",
+    "title": "Supported universities and programmes on Lock-in | Lock-in",
+    "description": "Find the universities, programmes, years and cohorts open for Lock-in registration and learn how to check content availability.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Reading the path list",
+        "text": "This page displays paths currently open for registration by discipline, institution, year or cohort when those details are part of the path. Choose the option matching your details. Do not select another cohort simply to find a sheet, because curricula, resources and access rights may differ."
+      },
+      {
+        "heading": "Registration versus content coverage",
+        "text": "An open registration path is available under its current terms but does not guarantee publication of every subject, sheet, translation or question. Before payment, check what your account displays or ask support about a specific subject. Availability can change as content is published or registration settings change."
+      },
+      {
+        "heading": "If your path is missing",
+        "text": "Its absence does not mean the platform's identity is limited to existing paths. Contact the team about availability without assuming an unannounced launch date for a new path."
+      }
+    ]
+  },
+  "study-tools": {
+    "label": "Study tools",
+    "heading": "Tools for everyday study",
+    "lead": "Read, annotate and compare course sheets, with understanding and planning tools where supported for your study path.",
+    "title": "Study, planning and revision tools | Lock-in",
+    "description": "Discover Lock-in daily study tools: PDF reading, split screen, translation, Study Companion, planning and focus sessions.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Reading and understanding tools",
+        "text": "Start with the reader when studying published sheets. Use writing and highlighting to keep notes beside the text, and compare files with split screen when available. Translation and Study Companion support understanding on eligible pages, while published summaries let you revisit a shorter scope of material."
+      },
+      {
+        "heading": "Practice and focus tools",
+        "text": "Use Active Study to divide reading into checkpoints or Customize Study to adjust their size within available question inventory. Choose Pomodoro for a timed session or independent questions when revising a subject already studied. Settings vary by sheet; the tool guides explain options and their conditions in detail."
+      },
+      {
+        "heading": "Review and organisation tools",
+        "text": "Review recorded mistakes in the Review Center, then use Weekly Recall when an eligible session is ready. Study Plan helps arrange tasks, while points and progress reflect recorded activity. Choose a tool based on the problem you are trying to solve rather than opening them all at once."
+      }
+    ]
+  },
+  "faq": {
+    "label": "FAQ",
+    "heading": "Questions and answers about Lock-in",
+    "lead": "Direct answers about the platform, registration, content, pricing and study tools.",
+    "title": "Frequently asked questions about Lock-in | Lock-in",
+    "description": "Find out what Lock-in is, how to register, how plans differ, and how questions, translations and study tools work.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "What is Lock-in?",
+        "text": "Lock-in is an independent educational platform for students, currently available in Libya. It brings together course sheets, a PDF reader, Active Study, practice questions, mistake review and study planning."
+      },
+      {
+        "heading": "Who can use Lock-in today?",
+        "text": "Current study paths include medicine and dentistry in Libya. See the universities and cohorts page."
+      },
+      {
+        "heading": "Do I need an account?",
+        "text": "Public information is available without an account; study content requires an account with appropriate access."
+      },
+      {
+        "heading": "Is every sheet translated?",
+        "text": "No. Translation, Study Companion cards and questions depend on what has been published for each sheet."
+      },
+      {
+        "heading": "Can I practise past exam questions?",
+        "text": "Yes, for subjects and sheets with published past exam questions, subject to subscription access."
+      },
+      {
+        "heading": "How do plans differ?",
+        "text": "Access varies by plan and study path. A questions-only plan, where offered, does not provide full sheet access."
+      },
+      {
+        "heading": "How do I check the price?",
+        "text": "Check the pricing page and then the offer applicable to your account before paying."
+      },
+      {
+        "heading": "How do I contact support?",
+        "text": "Use the contact page and never send passwords or sign-in codes."
+      },
+      {
+        "heading": "Does Lock-in work on phones and tablets?",
+        "text": "The platform provides a web interface designed for phones, tablets and computers. Reader, split-screen and offline features may vary by device, browser and release. Use the tools shown in your account and contact support about compatibility issues."
+      },
+      {
+        "heading": "How does Active Study differ from independent questions?",
+        "text": "Active Study ties practice to pages read in a supported sheet, while independent questions let you select a bank, subject and sheet directly where available. Choose the first during reading and the second for separate practice or revision."
+      },
+      {
+        "heading": "How does translation differ from Study Companion?",
+        "text": "Translation helps you understand the text in Arabic when published, while Study Companion presents accompanying ideas such as explanations or connections. One does not guarantee the other, and a companion card does not imply an open AI chat."
+      },
+      {
+        "heading": "Why are some study tools missing?",
+        "text": "A tool may require a supported sheet, published question bank, eligible path or subscription. Check the feature's conditions and the options displayed in your account before reporting an issue."
+      },
+      {
+        "heading": "Can I use content offline?",
+        "text": "Saving options may exist for eligible sheets depending on access and device. Confirm saving has completed before losing connectivity, and check sync status when back online. Not every tool is available offline."
+      },
+      {
+        "heading": "Does the platform guarantee an exam result?",
+        "text": "No. Lock-in supports organisation, understanding, practice and revision, but does not guarantee an academic result or repetition of past exam questions."
+      },
+      {
+        "heading": "Can I read Lock-in guides without an account?",
+        "text": "Yes. The public showcase, feature guides and Learning Hub articles are public. Course sheets, practice and personal annotations require appropriate account access. Documentation exports do not contain private study data."
+      },
+      {
+        "heading": "Are written exams and AI marking available to everyone?",
+        "text": "The Written Questions category alone does not establish that. Published practice is subject to account access; newer exams and AI marking have separate enablement. Check the options displayed in the category and the Written Questions guide. Practice marks are not university grades."
+      },
+      {
+        "heading": "Does free access mean a full subscription is free?",
+        "text": "No. Specific content or an offer may be available for a limited period according to the study path and applicable policy. Access to one sheet or question bank does not automatically unlock the rest or grant download rights. Check the resource and offer in your account."
+      },
+      {
+        "heading": "Does every student see the same Study Plan?",
+        "text": "No. Settings depend on path, content, dates and permissions. Eligible accounts may see advanced planning options or the earlier planner according to cohort settings."
+      }
+    ]
+  },
+  "updates": {
+    "label": "Updates",
+    "heading": "Lock-in product updates",
+    "lead": "Follow published improvements to reading, studying and revision tools.",
+    "title": "Lock-in feature updates and news | Lock-in",
+    "description": "Follow published Lock-in updates and study experience improvements. Check which features are available for your path.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Version 0.1.5",
+        "text": "This version includes improvements to the reader, study plans, Active Study and revision, subject to user availability."
+      },
+      {
+        "heading": "Feature availability",
+        "text": "Features may differ by study path, sheet and released version. Development news is not a general availability announcement."
+      },
+      {
+        "heading": "How to read updates",
+        "text": "This page distinguishes a feature published in the current release from one in a development branch or requiring activation. A screenshot or development report is not proof that every account can access it. Confirmed changes should be listed only after checking the release and publication status."
+      },
+      {
+        "heading": "Checking availability",
+        "text": "Consult the options in your account and the feature guide. Some improvements depend on device, sheet or path data. If an expected option is missing, check the deployed release and feature conditions or contact support."
+      }
+    ]
+  },
+  "about": {
+    "label": "About",
+    "heading": "What is Lock-in?",
+    "lead": "Lock-in is an independent educational platform for students in Libya. Its official website, lockin.ly, explains the study tools and lists the paths open for registration.",
+    "title": "About Lock-in | Independent educational platform in Libya",
+    "description": "Learn about the independent Libyan education platform Lock-in, its official website and channels, and the study paths and tools it supports.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "The idea behind Lock-in",
+        "text": "Lock-in is a connected educational platform bringing studying, understanding, practice, revision and planning together. The idea is to keep content, student notes and practice outcomes connected rather than scattered across unrelated tools. Students can choose a starting point suited to their needs, whether reading a sheet, practising questions or revisiting previously studied material."
+      },
+      {
+        "heading": "What connected learning means",
+        "text": "When you read a concept and test your understanding, you can identify why a mistake occurred and return to its source. When questions become eligible for review, the center helps you recall them later. Planning and progress indicators help organise the next task. These tools do not guarantee success; they provide an environment for organising effort and using available content."
+      },
+      {
+        "heading": "Identity and availability",
+        "text": "The platform's identity is not limited to a university or discipline, while current availability focuses on published registration paths. Consult the paths, subscription and feature pages for details, and contact support about unclear content."
+      },
+      {
+        "heading": "Who founded Lock-in?",
+        "text": "Lock-in was founded by Rami Wael Ahmed Hamad, a dentistry student who began developing it in March 2026. It officially launched on September 14, 2026. He currently develops and manages the platform, with a vision of bringing students' study needs into one connected environment."
+      }
+    ]
+  },
+  "contact": {
+    "label": "Contact",
+    "heading": "Contact the Lock-in team",
+    "lead": "For registration, cohorts, subscriptions or technical issues, use the official support channels shown here.",
+    "title": "Lock-in support and contact in Libya | Lock-in",
+    "description": "Contact Lock-in support about accounts, registration, subscriptions or technical problems through official channels.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Content or registration enquiries",
+        "text": "If you want to know whether your path is supported, mention the discipline, institution, year or cohort when relevant, and the subject or sheet you are asking about. Check the paths and features pages first; if a specific question remains, use an official contact channel shown here."
+      },
+      {
+        "heading": "Technical support",
+        "text": "Mention your device and browser, the page or feature name, and the steps leading to the issue. If it concerns saving or synchronization, include the connection state and visible message. Share a screenshot after removing sensitive account information. Never send a password or verification code to anyone."
+      },
+      {
+        "heading": "Subscriptions and payments",
+        "text": "If a subscription request needs review, describe the plan and request state shown in your account without posting payment details publicly. Follow official support instructions and do not assume a subscription is complete before its status appears in the platform."
+      }
+    ]
+  },
+  "tool-active": {
+    "label": "Active Study",
+    "heading": "Active Study",
+    "lead": "Read part of a sheet and test your understanding with questions tied to those pages before moving on.",
+    "title": "Active Study and page-based questions | Lock-in",
+    "description": "Learn how Lock-in Active Study connects sheet reading to questions, difficulty levels and answer review.",
+    "image": "active-study",
+    "blocks": [
+      {
+        "heading": "How does Active Study work?",
+        "text": "Instead of reading an entire course sheet and then moving to a separate question bank, Active Study connects reading with practice in sections. Start an available session, read the assigned section, and answer a checkpoint containing questions linked to the pages you studied. After answering, review the outcome and continue. This lets you identify a difficult idea while the source is still fresh rather than accumulating pages you may need to reread."
+      },
+      {
+        "heading": "Difficulty and assessment",
+        "text": "Active Study offers easy, medium and hard levels when the corresponding question banks have been published. Choose a level that suits your goal: recognising concepts, practising comprehension, or distinguishing closely related ideas. Eligible sheets may also offer a final assessment covering a wider range than individual checkpoints. Do not assume every sheet has a final assessment or a fixed number of questions; consult the options shown in the interface."
+      },
+      {
+        "heading": "Example: a histology checkpoint",
+        "text": "Open a histology sheet that supports Active Study and read the section on epithelium. At the checkpoint, try distinguishing simple from stratified epithelium from memory. After checking your answer, return to the diagram on those pages if you mixed them up, then continue to the next section."
+      },
+      {
+        "heading": "Continuing and reviewing",
+        "text": "When returning to a saved session, use the resume option if it appears rather than unnecessarily starting a new session. Review the result and revisit the original idea when you make a mistake. Questions recorded by the review system may become available in the Review Center under its rules, letting you practise them again later. Active Study complements reading and understanding rather than replacing the course material."
+      },
+      {
+        "heading": "Does every sheet support it?",
+        "text": "No. It requires a supported sheet, published questions and suitable access. If a level or setting is missing, the required content may not exist for that sheet. Use ordinary reading or an available practice bank instead; a missing option does not necessarily mean your account has a problem."
+      },
+      {
+        "heading": "Choosing the right study mode",
+        "text": "Open a sheet from Materials and select Active Study when it appears in the reader. Standard study follows the sheet's prepared divisions; Customize Study lets you choose the checkpoint size; Pomodoro organizes the session around time rather than a fixed page count. These modes change the reading and assessment sequence, not your permission to access content. Start with standard study if you are unfamiliar with the topic, customize for uneven page density, and use a timer to protect focus time."
+      },
+      {
+        "heading": "What a checkpoint result tells you",
+        "text": "A checkpoint measures your answers to the questions presented, not your knowledge of every topic in the sheet. If two errors relate to the same concept, return to its paragraph or diagram and explain it from memory. Avoid restarting solely to improve a score; use the final assessment after revisiting weak areas. Missing questions for a page or difficulty do not mean that page is unimportant; its bank may not have been published."
+      }
+    ],
+    "related": "review"
+  },
+  "tool-customize": {
+    "label": "Customize Study",
+    "heading": "Customize Study",
+    "lead": "Choose pages per checkpoint and questions per checkpoint based on the published question inventory.",
+    "title": "Custom page and question practice | Lock-in",
+    "description": "Customise the number of pages and questions per Active Study checkpoint in Lock-in.",
+    "image": "customize",
+    "blocks": [
+      {
+        "heading": "How is it different from standard study?",
+        "text": "Customize Study changes the way practice is structured within Active Study. Rather than relying on a fixed division, choose the size of the section you read before each checkpoint and the number of questions you want to answer. This helps you adjust your pace for dense terminology or a short section that needs extra practice. The tool does not change the sheet or create questions that are absent from the published bank."
+      },
+      {
+        "heading": "Choosing pages and questions",
+        "text": "Open the Active Study settings for your sheet and choose the custom mode if it is offered. Set the number of pages per checkpoint, then the question count. Limits depend on eligible pages and the actual question inventory, and may change when the page count or study level changes. The number of questions per checkpoint is not necessarily a per-page count; use the limit displayed by the interface."
+      },
+      {
+        "heading": "Example: pacing an anterior teeth sheet",
+        "text": "In an eligible anterior teeth sheet, try two pages and three questions per checkpoint if those options appear. Use a shorter reading block when comparing incisors, and choose a longer one in a later session when revisiting familiar material. The published bank determines the available counts."
+      },
+      {
+        "heading": "Resuming a previous session",
+        "text": "If a saved custom session appears, review its settings and progress before starting new practice. Limits can change when a question bank is updated; follow the options the platform displays rather than assuming one configuration works for every sheet. After each checkpoint, use the result to decide what needs further reading and use the Review Center for questions recorded there."
+      },
+      {
+        "heading": "Can I choose any number?",
+        "text": "No. Counts are limited by eligible pages and actual question inventory, and customization may not appear for every sheet. If you want independent practice rather than sequential checkpoints, open the question bank published for your subject."
+      },
+      {
+        "heading": "Setting up a custom session",
+        "text": "After selecting Active Study for a supported sheet, edition and difficulty, choose Customize Study. Select pages per checkpoint and requested questions per assessment from the displayed options. Eligible page banks support ranges up to 15 for each setting, subject to published inventory. Review the configuration before starting. Change settings within an existing session only when the app offers that option."
+      },
+      {
+        "heading": "Pacing effort rather than collecting questions",
+        "text": "Three dense pages of diagrams and terminology may justify a short checkpoint, whereas lighter introductory pages can be grouped together. More requested questions do not necessarily improve coverage when the inventory is small. Resume a saved session when you want to preserve its sequence; starting a new session is not a way to edit an earlier result."
+      }
+    ],
+    "related": "reader"
+  },
+  "tool-pomodoro": {
+    "label": "Pomodoro sessions",
+    "heading": "Pomodoro sessions",
+    "lead": "Choose a timed reading session, then test your understanding with questions from the pages you studied.",
+    "title": "Pomodoro reading and practice sessions | Lock-in",
+    "description": "Use Lock-in Pomodoro to structure your reading time and connect focus sessions with practice.",
+    "image": "pomodoro",
+    "blocks": [
+      {
+        "heading": "A focus session inside the sheet",
+        "text": "Pomodoro in Lock-in connects a timer to sheet reading and practice on the pages you studied. Start a focus period, keep reading and annotating, and use the options presented when the time ends. The aim is not merely to count minutes: it is to set aside a defined period for studying and then discover what you can recall from the material you covered during that session."
+      },
+      {
+        "heading": "Focus and break modes",
+        "text": "Pomodoro offers three timing presets: 25 minutes of focus with a five-minute break, 45 minutes with a ten-minute break, and 50 minutes with a ten-minute break. These presets also include longer breaks. Choose a mode shown in your account's release and suited to your available time. A short period may fit before a lecture, while a longer one may suit a connected topic."
+      },
+      {
+        "heading": "What happens when the timer ends?",
+        "text": "At the end of reading, the pages reached and available practice options may appear. Choose an available question count, up to a coded maximum of 40, or continue reading if the interface offers that option. The actual count depends on the published questions for eligible pages. Finishing a timer does not mean that you will always receive forty questions."
+      },
+      {
+        "heading": "Example: a cell membrane focus session",
+        "text": "Start a 25-minute focus session and read the cell membrane section of a sheet that supports Pomodoro. When the timer ends, choose a quiz on the pages you read if the reader offers available questions. Revisit the section that explains any idea you missed before beginning another session."
+      },
+      {
+        "heading": "Does it work on every sheet?",
+        "text": "The mode requires a supported sheet and its options may vary by release and published content. If your goal is a fixed number of pages rather than a fixed time, Customize Study may be the better choice."
+      },
+      {
+        "heading": "From timer to review",
+        "text": "Choose a focus duration appropriate for the section and remove distractions before starting. Read within the sheet instead of switching between unrelated subjects. At the end, check the displayed page range and practise with available questions. Return to a weak page identified in the results before the next focus session. Breaks are part of the schedule, not extra time for repeated testing."
+      },
+      {
+        "heading": "When to use a timer or Customize Study",
+        "text": "If you have 50 minutes before a lecture, a timer helps define a realistic start and finish. If your target is five specific pages, Customize Study may be more suitable. Do not race the timer at the expense of understanding a diagram or explaining an equation; a short session may cover fewer pages than expected. Pomodoro manages time rather than guaranteeing a page count or exam grade."
+      }
+    ],
+    "related": "plan"
+  },
+  "tool-questions": {
+    "label": "Question banks and past exams",
+    "heading": "Question banks and past exams",
+    "lead": "Practise past exam questions, regular questions and practical questions in published banks for your study path.",
+    "title": "Question banks and past exam practice | Lock-in",
+    "description": "Explore Lock-in question banks, past exam questions and practice types for supported subjects.",
+    "image": "practice",
+    "blocks": [
+      {
+        "heading": "Types of question banks",
+        "text": "The Questions section organises published practice by subject, sheet and source. Depending on your study path, you may find past exam questions, practice questions or other sources. Past questions help you recognise formats used in previous examinations, while practice questions let you test concepts from the material. Do not assume every question comes from a real examination; check the source displayed before beginning."
+      },
+      {
+        "heading": "Choosing practice",
+        "text": "Open Questions and choose an available source, subject and sheet. Read the question and its choices carefully, then select your answer before revealing the result. Where an explanation exists, use it to understand why the correct choice is right rather than memorising its letter. Feedback may differ by question type and practice mode. You do not need to finish an entire sheet before using an independent question bank if your account offers it."
+      },
+      {
+        "heading": "Example: preparing for a dental materials exam",
+        "text": "After reading a dental cement sheet, choose its question bank if it is published for your path and practise distinguishing the materials. Before the exam, open the past questions section where available and practise the multiple-choice format. Return to the sheet for each term you confused while answering."
+      },
+      {
+        "heading": "Connection to the Review Center",
+        "text": "When the review system records a supported question or result, you can return to questions needing further practice under the center's rules. This helps you move from the first practice attempt to later recall. Active Study differs from independent banks because its checkpoints are tied directly to the section you read."
+      },
+      {
+        "heading": "Are questions available for every cohort?",
+        "text": "No. Availability depends on source, subject, sheet, published content and access rights. Lock-in does not guarantee a fixed count for each subject or that past questions will recur in a future exam."
+      },
+      {
+        "heading": "Written questions are not multiple choice",
+        "text": "Written practice is available from Questions when a bank is published for your study path. Rather than selecting an option, you type an answer: Complete for one or two blanks, Enumerate for distinct points, and Explain or Mention for a free response. The category depends on content and permissions. The newer sheet-based written exams and AI-assisted marking have separate availability controls; a written bank does not imply AI marking is enabled in your account."
+      },
+      {
+        "heading": "Choose a question source for your goal",
+        "text": "Sheet questions help connect testing to your current topic. Past exam questions help you recognize patterns in published previous assessments, but they do not predict the next exam. Use practical or mixed sources when they are available and relevant to your goal. Check the original study source when an explanation is unclear, and identify the concept behind a mistake instead of memorizing option positions."
+      }
+    ],
+    "related": "review"
+  },
+  "tool-review": {
+    "label": "Review Center and mistake bank",
+    "heading": "Review Center and mistake bank",
+    "lead": "Return to questions you got wrong and retry them through available review sessions.",
+    "title": "Mistake review and recall | Lock-in",
+    "description": "Use Lock-in Review Center, retry questions and access weekly recall sessions when available.",
+    "image": "review",
+    "blocks": [
+      {
+        "heading": "What does the Review Center collect?",
+        "text": "The Review Center brings together questions recorded by the review system that require follow-up under its rules. Rather than searching across sheets for questions you struggled with, open a subject and review what has become due. This does not mean that every question you answer automatically enters the bank; recording and availability depend on the source, activity type and review state."
+      },
+      {
+        "heading": "Mistakes and daily review",
+        "text": "Open the Review Center and look for subjects containing due questions. Choose an available subject or session and try to recall the answer before checking it. When an explanation is available, read it after attempting the question and compare your choice with the correct answer. If the concept is still unclear, return to the sheet or notes instead of repeating the same choice without understanding."
+      },
+      {
+        "heading": "Weekly recall",
+        "text": "Weekly Recall provides a session for eligible questions under the review policy when one is ready. It differs from retrying a question immediately after a mistake: the purpose is to check whether you can retrieve the information after time has passed. If no weekly session appears, there may be insufficient eligible questions or the session may not be ready. Do not assume every account must have an empty weekly test."
+      },
+      {
+        "heading": "Example: retrying a physiology question",
+        "text": "If you miss a question about membrane transport and it is recorded for review, open it from physiology review when it becomes due. Choose an answer and explain your reasoning before revealing the correction. If it returns in Weekly Recall, see whether you can still recall the reason after a delay."
+      },
+      {
+        "heading": "Does review replace reading?",
+        "text": "No. It directs reading and practice toward areas needing follow-up. Combine mistake review with the original concepts, especially when a mistake results from misunderstanding."
+      },
+      {
+        "heading": "How a question moves from mistakes to recall",
+        "text": "An eligible recorded mistake appears in the review bank according to the source's rules. Another incorrect answer leaves it in need of review. A correct review answer removes it from active mistakes and may make it eligible for later weekly recall under the applicable policy. If no recall session appears, there may not yet be enough eligible questions. Not every source follows identical review rules."
+      },
+      {
+        "heading": "Turn an error into a small task",
+        "text": "Before retrying, identify why you missed the question: an unrecalled fact, a confused concept, or a misread prompt. Try answering before viewing feedback, then check the original source if needed. If a concept causes repeated mistakes, reread its relevant passage before continuing. The Review Center reflects eligible recorded practice, not a complete list of everything you have yet to learn."
+      }
+    ],
+    "related": "xp"
+  },
+  "tool-xp": {
+    "label": "XP and progress",
+    "heading": "XP and progress",
+    "lead": "Track activity, points and practice results to see what you have completed and what needs revision.",
+    "title": "Study progress and XP points | Lock-in",
+    "description": "Learn how Lock-in XP, activity tracking and available ranking views work.",
+    "image": "xp",
+    "blocks": [
+      {
+        "heading": "What do XP points mean?",
+        "text": "XP points represent study activity recorded by the system under its rules and let students track what they have completed over time. Their purpose is to make consistent study more visible, not to replace academic assessment. Points may vary by activity type and scoring rules, so a point should not be treated as an exam mark or a fixed number of study minutes."
+      },
+      {
+        "heading": "Reading your progress",
+        "text": "Open Progress and review the activity indicators and results your account displays. Consider the study pattern over time, not only the total number. If you notice frequent study but repeated mistakes in a topic, use the Review Center and original material to understand why. Rank Mode displays standings under its rules when the path is eligible, and its privacy settings can be reviewed separately."
+      },
+      {
+        "heading": "Example: tracking a week of anatomy practice",
+        "text": "Complete an eligible anatomy practice session and then open Progress to see the activity and XP that the platform recorded. At the end of the week, compare your activity with your own study goal and use question performance to choose a topic to revisit."
+      },
+      {
+        "heading": "Achievements and reports",
+        "text": "The platform may display achievements or progress reports depending on eligible activity and available information. These indicators help you notice changes in study habits, but do not establish that every part of the curriculum has been mastered. Combine them with practice results, mistake review and the study plan to choose a useful next step."
+      },
+      {
+        "heading": "Are points official grades?",
+        "text": "No. They are part of the Lock-in experience and do not represent an institution's grades or guarantee success. The data also depends on what the system has actually recorded."
+      },
+      {
+        "heading": "Activity is not the same as understanding",
+        "text": "Points come from qualifying study events recorded by the system; they do not measure hours studied outside Lock-in. Compare progress across similar periods and consider the reading, practice and review completed. A student may earn more points by answering more questions without being academically stronger. Avoid unnecessary repetition solely to gain XP."
+      },
+      {
+        "heading": "Using Progress to choose the next step",
+        "text": "Review your week and ask which subjects were neglected, which errors recur, and whether your time matches exam priorities. Use the indicators to make a small decision, such as revisiting one topic in the next session. Missing data or unrecorded activity should not be interpreted as a judgement of ability."
+      }
+    ],
+    "related": "plan"
+  },
+  "tool-reader": {
+    "label": "PDF reader and annotations",
+    "heading": "PDF reader and annotations",
+    "lead": "Read your sheet, write notes and highlight important ideas inside the reader.",
+    "title": "PDF reader and course-sheet annotations | Lock-in",
+    "description": "Explore Lock-in PDF reading with pen, highlight, text and note tools on available sheets.",
+    "image": "reader",
+    "blocks": [
+      {
+        "heading": "A reading space connected to your subject",
+        "text": "The Lock-in reader displays PDF course materials available to your account inside the study workspace. From Materials, choose a subject, sheet and available edition, such as the university or Lock-in version when published. Instead of separating the document from notes and practice, continue reading inside the platform and move to supported tools for the sheet. Resources and editions depend on what has been published for your path."
+      },
+      {
+        "heading": "Writing and highlighting tools",
+        "text": "Use the reader toolbar to select a pen, highlighter, text, shapes or notes when those tools are available. Adjust colour or pen thickness as needed, and place annotations next to the concept they explain. Highlighting a definition in one colour and writing a brief explanation beside it can help you return to the right location during review. Avoid highlighting an entire page so that the markings remain useful."
+      },
+      {
+        "heading": "Example: annotating a tooth diagram",
+        "text": "Open an anterior teeth sheet in the PDF reader. Highlight the term beside the tooth diagram and leave a short note on the page about the distinction you found confusing. When you return to revise, open that page and read the note alongside the diagram."
+      },
+      {
+        "heading": "Saving and file access",
+        "text": "Pay attention to the save and sync status, especially with a weak connection or when switching devices. Do not assume changes have reached another device before synchronization completes. Export or offline-saving options may exist for eligible resources, but depend on access rights, edition and account settings. Use the status messages shown in the interface to understand the actual state."
+      },
+      {
+        "heading": "Can I add files or open more than one sheet?",
+        "text": "The code includes personal-sheet and split-screen flows. Use the options actually shown in your account; uploading your own files and opening multiple panes depend on access and device compatibility."
+      },
+      {
+        "heading": "Reading Mode",
+        "text": "When available, Reading Mode expands the sheet view in the single-pane reader by hiding unnecessary controls while retaining eligible Active Study and an exit button. It does not change the original PDF. Return to one pane if using split screen. Availability depends on the deployed release and the options offered to your account."
+      },
+      {
+        "heading": "Distinguishing the source from your annotations",
+        "text": "Pen marks, highlights and text notes remain separate from the original source inside the workspace. Consider one color for definitions and another for relationships or questions to revisit. Check the opened edition and save status before leaving, especially on an unstable connection. Notes on one edition do not necessarily transfer to every edition or become visible to other students; permission to read a file does not imply permission to download or redistribute it."
+      }
+    ],
+    "related": "split"
+  },
+  "tool-split": {
+    "label": "Split Screen",
+    "heading": "Split Screen",
+    "lead": "Open multiple sheets in the reader to compare information without constant navigation.",
+    "title": "Split-screen course-sheet reading | Lock-in",
+    "description": "Learn how Lock-in split-screen reading lets you compare course sheets on compatible devices.",
+    "image": "split",
+    "blocks": [
+      {
+        "heading": "Why use split screen?",
+        "text": "When comparing a definition in one sheet with another, repeated switching between files can make you lose your place. Split screen brings multiple reading panes into the reader when available, allowing you to refer to a second source without closing the first. It is especially useful for topics that depend on a diagram and explanation or material spread across several sources."
+      },
+      {
+        "heading": "Opening panes",
+        "text": "Open the first sheet in the reader and look for the split-screen option. When it appears, choose another sheet from the resources you can access and adjust pane arrangement to suit the available space. Select the pane you intend to work on before annotating or navigating so the target of your action is clear. Do not assume every device supports the same pane count or every file type."
+      },
+      {
+        "heading": "Example: comparing two histology sheets",
+        "text": "On a suitable screen, open an epithelium sheet in one pane and a glandular tissue sheet in another if your account can access both. Keep a diagram visible in the first pane while reading the related paragraph in the second, then return to the first pane to make a note."
+      },
+      {
+        "heading": "Choosing a layout for your device",
+        "text": "On a wide display, side-by-side comparison may be clearer than switching pages, whereas a small phone can make text difficult to read when divided. Choose a layout that lets you read text and annotations comfortably, and use one pane if that is easier. Each file remains subject to its normal access conditions; split screen does not bypass sheet permissions."
+      },
+      {
+        "heading": "Does split screen replace revision?",
+        "text": "No. It helps you understand the relationship between sources. After comparing them, test whether you can explain the distinction without relying on the open panes."
+      },
+      {
+        "heading": "A workflow for comparing sources",
+        "text": "Open your main sheet and add a pane through the available split controls. Use the first pane for a theoretical explanation and the second for a diagram or table. Decide what relationship you are looking for before opening more files, so the workspace does not become a collection of distractions. Focus on the relevant sheet when answering its questions and respect each source's access rules."
+      },
+      {
+        "heading": "Choosing a device and layout",
+        "text": "Side-by-side comparison may be easier on a tablet or wide computer screen. On a phone, one pane may offer more legible text and writing space. The interface and device determine available layouts. Opening several sheets does not combine their question banks or annotations into one file, and does not grant access to restricted sheets."
+      }
+    ],
+    "related": "reader"
+  },
+  "tool-translation": {
+    "label": "Sheet translation",
+    "heading": "Sheet translation",
+    "lead": "Read Arabic translations on prepared pages while keeping the original text and terminology available for reference.",
+    "title": "Arabic course-sheet translation | Lock-in",
+    "description": "Explore page-by-page Arabic sheet translation in Lock-in for subjects with published translations.",
+    "image": "translation",
+    "blocks": [
+      {
+        "heading": "Translation linked to the sheet page",
+        "text": "Lock-in provides Arabic translations for pages with a prepared, published translation while retaining access to the original document. The purpose is to help students understand course material when a foreign language creates a barrier, without separating the explanation from the context of the page. Translation does not mean that every sheet or page is translated or that original terminology is unnecessary."
+      },
+      {
+        "heading": "How to use translation",
+        "text": "Open the sheet and go to the page you want to understand. If the translation option appears, read the accompanying text and compare key words with the original. Pay attention to terms that recur in definitions or questions, and write your own note when you need to clarify the meaning. If another page has no translation, return to its original source rather than assuming the previous translation applies."
+      },
+      {
+        "heading": "Example: reviewing a term in forearm anatomy",
+        "text": "On a translated forearm anatomy page, read the Arabic explanation for “pronation,” then return to the original diagram and look at the direction of movement. Note the English term as it appears in the sheet so you can recognise it during practice."
+      },
+      {
+        "heading": "Connection to Study Companion",
+        "text": "Translation helps you read the meaning, while Study Companion adds accompanying content such as a clarification, connection or memory aid for supported pages. Use them in sequence when both are available: understand the text, review the companion idea, then test yourself. If a translation or explanation conflicts with the course source, verify the original document or course reference before relying on it."
+      },
+      {
+        "heading": "Does every student get translation?",
+        "text": "Availability depends on the sheet, page, published edition and access rights. A missing translation does not imply that the platform can automatically translate the file on demand."
+      },
+      {
+        "heading": "Learn terminology in its original language",
+        "text": "Open the published translation for the page you are reading and compare the English term with its Arabic equivalent. Keep the original term in your notes if your assessment uses English. Do not rely on translation alone to interpret a diagram, equation or abbreviation: read the original context and consult the approved source when meanings conflict."
+      },
+      {
+        "heading": "Translation and Study Companion serve different purposes",
+        "text": "Translation helps you understand the wording in another language. Study Companion adds an educational idea linked to the page, such as a relationship, explanation or follow-up question. Either can be available without the other because their published content is separate. A missing translation does not mean the original text is missing, and the feature should not be assumed to generate an instant translation for any file."
+      }
+    ],
+    "related": "companion"
+  },
+  "tool-flashcards": {
+    "label": "Flashcards",
+    "heading": "Flashcards",
+    "lead": "Standalone flashcard availability still needs verification; Study Companion is a separate feature.",
+    "title": "Flashcards | Lock-in",
+    "description": "Standalone flashcard availability still needs verification; Study Companion is a separate feature.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Availability",
+        "text": "Standalone flashcard availability still needs verification; Study Companion is a separate feature."
+      }
+    ],
+    "related": "questions"
+  },
+  "tool-companion": {
+    "label": "Study Companion",
+    "heading": "Study Companion",
+    "lead": "Use sheet-linked cards that simplify concepts, highlight facts, connect ideas and support recall.",
+    "title": "Study Companion and concept explanations | Lock-in",
+    "description": "Explore Lock-in Study Companion: concept simplifications, facts and memory aids linked to published sheets.",
+    "image": "companion",
+    "blocks": [
+      {
+        "heading": "What is Study Companion?",
+        "text": "Study Companion presents educational content alongside supported sheets in the reader. Ideas are linked to the pages you study and may clarify a concept, identify a fact, connect information or provide a memory aid. It differs from translation because it is not limited to transferring text between languages, and from question banks because it supports understanding during reading before you move to assessment."
+      },
+      {
+        "heading": "Using companion ideas",
+        "text": "Open a sheet containing Study Companion, go to the page you are studying and open the companion content when it appears. Read the idea and try connecting it with the text or diagram on the page. You may be able to save certain ideas to revisit; use that option for information needing further review. Do not treat a companion card as a replacement for reading the whole section, since it focuses on a specific idea or relationship."
+      },
+      {
+        "heading": "Example: using a card to revise dental enamel",
+        "text": "After reading a page about dental enamel, open Study Companion if the page has published cards. Choose a card that connects two ideas from the page. Try explaining the connection yourself, then read the explanation and answer the follow-up question if there is one."
+      },
+      {
+        "heading": "Is Study Companion an AI chat?",
+        "text": "Published companion content should not be confused with an open generative chat. This guide describes cards and ideas tied to a sheet and page, not a promise of instant answers to any question or on-demand explanations. If you are unsure about a fact, consult the course source. Other intelligent tools have separate availability conditions."
+      },
+      {
+        "heading": "Why is it missing on some pages?",
+        "text": "Study Companion needs published companion content and suitable sheet and account access. The number and type of ideas can vary by page; there is no promised fixed count for every sheet."
+      },
+      {
+        "heading": "From card to understanding",
+        "text": "Read the source passage first, then select a card addressing the point you found unclear. If it explains a relationship between two structures, describe the connection in your own words before reading the explanation. Another card may offer a short fact, memory cue or follow-up question. Choose the format that addresses your need rather than merely finishing every card."
+      },
+      {
+        "heading": "Companion cards, flashcards and questions",
+        "text": "Study Companion is page-linked explanatory material; question banks assess information and report results according to the practice type. The presence of companion cards does not establish the availability of a separate flashcard system or unrestricted AI chat. If a card is unclear, check it against the sheet rather than treating every supporting explanation as a definitive scientific source."
+      }
+    ],
+    "related": "active"
+  },
+  "tool-ai": {
+    "label": "AI study tools",
+    "heading": "AI study tools",
+    "lead": "Some AI study tools are disabled in the reviewed version; general availability is not confirmed.",
+    "title": "AI study tools | Lock-in",
+    "description": "Some AI study tools are disabled in the reviewed version; general availability is not confirmed.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Availability",
+        "text": "Some AI study tools are disabled in the reviewed version; general availability is not confirmed."
+      }
+    ],
+    "related": "companion"
+  },
+  "tool-plan": {
+    "label": "Study plans",
+    "heading": "Study plans",
+    "lead": "Arrange reading, practice and revision tasks around subjects, available time and supported exam schedules.",
+    "title": "Study planning and organisation | Lock-in",
+    "description": "Learn how Lock-in study plans organise subject tasks and revision before exams.",
+    "image": "plan",
+    "blocks": [
+      {
+        "heading": "From subjects to a study plan",
+        "text": "Study Plan helps turn your subjects into tasks spread across days according to path settings and available dates. Rather than relying on a long list of sheets, you can see what you planned for today and what tasks remain. This helps allocate time to reading, practice and revision instead of attempting to finish everything immediately before an exam."
+      },
+      {
+        "heading": "Plan modes",
+        "text": "Study Plan supports three modes: Beginning, Normal and Custom. Setup and scheduling differ by mode according to the options displayed. Review daily tasks, dates and your available study time before choosing a mode. In the custom plan you can organise sessions through supported settings, while other plans depend on path data and configuration."
+      },
+      {
+        "heading": "Example: spreading histology study over a week",
+        "text": "If your histology exam appears in Study Plan, arrange the week so you read a sheet early on, answer available questions in a later session, and leave time at the end to review mistakes. Check what you have completed and adjust the order to fit your time."
+      },
+      {
+        "heading": "Connection to other Lock-in tools",
+        "text": "Start with a reading task in the plan, then use the reader or Active Study if the sheet supports it. When finished, return to the plan to continue other tasks and use the Review Center for due questions. Completing a plan task is not itself a measure of understanding; you may finish a task and still need additional practice on some concepts. Combine completion tracking with question results."
+      },
+      {
+        "heading": "Is the plan available for every path?",
+        "text": "Availability depends on account and path configuration, dates and published content. The plan does not guarantee an exam result or completion of every subject in a fixed period. Use it as an organisation tool and consult your available options."
+      },
+      {
+        "heading": "Study Plan availability",
+        "text": "When opening Study Plan, the app checks planner availability for your cohort and account permissions. Eligible students may see the newer planner or the earlier planner. Available planning options connect study tasks to dates and published content. Not every student sees the same settings."
+      },
+      {
+        "heading": "When a study day does not go to plan",
+        "text": "Do not move every overdue task to tomorrow without checking available time. Identify the nearest exam and the reading and practice it needs, then spread revision across realistic sessions. Review the rescheduling options in your planner version; changing a date does not complete a task. Practice results help choose priorities, but students still need to follow their schedule."
+      },
+      {
+        "heading": "Setting up Study Plan",
+        "text": "If advanced planning options are available, select dates and the study scope offered to your account. Review workload feasibility before accepting the plan, and use pause and resume when offered. Creating a schedule does not guarantee completion without doing the work; review time and content when changing priorities."
+      }
+    ],
+    "related": "review"
+  },
+  "tool-rescue": {
+    "label": "Rescue Plan",
+    "heading": "Rescue Plan",
+    "lead": "Start Rescue availability depends on the deployed feature flag.",
+    "title": "Rescue Plan | Lock-in",
+    "description": "Start Rescue availability depends on the deployed feature flag.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Availability",
+        "text": "Start Rescue availability depends on the deployed feature flag."
+      }
+    ],
+    "related": "plan"
+  },
+  "tool-lock-in": {
+    "label": "Lock-in Mode",
+    "heading": "Individual and team focus sessions",
+    "lead": "Not available in the reviewed code version.",
+    "title": "Individual and team focus sessions | Lock-in",
+    "description": "Not available in the reviewed code version.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Availability",
+        "text": "Not available in the reviewed code version."
+      }
+    ],
+    "related": "friends"
+  },
+  "tool-friends": {
+    "label": "Teams and friends",
+    "heading": "Teams and friends",
+    "lead": "These tools depend on Lock-in Mode, which is unavailable in the reviewed code version.",
+    "title": "Teams and friends | Lock-in",
+    "description": "These tools depend on Lock-in Mode, which is unavailable in the reviewed code version.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Availability",
+        "text": "These tools depend on Lock-in Mode, which is unavailable in the reviewed code version."
+      }
+    ],
+    "related": "lock-in"
+  },
+  "tool-challenges": {
+    "label": "Rank Mode",
+    "heading": "Rank Mode: study standings",
+    "lead": "Follow activity standings under the points and path rules, using available privacy options.",
+    "title": "Study standings and Rank Mode | Lock-in",
+    "description": "Learn how to read Rank Mode standings, points, activity periods and privacy settings in Lock-in.",
+    "image": "challenges",
+    "blocks": [
+      {
+        "heading": "What does Rank Mode show?",
+        "text": "Rank Mode displays standings based on activity and points under the system's rules and eligible path scope. It provides an additional consistency indicator for students who benefit from seeing progress alongside others. It is not an official academic ranking and does not establish that a higher-ranked student understands every topic better. Results may vary with the selected period and recorded activity."
+      },
+      {
+        "heading": "Following the standings",
+        "text": "Open Rank Mode when it is available to your account. Read the displayed period, scope and rules before comparing your position. Review the privacy settings governing how your name appears, using the options provided. If there is insufficient information, check path and activity conditions rather than assuming your ranking is incorrect or all students belong to the same list."
+      },
+      {
+        "heading": "Example: checking the standings after a study week",
+        "text": "After a week with eligible activity, open Rank Mode if it is available to your account. Check the period and scope before comparing your position, and review the privacy option that governs whether your name appears. Use your results in each subject to decide what to study next."
+      },
+      {
+        "heading": "Connection to achievements and challenges",
+        "text": "Achievements and personal progress are separate tools from standings. This guide describes Rank Mode as available under your account rules, rather than promising live team competitions or group sessions. Check the current options inside your account."
+      },
+      {
+        "heading": "Does rank measure my academic level?",
+        "text": "Not by itself. Combine practice results, mistake review and understanding of the original material with recorded activity to assess your study needs."
+      },
+      {
+        "heading": "How to read the standings",
+        "text": "Rank Mode standings relate to the period, group and qualifying activity shown in the interface. Check their time frame and scope before comparing results. Your position may change as other participants earn points even if your score remains the same. Do not use rankings to estimate exam marks or compare academic ability across different subjects and universities."
+      },
+      {
+        "heading": "Privacy and the distinction from group study",
+        "text": "Participation in rankings is subject to privacy settings and availability rules. Rank Mode does not imply that group Lock-in sessions or teams and friends are available; they have separate release controls. Use standings as an optional activity indicator, not a requirement to study or a reason to expose data beyond your chosen participation scope."
+      }
+    ],
+    "related": "xp"
+  },
+  "learn": {
+    "label": "Learning guides",
+    "heading": "Learn how to study",
+    "title": "Student learning and study guides | Lock-in",
+    "description": "Free guides to active recall, time management, exam preparation, reading course sheets and using AI responsibly.",
+    "lead": "Practical ways to study, from your first lecture to your final review. Read the guides without an account or subscription.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with the problem you face",
+        "text": "If you forget what you have read, start with active recall and spaced practice. If lectures are piling up, try planning or the guide to long course sheets. The examples work with pen and paper and do not require any particular platform."
+      },
+      {
+        "heading": "About these guides",
+        "text": "We distinguish findings from learning research from practical examples suggested for students. Example timings and quantities are not fixed scientific rules or promises of success. Guides include further reading and links to relevant Lock-in features where useful."
+      }
+    ]
+  },
+  "learn-active-recall": {
+    "label": "Active recall: remembering what you study",
+    "heading": "Active recall: remembering what you study",
+    "title": "Active recall: remembering what you study | Lock-in",
+    "lead": "Practise retrieving information rather than relying on how familiar it feels while reading.",
+    "description": "Practise retrieving information rather than relying on how familiar it feels while reading.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Recognition versus recall",
+        "text": "A definition may feel familiar on its third reading, yet you may be unable to reproduce it with the book closed. Active recall is an attempt to produce an answer without looking. Research on practice testing supports its use for later retention. It does not remove the need for initial explanation or feedback."
+      },
+      {
+        "heading": "A four-step session",
+        "text": "Read a short section with a specific goal. Close the source and pose a question about its main idea. Answer in your own words or draw a diagram from memory. Reopen the source to identify accurate and missing elements. Retrieve the missing point in a later session instead of copying the answer repeatedly."
+      },
+      {
+        "heading": "A practical example",
+        "text": "After reading an anatomy topic, close the page, sketch a simple outline and label the structures you studied. Compare with the source and correct both names and positions. Then ask about the relationship between two structures, not just their names. If you recall nothing, reread the relevant section and try a smaller prompt."
+      },
+      {
+        "heading": "Make questions reveal understanding",
+        "text": "Vary prompts between definitions, comparisons, explanations and applications. Multiple choice can be useful, but recognition of an option is not always full recall; try answering before reading the choices. Do not label an idea mastered merely because you answered once while remembering the feedback."
+      },
+      {
+        "heading": "Using Lock-in tools",
+        "text": "Active Study connects reading with checkpoints on supported sheets. Eligible mistakes can later be revisited in the Review Center. These tools implement aspects of the method; they are not prerequisites. A lecture and a blank page are enough to begin."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Roediger & Karpicke (2006) — Test-enhanced learning",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16507066/"
+      },
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/26173288/"
+      }
+    ],
+    "related_keys": [
+      "tool-active",
+      "tool-review",
+      "learn-spaced-practice"
+    ]
+  },
+  "learn-spaced-practice": {
+    "label": "Spaced practice: when to revisit information",
+    "heading": "Spaced practice: when to revisit information",
+    "title": "Spaced practice: when to revisit information | Lock-in",
+    "lead": "Spread reviews across separate days rather than one long night, adapting intervals to performance and exam dates.",
+    "description": "Spread reviews across separate days rather than one long night, adapting intervals to performance and exam dates.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Why spread review out?",
+        "text": "Massed study clusters attempts into one period. Spaced practice creates opportunities to retrieve information after a delay. Research syntheses support distributed practice for retention, while appropriate gaps depend on the task and when knowledge is needed. There is no universally optimal sequence of days."
+      },
+      {
+        "heading": "Start with an adjustable schedule",
+        "text": "For an exam in two weeks, a student could read today, retrieve tomorrow, revisit several days later and review before the exam. These are trial intervals rather than a fixed algorithm. Shorten the gap and repair understanding if recall fails; lengthen it for reliable recall while respecting the exam date."
+      },
+      {
+        "heading": "What to do at each revisit",
+        "text": "Start with a prompt, diagram or problem before opening notes. Check against the source and correct omissions. Distinguish concepts you retrieved independently from those that required looking up; treat them differently in your next schedule. Record the attempt date and a short outcome."
+      },
+      {
+        "heading": "Avoid a review backlog",
+        "text": "If the queue grows long, prioritize foundational ideas and topics needed for upcoming exams rather than treating every fact equally. Group related material into manageable sessions and reserve time for new learning. Spacing does not guarantee that you will never forget."
+      },
+      {
+        "heading": "Weekly Recall in Lock-in",
+        "text": "Weekly Recall presents eligible questions when a session is ready under review rules. It does not replace a personal schedule for every concept, or imply that every question returns at a fixed interval. Read the Review Center guide for its availability conditions."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Cepeda et al. (2006) — Distributed practice in verbal recall tasks",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16719566/"
+      },
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/26173288/"
+      }
+    ],
+    "related_keys": [
+      "tool-review",
+      "tool-plan",
+      "learn-active-recall"
+    ]
+  },
+  "learn-read-course-sheets": {
+    "label": "How to study a long course sheet",
+    "heading": "How to study a long course sheet",
+    "title": "How to study a long course sheet | Lock-in",
+    "lead": "Turn a long lecture file into manageable reading goals and connect notes to questions and review.",
+    "description": "Turn a long lecture file into manageable reading goals and connect notes to questions and review.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Know the objective before reading",
+        "text": "Scan the lecture title, objectives, headings and figures. If learning outcomes are provided, use them to prioritize. The aim is not to memorize details during this pass, but to form a map of how the sections fit together."
+      },
+      {
+        "heading": "Read in units of meaning",
+        "text": "Divide the file at a conceptual transition or after a diagram, rather than enforcing a fixed page count. Give each section a question: what am I trying to understand? Read until you can explain the idea or solve its example. If understanding breaks down, revisit the prerequisite definition or diagram."
+      },
+      {
+        "heading": "Notes that help you return",
+        "text": "Avoid highlighting every line. Mark a definition, relationship or confusion and add a short prompt beside it. Try answering before reading the note during review. End a section by writing one sentence connecting it to the previous material instead of copying the paragraph."
+      },
+      {
+        "heading": "An end-of-section check",
+        "text": "Close the sheet and write three prompts, for example a definition, a comparison and an explanation of a result. Check against the source and identify points worth revisiting. Reaching the final page does not demonstrate understanding; not every word deserves equal attention either."
+      },
+      {
+        "heading": "Applying this in Lock-in",
+        "text": "The reader supports annotations, while Customize Study can adjust checkpoint sizes on supported content. Split screen helps when comparing two sources. File and tool availability remains subject to account access and published sheet content."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/26173288/"
+      }
+    ],
+    "related_keys": [
+      "tool-reader",
+      "tool-customize",
+      "tool-split"
+    ]
+  },
+  "learn-study-plan": {
+    "label": "How to build a study plan before an exam",
+    "heading": "How to build a study plan before an exam",
+    "title": "How to build a study plan before an exam | Lock-in",
+    "lead": "Start with the exam date and your realistic available time, then schedule achievable reading, practice and review tasks.",
+    "description": "Start with the exam date and your realistic available time, then schedule achievable reading, practice and review tasks.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Calculate realistic time",
+        "text": "Write the exam date, remaining days, classes and fixed commitments. Exclude sleep, breaks and travel rather than treating the entire day as study time. Leave room for subjects that take longer than expected."
+      },
+      {
+        "heading": "Turn the syllabus into specific tasks",
+        "text": "Replace a task called 'study physiology' with a measurable scope: read the first section, practise a set of questions and revisit errors. Attach a task to a known source and define what completion means. Allocate time to new material as well as retrieving prior learning."
+      },
+      {
+        "heading": "A five-day example",
+        "text": "Days one and two: map the content and study foundations. Day three: finish priority reading and check understanding. Day four: mixed practice and recurring errors. Day five: revisit the weakest areas and try a short simulation without overloading yourself. Adjust this example to the actual course; it does not guarantee completion."
+      },
+      {
+        "heading": "When you fall behind",
+        "text": "If a day's tasks are unfinished, identify why. You may need smaller tasks, less low-priority work or a revised schedule. Protect review time before the exam rather than shifting the entire backlog to tomorrow. Completion means what you actually studied and tested, not how many boxes you ticked."
+      },
+      {
+        "heading": "How Lock-in relates to planning",
+        "text": "Study Plan helps organize work according to path, dates and available settings. Some planning options depend on cohort and permissions. You can apply the example using a paper schedule and then use the tools available to your account."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — The Five-Day Study Plan",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/the-five-day-study-plan/"
+      },
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/26173288/"
+      }
+    ],
+    "related_keys": [
+      "tool-plan",
+      "learn-spaced-practice",
+      "learn-pomodoro"
+    ]
+  },
+  "learn-pomodoro": {
+    "label": "Pomodoro: organizing a useful focus session",
+    "heading": "Pomodoro: organizing a useful focus session",
+    "title": "Pomodoro: organizing a useful focus session | Lock-in",
+    "lead": "Use a timer to structure work and breaks, then check understanding at the end of the session.",
+    "description": "Use a timer to structure work and breaks, then check understanding at the end of the session.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "A timer organizes work",
+        "text": "Pomodoro divides work into focus periods and breaks. Starting a timer is not itself learning; the work done during it matters. Try a period such as 25 minutes followed by a short break, adjusting it when the task needs a longer stretch. Example timings are not a scientific optimum for everyone."
+      },
+      {
+        "heading": "Before starting",
+        "text": "Choose one concrete task: understanding a diagram, reading a section or solving a set of problems. Prepare the source and tools and silence unnecessary notifications. Decide what to do if you finish early, such as a recall prompt, to avoid switching between apps."
+      },
+      {
+        "heading": "During and after the session",
+        "text": "If another task comes to mind, note it and return to your goal. When the timer ends, identify what became clear and what remains confusing. Close the source, answer a question about the section, check it, and take the planned break rather than turning every break into extra work."
+      },
+      {
+        "heading": "Choosing time or page count",
+        "text": "A timer fits a day with a bounded period before class. If your goal is a particular coherent section, a content-based checkpoint may suit you better. Do not rush reading to satisfy a timer; understanding and managing effort are the objectives."
+      },
+      {
+        "heading": "Pomodoro in Lock-in",
+        "text": "On eligible sheets, Lock-in's Pomodoro mode connects focus time to questions covering pages studied, with app-defined timing and breaks. This implementation depends on published content. Consult the feature guide for its options and conditions."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/26173288/"
+      }
+    ],
+    "related_keys": [
+      "tool-pomodoro",
+      "tool-customize",
+      "learn-active-recall"
+    ]
+  },
+  "learn-multiple-choice": {
+    "label": "How to approach multiple-choice questions",
+    "heading": "How to approach multiple-choice questions",
+    "title": "How to approach multiple-choice questions | Lock-in",
+    "lead": "Read the task carefully, test your reasoning before feedback and learn from the options you missed.",
+    "description": "Read the task carefully, test your reasoning before feedback and learn from the options you missed.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Identify the task",
+        "text": "Read the entire stem before comparing options. Determine whether it asks for a definition, relationship, explanation or exception. Notice negation and phrases like 'most likely' when present. Avoid guessing rules such as assuming the longest option is correct."
+      },
+      {
+        "heading": "Construct the answer first",
+        "text": "Where possible, form an answer before reading the options. Compare each choice to the actual task, not merely whether it is true in another context. Eliminate options using evidence or a definition, not unfamiliarity. When two remain, identify the distinction the question is testing."
+      },
+      {
+        "heading": "A general practice example",
+        "text": "A question may ask which factor changes while others remain constant. Several statements may be true, but only one follows the stated condition. Restate that condition in words or symbols, then test each option against it. This checks reasoning rather than predicting the position of the correct answer."
+      },
+      {
+        "heading": "Review after feedback",
+        "text": "For each error, record why you chose it and why the correct option fits better. Treat a lucky guess as a topic worth reviewing too. Try a new question on the same concept to avoid learning option letters. In the real exam, follow its timing and any guessing-penalty rules."
+      },
+      {
+        "heading": "Practising in Lock-in",
+        "text": "Published banks support practice by subject, sheet and source. Explanations appear where available, and eligible mistakes may enter review according to source rules. Past exam questions do not guarantee repetition in a future exam."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — How to Tackle Exam Questions",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/exam-strategies-how-to-tackle-exam-questions-3/"
+      }
+    ],
+    "related_keys": [
+      "tool-questions",
+      "tool-review",
+      "learn-review-mistakes"
+    ]
+  },
+  "learn-written-answers": {
+    "label": "How to write clear and complete exam answers",
+    "heading": "How to write clear and complete exam answers",
+    "title": "How to write clear and complete exam answers | Lock-in",
+    "lead": "Practise retrieving and expressing knowledge in the requested format: fill in, enumerate, explain or justify.",
+    "description": "Practise retrieving and expressing knowledge in the requested format: fill in, enumerate, explain or justify.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with the instruction verb",
+        "text": "Define calls for a term's meaning, enumerate for distinct points, and justify for a reason or relationship explaining a result. A comparison needs shared dimensions across both items. Follow the question and instructor's requirements rather than writing everything you know about the topic."
+      },
+      {
+        "heading": "Plan before adding detail",
+        "text": "Check the requested number of points or available marks, then identify the core concepts. For a longer response, start with a direct statement and develop it logically. In enumeration, do not repeat one point as if it were two. For a blank, supply the required term rather than unrequested text."
+      },
+      {
+        "heading": "Practise writing from memory",
+        "text": "Choose a lecture question, set a realistic time and write before looking at a model response. Compare terminology, relationships and required points. A paraphrase can be correct, while similar wording may hide a conceptual error. Focus on content and the instructor's marking criteria."
+      },
+      {
+        "heading": "A final check",
+        "text": "Make sure every part has been answered, statements are consistent and terms are in the right places. Correct units and names where required. If you do not know one point, state what you know accurately rather than padding the answer. Respect the exam's own marking scheme."
+      },
+      {
+        "heading": "Written Questions in Lock-in",
+        "text": "Written practice is available for published content and eligible accounts; unlike multiple choice it requires entering an answer. The platform contains a newer sheet-exam and AI-assisted marking path that requires separate enablement. Practice scores are not official university grades."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — How to Tackle Exam Questions",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/exam-strategies-how-to-tackle-exam-questions-3/"
+      },
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/26173288/"
+      }
+    ],
+    "related_keys": [
+      "tool-written",
+      "tool-questions",
+      "learn-active-recall"
+    ]
+  },
+  "learn-review-mistakes": {
+    "label": "How to learn from mistakes instead of repeating questions",
+    "heading": "How to learn from mistakes instead of repeating questions",
+    "title": "How to learn from mistakes instead of repeating questions | Lock-in",
+    "lead": "Identify the cause, repair understanding and test the idea later in a different form.",
+    "description": "Identify the cause, repair understanding and test the idea later in a different form.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Classify the error",
+        "text": "Not every mistake comes from weak memorization. You may know a definition but misapply it, confuse similar concepts or read too quickly. Before checking feedback, identify what led to your answer. Afterwards, record the cause in a short phrase."
+      },
+      {
+        "heading": "Repair the underlying idea",
+        "text": "Return to the source explaining the relationship or rule. State the difference between your initial and corrected understanding. For a calculation, solve it again from the beginning. Do not merely memorize the question number and correct choice."
+      },
+      {
+        "heading": "Test transfer of understanding",
+        "text": "After a delay, try a new prompt on the same idea with different wording. Applying the concept offers more information than recognizing old feedback. If the error recurs, break the concept into smaller parts or ask an instructor. This is a progress check, not a comprehensive assessment of knowledge."
+      },
+      {
+        "heading": "Keep a small error log",
+        "text": "A review log can contain the topic, cause, correction and revisit date. There is no need to copy every long answer. Keep the record focused on work needed, prioritizing recurring errors and foundational concepts."
+      },
+      {
+        "heading": "The Lock-in Review Center",
+        "text": "The Review Center helps revisit recorded mistakes from supported sources, with Weekly Recall when eligible. It does not automatically identify every cause of error; checking the source and analyzing one's reasoning remain important."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Roediger & Karpicke (2006) — Test-enhanced learning",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16507066/"
+      },
+      {
+        "label": "Dunlosky et al. (2013) — Improving Students’ Learning With Effective Learning Techniques",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/26173288/"
+      }
+    ],
+    "related_keys": [
+      "tool-review",
+      "learn-spaced-practice",
+      "learn-multiple-choice"
+    ]
+  },
+  "learn-ai-study": {
+    "label": "How to use AI for studying without relying on it",
+    "heading": "How to use AI for studying without relying on it",
+    "title": "How to use AI for studying without relying on it | Lock-in",
+    "lead": "Use AI to generate practice prompts and support understanding, while checking sources, protecting privacy and respecting exam rules.",
+    "description": "Use AI to generate practice prompts and support understanding, while checking sources, protecting privacy and respecting exam rules.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with a learning goal",
+        "text": "Ask an assistant to clarify two terms or provide a practice prompt, but start with what you need to learn rather than requesting a broad summary without a goal. Try answering first, so you know where help is needed. Do not replace course materials and approved references with model outputs."
+      },
+      {
+        "heading": "Request a verifiable response",
+        "text": "Define the scope and request a stepwise explanation that distinguishes assumptions from sources. For example: 'Explain the difference using these definitions, then ask one question and wait for my attempt.' Check any suggested reference exists and actually supports the claim."
+      },
+      {
+        "heading": "Do not confuse fluency with accuracy",
+        "text": "A model can sound convincing while using an incorrect term, calculation or nonexistent reference. Especially in medical subjects, consult the approved material and original sources; a language model should not determine clinical decisions. Isolate conflicts and ask an instructor rather than choosing the most confident-sounding answer."
+      },
+      {
+        "heading": "Protect privacy and academic integrity",
+        "text": "Do not upload private files, restricted questions, patient information or classmates' data. Check institutional and tool policies before sharing material. Follow instructions for individual work or assessments that prohibit outside assistance. UNESCO's education guidance emphasizes human agency and privacy."
+      },
+      {
+        "heading": "Distinguish AI from Study Companion",
+        "text": "In Lock-in, Study Companion is published page-linked educational material, not necessarily a generative conversation. AI-assisted marking and other capabilities have separate availability controls. When asking an external assistant about a Lock-in feature, request its official guide rather than assuming every feature is present in every account."
+      }
+    ],
+    "sources": [
+      {
+        "label": "UNESCO — Guidance for generative AI in education and research",
+        "url": "https://www.unesco.org/en/articles/guidance-generative-ai-education-and-research?hub=387"
+      }
+    ],
+    "related_keys": [
+      "tool-companion",
+      "tool-written",
+      "learn-written-answers"
+    ]
+  },
+  "learn-medical-terminology": {
+    "label": "How to learn medical terminology in English",
+    "heading": "How to learn medical terminology in English",
+    "title": "How to learn medical terminology in English | Lock-in",
+    "lead": "Connect a term to its meaning and lecture context, then retrieve it in both directions instead of memorizing isolated translations.",
+    "description": "Connect a term to its meaning and lecture context, then retrieve it in both directions instead of memorizing isolated translations.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with meaning in context",
+        "text": "Record the term as it appears in the lecture and read its definition and use in a sentence or diagram. An everyday word may have a different meaning in medicine, so do not rely on a common translation alone. Check what an abbreviation means in the lecture's context."
+      },
+      {
+        "heading": "Make a two-way card",
+        "text": "Put the English term on one side and a clear definition or simple diagram plus a page reference on the other. Test term-to-definition and then definition-to-term. Avoid cramming dozens of facts onto one card; use a clearly testable idea."
+      },
+      {
+        "heading": "Compare similar terms carefully",
+        "text": "If two terms are confusing, place them in a small comparison table with the defining distinction and context of each. Create a discriminating example. Word roots and suffixes can help, but verify the complete medical meaning rather than deriving it from spelling alone."
+      },
+      {
+        "heading": "Practise in your language and the exam language",
+        "text": "Explain the concept in the language you understand best, then reproduce the definition or name in the language required for the exam. Check spelling against the source and record terms you cannot retrieve after a delay. Understanding a translation is not a substitute for practising the required answer."
+      },
+      {
+        "heading": "Related Lock-in tools",
+        "text": "Published sheet translations help compare English and Arabic text; Study Companion can provide page-linked ideas on supported material. Keep the original term as a reference. Translation does not replace the lecture source or a reliable medical dictionary."
+      }
+    ],
+    "sources": [
+      {
+        "label": "Roediger & Karpicke (2006) — Test-enhanced learning",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16507066/"
+      },
+      {
+        "label": "Cepeda et al. (2006) — Distributed practice in verbal recall tasks",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16719566/"
+      }
+    ],
+    "related_keys": [
+      "tool-translation",
+      "tool-companion",
+      "learn-active-recall"
+    ]
+  },
+  "tool-written": {
+    "label": "Written Questions",
+    "heading": "Written Questions",
+    "title": "Written Questions and marking in Lock-in",
+    "description": "Guide to written practice in Lock-in: fill in, enumerate, explain, draft saving, marking criteria and sheet exams.",
+    "lead": "Enter an answer instead of selecting one, then review the required concepts and feedback according to question type and marking availability.",
+    "image": "",
+    "related": "questions",
+    "blocks": [
+      {
+        "heading": "Where to find written practice",
+        "text": "In Questions, the Written Questions tile appears when the system offers written content or enables sheet exams for your account. In legacy practice, select a subject and an available question; in the newer route, a sheet-exam directory appears when enabled. A missing tile may reflect unpublished content or access conditions. Not every subject's questions are written."
+      },
+      {
+        "heading": "Three response formats",
+        "text": "Complete: enter the required term in one or two blanks. Enumerate: enter distinct points in the displayed fields, up to ten according to the question. Explain or Mention: type a free response addressing the prompt. Do not repeat the same idea as multiple points, and follow the requested count."
+      },
+      {
+        "heading": "Writing and saving a draft",
+        "text": "In the legacy practice interface, the app attempts to retain a draft in the tab and displays its save status. Check the status before leaving; do not assume drafts move to another device. Submitting produces feedback or a pending-marking state. A draft is not a completed attempt."
+      },
+      {
+        "heading": "How to read marking feedback",
+        "text": "Legacy practice reports a score out of ten and criteria identifying supported, missing or review-needed concepts. Accepted spelling corrections may be shown. A score can be provisional while further review is pending, and the model answer appears when marking is final. Check the feedback against the source rather than relying on word overlap."
+      },
+      {
+        "heading": "AI-assisted marking",
+        "text": "An option to consent to AI review of unclear concepts may appear when account and service configuration permit. Written practice does not establish that AI review is available. Automated marking is not an official academic judgement and may need review. Do not enter personal or patient information in practice answers."
+      },
+      {
+        "heading": "Written sheet exams",
+        "text": "Written Questions may include sheet-based written exams and attempt history alongside written practice. Exam and AI-assisted marking availability depends on service settings, published content and account permissions. Access to written practice alone does not establish access to every option."
+      },
+      {
+        "heading": "Practise effectively",
+        "text": "Answer from memory, then return to the sheet for missing concepts. When practising again, produce a fresh response rather than copying the model answer. Use distinct points for enumeration and explain the relevant reason or relationship for justification. A Lock-in practice score is not an official university mark."
+      },
+      {
+        "heading": "Moving from practice to a sheet exam",
+        "text": "When the newer exam path is enabled, select a subject and a published sheet exam. The interface distinguishes starting, resuming and viewing an existing attempt. After completion, results and attempt history can be reviewed using available options. Legacy practice may remain available when the newer path is disabled. Do not assume a practice score transfers to a different exam."
+      }
+    ]
+  },
+  "learn-self-explanation": {
+    "label": "How to explain a concept to yourself",
+    "heading": "How to explain a concept to yourself",
+    "title": "How to explain a concept to yourself | Lock-in",
+    "description": "Use self-explanation to uncover gaps, then check the details against your source.",
+    "lead": "Use self-explanation to uncover gaps, then check the details against your source.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with a relationship",
+        "text": "Choose a small concept from the lecture and decide what needs explaining. Instead of reading its definition aloud, ask why it occurs or how the result follows from the cause. The approach often called the Feynman technique can help structure the attempt, but simplifying words alone does not establish accuracy."
+      },
+      {
+        "heading": "Explain without looking",
+        "text": "Write three or four sentences for someone encountering the topic for the first time. Keep essential technical terms and define them where necessary. If you cannot connect two sentences, mark the missing relationship instead of inventing a cause."
+      },
+      {
+        "heading": "Check, then test",
+        "text": "Compare your explanation with the reference. Look for a condition or exception you omitted, then close it and try again. Choose a new example that tests the same idea. Self-explanation works as part of accurate instruction and practice, not as a replacement for them."
+      },
+      {
+        "heading": "Study example",
+        "text": "When reviewing a relationship between two variables, explain what stays constant, what changes and why. Sketch the relationship or solve a new problem. If the wording sounds right but contradicts the equation, repair the concept before polishing the explanation."
+      }
+    ],
+    "related_keys": [
+      "learn-active-recall",
+      "tool-companion",
+      "tool-written"
+    ],
+    "sources": [
+      {
+        "label": "UC San Diego — Self-Explanation, Interleaved Practice, and Other Learning Techniques",
+        "url": "https://psychology.ucsd.edu/undergraduate-program/undergraduate-resources/academic-writing-resources/effective-studying/other-learning-techniques.html"
+      }
+    ]
+  },
+  "learn-anatomy": {
+    "label": "How to study anatomy",
+    "heading": "How to study anatomy",
+    "title": "How to study anatomy | Lock-in",
+    "description": "Connect names to location, orientation and anatomical relationships, and practise identification from different views.",
+    "lead": "Connect names to location, orientation and anatomical relationships, and practise identification from different views.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Map the region before memorizing names",
+        "text": "Identify the region and orientation before learning detailed labels. Use the lecture objectives to distinguish identification, relationships and function. Avoid memorizing lists disconnected from their positions."
+      },
+      {
+        "heading": "Use an unlabeled diagram",
+        "text": "Choose a permitted educational diagram and cover its labels. Identify structures, checking location and orientation as well as spelling. Repeat with another view when available so recall does not depend on the position of a single arrow."
+      },
+      {
+        "heading": "Compare relationships",
+        "text": "Make a small comparison table for confusing structures using dimensions from your lecture, such as position, attachment or neighboring structures. Explain the distinction aloud, then check the diagram. A simplified study model is not a clinical reference."
+      },
+      {
+        "heading": "Plan practical and written review",
+        "text": "Repeat unlabeled identification, then answer relationship prompts. Distinguish naming errors from orientation errors in your review log. Paper and pen suffice; where two sheets are available in Lock-in, split screen can support comparison of permitted sources."
+      }
+    ],
+    "related_keys": [
+      "tool-split",
+      "tool-reader",
+      "learn-active-recall"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Effective Study Strategies",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/effective-study-strategies/"
+      },
+      {
+        "label": "Cornell Learning Strategies Center — Learning from Digital Materials",
+        "url": "https://lsc.cornell.edu/learning-from-digital-materials/"
+      }
+    ]
+  },
+  "learn-histology": {
+    "label": "How to study histology",
+    "heading": "How to study histology",
+    "title": "How to study histology | Lock-in",
+    "description": "Learn to distinguish tissue features and relate structure to function instead of memorizing a single image.",
+    "lead": "Learn to distinguish tissue features and relate structure to function instead of memorizing a single image.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Start with the overall view",
+        "text": "Read the slide title and lecture objective, then observe tissue organization before cellular details. Identify what the instructor expects. Do not rely on image color alone; photographs, stains and magnification can vary."
+      },
+      {
+        "heading": "Build a discrimination card",
+        "text": "Choose two related tissue types from your lecture and record a distinguishing feature of each. Cover the names and identify a tissue with a reason. If the reason is insufficient, revisit the instructor's examples."
+      },
+      {
+        "heading": "Connect structure and function",
+        "text": "After identification, explain how the studied features relate to function according to the source. This exercise does not establish a diagnosis from a teaching image. Check terminology and exceptions before saving your explanation."
+      },
+      {
+        "heading": "Practise with new images and prompts",
+        "text": "Alternate visual identification with written prompts. In Lock-in, histology sheets and Study Companion or Active Study may be available on published material. Use errors to identify the slide or feature that needs review."
+      }
+    ],
+    "related_keys": [
+      "tool-companion",
+      "tool-active",
+      "learn-anatomy"
+    ],
+    "sources": [
+      {
+        "label": "UC San Diego — Self-Explanation, Interleaved Practice, and Other Learning Techniques",
+        "url": "https://psychology.ucsd.edu/undergraduate-program/undergraduate-resources/academic-writing-resources/effective-studying/other-learning-techniques.html"
+      },
+      {
+        "label": "Cornell Learning Strategies Center — Effective Study Strategies",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/effective-study-strategies/"
+      }
+    ]
+  },
+  "learn-physiology": {
+    "label": "How to study physiology",
+    "heading": "How to study physiology",
+    "title": "How to study physiology | Lock-in",
+    "description": "Understand causal chains and equations in physiology, then test them across different situations.",
+    "lead": "Understand causal chains and equations in physiology, then test them across different situations.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Turn a paragraph into a causal chain",
+        "text": "Identify the initial variable and order subsequent steps as taught in your lecture. Record starting conditions and the final outcome. If feedback regulation or an exception applies, include it rather than memorizing a direction of change alone."
+      },
+      {
+        "heading": "Understand the equation before substitution",
+        "text": "Record each symbol, its unit and the conditions under which the equation applies. Predict the direction of the result before calculation, then substitute values and check units. Separate equation-selection errors from arithmetic errors."
+      },
+      {
+        "heading": "Practise reading graphs",
+        "text": "Identify axes and units, then describe the trend within the displayed range. Find a lecture-based explanation for changes. Do not infer causation from a graph alone when the context does not support it."
+      },
+      {
+        "heading": "Test a different scenario",
+        "text": "After studying a worked example, choose a new problem with different values or conditions. Attempt it before reading the solution. Published question banks and the Lock-in Review Center may support this workflow when eligible."
+      }
+    ],
+    "related_keys": [
+      "tool-questions",
+      "tool-review",
+      "learn-self-explanation"
+    ],
+    "sources": [
+      {
+        "label": "UC San Diego — Self-Explanation, Interleaved Practice, and Other Learning Techniques",
+        "url": "https://psychology.ucsd.edu/undergraduate-program/undergraduate-resources/academic-writing-resources/effective-studying/other-learning-techniques.html"
+      },
+      {
+        "label": "Cornell Learning Strategies Center — Learning from Digital Materials",
+        "url": "https://lsc.cornell.edu/learning-from-digital-materials/"
+      }
+    ]
+  },
+  "learn-pharmacology": {
+    "label": "How to organize pharmacology study",
+    "heading": "How to organize pharmacology study",
+    "title": "How to organize pharmacology study | Lock-in",
+    "description": "Organize drug information by class, mechanism and distinctions without treating study notes as a prescribing reference.",
+    "lead": "Organize drug information by class, mechanism and distinctions without treating study notes as a prescribing reference.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Study the class before individual names",
+        "text": "Start with the classification used in your course. Record the shared concept, mechanism and required names. Avoid long lists without class context; drugs in a class do not necessarily share every effect or use."
+      },
+      {
+        "heading": "Build a lecture-based comparison table",
+        "text": "Use dimensions defined by course objectives: class, mechanism, distinguishing features and required cautions. Record page references and leave uncertain entries blank until verified. This is a study table, not a prescribing guide."
+      },
+      {
+        "heading": "Retrieve relationships, not just names",
+        "text": "Cover one column and recall its contents, then switch columns. Explain distinctions before revealing the answers. Spread reviews across sessions, and do not equate recalling a drug name with knowing its clinical use."
+      },
+      {
+        "heading": "Check approved references",
+        "text": "When AI output or practice feedback conflicts with the course or approved reference, identify the discrepancy and ask an instructor. Do not use this guide to select treatments or doses. Lock-in practice tools can organize learning on published content."
+      }
+    ],
+    "related_keys": [
+      "tool-active",
+      "tool-translation",
+      "learn-spaced-practice"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Effective Study Strategies",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/effective-study-strategies/"
+      },
+      {
+        "label": "UC San Diego — Self-Explanation, Interleaved Practice, and Other Learning Techniques",
+        "url": "https://psychology.ucsd.edu/undergraduate-program/undergraduate-resources/academic-writing-resources/effective-studying/other-learning-techniques.html"
+      }
+    ]
+  },
+  "learn-dental-materials": {
+    "label": "How to study dental materials",
+    "heading": "How to study dental materials",
+    "title": "How to study dental materials | Lock-in",
+    "description": "Connect material composition, properties and behavior, and practise comparisons using your course conditions.",
+    "lead": "Connect material composition, properties and behavior, and practise comparisons using your course conditions.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Organize material dimensions",
+        "text": "Start with classification and composition, then setting or reaction where relevant, followed by the properties taught in the lecture. Separate property definitions, measurement and influencing factors to avoid mixing similar materials."
+      },
+      {
+        "heading": "Compare under matching conditions",
+        "text": "Choose two materials and compare them on shared dimensions. Record test conditions and units for numerical values. Do not generalize results under particular conditions to every use or commercial product."
+      },
+      {
+        "heading": "Practise justification",
+        "text": "Choose a relationship taught in the lecture, such as a property linked to preparation conditions. Explain it step by step and check the source. For comparison questions, answer the requested dimension rather than listing unrelated memorized advantages."
+      },
+      {
+        "heading": "Plan practical revision",
+        "text": "Connect your table to course images or practical steps, using supervised lab instruction where needed. A study table is not a clinical procedure guide. Published Lock-in sheets and written practice can support revision where available."
+      }
+    ],
+    "related_keys": [
+      "tool-questions",
+      "tool-written",
+      "learn-written-answers"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Learning from Digital Materials",
+        "url": "https://lsc.cornell.edu/learning-from-digital-materials/"
+      },
+      {
+        "label": "UC San Diego — Self-Explanation, Interleaved Practice, and Other Learning Techniques",
+        "url": "https://psychology.ucsd.edu/undergraduate-program/undergraduate-resources/academic-writing-resources/effective-studying/other-learning-techniques.html"
+      }
+    ]
+  },
+  "learn-past-exams": {
+    "label": "How to use past exam questions",
+    "heading": "How to use past exam questions",
+    "title": "How to use past exam questions | Lock-in",
+    "description": "Use past exams to assess preparation rather than predict questions or replace the syllabus.",
+    "lead": "Use past exams to assess preparation rather than predict questions or replace the syllabus.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Check the source",
+        "text": "Identify the exam year, subject and question format, then compare its scope with the current syllabus. Topics or teaching approaches may change. Do not assume an unverified document is an official exam."
+      },
+      {
+        "heading": "Separate simulation from learning",
+        "text": "For a first simulation, set a time limit and attempt the questions without notes. Allocate separate time for feedback. If a concept is new, open-reference practice may be more appropriate than simulation."
+      },
+      {
+        "heading": "Analyze error patterns",
+        "text": "Classify errors by topic and cause: incomplete understanding, forgotten facts or misreading. Do more than tally a score. Repair weak topics and test them with different prompts instead of memorizing prior answers."
+      },
+      {
+        "heading": "Keep the full syllabus in view",
+        "text": "Repeated past questions do not guarantee future repetition. Reserve time for topics absent from old papers. Lock-in past-exam sources depend on published cohort content; check the source before attempting a bank."
+      }
+    ],
+    "related_keys": [
+      "tool-questions",
+      "learn-multiple-choice",
+      "learn-study-plan"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Studying and Taking Exams",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/"
+      }
+    ]
+  },
+  "learn-verify-ai": {
+    "label": "How to verify an AI answer",
+    "heading": "How to verify an AI answer",
+    "title": "How to verify an AI answer | Lock-in",
+    "description": "Separate a claim from its wording and check its source, date and conditions before using it in study.",
+    "lead": "Separate a claim from its wording and check its source, date and conditions before using it in study.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Extract the specific claim",
+        "text": "Turn a long answer into verifiable items: a definition, number, relationship or reference. An accurate introduction can contain an incorrect detail. Do not merely ask the model to confirm itself; seek independent evidence."
+      },
+      {
+        "heading": "Open the source yourself",
+        "text": "Check that the reference exists and addresses the actual claim. Read its passage and context, including date and the studied population. A valid link may fail to support a conclusion. For course topics, begin with the instructor's assigned material."
+      },
+      {
+        "heading": "Check calculations and conditions",
+        "text": "If the model gives a calculation, reconstruct inputs, units and steps independently. If results differ, find the first change in a relationship or unit. Do not use AI outputs to make treatment decisions or interpret patient cases without qualified supervision."
+      },
+      {
+        "heading": "Example: a Lock-in question",
+        "text": "When asking about a platform feature, open its official guide and check availability conditions. Distinguish code implementation from access in your account, and general documentation from personal subscription status. Do not ask AI to retrieve private account details or files."
+      }
+    ],
+    "related_keys": [
+      "learn-ai-study",
+      "tool-written",
+      "tool-companion"
+    ],
+    "sources": [
+      {
+        "label": "UNESCO — Guidance for generative AI in education and research",
+        "url": "https://www.iicba.unesco.org/en/africa-education-knowledge-platform/guidance-generative-ai-education-and-research"
+      }
+    ]
+  },
+  "learn-notes": {
+    "label": "How to take notes that support revision",
+    "heading": "How to take notes that support revision",
+    "title": "How to take notes that support revision | Lock-in",
+    "description": "Write cues that help retrieve ideas and leave room for prompts and corrections instead of copying the lecture.",
+    "lead": "Write cues that help retrieve ideas and leave room for prompts and corrections instead of copying the lecture.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Choose what deserves a note",
+        "text": "Identify definitions, relationships and examples you need to revisit. Mark unclear ideas with a focused question. Do not replace the source with abbreviated notes that omit essential conditions."
+      },
+      {
+        "heading": "Pair information with a prompt",
+        "text": "Write a question in the margin and a cue to its answer in the note. During review, cover the note and retrieve. Keep a diagram connected to its label and source page for easy reference."
+      },
+      {
+        "heading": "Correct notes when errors surface",
+        "text": "When practice reveals an inaccurate note, correct it or annotate the discrepancy rather than retaining unexplained conflicting versions. Record what you learned. Highlighting marks information; it does not test understanding."
+      },
+      {
+        "heading": "Digital annotations",
+        "text": "The Lock-in reader can annotate permitted documents, but check save and sync status and the edition. Check export and sharing permissions before sending a copy. The same method works on paper without software."
+      }
+    ],
+    "related_keys": [
+      "tool-annotations",
+      "tool-reader",
+      "learn-active-recall"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Learning from Digital Materials",
+        "url": "https://lsc.cornell.edu/learning-from-digital-materials/"
+      },
+      {
+        "label": "Cornell Learning Strategies Center — Effective Study Strategies",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/effective-study-strategies/"
+      }
+    ]
+  },
+  "learn-balance": {
+    "label": "How to balance studying and breaks",
+    "heading": "How to balance studying and breaks",
+    "title": "How to balance studying and breaks | Lock-in",
+    "description": "Plan realistic sessions, protect sleep and breaks, and evaluate focus instead of counting long hours alone.",
+    "lead": "Plan realistic sessions, protect sleep and breaks, and evaluate focus instead of counting long hours alone.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "Estimate your day's capacity",
+        "text": "Consider classes, commitments, travel and rest before scheduling. Group tasks by their demands; solving problems needs a different kind of focus from reviewing a short list. Avoid turning every free moment into an obligation."
+      },
+      {
+        "heading": "Leave room for breaks",
+        "text": "Try focus periods and breaks that suit you, checking what was accomplished at each stopping point. If long sessions reduce work quality, split them. Protect sleep, particularly before exams, rather than trying to recover every overdue task overnight."
+      },
+      {
+        "heading": "Prioritize under time pressure",
+        "text": "When time is limited, prioritize upcoming exams and foundational concepts that cause recurring errors. Reduce secondary work and adjust the schedule instead of eliminating rest. If exhaustion persists or disrupts daily life, seek appropriate university or professional support."
+      },
+      {
+        "heading": "Review the week, not just the session",
+        "text": "At the end of the week, inspect completed tasks and remaining difficulties, then adjust. Study Plan and Pomodoro can help when available, but progress depends on understanding and review rather than timer counts or XP alone."
+      }
+    ],
+    "related_keys": [
+      "tool-plan",
+      "tool-pomodoro",
+      "learn-study-plan"
+    ],
+    "sources": [
+      {
+        "label": "Cornell Learning Strategies Center — Effective Study Strategies",
+        "url": "https://lsc.cornell.edu/how-to-study/studying-for-and-taking-exams/effective-study-strategies/"
+      }
+    ]
+  },
+  "tool-annotations": {
+    "label": "PDF annotations and notes",
+    "heading": "PDF annotations and notes",
+    "title": "PDF annotations and notes | Lock-in",
+    "description": "Use pen, highlight and text tools in the reader, and distinguish saving annotations from sharing a copy.",
+    "lead": "Use pen, highlight and text tools in the reader, and distinguish saving annotations from sharing a copy.",
+    "image": "reader",
+    "blocks": [
+      {
+        "heading": "What are annotations?",
+        "text": "They are marks associated with the document and account workspace rather than edits to the source PDF. Open the intended sheet edition before annotating."
+      },
+      {
+        "heading": "Pen, highlighting and text",
+        "text": "Choose the pen for writing and drawing, and adjust color and thickness with available controls. Use highlighting to mark a passage and text for legible comments. Keep marks from obscuring the original material."
+      },
+      {
+        "heading": "Saving and synchronization",
+        "text": "Monitor save status when changing pages or devices. If marks have not synced, check connectivity and save status before signing out or clearing browser data. A local mark does not prove it has reached another device."
+      },
+      {
+        "heading": "Privacy and sharing",
+        "text": "Unshared annotations remain tied to the account and document. If sharing a copy is supported and you choose it, viewing is subject to sheet access. Public documentation does not expose annotation data."
+      },
+      {
+        "heading": "Example",
+        "text": "Place a short prompt beside a diagram, then answer it before reading the comment on your next visit. Highlight the portion you need to revisit rather than the whole page."
+      }
+    ],
+    "related_keys": [
+      "tool-reader",
+      "learn-notes"
+    ]
+  },
+  "tool-editions": {
+    "label": "Course sheet editions",
+    "heading": "Course sheet editions",
+    "title": "Course sheet editions | Lock-in",
+    "description": "Understand published sheet editions, how to choose one and how annotations relate to documents.",
+    "lead": "Understand published sheet editions, how to choose one and how annotations relate to documents.",
+    "image": "reader",
+    "blocks": [
+      {
+        "heading": "Where are editions?",
+        "text": "Open Materials, choose a subject and sheet. Editions appear according to published content and access, potentially including University and Lock-in versions. Not every sheet contains both."
+      },
+      {
+        "heading": "Choosing a source",
+        "text": "Check the edition name before opening it. Choose the source suited to your lecture and do not assume identical pagination or ordering between editions. Additional material or summaries may vary by sheet."
+      },
+      {
+        "heading": "Annotations and checkpoints",
+        "text": "Annotations belong to the document being used, so do not assume they transfer automatically between editions. Active Study readiness may vary by edition and question inventory. Confirm the edition and difficulty before starting."
+      },
+      {
+        "heading": "If an edition is missing",
+        "text": "An absent edition may be unpublished or unavailable to your account. Use an available version or contact support for an access problem. Do not bypass permissions or redistribute a file without rights."
+      },
+      {
+        "heading": "Comparison example",
+        "text": "With two permitted editions, compare one concept using split screen if the device supports it. Keep the source of each annotation clear rather than treating both editions as a single file."
+      }
+    ],
+    "related_keys": [
+      "tool-reader",
+      "tool-split",
+      "learn-read-course-sheets"
+    ]
+  },
+  "tool-weekly-recall": {
+    "label": "Weekly Recall",
+    "heading": "Weekly Recall",
+    "title": "Weekly Recall | Lock-in",
+    "description": "Revisit previously corrected eligible questions and test recall under the review policy.",
+    "lead": "Revisit previously corrected eligible questions and test recall under the review policy.",
+    "image": "review",
+    "blocks": [
+      {
+        "heading": "How is it different from the mistake bank?",
+        "text": "The mistake bank holds recorded questions needing correction. Weekly Recall revisits eligible questions previously corrected in review. Not every question qualifies, and the name does not guarantee a session every week."
+      },
+      {
+        "heading": "How to begin",
+        "text": "Open the Review Center and use the start or resume action when memory testing is offered. If it is not ready, continue with the review bank. The passage of a week alone does not create an empty session."
+      },
+      {
+        "heading": "What happens after an error?",
+        "text": "A question missed in memory testing returns to active review according to the result and policy. Revisit the underlying concept before trying again rather than memorizing the option letter."
+      },
+      {
+        "heading": "Recall limits",
+        "text": "The tool depends on recorded review activity and eligible content; it is not an automatic spacing schedule for every concept in a course. Schedule a separate session for topics not represented in the test."
+      },
+      {
+        "heading": "Example",
+        "text": "After correcting questions about a concept, they may qualify for later recall under the policy. When memory testing appears, answer before opening the sheet, then revisit any missed idea."
+      }
+    ],
+    "related_keys": [
+      "tool-review",
+      "learn-spaced-practice",
+      "learn-review-mistakes"
+    ]
+  },
+  "founder": {
+    "label": "Founder",
+    "heading": "Rami Wael Ahmed Hamad",
+    "title": "Rami Wael Ahmed Hamad — Founder & Developer of Lock-in",
+    "description": "Meet Rami Wael Ahmed Hamad, a dentistry student and the founder and developer of Lock-in, and learn about its development since March 2026 and educational vision.",
+    "lead": "Founder and developer of Lock-in, and a dentistry student. He began developing the platform in March 2026 and officially launched it on September 14, 2026.",
+    "image": "",
+    "blocks": [
+      {
+        "heading": "From the student experience to Lock-in",
+        "text": "The idea for Lock-in grew out of Rami's experience as a university student. Course sheets, explanations and questions were scattered across different sources, and students could struggle with inconsistent content and information quality. The problem was not simply finding study materials; it was the absence of an environment that connected the different stages of studying."
+      },
+      {
+        "heading": "The beginning of the project",
+        "text": "Rami began developing Lock-in in March 2026 and officially launched the platform on September 14, 2026. The project set out to bring study content, reading tools, practice, revision and planning into a connected experience rather than requiring students to move between separate services."
+      },
+      {
+        "heading": "His role in Lock-in",
+        "text": "Rami is the founder and currently the sole developer of Lock-in. He develops and manages the website, oversees the student experience, builds the technical tools and organizes content and services. His experience as a dentistry student informs his understanding of students' daily needs. His role as a developer does not imply medical advice or academic accreditation."
+      },
+      {
+        "heading": "A vision beyond course sheets",
+        "text": "His vision is to build a comprehensive learning platform for students across disciplines. He aims to bring individual and collaborative learning together and extend Lock-in beyond course sheets and revision tools to include explanations and connected learning experiences. This is a development vision; current availability is described in the platform's official guides."
+      },
+      {
+        "heading": "Official website",
+        "text": "Official information about Lock-in, its tools and available study paths is published at lockin.ly. The platform overview and feature guides describe what it offers today, and official support channels are available for questions."
+      }
+    ],
+    "related_keys": [
+      "about",
+      "features",
+      "learn",
+      "contact"
+    ]
+  }
+}

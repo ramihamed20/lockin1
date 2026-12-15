@@ -1,0 +1,181 @@
+@layer app {
+  .policy-review .public-info-card {
+    box-sizing: border-box;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+    max-inline-size: 920px;
+    inline-size: min(100%, 920px);
+  }
+
+  .policy-review .public-info-header {
+    border-block-end: 2px solid #d5a346;
+    padding-block-end: 1.25rem;
+  }
+
+  .policy-review-revision-note {
+    font-size: .875rem;
+    opacity: .85;
+  }
+
+  .policy-review .public-info-section h2 {
+    display: flex;
+    align-items: baseline;
+    gap: .65rem;
+  }
+
+  .policy-clause-number {
+    font-variant-numeric: tabular-nums;
+    font-size: .8em;
+    font-weight: 700;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: #d5a346;
+    text-underline-offset: .25em;
+  }
+
+  .policy-clause {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: .55rem;
+    align-items: baseline;
+  }
+
+  .policy-clause-id {
+    font-size: .8rem;
+    font-variant-numeric: tabular-nums;
+    opacity: .75;
+  }
+
+  .policy-review .policy-review-index {
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+  }
+
+  .policy-review h2 {
+    margin-block: 1.5rem 0.5rem;
+    font-size: var(--text-xl);
+  }
+
+  .policy-review p {
+    margin-block: 0.6rem;
+  }
+
+  .policy-review a {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .policy-review-language {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-block-end: 1rem;
+  }
+
+  .policy-review-language a,
+  .policy-review-download,
+  .policy-review-index a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+  }
+
+  .policy-review-language [aria-current] {
+    font-weight: 700;
+  }
+
+  .policy-review ol,
+  .policy-review ul {
+    padding-inline-start: 1.5rem;
+  }
+
+  .policy-review .public-info-section {
+    margin-block-start: 2rem;
+    scroll-margin-block-start: 1rem;
+    border-block-start: 1px solid var(--border);
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 18mm 17mm;
+
+    @bottom-center {
+      content: "Lock-in · 2026.12    |    " counter(page) " / " counter(pages);
+      color: #425972;
+      font: 9pt "Segoe UI", Arial, sans-serif;
+    }
+  }
+
+  html, body, #root {
+    color-scheme: light !important;
+    color: #152638 !important;
+    background: #fff !important;
+    min-block-size: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .policy-review.public-info-page,
+  .policy-review .public-info-card {
+    display: block !important;
+    width: auto !important;
+    min-block-size: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    color: #152638 !important;
+    font: 11.5pt/1.55 "Segoe UI", Arial, sans-serif !important;
+  }
+
+  .policy-review :is(h1, h2, p, li) {
+    color: #152638 !important;
+  }
+
+  .policy-review .public-info-header {
+    margin-block-end: 16pt;
+  }
+
+  .policy-review h1 {
+    font-size: 25pt;
+  }
+
+  .policy-review h2 {
+    break-after: avoid;
+    font-size: 15pt;
+  }
+
+  .policy-review p {
+    orphans: 3;
+    widows: 3;
+  }
+
+  .policy-review .public-info-notice {
+    --text: #152638;
+    color: #152638 !important;
+    -webkit-text-fill-color: #152638;
+    background: #eef2f7;
+  }
+
+  .policy-review .public-info-section {
+    border-block-start-color: #c1ccd6;
+  }
+
+  .policy-review a {
+    color: #21496a !important;
+  }
+
+  .policy-review-language,
+  .policy-review-download,
+  .policy-review .public-info-brand {
+    display: none !important;
+  }
+
+  .policy-review-index a {
+    min-block-size: 0;
+  }
+}

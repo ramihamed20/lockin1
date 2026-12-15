@@ -21,9 +21,10 @@ export function CompanionCard({ userId, xp, xpAvailable = true }) {
   const [reduced, setReduced] = useState(() => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
   useEffect(() => {
     const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    const change = () => setReduced(Boolean(query?.matches));
-    query?.addEventListener("change", change);
-    return () => query?.removeEventListener("change", change);
+    const change = (event) => setReduced(Boolean(event ? event.matches : query?.matches));
+    change();
+    query?.addEventListener?.("change", change);
+    return () => query?.removeEventListener?.("change", change);
   }, []);
   useEffect(() => {
     if (cue.state === "idle") return;

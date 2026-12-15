@@ -14,10 +14,10 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
  * "not found" state.
  */
 test("every catalogue screen separates 'not loaded yet' from 'nothing here'", async () => {
-  const materials = await read("../src/pages/Materials.jsx");
+  const materials = (await read("../src/pages/MaterialsDirectory.jsx")) + (await read("../src/pages/Materials.jsx"));
   const workspace = await readWorkspaceSource();
 
-  // Materials, CatalogMaterialSheets and CatalogSheetStudy live here. The
+  // Materials directory and its independently loaded detail screens. The
   // Sheet Summary is now the study reader in summary mode, so it gates in the
   // workspace with every other reader screen.
   const gates = materials.match(/if \(loading\) return/g) || [];
@@ -34,19 +34,13 @@ test("every catalogue screen separates 'not loaded yet' from 'nothing here'", as
   assert.match(workspace, /materialsError/);
 });
 
-test("the directory is fetched once per enrolment, not once per screen", async () => {
+test("directory projections use separate shared-read keys and retain the downloaded catalogue", async () => {
   const hook = await read("../src/hooks/useCatalogMaterials.js");
-
-  // Four components read this list between Materials and an open sheet. Without
-  // a shared entry each one restarts from "nothing loaded", which is what made a
-  // correct route show "not found" for a moment on every hop.
-  assert.match(hook, /const cache = new Map\(\)/);
-  assert.match(hook, /function cacheKey\(user\)/);
-  assert.match(hook, /export function clearCatalogMaterialsCache/);
-  assert.match(hook, /export function preloadCatalogMaterials/);
-  // A failed list must never be cached as a result, or a retry inherits it.
-  assert.match(hook, /cache\.delete\(key\)/);
-  // The local fallback stays gone: the server is the only catalog authority.
+  assert.match(hook, /catalog:subjects/);
+  assert.match(hook, /catalog:subject:/);
+  assert.match(hook, /catalog:paper/);
+  assert.match(hook, /cache\?\.prefetch\(materialKey\(query\)/);
+  assert.match(hook, /offlineDatabase\.get\(userId, "materials"\)/);
   assert.doesNotMatch(hook, /getCohortMaterials/);
 });
 
@@ -103,12 +97,11 @@ test("both production edges serve the PDF worker as JavaScript", async () => {
   }
 });
 
-test("a new sheet defaults to the state students can actually see", async () => {
+test("a new sheet defaults to an admin-only draft with an explicit publishing choice", async () => {
   const studio = await read("../src/pages/AdminContentManagement.jsx");
 
-  // A draft is visible in Content Studio and to no student. Defaulting to it
-  // made "I added the sheet" and "students have the sheet" different facts with
-  // nothing in the interface to say so.
-  assert.match(studio, /const \[status, setStatus\] = useState\("published"\)/);
-  assert.match(studio, /A draft is visible here and to no student/);
+  assert.match(studio, /const \[publish, setPublish\] = useState\(false\)/);
+  assert.match(studio, /Draft — admin only/);
+  assert.match(studio, /Publish to eligible students/);
+  assert.match(studio, /notify_students: publish && notify/);
 });

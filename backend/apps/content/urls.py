@@ -6,6 +6,7 @@ from .added_subject_views import (
     AdminAddedSubjectRequestListView,
 )
 from .admin_views import (
+    AdminAutomationDraftUploadView,
     AdminSheetActionView,
     AdminSheetActiveStudyPreviewView,
     AdminSheetActiveStudyQuestionsView,
@@ -31,6 +32,13 @@ from .annotation_share_views import (
     AnnotationShareReportView,
 )
 from .assistance_import_views import AdminAssistanceImportView
+from .learn_from_others_views import (
+    LearnFromOthersOptionsView,
+    LearnFromOthersQuestionAnswerView,
+    LearnFromOthersQuestionsView,
+    LearnFromOthersSheetsView,
+)
+from .page_coverage import AdminPageCoverageView
 from .personal_sheet_views import (
     PersonalSheetCollectionView,
     PersonalSheetDeleteView,
@@ -95,6 +103,11 @@ app_name = "content"
 
 urlpatterns = [
     path(
+        "operations/admin/content/sheets/<uuid:sheet_id>/page-coverage",
+        AdminPageCoverageView.as_view(),
+        name="admin-page-coverage",
+    ),
+    path(
         "operations/admin/content/sheets/<uuid:sheet_id>/assistance/import",
         AdminAssistanceImportView.as_view(),
         name="admin-assistance-import",
@@ -140,7 +153,11 @@ urlpatterns = [
     # Keep the structural UUID route before the two-slug alias resolver: UUIDs
     # are valid slugs, so the broader pattern would otherwise shadow workspace
     # GET/PATCH requests and return 404/405 before authorization is evaluated.
-    path("catalog/documents/<uuid:document_id>/workspace", CatalogWorkspaceView.as_view()),
+    path(
+        "catalog/documents/<uuid:document_id>/workspace",
+        CatalogWorkspaceView.as_view(),
+        name="catalog-workspace",
+    ),
     path(
         "catalog/documents/<uuid:document_id>/summaries",
         DocumentSummaryCollectionView.as_view(),
@@ -191,6 +208,36 @@ urlpatterns = [
         "catalog/documents/<uuid:document_id>/annotation-shares/<uuid:share_id>/dismiss",
         AnnotationShareDismissView.as_view(),
         name="annotation-share-dismiss",
+    ),
+    path(
+        "catalog/learn-from-others/<uuid:destination_id>/sheets",
+        LearnFromOthersSheetsView.as_view(),
+        name="learn-from-others-sheets",
+    ),
+    path(
+        "catalog/learn-from-others/<uuid:destination_id>/sheets/<uuid:document_id>/view",
+        LearnFromOthersSheetsView.as_view(),
+        name="learn-from-others-sheet-file",
+    ),
+    path(
+        "catalog/learn-from-others/<uuid:destination_id>/questions/<str:source>",
+        LearnFromOthersQuestionsView.as_view(),
+        name="learn-from-others-questions",
+    ),
+    path(
+        "catalog/learn-from-others/<uuid:destination_id>/questions/<str:source>/<uuid:sheet_id>",
+        LearnFromOthersQuestionsView.as_view(),
+        name="learn-from-others-sheet-questions",
+    ),
+    path(
+        "catalog/learn-from-others/<uuid:destination_id>/questions/<str:source>/<uuid:sheet_id>/<uuid:question_id>/answer",
+        LearnFromOthersQuestionAnswerView.as_view(),
+        name="learn-from-others-question-answer",
+    ),
+    path(
+        "catalog/learn-from-others/options",
+        LearnFromOthersOptionsView.as_view(),
+        name="learn-from-others-options",
     ),
     path("catalog/materials", CatalogMaterialListView.as_view(), name="catalog-materials"),
     path(
@@ -266,6 +313,7 @@ urlpatterns = [
     path(
         "catalog/documents/<slug:material_slug>/<slug:sheet_slug>",
         CatalogDocumentResolveView.as_view(),
+        name="catalog-document-resolve",
     ),
     path("catalog/practice", PracticeDirectoryView.as_view(), name="practice-directory"),
     path("catalog/practice/<uuid:set_id>", PracticeSetView.as_view(), name="practice-set"),
@@ -328,6 +376,11 @@ urlpatterns = [
         "operations/admin/content/subjects",
         AdminSubjectListView.as_view(),
         name="admin-subjects",
+    ),
+    path(
+        "operations/admin/content/subjects/<uuid:subject_id>/automation-drafts",
+        AdminAutomationDraftUploadView.as_view(),
+        name="admin-automation-draft-upload",
     ),
     path(
         "operations/admin/content/subjects/<uuid:subject_id>/sheets",

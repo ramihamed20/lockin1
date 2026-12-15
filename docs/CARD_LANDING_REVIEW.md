@@ -1,0 +1,8 @@
+# Card landing page — draft review
+Base: PR #119. Keep this change in an isolated review branch; do not merge/deploy to production or enable indexing before owner approval.
+
+- Existing bilingual 11-scene tour remains intact. All 17 public study-tool guides now have on-page native disclosure content, plus weekly recall, subscription explanation and FAQ.
+- Images are reused only from the checked-in showcase assets; they are not newly captured from a running app. No fake UI screenshots are included. New captures are a release blocker.
+- Prices are intentionally not approved or displayed in Card. Existing independent pricing routes are unchanged. Before publication obtain owner approval of pricing and decide whether public pricing elsewhere must be withheld.
+- Capture real staging UI using an isolated synthetic student account with enabled demo content. Never capture real students, identifiers, private documents, paid question banks, tokens, payment data or admin data. Verify each feature's availability. Capture reader/split, translations, Active/Customize/Pomodoro, question types and past years (synthetic), review/recall, flashcards/companion, AI, plan/rescue, focus, friends/teams, ranking/challenges and registration/subscription flows. Use both languages if available; capture mobile and desktop; optimize WebP and add accurate localized alt text. Replace/add galleries only after visual QA.
+- Before release run the existing showcase Playwright suite including new no-JS disclosure test, mobile and desktop visual QA, Lighthouse, sitemap/robots tests, staging authentication/noindex checks and price approval. No actual new screenshots or runtime tests were performed by this repository-editing session.

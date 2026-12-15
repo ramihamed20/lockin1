@@ -1,0 +1,37 @@
+@layer system {
+  .motion-showcase {
+    width: min(100% - 2rem, 74rem);
+    margin-inline: auto;
+    padding-block: clamp(1.5rem, 5vw, 4rem);
+  }
+  .motion-showcase-head h1 { font-size: clamp(2rem, 5.5vw, 3.7rem); line-height: 1.04; margin-block: 1rem .5rem; }
+  .motion-showcase-head a, .motion-showcase-policy, .motion-sample-bookmark { display: inline-flex; align-items: center; gap: .5rem; }
+  .motion-showcase-controls, .motion-sample-actions, .motion-sample nav { display: flex; flex-wrap: wrap; gap: .65rem; }
+  .motion-showcase-controls { margin-block-start: 1.5rem; }
+  .motion-showcase-controls label { min-inline-size: 8rem; }
+  .motion-showcase-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .motion-sample { padding: clamp(1rem, 2.5vw, 1.5rem); border: 1px solid var(--separator); border-radius: 1.25rem; }
+  .motion-sample h2 { font-size: 1.125rem; margin-block: 0 .85rem; }
+  .motion-sample nav button { position: relative; isolation: isolate; }
+  .motion-sample nav button > span:last-child { position: relative; }
+  .motion-sample nav button[aria-current] { outline: 1px solid currentColor; }
+  .motion-sample-indicator { position: absolute; inset: 0; border-radius: inherit; background: color-mix(in srgb, currentColor 16%, transparent); }
+  .motion-sample-frame { position: relative; min-block-size: 15rem; padding-block: 1.2rem; }
+  .motion-sample-signal { position: absolute; inset-block: .65rem auto; inset-inline: 0; block-size: 2px; background: var(--accent-text, currentColor); pointer-events: none; }
+  .motion-sample-copy h3 { margin-block: .5rem 1rem; }
+  .motion-sample ul { display: grid; gap: .55rem; list-style: none; padding: 0; }
+  .motion-sample li { padding: .65rem .8rem; border: 1px solid var(--separator); border-radius: .7rem; }
+  .motion-sample li > span { display: flex; align-items: center; gap: .8rem; }
+  .motion-sample li small { opacity: .65; }
+  .motion-sample-skeleton { display: grid; gap: .55rem; }
+  .motion-sample-skeleton span { height: 2.8rem; border-radius: .7rem; background: color-mix(in srgb, currentColor 10%, transparent); }
+  .motion-sample dialog { border: 1px solid var(--separator); border-radius: 1.2rem; padding: 1.4rem; max-inline-size: min(28rem, 90vw); }
+  .motion-sample dialog::backdrop { background: #080b16aa; }
+  .motion-sample:first-child:not([data-demo-motion="reduced"]) .motion-sample-copy { animation: lockin-page-enter 160ms ease-out; }
+  @media (max-width: 720px) {
+    .motion-showcase-comparison { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .motion-sample .motion-sample-copy { animation: none; }
+  }
+}

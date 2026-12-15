@@ -18,9 +18,9 @@ import "./zoom-window.css";
  * magnification, and saved ink is the page's own vector layer seen through a
  * smaller viewBox. A finished stroke goes through the page's command path, so
  * Undo, saving and sync treat it like any other.
- * @param {{ region: { page: any, x: number, y: number, w: number }, onRegionChange: (region: any) => void, pageAspect: number, annotations: any[], pdfDocument: any, pen: any, onCommit: (annotation: any) => void, onClose: () => void, onHeightChange?: (height: number) => void }} props
+ * @param {{ region: { page: any, x: number, y: number, w: number }, onRegionChange: (region: any) => void, pageAspect: number, annotations: any[], pdfDocument: any, pen: any, onCommit: (annotation: any) => void, onClose: () => void, onHeightChange?: (height: number) => void, containerAttrs?: Record<string, any> }} props
  */
-export function ZoomWindow({ region, onRegionChange, pageAspect, annotations, pdfDocument, pen, onCommit, onClose, onHeightChange }) {
+export function ZoomWindow({ region, onRegionChange, pageAspect, annotations, pdfDocument, pen, onCommit, onClose, onHeightChange, containerAttrs = {} }) {
   const { t } = useI18n();
   const surfaceRef = useRef(null);
   const canvasRef = useRef(null);
@@ -138,9 +138,9 @@ export function ZoomWindow({ region, onRegionChange, pageAspect, annotations, pd
     scheduleDraft();
   }
 
-  function finish(event) {
-    if (!draftRef.current) return;
-    const session = controllerRef.current.finish(event.nativeEvent, "pointerup");
+  function finish(event, reason = "pointerup") {
+    if (!draftRef.current || !controllerRef.current.hasActivePointer(event.pointerId)) return;
+    const session = controllerRef.current.finish(event.nativeEvent, reason);
     const stroke = { ...draftRef.current, points: session?.points || draftRef.current.points };
     draftRef.current = null;
     controllerRef.current.reset();
@@ -150,19 +150,33 @@ export function ZoomWindow({ region, onRegionChange, pageAspect, annotations, pd
     if (!stroke.points.length) return;
     onCommit(stroke);
     // Writing into the right-hand zone moves the box along the line.
-    const xs = stroke.points.map((point) => point.x);
-    const intoZone = rtl ? Math.min(...xs) <= region.x + region.w * ZOOM_ADVANCE_ZONE : Math.max(...xs) >= region.x + region.w * (1 - ZOOM_ADVANCE_ZONE);
+    let minX = Infinity, maxX = -Infinity;
+    for (let i = 0; i < stroke.points.length; i += 1) {
+      const px = stroke.points[i].x;
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+    }
+    const intoZone = rtl ? minX <= region.x + region.w * ZOOM_ADVANCE_ZONE : maxX >= region.x + region.w * (1 - ZOOM_ADVANCE_ZONE);
     if (intoZone) onRegionChange(advanceZoomRegion(region, height, rtl));
   }
 
-  function cancel() {
+  function cancel(event) {
+    if (!draftRef.current || (event && !controllerRef.current.hasActivePointer(event.pointerId))) return;
     controllerRef.current.cancel();
     controllerRef.current.reset();
+    cancelAnimationFrame(frameRef.current);
+    frameRef.current = 0;
     draftRef.current = null;
     setDraft(null);
   }
 
-  useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    return () => {
+      cancelAnimationFrame(frameRef.current);
+      if (canvas) { canvas.width = 0; canvas.height = 0; }
+    };
+  }, []);
   // The page draws the box this window shows, so it needs the box's height.
   useEffect(() => { onHeightChange?.(height); }, [height, onHeightChange]);
 
@@ -173,7 +187,7 @@ export function ZoomWindow({ region, onRegionChange, pageAspect, annotations, pd
     onRegionChange(clampZoomRegion({ ...region, w: next }, box.width ? zoomRegionHeight(next, box, pageAspect) : height));
   };
 
-  return <section className="workspace-zoom-window" aria-label={t("focus.zoomWindow")} onPointerDown={(event) => event.stopPropagation()}>
+  return <section {...containerAttrs} className="workspace-zoom-window" aria-label={t("focus.zoomWindow")} onPointerDown={(event) => event.stopPropagation()}>
     <div className="workspace-zoom-window-bar" role="toolbar" aria-label={t("focus.zoomWindowControls")}>
       <button type="button" aria-label={t("focus.zoomWindowLeft")} title={t("focus.zoomWindowLeft")} onClick={() => nudge(-1, 0)}><ArrowLeft size={17} /></button>
       <button type="button" aria-label={t("focus.zoomWindowRight")} title={t("focus.zoomWindowRight")} onClick={() => nudge(1, 0)}><ArrowRight size={17} /></button>
@@ -192,12 +206,12 @@ export function ZoomWindow({ region, onRegionChange, pageAspect, annotations, pd
       onPointerMove={move}
       onPointerUp={finish}
       onPointerCancel={cancel}
-      onLostPointerCapture={(event) => { if (controllerRef.current.hasActivePointer(event.pointerId)) finish(event); }}
+      onLostPointerCapture={(event) => { if (controllerRef.current.hasActivePointer(event.pointerId)) finish(event, "lostpointercapture"); }}
     >
       <canvas ref={canvasRef} className="workspace-zoom-window-page" aria-hidden="true" />
       {height > 0 && <svg className="workspace-zoom-window-ink" viewBox={`${region.x} ${region.y} ${region.w} ${height}`} preserveAspectRatio="none" aria-hidden="true">
         <AnnotationVisuals annotations={annotations} prefix="zoom-window" pageAspect={pageAspect} />
-        {draft && <WorkspaceAnnotation annotation={draft} draft pageAspect={pageAspect} />}
+        {draft && <WorkspaceAnnotation annotation={draft} draft pageAspect={pageAspect} idPrefix="zoom-window-draft" />}
       </svg>}
       <span className="workspace-zoom-window-advance" aria-hidden="true" />
     </div>

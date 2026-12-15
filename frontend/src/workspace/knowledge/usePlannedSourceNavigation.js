@@ -19,7 +19,11 @@ export function usePlannedSourceNavigation({ search, source, limit, ready, onRea
     if (!page) { actions.current.onUnavailable(); return; }
     if (search.get("studyActivity") === "active_study") {
       const difficulty = search.get("studyDifficulty");
-      if (["easy", "medium", "hard"].includes(difficulty)) actions.current.onActive?.(difficulty);
+      const rawEnd = search.get("studyPageEnd");
+      const pageEnd = rawEnd && /^[1-9]\d{0,4}$/.test(rawEnd) ? Math.min(limit, Number(rawEnd)) : page;
+      if (["easy", "medium", "hard"].includes(difficulty)) {
+        actions.current.onActive?.(difficulty, { pageStart: page, pageEnd: Math.max(page, pageEnd) });
+      }
       return;
     }
     actions.current.onRead(page);

@@ -1,8 +1,12 @@
+import "../styles/route-questions.css";
+import "../styles/study-flow.css";
 import { useState } from "react";
+import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { assessmentsApi } from "../api/assessments.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
-import { ErrorPanel, LoadingPanel, Page, SessionConfetti } from "../components/ui/index.jsx";
+import { useContentReveal } from "../hooks/useContentReveal.js";
+import { ErrorPanel, Page, RouteLoadingPage, SessionConfetti } from "../components/ui/index.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { QuestionExplanation } from "../components/shared/QuestionExplanation.jsx";
 
@@ -31,9 +35,10 @@ export default function AssessmentResult() {
   const { resultId } = useParams();
   const location = useLocation();
   const result = useAsyncData(() => assessmentsApi.getResult(resultId), [resultId]);
+  const scoreRef = useContentReveal(result.data?.released ? resultId : null);
   const returnTo = returnPath(location.state);
 
-  if (result.loading) return <LoadingPanel />;
+  if (result.loading) return <RouteLoadingPage />;
   if (result.error) return <ErrorPanel message={result.errorDetails || result.error} onRetry={result.reload} />;
 
   const data = result.data;
@@ -50,9 +55,10 @@ export default function AssessmentResult() {
         <div className="session-top"><div><p className="eyebrow">{t("assessment.quizResults")}</p><h2 dir="auto">{data.quiz_title || t("assessment.completedQuiz")}</h2></div><Link className="btn btn-soft" to={returnTo}>{t("assessment.exitResults")}</Link></div>
         <article className="result-hero">
           {data.passed && <SessionConfetti />}
-          <div><p className="eyebrow">{t("assessment.score")}</p><h2 dir="auto">{data.percentage}%</h2><p>{t(data.passed ? "assessment.passed" : "assessment.notPassed")}</p></div>
+          <div ref={scoreRef}><p className="eyebrow">{t("assessment.score")}</p><h2 dir="auto">{data.percentage}%</h2><p>{t(data.passed ? "assessment.passed" : "assessment.notPassed")}</p></div>
           <div className="result-stats"><div className="xp-card"><span>{t("assessment.correct")}</span><strong dir="auto">{correctCount}</strong></div><div className="xp-card"><span>{t("assessment.incorrect")}</span><strong dir="auto">{incorrectCount}</strong></div><div className="xp-card"><span>{t("assessment.total")}</span><strong dir="auto">{questions.length}</strong></div><div className="xp-card timer"><span>{t("assessment.points")}</span><strong dir="auto">{data.score_points}/{data.maximum_points}</strong></div></div>
         </article>
+        <ContextualIntelligenceStrip surface="assessment_result" limit={1} compact />
         <article className="panel mistake-review"><div className="panel-title"><div><p className="eyebrow">{t("assessment.questionReview")}</p><h2>{t("assessment.reviewEach")}</h2></div><span>{questions.length}</span></div>{questions.map((question) => <ResultQuestion key={question.id} resultId={data.id} question={question} />)}</article>
         <div className="result-actions"><Link className="btn btn-primary" to={`/community/context/quiz/${data.quiz_id}`}>{t("assessment.discussQuiz")}</Link><Link className="btn btn-soft" to={returnTo}>{t("assessment.exit")}</Link></div>
       </section>

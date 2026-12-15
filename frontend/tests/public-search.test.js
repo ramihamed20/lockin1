@@ -29,18 +29,21 @@ function canCrawl(groups,agent,path) {
 }
 test("only exact published URLs are crawlable; private paths and training opt-out stay protected",async()=>{
   const groups=robotGroups(await readPublic("robots.txt"));
-  for(const agent of ["Googlebot","Bingbot","Applebot","OAI-SearchBot","PerplexityBot","Claude-SearchBot","OtherBot"]){
-    for(const path of pages) assert.equal(canCrawl(groups,agent,path),true,agent+": "+path);
-    for(const path of ["/","/api/v1/files/document","/settings","/profile","/admin/","/operations/","/materials/","/media/document.pdf","/about/private","/help/reset-password/","/help/private/","/features/flashcards/","/features/notes/index.html"]){
+  for(const agent of ["Googlebot","Bingbot","Applebot","OAI-SearchBot","ChatGPT-User","PerplexityBot","Perplexity-User","Claude-SearchBot","Claude-User","OtherBot"]){
+    for(const path of [...pages, "/", "/index.html", "/en/", "/home/", "/en/home/", "/card/", "/en/card/", "/pricing/", "/study-tools/active/", "/en/study-tools/reader/"]) assert.equal(canCrawl(groups,agent,path),true,agent+": "+path);
+    for(const path of ["/api/v1/files/document","/settings","/profile","/admin/","/operations/","/materials/","/media/document.pdf","/about/private","/help/reset-password/","/help/private/","/features/flashcards/","/features/notes/index.html","/study-tools/lock-in/","/en/study-tools/lock-in/","/study-tools/friends/","/study-tools/flashcards/","/study-tools/ai/","/study-tools/rescue/"]){
       assert.equal(canCrawl(groups,agent,path),false,agent+": "+path);
     }
     assert.equal(canCrawl(groups,agent,"/public-search.css"),true);
     assert.equal(canCrawl(groups,agent,"/llms.txt"),true);
   }
-  for(const agent of ["GPTBot","ClaudeBot","Google-Extended"]) for(const path of pages) assert.equal(canCrawl(groups,agent,path),false);
+  for(const agent of ["GPTBot","ClaudeBot","Google-Extended","CCBot","Bytespider","meta-externalagent"]) for(const path of [...pages, "/", "/card/"]) assert.equal(canCrawl(groups,agent,path),false,agent+": "+path);
 });
 test("generated pages, sitemap, canonical URLs and JSON-LD have one consistent public source",async()=>{
   const xml=await readPublic("sitemap.xml");
+  const favicon = await readFile(new URL("../public/favicon.ico", import.meta.url));
+  assert.equal(favicon.readUInt32LE(0), 0x00010000);
+  assert.ok(favicon.readUInt16LE(4) > 0);
   assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m)=>m[1]),pages.map((path)=>"https://lockin.ly"+path));
   const titles=new Set(), descriptions=new Set();
   for(const path of pages){
@@ -57,11 +60,19 @@ test("generated pages, sitemap, canonical URLs and JSON-LD have one consistent p
     const webPage=ld["@graph"].find((item)=>item["@type"]==="WebPage");
     assert.equal(webPage.url,"https://lockin.ly"+path);assert.equal(webPage.name,title);
     const crumbs=ld["@graph"].find((item)=>item["@type"]==="BreadcrumbList").itemListElement;
+    const localeHome = path.startsWith("/en/") ? "/en/home/" : "/home/";
+    assert.equal(crumbs[0].item, "https://lockin.ly" + localeHome);
+    assert.ok(html.includes(`<a class="brand" href="${localeHome}"`));
     assert.equal(crumbs.at(-1).item,"https://lockin.ly"+path);
     for(const match of html.matchAll(/href="(\/[^"]*)"/g)){
       const target=match[1];
-      if(target.startsWith("/#/") || target.startsWith("/icons/") || ["/public-search.css","/public-search-tokens.css"].includes(target)) continue;
-      assert.ok(pages.includes(target),path+": broken link "+target);
+      if (target === "/favicon.ico") {
+        assert.match(html, /<link rel="icon" href="\/favicon\.ico" type="image\/x-icon"/);
+        continue;
+      }
+      if(target==="/" || target==="/en/" || target==="/index.html#/" || target.startsWith("/#/") || target.startsWith("/icons/") || ["/public-search.css","/public-search-tokens.css"].includes(target)) continue;
+      const liveCatalog = target === "/universities/" || target === "/en/universities/";
+      assert.ok(pages.includes(target) || target === localeHome || liveCatalog,path+": broken link "+target);
     }
   }
   assert.equal(titles.size,pages.length);assert.equal(descriptions.size,pages.length);
@@ -88,12 +99,13 @@ test("app remains noindex and About/Support are reachable through settings",asyn
     readFile(new URL("../src/pages/PublicKnowledgeSettings.jsx",import.meta.url),"utf8"),
     readFile(new URL("../src/components/auth/AuthPage.jsx",import.meta.url),"utf8")
   ]);
-  assert.match(shell,/name="robots" content="noindex, nofollow, noarchive"/);
+  assert.match(shell,/name="robots" content="noindex, follow"/);
   assert.doesNotMatch(shell,/rel="canonical"/);
   assert.match(settings,/const SECTIONS = SETTINGS_SECTIONS/);
   for (const id of ["about", "support"]) assert.ok(SETTINGS_SECTIONS.some(section => section.id === id));
   assert.match(links,/"\/about\/"/);assert.match(links,/"\/help\/"/);
-  assert.match(auth,/"\/about\/"/);assert.match(auth,/"\/en\/about\/"/);
+  assert.match(auth, /<a\s+className="auth-v2-brand"\s+href=\{locale === "en" \? "\/en\/home\/" : "\/home\/"\}/);
+  assert.match(auth, /const POLICY_LINK_PROPS = Object\.freeze\(\{ target: "_blank", rel: "noopener noreferrer" \}\)/);
 });
 
 test("withdrawing a verified guide removes its old public HTML and rejects unsafe paths",()=>{
@@ -150,4 +162,17 @@ test("every public page has an English edition linked both ways with hreflang",a
   assert.match(await readPublic("sitemap.xml"),/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
   const llms=await readPublic("llms.txt");
   for(const item of knowledge.questions.filter((entry)=>entry.status==="published")) assert.ok(llms.includes("/en/help/"+item.id+"/") && llms.includes("/help/"+item.id+"/"),item.id);
+});
+
+test("public home source metadata uses only the canonical home URLs", async () => {
+  for (const [source, path] of [["card/index.html", "/home/"], ["en/card/index.html", "/en/home/"]]) {
+    const html = await readPublic(source);
+    assert.ok(html.includes('rel="canonical" href="https://lockin.ly' + path + '"'));
+    assert.ok(html.includes('hreflang="ar" href="https://lockin.ly/home/"'));
+    assert.ok(html.includes('hreflang="en" href="https://lockin.ly/en/home/"'));
+    assert.match(html, /name="robots" content="index, follow/);
+    assert.equal([...html.matchAll(/<h1\b/g)].length, 1);
+    const schema = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
+    assert.equal(schema["@graph"].find(item => item["@type"] === "WebPage").url, "https://lockin.ly" + path);
+  }
 });

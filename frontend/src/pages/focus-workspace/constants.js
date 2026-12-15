@@ -90,7 +90,10 @@ export const SHAPE_OPTIONS = [
   ["polygon", "focus.shape.polygon", Shapes],
   ["ellipse", "focus.shape.ellipse", Circle],
   ["circle", "focus.shape.circle", Circle],
-  ["triangle", "focus.shape.triangle", Triangle]
+  ["triangle", "focus.shape.triangle", Triangle],
+  ["zigzag", "focus.shape.zigzag", PenLine],
+  ["filled-ellipse", "focus.shape.filledEllipse", Circle],
+  ["star", "focus.shape.star", Sparkles]
 ];
 /** Pixel is the default and matches the eraser's behaviour before modes existed. */
 export const ERASER_MODE_OPTIONS = [
@@ -104,6 +107,7 @@ export const LASSO_MODE_OPTIONS = [
   ["rectangle", "focus.lasso.rectangle", Square, "focus.lasso.rectangleShort"]
 ];
 /** Thickness moves continuously, in hundredths of a point, not whole steps. */
+export const MIN_INK_THICKNESS = .25;
 export const THICKNESS_STEP = .01;
 // The widest a fitted page gets on a desktop window, in CSS pixels.
 export const FIT_READING_WIDTH = 1000;

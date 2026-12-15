@@ -1,0 +1,87 @@
+{
+  "duration_seconds_actual": 65.74,
+  "environment": {
+    "vcpu": 8,
+    "pg_container_stats_final": {
+      "cpu_pct": "n/a",
+      "mem_usage": "n/a",
+      "mem_pct": "n/a"
+    },
+    "python_peak_rss_mb": null
+  },
+  "ab_answer_write_latency_ms": {
+    "baseline_flags_off": {
+      "samples": 120,
+      "p50": 38.6,
+      "p95": 52.24,
+      "p99": 54.5,
+      "mean": 37.98
+    },
+    "integrated_flags_on": {
+      "samples": 120,
+      "p50": 37.75,
+      "p95": 55.53,
+      "p99": 58.32,
+      "mean": 39.17
+    },
+    "p95_regression_pct": 6.3,
+    "within_10pct_gate": true
+  },
+  "sustained_workload": {
+    "mcq_answers": 141,
+    "written_exams_completed": 5,
+    "focus_sessions_completed": 10,
+    "reading_progress_events": 10,
+    "total_learning_events": 290,
+    "answer_write_ms": {
+      "p50": 36.49,
+      "p95": 57.06,
+      "p99": 84.65
+    },
+    "recommendation_and_starmo_read_ms": {
+      "samples": 15,
+      "p50": 30.17,
+      "p95": 53.77,
+      "p99": 66.92
+    },
+    "scheduler_outbox_tick_ms": {
+      "samples": 15,
+      "p50": 310.73,
+      "p95": 1014.76
+    },
+    "scheduler_decision_tick_ms": {
+      "samples": 15,
+      "p50": 1512.57,
+      "p95": 1690.97
+    },
+    "outbox_lag_max_s": 0.0,
+    "decision_queue_lag_max_s": 0.0,
+    "final_outbox_counts": {
+      "pending": 0,
+      "processing": 0,
+      "done": 290,
+      "dead_letter": 0,
+      "cancelled": 0
+    },
+    "final_dead_letters": 0
+  },
+  "db_writes_delta": {
+    "xact_commit": 1270,
+    "tup_inserted": 2835,
+    "tup_updated": 2296,
+    "tup_deleted": 196
+  },
+  "timeline": [
+    {
+      "minute": 1.0,
+      "iterations": 131,
+      "outbox_pending": 0,
+      "outbox_dead_letter": 0,
+      "outbox_lag_s": 0.0,
+      "decision_queue_lag_s": 0.0,
+      "python_rss_mb": null,
+      "pg_cpu_pct": "n/a",
+      "pg_mem": "n/a"
+    }
+  ]
+}

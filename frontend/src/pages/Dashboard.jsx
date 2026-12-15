@@ -1,3 +1,5 @@
+import "../styles/route-dashboard.css";
+import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import "./dashboard.css";
 import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
 import { Link } from "react-router-dom";
@@ -27,12 +29,12 @@ import { sheetCoverTone, sheetReadingPosition } from "../lib/sheetPresentation.j
  */
 export default function Dashboard({ user, themeSettings, activeTheme }) {
   const { t } = useI18n();
-  const learning = useAsyncData(signal => progressApi.learningDashboard({ signal }), [user?.id], { cacheKey: `dashboard-learning:${user?.id || ""}` });
-  const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: `dashboard-recent:${user?.id || ""}` });
-  const bank = useAsyncData(signal => reviewApi.getBank("", { signal }), [user?.id], { cacheKey: `dashboard-bank:${user?.id || ""}` });
-  const xp = useAsyncData(signal => motivationApi.xpSummary({ signal }), [user?.id], { cacheKey: `dashboard-xp:${user?.id || ""}` });
-  const streak = useAsyncData(() => motivationApi.streakSummary({ scope: user }), [user?.id], { cacheKey: `dashboard-streak:${user?.id || ""}` });
-  const review = useAsyncData(signal => reviewApi.getQueue("", { signal }), [user?.id], { cacheKey: `dashboard-queue:${user?.id || ""}` });
+  const learning = useAsyncData(signal => progressApi.learningDashboard({ signal }), [user?.id], { cacheKey: "progress:dashboard" });
+  const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: "progress:recent" });
+  const bank = useAsyncData(signal => reviewApi.getBank(user?.id || "", { signal }), [user?.id], { cacheKey: "review:bank" });
+  const xp = useAsyncData(signal => motivationApi.xpSummary({ signal }), [user?.id], { cacheKey: "progress:xp" });
+  const streak = useAsyncData(signal => motivationApi.streakSummary({ signal }), [user?.id], { cacheKey: "progress:streak" });
+  const review = useAsyncData(signal => reviewApi.getQueue(user?.id || "", { signal }), [user?.id], { cacheKey: "review:queue" });
   const summaries = [learning, bank, xp, streak];
   const summaryLoading = summaries.some(section => section.loading);
   const failedSummaries = summaries.filter(section => section.error);
@@ -48,16 +50,17 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
       <ContinueCard sheetEntry={recent[0] || null} user={user} character={themeSettings.character} theme={activeTheme} loading={recentStudy.loading && !recentStudy.data} />
       {RESCUE_ENABLED && user?.id && <RescueEntry key={user.id} userId={user.id} />}
       <StudyStates learning={learning.data} bank={bank.data} xp={xp.data} streak={streak.data} loading={summaryLoading} />
+      <ContextualIntelligenceStrip surface="home" limit={1} />
       {failedSummaries.length > 0 && <div className="dashboard-summary-error">
         <p role="status">{t("dashboard.summaryUnavailable")}</p>
         <button className="btn btn-soft compact" type="button" disabled={failedSummaries.some(section => section.refreshing)} onClick={() => failedSummaries.forEach(section => section.reload())}>{t("common.tryAgain")}</button>
       </div>}
-      <section className={`dashboard-secondary${recent.length ? "" : " is-single"}`} aria-label={t("dashboard.studyAndReview")}>
+      <section data-p2-route-unit className={`dashboard-secondary${recent.length ? "" : " is-single"}`} aria-label={t("dashboard.studyAndReview")}>
         <ReviewQueue dueCount={bank.data?.due_count || 0} items={review.data?.results || []} loading={review.loading} refreshing={review.refreshing} error={review.error} onRetry={review.reload} emptyState={emptyState} />
         {recent.length > 0 && <RecentContent sheetEntries={otherRecent} />}
       </section>
-      {/* Preserve the timetable's existing request priority after summary reads. */}
-      {!summaryLoading && <MyGroupCard />}
+      {/* The timetable loads independently; a delayed summary must not hide it. */}
+      <div data-p2-stagger><MyGroupCard /></div>
     </div>
   </Page>;
 }
@@ -128,9 +131,11 @@ function StudyStates({ learning, bank, xp, streak, loading }) {
 
 function ContinueCard({ sheetEntry, user, character = "none", theme, loading = false }) {
   const { t, direction } = useI18n();
-  const { materials } = useCatalogMaterials(user);
+  const { materials } = useCatalogMaterials(user, { summary: true });
   const material = materials.find(item => item.slug === sheetEntry?.material?.slug) || sheetEntry?.material;
-  const sheet = material?.sheets?.find(item => item.slug === sheetEntry?.sheet?.slug || item.editions?.some(edition => edition.slug === sheetEntry?.sheet?.slug)) || sheetEntry?.sheet;
+  // The recent-study endpoint already owns the last opened sheet. Do not fetch
+  // every sheet and its question readiness just to draw this small card.
+  const sheet = sheetEntry?.sheet;
   const position = sheetReadingPosition(sheetEntry);
   if (loading) return <section className="continue-section has-sheet" aria-busy="true">
     <span className="visually-hidden" role="status">{t("common.loading")}</span>
@@ -146,7 +151,6 @@ function ContinueCard({ sheetEntry, user, character = "none", theme, loading = f
   </section>;
   return (
     <section className={`continue-section${sheet ? " has-sheet" : ""}`} aria-label={t("dashboard.pickUp")}>
-      {sheet && <header className="continue-section-heading"><Link to="/materials">{t("dashboard.allSheets")}<Icon className="dashboard-forward" name="chevron-right" size={18} aria-hidden="true" /></Link></header>}
       <article className={`panel continue-card${sheet ? " continue-card--sheet" : ""}`}>
       {sheet && <div className="continue-sheet-cover" data-tone={sheetCoverTone(material)} aria-hidden="true"><SubjectBanner material={material} variant="cover" /><span dir="auto">{material?.title}</span>{sheet.number ? <strong dir="ltr">{String(sheet.number).padStart(2, "0")}</strong> : null}</div>}
       <div className="continue-sheet-content">

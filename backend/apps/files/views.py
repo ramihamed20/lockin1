@@ -1,4 +1,5 @@
 import re
+from typing import Any
 from uuid import UUID
 
 from django.conf import settings
@@ -21,7 +22,10 @@ from apps.administration.catalog import Capability
 from apps.administration.permissions import HasOperationalCapability
 from apps.content.policies import can_access_managed_file
 from apps.education.permissions import IsCreatorOrAdministrator
-from apps.entitlements.access_permissions import require_subscription_access
+from apps.entitlements.access_permissions import (
+    require_subscription_access,
+    subscription_access_decision,
+)
 from platform_core.storage import ManagedObjectUnavailable, open_managed_object
 
 from .models import ManagedFile
@@ -138,7 +142,56 @@ class ManagedFileDeliveryView(APIView):
         # authenticated account -- which is what can_access_managed_file above
         # already decided -- and everything else still needs the entitlement.
         if managed_file.kind != ManagedFile.Kind.AVATAR:
-            require_subscription_access(user=user, entitlement_code="content.premium")
+            if is_download:
+                require_subscription_access(user=user, entitlement_code="files.download")
+            elif not subscription_access_decision(
+                user=user, entitlement_code="content.premium"
+            ).allowed:
+                from apps.content.models import LearningObjectAsset, PracticeSlide
+                from apps.entitlements.free_access_policy import (
+                    can_access_sheet,
+                    is_free_access_v1_enabled,
+                    resolve_free_sheet_ids_for_subjects,
+                )
+
+                allowed_free = False
+                if is_free_access_v1_enabled():
+                    if managed_file.kind == ManagedFile.Kind.PRACTICE_IMAGE:
+                        slides = PracticeSlide.objects.select_related(
+                            "practice_set__subject__source_node"
+                        ).filter(managed_file=managed_file, practice_set__is_published=True)
+                        subjects = [s.practice_set.subject for s in slides]
+                        free_map = resolve_free_sheet_ids_for_subjects(subjects)
+                        allowed_free = any(bool(free_map.get(s.id)) for s in subjects)
+                    else:
+                        assets = LearningObjectAsset.objects.select_related(
+                            "version__learning_object__published_version__academic_node"
+                        ).filter(managed_file=managed_file)
+                        for asset in assets:
+                            lo = asset.version.learning_object
+                            if (
+                                lo.published_version_id == asset.version_id
+                                and can_access_sheet(
+                                    user=user, learning_object=lo, action="view"
+                                ).allowed
+                            ):
+                                allowed_free = True
+                                break
+                if not allowed_free:
+                    detail: Any = {
+                        "message": "An active subscription is required to view this file.",
+                        "code": "subscription_required",
+                        "entitlement": "content.premium",
+                        "locked": True,
+                    }
+                    raise PermissionDenied(detail)
+        return self.deliver(request, managed_file=managed_file, is_download=is_download)
+
+    @staticmethod
+    def deliver(
+        request: Request, *, managed_file: ManagedFile, is_download: bool
+    ) -> HttpResponseBase:
+        """Stream a managed file after the calling view authorizes this request."""
         if managed_file.validation_status != ManagedFile.ValidationStatus.READY:
             raise NotFound("File not found.")
         blocked_scan_states = {
@@ -221,4 +274,10 @@ class ManagedFileDeliveryView(APIView):
         )
         if content_disposition is not None:
             response["Content-Disposition"] = content_disposition
+        from django.db import connection
+
+        # Release the PostgreSQL slot before streaming potentially large PDF/audio
+        # bytes to slow mobile clients. Skip inside atomic blocks (e.g. test cases).
+        if not connection.in_atomic_block:
+            connection.close()
         return response

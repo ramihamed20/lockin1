@@ -68,3 +68,45 @@ class AdminManualEntitlementView(APIView):
             EntitlementGrantSerializer(grant).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+class PaywallOpenedEventView(APIView):
+    def post(self, request: Request) -> Response:
+        from uuid import UUID
+
+        from django.utils import timezone
+
+        from apps.content.models import CatalogSubject, LearningObject
+
+        from .free_access_policy import record_free_access_event
+        from .models import FreeAccessEvent
+
+        user = request.user
+        if not isinstance(user, User):
+            raise NotFound()
+        data = request.data if isinstance(request.data, dict) else {}
+        resource_id = str(data.get("resource_id") or "")[:64]
+        surface = str(data.get("surface") or "unknown")[:48]
+        subject = None
+        learning_object = None
+        if data.get("subject_id"):
+            try:
+                subject = CatalogSubject.objects.filter(pk=UUID(str(data["subject_id"]))).first()
+            except ValueError:
+                subject = None
+        if data.get("learning_object_id"):
+            try:
+                learning_object = LearningObject.objects.filter(
+                    pk=UUID(str(data["learning_object_id"]))
+                ).first()
+            except ValueError:
+                learning_object = None
+        record_free_access_event(
+            event_type=FreeAccessEvent.EventType.PAYWALL_OPENED,
+            user=user,
+            subject=subject,
+            learning_object=learning_object,
+            dedupe_key=f"paywall:{user.id}:{surface}:{resource_id}:{timezone.now().strftime('%Y%m%d%H')}",
+            metadata={"surface": surface, "resource_id": resource_id},
+        )
+        return Response({"recorded": True}, status=status.HTTP_200_OK)

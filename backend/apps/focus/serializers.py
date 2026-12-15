@@ -274,6 +274,8 @@ class ManagedActiveStudyStartSerializer(StrictSerializer):
     edition = serializers.ChoiceField(
         choices=("university", "lockin"), required=False, allow_null=True
     )
+    page_start = serializers.IntegerField(min_value=1, max_value=10000, required=False)
+    page_end = serializers.IntegerField(min_value=1, max_value=10000, required=False)
 
 
 class ManagedActiveStudyReadingSerializer(StrictSerializer):

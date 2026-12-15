@@ -1,5 +1,7 @@
 import {
+  Suspense,
   createContext,
+  lazy,
   useContext,
   useEffect,
   useMemo,
@@ -7,11 +9,6 @@ import {
   useState,
   useSyncExternalStore
 } from "react";
-import { registerSW } from "virtual:pwa-register";
-import { pwaUpdates } from "./updateManager.js";
-import { Icon } from "../lib/icons.jsx";
-import { assetPath } from "../lib/utils.js";
-import { useI18n } from "../components/I18nProvider.jsx";
 import {
   getInstallSnapshot,
   promptForPwaInstall,
@@ -27,8 +24,16 @@ import {
   rememberPwaInstalled
 } from "./platform.js";
 import { FINAL_PWA_LAUNCH_STATES, resolvePwaLaunchState } from "./launchState.js";
+import { registerOfflineReaderWarmer } from "../offline/readerWarmerRegistry.js";
+
+registerOfflineReaderWarmer(() => import("../offline/warmReader.js").then((module) => module.warmOfflinePdfReader()));
+
+const PwaLaunchScreen = lazy(() =>
+  import("./PwaLaunchScreen.jsx").then((module) => ({ default: module.PwaLaunchScreen }))
+);
 
 const PwaLifecycleContext = createContext(null);
+const INITIAL_UPDATE_SNAPSHOT = { serviceWorker: "idle", offlineReady: false };
 
 function initialLaunchState(platform, installSnapshot) {
   // Installation is optional: first-time readers reach sign-in immediately.
@@ -51,89 +56,15 @@ function useDocumentReady() {
   return ready;
 }
 
-function PwaLaunchScreen({ status, platform, busy, error, onInstall, onContinue }) {
-  const { t } = useI18n();
-  const headingRef = useRef(null);
-
-  useEffect(() => {
-    headingRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  const content = {
-    checking: ["pwa.checking.title", "pwa.checking.body"],
-    installable: ["pwa.installable.title", "pwa.installable.body"],
-    "ios-instructions": ["pwa.ios.title", platform.safari ? "pwa.ios.safariBody" : "pwa.ios.browserBody"],
-    "manual-install": ["pwa.manual.title", "pwa.manual.body"],
-    unsupported: ["pwa.unsupported.title", "pwa.unsupported.body"],
-    error: ["pwa.error.title", "pwa.error.body"]
-  }[status] || ["pwa.checking.title", "pwa.checking.body"];
-
-  const continueLabel = platform.ios && platform.safari ? t("pwa.continueSafari") : t("pwa.continueBrowser");
-  const showIosSteps = status === "ios-instructions";
-  const showManualSteps = status === "manual-install";
-
-  return (
-    <section className="pwa-launch-screen" role="dialog" aria-modal="true" aria-labelledby="pwa-launch-title">
-      <div className="pwa-launch-shell">
-        <header className="pwa-launch-brand" aria-label={t("app.name")}>
-          <img src={assetPath("/icons/lockin-logo.svg")} alt="" draggable="false" />
-          <strong>lock-in</strong>
-        </header>
-
-        <div className="pwa-launch-copy" aria-live="polite">
-          <h1 id="pwa-launch-title" ref={headingRef} tabIndex={-1}>{t(content[0])}</h1>
-          <p>{error || t(content[1])}</p>
-        </div>
-
-        {status === "checking" && (
-          <div className="pwa-launch-check" role="status">
-            <span className="pwa-launch-progress" aria-hidden="true"><span /></span>
-            <span>{t("pwa.checking.status")}</span>
-          </div>
-        )}
-
-        {status === "installable" && (
-          <ul className="pwa-launch-benefits" aria-label={t("pwa.benefitsLabel")}>
-            {["pwa.benefit.launch", "pwa.benefit.fullscreen", "pwa.benefit.offline"].map((key) => (
-              <li key={key}><Icon name="check" size={18} />{t(key)}</li>
-            ))}
-          </ul>
-        )}
-
-        {(showIosSteps || showManualSteps) && (
-          <ol className="pwa-launch-steps">
-            {(showIosSteps
-              ? ["pwa.ios.step1", "pwa.ios.step2", "pwa.ios.step3"]
-              : ["pwa.manual.step1", "pwa.manual.step2"]
-            ).map((key) => <li key={key}>{t(key)}</li>)}
-          </ol>
-        )}
-
-        <div className="pwa-launch-actions">
-          {status === "installable" && (
-            <button className="btn btn-primary" type="button" onClick={onInstall} disabled={busy}>
-              <Icon name="plus" size={18} />
-              {busy ? t("pwa.installing") : t("pwa.install")}
-            </button>
-          )}
-          <button className={status === "installable" ? "btn btn-soft" : "btn btn-primary"} type="button" onClick={onContinue}>
-            {continueLabel}
-          </button>
-        </div>
-
-        <p className="pwa-launch-footnote">{t("pwa.optional")}</p>
-      </div>
-    </section>
-  );
-}
-
 export function PwaLifecycleProvider({ children }) {
   const installSnapshot = useSyncExternalStore(subscribeToInstallEvents, getInstallSnapshot, getInstallSnapshot);
   const platform = useMemo(detectPwaPlatform, []);
   const documentReady = useDocumentReady();
   // The one service worker registration. The update manager owns it, its
   // update checks and its activation; this provider only reads its status.
-  const updates = useSyncExternalStore(pwaUpdates.subscribe, pwaUpdates.getSnapshot, pwaUpdates.getSnapshot);
+  // Loaded dynamically after mount so updateManager + workbox-window stay out
+  // of the critical entry JS chunk while preserving identical lifecycle behavior.
+  const [updates, setUpdates] = useState(INITIAL_UPDATE_SNAPSHOT);
   const serviceWorkerStatus = updates.serviceWorker;
   const offlineReady = updates.offlineReady;
   const [launchStatus, setLaunchStatus] = useState(() => initialLaunchState(platform, installSnapshot));
@@ -142,11 +73,58 @@ export function PwaLifecycleProvider({ children }) {
   const appRootRef = useRef(null);
 
   useEffect(() => {
-    pwaUpdates.start(registerSW);
+    let active = true;
+    let unsubscribe = null;
+    void Promise.all([
+      import("./updateManager.js"),
+      import("virtual:pwa-register")
+    ])
+      .then(([{ pwaUpdates }, { registerSW }]) => {
+        if (!active) return;
+        const sync = () => {
+          if (!active) return;
+          const next = pwaUpdates.getSnapshot();
+          setUpdates((prev) =>
+            prev.serviceWorker === next.serviceWorker && prev.offlineReady === next.offlineReady
+              ? prev
+              : next
+          );
+        };
+        unsubscribe = pwaUpdates.subscribe(sync);
+        sync();
+        pwaUpdates.start(registerSW);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, []);
 
   useEffect(() => {
     pwaDebug("Service worker status", serviceWorkerStatus);
+    if (
+      typeof navigator === "undefined"
+      || !("serviceWorker" in navigator)
+      || typeof globalThis.performance?.getEntriesByType !== "function"
+    ) {
+      return undefined;
+    }
+    const warmLoadedAssets = () => {
+      if (!navigator.serviceWorker.controller) return;
+      const assetUrls = new Set();
+      for (const entry of globalThis.performance.getEntriesByType("resource")) {
+        if (/\/assets\/[^?#]+\.(?:m?js|css)$/.test(entry.name)) assetUrls.add(entry.name);
+      }
+      for (const url of assetUrls) {
+        void fetch(url).then((res) => res.arrayBuffer()).catch(() => undefined);
+      }
+    };
+    warmLoadedAssets();
+    navigator.serviceWorker.addEventListener("controllerchange", warmLoadedAssets);
+    return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", warmLoadedAssets);
+    };
   }, [serviceWorkerStatus]);
 
   const showLaunchScreen = !FINAL_PWA_LAUNCH_STATES.has(launchStatus);
@@ -262,14 +240,16 @@ export function PwaLifecycleProvider({ children }) {
         {children}
       </div>
       {showLaunchScreen && (
-        <PwaLaunchScreen
-          status={launchStatus}
-          platform={platform}
-          busy={installBusy}
-          error={installError}
-          onInstall={() => { void installApp(); }}
-          onContinue={continueInBrowser}
-        />
+        <Suspense fallback={null}>
+          <PwaLaunchScreen
+            status={launchStatus}
+            platform={platform}
+            busy={installBusy}
+            error={installError}
+            onInstall={() => { void installApp(); }}
+            onContinue={continueInBrowser}
+          />
+        </Suspense>
       )}
     </PwaLifecycleContext.Provider>
   );

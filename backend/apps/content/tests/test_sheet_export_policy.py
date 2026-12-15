@@ -1,18 +1,39 @@
 """Per-sheet export policy: immediate, audited, and independent of PDF revisions."""
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from apps.accounts.tests.helpers import create_user
 from apps.audit.models import AuditRecord
 from apps.content.admin_services import replace_pdf
 from apps.content.models import LearningObject, LearningObjectAsset
+from apps.content.policies import can_access_managed_file
 from apps.content.serializers import LearningObjectAssetSerializer
 from apps.content.tests.helpers import published_pdf
 from apps.education.tests.helpers import create_admin, pdf_upload, published_path
 from apps.files.services import create_managed_file
 
 pytestmark = pytest.mark.django_db
+
+
+def test_private_pdf_policy_loads_the_published_version_and_scope_in_one_query(settings) -> None:
+    settings.COHORT_CONTENT_ENFORCEMENT = False
+    admin = create_admin()
+    student = create_user(with_trial=True)
+    _, _, lesson = published_path(admin=admin)
+    sheet = published_pdf(actor=admin, node=lesson)
+    assert sheet.published_version is not None
+    file = sheet.published_version.assets.get(role=LearningObjectAsset.Role.PRIMARY).managed_file
+
+    with CaptureQueriesContext(connection) as queries:
+        assert can_access_managed_file(user=student, managed_file=file, download=False)
+
+    content_queries = [
+        query["sql"] for query in queries if '"content_learningobject' in query["sql"]
+    ]
+    assert len(content_queries) == 1
 
 
 def test_admin_blocks_download_without_unpublishing_or_hiding_reader(settings) -> None:

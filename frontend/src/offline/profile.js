@@ -2,6 +2,8 @@ import { forgetPushAccount } from "../pwa/devicePush.js";
 import { offlineDatabase } from "./database.js";
 import { offlineAccessStatus } from "./lease.js";
 import { clearOfflineDownloads } from "./downloads.js";
+import { clearOfflinePriorityContext } from "./coordinator.js";
+import { clearPreparedReader } from "./preparedReader.js";
 import { CURRENT_USER_KEY, captureOfflineSession, invalidateOfflineSession } from "./sessionScope.js";
 export { currentOfflineUserId } from "./sessionScope.js";
 
@@ -40,6 +42,10 @@ export function isRetainedOfflineWork(key) {
  */
 export async function forgetOfflineUser(userId) {
   if (!userId) return;
+  clearPreparedReader("logout");
+  clearOfflinePriorityContext(userId);
+  await import("../hooks/useCatalogDocument.js").then((m) => m.clearCatalogDocumentCache(String(userId))).catch(() => undefined);
+  await import("../workspace/catalog/pdfJsAdapter.js").then((m) => m.releaseSharedPdfWorker()).catch(() => undefined);
   await forgetPushAccount(String(userId)).catch(() => undefined);
   invalidateOfflineSession();
   if (localStorage.getItem(CURRENT_USER_KEY) === String(userId)) localStorage.removeItem(CURRENT_USER_KEY);

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "brand": {
-    "name": "Lockin",
+    "name": "Lock-in",
     "eyebrow": "بيئة دراسية مترابطة",
     "headline": "دراستك. بتناغم.",
     "english": "Everything in sync."
@@ -11,7 +11,7 @@
   "features": [
     {
       "id": "product",
-      "name": "Lockin",
+      "name": "Lock-in",
       "status": "available",
       "entry": "/#/",
       "requirements": "المحتوى يتحدد حسب المسار والصلاحيات؛ لا يعني توفر كل مادة لكل طالب.",
@@ -19,9 +19,11 @@
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
         "frontend/tests/materials-catalog.test.js",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js"
       ],
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationScope": "repository_and_existing_tests",
       "publicDocumentable": true
     },
@@ -30,14 +32,17 @@
       "name": "الشيتات وقارئ PDF",
       "status": "conditional",
       "entry": "/#/materials",
-      "requirements": "يظهر الشيت عندما يكون منشورًا لمسارك ومتاحًا لحسابك.",
+      "requirements": "تظهر شيتات مسارك المنشورة والمتاحة لحسابك. وقد تظهر شيتات منهج إضافي بعد تفعيل «تعلّم من الآخرين» إذا كان متاحًا لك.",
       "evidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationScope": "repository_and_existing_tests",
       "publicDocumentable": true
     },
@@ -80,7 +85,7 @@
         "frontend/src/lib/pomodoroMessages.js",
         "frontend/e2e/focus-pomodoro.spec.js"
       ],
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationScope": "repository_and_existing_tests",
       "publicDocumentable": true
     },
@@ -89,7 +94,7 @@
       "name": "الأسئلة",
       "status": "conditional",
       "entry": "/#/questions",
-      "requirements": "تظهر المصادر والأسئلة المنشورة لمسارك فقط؛ يتوفر Mix وLab لطلبة السنة الثانية طب أسنان طرابلس حسب المحتوى المنشور.",
+      "requirements": "تظهر المصادر والأسئلة المنشورة والمتاحة لحسابك. ويتيح «تعلّم من الآخرين» مصادر إضافية للمسارات المؤهلة. يتوفر Mix وLab في المنهج الأساسي لطلبة السنة الثانية طب أسنان طرابلس حسب المحتوى المنشور.",
       "evidence": [
         "frontend/src/pages/Questions.jsx",
         "frontend/src/components/learning/PracticeQuestions.jsx",
@@ -302,14 +307,16 @@
     {
       "id": "study-plan",
       "name": "خطة الدراسة",
-      "status": "coming-soon",
+      "status": "conditional",
       "entry": "/#/study-plan",
-      "requirements": "قادم قريبًا للعامة. النسخة التجريبية محددة خادميًا لحسابات مخولة؛ معاينة القراءة لا تحفظ مهام ولا تمثل خطة تعلم ومراجعة مكتملة.",
+      "requirements": "الخطة الدراسية متاحة حسب صلاحيات الحساب وإعدادات المسار. تختلف خيارات المخطط وفق تفعيل الدفعة، وقد يظهر المخطط السابق للحسابات المؤهلة. المرجع العام هو دليل الخطة الدراسية في الموقع.",
       "evidence": [
-        "frontend/src/lib/featureAvailability.js"
+        "frontend/src/lib/featureAvailability.js",
+        "frontend/src/studyPlan/StudyPlanEntry.jsx",
+        "backend/apps/study_plans/v3_views.py"
       ],
-      "lastVerified": "2026-10-25",
-      "verificationScope": "repository_and_existing_tests",
+      "lastVerified": "2026-12-05",
+      "verificationScope": "repository_static_review",
       "publicDocumentable": false
     },
     {
@@ -397,22 +404,24 @@
       "id": "what-is-lockin",
       "category": "getting-started",
       "relatedFeature": "product",
-      "question": "ما هي Lockin؟",
-      "shortAnswer": "Lockin بيئة دراسية مترابطة تجمع الشيتات والأسئلة والملاحظات والمراجعة في تجربة واحدة. وهي موجهة حاليًا لطلبة الطب البشري وطب الأسنان في ليبيا.",
+      "question": "ما هي منصة Lock-in؟",
+      "shortAnswer": "Lock-in منصة تعليمية مستقلة للطلاب في ليبيا على lockin.ly. تشمل قارئ الشيتات والدراسة النشطة وبنوك الأسئلة ومراجعة الأخطاء والخطة الدراسية حسب المسار.",
       "detailedSteps": [],
       "keywords": [
         "شنو لوكين",
         "Connected Study Ecosystem",
-        "medical study app Libya"
+        "educational platform Libya"
       ],
       "publicSourceUrl": "https://lockin.ly/help/what-is-lockin/",
       "featureAvailability": "available",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
         "frontend/tests/materials-catalog.test.js",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js"
       ],
       "status": "published"
     },
@@ -420,22 +429,24 @@
       "id": "who-is-lockin-for",
       "category": "getting-started",
       "relatedFeature": "product",
-      "question": "لمن تتوفر Lockin حاليًا؟",
-      "shortAnswer": "لطلبة الطب البشري في طرابلس، وطلبة طب الأسنان في السنة الأولى والثانية في طرابلس وبنغازي والزاوية. المواد والأسئلة التي تظهر لكل طالب مرتبطة بمساره وبالمحتوى المنشور له.",
+      "question": "لمن تتوفر Lock-in حاليًا؟",
+      "shortAnswer": "تعتمد إتاحة Lock-in على مسارك الدراسي. راجع صفحة الجامعات لمعرفة المسارات والدفعات المفتوحة حاليًا. تظهر لك المواد والأسئلة المنشورة لمسارك والمتاحة لحسابك.",
       "detailedSteps": [],
       "keywords": [
-        "لمن تتوفر Lockin حاليًا؟",
+        "لمن تتوفر Lock-in حاليًا؟",
         "Lockin"
       ],
       "publicSourceUrl": "https://lockin.ly/help/who-is-lockin-for/",
       "featureAvailability": "available",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
         "frontend/tests/materials-catalog.test.js",
         "frontend/src/lib/i18n.js",
-        "backend/apps/education/migrations/0007_seed_libyan_education_tree.py"
+        "backend/apps/education/migrations/0007_seed_libyan_education_tree.py",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js"
       ],
       "status": "published"
     },
@@ -443,22 +454,24 @@
       "id": "supported-universities",
       "category": "getting-started",
       "relatedFeature": "product",
-      "question": "هل تشمل Lockin كل الجامعات والسنوات؟",
-      "shortAnswer": "ليس بعد. المسارات التي يمكن اختيارها حاليًا: طب الأسنان (سنة أولى وثانية) في طرابلس وبنغازي والزاوية، والطب البشري في طرابلس (دفعة 60 و61). المحتوى المنشور يختلف بين المسارات، وبقية الجامعات والسنوات غير مدعومة بعد.",
+      "question": "هل تشمل Lock-in كل الجامعات والسنوات؟",
+      "shortAnswer": "تجد الجامعات والدفعات التي يمكن اختيارها حاليًا في صفحة الجامعات. يختلف المحتوى المنشور باختلاف المسار الدراسي.",
       "detailedSteps": [],
       "keywords": [
-        "إتاحة تشمل Lockin كل الجامعات والسنوات؟",
+        "الجامعات والسنوات المدعومة",
         "Lockin"
       ],
       "publicSourceUrl": "https://lockin.ly/help/supported-universities/",
       "featureAvailability": "available",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
         "frontend/tests/materials-catalog.test.js",
         "frontend/src/lib/i18n.js",
-        "backend/apps/education/migrations/0007_seed_libyan_education_tree.py"
+        "backend/apps/education/migrations/0007_seed_libyan_education_tree.py",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js"
       ],
       "status": "published"
     },
@@ -502,12 +515,15 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/open-materials/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -524,14 +540,17 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/cohort-content/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
         "frontend/src/lib/i18n.js",
         "backend/apps/content/added_subjects.py",
-        "backend/apps/content/tests/test_added_subjects.py"
+        "backend/apps/content/tests/test_added_subjects.py",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -548,12 +567,15 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/sheet-editions/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -596,12 +618,15 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/open-pdf/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -715,7 +740,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/text-notes/",
       "featureAvailability": "available",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/annotation_services.py",
@@ -785,7 +810,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-study-what/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -823,7 +848,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/start-active-study/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -855,7 +880,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-availability/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -887,7 +912,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-difficulty/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -923,7 +948,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-parts/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -955,7 +980,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-final/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -987,7 +1012,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-resume/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -1019,7 +1044,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-restart/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -1051,7 +1076,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/normal-or-active/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -1431,12 +1456,14 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/private-and-public/",
       "featureAvailability": "available",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/App.jsx",
         "frontend/src/lib/materialCatalog.js",
         "frontend/tests/materials-catalog.test.js",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js"
       ],
       "status": "published"
     },
@@ -1476,12 +1503,15 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/supported-access/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -1498,12 +1528,15 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/missing-materials/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -1542,12 +1575,15 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/reader-unavailable/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "verificationEvidence": [
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/CatalogSheetCard.jsx",
         "backend/apps/content/tests/test_catalog_workspace.py",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "status": "published"
     },
@@ -1587,7 +1623,7 @@
       ],
       "publicSourceUrl": "https://lockin.ly/help/active-start-error/",
       "featureAvailability": "conditional",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "verificationEvidence": [
         "frontend/src/pages/CatalogFocusWorkspace.jsx",
         "backend/apps/focus/managed_active_study.py",
@@ -1669,7 +1705,7 @@
         "frontend/e2e/focus-pomodoro.spec.js"
       ],
       "publicSourceUrl": "https://lockin.ly/help/pomodoro-study/",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "status": "published"
     },
     {
@@ -1707,7 +1743,7 @@
         "frontend/e2e/focus-pomodoro.spec.js"
       ],
       "publicSourceUrl": "https://lockin.ly/help/custom-active-study/",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-11-27",
       "status": "published"
     },
     {
@@ -1732,10 +1768,13 @@
         "backend/apps/content/tests/test_added_subjects.py",
         "frontend/src/pages/Materials.jsx",
         "frontend/src/components/learning/AddedSubjectsSettings.jsx",
-        "frontend/src/lib/i18n.js"
+        "frontend/src/lib/i18n.js",
+        "frontend/src/pages/MaterialsDirectory.jsx",
+        "frontend/src/lib/navigationRoute.js",
+        "frontend/tests/catalog-visibility.test.js"
       ],
       "publicSourceUrl": "https://lockin.ly/help/first-year-subjects/",
-      "lastVerified": "2026-10-25",
+      "lastVerified": "2026-12-13",
       "status": "published"
     }
   ],
@@ -1835,67 +1874,67 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "4e6ef996ae45a940f41a8f391de31d358c056d2ef64a66f83fa94da99eab7089",
+    "frontend/src/App.jsx": "6d8e9778c736bba08cea889871844228594f189edb96616732325be705a44e35",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
-    "frontend/tests/materials-catalog.test.js": "4c8442c56372be87afb52079e13ff8ece895ef729c1867592b89c2d840074c83",
-    "frontend/src/lib/i18n.js": "f56dcc91c0f590a1a574e633d4a2a7509d2e9b5adee09fafa855d92e5f493cd4",
-    "frontend/src/pages/Materials.jsx": "12cf1ecef042e0c680caeda6e67f46d3a38d5061eb75586e33913a06c30fa34c",
-    "frontend/src/components/learning/CatalogSheetCard.jsx": "073cb44bcbbf60d613b67a83d7c414d02ac1471bf827e669bba84c2d3ecef7ed",
-    "backend/apps/content/tests/test_catalog_workspace.py": "690f59f8d3285dd07edb8b4420fc9d93a7ab3c196350dcbae7a4c3dcb812e6c8",
-    "frontend/src/pages/CatalogFocusWorkspace.jsx": "52f71c5c652ceb6ef1c6ab40432b3dcb0dd532fb6f830816adfd67e385ea9f14",
+    "frontend/tests/materials-catalog.test.js": "96234e60d88ceddbabe15fdb604b45b12c963d72f7fe3bb5c0d9cbe17b9b2454",
+    "frontend/src/lib/i18n.js": "5498531bce83ec7fbb63d924ca49d76b7337fdd281ec97c934fe0e0917db5903",
+    "frontend/src/pages/Materials.jsx": "b85e2aad808987b2c98d0b6a1c1e01e1917dee36b9e53f3e63c6bbe6cb90a160",
+    "frontend/src/components/learning/CatalogSheetCard.jsx": "92902038d9121dd8f89a281577fcf66d5b058e6be15562ba38aedb843cf870a3",
+    "backend/apps/content/tests/test_catalog_workspace.py": "7817622250f10651441be944ffe93f30fe7381144d1ef9ef791e48ef4a791c99",
+    "frontend/src/pages/CatalogFocusWorkspace.jsx": "9e709172bd9a2be6bae0046bb41b7aede69aaf8cebe6c4843ac2c7a3afbf58c8",
     "backend/apps/focus/annotation_services.py": "f69372630ac361d91b813f3746df864e0977c77dc4f406d91b46fc852dc840e2",
     "backend/apps/focus/tests/test_annotation_document_scope.py": "f3e6728a5fc81fe587f22ad6f720c7ced9b8ceadbf4d50be8e8219bf5fca2939",
     "frontend/e2e/focus-workspace-persistence.spec.js": "43a37b2ae87954a928f1806f377077d4565a510c226d2114305daba0389dcdaa",
-    "backend/apps/focus/managed_active_study.py": "a20259c40aeac150e7321471898e8b3c823444cc28e6680c9c6c0b72a2a2b4a7",
-    "backend/apps/focus/tests/test_managed_active_study.py": "2226be1d3ee176c79243bbd06ff1b74dc9b02f5898b4a6ec5ba1b23e0b35f181",
-    "frontend/src/pages/Questions.jsx": "2a9b44b00e663fb89d40fe4424da58ea467ac1613d2b62d8469b58369d3e36f1",
-    "frontend/src/components/learning/PracticeQuestions.jsx": "04b923829b098684b5671a2f7ed6ffceb6b1e340e82b2f9f729d8a9f71070d63",
+    "backend/apps/focus/managed_active_study.py": "842d60ebaec669cede243ef0b906f76446af66d2d2403a813ae6c49f5c553b72",
+    "backend/apps/focus/tests/test_managed_active_study.py": "7f97af2c1e48258c13f7d9f5e54d221e58beef046af036f6d5061d24994e7da8",
+    "frontend/src/pages/Questions.jsx": "af5623e1233863e2a1c5bf26c0be2baa39ec80a15325a00e50f1746383438392",
+    "frontend/src/components/learning/PracticeQuestions.jsx": "b2210df0c84cd7e97c7f2bebc41942b7febbed169616d0d2d5fa270f972025ad",
     "backend/apps/content/tests/test_catalog_questions.py": "920c90319fa614dec0fbb78574e71d34202220e496b859bfa0dc7c552e32e920",
-    "frontend/src/pages/Review.jsx": "0e4fba7f38d9d317f816cbc119c699d977bc06a33201b2875c0804181de24615",
-    "backend/apps/review/services.py": "b72f5f30c246807dcbb7f4a2a56d0738f12851a4ccadc2e9d247c89fed45e226",
+    "frontend/src/pages/Review.jsx": "dc49b903104f4c12e3e35fd7b396a0b528fae2342e32bbda48ad06313ab7f0fc",
+    "backend/apps/review/services.py": "436915f74ad438ca293634333eff8c2301b867d78fc93218724d3716f7079e5d",
     "backend/apps/review/tests/test_api.py": "78428ec14ab9a777969227054b76e46c6f1ec556319a68c7fa4aa0bcf07df0ea",
     "frontend/e2e/review-bank.spec.js": "0e1fb06b02fb9a68953ddc9b705219f2f56a1626e4748bb7af356b661182b024",
-    "backend/apps/review/policy.py": "79fabfff2ed8615daf4d841962515a6e6b54e93297c1b39a27906b9b3930fbfe",
-    "backend/apps/review/views.py": "e671631f446ebc77c039e77ba177c7e237bb2e8b92bb32fb319f9a5618ff1f19",
+    "backend/apps/review/policy.py": "a1d2bee592f8188c7615da28c382589d5aa5b1a2ada81321cc923d5b92732153",
+    "backend/apps/review/views.py": "46ace3acb37a5e9cd6adc38d0f3fcd5da298e11c77b2c21ff38a7b6ef6c87bd3",
     "backend/apps/review/tests/test_review.py": "1c80e2817783ede2a7d3270b120f88e89c97cf8e19a40112e6e27faac0bd95cc",
-    "frontend/src/pages/Progress.jsx": "b1bb84caed080223808a302b6035dba785297255bbe5ec088d758af8ee1b9ecc",
-    "frontend/src/api/motivation.js": "8abe068f054cdb162a290d3a8877c7f028362bd0602f8da1b4d03201570ccaa8",
-    "frontend/src/pages/Biweekly.jsx": "1d563f3401b3a96d6474ffbfe31b6cff09543d2e63c39a5d2b45d290a764d5ab",
-    "backend/apps/biweekly/services.py": "2444650f428896e2cacd0a6f94d95a8656676bcd997d07595acd0d38fa693c32",
+    "frontend/src/pages/Progress.jsx": "d369a457aa048e919f719d233960fac43ae818b760541bf3d25e3005de863f90",
+    "frontend/src/api/motivation.js": "6c27e6817dc2ea7db55c0e7027ba0ec8f63c5343a8ce194bf754ba3567c6b719",
+    "frontend/src/pages/Biweekly.jsx": "bab422f33080c9386f667aaf2961614f043b86b4a104163a721c825b9e34a820",
+    "backend/apps/biweekly/services.py": "406b87bc93e2c508c3eb3f31570d9583772ebf86a056962bcea182f5163a2fb1",
     "backend/apps/biweekly/tests/test_biweekly.py": "7c72e6de21d58ff812244a013cceebd4b595bab0d71ca579f9e921225d48cabf",
-    "frontend/src/components/auth/AuthPage.jsx": "58455fdf71bb2b51d263cf0c24412b3e04cd5aa4c7dbe2346e1d681665c79b12",
-    "frontend/src/pages/Settings.jsx": "5365bd13ab23f30d2475112da7aec2c5febe28981a107020f934e53758c1043d",
+    "frontend/src/components/auth/AuthPage.jsx": "3ba431705e219ef7ba4640bf881552d9f8ca0ab2202229ff639769a37d1ac682",
+    "frontend/src/pages/Settings.jsx": "b451127fdffa2bef660b52ec09e22c94dc7f8d66ac41098bf853e6c5c9ba8d29",
     "frontend/src/api/accounts.js": "d61c3d459b2b0ad46ee0230a0f6f652c1557f8deb36975ef4665e99e946d4461",
     "backend/apps/accounts/tests/test_api.py": "d7e0571992881856b9dabe3728987070a693300de62b6ffe3b0ed77db96f3363",
     "frontend/src/pages/Feedback.jsx": "92204acf6852db18570eae60564de67c24ca68d118628fbdb1c8337087b4d4cb",
     "backend/apps/feedback/tests/test_api.py": "338bdb17ab192bbf1e43a0982cfaf86f273f51130ba46c574aad7526653c318e",
     "backend/apps/accounts/tests/test_security_regressions.py": "dbecaa675a618beb983edb6dbae59ec35393665dfe99899b42afbbffd10a16fa",
     "backend/apps/accounts/tests/test_email_delivery.py": "e18920add886620fc4872d063b93a58a6385ce004229c6c73d384590f0940b13",
-    "frontend/src/pages/Profile.jsx": "7a5e0a1a461d36ee3dbc9f9a6c27c81ccac98382a084a312f17037d1db1b6dbf",
+    "frontend/src/pages/Profile.jsx": "23f180a354e7fde292232fb8e493b119caf6f0852300e4ffa623d66c8f9863b0",
     "docs/ACCOUNT_DELETION_RETENTION.md": "bbbadadaca0c6c97a01df471ff300fedff71eafa16473ad21188695929764c00",
     "frontend/src/lib/featureAvailability.js": "2703a145af5e17ef38e9e6bfb1854f4c561342fb19c50f2b58b4789367e3330f",
-    "frontend/src/pages/MyGroup.jsx": "8bb12fa42170deb4d4bd3f9e7e8edf0b9914cec68f0e4e1878cf459fd40fdf4d",
-    "backend/apps/focus/tests/test_page_active_study.py": "25d02fa15de5480875b19b4996a4b1a67621e2b80954a64ffb2e171b75e40d07",
+    "frontend/src/pages/MyGroup.jsx": "2e258ece8bea094087ef707c3a962d3c32c015eeebd6587ecc0c038d016efaa0",
+    "backend/apps/focus/tests/test_page_active_study.py": "e01f750b2d130f823076db52e1bbc0610d4af7244c78dcf12636c6a446994e39",
     "frontend/src/components/shared/ActiveStudyCustomization.jsx": "49a02da58d2cf1095ab0c16ea126572a072e2e456e9d8a69b1f0e62a0e9c4454",
     "frontend/e2e/focus-active-study-customization.spec.js": "f675c44e9a641a43e203294f72f34ddce64870eb70a42496f61ad3959fc76e51",
     "backend/apps/focus/pomodoro.py": "bded6f7e6c9f63de6665bb2fa66237bdc53d58c5eb601a31be05927b8341fcb8",
-    "backend/apps/focus/tests/test_pomodoro_study.py": "4cbdc79b3e33eb0140665433681c0f37ab2a4972121d9214368c628b707a603a",
-    "frontend/src/components/shared/PomodoroStudy.jsx": "c3252cc3f22f24b95646230048d8d247b4866f2666b0acb19bb3b0d85450a35e",
+    "backend/apps/focus/tests/test_pomodoro_study.py": "a4ecf6caed08fb107886923b4e28945b3de5c211865e5d2a85ae62dbc27345dc",
+    "frontend/src/components/shared/PomodoroStudy.jsx": "cae1ca23ca3c8e3c1c878a1d1e7ad2fb966e93d604b98a4dd211f29628d72690",
     "frontend/src/lib/pomodoroStudy.js": "eb8d8a34b0a66843f98044b69a865cb065c5133d7ad60de4d8052996310f73f3",
     "frontend/e2e/focus-pomodoro.spec.js": "4060660fdcc0f310907bac3bd5696b797da9a76922cf75b2a982969baac045fc",
     "backend/apps/content/page_question_bank.py": "13bdeb6e26a2a8db9f4125b35106d534a0343ab75e7a5ba22702e3eea2ba3e3a",
     "frontend/src/lib/pomodoroMessages.js": "db77d2c18de74c964e727a8a746a85ff1b56aac11eea8be03817b67663caa449",
     "backend/apps/content/added_subjects.py": "4cafeb9662938e23efa6e048d40c0ae4e9fd059c02de4bfbe6162a8f34e181da",
     "backend/apps/content/tests/test_added_subjects.py": "84f75f1a8c2fc925fc3baa9595544cb2c57ed5648ccc3f79f09173f20b3cb817",
-    "frontend/src/components/learning/AddedSubjectsSettings.jsx": "937d7f0b89bb9b4bcec811a20cf3bae5d3c09dd42c931a533b5fd35e43fc6c4c",
-    "frontend/src/components/biweekly/WeeklyReadyToast.jsx": "d46d4b9636f60da38feb2501c70aebecb030add6b96151c19541776058ec717c",
+    "frontend/src/components/learning/AddedSubjectsSettings.jsx": "50940abdb3aa5b7f3a3bb06c90dc84b53c6b7ebc3ef4d5187ae12f0fe400f483",
+    "frontend/src/components/biweekly/WeeklyReadyToast.jsx": "f80f56c4a64c858badf9b96032260bdb036fd4829e05256f60f30c498de75ad8",
     "backend/apps/education/migrations/0007_seed_libyan_education_tree.py": "f6f075309d0c4635f78eefd3073fad9107c8bf036bb5214f5a55c478d720cb22",
     "backend/apps/xp/views.py": "e8be34b58dd2acaaa920fb1e6dabf7ed91b014bf95ac857663e48a4e8c780f29",
     "frontend/tests/student-experience.test.js": "855db32918bed8da3c3f0ca1f47cc8b33b19f9f8a1ab589c200cca2bebab93ad",
     "backend/apps/streaks/selectors.py": "1194b7d690062edd0eca236ed37ce542909714b87a535fa1dfffa3eb8c391b85",
     "frontend/src/lib/progressCalendar.js": "8a4a6b33c10fd910cdb28a767c1fbc1fdb0348b247332e67d8099d89b11536df",
     "backend/apps/review/selectors.py": "a3f7d2403cf4347305eba676a350145a8ffb1a17c3e52e1c53ea78b9c4c096c7",
-    "frontend/src/api/review.js": "bdcf4916fd54f0ff1ccefabae0ebd2b0c0c53fa9fe662e0dd759a9995219f742",
+    "frontend/src/api/review.js": "3412b9520e9a4aaaa507782e20b0211f6da2e95fac9ffadd0c8ec3ba15eff210",
     "frontend/src/offline/review.js": "f1d6b0d217b8ec7c3a71a6ec8c762225a6aa47624a7a3ed89a591f7bf5931146",
     "frontend/src/review/session.js": "489beac94753b3a57608d2e34ae26b6ed53fa2e732ff96619f67724abc3ad971",
     "backend/apps/review/daily.py": "737b779ce87077d52864536ef8185a0bf7f1625915493d6e32b2961e356d4d83",
@@ -1903,6 +1942,9 @@
     "frontend/tests/review-session.test.js": "d5c4d3070eb694ddf3c125861769fbc4552ca4eb6c2d9732a445b50569829029",
     "backend/apps/study_plans/review_priorities.py": "2fb5bbc0a9768fd66e1f069f1789f31ffa09eab0ba20ecf5167fb8af9231f5a4",
     "frontend/src/review/MistakeReflection.jsx": "ec784becdba011cce4a992d88ed724a0f233f81dbe663aa4c4cba4932e03436c",
-    "frontend/src/review/RecoveryPass.jsx": "6dd817301f447b99277ec1d833196c51586bd08c4fbc3dc4490b1a9af54c7e53"
+    "frontend/src/review/RecoveryPass.jsx": "6dd817301f447b99277ec1d833196c51586bd08c4fbc3dc4490b1a9af54c7e53",
+    "frontend/src/pages/MaterialsDirectory.jsx": "c933f6fad34fcc3b7b110955dff241eb7c17d0c812b2a32e7e8354c8e1c8b63b",
+    "frontend/src/lib/navigationRoute.js": "b6d64632bbb551b52338cff6821640dfb5b7b1ed318f7512bb77aa3660630db7",
+    "frontend/tests/catalog-visibility.test.js": "1670b38d35e2ec7c9f9cebd306b36630c47d3a08844a224f56b059abfdf76c1b"
   }
 }

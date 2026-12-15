@@ -1,7 +1,10 @@
 name: Staging images (no production deployment)
 on:
   push:
-    branches: ["staging/**"]
+    branches:
+      - "0.1.6"
+      - "staging/**"
+      - "preview/admin3-rebuild-20261201"
 permissions:
   contents: read
 concurrency:
@@ -9,6 +12,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    outputs:
+      backend: ${{ steps.backend.outputs.digest }}
+      edge: ${{ steps.edge.outputs.digest }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -19,7 +25,9 @@ jobs:
       OFFLINE_PUBLIC_KEY: ${{ vars.LOCKIN_STAGING_OFFLINE_LEASE_PUBLIC_KEY }}
       DOCKER_BUILD_RECORD_UPLOAD: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Require the staging public key
         run: |
           python3 - <<'PY'
@@ -27,43 +35,242 @@ jobs:
           value = os.environ['OFFLINE_PUBLIC_KEY']
           assert len(base64.b64decode(value, validate=True)) == 32, 'Set LOCKIN_STAGING_OFFLINE_LEASE_PUBLIC_KEY from scripts/staging/prepare.py first'
           PY
+      - name: Public output policy tests
+        run: node --test frontend/check-public-build.test.mjs
       - name: Staging guard tests
         run: python3 -m unittest discover -s scripts/staging -p 'test_*.py'
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.16.0"
+      - name: Cosmetic theme contract checks
+        run: node --test frontend/tests/cosmetic-*.test.js
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - id: backend
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: backend
           push: true
           platforms: linux/amd64
-          provenance: false
-          sbom: false
+          pull: true
+          provenance: mode=min
+          sbom: true
           tags: ${{ env.REPOSITORY }}-backend:staging-${{ github.sha }}
           cache-from: type=registry,ref=${{ env.REPOSITORY }}-backend:buildcache
-      - uses: docker/build-push-action@v6
+      - name: Verify actual backend runtime on disposable PostgreSQL
+        env:
+          BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}
+        run: |
+          [[ "$BACKEND_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          sh scripts/security/staging-backend-smoke.sh "$REPOSITORY-backend@$BACKEND_DIGEST"
+      - id: edge
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: frontend/Dockerfile
           labels: io.lockin.staging.offline-public-key=${{ env.OFFLINE_PUBLIC_KEY }}
           push: true
           platforms: linux/amd64
-          provenance: false
-          sbom: false
+          pull: true
+          provenance: mode=min
+          sbom: true
           tags: ${{ env.REPOSITORY }}-edge:staging-${{ github.sha }}
           cache-from: type=registry,ref=${{ env.REPOSITORY }}-edge:buildcache
           build-args: |
             VITE_APP_VERSION=staging-${{ github.sha }}
             VITE_API_BASE_URL=/api/v1
+            VITE_WALLET_PILOT=true
+            VITE_COSMETICS_PREVIEW=true
             VITE_SUPPORT_EMAIL=preview@staging.lockin.ly
             VITE_LEGAL_ENTITY=Lock-in Staging
             VITE_LEGAL_JURISDICTION=Libya
             VITE_POLICY_VERSION=2026.10
             VITE_OFFLINE_LEASE_PUBLIC_KEY=${{ env.OFFLINE_PUBLIC_KEY }}
+      - name: Record staging image identities
+        env:
+          BACKEND: ${{ steps.backend.outputs.digest }}
+          EDGE: ${{ steps.edge.outputs.digest }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, re
+          from pathlib import Path
+          images = {}
+          for role in ('backend', 'edge'):
+              digest = os.environ[role.upper()]
+              if not re.fullmatch(r'sha256:[a-f0-9]{64}', digest):
+                  raise SystemExit('Missing or malformed image digest')
+              images[role] = f"{os.environ['REPOSITORY']}-{role}@{digest}"
+          record = dict(commit=os.environ['GITHUB_SHA'], images=images,
+                        workflow=os.environ['GITHUB_WORKFLOW_REF'],
+                        run=os.environ['GITHUB_RUN_ID'], attempt=os.environ['GITHUB_RUN_ATTEMPT'],
+                        environment='staging', promotion_allowed=False,
+                        public_output_check='passed', signature='unverified',
+                        sbom='requested', provenance='requested', image_scan='pending')
+          Path('staging-images.json').write_text(json.dumps(record, indent=2))
+          PYTHON
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: staging-images-${{ github.run_id }}-${{ github.run_attempt }}
+          path: staging-images.json
+          if-no-files-found: error
       - name: Release record
         run: |
           printf 'Staging image tag: staging-%s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
           printf 'No server was deployed. Main and production tags are unchanged.\n' >> "$GITHUB_STEP_SUMMARY"
+  scan:
+    if: github.ref == 'refs/heads/0.1.6'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [backend, edge]
+    steps:
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/ramihamed20/lockin-${{ matrix.role }}@${{ needs.build.outputs[matrix.role] }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          format: json
+          output: trivy.json
+      - name: Summarize scan findings without exposing package details publicly
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import collections, json
+          from pathlib import Path
+          report = Path('trivy.json')
+          if not report.is_file():
+              print('Trivy report missing; inspect scanner logs.')
+              raise SystemExit(1)
+          data = json.loads(report.read_text())
+          findings = [v for row in data.get('Results', []) for v in (row.get('Vulnerabilities') or [])]
+          counts = collections.Counter(v.get('Severity', 'UNKNOWN') for v in findings)
+          print('Vulnerability counts:', dict(counts))
+          print('Findings with a listed fixed version:', sum(bool(v.get('FixedVersion')) for v in findings))
+          # Only aggregate counts are safe for public workflow logs.
+          by_class = collections.defaultdict(collections.Counter)
+          for row in data.get('Results', []):
+              raw_class = row.get('Class')
+              category = raw_class if raw_class in ('os-pkgs', 'lang-pkgs') else 'other'
+              for vuln in row.get('Vulnerabilities') or []:
+                  severity = vuln.get('Severity')
+                  by_class[category][severity if severity in ('HIGH', 'CRITICAL') else 'other'] += 1
+                  if vuln.get('FixedVersion'):
+                      by_class[category]['fix_available'] += 1
+          print('Findings by package class:', {k: dict(v) for k, v in sorted(by_class.items())})
+          PY
+      # Temporary encrypted diagnostics for the public-to-private transition.
+      # This certificate is encryption-only; its private key never enters GitHub.
+      - name: Checkout diagnostic public certificate
+        if: failure() && !github.event.repository.private
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          path: diagnostic-source
+          sparse-checkout: scripts/security/staging-scan-recipient.pem
+          sparse-checkout-cone-mode: false
+      - name: Encrypt failed scan report
+        if: failure() && !github.event.repository.private
+        run: |
+          set -eu
+          test -s trivy.json
+          cert=diagnostic-source/scripts/security/staging-scan-recipient.pem
+          openssl x509 -in "$cert" -checkend 0 -noout
+          openssl cms -encrypt -binary -aes-256-gcm \
+            -in trivy.json -outform DER -out trivy-report.cms "$cert"
+          test -s trivy-report.cms
+      - name: Retain encrypted scan report only
+        if: failure() && !github.event.repository.private
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: encrypted-trivy-${{ matrix.role }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: trivy-report.cms
+          if-no-files-found: error
+          retention-days: 3
+      - name: Retain detailed scan report in private repository only
+        if: always() && github.event.repository.private
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trivy-${{ matrix.role }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: trivy.json
+          if-no-files-found: error
+          retention-days: 7
+  unsigned-staging:
+    # Temporary owner-approved public-repository preview exception.
+    if: github.ref == 'refs/heads/0.1.6' && github.repository == 'ramihamed20/lockin1' && (vars.LOCKIN_STAGING_SIGNING_ENABLED == 'false' || (vars.LOCKIN_STAGING_SIGNING_ENABLED == '' && !github.event.repository.private))
+    needs: [build, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Record unsigned preview status
+        run: |
+          echo 'WARNING: Staging images are unsigned. Not approved for secure admission or production.'
+          printf '### UNSIGNED STAGING PREVIEW ONLY\nBuild and vulnerability scans passed; signing temporarily disabled. Secure admission remains on HOLD. Production promotion is prohibited.\n' >> "$GITHUB_STEP_SUMMARY"
+  sign:
+    if: github.ref == 'refs/heads/0.1.6' && github.repository == 'ramihamed20/lockin1' && vars.LOCKIN_STAGING_SIGNING_ENABLED != 'false' && (vars.LOCKIN_STAGING_SIGNING_ENABLED != '' || github.event.repository.private)
+    needs: [build, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      BACKEND: ${{ needs.build.outputs.backend }}
+      EDGE: ${{ needs.build.outputs.edge }}
+    steps:
+      - name: Require private repository before using signing credentials
+        env:
+          PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
+        run: |
+          if [ "$PRIVATE_REPOSITORY" != true ]; then
+            echo 'HOLD: use local owner signing while the repository is public.'
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+        with:
+          cosign-release: 'v2.6.5'
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Verify private-signing policy tests
+        run: python3 -m unittest discover -s scripts/security -p test_admission.py
+      - name: Sign and verify exact staging digests with owner key
+        shell: bash
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.LOCKIN_STAGING_COSIGN_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.LOCKIN_STAGING_COSIGN_PASSWORD }}
+          TRUSTED_PUBLIC_KEY: ${{ vars.LOCKIN_STAGING_COSIGN_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$COSIGN_PRIVATE_KEY"
+          test -n "$COSIGN_PASSWORD"
+          test -n "$TRUSTED_PUBLIC_KEY"
+          umask 077
+          keydir=$(mktemp -d)
+          trap 'rm -rf "$keydir"' EXIT
+          printf '%s\n' "$TRUSTED_PUBLIC_KEY" > "$keydir/trusted.pub"
+          python3 scripts/security/private_sign.py "$GITHUB_SHA" \
+            --backend "$BACKEND" --edge "$EDGE" \
+            --private-key env://COSIGN_PRIVATE_KEY --trusted-key "$keydir/trusted.pub"

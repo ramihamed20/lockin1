@@ -1,0 +1,71 @@
+name: SEO release gate (no deployment)
+on:
+  push:
+    branches: ["0.1.6"]
+    paths:
+      - "frontend/**"
+      # Public knowledge evidence also includes backend application code and tests.
+      - "backend/apps/**"
+      - "docs/ACCOUNT_DELETION_RETENTION.md"
+      - "deploy/**"
+      - "scripts/ci/**"
+      - ".github/workflows/seo-release-gate.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: seo-release-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-contract:
+    if: github.ref == 'refs/heads/0.1.6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.16.0"
+      - name: Check generated public content and search policy
+        working-directory: frontend
+        run: |
+          sh -n ../scripts/ci/public-search-smoke.sh
+          python3 -m py_compile ../scripts/ci/static_delivery_probe.py
+          node scripts/build-public-knowledge.mjs --check
+          node --test tests/public-search.test.js
+          node --test tests/catalog-visibility.test.js tests/materials-catalog.test.js
+  container-runtime:
+    if: github.ref == 'refs/heads/0.1.6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build isolated production-shaped image (no push)
+        run: docker build --build-arg VITE_OFFLINE_LEASE_PUBLIC_KEY=O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik= --tag lockin-app:ci .
+      - name: Test actual Nginx and Django HTTP responses
+        run: scripts/ci/docker-smoke.sh lockin-app:ci
+  edge-runtime:
+    if: github.ref == 'refs/heads/0.1.6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build isolated edge image (no push)
+        run: |
+          docker build \
+            --build-arg VITE_APP_VERSION=${{ github.sha }} \
+            --build-arg VITE_SUPPORT_EMAIL=support@lockin.example.test \
+            --build-arg VITE_LEGAL_ENTITY="Lock-in CI" \
+            --build-arg VITE_LEGAL_ADDRESS="CI test address" \
+            --build-arg VITE_LEGAL_JURISDICTION="CI test jurisdiction" \
+            --build-arg VITE_POLICY_VERSION=ci-policy-v1 \
+            --build-arg VITE_OFFLINE_LEASE_PUBLIC_KEY=O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik= \
+            --file frontend/Dockerfile --tag lockin-edge:ci .
+      - name: Test real edge HTTP and redirects
+        run: scripts/ci/edge-smoke.sh lockin-edge:ci

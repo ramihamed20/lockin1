@@ -1,3 +1,25 @@
+## 15 December 2026 — Pinch focal Y and orientation reading-position review (pre-deployment)
+
+Reviewed the exact diff in `frontend/src/pages/CatalogFocusWorkspace.jsx`:
+1. In `keepPdfFitted`, tracked stage height alongside stage width and preserved the vertical viewport midpoint when both dimensions change (tablet orientation rotation) at unchanged manual zoom in vertical mode.
+2. In live pinch zoom-in, restored focal-exact vertical tracking (`renderedScale <= pinch.initialScale + Number.EPSILON`) while keeping zoom-out elastic and deferring physical scroll-bound reconciliation to release.
+
+No annotation persistence, ownership, original PDF bytes, content entitlement, Active Study readiness, grading, question inventory, Notes sync, or Pomodoro logic changed. All 22 affected public knowledge entries retain their existing scope and wording. Refreshed only the watched `frontend/src/pages/CatalogFocusWorkspace.jsx` digest (UTF-8, normalized LF) to `9e709172bd9a2be6bae0046bb41b7aede69aaf8cebe6c4843ac2c7a3afbf58c8` in `frontend/content/public-knowledge.json`. The evidence verifier remains enabled and mandatory.
+
+## 14 December 2026 — Wheel input and zoom-lock source review (pre-deployment)
+
+Compared the complete watched reader file against the preceding verified evidence.
+The only changes are bounded wheel delta normalization, an early zoom-lock guard,
+and passing the existing zoom-lock state to the two zoom control components.
+No annotation persistence, ownership, original PDF bytes, content entitlement,
+Active Study readiness, grading, question inventory, or Pomodoro logic changed.
+The published notes, eraser, privacy, PDF-original and conditional Active Study
+help claims therefore retain their existing scope. Only the watched reader digest
+was refreshed to `147d63b4ae2d608697ae5f9a4fb2540f0a885976c602617240f1426ba4b49543` (UTF-8, normalized LF). Wheel sensitivity remains
+within the existing motion unit-test ceiling. This is an exact source-diff review,
+not a browser test pass or certification of production. The evidence verifier and
+all mandatory CI gates remain in force; browser verification is still pending.
+
 ## 20 November 2026 — Per-sheet download/export administration (pre-deployment)
 
 Reviewed the new logical-sheet `LearningObject.block_file_export` policy and the
@@ -423,3 +445,39 @@ browser evidence, not a live production or physical Safari-device certification.
 Only the three affected evidence digests are updated; public answers, availability,
 and their previous substantive verification dates remain unchanged. The verifier
 and full release gates remain enabled.
+
+## PDF text annotation verification — 27 November 2026
+
+Compared the editor change in `CatalogFocusWorkspace.jsx` with the published
+Arabic and English text-note instructions. The reader hides the selection
+toolbar while the text or card editor is open and restores it after the editor
+closes. The existing instructions still describe the text tool next to the
+drawing tools. Chromium confirmed that saving an edited annotation updates its
+text and preserves its position. Refreshed the reader source digest and the
+text-note verification date, then regenerated the public guide.
+## 13 December 2026 — Optional Active Reading checkpoint
+
+Reviewed the Focus reader changes against the published notes, PDF and Active Study guidance. The change adds a Study menu item in Normal Study and uses the existing versioned help endpoint. The page navigator, annotation and export paths, and Active Study launch, resume and progression checks are outside the changed code. The new optional recall case passed in Chromium and WebKit, and the affected reader unit suites passed 72 checks. The evidence registry updates only the Focus reader source digest. The public guidance and route inventory keep their current scope.
+
+## 13 December 2026 — Starmo Living Lab (staging only)
+
+Reviewed App.jsx and Settings.jsx against the previously verified dddde92b
+baseline. Both baseline SHA-256 digests match the evidence registry. App adds
+only a lazy lab route guarded by MOTION_LAB; Settings adds its guarded entry
+and extends the lab search terms. The Vite production build excludes the lab
+unless it is a staging-tagged preview (development serve is also allowed).
+The affected published product, cohort availability, account, privacy and
+support claims and their routes remain unchanged. The lab uses simulated
+suggestions and is not a public product capability. Only these two evidence
+digests were updated; existing public copy, publication status and review dates
+remain unchanged. The full source, container and browser-related release
+checks must still complete in CI; this is a source review, not a device test.
+
+### Reader re-verification — 2026-12-15
+Source-only review of the reader delta against e74c30c7: inspector spacing is 20px; kept panes suspend the temporary precision mask without discarding the gesture; explicitly enabled deliberate scribble erasure takes precedence over auto-shape cleanup. No public claim text, entitlement, PDF access, Active Study, export or persistence contract is changed. Browser pixel/history and interaction gates remain required; no runtime pass is claimed here.
+
+### Reader re-verification — zoom lock and inspector sizing
+Reviewed the exact source delta against 67a17b3d: zoom lock commits pending legal zoom and clears transient compensation before locking, and compact inspectors retain their height cap. The public claims for annotation, study, access, persistence and export are unchanged. No browser test pass is asserted; required gates remain enabled.
+
+### Reader wheel settlement — 2026-12-15
+Reviewed the source-only diff from ac9df59e: wheel interpolation now advances by at least one CSS pixel and snaps the final pixel, preventing a quantized scroll position from leaving the animation running indefinitely. Public feature descriptions and access, persistence, export and Active Study contracts are unchanged. Runtime browser verification remains required.

@@ -217,10 +217,15 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
       liveGeometryRef.current.invalidate();
     }
     if (!contextRef.current) {
-      // A desynchronized canvas may present outside the compositor's frame,
-      // which shortens pen-to-ink latency where the browser supports it
-      // (Chromium); elsewhere the hint is ignored.
-      contextRef.current = canvas.getContext("2d", { desynchronized: true });
+      // Chromium benefits from desynchronized low-latency presentation; Safari /
+      // iPad WebKit stays crisper with standard synchronized Retina compositing.
+      const isWebKit = typeof navigator !== "undefined" && /AppleWebKit/i.test(navigator.userAgent) && !/Chrome|Chromium|Edg/i.test(navigator.userAgent);
+      const ctx = canvas.getContext("2d", isWebKit ? { alpha: true } : { alpha: true, desynchronized: true });
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+      }
+      contextRef.current = ctx;
     }
     return contextRef.current;
   }, []);
@@ -231,6 +236,7 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
     context.setTransform(ratio, 0, 0, ratio, -x * ratio, -y * ratio);
     if (canvas) {
       canvas.style.mixBlendMode = blend;
+      canvas.toggleAttribute("data-under-ink", blend === "multiply");
       canvas.style.opacity = String(opacity);
     }
     return { width, height };
@@ -261,7 +267,9 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
       context.setTransform(ratio, 0, 0, ratio, -x * ratio, -y * ratio);
       if (canvas) {
         canvas.style.opacity = "1";
-        canvas.style.mixBlendMode = annotation?.type === "highlighter" ? "multiply" : "normal";
+        const highlighter = annotation?.type === "highlighter";
+        canvas.style.mixBlendMode = highlighter ? "multiply" : "normal";
+        canvas.toggleAttribute("data-under-ink", highlighter);
       }
       context.clearRect(0, 0, width, height);
       context.save();
@@ -310,6 +318,10 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
         if (ids.has(String(mark.getAttribute("data-annotation-id")))) mark.style.visibility = "hidden";
       }
     }
+    if (frame?.kind === "annotations" && !(frame.annotations?.length)) {
+      const canvas = canvasRef.current;
+      if (!canvas || !canvas.width || !canvas.height) return { geometryTime: 0, incremental: false };
+    }
     const context = ensureSize();
     if (!context) return { geometryTime: 0, incremental: false };
     if (frame?.kind === "annotation") {
@@ -322,6 +334,7 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
       && annotations.every((annotation) => annotation?.type === "highlighter");
     const { width, height } = resetSurface(context, { blend: highlighterOnly ? "multiply" : "normal" });
     context.clearRect(0, 0, width, height);
+    if (frame?.kind === "annotations" && !annotations.length) return { geometryTime: 0, incremental: false };
     context.save();
     context.scale(width / 1000, height / 1000);
     const cssScale = 1000 / Math.max(1, width);
@@ -336,6 +349,12 @@ function LiveAnnotationCanvas({ pageNumber, pageAspect = 1 }, ref) {
   }, [ensureSize, paintLiveStroke, resetSurface]);
 
   const draw = useCallback((annotation, diagnostics = null, predicted = null) => {
+    // A pointer can arrive in the same browser turn as a committed zoom,
+    // before the resize/mutation observer has published the new geometry.
+    // Remeasure once at stroke start; never read layout on each move.
+    if (frameRef.current?.kind !== "annotation" || frameRef.current.annotation?.id !== annotation?.id) {
+      sizeDirtyRef.current = true;
+    }
     const frame = { kind: "annotation", annotation, diagnostics, predicted };
     frameRef.current = frame;
     return paintFrame(frame);

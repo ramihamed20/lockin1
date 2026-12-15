@@ -63,12 +63,13 @@ export function ReleaseNotesDialog({ open, release = WHATS_NEW, mode = "after", 
   if (!presence.mounted) return null;
 
   return (
-    <div className={`confirm-backdrop ${presence.closing ? "is-closing" : ""}`.trim()} inert={presence.closing ? "" : undefined} aria-hidden={presence.closing || undefined}>
+    <div ref={presence.ref} className={`confirm-backdrop ${presence.closing ? "is-closing" : ""}`.trim()} inert={presence.closing ? "" : undefined} aria-hidden={presence.closing || undefined}>
       <button className="confirm-backdrop-dismiss" type="button" tabIndex={-1} aria-label={t("confirm.close")} onClick={onClose} />
       <div className="confirm-dialog whats-new" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>
         <header className="whats-new__head">
           <span className="whats-new__badge" aria-hidden="true"><Icon name="sparkles" size={22} /></span>
           <div>
+            {!before && <span className="whats-new__version" dir="ltr">{release.version}</span>}
             <h2 id={titleId} dir="auto">{before ? t("whatsNew.beforeTitle", { version: release.version }) : t("whatsNew.title")}</h2>
             <p dir="auto">{before ? t("whatsNew.beforeSubtitle") : whatsNewText(release.summary, locale)}</p>
           </div>

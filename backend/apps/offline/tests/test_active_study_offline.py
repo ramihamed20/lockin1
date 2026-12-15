@@ -129,7 +129,8 @@ def test_bundle_contains_every_dependency_for_checkpoints_and_final_exam() -> No
     first = medium["parts"][0]["questions"][0]
     assert set(first) == {"question", "options", "correct_answer", "explanation"}
     assert len(medium["final_exam"]["questions"]) == 50
-    assert bundle["rules"] == {"checkpoint_pass": 10, "final_pass": 35}
+    # New attempts require 80% on both the 15-question checkpoint and 50-question final.
+    assert bundle["rules"] == {"checkpoint_pass": 12, "final_pass": 40}
     assert bundle["total_pdf_pages"] == 22
     assert bundle["content_version"]
     # Progress travels with the bundle, but never changes its version.
@@ -144,6 +145,7 @@ def test_bundle_requires_subscription_access_and_a_ready_sheet() -> None:
     # The offline app sits outside the app-wide gate so saved work can sync
     # after a lapse; this read endpoint must therefore gate itself.
     user, sheet, settings = _setup()
+    _entitled(user)
     unentitled = create_user(email="offline-unentitled@example.com", verified=False)
     assert _client(unentitled).get(f"/api/v1/offline/active-study/{sheet.id}/").status_code == 403
     pending_verification = create_user(email="offline-pending@example.com", verified=False)

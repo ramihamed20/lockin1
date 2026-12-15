@@ -51,7 +51,7 @@
   box-shadow: none;
 }
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active > svg {
-  transform: none;
+  transform: translateY(-1px);
 }
 /* Active ink glyphs follow the selected ink, rather than the generic
    blue selected-tool accent. The separate trace keeps the color motion. */
@@ -59,45 +59,45 @@
   color: var(--workspace-tool-color);
 }
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-tool-list > .workspace-v3-tool-button.is-active::after {
-  content: '';
-  display: block;
-  position: absolute;
-  inset-inline: 14px;
-  inset-block-end: 3px;
-  height: 2px;
-  border-radius: 2px;
-  background: #2878c9;
-  opacity: 1;
-  pointer-events: none;
+  display: none;
+  content: none;
 }
+/* Crisp, glow-free sliding capsule inspired by Apple Freeform & tldraw. */
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-tool-list > .workspace-v2-tool-indicator {
-  visibility: hidden;
+  visibility: visible;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--workspace-tool-accent, #2878c9) 13%, #eef2f7);
+  border: 1px solid color-mix(in srgb, var(--workspace-tool-accent, #2878c9) 24%, transparent);
+  box-shadow: none;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-control-group.is-exit .workspace-v2-icon-button {
+  background: transparent;
+  border-radius: 11px;
+  box-shadow: none;
 }
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v3-utility-button.is-active, .workspace-v2-study-mode-button[aria-expanded="true"]) {
   color: #2878c9;
-  background: #e5f0ff;
-  box-shadow: inset 0 0 0 1px #e3e8ef;
+  background: #e9f2ff;
+  box-shadow: none;
 }
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-control-group.is-exit)::after,
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-toolbar-actions, .workspace-v3-quick-colors, .workspace-v2-history, .workspace-tabs, .workspace-v2-tool-list > [data-workspace-tool="select"], .workspace-v2-tool-list > [data-workspace-surface="add"])::before {
   background: #e3e8ef;
 }
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v4-pen-profiles button {
+  transition: transform 200ms cubic-bezier(.22, 1, .36, 1), background-color 160ms ease, color 160ms ease;
+}
 :root[data-theme] .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v4-pen-profiles button.is-active {
-  background: transparent;
-  border-color: transparent;
+  background: color-mix(in srgb, #2878c9 10%, #f3f5f8);
+  border-color: color-mix(in srgb, #2878c9 22%, transparent);
 }
 :root[data-theme] .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v4-pen-profiles button.is-active::after {
-  content: '';
-  position: absolute;
-  inset-inline: 14px;
-  inset-block-end: 2px;
-  height: 2px;
-  border-radius: 2px;
-  background: #2878c9;
-  pointer-events: none;
+  display: none;
+  content: none;
 }
 :root[data-theme] .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v4-pen-profiles button.is-active .workspace-v4-nib {
   color: #2878c9;
+  transform: translateY(-2px) scale(1.06);
 }
 html.ix-hover[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-icon-button:hover:not(:disabled):not(.is-active) {
   color: #253247;

@@ -6,6 +6,7 @@ from time import monotonic, sleep
 import pytest
 from django.db import close_old_connections, connection
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from apps.accounts.tests.helpers import create_user
 from apps.audit.models import AuditRecord
@@ -18,8 +19,18 @@ from apps.entitlements.models import (
 from apps.entitlements.services import entitlement_decision
 from apps.invoices.models import Invoice
 from apps.notifications.models import Notification
-from apps.payments.manual_services import review_manual_recharge, submit_manual_recharge
-from apps.payments.models import ManualRechargeSubmission, Payment, PaymentTransition
+from apps.payments.manual_services import (
+    ManualPaymentError,
+    review_manual_recharge,
+    submit_manual_recharge,
+)
+from apps.payments.models import (
+    LockinCode,
+    LockinCodeRedemption,
+    ManualRechargeSubmission,
+    Payment,
+    PaymentTransition,
+)
 from apps.product_catalog.models import Plan, PlanVersion, Price, Product
 from apps.subscriptions.models import Subscription, SubscriptionTransition
 from apps.subscriptions.services import (
@@ -244,3 +255,86 @@ def test_parallel_activation_replays_create_one_transition_and_one_grant_per_rul
         == rule_count
     )
     assert entitlement_decision(user=user, entitlement_code="content.premium").allowed
+
+
+def test_provider_retry_binds_price_and_channel(financial_catalog) -> None:
+    plan, price = financial_catalog
+    version = plan.current_version
+    version.published_at = timezone.now()
+    version.save(update_fields=["published_at"])
+    alternative = Price.objects.create(
+        plan_version=version,
+        code="alternative-price",
+        amount_minor=2000,
+        currency="LYD",
+        interval=Price.Interval.MONTH,
+        status=Price.Status.ACTIVE,
+    )
+    client = APIClient()
+    client.force_authenticate(create_user(email="checkout-binding@example.test"))
+    key = "k" * 167
+
+    def submit(selected, token=key):
+        return client.post(
+            "/api/v1/payments/intents",
+            {"price_id": str(selected.pk)},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=token,
+        )
+
+    assert submit(price, key + "x").status_code == 400
+    assert not Payment.objects.filter(price=price).exists()
+    assert submit(price).status_code == 201
+    assert submit(price).status_code == 200
+    payment = Payment.objects.get(idempotency_key=key)
+    own = client.get("/api/v1/payments")
+    assert own.status_code == 200
+    assert str(payment.pk) in own.content.decode()
+    other = APIClient()
+    other.force_authenticate(create_user(email="other-reader@example.test"))
+    history = other.get("/api/v1/payments")
+    assert history.status_code == 200
+    assert str(payment.pk) not in history.content.decode()
+    assert str(payment.subscription_id) not in history.content.decode()
+    assert submit(alternative).status_code == 400
+    payment.refresh_from_db()
+    assert payment.price_id == price.pk
+    assert payment.amount_minor == price.amount_minor
+    Payment.objects.filter(pk=payment.pk).update(method=Payment.Method.LIBYANA)
+    assert submit(price).status_code == 400
+    assert PaymentTransition.objects.filter(payment=payment).count() == 1
+
+
+def test_last_discount_use_has_one_winner(settings, financial_catalog) -> None:
+    settings.PAYMENT_CODE_ENCRYPTION_KEY = "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="
+    settings.TELEGRAM_BOT_TOKEN = ""
+    settings.TELEGRAM_PAYMENT_CHAT_ID = ""
+    plan, price = financial_catalog
+    code = LockinCode.objects.create(
+        code="LASTUSE50", kind=LockinCode.Kind.DISCOUNT, discount_percent=50, plan=plan, max_uses=1
+    )
+    readers = [create_user(email=f"race-{i}@example.test") for i in range(2)]
+    for reader in readers:
+        create_trial_for_user(user=reader)
+
+    def submit(index):
+        try:
+            return submit_manual_recharge(
+                user=readers[index],
+                price=Price.objects.get(pk=price.pk),
+                recharge_codes=[f"123456789012{index}"],
+                idempotency_key=f"discount-race-{index}",
+                lockin_code=code.code,
+            ).payment.pk
+        except ManualPaymentError as error:
+            assert "usage limit" in str(error)
+            return None
+
+    results = _overlap_locked_operations(LockinCode._meta.db_table, submit)
+    assert results.count(None) == 1
+    code.refresh_from_db()
+    assert code.uses_count == 1
+    payment = Payment.objects.get(price=price)
+    assert payment.pk in results
+    assert payment.amount_minor == 500
+    assert LockinCodeRedemption.objects.get(lockin_code=code).payment_id == payment.pk

@@ -163,7 +163,7 @@ def review_payment_status_correction(
     clean_reason = _require_reason(reason)
     key = _require_idempotency_key(idempotency_key)
     correction = (
-        PaymentStatusCorrection.objects.select_for_update()
+        PaymentStatusCorrection.objects.select_for_update(of=("self",))
         .select_related("payment__account", "requested_by")
         .get(id=correction_id)
     )
@@ -278,7 +278,7 @@ def manage_subscription(
     clean_reason = _require_reason(reason)
     key = _require_idempotency_key(idempotency_key)
     subscription = (
-        Subscription.objects.select_for_update()
+        Subscription.objects.select_for_update(of=("self",))
         .select_related("account", "plan_version__plan")
         .get(id=subscription_id)
     )
@@ -632,7 +632,6 @@ def force_user_logout(
     return removed
 
 
-@transaction.atomic
 def trigger_password_reset(
     *,
     target: User,
@@ -659,6 +658,14 @@ def trigger_password_reset(
             fail_silently=False,
         )
     except Exception as error:
+        # Revoke the unused token if SMTP delivery failed so no unemailed token lingers.
+        from apps.accounts.models import OneTimeToken
+
+        OneTimeToken.objects.filter(
+            user=user,
+            kind=OneTimeToken.Kind.PASSWORD_RESET,
+            used_at__isnull=True,
+        ).update(used_at=timezone.now())
         raise AdminControlError("The password reset email could not be sent.") from error
     record_audit(
         actor=actor,
@@ -716,6 +723,13 @@ def _campaign_recipients(campaign: NotificationCampaign) -> QuerySet[User]:
             ),
         ).distinct()
     return users.none()
+
+
+def preview_notification_audience(campaign: NotificationCampaign) -> dict[str, object]:
+    return {
+        "audience": campaign.audience,
+        "recipient_count": _campaign_recipients(campaign).count(),
+    }
 
 
 def _email_is_configured() -> bool:
@@ -789,7 +803,6 @@ def create_notification_campaign(
     return campaign
 
 
-@transaction.atomic
 def dispatch_notification_campaign(
     *,
     campaign_id: UUID,
@@ -798,27 +811,30 @@ def dispatch_notification_campaign(
     source: str,
     correlation_id: UUID | None = None,
     ip_address: str = "",
+    expected_recipient_count: int | None = None,
 ) -> NotificationCampaign:
     clean_reason = _require_reason(reason)
-    campaign = NotificationCampaign.objects.select_for_update().get(id=campaign_id)
-    if campaign.status not in (
-        NotificationCampaign.Status.DRAFT,
-        NotificationCampaign.Status.SCHEDULED,
-    ):
-        raise AdminControlError("This campaign cannot be dispatched in its current state.")
-    recipients = _campaign_recipients(campaign)
-    recipient_count = recipients.count()
-    maximum = int(get_configuration_value("notifications.max_campaign_recipients"))
-    if recipient_count > maximum:
-        raise AdminControlError(
-            f"This campaign targets {recipient_count} users, exceeding the configured "
-            f"synchronous limit of {maximum}."
-        )
-    campaign.status = NotificationCampaign.Status.PROCESSING
-    campaign.save(update_fields=("status", "updated_at"))
+    with transaction.atomic():
+        campaign = NotificationCampaign.objects.select_for_update().get(id=campaign_id)
+        if campaign.status not in (
+            NotificationCampaign.Status.DRAFT,
+            NotificationCampaign.Status.SCHEDULED,
+        ):
+            raise AdminControlError("This campaign cannot be dispatched in its current state.")
+        maximum = int(get_configuration_value("notifications.max_campaign_recipients"))
+        recipient_list = list(_campaign_recipients(campaign).only("id", "email")[: maximum + 1])
+        recipient_count = len(recipient_list)
+        if recipient_count > maximum:
+            raise AdminControlError(
+                f"This campaign targets more than the configured limit of {maximum} users."
+            )
+        if expected_recipient_count is not None and recipient_count != expected_recipient_count:
+            raise AdminControlError("The audience size changed. Preview and confirm it again.")
+        campaign.status = NotificationCampaign.Status.PROCESSING
+        campaign.save(update_fields=("status", "updated_at"))
     delivered = 0
     failed = 0
-    for recipient in recipients.iterator(chunk_size=250):
+    for recipient in recipient_list:
         notification = None
         in_app_status = "not_requested"
         email_status = "not_requested"
@@ -837,7 +853,17 @@ def dispatch_notification_campaign(
                 )
                 in_app_status = "delivered" if notification is not None else "suppressed"
             if campaign.send_email:
-                if not _email_is_configured():
+                from apps.notifications.models import NotificationPreference
+
+                email_disabled = NotificationPreference.objects.filter(
+                    user=recipient,
+                    category=Notification.Category.PLATFORM,
+                    channel=NotificationPreference.Channel.EMAIL,
+                    enabled=False,
+                ).exists()
+                if email_disabled:
+                    email_status = "suppressed"
+                elif not _email_is_configured():
                     email_status = "unavailable"
                 else:
                     send_mail(
@@ -867,29 +893,40 @@ def dispatch_notification_campaign(
                 "failure_reason": failure_reason,
             },
         )
-    campaign.delivered_count = delivered
-    campaign.failed_count = failed
-    campaign.completed_at = timezone.now()
-    campaign.status = (
-        NotificationCampaign.Status.FAILED
-        if failed and not delivered
-        else NotificationCampaign.Status.COMPLETED
-    )
-    campaign.save(
-        update_fields=("status", "delivered_count", "failed_count", "completed_at", "updated_at")
-    )
-    record_audit(
-        actor=actor,
-        action="administration.notification_campaign.dispatched",
-        domain="notifications",
-        target_type="admin_control.notification_campaign",
-        target_id=str(campaign.id),
-        reason=clean_reason,
-        source=source,
-        correlation_id=correlation_id,
-        new_state={"status": campaign.status, "delivered_count": delivered, "failed_count": failed},
-        metadata={"ip_address": ip_address[:64]},
-    )
+    with transaction.atomic():
+        campaign.delivered_count = delivered
+        campaign.failed_count = failed
+        campaign.completed_at = timezone.now()
+        campaign.status = (
+            NotificationCampaign.Status.FAILED
+            if failed and not delivered
+            else NotificationCampaign.Status.COMPLETED
+        )
+        campaign.save(
+            update_fields=(
+                "status",
+                "delivered_count",
+                "failed_count",
+                "completed_at",
+                "updated_at",
+            )
+        )
+        record_audit(
+            actor=actor,
+            action="administration.notification_campaign.dispatched",
+            domain="notifications",
+            target_type="admin_control.notification_campaign",
+            target_id=str(campaign.id),
+            reason=clean_reason,
+            source=source,
+            correlation_id=correlation_id,
+            new_state={
+                "status": campaign.status,
+                "delivered_count": delivered,
+                "failed_count": failed,
+            },
+            metadata={"ip_address": ip_address[:64]},
+        )
     return campaign
 
 

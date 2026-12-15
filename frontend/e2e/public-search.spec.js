@@ -15,7 +15,7 @@ test("public search pages work without JavaScript, at phone and desktop widths",
         await expect(page.locator("html")).toHaveAttribute("lang", "ar");
         await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-        await expect(page.getByRole("link", { name: "الدخول إلى Lockin" })).toHaveAttribute("href", "/#/");
+        await expect(page.getByRole("link", { name: "الدخول إلى Lock-in" })).toHaveAttribute("href", "/#/");
         await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://lockin.ly/${slug}/`);
         await expect(page.locator('[itemtype="https://schema.org/Organization"]')).toContainText("ليبيا");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -46,5 +46,23 @@ test("public routes normalize URLs, expose sitemap XML and keep private app resp
     const response = await request.get(path);
     expect(response.headers()["x-robots-tag"]).toContain("noindex");
     expect(await response.text()).toContain('name="robots" content="noindex');
+  }
+});
+
+test("public homes are indexable and old showcase URLs preserve query strings", async ({ request }) => {
+  for (const [path, lang] of [["/home/", "ar"], ["/en/home/", "en"]]) {
+    const response = await request.get(path);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["x-robots-tag"]).not.toContain("noindex");
+    const html = await response.text();
+    expect(html).toContain('rel="canonical" href="https://lockin.ly' + path + '"');
+    expect(html).toContain('hreflang="ar" href="https://lockin.ly/home/"');
+    expect(html).toContain('hreflang="en" href="https://lockin.ly/en/home/"');
+    expect(html).toContain('<html lang="' + lang + '"');
+  }
+  for (const [alias, target] of [["/card/", "/home/"], ["/en/card/", "/en/home/"], ["/en/", "/en/home/"]]) {
+    const response = await request.get(alias + "?a=1&a=2", { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(response.headers().location).toBe(target + "?a=1&a=2");
   }
 });

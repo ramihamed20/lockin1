@@ -98,9 +98,10 @@ test("Phase 5 routes use server values and keep unsupported client authority dis
   assert.equal(isKnownNotificationRoute("/community/discussions/00000000-0000-4000-8000-000000000001"), true);
   assert.equal(isKnownNotificationRoute("https://untrusted.invalid/"), false);
   assert.equal(isKnownNotificationRoute("/operations/analytics"), true);
-  const [app, notifications, layout, progress, achievements, ranked, operationsAdmin, adminControl, worker] = await Promise.all([
+  const [app, notifications, inbox, layout, progress, achievements, ranked, operationsAdmin, adminControl, worker] = await Promise.all([
     readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/Notifications.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/lib/notificationInbox.js", import.meta.url), "utf8"),
     readFile(new URL("../src/components/layout/index.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/Progress.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/Achievements.jsx", import.meta.url), "utf8"),
@@ -116,13 +117,14 @@ test("Phase 5 routes use server values and keep unsupported client authority dis
   assert.match(app, /path="\/notifications"/);
   assert.match(app, /path="\/progression"/);
   assert.match(app, /path="\/subscription"/);
-  assert.match(notifications, /isKnownNotificationRoute/);
-  assert.match(notifications, /error\.status === 410/);
-  assert.match(layout, /isKnownNotificationRoute/);
-  assert.match(layout, /error\.status === 410/);
-  assert.match(layout, /motivationApi\.notificationSummary/);
-  assert.match(layout, /notificationRevisionRef/);
-  assert.match(notifications, /notifications-refresh-link/);
+  assert.match(notifications, /useNotificationAction/);
+  assert.match(app, /<NotificationInboxProvider key=\{user\.id\}/);
+  assert.match(inbox, /isKnownNotificationRoute\(result\.route\)/);
+  assert.match(inbox, /error\.status === 410/);
+  assert.match(inbox, /api\.notificationSummary/);
+  assert.match(inbox, /result\.revision/);
+  assert.doesNotMatch(notifications, /notifications-refresh-link/);
+  assert.match(notifications, /onClick=\{refresh\}/);
   assert.match(layout, /streak\.freezeHint/);
   assert.match(progress, /motivationApi\.xpLedger/);
   assert.match(achievements, /motivationApi\.achievements/);

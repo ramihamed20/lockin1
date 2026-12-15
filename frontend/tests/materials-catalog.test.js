@@ -110,7 +110,7 @@ test("Catalog sheet prioritizes Focus Workspace and keeps only the page count", 
   assert.match(materials, /<ErrorPanel message=\{t\("materials\.sheetNotFoundText"\)\} \/>/);
   const sheetCard = await readFile(new URL("../src/components/learning/CatalogSheetCard.jsx", import.meta.url), "utf8");
   assert.match(sheetCard, /const unavailable = sheet\.deliverable === false/);
-  assert.match(sheetCard, /return unavailable/);
+  assert.match(sheetCard, /if \(unavailable\) \{\s*return <article/);
   assert.match(sheetCard, /data-unavailable="true"/);
   assert.match(materials, /sheets\/\$\{item\.slug\}\/workspace/);
   assert.match(materials, /returnTo: location\.pathname/);
@@ -222,9 +222,21 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
   assert.doesNotMatch(workspace, /Open original PDF in a new tab/);
   assert.match(workspace, /jumpToPage/);
   assert.match(workspace, /is-live-pinching/);
-  assert.match(workspace, /requestAnimationFrame\(\(\) => applyLivePinchFrame/);
-  assert.match(workspace, /INTERACTION_STATE\.SETTLING/);
-  assert.match(workspace, /const finalZoom = pinch\.currentScale/);
+  // Live frames belong to one gesture and one scheduled frame. A stale
+  // callback must not consume a newer pinch or its animation-frame handle.
+  assert.match(workspace, /requestAnimationFrame\(\(now\) => applyLivePinchFrame\(pinchId, frameId, now\)\)/);
+  assert.match(workspace, /if \(gesture\.pinchRafId !== frameId\) return;\s*gesture\.pinchRafId = null;/);
+  assert.match(workspace, /!pinch\?\.active \|\| pinch\.id !== pinchId \|\| gesture\.mode !== INTERACTION_STATE\.PINCHING/);
+  assert.match(workspace, /if \(gesture\.pinchRafId !== null \|\| !pinchId\) return;/);
+  // Commit the legal layout, not the elastic visual overshoot. Compensation
+  // is interruptible and finishes only for its own motion instance.
+  assert.match(workspace, /gesture\.pinch\.currentScale = elasticZoom\.legal;/);
+  assert.match(workspace, /commitPinchLegal\(\{ \.\.\.pinch, compensationAnchor, pinchId: pinch\.id \}, clampReaderZoom\(pinch\.currentScale\), visual\)/);
+  assert.match(workspace, /flushSync\(\(\) => \{\s*setZoom\(finalZoom\);\s*setPinchCommitEpoch/);
+  assert.match(workspace, /if \(gesture\.zoomSettle !== motion\) return;/);
+  assert.match(workspace, /function cancelZoomSettle[\s\S]*?cancelAnimationFrame\(gesture\.zoomSettleRafId\);\s*gesture\.zoomSettleRafId = null;/);
+  assert.match(workspace, /function interruptReaderMotion\(\) \{\s*stopReaderScrollAnimation\(\);\s*stopScrollMomentum\(\);\s*stopSpringBack\(\);\s*cancelZoomSettle\(\);/);
+  assert.match(workspace, /notifyZoomSettled\(root, motion\.zoom, motion\.pinchId\)/);
   assert.match(workspace, /continuousPinchScale/);
   assert.match(workspace, /documentAnchorFromClient/);
   assert.match(workspace, /scrollForDocumentAnchor/);
@@ -271,7 +283,8 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
   assert.match(workspace, /"materials\.normalStudy"/);
   assert.match(workspace, /"materials\.activeStudy"/);
   assert.match(workspace, /ACTIVE_DIFFICULTIES/);
-  assert.match(workspace, /focusApi\.startManagedActiveStudy/);
+  assert.match(workspace, /const managedStudyApi = useMemo\(\(\) => curriculum \? curriculumStudyApi\(curriculum\) : focusApi, \[curriculum\]\);/);
+  assert.match(workspace, /managedStudyApi\.startManagedActiveStudy/);
   assert.match(workspace, /getManagedActiveStudyQuestions/);
   assert.match(workspace, /submitManagedActiveStudy/);
   assert.doesNotMatch(workspace, /ActiveStudyPlayer|<iframe/);
@@ -341,7 +354,7 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
   assert.match(workspace, /function preserveWorkspaceTouch/);
   assert.match(workspace, /activeTool === "hand" \|\| !canTouchDraw/);
   assert.match(workspace, /beginPan\(event, GESTURE_DIRECTION\.PENDING\)/);
-  assert.match(workspace, /classifyGestureDirection\(event\.clientX - pan\.x, event\.clientY - pan\.y/);
+  assert.match(workspace, /classifyGestureDirection\((?:horizontalPanLocked \? 0 : )?event\.clientX - pan\.x, event\.clientY - pan\.y/);
   assert.match(workspace, /allowFreePan: true/);
   assert.match(workspace, /movesHorizontally/);
   assert.match(workspace, /movesVertically/);
@@ -353,7 +366,7 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
   assert.match(workspace, /gesture\.mode === INTERACTION_STATE\.PINCHING && gesture\.pinch\?\.active/);
   assert.match(workspace, /ERASER_MODE\.PRECISION/);
   assert.match(workspace, /createEraserSession/);
-  assert.match(eraserSession, /eraseStrokeWithPolyline\(original, path, eraserRadius, eraserMode, idFactory, eraserScale\)/);
+  assert.match(eraserSession, /eraseStrokeWithPolyline\(original, path, eraserRadius, eraserMode, idFactory, eraserScale(?:, prepared)?\)/);
   assert.match(eraserSession, /type: "replace"/);
   assert.match(workspace, /predictedStrokePoints/);
   assert.match(workspace, /stage\.scrollLeft = left\.legal/);
@@ -363,10 +376,13 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
   // bounds the touch pipeline uses, so a horizontal delta is inert at fit width.
   assert.match(workspace, /const horizontalDelta = \(shiftPansHorizontally \? event\.deltaY : event\.deltaX\) \* multiplier/);
   assert.match(workspace, /const verticalDelta = \(shiftPansHorizontally \? 0 : event\.deltaY\) \* multiplier/);
-  assert.match(workspace, /if \(horizontalDelta\) stage\.scrollLeft = Math\.min\(bounds\.maxScrollLeft, Math\.max\(bounds\.minScrollLeft/);
+  assert.match(workspace, /if \((?:!horizontalPanLocked && )?horizontalDelta\) stage\.scrollLeft = Math\.min\(bounds\.maxScrollLeft, Math\.max\(bounds\.minScrollLeft/);
   assert.match(workspace, /if \(verticalDelta\) stage\.scrollTop = Math\.min\(bounds\.maxScrollTop, Math\.max\(bounds\.minScrollTop/);
-  assert.match(workspace, /if \(system\.pan\.active\) \{[\s\S]*root\.classList\.add\("is-live-panning"\)/);
-  assert.match(workspace, /else \{[\s\S]*root\.classList\.remove\("is-live-panning"\);[\s\S]*root\.style\.transform = ""/);
+  // Native scrolling does not promote the entire PDF to a GPU layer.
+  // Elastic edge displacement owns the transform; settled motion clears it.
+  assert.match(workspace, /root\.classList\.toggle\("is-live-panning", system\.pan\.active\)/);
+  assert.match(workspace, /if \(pan\.active \|\| Math\.abs\(pan\.x\) > \.01 \|\| Math\.abs\(pan\.y\) > \.01\) \{[\s\S]*?root\.style\.transform = .+;\s*return;\s*\}\s*root\.style\.transform = "";/);
+  assert.match(workspace, /root\?\.classList\.remove\("is-live-panning", "is-springing-back"\);\s*renderSpringTransform\(\);/);
   assert.match(workspace, /stage\.addEventListener\("touchmove", preserveWorkspaceTouch, \{ passive: false \}\)/);
   assert.match(workspace, /stage\.addEventListener\("touchend", resetEndedTouchSession/);
   assert.match(workspace, /stage\.addEventListener\("touchcancel", resetEndedTouchSession/);

@@ -1,3 +1,4 @@
+import { WORKSPACE_ZOOM } from "../config.js";
 import { isVirtualPageKey, sanitizeVirtualPages } from "../catalog/virtualPages.js";
 import { sanitizeCatalogAnnotation, sanitizeCatalogNote } from "../catalog/catalogWorkspaceState.js";
 
@@ -107,7 +108,7 @@ export function changedPages(previous, next) {
 export function sanitizeViewState(view) {
   return {
     page: Math.max(1, Math.round(finite(view?.page, 1))),
-    zoom: Math.min(5, Math.max(0.5, finite(view?.zoom, 1))),
+    zoom: Math.min(5, Math.max(WORKSPACE_ZOOM.overviewMinimum, finite(view?.zoom, 1))),
     // The fit-to-width scale the stored zoom was measured against. Without it a
     // zoom saved on a wide screen restores as the same page width on a narrow
     // one, leaving most of the page outside the viewport. Zero means "unknown",

@@ -1,0 +1,13 @@
+# Apply after compose.production.yaml and, for staging, compose.staging.yaml.
+services:
+  backend:
+    environment:
+      WRITTEN_AI_API_TOKEN_FILE: /run/secrets/written_ai_api_token
+    secrets: [written_ai_api_token]
+  operations-scheduler:
+    environment:
+      WRITTEN_AI_API_TOKEN_FILE: /run/secrets/written_ai_api_token
+    secrets: [written_ai_api_token]
+secrets:
+  written_ai_api_token:
+    file: ${WRITTEN_AI_SECRET_PATH:-./.runtime/staging/written_ai_api_token}

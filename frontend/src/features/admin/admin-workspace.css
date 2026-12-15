@@ -1,0 +1,409 @@
+.admin3 {
+  --admin-canvas: #eef4f1;
+  --admin-card: #fff;
+  --admin-inset: #edf5f1;
+  --admin-line: #cbded6;
+  --admin-ink: #142c25;
+  --admin-muted: #4a665c;
+  --admin-blue: #17634e;
+  --admin-blue-soft: #d8efe4;
+  --admin-radius: 18px;
+  background: var(--admin-canvas);
+  color: var(--admin-ink);
+}
+
+[data-theme="night"] .admin3 {
+  --admin-canvas: #0a1c19;
+  --admin-card: #132b25;
+  --admin-inset: #0f241e;
+  --admin-line: #34564a;
+  --admin-ink: #effbf5;
+  --admin-muted: #b0cdbf;
+  --admin-blue: #a8e7cc;
+  --admin-blue-soft: #254b3e;
+}
+
+.admin3 :is(.a3-side, .a3-top, .a3-dialog, .a3-drawer, .a3-mobile-links) {
+  color: var(--admin-ink);
+  background: var(--admin-card);
+  border-color: var(--admin-line);
+}
+
+.admin3 .a3-side a[aria-current="page"],
+.admin3 .a3-drawer a[aria-current="page"] {
+  color: var(--admin-blue);
+  background: var(--admin-blue-soft);
+}
+
+.admin3 .a3-body[data-admin-area]:not([data-admin-area="overview"]) {
+  max-inline-size: 1500px;
+  margin-inline: auto;
+  padding: clamp(16px, 3vw, 36px);
+  --text: var(--admin-ink);
+  --muted: var(--admin-muted);
+  --surface: var(--admin-card);
+  --surface-2: var(--admin-inset);
+  --surface-3: var(--admin-blue-soft);
+  --border: var(--admin-line);
+  --accent-soft: var(--admin-blue-soft);
+  --accent-text: var(--admin-blue);
+  --creator-border: var(--admin-line);
+  --edge: var(--admin-line);
+}
+
+.a3-workspace-intro {
+  display: grid;
+  gap: 20px;
+  margin-block-end: 6px;
+  padding: clamp(18px, 2.6vw, 34px);
+  border: 1px solid var(--admin-line);
+  border-radius: 24px;
+  color: var(--admin-ink);
+  background: var(--admin-card);
+}
+
+.a3-workspace-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.a3-workspace-symbol,
+.a3-student-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  border-radius: 16px;
+  color: var(--admin-blue);
+  background: var(--admin-blue-soft);
+}
+
+.a3-workspace-heading p {
+  margin: 0 0 4px;
+  color: var(--admin-muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.a3-body .a3-workspace-heading h1 {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: clamp(25px, 3vw, 40px);
+  line-height: 1.2;
+}
+
+.a3-workspace-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--admin-line);
+}
+
+.a3-workspace-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  padding-inline: 13px;
+  border-radius: 10px;
+  color: var(--admin-muted);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.a3-workspace-tabs a:hover,
+.a3-workspace-tabs a[aria-current="page"] {
+  color: var(--admin-blue);
+  background: var(--admin-blue-soft);
+}
+
+.a3-workspace-tabs svg { flex: none; }
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(
+  .creator-panel, .panel, .ui-section, .ops-table-panel, .admin-content-section,
+  .admin2-work-card, .operations-inline-panel, .admin-importer
+) {
+  border-color: var(--admin-line);
+  border-radius: var(--admin-radius);
+  background: var(--admin-card);
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(
+  .creator-filter-bar, .ops-toolbar, .admin-content-filters, .admin-question-filters
+) {
+  min-inline-size: 0;
+  padding: 14px;
+  border: 1px solid var(--admin-line);
+  border-radius: 14px;
+  background: var(--admin-inset);
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea
+) {
+  border-color: var(--admin-line);
+  border-radius: 10px;
+  color: var(--admin-ink);
+  background-color: var(--admin-inset);
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(.btn, select, input[type="search"]) {
+  min-block-size: 44px;
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(.btn-primary, .btn-soft) {
+  border-color: var(--admin-line);
+  border-radius: 10px;
+  color: var(--admin-blue);
+  background: var(--admin-blue-soft);
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(.creator-table, .ops-table) thead th {
+  color: var(--admin-muted);
+  background: var(--admin-inset);
+}
+
+.a3-body[data-admin-area]:not([data-admin-area="overview"]) :is(.ops-table, .creator-table) tbody tr:focus-within {
+  background: var(--admin-blue-soft);
+}
+
+.a3-roster { display: grid; gap: 20px; min-inline-size: 0; }
+
+.a3-roster-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  padding: clamp(14px, 2vw, 20px);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius);
+  background: var(--admin-card);
+}
+
+.a3-roster-tools .field { min-inline-size: 0; margin: 0; }
+.a3-roster-searchbox { position: relative; }
+.a3-roster-searchbox svg { position: absolute; inset-inline-start: 12px; inset-block-start: 50%; translate: 0 -50%; color: var(--admin-muted); pointer-events: none; }
+.a3-roster-searchbox input { inline-size: 100%; padding-inline-start: 40px; }
+
+.a3-roster-count {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 12px;
+  color: var(--admin-muted);
+}
+
+.a3-roster-count h2 { margin: 0; color: var(--admin-ink); font-size: 18px; }
+
+.a3-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.a3-student-card {
+  display: grid;
+  align-content: start;
+  grid-template-rows: auto auto auto 1fr auto;
+  gap: 8px;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  padding: 18px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius);
+  color: var(--admin-ink);
+  background: var(--admin-card);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.a3-student-card:hover { border-color: var(--admin-blue); }
+.a3-student-card > :is(strong, small) { overflow-wrap: anywhere; text-align: match-parent; }
+.a3-student-card > strong { font-size: 17px; }
+.a3-student-card small { color: var(--admin-muted); }
+.a3-student-card-top, .a3-student-open { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.a3-student-avatar { inline-size: 44px; block-size: 44px; border-radius: 12px; font-size: 19px; font-weight: 700; }
+.a3-student-meta { display: grid; gap: 4px; padding-block: 10px 3px; }
+.a3-student-open { padding-block-start: 11px; border-block-start: 1px solid var(--admin-line); color: var(--admin-blue); font-weight: 650; }
+[dir="rtl"] .a3-student-open svg { rotate: 180deg; }
+
+.a3-body[data-admin-area="purchases"] .ops-metrics,
+.a3-body[data-admin-area="subscriptions"] .ops-metrics {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius);
+  background: var(--admin-card);
+}
+
+.a3-body[data-admin-area] .ops-metrics .ops-metric {
+  padding: clamp(14px, 2vw, 24px);
+  border: 0;
+  border-inline-end: 1px solid var(--admin-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.a3-body[data-admin-area] .ops-metric:last-child { border-inline-end: 0; }
+.a3-body[data-admin-area] .ops-metric-icon { border-radius: 12px; color: var(--admin-blue); background: var(--admin-blue-soft); }
+.a3-body[data-admin-area] .ops-toolbar { background: var(--admin-card); }
+.a3-body[data-admin-area] .ops-chips { gap: 8px; }
+.a3-body[data-admin-area] .ops-chip { min-block-size: 44px; border-radius: 10px; }
+.a3-body[data-admin-area] .ops-chip.is-selected { color: var(--admin-blue); border-color: var(--admin-blue); background: var(--admin-blue-soft); }
+
+.a3-body[data-admin-area] .admin-content-header {
+  padding: 8px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius);
+  background: var(--admin-card);
+}
+
+.a3-body[data-admin-area] .admin-content-header [role="tablist"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: transparent;
+}
+
+.a3-body[data-admin-area] .admin-content-header [role="tab"] {
+  min-block-size: 44px;
+  padding-inline: 13px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--admin-muted);
+  white-space: normal;
+}
+
+.a3-body[data-admin-area] .admin-content-header [aria-selected="true"] {
+  border-color: var(--admin-line);
+  color: var(--admin-blue);
+  background: var(--admin-blue-soft);
+}
+
+.a3-body[data-admin-area] .admin-subject-list:has(> button) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr));
+  gap: 12px;
+}
+
+.a3-body[data-admin-area] .admin-subject-list > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 10px;
+  min-block-size: 128px;
+  padding: 15px;
+  border: 1px solid var(--admin-line);
+  border-radius: 14px;
+  color: var(--admin-ink);
+  background: var(--admin-inset);
+}
+
+.a3-body[data-admin-area] .admin-subject-list > button:hover { border-color: var(--admin-blue); }
+.a3-body[data-admin-area] .admin-subject-list > button .stat-icon { grid-column: 1 / -1; color: var(--admin-blue); background: var(--admin-blue-soft); }
+.a3-body[data-admin-area] .admin-subject-list > button > span { min-inline-size: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 720px) {
+  .a3-workspace-intro { gap: 12px; border-radius: 18px; }
+  .a3-workspace-symbol { inline-size: 44px; block-size: 44px; }
+  .a3-workspace-tabs { gap: 4px; }
+  .a3-workspace-tabs a { padding-inline: 8px; }
+  .a3-roster-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .a3-roster-search { grid-column: 1 / -1; }
+  .a3-body[data-admin-area] .ops-metrics .ops-metric { border-block-end: 1px solid var(--admin-line); }
+}
+
+.a3-refund-panel {
+  padding-inline: 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius);
+  background: var(--admin-card);
+}
+
+.a3-refund-panel summary {
+  padding-block: 14px;
+  color: var(--admin-blue);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.a3-refund-panel[open] summary { border-block-end: 1px solid var(--admin-line); }
+
+.admin3 .a3-authoring {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+  padding: clamp(14px, 2.5vw, 24px);
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius);
+  background: var(--admin-card);
+}
+
+.a3-authoring-heading, .a3-authoring-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.a3-authoring-heading h3 { margin: 0; font-size: 19px; }
+.a3-authoring-heading span { color: var(--admin-muted); }
+.a3-authoring-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  border-radius: 12px;
+  background: var(--admin-inset);
+}
+
+.a3-authoring-steps li { padding: 9px 11px; color: var(--admin-muted); border-radius: 9px; }
+.a3-authoring-steps [aria-current="step"] { background: var(--admin-blue-soft); color: var(--admin-blue); font-weight: 700; }
+.a3-authoring-fields { display: grid; gap: 12px; min-inline-size: 0; padding: 0; margin: 0; border: 0; }
+.a3-authoring-fields.is-hidden { display: none; }
+.a3-authoring-fields > button { justify-self: start; }
+.a3-authoring-options { padding: 10px 12px; border: 1px solid var(--admin-line); border-radius: 12px; }
+.a3-authoring-options summary { padding-block: 5px; cursor: pointer; font-weight: 650; }
+.a3-authoring-options[open] summary { margin-block-end: 12px; }
+.a3-authoring-options > :is(.field, .admin-count-grid, .admin-preset-list, .check-row) { margin-block-end: 12px; }
+.a3-pdf-pair, .a3-add-menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 10px; }
+.a3-upload-field, .a3-add-menu button {
+  display: grid;
+  gap: 7px;
+  min-inline-size: 0;
+  padding: 14px;
+  text-align: start;
+  color: var(--admin-ink);
+  background: var(--admin-inset);
+  border: 1px solid var(--admin-line);
+  border-radius: 13px;
+}
+
+.a3-upload-field {
+  grid-template-columns: minmax(0, 1fr);
+  border-style: dashed;
+}
+.a3-upload-field input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--admin-muted);
+}
+.a3-upload-field small, .a3-add-menu button small { color: var(--admin-muted); overflow-wrap: anywhere; }
+.a3-upload-field svg, .a3-add-menu button svg { color: var(--admin-blue); }
+.a3-add-menu button { font: inherit; cursor: pointer; }
+.a3-add-menu button[aria-pressed="true"] { border-color: var(--admin-blue); background: var(--admin-blue-soft); }
+.a3-review-context { display: grid; gap: 5px; padding: 12px; border-radius: 12px; background: var(--admin-inset); overflow-wrap: anywhere; }

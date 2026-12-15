@@ -3,8 +3,9 @@ import { request } from "./client.js";
 
 /** My Summary: a student's own summaries of a catalog sheet (at most two a sheet). */
 export const sheetSummariesApi = {
-  async list() {
-    const payload = objectPayload(await request("/catalog/summaries"), "Your summaries could not be loaded.");
+  /** @param {{ signal?: AbortSignal }} [options] */
+  async list({ signal } = {}) {
+    const payload = objectPayload(await request("/catalog/summaries", { signal }), "Your summaries could not be loaded.");
     return /** @type {any[]} */ (payload.results || []);
   },
   async forDocument(documentId) {

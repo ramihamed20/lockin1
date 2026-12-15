@@ -13,5 +13,7 @@ const suites = readdirSync(testsDir)
   .sort()
   .map((name) => join(testsDir, name));
 if (!suites.length) throw new Error("No active release unit tests");
-const result = spawnSync(process.execPath, ["--test", ...suites], { stdio: "inherit" });
+// Keep Vite's HTTP fixture responsive alongside the other test workers on Windows.
+const concurrency = process.platform === "win32" ? ["--test-concurrency=4"] : [];
+const result = spawnSync(process.execPath, ["--test", ...concurrency, ...suites], { stdio: "inherit" });
 process.exit(result.status ?? 1);

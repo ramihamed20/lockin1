@@ -1,12 +1,16 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
 import pytest
+from django.contrib.auth.models import Group
+from django.db import close_old_connections, connection, connections, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.accounts.roles import Role
 from apps.accounts.tests.helpers import create_user
 from apps.education.models import EducationNode
 from apps.education.tests.helpers import create_admin, published_path
@@ -94,6 +98,56 @@ def test_attempt_snapshot_and_start_idempotency() -> None:
     source.save(update_fields=("prompt",))
     snapshots[0].refresh_from_db()
     assert snapshots[0].prompt == original_prompt
+
+
+@pytest.mark.postgres
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("operation", ["save", "submit", "refresh"])
+def test_one_attempt_does_not_lock_out_other_students_on_the_same_quiz(operation: str) -> None:
+    if connection.vendor != "postgresql":
+        pytest.skip("Row-lock scope requires PostgreSQL.")
+    Group.objects.get_or_create(name=Role.ADMINISTRATOR.value)
+    _, first_student, _, _, quiz = _assessment_fixture()
+    second_student = create_user(email="second-assessment-student@example.test")
+    first = start_attempt(user=first_student, quiz_id=quiz.id, idempotency_key=uuid4()).attempt
+    second = start_attempt(user=second_student, quiz_id=quiz.id, idempotency_key=uuid4()).attempt
+    first_question = first.questions.get(position=1)
+    second_question = second.questions.get(position=1)
+
+    def operate_on_second_attempt() -> None:
+        close_old_connections()
+        try:
+            with transaction.atomic(), connection.cursor() as cursor:
+                cursor.execute("SET LOCAL lock_timeout = '1s'")
+                if operation == "save":
+                    saved = save_answer(
+                        user=second_student,
+                        attempt_id=second.id,
+                        attempt_question_id=second_question.id,
+                        selected_option_ids=(),
+                        client_revision=1,
+                    )
+                    assert saved.attempt_question_id == second_question.id
+                elif operation == "submit":
+                    result = submit_attempt(
+                        user=second_student, attempt_id=second.id, idempotency_key=uuid4()
+                    )
+                    assert result.attempt_id == second.id
+                else:
+                    updated = refresh_attempt_state(user=second_student, attempt_id=second.id)
+                    assert updated.status == Attempt.Status.ACTIVE
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool, transaction.atomic():
+        save_answer(
+            user=first_student,
+            attempt_id=first.id,
+            attempt_question_id=first_question.id,
+            selected_option_ids=(),
+            client_revision=1,
+        )
+        pool.submit(operate_on_second_attempt).result(timeout=10)
 
 
 def test_autosave_is_monotonic_idempotent_and_server_acknowledged() -> None:

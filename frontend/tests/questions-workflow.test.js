@@ -20,7 +20,7 @@ test("Questions offers cohort question sources and lists subjects under AI Sheet
   // client: a sheet reaches Questions because the reader's cohort owns the
   // subject it already sits under, so a published question is reachable.
   assert.doesNotMatch(questions, /getCohortMaterials/);
-  assert.match(questions, /catalogWorkspaceApi\.questionMaterials\(sourceForCategory\(categoryId\), user\?\.id\)/);
+  assert.match(questions, /catalogWorkspaceApi\.questionMaterials\(sourceForCategory\(categoryId\), user\?\.id, \{ signal \}\)/);
   assert.match(questions, /catalogWorkspaceApi\.sheetQuestions\(sheetId/);
   assert.match(questions, /getCohortQuestionCategories\(user\)/);
   assert.match(questions, /t\("questions\.noQuestionsTitle"\)/);
@@ -59,10 +59,11 @@ test("quiz launch bypasses attempt details and the player keeps grading server-a
 });
 
 test("sheet questions submit one tap at a time and queue offline evidence for server grading", async () => {
-  const [questions, api, catalogue] = await Promise.all([
+  const [questions, api, catalogue, card] = await Promise.all([
     readFile(new URL("../src/pages/Questions.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/api/catalogWorkspace.js", import.meta.url), "utf8"),
-    readFile(new URL("../src/lib/i18n.js", import.meta.url), "utf8")
+    readFile(new URL("../src/lib/i18n.js", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/shared/QuestionPlayerCard.jsx", import.meta.url), "utf8")
   ]);
   // The server still decides XP. An offline bundle can show provisional local
   // correctness, while the queued choices are graded by Django on reconnect.
@@ -70,11 +71,11 @@ test("sheet questions submit one tap at a time and queue offline evidence for se
   assert.match(api, /answerQuestionOffline\(userId, sheetId, source, questionId, choiceIds\)/);
   assert.match(api, /\/answer`, \{\s*method: "POST"/);
   assert.doesNotMatch(questions, /choice\.is_correct|question\.explanation/);
-  assert.match(questions, /answer\.correct_choice_ids|answer\?\.correct_choice_ids/);
-  assert.match(questions, /answer\.xp_awarded/);
+  assert.match(card, /answer\.correct_choice_ids|answer\?\.correct_choice_ids/);
+  assert.match(card, /answer\.xp_awarded/);
   // A single-answer tap submits; only multiple-select keeps a check button.
   assert.match(questions, /if \(!multiple\) \{\s*setSelected\(\[id\]\);\s*submit\(\[id\]\);/);
-  assert.match(questions, /\{multiple && !answer && \(\s*<button[^>]*onClick=\{\(\) => submit\(selected\)\}/);
+  assert.match(card, /\{multiple && !answer && \(\s*<button[^>]*onClick=\{\(\) => onSubmit\(selected\)\}/);
   assert.match(questions, /inFlight\.current/);
   assert.doesNotMatch(questions, /questions\.tryAgain/);
   assert.match(questions, /t\("questions\.progress", \{ index: position, total \}\)/);
@@ -84,7 +85,7 @@ test("sheet questions submit one tap at a time and queue offline evidence for se
 });
 
 test("only a correct answer shows an XP reward", async () => {
-  const questions = await readFile(new URL("../src/pages/Questions.jsx", import.meta.url), "utf8");
+  const questions = await readFile(new URL("../src/components/shared/QuestionPlayerCard.jsx", import.meta.url), "utf8");
   // The reward chip reads the server's award, which is zero for a wrong answer.
   assert.match(questions, /\{answer\.xp_awarded > 0 && <span className="question-xp-chip">/);
   assert.doesNotMatch(questions, /xp_value[^;]*xpEarned/);
@@ -94,7 +95,7 @@ test("admin scope analytics is server-aggregated and filtered by node ids", asyn
   const [page, api, admin] = await Promise.all([
     readFile(new URL("../src/pages/admin/ScopeAnalytics.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/api/adminControl.js", import.meta.url), "utf8"),
-    readFile(new URL("../src/pages/OperationsAdmin.jsx", import.meta.url), "utf8")
+    readFile(new URL("../src/features/admin/Analytics.jsx", import.meta.url), "utf8")
   ]);
   assert.match(api, /request\("\/operations\/admin\/analytics\/scope" \+ buildQueryString\(\{ university, specialty, year \}\)\)/);
   assert.match(admin, /<ScopeAnalytics \/>/);

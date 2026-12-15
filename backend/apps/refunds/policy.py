@@ -18,6 +18,18 @@ def activation_at(payment: Payment) -> datetime | None:
         first = candidate
     if first.succeeded_at is None:
         return None
+    if first.method == Payment.Method.WALLET:
+        from apps.invoices.models import Invoice
+
+        try:
+            paid_segment_start = first.invoice.period_started_at
+        except Invoice.DoesNotExist:
+            paid_segment_start = None
+        return (
+            max(first.succeeded_at, paid_segment_start)
+            if paid_segment_start
+            else first.succeeded_at
+        )
     try:
         submission = first.manual_submission
     except ManualRechargeSubmission.DoesNotExist:

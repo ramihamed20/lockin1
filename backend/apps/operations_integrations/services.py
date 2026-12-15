@@ -21,6 +21,7 @@ def claim_scheduled_job(
     code: str,
     interval_seconds: int,
     lease_seconds: int,
+    minimum_interval_seconds: int = 60,
 ) -> JobClaim | None:
     now = timezone.now()
     ScheduledJobState.objects.get_or_create(code=code, defaults={"next_run_at": now})
@@ -37,7 +38,7 @@ def claim_scheduled_job(
     state.status = ScheduledJobState.Status.RUNNING
     state.claim_token = token
     state.last_started_at = now
-    state.next_run_at = now + timedelta(seconds=max(60, interval_seconds))
+    state.next_run_at = now + timedelta(seconds=max(minimum_interval_seconds, interval_seconds))
     state.last_error_code = ""
     state.save(
         update_fields=(

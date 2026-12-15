@@ -1,4 +1,7 @@
+import { brandMotionPlugin } from "./scripts/brand-motion.mjs";
+import { cardReleasePlugin } from "./scripts/card-release.mjs";
 import { writePublicKnowledge } from "./scripts/build-public-knowledge.mjs";
+import { prunePublicOriginalsPlugin } from "./scripts/prune-public-originals.mjs";
 import { publicKnowledgeInDevelopment } from "./scripts/public-knowledge-dev.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -116,8 +119,10 @@ function localeChunks() {
       if (!literal.test(code) || code.split(loaded).length !== 2) {
         this.error("lib/i18n.js no longer has the shape localeChunks rewrites; update the plugin.");
       }
+      const messageImports = /^(?:import\s+\{\s*[A-Za-z]+Messages\s*\}\s+from\s+"\.\/[A-Za-z]+Messages\.js";\r?\n)+/;
       return {
         code: code
+          .replace(messageImports, "")
           .replace(loaded, "const loadedLocales = new Set();")
           .replace(literal, `const messages = { en: ${JSON.stringify(routeNames)}, ar: {} };`),
         map: null
@@ -148,23 +153,53 @@ export default defineConfig(async ({ mode, command }) => {
   const djangoProxyTarget = env.VITE_DJANGO_PROXY_TARGET || "http://127.0.0.1:8000";
   const djangoOrigin = new URL(djangoProxyTarget).origin;
 
+  // Full Motion is the single product motion mode across all supported builds.
+  // Only the debug Motion Showcase route remains restricted to dev/staging.
+  const motionEnabled = env.LOCKIN_MOTION_PREVIEW !== "0";
+  const motionLaunch = env.LOCKIN_MOTION_LAUNCH !== "0";
+  const motionRoutes = env.LOCKIN_MOTION_ROUTES !== "0";
+  const motionShowcase = env.LOCKIN_MOTION_SHOWCASE === "1"
+    || command === "serve"
+    || (env.LOCKIN_MOTION_SHOWCASE !== "0" && /^staging-[0-9a-f]{40}$/i.test(appVersion));
+
   return {
   base: basePath,
   // Browser CI serves the built dist, not Vite dev. Compile the fixture entry
   // pages in E2E-only builds so they exercise the production React bundle.
   // These pages are never emitted by an ordinary production build.
-  build: process.env.LOCKIN_E2E_CATALOG === "1" ? {
+  build: {
+    sourcemap: false,
     rollupOptions: {
-      input: {
-        app: fileURLToPath(new URL("./index.html", import.meta.url)),
-        ...Object.fromEntries(["companion-ready", "companion-import", "profile-companion"].map(name => [
-          `e2e/fixtures/${name}/index`,
-          fileURLToPath(new URL(`./e2e/fixtures/${name}/index.html`, import.meta.url))
-        ]))
+      ...(process.env.LOCKIN_E2E_CATALOG === "1" || /^staging-[0-9a-f]{40}$/i.test(appVersion) ? {
+        input: {
+          app: fileURLToPath(new URL("./index.html", import.meta.url)),
+          ...(process.env.LOCKIN_E2E_CATALOG === "1" ? Object.fromEntries(["companion-ready", "companion-import", "profile-companion"].map(name => [
+            `e2e/fixtures/${name}/index`,
+            fileURLToPath(new URL(`./e2e/fixtures/${name}/index.html`, import.meta.url))
+          ])) : {}),
+          ...(/^staging-[0-9a-f]{40}$/i.test(appVersion) ? {
+            "policy-review": fileURLToPath(new URL("./policy-review.html", import.meta.url))
+          } : {})
+        }
+      } : {}),
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (/\/node_modules\/(?:react|react-dom|scheduler|react-router|react-router-dom)\//.test(id)) {
+            return "react-vendor";
+          }
+          return undefined;
+        }
       }
     }
-  } : undefined,
+  },
   define: {
+    __LOCKIN_MOTION_PREVIEW__: JSON.stringify(motionEnabled),
+    __LOCKIN_MOTION_LAUNCH__: JSON.stringify(motionLaunch),
+    __LOCKIN_MOTION_ROUTES__: JSON.stringify(motionRoutes),
+    __LOCKIN_MOTION6_STAGING__: JSON.stringify(/^staging-[0-9a-f]{40}$/i.test(appVersion)),
+    __LOCKIN_MOTION_SHOWCASE__: JSON.stringify(motionShowcase),
+    __LOCKIN_MOTION_LAB__: JSON.stringify(command === "serve" || /^staging-[0-9a-f]{40}$/i.test(appVersion)),
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_SEMVER__: JSON.stringify(appSemver),
     __APP_BUILD_TIME__: JSON.stringify(buildTime),
@@ -172,6 +207,9 @@ export default defineConfig(async ({ mode, command }) => {
   },
   plugins: [
     react(),
+    brandMotionPlugin(),
+    prunePublicOriginalsPlugin(),
+    cardReleasePlugin(),
     localeChunks(),
     releaseNotesFile(WHATS_NEW),
     publicKnowledgeInDevelopment(),
@@ -190,20 +228,21 @@ export default defineConfig(async ({ mode, command }) => {
         "icons/lockin-light-192-v3.png",
         "icons/lockin-light-512-v3.png",
         "icons/lockin-light-maskable-512-v3.png",
-        "startup.css"
+        "startup.css",
+        "startup-motion.js"
       ],
       manifest: {
         id: basePath,
         name: "Lock-in Study Workspace",
         short_name: "Lock-in",
-        description: "Modern study space for dental students.",
+        description: "Connected educational platform bringing study sheets, notes, Active Study, questions, review, and planning into one place.",
         lang: "en",
         theme_color: "#070b16",
         background_color: "#070b16",
         display: "standalone",
         display_override: ["standalone", "minimal-ui"],
         orientation: "any",
-        start_url: basePath,
+        start_url: basePath === "/" ? "/index.html#/" : basePath,
         scope: basePath,
         // When the platform does hand an in-scope link to the installed app --
         // Chromium desktop and Android, where link capturing exists -- reuse the
@@ -241,26 +280,104 @@ export default defineConfig(async ({ mode, command }) => {
       },
       injectManifest: {
         injectionPoint: "self.__WB_MANIFEST",
-        // Offline navigation needs lazy route chunks before the reader opens
-        // them. Every file is build-hashed, so Workbox safely drops stale app
-        // code on upgrade. Large media and authenticated API data stay outside
-        // the precache and are explicit user downloads only.
+        // Keep the install-time precache lean (<1.5 MiB) so first-visit and
+        // mobile devices download only the shell and core routes upfront.
+        // Heavy PDF.js, locale, admin, and secondary route chunks are cached
+        // on demand by the service worker runtime cache (and warmed by
+        // warmOfflinePdfReader() when a student saves an offline PDF).
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         globPatterns: [
           "index.html",
           "manifest.webmanifest",
-          // The QR presentation is public and self-contained.
-          "card/*.{html,css,js,webp,svg,woff2}",
+          // The QR presentation is public and self-contained (0.1.6 offline-first contract).
+          "home/index.html",
+          "en/home/index.html",
+          "card/release/**/*.{css,js,webp,svg,woff2}",
           "assets/*.js",
-          "assets/*.mjs",
           "assets/*.css"
         ],
-        // The operations and moderation consoles are staff-only and work only
-        // online, so every student device need not download them on each
-        // release. They load from the network when opened, as before.
+        dontCacheBustURLsMatching: /^card\/release\/[a-f0-9]{16}\//,
+        manifestTransforms: [async (entries) => ({
+          manifest: entries.map((entry) =>
+            /^(?:en\/)?home\/index\.html$/.test(entry.url)
+              ? { ...entry, url: entry.url.replace(/index\.html$/, "") }
+              : entry
+          )
+        })],
         globIgnores: [
+          "assets/policy-review-*",
+          "assets/pdf.worker*",
+          "assets/pdf-*",
+          "assets/CatalogFocusWorkspace-*",
           "assets/OperationsAdmin-*",
-          "assets/Moderation-*"
+          "assets/Admin*",
+          "assets/Moderation-*",
+          "assets/MotionShowcase-*",
+          "assets/KnowledgeGraphAdmin-*",
+          "assets/StudyPlanAdmin-*",
+          "assets/PaymentsConsole-*",
+          "assets/SubscriptionsConsole-*",
+          "assets/Students-*",
+          "assets/Analytics-*",
+          "assets/Communication-*",
+          "assets/CommandCenter-*",
+          "assets/ContentQualityAdmin-*",
+          "assets/System-*",
+          "assets/LofiScenesPanel-*",
+          "assets/ActiveStudySettings-*",
+          "assets/StudyPlanV3-*",
+          "assets/StudyPlanEntry-*",
+          "assets/LockIn*",
+          "assets/lock-in-live-*",
+          "assets/ar-*",
+          "assets/en-*",
+          "assets/Subscription-*",
+          "assets/PaperWorkspace-*",
+          "assets/MapEditor-*",
+          "assets/KnowledgeWorkspace-*",
+          "assets/StudyCompanion-*",
+          "assets/study-companion-*",
+          "assets/Settings-*",
+          // The Store requires an online session for its catalogue and purchases.
+          // Cache it on demand rather than downloading it on every PWA install.
+          "assets/Store-*",
+          "assets/storeThemeEngine-*",
+          // Operator-only control surface; the runtime caches code on demand.
+          "assets/adminControl-*",
+          "assets/Profile-*",
+          "assets/Progress-*",
+          "assets/Biweekly-*",
+          "assets/Ranked-*",
+          "assets/MyGroup-*",
+          "assets/Review-*",
+          "assets/Questions-*",
+          "assets/Materials-*",
+          "assets/Attempt-*",
+          "assets/RefundRequests-*",
+          "assets/WorkspaceKeepAlive-*",
+          "assets/catalog-focus-workspace-*",
+          "assets/sheetSummaries-*",
+          "assets/policyContent-*",
+          "assets/workspaceSnapshot-*",
+          "assets/activeStudy-*",
+          "assets/LearningMemory-*",
+          "assets/SearchableDirectory-*",
+          "assets/allQuestionsPrompt-*",
+          "assets/WalletAdminPilot-*",
+          "assets/WalletPilot-*",
+          "assets/CompanionCharacter-*",
+          "assets/PaperSession-*",
+          "assets/DecisionEngineAdmin-*",
+          "assets/FreeAccessManagement-*",
+          "assets/LockinCodesConsole-*",
+          "assets/AIManagementAdmin-*",
+          "assets/StarmoIntelligencePanel-*",
+          "assets/AdminAutomationHub-*",
+          "assets/PersonalBundleView-*",
+          "assets/PlanWizardModal-*",
+          "assets/PwaUpdatePrompt-*",
+          "assets/PwaLaunchScreen-*",
+          "assets/updateManager-*"
         ]
       }
     })

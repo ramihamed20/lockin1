@@ -80,103 +80,11 @@
 
 /* The "+" under a Second Year student's subjects. Dashed, so it reads as an
    action beside the list rather than another subject in it. */
-.catalog-add-subject {
-  width: min(100%, 760px);
-  margin-block-start: var(--catalog-item-gap);
-  border: 1px dashed var(--polish-line);
-  border-radius: var(--catalog-item-radius);
-}
-
-.catalog-add-subject__toggle {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 64px;
-  padding: 10px 14px;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.catalog-add-subject__toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-.catalog-add-subject__icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-md, 10px);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
-}
-
-.catalog-add-subject__copy { display: grid; gap: 2px; min-width: 0; }
-.catalog-add-subject__copy small { color: var(--soft); }
-
-.catalog-add-subject__panel {
-  display: grid;
-  gap: 10px;
-  padding: 0 14px 14px;
-}
-
-.catalog-add-subject__hint,
-.catalog-add-subject__error { margin: 0; font-size: 0.875rem; color: var(--soft); }
-.catalog-add-subject__error { color: var(--danger, #c0392b); }
-
-.catalog-add-subject__list {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.catalog-add-subject__list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 48px;
-  padding-inline: 12px 6px;
-  border: 1px solid var(--polish-line);
-  border-radius: var(--catalog-item-radius);
-  background: var(--catalog-item-surface);
-}
-
-.catalog-add-subject__list li > span { min-width: 0; overflow-wrap: anywhere; }
-.catalog-add-subject__list li.is-added { border-color: color-mix(in srgb, var(--accent) 45%, var(--polish-line)); }
-.catalog-add-subject__list .btn { min-height: 44px; flex-shrink: 0; }
-
-.catalog-add-subject__added {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding-inline: 10px;
-  color: var(--accent);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.catalog-add-subject__hint a { color: var(--accent); }
 
 html.ix-hover :is(.catalog-material-grid, .questions-category-grid) > .catalog-tile.is-actionable:hover,
 html.ix-hover .catalog-sheet-grid > .catalog-sheet-card:not(.is-unavailable):hover {
   border-color: color-mix(in srgb, var(--accent) 28%, var(--polish-line));
   background: color-mix(in srgb, var(--text) 3%, var(--catalog-item-surface));
-}
-
-.catalog-sheet-grid .catalog-sheet-icon {
-  width: 36px;
-  height: 36px;
-  color: var(--accent-text);
-  background: var(--accent-soft);
 }
 
 :is(.catalog-material-grid, .questions-category-grid) .catalog-tile__icon {
@@ -229,132 +137,23 @@ html.ix-hover .catalog-sheet-grid > .catalog-sheet-card:not(.is-unavailable):hov
 
 /* --- Command palette ------------------------------------------------------ */
 
-.global-search-group {
-  margin: 0;
-  padding: 8px 10px 4px;
-  color: var(--soft);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.global-search-result {
-  min-height: 42px;
-}
-
-.global-search-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 6px;
-  padding: 8px 10px 4px;
-  border-top: 1px solid var(--polish-line);
-  color: var(--soft);
-  font-size: var(--text-xs);
-}
-
-.global-search-footer span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.global-search-footer kbd {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border: 1px solid var(--polish-line);
-  border-radius: 6px;
-  color: var(--muted);
-  background: var(--surface-2);
-  font-family: var(--font-body);
-  font-size: 0.6875rem;
-  line-height: 1;
-}
-
 /* --- Navigation ----------------------------------------------------------- */
 
 /* The phone drawer marks upcoming destinations the way the sidebar does: a
    quieter row, with the "Coming soon" word as a small trailing tag. */
-.mobile-drawer .nav-btn--coming-soon:not(.active):not([aria-current="page"]) {
-  color: var(--soft);
-}
-
-.mobile-drawer .nav-btn--coming-soon:not(.active):not([aria-current="page"]) svg {
-  opacity: 0.7;
-}
-
-.mobile-drawer .nav-coming-soon-label {
-  margin-inline-start: auto;
-  padding: 2px 8px;
-  border-radius: var(--radius-full);
-  /* --muted, not --soft: small text on the tag's fill needs the contrast. */
-  color: var(--muted);
-  background: var(--surface-3);
-  font-size: 0.6875rem;
-  font-weight: var(--weight-medium);
-}
 
 /* --- Dashboard ------------------------------------------------------------ */
 
 /* Metrics strip. Five separately framed cards become one instrument: a single
    surface divided by hairlines, numbers first. The row keeps its grid and its
    horizontal scroll on narrow screens; only the chrome between cells goes. */
-.dashboard-stats-grid {
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid var(--polish-line);
-  border-radius: var(--radius-lg);
-  background: var(--polish-raised);
-  box-shadow: var(--polish-shadow);
-}
-
-.dashboard-stats-grid .stat-card {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.dashboard-stats-grid .stat-card + .stat-card {
-  border-inline-start: 1px solid var(--polish-line);
-}
-
-.dashboard-stats-grid .stat-card:hover:where(html.ix-hover *) {
-  transform: none;
-  border-color: var(--polish-line);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-  box-shadow: none;
-}
-
-.dashboard-stats-grid .stat-icon {
-  width: 32px;
-  height: 32px;
-}
-
-.dashboard-stats-grid .stat-card-value {
-  font-size: var(--text-xl);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-}
 
 /* Horizontal scroll on narrow screens still needs the row itself to scroll. */
-@media (max-width: 1199px) {
-  .dashboard-stats-grid { overflow-x: auto; overflow-y: hidden; }
-}
 
 /* A corner glyph on "Recent sheets" was decoration beside a plain heading. */
-.dashboard-recent-sheets .panel-title > span { display: none; }
 
 /* The review queue's icon was alarm-red even when the queue was empty. Red
    now appears only when there are mistakes to review. */
-.review-queue-title > span {
-  color: var(--accent-text);
-  background: var(--accent-soft);
-}
 
 /* --- Review --------------------------------------------------------------- */
 
@@ -369,13 +168,7 @@ html.ix-hover .catalog-sheet-grid > .catalog-sheet-card:not(.is-unavailable):hov
   background: var(--polish-raised);
   box-shadow: var(--polish-shadow);
 }
-
-.review-bank-entry { padding: clamp(18px, 2.4vw, 26px); }
-.weekly-recall-entry { padding: var(--refine-card-pad); }
-.weekly-recall-entry.is-available { border-color: var(--accent-border); background: color-mix(in srgb, var(--accent) 4%, var(--polish-raised)); }
 .review-center-section { padding: var(--refine-card-pad); }
-
-.review-bank-entry h2 { font-size: var(--text-xl); letter-spacing: -0.02em; }
 
 .weekly-recall-entry h2,
 .review-section-heading h2,
@@ -383,87 +176,27 @@ html.ix-hover .catalog-sheet-grid > .catalog-sheet-card:not(.is-unavailable):hov
 .review-session-complete h2,
 .weekly-recall-start h2 { font-size: var(--text-lg); letter-spacing: -0.015em; }
 
-.review-feature-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-md);
-  color: var(--accent-text);
-  background: var(--accent-soft);
-}
-
 .review-section-heading > a { color: var(--accent-text); font-weight: var(--weight-semibold); }
-.review-bank-summary dt { font-weight: var(--weight-medium); }
 
 /* --- Settings ------------------------------------------------------------- */
 
 /* Consecutive settings rows are one grouped list (the iOS Settings pattern):
    a single rounded well divided by hairlines, instead of a stack of separate
    framed boxes inside an already framed section. */
-:is(.theme-section, .settings-panel) > .settings-row {
-  min-height: 50px;
-  padding: 12px 16px;
-  border: 0;
-  border-radius: 0;
-  background: var(--refine-well);
-  box-shadow: none;
-}
 
 /* Rows in a run touch: the section's own grid gap is cancelled between them
    so the hairline, not a strip of section background, separates them. */
-:is(.theme-section, .settings-panel) > .settings-row + .settings-row {
-  margin-block-start: calc(-1 * var(--refine-row-gap, 12px));
-  border-block-start: 1px solid var(--polish-line);
-}
-
-:is(.theme-section, .settings-panel) > .settings-row:not(.settings-row + .settings-row) {
-  border-start-start-radius: var(--radius-md);
-  border-start-end-radius: var(--radius-md);
-}
-
-:is(.theme-section, .settings-panel) > .settings-row:not(:has(+ .settings-row)) {
-  border-end-start-radius: var(--radius-md);
-  border-end-end-radius: var(--radius-md);
-}
-
-:is(.theme-section, .settings-panel) > .settings-row > span:last-child:not(.pill) {
-  color: var(--muted);
-  text-align: end;
-}
-
-:is(.theme-section, .settings-panel) > .settings-row > strong {
-  font-variant-numeric: tabular-nums;
-}
-
-html.ix-hover :is(.theme-section, .settings-panel) > .settings-row:hover {
-  border-color: var(--polish-line);
-  background: var(--refine-well);
-}
 
 /* Read-only facts keep label and value on one line on phones too (the phone
    rule stacks every settings row), so the list stays scannable. */
-@media (max-width: 760px) {
-  :is(.theme-section, .settings-panel) > .settings-row:has(> span + span:last-child, > span + strong:last-child) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-}
 
 /* Tablet portrait fell into the one-column rule meant for narrow widths, so
    each mascot and theme preview filled the whole row. */
-@media (min-width: 640px) and (max-width: 900px) {
-  .character-grid,
-  .theme-grid {
-    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  }
-}
 
 /* One section at a time, at every width. Phones and tablets already switched
    sections with the strip; the desktop printed all six in one long scroll.
    The Offline section was also missing from the switch, so on a phone it
    appeared under every tab. Sections keep their grid display when shown. */
-.themes-page[data-active-section] > :is(#settings-character, #settings-app-icon, #settings-themes, .auto-theme-card, #settings-reminder, #settings-offline, #settings-account) {
-  display: none;
-}
 
 .themes-page[data-active-section="character"] > #settings-character,
 .themes-page[data-active-section="app-icon"] > #settings-app-icon,
@@ -482,252 +215,23 @@ html.ix-hover :is(.theme-section, .settings-panel) > .settings-row:hover {
 
 /* Desktop: the macOS Settings arrangement — a quiet list of sections beside
    the one being edited, instead of a strip above a very long page. */
-@media (min-width: 1200px) {
-  .themes-page[data-active-section] {
-    grid-template-columns: minmax(176px, 216px) minmax(0, 1fr);
-    grid-auto-flow: row dense;
-    align-items: start;
-    column-gap: clamp(24px, 3vw, 44px);
-  }
-
-  .themes-page[data-active-section] > * {
-    grid-column: 2;
-  }
-
-  .themes-page[data-active-section] > .settings-local-nav {
-    position: sticky;
-    top: 4px;
-    z-index: 1;
-    grid-column: 1;
-    grid-row: 1 / span 2;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 0;
-    overflow: visible;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  .themes-page[data-active-section] > .settings-local-nav button {
-    flex: 0 0 auto;
-    min-height: 38px;
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--radius-md);
-    color: var(--muted);
-    background: transparent;
-    font: inherit;
-    font-size: var(--text-md);
-    font-weight: var(--weight-medium);
-    text-align: start;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  html.ix-hover .themes-page[data-active-section] > .settings-local-nav button:not([aria-current="location"]):hover {
-    color: var(--text);
-    background: var(--surface-3);
-  }
-
-  .themes-page[data-active-section] > .settings-local-nav button[aria-current="location"] {
-    color: var(--text);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .themes-page[data-active-section] > * { animation: none; }
-}
 
 /* Sections in Settings share the page's card language and heading scale. */
-.theme-section-head h2 {
-  font-size: var(--text-lg);
-  letter-spacing: -0.015em;
-}
-
-.theme-section-head p {
-  color: var(--muted);
-}
 
 /* --- Progress ------------------------------------------------------------- */
 
 /* V2: the ring and the bar are the level; the arc gauge that repeated them
    as a percentage is gone, so the hero is two columns. */
-.progress-level-hero {
-  grid-template-columns: auto minmax(0, 1fr);
-  min-height: 0;
-  border-color: var(--polish-line);
-  border-radius: var(--radius-card);
-  background: var(--polish-raised);
-  box-shadow: var(--polish-shadow);
-}
-
-.progress-level-hero::after { display: none; }
-
-.progress-level-orb {
-  width: 104px;
-  border-color: var(--polish-line);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
-}
-
-.progress-level-orb strong { font-size: 2.5rem; letter-spacing: -0.03em; }
 
 /* Eyebrow labels were gold on every card; one accent per view is enough. */
-.progress-level-orb small,
-.progress-xp-arc > small,
-.progress-stat-card > div > small,
-.progress-ledger-panel header p,
-.progress-calendar-panel header p {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.progress-level-copy h2 { font-size: var(--text-xl); letter-spacing: -0.02em; }
-
-.progress-level-bar {
-  height: 8px;
-  background: var(--surface-3);
-}
-
-.progress-level-bar i,
-.progress-xp-arc-value {
-  box-shadow: none;
-  filter: none;
-}
-
-.progress-level-bar i { background: var(--accent); }
-.progress-xp-arc-value { stroke: var(--accent); }
-.progress-xp-arc-track { stroke: var(--surface-3); }
-.progress-xp-arc strong { font-size: 1.75rem; letter-spacing: -0.02em; }
 
 /* The bar beside it fills from the inline start; the arc follows in Arabic. */
-:root[dir="rtl"] .progress-xp-arc svg { transform: scaleX(-1); }
-
-.progress-stat-card,
-.progress-stat-card--streak,
-.progress-stat-card--policy,
-.progress-ledger-panel,
-.progress-calendar-panel,
-.progress-study-cta {
-  border-color: var(--polish-line);
-  background: var(--polish-raised);
-}
-
-.progress-stat-card {
-  min-height: 112px;
-  padding: var(--refine-card-pad);
-  border-radius: var(--radius-lg);
-}
-
-.progress-stat-icon,
-.progress-stat-card--streak .progress-stat-icon,
-.progress-stat-card--policy .progress-stat-icon {
-  width: 44px;
-  color: var(--accent-text);
-  background: var(--accent-soft);
-}
-
-.progress-stat-icon svg { width: 21px; height: 21px; }
 
 /* The trailing glyphs (a chart, a pulse, a "?") were decoration that read as
    buttons. The card's icon already names it. */
-.progress-stat-card > svg { display: none; }
-
-.progress-stat-card { grid-template-columns: auto minmax(0, 1fr); }
-
-.progress-stat-card strong { font-size: var(--text-2xl); font-weight: var(--weight-bold); }
 /* The policy card names a rule rather than a number. */
-.progress-stat-card--policy strong { font-size: var(--text-base); font-weight: var(--weight-semibold); letter-spacing: 0; }
-
-.progress-ledger-panel,
-.progress-calendar-panel { border-radius: var(--radius-lg); }
-
-.progress-ledger-panel > header > svg {
-  color: var(--muted);
-  background: var(--surface-3);
-}
-
-.progress-ledger-panel header h2,
-.progress-calendar-panel header h2 {
-  font-size: var(--text-lg);
-  letter-spacing: -0.015em;
-}
-
-.progress-ledger-row {
-  border: 0;
-  background: var(--surface-2);
-}
-
-.progress-ledger-icon {
-  color: var(--muted);
-  background: var(--surface-3);
-}
-
-.progress-ledger-row b { color: var(--text); font-variant-numeric: tabular-nums; }
-
-.progress-empty-ledger {
-  color: var(--muted);
-  background: var(--surface-2);
-  font-weight: var(--weight-medium);
-}
 
 /* Metric numbers in one colour; the labels say which is which. */
-.progress-calendar-metrics strong,
-.progress-calendar-metrics > div:nth-child(2) strong,
-.progress-calendar-metrics > div:nth-child(3) strong {
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.progress-calendar-metrics > div { background: var(--surface-2); }
-
-.progress-study-cta {
-  border-radius: var(--radius-lg);
-  box-shadow: none;
-}
-
-.progress-study-cta > svg { color: var(--accent-text); }
-.progress-study-cta p { font-size: var(--text-base); font-weight: var(--weight-semibold); }
-
-.progress-study-cta a {
-  /* `margin-left: auto` pushed the link to the wrong edge in Arabic. */
-  margin-left: 0;
-  margin-inline-start: auto;
-  border-color: transparent;
-  color: var(--on-accent);
-  background: var(--accent);
-  font-weight: var(--weight-semibold);
-}
-
-.progress-study-cta a:hover:where(html.ix-hover *) {
-  border-color: transparent;
-  background: var(--accent-hover);
-  transform: none;
-}
-
-.progress-range-control {
-  border-color: var(--polish-line);
-  background: var(--surface-2);
-}
-
-@media (max-width: 640px) {
-  .progress-level-orb { width: 112px; }
-  .progress-level-orb strong { font-size: 2.25rem; }
-  /* On a phone the arc repeats the bar directly above it at twice the height. */
-  .progress-xp-arc { display: none; }
-  .progress-study-cta a { margin-inline-start: 0; }
-}
 
 /* --- Empty and loading states --------------------------------------------- */
 
@@ -759,21 +263,22 @@ html.ix-hover :is(.theme-section, .settings-panel) > .settings-row:hover {
   to { opacity: 1; transform: none; }
 }
 
-.notifications-dropdown,
-.global-search-panel--desktop {
+@keyframes refine-search-pop-in {
+  from { opacity: 0; scale: 0.96; }
+  to { opacity: 1; scale: 1; }
+}
+
+.notifications-dropdown {
   transform-origin: top right;
   animation: refine-popover-in var(--motion-popover-duration) var(--motion-enter-ease) backwards;
 }
 
-:root[dir="rtl"] .notifications-dropdown {
-  transform-origin: top left;
+.global-search-panel--desktop {
+  transform-origin: center top;
+  animation: refine-search-pop-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* The search panel hangs under a field, so it grows from that field's top. */
-.global-search-panel--desktop,
-:root[dir="rtl"] .global-search-panel--desktop {
-  transform-origin: top center;
-}
 
 /* Toasts settle instead of overshooting. */
 .reminder-toast,
@@ -797,13 +302,6 @@ html.ix-hover :is(.theme-section, .settings-panel) > .settings-row:hover {
 }
 
 /* `.form-error` carried error text with no styling at all. */
-.form-error {
-  margin: 0;
-  color: var(--danger);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  overflow-wrap: anywhere;
-}
 
 /* Cards that navigate answer the pointer with a border tint, never a jump. */
 :is(.catalog-tile.is-actionable, .catalog-sheet-card, .review-subject-row, .recent-mistake, .dashboard-recent-material) {
@@ -830,32 +328,8 @@ html.ix-hover :is(.theme-section, .settings-panel) > .settings-row:hover {
 }
 
 /* Daily Review: one bounded action; details remain available below it. */
-.review-daily-entry { align-items: start; border-color: var(--accent-border); }
-.review-daily-entry .review-bank-entry-copy { flex: 1 1 0; }
-.review-daily-entry .review-bank-entry-actions { min-width: 0; }
-.review-daily-subjects { overflow-wrap: anywhere; }
-.review-duration-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.review-duration-options .btn { min-height: 44px; flex: 1 1 80px; border-radius: var(--radius-md); }
-.review-duration-options [aria-pressed="true"] { color: var(--accent-text); border-color: var(--accent-border); background: var(--accent-soft); }
-.review-daily-customize { min-height: 44px; display: flex; justify-content: center; align-items: center; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
-.review-week-progress { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: var(--text-sm); }
-.review-recent-details summary { cursor: pointer; padding-block: 12px; min-height: 44px; color: var(--muted); }
-.review-result-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; margin: 8px 0; }
-.review-result-stats div { display: flex; flex-direction: column-reverse; gap: 6px; }
-.review-result-stats dt { font-size: var(--text-sm); color: var(--muted); }
-.review-result-stats dd { margin: 0; font-size: var(--text-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
-[dir="rtl"] .review-daily-entry .btn svg { transform: scaleX(-1); }
-@media (max-width: 600px) {
-  .review-daily-entry { flex-direction: column; gap: 20px; }
-  .review-daily-entry .review-bank-entry-actions { width: 100%; flex-basis: auto; }
-  .review-daily-entry .review-bank-entry-copy { width: 100%; }
-}
 .review-answer-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .review-answer-actions .btn { min-height: 44px; }
-.review-answer-actions .review-submit-answer { margin: 0; }
-.review-confidence[aria-pressed="true"] { border-color: var(--accent-border); color: var(--accent-text); background: var(--accent-soft); }
-.review-priority-note { color: var(--accent-text); font-size: var(--text-sm); margin: 0; }
-.review-daily-entry .btn { min-height: 44px; }
 
 /* Optional mistake reflection and an explicitly separate, unscored practice pass. */
 .review-reflection { padding-block: 16px; border-block-start: 1px solid var(--polish-line); }
@@ -870,7 +344,6 @@ html.ix-hover :is(.theme-section, .settings-panel) > .settings-row:hover {
 .review-reflection-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 14px; margin: 0; }
 .review-reflection-comparison dt { font-size: var(--text-xs); color: var(--muted); }
 .review-reflection-comparison dd { color: var(--text); margin: 4px 0 0; overflow-wrap: anywhere; }
-.review-practice-offer { display: grid; justify-items: center; gap: 12px; padding: 20px; border: 1px solid var(--polish-line); border-radius: var(--radius-md); }
 .review-practice-offer h3, .review-recovery-pass h2, .review-practice-position { margin: 0; }
 .review-recovery-pass { display: grid; gap: 20px; min-width: 0; }
 .review-recovery-pass > header p, .review-practice-position, .review-practice-receipt { color: var(--muted); font-size: var(--text-sm); }

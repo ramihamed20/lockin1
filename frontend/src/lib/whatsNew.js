@@ -5,79 +5,101 @@
  * Accounts created on or after `date` start with the updated experience.
  */
 export const WHATS_NEW = {
-  id: "0.1.5-2026-11-08",
-  version: "0.1.5",
-  date: "2026-11-08",
-  // This build installs when its existing tabs close. Future announced
-  // releases can omit this flag and give their notes a new id.
-  silentUpdate: true,
-  summary: {
-    en: "A more connected study experience, with cohort rankings and improvements to reading, planning and review.",
-    ar: "تجربة دراسية أكثر ترابطًا، مع ترتيب الطلاب وتحسينات للقراءة والتخطيط والمراجعة."
+  "id": "0.1.6-2026-12-14",
+  "version": "0.1.6",
+  "date": "2026-12-14",
+  "silentUpdate": false,
+  "summary": {
+    "en": "A faster Lock-in. A more personal way to study, from your first page to your next exam.",
+    "ar": "Lock-in أسرع. وتجربة دراسة أقرب إليك، من أول صفحة إلى امتحانك القادم."
   },
-  items: [
+  "items": [
     {
-      icon: "trophy",
-      title: { en: "Rank Mode — Your cohort ranking", ar: "Rank Mode — ترتيب دفعتك" },
-      body: {
-        en: "See your position based on XP earned, switch between weekly, monthly and all-time rankings, and control how your name appears.",
-        ar: "تابع مركزك بين طلاب دفعتك حسب نقاط XP، واستعرض ترتيبك الأسبوعي والشهري والإجمالي، مع التحكم في ظهور اسمك."
+      "icon": "calendar",
+      "title": {
+        "en": "Study Plan. Built around your day.",
+        "ar": "Study Plan. خطة تناسب يومك."
+      },
+      "body": {
+        "en": "Set your goal, available study time and days off. Where the new Study Plan is enabled, your tasks adapt to your progress, remaining material and exam dates.",
+        "ar": "حدّد هدفك ووقت دراستك وأيام راحتك. ومع الخطة الدراسية الجديدة، حيث تتوفر، تتكيّف مهامك مع تقدّمك والمحتوى المتبقي ومواعيد امتحاناتك."
       }
     },
     {
-      icon: "layers",
-      title: { en: "Split Screen — Study side by side", ar: "Split Screen — شيتاتك جنبًا إلى جنب" },
-      body: {
-        en: "Open multiple sheets in the same workspace, compare content side by side and adjust the layout to suit your reading.",
-        ar: "افتح عدة شيتات في مساحة واحدة، وقارن محتواها بسهولة، وعدّل تقسيم الشاشة بما يناسب دراستك."
+      "icon": "brain",
+      "title": {
+        "en": "Lock-in Intelligence",
+        "ar": "Lock-in Intelligence"
+      },
+      "body": {
+        "en": "Your study activity, progress and review needs work together to help prioritize what to study next and keep your plan relevant, where supported.",
+        "ar": "يجمع تقدّمك ونشاطك الدراسي واحتياجات المراجعة ليساعدك على ترتيب أولوياتك وتحديث خطتك الدراسية، حيث تتوفر الميزة."
       }
     },
     {
-      icon: "pencil",
-      title: { en: "A more flexible PDF reader", ar: "قارئ PDF أكثر مرونة" },
-      body: {
-        en: "Smoother writing and highlighting, more accessible tools, and improved zoom and navigation on phones and tablets.",
-        ar: "كتابة وتحديد أكثر سلاسة، وأدوات أسهل استخدامًا، وتحسينات للتكبير والتنقل على الهاتف والآيباد."
+      "icon": "book-open",
+      "title": {
+        "en": "Your sheets. Ready sooner.",
+        "ar": "شيتاتك. جاهزة بشكل أسرع."
+      },
+      "body": {
+        "en": "Smart PDF preparation makes downloaded sheets faster to reopen and prioritizes downloads around your current material and study tasks. Keep reading offline with supported downloaded content.",
+        "ar": "يفتح القارئ الشيتات المحمّلة بسرعة أكبر، ويعطي التحميل المسبق أولوية لمادتك ومهامك الدراسية. واصل القراءة دون إنترنت للمحتوى المحمّل المدعوم."
       }
     },
     {
-      icon: "calendar",
-      title: { en: "Study Plan — Better organized study", ar: "Study Plan — تنظيم أفضل لدراستك" },
-      body: {
-        en: "Organize study tasks and prepare around your subjects and exam dates, with additional planning options where available.",
-        ar: "نظّم مهامك واستعد للامتحانات وفق المواد والمواعيد، مع خيارات إضافية لتخطيط الدراسة حيثما تتوفر."
+      "icon": "layers",
+      "title": {
+        "en": "More room to study",
+        "ar": "مساحة أكبر لدراستك"
+      },
+      "body": {
+        "en": "An improved Focus Workspace with split-screen reading, annotation tools and refined navigation between sheets.",
+        "ar": "مساحة Focus Workspace محسّنة، مع تقسيم الشاشة وكتابة الملاحظات وأدوات قراءة وتنقّل أكثر مرونة بين الشيتات."
       }
     },
     {
-      icon: "brain",
-      title: { en: "Active Study & Pomodoro", ar: "Active Study وPomodoro" },
-      body: {
-        en: "Choose your pages and question count in supported sheets, or study with a focus timer before testing what you've read.",
-        ar: "حدد الصفحات وعدد الأسئلة في الشيتات المدعومة، أو استخدم مؤقت التركيز ثم اختبر نفسك فيما قرأته."
+      "icon": "list-checks",
+      "title": {
+        "en": "Practice. Review. Progress.",
+        "ar": "تدرّب. راجع. تقدّم."
+      },
+      "body": {
+        "en": "Improvements to Active Study, written questions and learning progress bring your practice and review closer together, with supported question types and content.",
+        "ar": "تحسينات على Active Study والأسئلة الكتابية ومتابعة التقدّم، لتصبح المراجعة والتدريب أكثر ترابطًا حسب أنواع الأسئلة والمحتوى المتاح."
       }
     },
     {
-      icon: "list-checks",
-      title: { en: "Review, summaries & reminders", ar: "المراجعة وملخصي والتذكيرات" },
-      body: {
-        en: "Find summaries more easily, return to your review questions and set optional reminders for study and revision.",
-        ar: "اعثر على ملخصاتك بسهولة أكبر، وتابع أسئلة المراجعة، واضبط تذكيرات اختيارية للدراسة والمراجعة."
+      "icon": "palette",
+      "title": {
+        "en": "Make Lock-in yours",
+        "ar": "Lock-in بطابعك الخاص"
+      },
+      "body": {
+        "en": "When Store is enabled, earn Lock Coin through eligible study activities and daily rewards, and redeem coins for themes. Preview and manage your themes in Appearance.",
+        "ar": "عند إتاحة المتجر، اجمع Lock Coin من الأنشطة الدراسية المؤهلة والمكافآت اليومية، واستبدلها بثيمات. عاين ثيماتك وخصّص مظهر المنصة من الإعدادات."
       }
     },
     {
-      icon: "globe",
-      title: { en: "Sheet translations", ar: "ترجمة الشيتات" },
-      body: {
-        en: "Read page-by-page Arabic translations where prepared translations are available, while keeping the original PDF unchanged.",
-        ar: "اطّلع على الترجمة العربية صفحة بصفحة للشيتات التي تتوفر لها ترجمة، مع الحفاظ على ملف PDF الأصلي."
+      "icon": "globe",
+      "title": {
+        "en": "Learn beyond your college",
+        "ar": "تعلّم خارج حدود كليتك"
+      },
+      "body": {
+        "en": "When Curriculum Discovery is available, explore published curricula from other colleges in your specialty and choose the ones you want to see.",
+        "ar": "عند إتاحة استكشاف المناهج، اطّلع على المناهج المنشورة لكليات أخرى في تخصصك، واختر ما تريد أن يظهر ضمن موادك."
       }
     },
     {
-      icon: "sparkles",
-      title: { en: "Starmo & Starsea — Study companions", ar: "Starmo وStarsea — رفيقا الدراسة" },
-      body: {
-        en: "Explore concise explanations, helpful facts and memory aids linked to pages of sheets with prepared companion content.",
-        ar: "اكتشف شروحات مختصرة ومعلومات وطرق حفظ مرتبطة بصفحات الشيتات التي يتوفر لها محتوى مساعد."
+      "icon": "activity",
+      "title": {
+        "en": "Faster. Smoother. More refined.",
+        "ar": "أسرع. أكثر سلاسة."
+      },
+      "body": {
+        "en": "A lighter startup, optimized server requests, refined motion and improvements across navigation, settings and notifications. Performance varies by device and connection.",
+        "ar": "تحميل أخف للواجهة، وطلبات أسرع للسيرفر، وتحسينات للحركة والتنقّل والإعدادات والإشعارات. يختلف الأداء حسب جهازك واتصالك."
       }
     }
   ]

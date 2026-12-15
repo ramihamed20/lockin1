@@ -1,6 +1,6 @@
 import { sampleGesture, blendGesture, ease } from "./companionGestures.js";
 
-export const expressionDuration = (state) => ({ invite: 2800, saved: 1900, settle: 900 }[state] || 0);
+export const expressionDuration = (state) => ({ invite: 2800, saved: 1900, settle: 900, speaking: 2200 }[state] || 0);
 const pulse = (t, start, peak, end, done) => ease((t - start) / (peak - start)) * (1 - ease((t - end) / (done - end)));
 
 /** Pure timeline shared by the original-image renderer and lifecycle tests. */

@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import { studentSession } from "./fixtures/productionApi.js";
 import { POLICY_VERSION } from "../src/lib/policyContent.js";
 
+// These API fixtures require page.route to intercept requests after navigation.
+test.use({ serviceWorkers: "block" });
+
 /**
  * Students could not find the plans or tell how to subscribe. The sidebar now
  * lists them under Store, and the page walks through plan, price and payment.

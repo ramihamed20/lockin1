@@ -14,4 +14,7 @@ export const knowledgeApi = {
   attempt: (id, attemptId, body) => request(`/knowledge/documents/${id}/attempts/${attemptId}`, {
     method: "PUT", body, retryable: true, allowOfflineQueue: false,
   }),
+  evaluateWriting: (id, attemptId) => request(`/knowledge/documents/${id}/attempts/${attemptId}/ai-evaluation`, {
+    method: "POST", allowOfflineQueue: false, retryable: false,
+  }),
 };

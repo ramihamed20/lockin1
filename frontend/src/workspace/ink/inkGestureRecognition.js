@@ -75,8 +75,8 @@ function polygonArea(points) {
 }
 
 function distanceToLine(point, start, end) {
-  const lineLength = Math.max(.001, distance(start, end));
-  return Math.abs(cross(start, end, point)) / lineLength;
+  const lineLength = distance(start, end);
+  return lineLength < .001 ? distance(start, point) : Math.abs(cross(start, end, point)) / lineLength;
 }
 
 function selfIntersectionCount(points) {
@@ -112,11 +112,11 @@ function directionChangeCount(points) {
   return changes;
 }
 
-/** Conservative multi-signal recognizer. It never mutates ink by itself. */
+/** Multi-signal recognizer tuned for quick natural scribbles while rejecting handwriting. */
 export function analyzeScribbleGesture(points) {
   const source = Array.isArray(points) ? points : [];
   const bounds = gestureBounds(source);
-  if (!bounds || source.length < 14) return { recognized: false, confidence: 0, bounds, signals: {} };
+  if (!bounds || source.length < 10) return { recognized: false, confidence: 0, bounds, signals: {} };
   const length = pathLength(source);
   const diagonal = Math.max(1, Math.hypot(bounds.width, bounds.height));
   const direct = distance(source[0], source[source.length - 1]);
@@ -125,25 +125,37 @@ export function analyzeScribbleGesture(points) {
   const density = length / diagonal;
   const compactness = direct / Math.max(1, length);
   const scores = {
-    length: clamp((length - 150) / 260),
-    density: clamp((density - 4.2) / 5.2),
-    directionChanges: clamp((changes - 4) / 8),
-    intersections: clamp((intersections - 2) / 7),
-    compactness: clamp((.24 - compactness) / .19),
-    area: clamp((bounds.width * bounds.height - 500) / 5_000)
+    length: clamp((length - 90) / 200),
+    density: clamp((density - 2.6) / 3.6),
+    directionChanges: clamp((changes - 2) / 6),
+    intersections: clamp((intersections - 1) / 5),
+    compactness: clamp((.34 - compactness) / .26),
+    area: clamp((bounds.width * bounds.height - 250) / 3_500)
   };
-  const confidence = scores.length * .12
-    + scores.density * .22
-    + scores.directionChanges * .24
-    + scores.intersections * .27
-    + scores.compactness * .1
-    + scores.area * .05;
-  const recognized = confidence >= .68
-    && changes >= 7
-    && intersections >= 3
-    && density >= 5.2
-    && Math.min(bounds.width, bounds.height) >= 10;
+  const confidence = scores.length * .10
+    + scores.density * .24
+    + scores.directionChanges * .28
+    + scores.intersections * .24
+    + scores.compactness * .10
+    + scores.area * .04;
+  const recognized = confidence >= .50
+    && changes >= 4
+    && (intersections >= 1 || density >= 3.4)
+    && density >= 2.8
+    && Math.min(bounds.width, bounds.height) >= 6;
   return { recognized, confidence, bounds, signals: { length, diagonal, direct, density, changes, intersections, compactness } };
+}
+
+/**
+ * Destructive gestures require positive intent: a stationary end pause before
+ * pointerup. Fast handwriting, including dense overlapping letter shapes,
+ * must always be stored as ink rather than deleting existing annotations.
+ */
+/** @param {{ lastMoveAt?: number, releaseAt?: number, endDistancePx?: number }} [timing] */
+export function hasDeliberateScribbleRelease({ lastMoveAt, releaseAt, endDistancePx } = {}) {
+  return Number.isFinite(lastMoveAt) && Number.isFinite(releaseAt)
+    && releaseAt - lastMoveAt >= 500
+    && Number.isFinite(endDistancePx) && endDistancePx <= 8;
 }
 
 export function analyzeClosedGesture(points, { unitsPerCssPixel = 1 } = {}) {
@@ -431,11 +443,86 @@ export function straightenedInkStroke(stroke, recognition) {
   return { ...rest, points };
 }
 
+function recognizeDecorativeStroke(source, unit, aspect) {
+  const screen = source.map(p => ({ x: p.x / unit, y: p.y * aspect / unit }));
+  const bounds = gestureBounds(screen);
+  if (!bounds || Math.hypot(bounds.width, bounds.height) < 35) return null;
+  const diagonal = Math.hypot(bounds.width, bounds.height);
+  const closure = distance(screen[0], screen.at(-1));
+  if (Math.min(bounds.width,bounds.height) >= 22 && closure <= diagonal * .3) {
+    const closed = [...screen, screen[0]];
+    const vertices = simplifyRdp(closed, Math.max(4, diagonal * .075)).slice(0,-1);
+    // Five long chords and at least four proper non-adjacent crossings;
+    // rejects the ordinary outer-outline star and most dense scribbles.
+    const segments = vertices.map((p,i) => [p, vertices[(i+1)%vertices.length]]);
+    let crossings = 0;
+    for(let i=0;i<segments.length;i++)for(let j=i+2;j<segments.length;j++){
+      if(i===0 && j===segments.length-1)continue;
+      const [a,b]=segments[i], [c,d]=segments[j];
+      if(cross(a,b,c)*cross(a,b,d)<0 && cross(c,d,a)*cross(c,d,b)<0)crossings++;
+    }
+    const lengths = segments.map(([a,b]) => distance(a,b));
+    if (vertices.length>=5 && vertices.length<=6 && crossings>=4 &&
+        Math.min(...lengths)>diagonal*.18 && pathLength(screen)/diagonal>=2.8 &&
+        Math.min(bounds.width,bounds.height)/Math.max(bounds.width,bounds.height)>=.5) {
+      return {kind:"star",confidence:.91,bounds:gestureBounds(source)};
+    }
+  }
+  const simple = simplifyRdp(screen, Math.max(2, Math.min(diagonal*.035, Math.min(bounds.width,bounds.height)*.22)));
+  const horizontal=bounds.width>=bounds.height;
+  const major=horizontal?bounds.width:bounds.height,minor=horizontal?bounds.height:bounds.width;
+  if(major<45 || minor<7 || major/minor<1.7 || simple.length<5 || simple.length>18 || closure<major*.78)return null;
+  const axis=p=>horizontal?p.x:p.y,other=p=>horizontal?p.y:p.x;
+  const sign=Math.sign(axis(simple.at(-1))-axis(simple[0]))||1;
+  let alternations=0,previous=0,backward=0;
+  for(let i=1;i<simple.length;i++){
+    const dx=(axis(simple[i])-axis(simple[i-1]))*sign,dy=other(simple[i])-other(simple[i-1]);
+    backward+=Math.max(0,-dx);
+    if(Math.abs(dy)<minor*.32)continue;
+    const next=Math.sign(dy);
+    if(previous&&next!==previous)alternations++;
+    previous=next;
+  }
+  // A curved word can alternate direction too. Require genuinely straight
+  // legs between its turning points; the corner noise allowance still scales
+  // with the drawn amplitude rather than the PDF's zoom.
+  let squaredError=0, samples=0;
+  for(let j=1;j<simple.length;j++){
+    const from=screen.indexOf(simple[j-1]),to=screen.indexOf(simple[j]);
+    for(let i=from+1;i<to;i++){
+      const deviation=distanceToLine(screen[i],simple[j-1],simple[j]);
+      squaredError+=deviation*deviation;samples++;
+    }
+  }
+  const straightLegs=Math.sqrt(squaredError/Math.max(1,samples))<=Math.max(.55,minor*.032);
+  // A genuine zigzag has sharp corners in the original trace, not merely
+  // corners created by simplifying a smooth wave. Interior vertices also
+  // alternate between two reasonably consistent amplitude bands.
+  const low = horizontal ? bounds.y : bounds.x;
+  let sharpTurns=0, bandTurns=0;
+  for(let i=1;i<simple.length-1;i++){
+    const vertex=simple[i], index=screen.indexOf(vertex);
+    if(index<1 || index>=screen.length-1)continue;
+    const a=screen[index-1], b=screen[index+1];
+    const u={x:vertex.x-a.x,y:vertex.y-a.y};
+    const v={x:b.x-vertex.x,y:b.y-vertex.y};
+    const norm=Math.hypot(u.x,u.y)*Math.hypot(v.x,v.y);
+    if(norm>0 && (u.x*v.x+u.y*v.y)/norm<.65)sharpTurns++;
+    const band=(other(vertex)-low)/minor;
+    if(band<=.22 || band>=.78)bandTurns++;
+  }
+  return straightLegs && backward<=major*.1 && alternations>=3 && alternations>=simple.length-4
+    && sharpTurns>=3 && bandTurns>=simple.length-3
+    ? {kind:"zigzag",confidence:.87,bounds:gestureBounds(source)}:null;
+}
+
 /** Returns a vector shape proposal for draw-and-hold, or null when confidence is low. */
 export function recognizeHeldStroke(points, { unitsPerCssPixel = 1, aspect = 1 } = {}) {
   const source = Array.isArray(points) ? points : [];
   if (source.length < 2) return null;
   const unit = Math.max(.01, finite(unitsPerCssPixel, 1));
+  const decorative = recognizeDecorativeStroke(source, unit, Math.max(.05, finite(aspect, 1)));
+  if (decorative) return decorative;
   const arrow = recognizeArrow(source, unit);
   if (arrow) return arrow;
   const line = analyzeLineIntent(source, { unitsPerCssPixel: unit, aspect });
@@ -452,13 +539,13 @@ export function recognizeHeldStroke(points, { unitsPerCssPixel = 1, aspect = 1 }
   if (corners.length === 3 && fillRatio >= .34 && fillRatio <= .68) {
     return { kind: "triangle", confidence: Math.min(.96, closed.confidence + .08), bounds };
   }
-  if (corners.length === 4 && fillRatio >= .68) {
+  if (corners.length === 4 && fillRatio >= .62) {
     const squareRatio = visualSideRatio(bounds, aspect);
-    return { kind: squareRatio >= .86 ? "square" : "rectangle", confidence: Math.min(.96, closed.confidence + .08), bounds };
+    return { kind: squareRatio >= .78 ? "square" : "rectangle", confidence: Math.max(.80, Math.min(.96, closed.confidence + .08)), bounds };
   }
   if (closed.circularity >= .46) {
     const circleRatio = visualSideRatio(bounds, aspect);
-    return { kind: circleRatio >= .84 ? "circle" : "ellipse", confidence: closed.confidence, bounds };
+    return { kind: circleRatio >= .78 ? "circle" : "ellipse", confidence: Math.max(.80, closed.confidence), bounds };
   }
   return null;
 }

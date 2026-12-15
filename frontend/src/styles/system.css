@@ -311,7 +311,7 @@ body::after {
   .sidebar .nav-btn[aria-current="page"] {
     color: var(--accent-text);
     background: var(--interactive-selected, color-mix(in srgb, var(--color-primary) 11%, var(--surface-2)));
-    box-shadow: inset 0 0 0 1px var(--accent-border, color-mix(in srgb, var(--color-primary) 28%, transparent));
+    box-shadow: none;
   }
 
   .sidebar .nav-section-label {
@@ -468,11 +468,10 @@ body::after {
   font-weight: var(--weight-medium);
 }
 
-.bottom-nav .active,
-.bottom-nav [aria-current="page"] {
+:root .bottom-nav > a[aria-current="page"] {
   color: var(--accent-text);
-  background: transparent;
-  background-image: none;
+  background: transparent !important;
+  border-color: transparent;
   box-shadow: none;
 }
 

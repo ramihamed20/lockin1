@@ -13,17 +13,18 @@
 
 @layer interaction {
   :root {
-    --ease-spring: cubic-bezier(0.32, 1.16, 0.52, 1);
-    --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-    --ease-in-soft: cubic-bezier(0.4, 0, 1, 1);
-    --glide-duration: 360ms;
+    --ease-spring: var(--motion-spring-ease, cubic-bezier(0.28, 1.12, 0.48, 1));
+    --ease-out-soft: var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1));
+    --ease-in-soft: var(--motion-exit-ease, cubic-bezier(0.4, 0, 1, 1));
+    --ease-sheet: var(--motion-sheet-ease, cubic-bezier(0.32, 0.72, 0, 1));
+    --glide-duration: var(--motion-tab-duration, 260ms);
   }
 
   /* --- Glide: the selected surface travels between items ----------------- */
 
   /* Containers that host a glide become the glider's positioning box and its
      own stacking context, so the glider sits under the items' labels. */
-  :where(.nav-list, .ix-tablist, .settings-local-nav)[data-gliding] {
+  :where(.nav-list, .ix-tablist, .settings-local-nav, .hub-tabs, .studio-nav, .sp3-tabs)[data-gliding] {
     position: relative;
     isolation: isolate;
   }
@@ -41,27 +42,154 @@
     left: 0;
     z-index: -1;
     pointer-events: none;
-    will-change: transform, width, height;
+    transform-origin: top left;
   }
 
   .ix-glider.is-moving {
-    transition:
-      transform var(--glide-duration) var(--ease-spring),
-      width var(--glide-duration) var(--ease-spring),
-      height var(--glide-duration) var(--ease-spring);
+    will-change: transform;
   }
 
   /* While the glider travels it *is* the selection: the destination item
      stays clear so there is never a second highlight, and hands back the
      moment the glider is removed. */
-  [data-gliding] :is([aria-current="page"], [aria-current="location"], [aria-selected="true"]) {
-    background-color: transparent !important;
-    background-image: none !important;
-    box-shadow: none !important;
+  @media (prefers-reduced-motion: no-preference) {
+    [data-gliding] :is([aria-current="page"], [aria-current="location"], [aria-selected="true"]) {
+      background-color: transparent !important;
+      background-image: none !important;
+      box-shadow: none !important;
+    }
+  }
+
+  @keyframes action-confirmed {
+    from { opacity: .82; transform: scale(.98); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes navigation-icon-settle {
+    from { transform: translateY(1px) scale(.985); }
+    to { transform: none; }
+  }
+
+  @keyframes study-surface-enter {
+    from { opacity: .82; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes motion-pop-in {
+    from { opacity: 0; transform: translateY(-4px) scale(0.975); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes motion-dialog-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.975); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes motion-backdrop-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .action-confirmed-icon,
+    [data-motion-icon="confirm"] {
+      animation: action-confirmed var(--motion-control-duration) var(--ease-out-soft);
+    }
+
+    :root:not([data-lockin-motion="reduced"]) {
+      --motion-forward-offset: 3px;
+
+      &[dir="rtl"] { --motion-forward-offset: -3px; }
+
+      .nav-list .nav-btn[aria-current="page"] > svg,
+      .bottom-nav > a[aria-current="page"] > svg {
+        animation: navigation-icon-settle 220ms var(--ease-out-soft);
+      }
+
+      .bottom-nav > button[aria-controls="mobile-drawer"] > svg {
+        transition: transform var(--motion-control-duration) var(--ease-out-soft);
+      }
+
+      .bottom-nav > button[aria-controls="mobile-drawer"][aria-expanded="true"] > svg {
+        transform: rotate(90deg);
+      }
+
+      /* Smooth spring settle for switches and disclosure chevrons. */
+      .ui-switch-thumb {
+        transition: transform var(--motion-control-duration) var(--ease-out-soft), background-color var(--motion-micro-duration) var(--ease-out-soft);
+      }
+
+      [aria-expanded] > [data-motion-chevron],
+      details > summary [data-motion-chevron] {
+        transition: transform var(--motion-control-duration) var(--ease-out-soft);
+      }
+
+      [aria-expanded="true"] > [data-motion-chevron],
+      details[open] > summary [data-motion-chevron] {
+        transform: rotate(180deg);
+      }
+
+      /* Coherent dialog & popover entrance matching the shared exit curves. */
+      .confirm-backdrop:not(.is-closing) {
+        animation: motion-backdrop-in var(--motion-micro-duration) var(--ease-out-soft) both;
+      }
+
+      .confirm-backdrop:not(.is-closing) .confirm-dialog {
+        animation: motion-dialog-in var(--motion-popover-duration) var(--ease-out-soft) both;
+      }
+
+      /* Only the first few tiles enter in sequence. Keep the focused tile still. */
+      :root:not([data-lockin-motion-version="6.0"]) .questions-category-grid > .catalog-tile:nth-child(-n+4):not(:focus-within),
+      :root:not([data-lockin-motion-version="6.0"]) .review-center-layout > :is(.review-daily-entry, .weekly-recall-entry):not(:focus-within),
+      :is(.question-player, .review-session-question) .question-explanation-text {
+        animation: study-surface-enter 210ms var(--ease-out-soft) backwards;
+      }
+
+      .questions-category-grid > .catalog-tile:nth-child(2) { animation-delay: 24ms; }
+      .questions-category-grid > .catalog-tile:nth-child(3) { animation-delay: 48ms; }
+      .questions-category-grid > .catalog-tile:nth-child(4) { animation-delay: 72ms; }
+
+      :where(.catalog-tile--question .catalog-tile__end:not(.is-status), .dashboard-forward, .review-queue-chevron, .review-subject-count > svg, .list-row > svg:last-child) {
+        transition: translate var(--motion-control-duration) var(--ease-out-soft);
+      }
+
+      :where(a:is(:focus-visible, [data-ix-pressed]), .ix-hover a:hover) :where(.catalog-tile--question .catalog-tile__end:not(.is-status), .dashboard-forward, .review-queue-chevron, .review-subject-count > svg, .list-row > svg:last-child) {
+        translate: var(--motion-forward-offset) 0;
+      }
+
+      :where(.question-player-card .choices button:is(.correct, .wrong) > svg, .review-answer-outcome > svg, .practice-verdict svg) {
+        animation: action-confirmed 210ms var(--ease-out-soft);
+      }
+
+      /* Calm, non-blocking entrances for toasts, empty/error states, inline
+         notices, and restrained Admin 3.0 detail panes. Large data tables are
+         intentionally excluded to keep dense operations views rock-steady. */
+      :where(.reminder-toast, .weekly-ready-toast) {
+        animation: motion-dialog-in var(--motion-popover-duration) var(--ease-out-soft) backwards;
+      }
+
+      :where(.empty-state, .error-panel, .policy-notice) {
+        animation: study-surface-enter var(--motion-panel-duration) var(--ease-out-soft) backwards;
+      }
+
+      .operations-detail {
+        animation: motion-backdrop-in var(--motion-micro-duration) var(--ease-out-soft) backwards;
+      }
+
+      /* Smooth horizontal fill transitions for progress bars without layout shift. */
+      .progress-line > span {
+        transition: width var(--motion-panel-duration) var(--ease-out-soft);
+      }
+    }
+  }
+
+  /* Pause infinite decorative animations when the tab is hidden (resource lifecycle, not a quality mode). */
+  :root[data-page-hidden] :where(.skeleton, .biweekly-skeleton, .mg-skeleton-icon, .mg-skeleton-line, .rank-mode-skeleton i, .rank-mode-skeleton-row i, .review-center-skeleton > span, .ops-skeleton-rows .skeleton) {
+    animation-play-state: paused;
   }
 
   /* Labels change colour with the move rather than snapping. */
-  :where(.nav-list, .bottom-nav, .ix-tablist, .settings-local-nav) :is(a, button) {
+  :where(.nav-list, .bottom-nav, .ix-tablist, .settings-local-nav, .hub-tabs, .studio-nav) :is(a, button) {
     transition-property: background-color, border-color, color, box-shadow, transform, filter, opacity;
   }
 
@@ -156,6 +284,84 @@
 
     .confirm-backdrop.is-closing .confirm-dialog {
       animation: motion-sheet-out 200ms var(--ease-in-soft) both;
+    }
+  }
+
+  /* Explicit bottom sheets are bottom-aligned on every viewport from the
+   * first paint. The portalled confirmation is above the reader scrim. */
+  .confirm-backdrop.confirm-backdrop--sheet {
+    align-items: flex-end;
+    justify-content: center;
+    z-index: calc(var(--z-modal, 60) + 10);
+    padding: max(16px, var(--safe-top, 0px)) 0 var(--keyboard-inset, 0px);
+    overflow: hidden;
+  }
+  .confirm-backdrop--sheet .confirm-dialog {
+    position: relative;
+    width: min(100%, 560px);
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    margin: 0;
+    padding: 28px 20px calc(20px + var(--safe-bottom, 0px));
+    border-radius: 22px 22px 0 0;
+  }
+  @keyframes motion-paper-sheet-enter {
+    from { transform: translate3d(0, calc(100% + 16px), 0); }
+    to { transform: translate3d(0, 0, 0); }
+  }
+  .confirm-backdrop--sheet:not(.is-closing) .confirm-dialog {
+    animation: motion-paper-sheet-enter 390ms cubic-bezier(.22, 1, .36, 1) backwards;
+  }
+  .confirm-backdrop--sheet.is-closing .confirm-dialog {
+    animation: motion-sheet-out 240ms var(--ease-in-soft) both;
+  }
+  .confirm-backdrop--sheet.is-closing {
+    animation-duration: 260ms;
+  }
+
+  /* --- Motion 5.1 experience-specific reveals (compositor-only) ----------- */
+  @keyframes motion-51-surface-in {
+    from { opacity: 0; transform: translate3d(0, 8px, 0); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes motion-drawer-in-ltr {
+    from { opacity: 0.72; transform: translate3d(24px, 0, 0); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes motion-drawer-in-rtl {
+    from { opacity: 0.72; transform: translate3d(-24px, 0, 0); }
+    to { opacity: 1; transform: none; }
+  }
+
+  :root[data-lockin-motion="full"] .question-explanation,
+  :root[data-lockin-motion="full"] .sp3-msg,
+  :root[data-lockin-motion="full"] .subscription-stage {
+    animation: motion-51-surface-in var(--motion-enter-duration, 220ms) var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  }
+
+  :root[data-lockin-motion="full"] .sp3-drawer-backdrop {
+    animation: motion-backdrop-in var(--motion-micro-duration, 150ms) var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  }
+
+  :root[data-lockin-motion="full"] .sp3-drawer-backdrop[style*="--sheet-drag-progress"] {
+    opacity: calc(1 - var(--sheet-drag-progress, 0) * 0.85);
+  }
+
+  :root[data-lockin-motion="full"] .sp3-drawer {
+    animation: motion-drawer-in-ltr var(--motion-panel-duration, 260ms) var(--motion-sheet-ease, cubic-bezier(0.32, 0.72, 0, 1)) backwards;
+  }
+
+  :root[data-lockin-motion="full"][dir="rtl"] .sp3-drawer {
+    animation-name: motion-drawer-in-rtl;
+  }
+
+  @media (max-width: 560px) {
+    :root[data-lockin-motion="full"] .sp3-drawer,
+    :root[data-lockin-motion="full"][dir="rtl"] .sp3-drawer {
+      animation: motion-sheet-in var(--motion-sheet-duration, 300ms) var(--motion-sheet-ease, cubic-bezier(0.32, 0.72, 0, 1)) backwards;
     }
   }
 

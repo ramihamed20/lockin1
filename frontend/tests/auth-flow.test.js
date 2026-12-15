@@ -203,7 +203,7 @@ test("the OAuth outcome catalogue carries a message for every backend error code
 test("logging out is confirmed through the shared dialog before the API is called", () => {
   const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
 
-  assert.match(app, /import \{ ConfirmDialog \} from "\.\/components\/shared\/ConfirmDialog\.jsx"/);
+  assert.match(app, /(?:import \{ ConfirmDialog \} from|const ConfirmDialog = lazyWithRecovery\(\(\) => import\()\s*"\.\/components\/shared\/ConfirmDialog\.jsx"/);
   assert.doesNotMatch(app, /window\.confirm|globalThis\.confirm/);
 
   // Every entry point receives the request, never the logout itself.
@@ -225,8 +225,8 @@ test("logging out is confirmed through the shared dialog before the API is calle
   assert.doesNotMatch(cancelLogout, /handleLogout|authApi/);
   assert.match(cancelLogout, /setLogoutConfirmOpen\(false\)/);
 
-  // The dialog is rendered on both surfaces that can start a sign-out.
-  assert.equal((app.match(/\{logoutConfirmDialog\}/g) || []).length, 2);
+  // The dialog is rendered on all three surfaces that can start a sign-out.
+  assert.equal((app.match(/\{logoutConfirmDialog\}/g) || []).length, 3);
   assert.match(app, /busy=\{loggingOut\}/);
 });
 
@@ -241,7 +241,7 @@ test("the confirmation dialog refuses every exit while its action is in flight",
   assert.match(dialog, /e\.key === "Escape" && !busyRef\.current/);
   assert.match(dialog, /aria-busy=\{busy\}/);
   // Opt-in, so the callers that predate it keep their behaviour exactly.
-  assert.match(dialog, /busy = false \}\)/);
+  assert.match(dialog, /busy = false(?:, bottomSheet = false)? \}\)/);
 });
 
 test("the logout confirmation is written in both locales", async () => {
@@ -281,8 +281,9 @@ test("the manifest asks for the standards-compliant launch behaviour only", asyn
   // navigate-existing is real and specified; it reuses an already-open window
   // when the platform hands the app a link at all.
   assert.match(config, /launch_handler: \{ client_mode: "navigate-existing" \}/);
-  // The routing architecture the mailed link depends on is unchanged.
-  assert.match(config, /start_url: basePath/);
+  // Keep the existing app identity and send installed launches to the offline shell.
+  assert.match(config, /id: basePath/);
+  assert.match(config, /start_url: basePath === "\/" \? "\/index\.html#\/" : basePath/);
   assert.match(config, /scope: basePath/);
   // No pretend deep-linking: nothing here claims to capture links itself.
   assert.doesNotMatch(config, /apple-app-site-association|universal_links|custom_scheme/);
@@ -297,14 +298,15 @@ test("a bfcache restore of an authenticated view revalidates silently without re
   const handler = app.split("function revalidateRestoredSession")[1].split("window.addEventListener")[0];
   // Only a genuine restore, and only when protected content is on screen: an
   // ordinary load or a public screen must not cost an extra session request.
-  assert.match(handler, /if \(!event\.persisted \|\| !authenticatedRef\.current(?: \|\| sessionRevalidationRef\.current)?\) return;/);
+  assert.match(handler, /if \(!authenticatedRef\.current \|\| sessionRevalidationRef\.current\) return;/);
+  assert.match(handler, /event\.persisted && !browserReportsOffline\(\)/);
   // Validation uses the normal account endpoint, but never switches the
   // rendered app back to its blocking bootstrap state.
   assert.match(handler, /refreshActiveAccount\(\)/);
   assert.doesNotMatch(handler, /retryBootstrap\(\)|setBooting\(true\)|location\.reload|window\.location/);
 
-  assert.match(app, /window\.addEventListener\("pageshow", revalidateRestoredSession\)/);
-  assert.match(app, /window\.removeEventListener\("pageshow", revalidateRestoredSession\)/);
+  assert.match(app, /window\.addEventListener\("pageshow", onPageShow\)/);
+  assert.match(app, /window\.removeEventListener\("pageshow", onPageShow\)/);
   // The ref is what keeps the listener from being re-registered per user change.
   assert.match(app, /authenticatedRef\.current = Boolean\(user\)/);
 });

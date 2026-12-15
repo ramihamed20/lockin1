@@ -6,6 +6,7 @@ from functools import partial
 from typing import Any, TypedDict, cast
 from uuid import UUID
 
+from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
@@ -18,7 +19,7 @@ from apps.discovery.indexing import remove_search_entry
 from apps.education.models import EducationNode
 from apps.education.policies import is_content_administrator
 from apps.files.models import ManagedFile
-from apps.files.services import managed_file_delivery_size
+from apps.files.services import managed_file_delivery_ready, store_validated_upload, validate_upload
 from apps.notifications.models import Notification
 from apps.notifications.services import create_notification
 
@@ -39,6 +40,7 @@ from .active_study_readiness import (
     readiness_payload,
     resolve_total_pdf_pages,
     settings_for,
+    source_version_for,
 )
 from .catalog_subjects import project_subject_node
 from .editions import (
@@ -52,6 +54,7 @@ from .editions import (
     summary_role,
 )
 from .models import (
+    ActiveStudyBankVersion,
     ActiveStudyQuestionContent,
     ActiveStudySettings,
     CatalogDocument,
@@ -290,7 +293,7 @@ def is_student_visible(sheet: LearningObject) -> bool:
         .select_related("managed_file")
         .first()
     )
-    return bool(document and managed_file_delivery_size(document.managed_file) is not None)
+    return bool(document and managed_file_delivery_ready(document.managed_file))
 
 
 def _notify_students(*, actor: User, sheet: LearningObject) -> int:
@@ -379,6 +382,55 @@ def _publish_current(*, actor: User, sheet: LearningObject) -> LearningObject:
     )
 
 
+class DuplicateSheetPDF(ContentConflictError):
+    pass
+
+
+def _reject_duplicate_sheet_pdf(subject: EducationNode, checksum: str) -> None:
+    if LearningObjectAsset.objects.filter(
+        role=LearningObjectAsset.Role.PRIMARY,
+        managed_file__checksum_sha256=checksum,
+        version__academic_node=subject,
+        version__current_for__archived_at__isnull=True,
+        version__current_for__isnull=False,
+    ).exists():
+        raise DuplicateSheetPDF("This PDF is already attached to a sheet in this subject.")
+
+
+def upload_automation_draft(
+    *, actor: User, subject: EducationNode, upload: UploadedFile, title: str
+) -> LearningObject:
+    validated = validate_upload(upload=upload, kind=ManagedFile.Kind.PDF)
+    if not validated.pdf_page_count:
+        raise ContentFieldError("Upload a readable PDF with at least one page.", field="pdf")
+    managed_file = None
+    try:
+        with transaction.atomic():
+            # Check before storing a blob. Concurrent automation uploads for
+            # this subject serialize here, regardless of the uploaded filename.
+            subject = EducationNode.objects.select_for_update().get(id=subject.id)
+            _reject_duplicate_sheet_pdf(subject, validated.checksum_sha256)
+            managed_file = store_validated_upload(owner=actor, upload=upload, validated=validated)
+            return create_sheet(
+                actor=actor,
+                subject=subject,
+                managed_file=managed_file,
+                title=title,
+                summary="",
+                position=0,
+                publish=False,
+                notify_students=False,
+                allow_download=False,
+            )
+    except Exception:
+        if managed_file is not None:
+            try:
+                managed_file.blob.delete(save=False)
+            except Exception:
+                logger.exception("Failed to clean up an uncommitted automation upload.")
+        raise
+
+
 @transaction.atomic
 def create_sheet(
     *,
@@ -393,9 +445,17 @@ def create_sheet(
     notify_students: bool,
     allow_download: bool,
     block_file_export: bool = False,
+    reject_duplicate_pdf: bool = False,
 ) -> LearningObject:
     if subject.kind != EducationNode.Kind.SUBJECT:
         raise ContentRuleError("Sheets must be created inside a subject.")
+    if reject_duplicate_pdf:
+        if publish or notify_students or allow_download:
+            raise ContentRuleError("Automation uploads must be private drafts.")
+        if not managed_file.pdf_page_count:
+            raise ContentRuleError("Upload a readable PDF with at least one page.")
+        subject = EducationNode.objects.select_for_update().get(id=subject.id)
+        _reject_duplicate_sheet_pdf(subject, managed_file.checksum_sha256)
     sheet = create_learning_object(
         actor=actor,
         data=LearningObjectInput(
@@ -511,6 +571,30 @@ def update_sheet(
 ) -> LearningObject:
     # A policy toggle must take effect immediately without creating a new
     # content version, unpublishing the sheet, or resetting saved student work.
+    if "exam_classification" in changes:
+        if len(changes) != 1 or not is_content_administrator(actor):
+            raise ContentRuleError("Administrator classification must be updated separately.")
+        current = LearningObject.objects.select_for_update().get(id=sheet_id)
+        if current.revision != expected_revision:
+            raise ContentConflictError("This sheet changed. Reload and try again.")
+        classification = str(changes["exam_classification"])
+        if classification not in ("unclassified", "midterm", "final", "both"):
+            raise ContentRuleError("Invalid exam classification.")
+        if current.exam_classification != classification:
+            before = {
+                "exam_classification": current.exam_classification,
+                "revision": current.revision,
+            }
+            current.exam_classification = classification
+            current.revision += 1
+            current.save(update_fields=("exam_classification", "revision", "updated_at"))
+            _audit(
+                actor=actor,
+                action="content.sheet_exam_classification_updated",
+                sheet=current,
+                previous=before,
+            )
+        return current
     if "block_file_export" in changes:
         if len(changes) != 1:
             raise ContentRuleError("Update the export restriction separately from sheet details.")
@@ -519,7 +603,7 @@ def update_sheet(
             raise ContentRuleError("Only an administrator can change sheet export restrictions.")
         if current.revision != expected_revision:
             raise ContentConflictError("This sheet changed. Reload and try again.")
-        before: dict[str, object] = {
+        before_export: dict[str, object] = {
             "revision": current.revision,
             "block_file_export": current.block_file_export,
         }
@@ -532,7 +616,7 @@ def update_sheet(
             actor=actor,
             action="content.sheet_export_policy_updated",
             sheet=current,
-            previous=before,
+            previous=before_export,
         )
         return current
     current = LearningObject.objects.select_related("current_version__academic_node").get(
@@ -1439,6 +1523,19 @@ def save_active_study_question_content(
             )
         )
         action = "content.active_study_questions_replaced"
+    ActiveStudyBankVersion.objects.get_or_create(
+        sheet=sheet,
+        difficulty=difficulty_key,
+        revision=content.revision,
+        defaults={
+            "payload": content.payload,
+            "plan_signature": content.plan_signature,
+            "source_version": content.source_version,
+            "checkpoint_question_count": content.checkpoint_question_count,
+            "final_exam_question_count": content.final_exam_question_count,
+            "created_by": actor,
+        },
+    )
     record_audit(
         actor=actor,
         action=action,
@@ -1453,7 +1550,59 @@ def save_active_study_question_content(
             "final_exam_question_count": validation.final_exam_question_count,
         },
     )
+    _auto_enable_active_study_after_import(actor=actor, sheet=sheet, edition=edition)
     return content
+
+
+def _auto_enable_active_study_after_import(
+    *, actor: User, sheet: LearningObject, edition: str
+) -> bool:
+    """Auto-enable Active Study after a validated question import when unconfigured.
+
+    Creates an enabled ActiveStudySettings row only when no settings row exists
+    yet for the edition (and the edition is not already enabled through
+    inheritance). An existing disabled row represents an explicit administrator
+    choice and is preserved.
+    """
+
+    edition = normalize_edition(edition)
+    if ActiveStudySettings.objects.filter(sheet=sheet, edition=edition).exists():
+        return False
+    if (
+        edition == LOCKIN
+        and ActiveStudySettings.objects.filter(
+            sheet=sheet, edition=UNIVERSITY, enabled=True
+        ).exists()
+    ):
+        return False
+    source_version = source_version_for(sheet)
+    has_pdf = (
+        source_version is not None
+        and LearningObjectAsset.objects.filter(
+            version=source_version,
+            role=primary_role(edition),
+            managed_file__content_type="application/pdf",
+        ).exists()
+    )
+    if not has_pdf:
+        return False
+    total_pages, _ = resolve_total_pdf_pages(
+        settings=None, source_version=source_version, edition=edition
+    )
+    if total_pages is None:
+        return False
+    update_active_study_settings(
+        actor=actor,
+        sheet_id=sheet.id,
+        expected_revision=0,
+        enabled=True,
+        total_pdf_pages=None,
+        excluded_start_pages=None,
+        excluded_end_pages=None,
+        confirm_boundary_change=False,
+        edition=edition,
+    )
+    return True
 
 
 @transaction.atomic
@@ -1467,6 +1616,21 @@ def delete_active_study_question_content(
     )
     if content.revision != expected_revision:
         raise ContentConflictError("This Active Study content changed. Reload and try again.")
+    # Preserve an immutable archive snapshot before removing the live mutable bank row
+    # so historical attempts and analytics never lose their source bank content.
+    ActiveStudyBankVersion.objects.get_or_create(
+        sheet=sheet,
+        difficulty=difficulty_key,
+        revision=content.revision,
+        defaults={
+            "payload": content.payload,
+            "plan_signature": content.plan_signature,
+            "source_version": content.source_version,
+            "checkpoint_question_count": content.checkpoint_question_count,
+            "final_exam_question_count": content.final_exam_question_count,
+            "created_by": content.updated_by,
+        },
+    )
     checkpoint_question_count = content.checkpoint_question_count
     final_exam_question_count = content.final_exam_question_count
     content.delete()

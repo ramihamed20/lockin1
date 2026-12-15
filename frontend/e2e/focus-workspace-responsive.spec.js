@@ -1,3 +1,4 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 
@@ -90,8 +91,7 @@ for (const orientation of ["portrait", "landscape"]) {
       test.setTimeout(60_000);
       await mockAuthenticatedWorkspace(page);
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      await page.goto(ROUTE);
-      await page.getByRole("button", { name: /Normal Study/ }).click();
+      await openNormalReader(page, ROUTE);
       await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
       // The toolbar is the reader's top edge at every size: flush with the top
       // and both sides. Its padding, not a gap, clears the status-bar band.
@@ -122,7 +122,7 @@ for (const orientation of ["portrait", "landscape"]) {
       await page.locator(".workspace-v2-page-number").click();
 
       // The pen palette is the widest surface the toolbar can open.
-      const pen = page.locator('[data-workspace-tool="pen"]');
+      const pen = page.locator('.workspace-v2-toolbar button[data-workspace-tool="pen"]');
       await pen.scrollIntoViewIfNeeded();
       await pen.click();
       await expect(page.locator("#workspace-pen-options")).toBeVisible();
@@ -178,10 +178,8 @@ for (const viewport of [
   test(`the workspace keeps a stable fixed toolbar at ${viewport.name}`, async ({ page }) => {
     await mockAuthenticatedWorkspace(page);
     await page.setViewportSize(viewport);
-    await page.goto(ROUTE);
-    await page.getByRole("button", { name: /Normal Study/ }).click();
+    await openNormalReader(page, ROUTE);
     await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
-    await auditViewport(page, viewport);
     await auditViewport(page, viewport);
     await expect(page.locator(".workspace-v2-toolbar")).toHaveCSS("overflow-x", "hidden");
   });
@@ -190,8 +188,7 @@ for (const viewport of [
 test("writing controls open immediately and preserve tool state while every secondary tool remains reachable", async ({ page }) => {
   await mockAuthenticatedWorkspace(page);
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   const pen = page.locator('.workspace-v2-toolbar [data-workspace-tool="pen"]');
   await pen.click();
   await page.getByRole("slider", { name: "Thickness" }).fill("9");
@@ -240,8 +237,7 @@ test("the iPad toolbar keeps direct tools, quick colors, and Active Study usable
   test.setTimeout(60_000);
   await mockAuthenticatedWorkspace(page);
   await page.setViewportSize({ width: 834, height: 1194 });
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
   const toolbar = page.locator(".workspace-v2-toolbar");
   await expect(toolbar).toHaveCSS("border-radius", "0px");
@@ -325,7 +321,11 @@ test("the iPad toolbar keeps direct tools, quick colors, and Active Study usable
   await shapes.click();
   await expect(page.getByRole("dialog", { name: "Shape options" })).toBeVisible();
   await expect.poll(() => page.locator("#workspace-shapes-options").evaluate((node) => node.scrollTop)).toBe(0);
-  await expect(page.getByRole("group", { name: "Shape type" }).getByRole("button")).toHaveCount(9);
+  const shapeChoices = page.getByRole("group", { name: "Shape type" });
+  await expect(shapeChoices.getByRole("button")).toHaveCount(12);
+  for (const label of ["Zigzag", "Filled ellipse", "Crossed star"]) {
+    await expect(shapeChoices.getByRole("button", { name: label, exact: true })).toBeVisible();
+  }
   await expect.poll(() => page.getByRole("dialog", { name: "Shape options" }).evaluate((node) => getComputedStyle(node).opacity)).toBe("1");
   await page.screenshot({ path: testInfo.outputPath("ipad-shapes-options-night.png") });
   await page.keyboard.press("Escape");
@@ -363,8 +363,8 @@ test("the iPad toolbar keeps direct tools, quick colors, and Active Study usable
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.evaluate(() => { document.documentElement.dataset.theme = "day"; });
   await expect(toolbar.locator(".workspace-v2-tool-caption")).toHaveCount(0);
-  await expect.poll(() => toolbar.locator(".workspace-v2-tool-indicator").evaluate((node) => getComputedStyle(node).opacity)).toBe("1");
-  await expect.poll(() => toolbar.locator(".workspace-v2-tool-indicator").evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  await expect.poll(() => toolbar.locator(".workspace-v2-tool-indicator").evaluate((node) => getComputedStyle(node).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  await expect.poll(() => toolbar.locator(".workspace-v2-tool-indicator").evaluate((node) => getComputedStyle(node).boxShadow)).toBe("none");
   await expect.poll(async () => toolbar.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath("ipad-landscape-day.png") });
 });
@@ -372,11 +372,10 @@ test("the iPad toolbar keeps direct tools, quick colors, and Active Study usable
 test("the contextual inspector overlays the reader and preserves page and zoom", async ({ page }) => {
   await mockAuthenticatedWorkspace(page);
   await page.setViewportSize({ width: 834, height: 1194 });
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-label", "PDF page 1 of 41");
   const before = await page.locator(".workspace-v2-document-stage").evaluate((node) => ({ height: node.clientHeight, zoom: getComputedStyle(document.querySelector(".workspace-v2-a4-document")).getPropertyValue("--workspace-a4-zoom") }));
-  const pen = page.locator('[data-workspace-tool="pen"]');
+  const pen = page.locator('.workspace-v2-toolbar button[data-workspace-tool="pen"]');
   await pen.click();
   await expect(page.getByRole("dialog", { name: "Pen options" })).toBeVisible();
   const opened = await page.locator(".workspace-v2-document-stage").evaluate((node) => ({ height: node.clientHeight, zoom: getComputedStyle(document.querySelector(".workspace-v2-a4-document")).getPropertyValue("--workspace-a4-zoom") }));

@@ -1,10 +1,13 @@
 /** Shared Focus Workspace interaction and rendering limits. */
 export const WORKSPACE_ZOOM = Object.freeze({
   minimum: 0.5,
+  overviewMinimum: 0.25,
   maximum: 5,
   catalogMaximum: 5,
-  wheelSensitivity: 0.00075,
-  wheelSettleMs: 150
+  pinchSensitivity: .48,
+  wheelSensitivity: 0.0004,
+  wheelMaximumDelta: 240,
+  wheelSettleMs: 120
 });
 
 export const WORKSPACE_GESTURE = Object.freeze({
@@ -31,7 +34,7 @@ export const WORKSPACE_RENDER = Object.freeze({
   maximumTabletCanvasPixels: 3_000_000,
   maximumCatalogCanvasEdge: 3200,
   maximumStudyCanvasPixels: 10_000_000,
-  maximumInkCanvasPixels: 6_000_000,
+  maximumInkCanvasPixels: 8_000_000,
   // The detail canvas covers only what is on screen (at most a page or two),
   // so it can afford a full screen of pixels where page bitmaps cannot.
   maximumPhoneDetailCanvasPixels: 4_000_000,

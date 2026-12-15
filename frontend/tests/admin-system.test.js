@@ -94,19 +94,9 @@ test("Content Studio uses the content capability rather than the overview capabi
   assert.equal(canAccessRoute(user, "/operations/admin/content", { capabilities: ["overview.view"] }), false);
 });
 
-test("Creator Studio follows the shared hidden visual-page-heading default", async () => {
-  const [pageComponent, operationsPage] = await Promise.all([
-    readFile(new URL("../src/components/ui/index.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/pages/OperationsAdmin.jsx", import.meta.url), "utf8")
-  ]);
-
-  assert.match(pageComponent, /showHeading\s*=\s*false/);
-  assert.match(pageComponent, /showHeading\s*&&\s*<header className="section-heading">/);
-  // The Studio top bar renders the page's one <h1>, so the Page fallback
-  // heading is switched off rather than duplicated.
-  assert.match(operationsPage, /<Page title="Creator Studio" showHeading=\{false\} headingHandled>/);
-  assert.match(operationsPage, /<header className="studio-header">[\s\S]*?<h1>/);
-  assert.doesNotMatch(operationsPage, /Creator Studio" subtitle=/);
+test("Admin workspace owns a single main heading", async () => {
+  const layout = await readFile(new URL("../src/features/admin/AdminLayout.jsx", import.meta.url), "utf8");
+  assert.equal(layout.match(/<h1>/g)?.length, 1);
 });
 
 test("student directory filters stay server-side", async () => {
@@ -144,4 +134,13 @@ test("configuration changes use Django's versioned PATCH contract and content ac
   const user = { id: USER_ID, roles: ["student"] };
   assert.equal(canAccessRoute(user, "/creator/content", { capabilities: ["content.view"] }), true);
   assert.equal(canAccessRoute(user, "/creator/content", { capabilities: ["assessments.view"] }), false);
+});
+
+test("question checks distinguish repeated prompts from a different answer key", async () => {
+  const { questionAudit } = await import("../src/features/admin/content/questionAudit.js");
+  const row = { sheet_id: "s", question_type: "single_choice", question: " Why  B? ", choices: [{ text: "B", is_correct: true }] };
+  const audit = questionAudit([row, { ...row, question: "why b?", choices: [{text: "C", is_correct: true}] }, {...row, sheet_id: "other"}]);
+  assert.equal(audit.duplicates.length, 1);
+  assert.equal(audit.duplicates[0].answers.size, 2);
+  assert.equal(audit.missingPage, 3);
 });

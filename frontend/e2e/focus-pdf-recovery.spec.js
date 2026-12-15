@@ -1,3 +1,4 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
@@ -35,8 +36,7 @@ async function mockWorkspace(page) {
 test("returning from another app repaints reclaimed PDF bitmaps without reloading the sheet", async ({ page }) => {
   await mockWorkspace(page);
   await page.setViewportSize({ width: 834, height: 1194 });
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   const front = page.locator('[data-pdf-page="1"] .workspace-v2-a4-canvas.is-visible');
   await expect.poll(() => front.evaluate((canvas) => canvas.width), { timeout: 20_000 }).toBeGreaterThan(0);
   const originalSize = await front.evaluate((canvas) => [canvas.width, canvas.height]);
@@ -84,8 +84,7 @@ test("returning from another app repaints reclaimed PDF bitmaps without reloadin
 test("backgrounding releases PDF raster memory and restores the same reading position", async ({ page }) => {
   await mockWorkspace(page);
   await page.setViewportSize({ width: 834, height: 1194 });
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   const front = page.locator('[data-pdf-page="1"] .workspace-v2-a4-canvas.is-visible');
   await expect.poll(() => front.evaluate((canvas) => canvas.width), { timeout: 20_000 }).toBeGreaterThan(0);
   const stage = page.locator(".workspace-v2-document-stage");
@@ -126,8 +125,7 @@ for (const failure of ["unavailable", "lost"]) test(`a ${failure} foreground can
       return original.call(this, kind, ...args);
     };
   }, { failure });
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   const retry = page.getByRole("button", { name: "Retry page 1", exact: true });
   await expect(retry).toBeVisible();
   // An unavailable canvas on one page cannot strand the shared render queue.
@@ -158,8 +156,7 @@ test("a PDF that fails to load explains itself and retries without duplicating r
   });
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
 
   // The reader is told what happened rather than left with a blank sheet.
   const failure = page.locator(".workspace-v2-a4-status[role='alert']");
@@ -201,8 +198,7 @@ test("a PDF that never arrives still offers a way forward", async ({ page }) => 
   });
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study/ }).click();
+  await openNormalReader(page, ROUTE);
   await expect(page.getByText("This PDF is taking longer than usual.")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Retry PDF" })).toBeVisible();
 });

@@ -43,7 +43,7 @@ export const STARTUP_CHECK_DELAY_MS = 3000;
 export const UPDATE_REQUEST_TIMEOUT_MS = 20 * 1000;
 /** The new worker precaches the whole app shell before it can wait. */
 export const INSTALL_WAIT_TIMEOUT_MS = 90 * 1000;
-export const ACTIVATION_TIMEOUT_MS = 15 * 1000;
+export const ACTIVATION_TIMEOUT_MS = 30 * 1000;
 /** "Later" hides the global prompt for this long. Settings still offers it. */
 export const LATER_COOLDOWN_MS = 4 * 60 * 60 * 1000;
 
@@ -126,6 +126,9 @@ export function createUpdateManager(overrides = {}) {
   let dismissedUntil = 0;
   let hadController = false;
   let controllerChanged = false;
+  /** @type {ServiceWorker | null} */
+  let initialActive = null;
+  const watchedWorkers = new WeakSet();
   /** @type {Array<() => void>} */
   const teardown = [];
 
@@ -153,17 +156,40 @@ export function createUpdateManager(overrides = {}) {
     environment().reload();
   }
 
+  function checkCanPublish() {
+    return !applying && !reloading && !controllerChanged && snapshot.status !== UPDATE_STATUS.UPDATING && snapshot.status !== UPDATE_STATUS.RELOAD_REQUIRED;
+  }
+
+  function markExternalActivation() {
+    controllerChanged = true;
+    if (applying) return;
+    set({ status: UPDATE_STATUS.RELOAD_REQUIRED, dismissed: false, error: "" });
+  }
+
   function syncFromRegistration() {
     if (!registration) return;
+    if (registration.waiting) watchInstallingWorker(registration.waiting);
+    if (!initialActive && registration.active) initialActive = registration.active;
+    if (initialActive && registration.active && registration.active !== initialActive && hadController) {
+      markExternalActivation();
+      return;
+    }
     if (snapshot.status === UPDATE_STATUS.UPDATING || snapshot.status === UPDATE_STATUS.RELOAD_REQUIRED) return;
     if (hasUpdate()) set({ status: UPDATE_STATUS.AVAILABLE, error: "" });
   }
 
   function watchInstallingWorker(worker) {
-    if (!worker || typeof worker.addEventListener !== "function") return;
+    if (!worker || typeof worker.addEventListener !== "function" || watchedWorkers.has(worker)) return;
+    watchedWorkers.add(worker);
     worker.addEventListener("statechange", () => {
       if (worker.state === "installed") {
         syncFromRegistration();
+      } else if (worker.state === "activated") {
+        if (hadController && initialActive && worker !== initialActive) {
+          markExternalActivation();
+        } else {
+          initialActive = worker;
+        }
       } else if (worker.state === "redundant" && snapshot.status === UPDATE_STATUS.CHECKING && !inFlight) {
         // The download failed part-way. The running build is untouched.
         set({ status: hasUpdate() ? UPDATE_STATUS.AVAILABLE : UPDATE_STATUS.ERROR, error: hasUpdate() ? "" : "download-failed" });
@@ -185,6 +211,9 @@ export function createUpdateManager(overrides = {}) {
         if (worker.state !== "installing") done();
       }
       worker.addEventListener("statechange", onChange);
+      // The other client may have completed installation between the first
+      // state read and subscription. Do not wait for an event already fired.
+      onChange();
     });
   }
 
@@ -206,6 +235,7 @@ export function createUpdateManager(overrides = {}) {
    * @returns {Promise<void>}
    */
   function check({ manual = false, force = false } = {}) {
+    if (!manual && environment().document?.visibilityState === "hidden") return Promise.resolve();
     if (inFlight) {
       if (!manual || inFlightManual) return inFlight;
       // A deployment may have changed after the automatic request started.
@@ -248,6 +278,9 @@ export function createUpdateManager(overrides = {}) {
       try {
         await withTimeout(target.update(), UPDATE_REQUEST_TIMEOUT_MS);
         await waitForInstall(target.installing);
+        // An automatic check started before the click must not overwrite an
+        // explicit activation or a reload-required notice in a second window.
+        if (!checkCanPublish()) return;
         if (hasUpdate()) {
           set({ status: UPDATE_STATUS.AVAILABLE, lastCheckedAt: environment().now() });
         } else if (target.installing) {
@@ -258,7 +291,13 @@ export function createUpdateManager(overrides = {}) {
           set({ status: UPDATE_STATUS.UP_TO_DATE, lastCheckedAt: environment().now() });
         }
       } catch {
-        if (environment().isOffline()) {
+        if (!checkCanPublish()) return;
+        // Another tab can finish installation while this tab’s update()
+        // rejects or times out. The registration is authoritative: never
+        // overwrite an actually available update with a stale check error.
+        if (hasUpdate()) {
+          set({ status: UPDATE_STATUS.AVAILABLE, lastCheckedAt: environment().now(), error: "" });
+        } else if (environment().isOffline()) {
           set({ status: UPDATE_STATUS.OFFLINE });
         } else if (manual) {
           set({ status: UPDATE_STATUS.ERROR, error: "check-failed" });
@@ -304,13 +343,13 @@ export function createUpdateManager(overrides = {}) {
     set({ status: UPDATE_STATUS.UPDATING, dismissed: false, error: "" });
     applying = new Promise((resolve) => {
       let settled = false;
-      let activationRequests = 0;
+      const requestedWorkers = new Set();
       const finish = (reload) => {
         if (settled) return;
         settled = true;
         win.clearTimeout(timer);
         win.clearInterval(poll);
-        waiting.removeEventListener?.("statechange", onWorkerStateChange);
+        requestedWorkers.forEach(worker => worker.removeEventListener?.("statechange", onWorkerStateChange));
         nav.serviceWorker?.removeEventListener?.("controllerchange", onControllerChange);
         if (reload) {
           reloadOnce();
@@ -328,7 +367,7 @@ export function createUpdateManager(overrides = {}) {
         // can be served by the old worker. Wait for the new controller or
         // the worker's actual "activated" state.
         return (Boolean(controller) && controller !== originalController)
-          || waiting.state === "activated";
+          || [...requestedWorkers].some(worker => worker.state === "activated");
       };
       const onControllerChange = () => finish(true);
       const onWorkerStateChange = () => {
@@ -342,20 +381,26 @@ export function createUpdateManager(overrides = {}) {
         if (settled) return;
         if (workerTookOver()) {
           finish(true);
-        } else if (registration?.waiting === waiting && waiting.state === "installed" && activationRequests < 3) {
-          // Chromium can lose the first message during a simultaneous
-          // service-worker update check in another open tab. Retry briefly,
-          // never asking the other tab to reload.
-          activationRequests += 1;
+        } else {
+          // A concurrent update check may replace the original waiting worker.
+          // Follow the current registration while this explicit request is live.
+          const candidate = registration?.waiting;
+          if (!candidate || candidate.state !== "installed") return;
+          if (!requestedWorkers.has(candidate)) {
+            requestedWorkers.add(candidate);
+            candidate.addEventListener?.("statechange", onWorkerStateChange);
+          }
           try {
-            waiting.postMessage({ type: "SKIP_WAITING" });
+            candidate.postMessage({ type: "SKIP_WAITING" });
           } catch {
-            finish(false);
+            // A redundant worker can disappear between reading and messaging
+            // it. Retry the current registration instead of dropping the tap.
           }
         }
       };
       const timer = win.setTimeout(() => finish(workerTookOver()), ACTIVATION_TIMEOUT_MS);
       const poll = win.setInterval(requestActivation, 2000);
+      requestedWorkers.add(waiting);
       waiting.addEventListener?.("statechange", onWorkerStateChange);
       nav.serviceWorker?.addEventListener?.("controllerchange", onControllerChange);
       // Send only to the waiting worker of our registration, not the plugin's
@@ -390,7 +435,12 @@ export function createUpdateManager(overrides = {}) {
       refreshDismissal();
       void check();
     };
-    const onVisibility = () => { if (doc.visibilityState === "visible") automatic(); };
+    const onVisibility = () => {
+      if (doc.visibilityState === "visible") {
+        syncFromRegistration();
+        automatic();
+      }
+    };
     const onOnline = () => {
       if (snapshot.status === UPDATE_STATUS.OFFLINE) set({ status: UPDATE_STATUS.IDLE });
       refreshDismissal();
@@ -429,8 +479,10 @@ export function createUpdateManager(overrides = {}) {
     if (!nextRegistration || registration === nextRegistration) return;
     registration = nextRegistration;
     hadController = Boolean(environment().navigator.serviceWorker?.controller);
+    initialActive = nextRegistration.active || null;
     registration.addEventListener?.("updatefound", () => watchInstallingWorker(registration.installing));
     watchInstallingWorker(registration.installing);
+    watchInstallingWorker(registration.waiting);
     syncFromRegistration();
     installTriggers();
   }

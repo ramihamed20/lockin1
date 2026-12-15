@@ -195,7 +195,7 @@ html.ix-hover .workspace-v2-settings-action:not(:disabled):hover { background: c
 .workspace-v2-settings-content .workspace-v2-tool-range { width: 100%; margin-top: 4px; }
 /* Bottom-start keeps the reader dock clear of the Active Study checkpoint,
    which docks bottom-centre on desktop and bottom-end on small screens. */
-.workspace-v2-page-dock { position: absolute; z-index: 6; inset-inline-start: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); display: grid; justify-items: start; gap: 6px; }
+.workspace-v2-page-dock { position: absolute; z-index: 7; inset-inline-start: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); display: grid; justify-items: start; gap: 6px; }
 .workspace-v2-settings-note { margin: 0 4px 6px; padding: 7px 9px; border-radius: var(--workspace-toolbar-radius); color: var(--workspace-on-accent); background: var(--workspace-gold); font-size: .66rem; font-weight: 700; }
 .workspace-v2-settings-confirm { display: grid; gap: 7px; margin: 2px 4px 6px; padding: 9px; border: 1px solid var(--workspace-control-border); border-radius: var(--workspace-toolbar-radius); background: color-mix(in srgb, var(--purple) 13%, transparent); }
 .workspace-v2-settings-confirm p { margin: 0; color: var(--workspace-chrome-text); font-size: .68rem; line-height: 1.45; }
@@ -216,6 +216,7 @@ html.ix-hover .workspace-v2-settings-action:not(:disabled):hover { background: c
 .workspace-v2-zoom-control output { min-width: 52px; color: #eef1fb; font-size: .7rem; font-variant-numeric: tabular-nums; font-weight: 700; text-align: center; }
 .workspace-v2-save-warning { position: absolute; z-index: 7; inset-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 40px); display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 8px 10px; border-radius: 9px; color: #2a1206; background: #f3ba55; box-shadow: 0 6px 14px rgba(0,0,0,.3); pointer-events: none; font-size: .68rem; font-weight: 700; }
 .workspace-v2-toast { position: absolute; z-index: 6; inset-inline-start: 50%; bottom: max(10px, env(safe-area-inset-bottom)); max-width: min(420px, calc(100% - 130px)); margin: 0; padding: 7px 11px; border-radius: 9px; color: #e9edfb; background: rgba(13,19,39,.94); box-shadow: 0 4px 12px rgba(0,0,0,.34); transform: translateX(-50%); pointer-events: none; font-size: .68rem; text-align: center; animation: workspace-options-in 150ms cubic-bezier(.16,1,.3,1); }
+.workspace-v2-toast .action-confirmed-icon { margin-inline-end: .4em; vertical-align: middle; }
 .workspace-v2-document-stage { min-width: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; scrollbar-width: none; touch-action: none; padding: 10px 0 0; background: #090f1e; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* The stage is a physical canvas: its scroll axis runs left-to-right in every
    reading direction, as the zoom anchor, scroll bounds, pan and momentum all
@@ -239,7 +240,7 @@ html.ix-hover .workspace-v2-settings-action:not(:disabled):hover { background: c
 .workspace-v2-a4-live-layer.is-live-pinching { will-change: transform; }
 .workspace-v2-a4-document { position: absolute; top: 0; left: 0; display: grid; justify-items: center; width: max-content; gap: var(--workspace-a4-page-gap); padding: 0; overflow-anchor: none; transform-origin: 0 0; }
 .workspace-v2-a4-document.is-horizontal { display: flex; align-items: flex-start; direction: ltr; }
-.workspace-v2-a4-page { position: relative; flex: 0 0 auto; overflow: hidden; overflow-anchor: none; color: #11162a; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.24); contain: layout paint style; content-visibility: auto; }
+.workspace-v2-a4-page { position: relative; flex: 0 0 auto; overflow: hidden; overflow-anchor: none; color: #11162a; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.24); contain: layout style; }
 .workspace-v2-a4-page.is-virtual.is-background-lined { background-image: repeating-linear-gradient(to bottom, transparent 0 39px, #dbe5ef 39px 40px); }
 .workspace-v2-a4-page.is-virtual.is-background-grid { background-image: linear-gradient(to right, #e5ebf1 1px, transparent 1px), linear-gradient(to bottom, #e5ebf1 1px, transparent 1px); background-size: 40px 40px; }
 .workspace-v2-a4-page.is-virtual.is-background-dot { background-image: radial-gradient(circle, #becbd8 1px, transparent 1.5px); background-size: 32px 32px; }
@@ -258,14 +259,18 @@ html.ix-hover .workspace-v2-settings-action:not(:disabled):hover { background: c
 .workspace-v2-a4-status p { margin: 0; }
 .workspace-v2-a4-status button { min-width: 112px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 9px; color: #fff; background: #7650ed; cursor: pointer; }
 .workspace-v2-document > :not(.workspace-v2-annotation-layer) { position: relative; z-index: 1; }
-.workspace-v2-annotation-layer { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.workspace-v2-annotation-layer { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; shape-rendering: geometricPrecision; text-rendering: geometricPrecision; }
+.workspace-v2-a4-page > .workspace-v2-annotation-layer { --workspace-ink-raster-scale: clamp(1.5, var(--workspace-a4-zoom, 1), 2.5); inset: 0 auto auto 0; width: calc(100% * var(--workspace-ink-raster-scale)); height: calc(100% * var(--workspace-ink-raster-scale)); transform: scale(calc(1 / var(--workspace-ink-raster-scale))); transform-origin: 0 0; }
 /* Cropped ink canvases set their own left/top/size. Never constrain both
    horizontal edges: in RTL an over-constrained absolute box ignores left and
    pins the live stroke to the right until the saved SVG replaces it. */
-.workspace-v2-live-annotation-canvas { position: absolute; z-index: 4; top: 0; left: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.workspace-v2-live-annotation-canvas,
+.workspace-v2-document > .workspace-v2-live-annotation-canvas { position: absolute; z-index: 4; top: 0; left: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.workspace-v2-live-annotation-canvas[data-under-ink] { z-index: 2; }
+.workspace-v2-document-stage[data-horizontal-pan-locked] { overflow-x: hidden; }
 /* Pointer ink: above the live stroke, never saved. */
 .workspace-v2-transient-ink-canvas { position: absolute; z-index: 5; top: 0; left: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
-.workspace-v2-stylus-hover { position: fixed; z-index: 5; top: 0; left: 0; border: 1px solid rgba(20, 28, 48, .72); border-radius: 50%; background: rgba(255, 255, 255, .34); opacity: 0; pointer-events: none; will-change: transform, width, height; }
+.workspace-v2-stylus-hover { position: fixed; z-index: 5; top: 0; left: 0; border: 1px solid rgba(20, 28, 48, .72); border-radius: 50%; background: rgba(255, 255, 255, .34); opacity: 0; pointer-events: none; will-change: transform; }
 .workspace-v2-stylus-hover[data-tool="eraser"] { border-color: rgba(118, 80, 237, .82); background: rgba(118, 80, 237, .12); }
 /* The eraser outline is the exact erase disc: border-box keeps the ring inside
    the diameter, and a faint light halo keeps it legible over dark ink. */
@@ -1438,7 +1443,6 @@ html.ix-hover .workspace-v2-action-popover .workspace-v3-menu-list > button:not(
 [dir="rtl"] .workspace-v2-page-navigator { transform-origin: left top; }
 .workspace-v2-quiz-progress span { transition: width var(--motion-panel-duration) var(--motion-enter-ease); }
 
-@keyframes workspace-motion-enter { from { opacity: .78; } to { opacity: 1; } }
 @keyframes workspace-motion-toolbar { from { opacity: .55; transform: translateY(-5px) scale(.992); } to { opacity: 1; transform: none; } }
 @keyframes workspace-motion-modal { from { opacity: 0; transform: translateY(6px) scale(.975); } to { opacity: 1; transform: none; } }
 @keyframes workspace-motion-reveal { from { opacity: .25; transform: translateY(5px); } to { opacity: 1; transform: none; } }
@@ -1451,7 +1455,6 @@ html.ix-hover .workspace-v2-action-popover .workspace-v3-menu-list > button:not(
 @keyframes workspace-inspector-exit-compact { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-3px) scale(.99); } }
 
 @media (prefers-reduced-motion: no-preference) {
-  .workspace-v2 { animation: workspace-motion-enter var(--motion-page-duration) var(--motion-enter-ease) both; }
   .workspace-v2-toolbar { animation: workspace-motion-toolbar var(--motion-panel-duration) var(--motion-enter-ease) both; }
   .workspace-v2-toolbar-actions,
   .workspace-v3-quick-colors { animation: workspace-motion-selection var(--motion-control-duration) var(--motion-enter-ease) 45ms both; }
@@ -1566,5 +1569,58 @@ html.ix-hover .workspace-v2-action-popover .workspace-v3-menu-list > button:not(
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 8px;
+  }
+}
+
+.workspace-v2.is-reading-mode .workspace-v2-toolbar.workspace-reading-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+}
+
+.workspace-reading-toolbar [data-reading-mode-toggle] {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  border-radius: 12px;
+}
+
+.workspace-v2-page-dock-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workspace-v2 .workspace-reading-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 36px;
+  inline-size: 36px;
+  min-block-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1), background-color 160ms ease, color 160ms ease;
+}
+
+.workspace-v2 .workspace-reading-mode-toggle:active:not(:disabled) {
+  transform: scale(.93);
+}
+
+@media (pointer: coarse) {
+  .workspace-v2 .workspace-reading-mode-toggle {
+    min-inline-size: 44px;
+    inline-size: 44px;
+    min-block-size: 44px;
+    block-size: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-v2 .workspace-reading-mode-toggle {
+    transition: none;
   }
 }

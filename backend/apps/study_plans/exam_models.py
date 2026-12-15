@@ -103,17 +103,20 @@ class ExamPeriod(models.Model):
 
 
 def valid_carryover_pair(period: ExamPeriod, source: ExamPeriod) -> bool:
-    return bool(
+    if not (
         period.pk != source.pk
         and period.cohort_id
         and source.cohort_id
-        and period.cohort.code == "year-2"
-        and source.cohort.code == "year-1"
+        and period.cohort_id != source.cohort_id
         and period.cohort.program_id == source.cohort.program_id
-        and period.cohort.program.code.startswith("dentistry")
         and period.institution_id == source.institution_id
         and period.kind == source.kind
-    )
+    ):
+        return False
+    # Data-driven academic progression: higher cohort position carries over a lower cohort.
+    if period.cohort.position != source.cohort.position:
+        return period.cohort.position > source.cohort.position
+    return period.cohort.code == "year-2" and source.cohort.code == "year-1"
 
 
 def validate_exam_subject(period: ExamPeriod, subject: CatalogSubject) -> None:

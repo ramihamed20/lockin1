@@ -32,11 +32,11 @@
     --ix-ring-width: 2px;
     --ix-ring-offset: 2px;
 
-    --ix-press-scale: 0.97;
-    --ix-press-brightness: 1.14;
-    --ix-press-duration: 90ms;
-    --ix-release-duration: 190ms;
-    --ix-press-easing: cubic-bezier(0.2, 0, 0, 1);
+    --ix-press-scale: 0.985;
+    --ix-press-brightness: 1.04;
+    --ix-press-duration: 140ms;
+    --ix-release-duration: 240ms;
+    --ix-press-easing: var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1));
 
     --ix-hover-surface: color-mix(in srgb, var(--color-text-primary, #fff) 7%, transparent);
     --ix-selected-surface: color-mix(in srgb, var(--color-primary) 14%, transparent);
@@ -50,7 +50,7 @@
   /* Light themes press *into* the surface instead of lifting out of it, and
      need a slightly stronger tint to stay legible on white. */
   :root:is([data-theme="light"], [data-theme="day"], [data-theme="dawn"], [data-theme="sunset"]) {
-    --ix-press-brightness: 0.94;
+    --ix-press-brightness: 0.97;
     --ix-hover-surface: color-mix(in srgb, var(--color-primary) 8%, transparent);
     --ix-selected-surface: color-mix(in srgb, var(--color-primary) 12%, transparent);
     --ix-selected-surface-strong: color-mix(in srgb, var(--color-primary) 18%, transparent);
@@ -106,9 +106,21 @@
   }
 
   [data-ix-pressed] {
-    transform: scale(var(--ix-press-scale));
     filter: brightness(var(--ix-press-brightness));
     transition-duration: var(--ix-press-duration);
+  }
+
+  /* A separate scale channel preserves existing geometry and keeps the same
+     continuous visual trajectory when an input reverses. */
+  [data-ix-soft-press] {
+    scale: var(--ix-soft-scale, 1);
+    transition-property: background-color, border-color, color, box-shadow, transform, filter, opacity;
+  }
+  [data-ix-soft-press][data-ix-pressed] {
+    transform: var(--ix-rest-transform, none);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-ix-soft-press] { scale: none; }
   }
 
   /* Rows, cards and full-width surfaces need a far smaller compression than a
@@ -119,7 +131,7 @@
 
   /* Solid, high-chroma fills darken under the finger instead of blowing out. */
   :where(.btn-primary, .auth-submit-btn, .btn-danger, .lockin-setup-start, [data-ix-tone="solid"], [data-ix-selected], [data-ix-current], .active, .is-active, .selected, .is-selected)[data-ix-pressed] {
-    --ix-press-brightness: 0.94;
+    --ix-press-brightness: 0.97;
   }
 
   /* An element can decline movement entirely (drag handles, canvas tools). */
@@ -578,7 +590,6 @@
   .sidebar .nav-btn[aria-current="page"] {
     background-color: color-mix(in srgb, var(--color-primary) 13%, var(--surface));
     box-shadow: none;
-    outline: none;
   }
   .progress-mobile-nav [role="tab"],
   .rank-mode .rank-mode-periods [role="tab"] {
@@ -624,11 +635,36 @@
   min-height: 48px;
   min-block-size: 48px;
 }
-:root .sidebar .nav-btn[aria-current="page"] {
+:root .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"] {
   background-color: color-mix(in srgb, var(--color-primary, #3b82f6) 14%, var(--surface, #ffffff)) !important;
   background-image: none;
   box-shadow: none;
-  outline: none;
+}
+
+/* iPad / tablet side rail: keep icon buttons clean without a background halo or pill. */
+@media (min-width: 640px) and (min-height: 560px) and (pointer: coarse),
+  (min-width: 640px) and (max-width: 1199px) and (min-height: 560px) {
+  :root .app-shell--rail .sidebar .nav-btn,
+  :root .app-shell--rail .sidebar .nav-btn:hover,
+  :root .app-shell--rail .sidebar .nav-btn.active,
+  :root .app-shell--rail .sidebar .nav-btn[aria-current="page"],
+  :root .app-shell--rail .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"],
+  :root .app-shell--rail .sidebar .rail-expand,
+  :root .app-shell--rail .sidebar .rail-expand:hover {
+    background: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  :root .app-shell--rail .sidebar .nav-btn.active,
+  :root .app-shell--rail .sidebar .nav-btn[aria-current="page"] {
+    color: var(--accent-text, var(--color-primary));
+    font-weight: 650;
+  }
+  :root .app-shell--rail .sidebar .ix-glider {
+    display: none !important;
+  }
 }
 
 /* Desktop account menu still works if the native Popover top-layer API is unavailable. */
@@ -636,4 +672,23 @@
   display: block;
   position: fixed;
   z-index: 100000;
+}
+
+/* Expanded navigation follows the clean tablet rail: no coloured pill,
+   gradient, glow or press brightness behind any destination icon. */
+:root .mobile-drawer .drawer-navigation .nav-btn,
+:root .mobile-drawer .drawer-navigation .nav-btn:is(:hover, :active, .active, [aria-current="page"], [data-motion6-drawer-choice], [data-ix-pressed]) {
+  background: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+:root .mobile-drawer .drawer-navigation .nav-btn > svg {
+  filter: none !important;
+  box-shadow: none !important;
+}
+:root .mobile-drawer .drawer-navigation .nav-btn:is(.active, [aria-current="page"], [data-motion6-drawer-choice]) {
+  color: var(--accent-text, var(--color-primary));
+  font-weight: 650;
 }

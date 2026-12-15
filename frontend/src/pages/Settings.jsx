@@ -1,15 +1,22 @@
+import "../styles/route-settings.css";
 import { CompanionCard } from "../components/profile/CompanionCard.jsx";
+import AppearanceThemesSection from "../components/settings/AppearanceThemesSection.jsx";
+import LearnFromOthersSettings from "../components/settings/LearnFromOthersSettings.jsx";
 import EmailChangeSettings from "../components/settings/EmailChangeSettings.jsx";
+import SettingsAction from "../components/settings/SettingsAction.jsx";
 import AccountDataExport from "../components/settings/AccountDataExport.jsx";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { accountsApi } from "../api/accounts.js";
+import { storeApi } from "../api/store.js";
+import { clearStoreThemeOverrides, writeAccountThemeCache } from "../lib/themes/storeThemeEngine.js";
 import { motivationApi } from "../api/motivation.js";
 import { Icon } from "../lib/icons.jsx";
 import { useSubscriptionSession } from "../lib/SubscriptionSessionContext.jsx";
 import { appIconOptions, characterOptions, themeOptions } from "../lib/constants.js";
 import { assetPath, normalizeThemeSettings } from "../lib/utils.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
+import { useContentReveal } from "../hooks/useContentReveal.js";
 import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../components/account/AccountFormErrors.jsx";
 import { normalizeAuthError } from "../lib/authValidation.js";
 import { useI18n } from "../components/I18nProvider.jsx";
@@ -43,11 +50,22 @@ import { usePwaUpdates } from "../pwa/usePwaUpdates.js";
 const SECTIONS = SETTINGS_SECTIONS;
 const DEFAULT_WIDE_SECTION = "account";
 
-export default function Settings({ user, onUserUpdate, settings, activeTheme, onSettingsChange, onSignedOut }) {
+export default function Settings({
+  user,
+  onUserUpdate,
+  settings,
+  activeTheme,
+  activeStoreTheme = null,
+  onActiveThemeApplied,
+  onSettingsChange,
+  onSignedOut
+}) {
   const { t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const savingRef = useRef(false);
+  const listScrollRef = useRef(null);
+  const previousViewRef = useRef(null);
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
@@ -55,11 +73,30 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
   const searchParameters = new URLSearchParams(location.search);
   const requestedSection = searchParameters.get("section") || "";
   const deletionToken = searchParameters.get("token") || "";
+  const focusedAction = searchParameters.get("focus") || "";
   const resolved = resolveSettingsSection(requestedSection, deletionToken, searchParameters.get("focus"));
   // With no section named, a phone shows the list; a wide screen shows the
   // list beside the default section. CSS decides which of the two is visible.
   const activeSection = resolved.section || DEFAULT_WIDE_SECTION;
   const view = resolved.section ? "detail" : "root";
+  const detailRef = useContentReveal(view + activeSection);
+
+  // Compact settings share one route but have separate list/detail scroll.
+  // Restore the list before paint, including native browser Back.
+  useLayoutEffect(() => {
+    const previousView = previousViewRef.current;
+    previousViewRef.current = view;
+    if (!window.matchMedia("(max-width: 1099px)").matches || previousView === view) return;
+    const main = document.getElementById("main-content");
+    if (view === "root" && previousView === "detail" && listScrollRef.current) {
+      const { mainTop, windowTop } = listScrollRef.current;
+      main?.scrollTo({ top: mainTop, behavior: "instant" });
+      window.scrollTo({ top: windowTop, behavior: "instant" });
+    } else if (view === "detail") {
+      main?.scrollTo({ top: 0, behavior: "instant" });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [view]);
 
   const handleDeletionConfirmation = useCallback(() => {
     const search = new URLSearchParams(location.search);
@@ -86,12 +123,18 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
           block: "start"
         });
       }
-      heading?.focus({ preventScroll: Boolean(target) });
+      heading?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [location.search, resolved.anchor, resolved.section]);
 
   function openSection(section) {
+    if (view === "root" && window.matchMedia("(max-width: 1099px)").matches) {
+      listScrollRef.current = {
+        mainTop: document.getElementById("main-content")?.scrollTop || 0,
+        windowTop: window.scrollY
+      };
+    }
     const search = new URLSearchParams(location.search);
     search.set("section", section);
     search.delete("focus");
@@ -118,6 +161,13 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
         themePreference: normalized.theme,
         dynamicTheme: normalized.autoTheme
       });
+      if (source.startsWith("theme-") || source === "auto" || source === "reset-default") {
+        clearStoreThemeOverrides();
+        const builtinActive = { source: "builtin", code: normalized.theme, auto_theme: normalized.autoTheme };
+        onActiveThemeApplied?.(builtinActive);
+        if (user?.id) writeAccountThemeCache(user.id, { activeTheme: builtinActive, pendingThemeCode: null });
+        storeApi.applyTheme(source === "reset-default" ? "default" : normalized.theme, normalized.autoTheme).catch(() => {});
+      }
       onUserUpdate(updated);
     } catch (requestError) {
       onSettingsChange(previous);
@@ -128,9 +178,12 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
     }
   }
 
-  const themeValue = settings.autoTheme
-    ? t("settings.autoThemeValue", { name: t(`settings.theme.${activeTheme}`) })
-    : t(`settings.theme.${settings.theme}`);
+  const builtinThemeName = theme => themeOptions.find(option => option.id === theme)?.label || "Night";
+  const themeValue = activeStoreTheme?.source === "store"
+    ? activeStoreTheme.title_en
+    : settings.autoTheme
+      ? t("settings.autoThemeValue", { name: builtinThemeName(activeTheme) })
+      : builtinThemeName(settings.theme);
   const sectionValues = {
     account: user?.username || "",
     appearance: themeValue,
@@ -183,7 +236,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
           <p className="settings-version" dir="ltr">Lockin · {BUILD_INFO.version}</p>
         </nav>
 
-        <div className="settings-v2-detail" id="settings-v2-detail">
+        <div className="settings-v2-detail" id="settings-v2-detail" ref={detailRef}>
           <header className="settings-v2-detail-head">
             <button type="button" className="settings-v2-back" onClick={backToList}>
               <Icon name="chevron-left" size={20} />
@@ -196,7 +249,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
 
           {activeSection === "account" && <section className="settings-v2-section" id="settings-account" aria-labelledby="settings-account-heading">
             <AccountSummary user={user} />
-            <UsernameCard user={user} onUserUpdate={onUserUpdate} />
+            <UsernameCard key={user?.id} user={user} onUserUpdate={onUserUpdate} initialOpen={focusedAction === "username"} />
             <div className="ui-group">
               {["security", "devices", "billing", "privacy"].map(id => <button type="button" className="ui-row" key={id} onClick={() => openSection(id)}>
                 <span className={`ui-row-icon settings-v2-icon settings-v2-icon--${id}`}><Icon name={SECTIONS.find(section => section.id === id).icon} size={18} /></span>
@@ -211,8 +264,8 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
           </section>}
 
           {activeSection === "security" && <section className="settings-v2-section" id="settings-security" aria-labelledby="settings-security-heading">
-            <PasswordCard id="settings-password" headingId="settings-password-heading" />
-            <EmailChangeSettings key={user?.id} email={user?.email} />
+            <PasswordCard key={user?.id} id="settings-password" headingId="settings-password-heading" initialOpen={focusedAction === "password"} />
+            <EmailChangeSettings key={user?.id} email={user?.email} initialOpen={focusedAction === "email"} />
           </section>}
 
           {activeSection === "devices" && <section className="settings-v2-section" id="settings-devices" aria-labelledby="settings-devices-heading">
@@ -244,8 +297,8 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
                         value={option.id}
                         disabled={settings.autoTheme || Boolean(saving)}
                       >
-                        <span className="settings-v2-choice-art"><img src={assetPath(option.preview)} alt={t("settings.themePreviewNamed", { name: t(`settings.theme.${option.id}`) })} width="640" height="640" loading="lazy" decoding="async" /></span>
-                        <span className="settings-v2-choice-label">{t(`settings.theme.${option.id}`)}</span>
+                        <span className="settings-v2-choice-art"><img src={assetPath(option.preview)} alt={t("settings.themePreviewNamed", { name: option.label })} width="640" height="640" loading="lazy" decoding="async" /></span>
+                        <span className="settings-v2-choice-label" lang="en" dir="ltr">{option.label}</span>
                         <small><span dir="ltr">{option.time}</span></small>
                       </RadioOption>
                     );
@@ -259,6 +312,15 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
                 </div>
               </div>
             </div>
+
+            {user?.id && (
+              <AppearanceThemesSection
+                userId={user.id}
+                activeStoreTheme={activeStoreTheme}
+                onActiveThemeChange={onActiveThemeApplied}
+                onResetDefault={() => saveSettings({ ...settings, theme: "night", autoTheme: false }, "reset-default")}
+              />
+            )}
 
             <LanguageCard onUserUpdate={onUserUpdate} />
 
@@ -310,10 +372,14 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
           {activeSection === "notifications" && <section className="settings-v2-section" id="settings-notifications" aria-labelledby="settings-notifications-heading">
             <DevicePushSettings key={`push-${user?.id}`} userId={user?.id} />
             <StudyReminderSettings key={user?.id} userId={user?.id} />
-            <NotificationPreferences userId={user?.id} />
+            <SettingsAction id="settings-notification-preferences" title={t("settings.serverNotifications")} icon="bell">
+              <NotificationPreferences userId={user?.id} />
+            </SettingsAction>
           </section>}
 
           {activeSection === "offline" && user?.id && <OfflineSettings userId={user.id} />}
+
+          {activeSection === "personalization" && user?.id && <LearnFromOthersSettings key={user.id} userId={user.id} />}
 
           {activeSection === "subjects" && canAddSubjects(user) && <AddedSubjectsSettings />}
 
@@ -331,7 +397,7 @@ export default function Settings({ user, onUserUpdate, settings, activeTheme, on
 }
 
 function SettingsCompanion({ userId }) {
-  const xp = useAsyncData((signal) => motivationApi.xpSummary({ signal }), [userId]);
+  const xp = useAsyncData((signal) => motivationApi.xpSummary({ signal }), [userId], { cacheKey: "progress:xp" });
   return <CompanionCard userId={userId} xp={xp.data} xpAvailable={!xp.loading && !xp.error && Boolean(xp.data)} />;
 }
 
@@ -368,7 +434,7 @@ function AccountSubscriptionGroup() {
   </div>;
 }
 
-function UsernameCard({ user, onUserUpdate }) {
+function UsernameCard({ user, onUserUpdate, initialOpen }) {
   const { t } = useI18n();
   const [username, setUsername] = useState(user?.username || "");
   const [saving, setSaving] = useState(false);
@@ -397,8 +463,7 @@ function UsernameCard({ user, onUserUpdate }) {
   const unchanged = username.trim() === (user?.username || "");
 
   return (
-    <div className="ui-group-block settings-v2-block" id="settings-username">
-      <h3 className="ui-group-title" id="settings-username-heading" tabIndex={-1}>{t("settings.changeUsername")}</h3>
+    <SettingsAction id="settings-username" title={t("settings.changeUsername")} icon="user" value={user?.username} initialOpen={initialOpen} busy={saving} onClose={() => { setUsername(user?.username || ""); setError(null); setMessage(""); }}>
       <form className="ui-group settings-v2-form" onSubmit={submit}>
         <label className="field">
           <span>{t("auth.username")}</span>
@@ -424,11 +489,11 @@ function UsernameCard({ user, onUserUpdate }) {
           </button>
         </div>
       </form>
-    </div>
+    </SettingsAction>
   );
 }
 
-function PasswordCard({ id, headingId }) {
+function PasswordCard({ id, headingId, initialOpen }) {
   const { t } = useI18n();
   const [form, setForm] = useState({ currentPassword: "", password: "", passwordConfirm: "" });
   const [saving, setSaving] = useState(false);
@@ -455,8 +520,7 @@ function PasswordCard({ id, headingId }) {
     }
   }
 
-  return <div className="ui-group-block settings-v2-block" id={id}>
-    <h3 className="ui-group-title" id={headingId} tabIndex={-1}>{t("settings.changePassword")}</h3>
+  return <SettingsAction id={id} headingId={headingId} title={t("settings.changePassword")} icon="lock" initialOpen={initialOpen} busy={saving} onClose={() => { setForm({ currentPassword: "", password: "", passwordConfirm: "" }); setError(null); setMessage(""); }}>
     <form className="ui-group settings-v2-form" onSubmit={submit}>
       <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" autoComplete="current-password" value={form.currentPassword} onChange={(event) => setForm((current) => ({ ...current, currentPassword: event.target.value }))} required {...fieldErrorAttributes(error, "current_password", "settings-current-password-error")} /><AccountFieldErrors error={error} field="current_password" id="settings-current-password-error" /></label>
       <label className="field"><span>{t("settings.newPassword")}</span><input type="password" autoComplete="new-password" value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} required {...fieldErrorAttributes(error, "new_password", "settings-new-password-error")} /><AccountFieldErrors error={error} field="new_password" id="settings-new-password-error" /></label>
@@ -467,7 +531,7 @@ function PasswordCard({ id, headingId }) {
         <button className="btn btn-primary compact" type="submit" aria-busy={saving || undefined} disabled={saving}>{saving ? t("settings.updatingPassword") : t("settings.updatePassword")}</button>
       </div>
     </form>
-  </div>;
+  </SettingsAction>;
 }
 
 function AccountDeletionCard({ confirmationToken, onConfirmationHandled }) {
@@ -615,7 +679,7 @@ function LanguageCard({ onUserUpdate }) {
 
 function NotificationPreferences({ userId }) {
   const { t } = useI18n();
-  const preferenceData = useAsyncData(() => motivationApi.notificationPreferences(), [userId]);
+  const preferenceData = useAsyncData(signal => motivationApi.notificationPreferences({ signal }), [userId], { cacheKey: "settings:notifications", freshMs: 0 });
   const [preferences, setPreferences] = useState([]);
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");

@@ -172,6 +172,13 @@ def update_summary(*, user: User, summary_id: Any, changes: SummaryChanges) -> S
             fields.append("pages")
         summary.revision += 1
         summary.save(update_fields=tuple(dict.fromkeys(fields)))
+        if changes.finished is True:
+            from apps.intelligence.backfill import build_sheet_summary_event_kwargs
+            from apps.intelligence.events import emit_learning_event
+            from apps.intelligence.flags import is_flag_enabled
+
+            if is_flag_enabled("intelligence_core"):
+                emit_learning_event(**build_sheet_summary_event_kwargs(summary))
         return summary
 
 

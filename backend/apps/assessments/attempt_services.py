@@ -6,10 +6,12 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import TypeVar
 from uuid import UUID
 
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.education.policies import can_view_academic_node
 from apps.questions.models import QuestionVersion
 from apps.questions.selectors import published_questions
 from apps.review.contracts import QuestionAttemptEvent
@@ -66,16 +68,12 @@ def _sample(items: list[T], count: int) -> list[T]:
     return secrets.SystemRandom().sample(items, count)
 
 
-def _active_quiz_for_update(*, quiz_id: UUID) -> tuple[Quiz, QuizVersion]:
+def _active_quiz(*, quiz_id: UUID) -> tuple[Quiz, QuizVersion]:
     try:
-        quiz = (
-            Quiz.objects.select_for_update(of=("self",))
-            .select_related("published_version__academic_node")
-            .get(
-                id=quiz_id,
-                retired_at__isnull=True,
-                published_version__isnull=False,
-            )
+        quiz = Quiz.objects.select_related("published_version__academic_node").get(
+            id=quiz_id,
+            retired_at__isnull=True,
+            published_version__isnull=False,
         )
     except Quiz.DoesNotExist as error:
         raise AttemptRuleError("Quiz not found.") from error
@@ -138,6 +136,7 @@ def _selected_versions(
     else:
         available_ids = list(
             published_questions(
+                user=user,
                 academic_path=version.academic_node.path,
                 difficulties=difficulties,
             ).values_list("published_version_id", flat=True)
@@ -213,7 +212,9 @@ def start_attempt(
             _finalize_attempt(attempt=existing, submitted_at=started_at, expired=True)
         return AttemptStart(attempt=existing, resumed=True)
 
-    quiz, version = _active_quiz_for_update(quiz_id=quiz_id)
+    quiz, version = _active_quiz(quiz_id=quiz_id)
+    if not can_view_academic_node(user=user, node=version.academic_node):
+        raise PermissionDenied("You do not have access to this assessment.")
     _validate_availability(version=version, now=started_at)
     active = Attempt.objects.filter(user=user, quiz=quiz, status=Attempt.Status.ACTIVE).first()
     if active is not None:
@@ -294,6 +295,19 @@ def _answer_payload(answer: AttemptAnswer | None) -> tuple[list[str], int, int]:
     )
 
 
+def _lock_user_if_deadline_near(*, user: User, attempt_id: UUID, at: datetime) -> bool:
+    """Keep canonical User -> Attempt lock order whenever finalization may lock User."""
+    deadline = (
+        Attempt.objects.filter(id=attempt_id, user=user)
+        .values_list("deadline_at", flat=True)
+        .first()
+    )
+    if deadline is not None and at >= deadline - timedelta(seconds=5):
+        User.objects.select_for_update().only("id").get(id=user.id)
+        return True
+    return False
+
+
 @transaction.atomic
 def save_answer(
     *,
@@ -305,9 +319,12 @@ def save_answer(
     now: datetime | None = None,
 ) -> AttemptAnswer:
     saved_at = now or timezone.now()
+    user_locked = _lock_user_if_deadline_near(user=user, attempt_id=attempt_id, at=saved_at)
     try:
         attempt = (
-            Attempt.objects.select_for_update()
+            # The quiz version is shared by every student. Only this attempt
+            # needs a write lock while saving an answer.
+            Attempt.objects.select_for_update(of=("self",))
             .select_related("quiz_version")
             .get(
                 id=attempt_id,
@@ -319,7 +336,8 @@ def save_answer(
     if attempt.status != Attempt.Status.ACTIVE:
         raise AttemptClosedError("This attempt is already closed.")
     if attempt.deadline_at and saved_at >= attempt.deadline_at:
-        _finalize_attempt(attempt=attempt, submitted_at=saved_at, expired=True)
+        if user_locked:
+            _finalize_attempt(attempt=attempt, submitted_at=saved_at, expired=True)
         raise AttemptClosedError("The server deadline has passed; the attempt was submitted.")
     try:
         attempt_question = AttemptQuestion.objects.get(
@@ -399,6 +417,7 @@ def save_attempt_resume(
 ) -> Attempt:
     """Persist the reader's position with the same monotonic retry contract as answers."""
     saved_at = now or timezone.now()
+    user_locked = _lock_user_if_deadline_near(user=user, attempt_id=attempt_id, at=saved_at)
     try:
         attempt = Attempt.objects.select_for_update().get(id=attempt_id, user=user)
     except Attempt.DoesNotExist as error:
@@ -406,7 +425,8 @@ def save_attempt_resume(
     if attempt.status != Attempt.Status.ACTIVE:
         raise AttemptClosedError("This attempt is already closed.")
     if attempt.deadline_at and saved_at >= attempt.deadline_at:
-        _finalize_attempt(attempt=attempt, submitted_at=saved_at, expired=True)
+        if user_locked:
+            _finalize_attempt(attempt=attempt, submitted_at=saved_at, expired=True)
         raise AttemptClosedError("The server deadline has passed; the attempt was submitted.")
 
     question_count = AttemptQuestion.objects.filter(attempt=attempt).count()
@@ -511,6 +531,19 @@ def _finalize_attempt(*, attempt: Attempt, submitted_at: datetime, expired: bool
                 subject=subject,
             )
         )
+        if selected_ids:
+            from apps.intelligence.backfill import build_attempt_question_event_kwargs
+            from apps.intelligence.events import emit_learning_event
+            from apps.intelligence.flags import is_flag_enabled
+
+            if is_flag_enabled("intelligence_core"):
+                emit_learning_event(
+                    **build_attempt_question_event_kwargs(
+                        question,
+                        selected_option_ids=selected_ids,
+                        submitted_at=submitted_at,
+                    )
+                )
     publish_after_commit(
         QuizAttemptSubmitted(
             attempt_id=attempt.id,
@@ -553,7 +586,7 @@ def submit_attempt(
         return receipt.result
     try:
         attempt = (
-            Attempt.objects.select_for_update()
+            Attempt.objects.select_for_update(of=("self",))
             .select_related("quiz_version")
             .get(
                 id=attempt_id,
@@ -584,7 +617,7 @@ def refresh_attempt_state(*, user: User, attempt_id: UUID, now: datetime | None 
     checked_at = now or timezone.now()
     try:
         attempt = (
-            Attempt.objects.select_for_update()
+            Attempt.objects.select_for_update(of=("self",))
             .select_related("quiz_version")
             .get(
                 id=attempt_id,

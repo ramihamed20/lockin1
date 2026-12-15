@@ -15,7 +15,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - lockin_postgres_data:/var/lib/postgresql/data
+      - lockin_postgres_data:/var/lib/postgresql
 
   backend:
     build:
@@ -34,6 +34,13 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
+      WRITTEN_EXAMS_ENABLED: ${WRITTEN_EXAMS_ENABLED:-false}
+      WRITTEN_AI_ENABLED: ${WRITTEN_AI_ENABLED:-false}
+      WRITTEN_AI_ACCOUNT_ID: ${WRITTEN_AI_ACCOUNT_ID:-}
+      WRITTEN_AI_MODEL: ${WRITTEN_AI_MODEL:-@cf/google/gemma-4-26b-a4b-it}
+      WRITTEN_AI_USER_DAILY_LIMIT: ${WRITTEN_AI_USER_DAILY_LIMIT:-10}
+      WRITTEN_AI_SITE_DAILY_LIMIT: ${WRITTEN_AI_SITE_DAILY_LIMIT:-100}
+      WRITTEN_AI_API_TOKEN: ${WRITTEN_AI_API_TOKEN:-}
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://127.0.0.1:5173}
       # Keep local Docker checkout policy aligned with Django and the deployment environment.
       ACCOUNT_POLICY_VERSION: ${ACCOUNT_POLICY_VERSION:-2026.10}

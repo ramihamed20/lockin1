@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
+
+test.use({ serviceWorkers: "block" });
 
 // Ink controls retain their behavior while captions and repeated rows are compacted.
 
@@ -8,7 +11,7 @@ const ROUTE = "/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace";
 
 async function mockWorkspace(page, { language = "en" } = {}) {
   await withoutServiceWorker(page);
-  await page.route('**/e2e-fixtures/pdf/**', route => route.fulfill({ path: new URL('./fixtures/pdf/sheet-41.pdf', import.meta.url).pathname, contentType: 'application/pdf' }));
+  await page.route('**/e2e-fixtures/pdf/**', route => route.fulfill({ path: fileURLToPath(new URL('./fixtures/pdf/sheet-41.pdf', import.meta.url)), contentType: 'application/pdf' }));
   await page.addInitScript(() => localStorage.setItem("lock-in.pwa-launch.dismissed-at", String(Date.now())));
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
@@ -56,19 +59,23 @@ for (const viewport of [{width:390,height:844},{width:1180,height:820}]) {
   await expect(profiles.getByRole('button')).toHaveCount(5);
   await expect(profiles).toHaveText('');
   const rect=await panel.boundingBox();
-  expect(rect.width).toBeLessThanOrEqual(297);expect(rect.height).toBeLessThanOrEqual(370);
+  const maxWidth = viewport.width >= 601 ? 352 : 297;
+  expect(rect.width).toBeLessThanOrEqual(maxWidth);expect(rect.height).toBeLessThanOrEqual(432);
   await expect.poll(()=>profiles.getByRole('button').evaluateAll(items=>items.every(n=>n.offsetWidth>=44 && n.offsetHeight>=44 && n.getAttribute('aria-label')))).toBe(true);
   for(let i=0;i<5;i++) {const b=profiles.getByRole('button').nth(i);await b.click();await expect(b).toHaveAttribute('aria-pressed','true');}
   await profiles.getByRole('button').first().click();
   const swatch=panel.locator('.workspace-v2-color-swatch').nth(1);
   await swatch.click();await expect(swatch).toHaveAttribute('aria-pressed','true');
-  await expect(swatch.locator('svg')).toBeVisible();
+  await expect(swatch.locator('svg')).toHaveCount(0);
+  await expect.poll(() => swatch.evaluate((button) => getComputedStyle(button, '::before').outlineStyle)).toBe('solid');
   await panel.locator('.workspace-v2-custom-color').click();
   await panel.locator('.workspace-v2-custom-color-editor input').fill('#123456');
   await panel.locator('.workspace-v2-custom-color-editor button').click();
   const custom=panel.locator('.workspace-v2-color-swatch[title="#123456"]');
   await expect(custom).toBeVisible();await custom.click();await expect(custom).toHaveAttribute('aria-pressed','true');
   await swatch.click();
+  await panel.getByRole('slider').first().press('Home');
+  await expect(panel.getByRole('slider').first()).toHaveValue('0.25');
   await panel.getByRole('slider').first().fill('6');
   await expect(panel.getByRole('slider').first()).toHaveValue('6');
   const more=panel.locator('.workspace-tool-extras-toggle');
@@ -88,4 +95,29 @@ test('long press reveals accessible pen name without permanent captions',async({
  await expect(first.getByRole('tooltip')).toBeVisible();
  await page.mouse.up();
  await page.mouse.move(380,800);await expect(first.getByRole('tooltip')).toBeHidden();
+});
+
+
+test("normal reading opens while active study availability is still pending", async ({ page }) => {
+  await mockWorkspace(page);
+  let releaseAvailability;
+  const availability = new Promise(resolve => { releaseAvailability = resolve; });
+  let requested = false;
+  await page.route("**/api/v1/focus/managed-active-study/sheets/**", async route => {
+    requested = true;
+    await availability;
+    await route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "Temporary failure" } } }).catch(() => {});
+  });
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(ROUTE);
+    await expect.poll(() => requested).toBe(true);
+    const normal = page.getByRole("button", { name: /Normal Study/ });
+    await expect(normal).toBeEnabled();
+    await normal.click();
+    await expect(page.locator(".workspace-v2-mode-dialog")).toHaveCount(0);
+    await expect(page.locator(".workspace-pane.is-active .workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
+  } finally {
+    releaseAvailability();
+  }
 });

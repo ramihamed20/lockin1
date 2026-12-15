@@ -1,0 +1,540 @@
+/* ==========================================================================
+   Focus Workspace Visual Refinement 3.0
+   Single authoritative visual layer loaded last by CatalogFocusWorkspace.jsx.
+   - Solid opaque two-tier GoodNotes-inspired chrome (zero blur/glassmorphism)
+   - Icon-only active pen/pencil/highlighter state (zero halo/capsule/box)
+   - Clean color dots (zero checkmark, zero outer ring/halo)
+   - Responsive Popovers 3.0 using CSS tokens, clamp(), media & container queries
+   - Calm, fast, GPU-safe transitions respecting prefers-reduced-motion
+   ========================================================================== */
+
+:root,
+:root[data-theme] {
+  /* Unified dark-mode Focus 3.0 tokens */
+  --fw3-bar-bg: #151820;
+  --fw3-surface: #1b1f29;
+  --fw3-surface-2: #232836;
+  --fw3-surface-hover: #2a3040;
+  --fw3-hairline: #262c3a;
+  --fw3-border: #2c3344;
+  --fw3-text: #eef1f7;
+  --fw3-muted: #9aa4b6;
+  --fw3-soft: #758096;
+  --fw3-accent: var(--accent, #f1c04f);
+  --fw3-accent-ink: var(--accent-text, #f4c95f);
+  --fw3-accent-soft: var(--accent-soft, rgb(241 192 79 / 0.14));
+  --fw3-swatch-edge: rgb(255 255 255 / 0.18);
+  --fw3-popover-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.46), 0 2px 6px rgb(0 0 0 / 0.22);
+
+  --fw3-radius-sm: 8px;
+  --fw3-radius-md: 11px;
+  --fw3-radius-lg: 16px;
+  --fw3-radius-popover: 16px;
+
+  --fw3-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --fw3-dur-fast: 140ms;
+  --fw3-dur-base: 180ms;
+  --fw3-dur-popover: 190ms;
+
+  /* Responsive Popover 3.0 sizing tokens (desktop defaults, overridden per device) */
+  --fw3-popover-w: clamp(328px, 28vw, 360px);
+  --fw3-editor-w: clamp(360px, 32vw, 396px);
+  --fw3-search-w: clamp(388px, 34vw, 444px);
+  --fw3-settings-w: clamp(356px, 30vw, 392px);
+  --fw3-ink-w: clamp(296px, 24vw, 316px);
+  --fw3-tabs-menu-w: clamp(248px, 22vw, 284px);
+  --fw3-thumbs-w: clamp(368px, 34vw, 432px);
+  --fw3-picker-w: clamp(360px, 44vw, 500px);
+  --fw3-popover-pad: 8px;
+  --fw3-row-h: 44px;
+}
+
+:root:is([data-theme="light"], [data-theme="day"], [data-theme="dawn"], [data-theme="sunset"]) {
+  --fw3-bar-bg: #ffffff;
+  --fw3-surface: #ffffff;
+  --fw3-surface-2: #f4f6f9;
+  --fw3-surface-hover: #eaeef4;
+  --fw3-hairline: #e4e8ef;
+  --fw3-border: #dce2ec;
+  --fw3-text: #1c2534;
+  --fw3-muted: #5d6b7e;
+  --fw3-soft: #8592a4;
+  --fw3-accent: var(--accent, #2878c9);
+  --fw3-accent-ink: var(--accent-text, #2878c9);
+  --fw3-accent-soft: var(--accent-soft, rgb(40 120 201 / 0.12));
+  --fw3-swatch-edge: rgb(15 23 42 / 0.14);
+  --fw3-popover-shadow: 0 14px 36px -14px rgb(15 23 42 / 0.18), 0 2px 6px rgb(15 23 42 / 0.08);
+}
+
+/* ==========================================================================
+   1. Solid Opaque Two-Tier Toolbar (Zero Glassmorphism / Zero Backdrop Blur)
+   ========================================================================== */
+
+:root[data-theme] .workspace-v2 :is(
+  .workspace-v2-toolbar,
+  .workspace-v2-tool-options,
+  .workspace-v2-action-popover,
+  .workspace-v8-settings,
+  .workspace-tabs-menu,
+  .workspace-tabs-picker,
+  .workspace-page-thumbs,
+  .workspace-v2-page-navigator,
+  .workspace-v2-page-number,
+  .workspace-reading-mode-toggle,
+  .workspace-v2-zoom-bar,
+  .workspace-v2-toast,
+  .workspace-zoom-window
+),
+.workspace-v2 :is(
+  .workspace-v2-toolbar,
+  .workspace-v2-tool-options,
+  .workspace-v2-action-popover,
+  .workspace-v8-settings,
+  .workspace-tabs-menu,
+  .workspace-tabs-picker,
+  .workspace-page-thumbs,
+  .workspace-v2-page-navigator,
+  .workspace-v2-page-number,
+  .workspace-reading-mode-toggle,
+  .workspace-v2-zoom-bar,
+  .workspace-v2-toast,
+  .workspace-zoom-window
+) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+:root[data-theme] .workspace-v2 .workspace-v2-reader > .workspace-v2-toolbar,
+.workspace-v2 .workspace-v2-reader > .workspace-v2-toolbar {
+  --workspace-panel: var(--fw3-bar-bg);
+  --fx-glass: var(--fw3-bar-bg);
+  --fx-panel: var(--fw3-surface);
+  --fx-solid: var(--fw3-surface);
+  --fx-text: var(--fw3-text);
+  --fx-text-2: var(--fw3-muted);
+  --fx-text-3: var(--fw3-soft);
+  --fx-edge: var(--fw3-border);
+  --fx-hair: var(--fw3-hairline);
+  --fx-fill: var(--fw3-surface-2);
+  --fx-fill-strong: var(--fw3-surface-hover);
+  --workspace-chrome-text: var(--fw3-text);
+  --workspace-chrome-secondary: var(--fw3-muted);
+  --workspace-chrome-muted: var(--fw3-soft);
+  --workspace-control-bg: var(--fw3-surface-2);
+  --workspace-control-border: var(--fw3-border);
+  --workspace-control-hover: var(--fw3-surface-hover);
+  --workspace-border: var(--fw3-border);
+  color: var(--fw3-text);
+  background: var(--fw3-bar-bg) !important;
+  border-width: 0 0 1px;
+  border-style: solid;
+  border-color: var(--fw3-hairline) !important;
+  box-shadow: none !important;
+}
+
+/* Tier 1 (Tabs & Sheet navigation) uses the exact same solid color as Tier 2
+   with only a calm 1px hairline divider when shown. */
+:root[data-theme] .workspace-v2 .workspace-v2-reader > .workspace-v2-toolbar > .workspace-tabs,
+.workspace-v2 .workspace-v2-reader > .workspace-v2-toolbar > .workspace-tabs {
+  background: var(--fw3-bar-bg) !important;
+  border-block-end: 1px solid var(--fw3-hairline);
+  margin-block-end: 2px;
+  padding-block: 2px 4px;
+}
+
+.workspace-v2 .workspace-v2-toolbar .workspace-tab {
+  color: var(--fw3-muted);
+  border-radius: var(--fw3-radius-sm);
+  transition: color var(--fw3-dur-fast) ease, background-color var(--fw3-dur-fast) ease;
+}
+.workspace-v2 .workspace-v2-toolbar .workspace-tab.is-active {
+  color: var(--fw3-text);
+  background: var(--fw3-surface-2);
+  box-shadow: none;
+}
+.workspace-v2 .workspace-v2-toolbar .workspace-tab.is-active::after {
+  display: none;
+  content: none;
+}
+
+/* Remove extra boxes, pills, and capsules around toolbar control groups. */
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-control-group.is-exit .workspace-v2-icon-button,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-quick-colors,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-favorite-pens.is-toolbar,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar > .workspace-toolbar-accessories > .workspace-v3-quick-colors,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar > .workspace-toolbar-accessories > .workspace-favorite-pens.is-toolbar,
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-quick-colors,
+.workspace-v2 .workspace-v2-toolbar .workspace-favorite-pens.is-toolbar {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Keep icons crisp and flat; subtle hover fill only on fine pointers. */
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-icon-button, .workspace-v2-study-mode-button) {
+  color: var(--fw3-text);
+  background: transparent;
+  box-shadow: none;
+  transition: color var(--fw3-dur-fast) ease, background-color var(--fw3-dur-fast) ease, opacity var(--fw3-dur-fast) ease;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-icon-button, .workspace-v2-study-mode-button):active:not(:disabled) {
+  transform: scale(0.94);
+  transition-duration: 90ms;
+}
+html.ix-hover[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-icon-button, .workspace-v2-study-mode-button):hover:not(:disabled):not(.is-active) {
+  color: var(--fw3-text);
+  background: var(--fw3-surface-hover);
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v3-utility-button, .workspace-v2-study-mode-button):is(.is-active, [aria-expanded="true"]) {
+  color: var(--fw3-accent-ink);
+  background: var(--fw3-surface-2);
+  box-shadow: none;
+}
+
+/* Floating / docked tool rail also stays 100% solid opaque without blur. */
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar[data-tool-dock]:not([data-tool-dock="top"]) > .workspace-tool-dock {
+  background: var(--fw3-surface) !important;
+  border: 1px solid var(--fw3-border);
+  box-shadow: var(--fw3-popover-shadow);
+}
+
+/* ==========================================================================
+   2. Icon-Only Active Pen / Pencil / Highlighter State (ZERO Halo/Capsule)
+   ========================================================================== */
+
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-tool-list > .workspace-v2-tool-indicator,
+.workspace-v2 .workspace-v2-toolbar .workspace-v2-tool-list > .workspace-v2-tool-indicator {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active,
+:root[data-theme] .workspace-v2 .workspace-tool-dock.is-vertical .workspace-v2-tool-list > .workspace-v3-tool-button.is-active,
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active::before,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active::after,
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* Remove external ink dot and glowing swipe bar; color lives inside the icon itself. */
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-swatch,
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-color-trace {
+  display: none !important;
+}
+
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button > svg {
+  transition: color var(--fw3-dur-base) ease, transform var(--fw3-dur-base) var(--fw3-ease);
+}
+
+/* Selected ink tools (Pen, Pencil, Highlighter): icon color = active ink color. */
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active:is(
+  [data-workspace-tool="pen"],
+  [data-workspace-tool="pencil"],
+  [data-workspace-tool="highlighter"]
+) > svg,
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active:is(
+  [data-workspace-tool="pen"],
+  [data-workspace-tool="pencil"],
+  [data-workspace-tool="highlighter"]
+) > svg {
+  color: var(--workspace-tool-color, var(--fw3-accent-ink)) !important;
+  transform: translateY(-1.5px) scale(1.06);
+}
+
+/* Other selected tools (Eraser, Lasso, Hand, Shapes): clean icon accent color only. */
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active:not(
+  [data-workspace-tool="pen"],
+  [data-workspace-tool="pencil"],
+  [data-workspace-tool="highlighter"]
+) > svg {
+  color: var(--fw3-accent-ink) !important;
+  transform: translateY(-1px) scale(1.04);
+}
+
+/* Subtle internal motion on selection without bounce or external glow. */
+@keyframes fw3-icon-select {
+  0% { transform: translateY(0) scale(0.95); }
+  100% { transform: translateY(-1.5px) scale(1.06); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active > svg {
+    animation: fw3-icon-select var(--fw3-dur-base) var(--fw3-ease) both;
+  }
+}
+
+/* Pen profile nib choices inside inspector: clean icon-focused selection without heavy halo. */
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v4-pen-profiles button {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  transition: transform var(--fw3-dur-fast) var(--fw3-ease), color var(--fw3-dur-fast) ease;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v4-pen-profiles button.is-active {
+  background: var(--fw3-surface-2);
+  border-color: transparent;
+  box-shadow: none;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v4-pen-profiles button.is-active .workspace-v4-nib {
+  color: var(--workspace-tool-color, var(--fw3-accent-ink));
+  transform: translateY(-2px) scale(1.05);
+}
+
+/* ==========================================================================
+   3. Color Picker
+   ========================================================================== */
+
+.workspace-v2 .workspace-v2-color-swatch > svg {
+  display: none !important;
+}
+
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options .workspace-v2-color-swatch::before,
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options .workspace-v2-color-swatch.is-active::before,
+.workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v2-color-swatch::before,
+.workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v2-color-swatch.is-active::before {
+  outline: none !important;
+  outline-offset: 0 !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px var(--fw3-swatch-edge) !important;
+  transition: transform var(--fw3-dur-fast) var(--fw3-ease);
+}
+
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-quick-color > span,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-quick-color.is-active > span,
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-quick-color.is-active > span {
+  outline: none !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px var(--fw3-swatch-edge) !important;
+  transform: none !important;
+  transition: transform var(--fw3-dur-fast) var(--fw3-ease);
+}
+
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options :is(.workspace-v6-color-strip button, .workspace-v7-fill-colors button).is-active {
+  outline: none !important;
+  box-shadow: inset 0 0 0 1px var(--fw3-swatch-edge) !important;
+}
+
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options .workspace-v2-color-swatch[aria-pressed="true"]::before,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-quick-color[aria-pressed="true"] > span {
+  outline: 1.5px solid var(--fw3-accent-ink) !important;
+  outline-offset: 3px !important;
+}
+
+html.ix-hover .workspace-v2 :is(.workspace-v2-color-swatch:hover::before, .workspace-v3-quick-color:hover > span) {
+  transform: scale(1.08);
+}
+
+/* ==========================================================================
+   4. Solid Popover Surfaces & Responsive Popovers 3.0
+   ========================================================================== */
+
+:root[data-theme] .workspace-v2 :is(
+  .workspace-v2-action-popover,
+  .workspace-v8-settings,
+  .workspace-v2-tool-options.lockin-tool-inspector,
+  .workspace-tabs-menu,
+  .workspace-tabs-picker,
+  .workspace-page-thumbs,
+  .workspace-v2-page-navigator,
+  .workspace-quick-color-popover,
+  .workspace-dock-menu,
+  .workspace-favorite-pen-menu
+) {
+  --fx-text: var(--fw3-text);
+  --fx-text-2: var(--fw3-muted);
+  --fx-text-3: var(--fw3-muted);
+  --fx-fill: var(--fw3-surface-2);
+  --fx-fill-strong: var(--fw3-surface-hover);
+  --fx-edge: var(--fw3-border);
+  --fx-hair: var(--fw3-hairline);
+  color: var(--fw3-text);
+  background: var(--fw3-surface) !important;
+  border: 1px solid var(--fw3-border);
+  border-radius: var(--fw3-radius-popover);
+  box-shadow: var(--fw3-popover-shadow);
+}
+
+/* Bottom floating controls stay solid opaque too. */
+:root[data-theme] .workspace-v2 :is(.workspace-v2-page-number, .workspace-reading-mode-toggle, .workspace-v2-zoom-bar, .workspace-v2-toast) {
+  color: var(--fw3-text);
+  background: var(--fw3-surface) !important;
+  border: 1px solid var(--fw3-border);
+  box-shadow: 0 4px 14px -6px rgb(0 0 0 / 0.24);
+}
+
+/* Smooth, calm popover enter animation (no bounce, no flicker). */
+@keyframes fw3-popover-in {
+  from { opacity: 0; translate: 0 -4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-v2 :is(.workspace-v2-action-popover, .workspace-v8-settings, .workspace-tabs-menu, .workspace-quick-color-popover, .workspace-dock-menu, .workspace-favorite-pen-menu) {
+    animation: fw3-popover-in var(--fw3-dur-popover) var(--fw3-ease) both;
+  }
+}
+
+/* Apply token-driven responsive dimensions to all popovers. */
+:root[data-theme] .workspace-v2 .workspace-v2-action-popover:not(.is-search) {
+  width: min(var(--fw3-popover-w), calc(100% - 20px));
+}
+:root[data-theme] .workspace-v2 .workspace-v2-action-popover:is(.is-text, .workspace-v6-card-editor) {
+  width: min(var(--fw3-editor-w), calc(100% - 20px));
+}
+:root[data-theme] .workspace-v2 .workspace-v2-action-popover.is-search {
+  width: min(var(--fw3-search-w), calc(100% - 20px));
+}
+:root[data-theme] .workspace-v2 .workspace-v8-settings {
+  width: min(var(--fw3-settings-w), calc(100% - 20px));
+  max-width: min(var(--fw3-settings-w), calc(100% - 20px));
+}
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector.is-compact-ink {
+  width: min(var(--fw3-ink-w), calc(100% - 16px));
+  max-width: min(var(--fw3-ink-w), calc(100% - 16px));
+  max-height: min(430px, calc(100dvh - var(--workspace-toolbar-height, 56px) - 24px));
+}
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector.is-compact-ink .workspace-v7-panel-body {
+  max-height: min(372px, calc(100dvh - var(--workspace-toolbar-height, 56px) - 82px));
+}
+:root[data-theme] .workspace-v2 .workspace-tabs-menu {
+  width: min(var(--fw3-tabs-menu-w), calc(100% - 16px));
+}
+:root[data-theme] .workspace-v2 .workspace-tabs-picker {
+  width: min(var(--fw3-picker-w), calc(100% - 16px));
+}
+:root[data-theme] .workspace-v2 .workspace-page-thumbs {
+  width: min(var(--fw3-thumbs-w), calc(100% - 20px), calc(100vw - 20px));
+}
+
+/* iPad & Tablets (601px - 1199px): roomier Apple Pencil-friendly menus. */
+@media (min-width: 601px) and (max-width: 1199px) {
+  :root,
+  :root[data-theme] {
+    --fw3-popover-w: clamp(344px, 44vw, 392px);
+    --fw3-editor-w: clamp(368px, 48vw, 420px);
+    --fw3-search-w: clamp(388px, 50vw, 448px);
+    --fw3-settings-w: clamp(364px, 46vw, 392px);
+    --fw3-ink-w: clamp(316px, 38vw, 344px);
+    --fw3-tabs-menu-w: clamp(276px, 34vw, 312px);
+    --fw3-thumbs-w: clamp(368px, 46vw, 424px);
+    --fw3-picker-w: clamp(420px, 60vw, 520px);
+    --fw3-popover-pad: 10px;
+    --fw3-row-h: 48px;
+  }
+  :root[data-theme] .workspace-v2 .workspace-v2-action-popover .workspace-v3-menu-list > button {
+    min-height: var(--fw3-row-h);
+    padding-inline: 12px;
+  }
+  :root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector.is-compact-ink {
+    max-height: min(410px, calc(100dvh - var(--workspace-toolbar-height, 56px) - 28px));
+  }
+  :root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector.is-compact-ink .workspace-v7-panel-body {
+    padding-inline: 16px;
+    max-height: min(352px, calc(100dvh - var(--workspace-toolbar-height, 56px) - 86px));
+  }
+}
+
+/* Phones (<= 600px): compact, non-intrusive popovers with >= 44px touch targets. */
+@media (max-width: 600px) {
+  :root,
+  :root[data-theme] {
+    --fw3-popover-w: clamp(268px, calc(100vw - 24px), 308px);
+    --fw3-editor-w: clamp(280px, calc(100vw - 20px), 336px);
+    --fw3-search-w: clamp(284px, calc(100vw - 20px), 348px);
+    --fw3-settings-w: clamp(272px, calc(100vw - 24px), 296px);
+    --fw3-ink-w: min(292px, calc(100vw - 16px));
+    --fw3-tabs-menu-w: clamp(232px, calc(100vw - 24px), 268px);
+    --fw3-thumbs-w: calc(100vw - 16px);
+    --fw3-picker-w: min(388px, calc(100vw - 16px));
+    --fw3-popover-pad: 6px;
+    --fw3-row-h: 44px;
+  }
+}
+
+/* Ultra-narrow phones (<= 359px, e.g. 320x568 iPhone SE 1st gen). */
+@media (max-width: 359px) {
+  :root,
+  :root[data-theme] {
+    --fw3-popover-w: calc(100vw - 16px);
+    --fw3-editor-w: calc(100vw - 16px);
+    --fw3-search-w: calc(100vw - 16px);
+    --fw3-settings-w: calc(100vw - 16px);
+    --fw3-ink-w: calc(100vw - 12px);
+    --fw3-tabs-menu-w: calc(100vw - 16px);
+    --fw3-picker-w: calc(100vw - 12px);
+  }
+  /* Keep all primary controls reachable without horizontal page overflow at 320px. */
+  .workspace-v2 .workspace-v2-reader > .workspace-v2-toolbar {
+    --workspace-bar-inline-start: 2px;
+    --workspace-bar-inline-end: 2px;
+    gap: 0;
+  }
+  .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-icon-button, .workspace-v2-study-mode-button) {
+    min-width: 40px;
+    width: 40px;
+  }
+}
+
+/* Container queries for Split View panes so pane-local panels adapt to actual pane width. */
+.workspace-split-layout.is-split > .workspace-pane {
+  container-type: inline-size;
+  container-name: workspace-pane;
+}
+@container workspace-pane (max-width: 440px) {
+  .workspace-page-thumbs {
+    width: calc(100cqi - 16px);
+    max-height: min(56dvh, 420px);
+  }
+  .workspace-v2-page-navigator {
+    max-width: calc(100cqi - 16px);
+  }
+}
+
+/* ==========================================================================
+   5. Reduced Motion Compliance
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-v2 :is(
+    .workspace-v2-toolbar,
+    .workspace-v2-toolbar *,
+    .workspace-v2-action-popover,
+    .workspace-v8-settings,
+    .workspace-v2-tool-options,
+    .workspace-tabs-menu,
+    .workspace-quick-color-popover,
+    .workspace-dock-menu,
+    .workspace-favorite-pen-menu
+  ) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The Study action already exists in More on narrow phones. Preserve the
+   space for writing tools and route keyboard focus to the visible owner. */
+@media (max-width: 399px) {
+  :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-study-mode-button.is-narrow-overflow:not(.has-progress) {
+    display: none;
+  }
+}
+@media (max-width: 699px) {
+  :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-favorite-pens.is-toolbar .workspace-favorite-pen {
+    min-width: 44px; min-height: 44px; width: 44px; height: 44px;
+  }
+}
+
+/* Compact phone settings keep the reading surface visible and scroll their
+   own contents rather than expanding beyond the reader's height. */
+@media (max-width: 699px) {
+  :root[data-theme] .workspace-v2 .workspace-v8-settings {
+    max-height: min(52dvh, calc(100dvh - var(--workspace-toolbar-height, 56px) - 24px));
+  }
+}

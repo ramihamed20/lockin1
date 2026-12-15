@@ -6,10 +6,30 @@ services:
     shm_size: 128mb
   release:
     mem_limit: 512m
+    environment: &staging-settings
+      DJANGO_SETTINGS_MODULE: config.settings.staging
+      STORE_V1_ENABLED: ${STORE_V1_ENABLED:-true}
+      LOCK_COIN_REWARDS_ENABLED: ${LOCK_COIN_REWARDS_ENABLED:-true}
+      PAID_THEMES_ENABLED: ${PAID_THEMES_ENABLED:-true}
+      CURRICULUM_DISCOVERY_ENABLED: ${CURRICULUM_DISCOVERY_ENABLED:-true}
+      STAGING_INTELLIGENCE_P2_ENABLED: ${STAGING_INTELLIGENCE_P2_ENABLED:-false}
+      GOOGLE_AI_ENABLED: ${GOOGLE_AI_ENABLED:-false}
+      GOOGLE_AI_FREE_MODELS: ${GOOGLE_AI_FREE_MODELS:-}
+      STAGING_GOOGLE_AI_ENABLED: ${STAGING_GOOGLE_AI_ENABLED:-false}
+      LIBYANA_STAGING_GATEWAY_PROBES_ENABLED: ${LIBYANA_STAGING_GATEWAY_PROBES_ENABLED:-false}
+      LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED: ${LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED:-false}
+      LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED: ${LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED:-false}
+      LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID: ${LIBYANA_STAGING_SMS_TEST_ACCOUNT_ID:-}
+      LIBYANA_STAGING_SMS_TEST_DEVICE_ID: ${LIBYANA_STAGING_SMS_TEST_DEVICE_ID:-}
+      LIBYANA_STAGING_GATEWAY_PRIVACY_KEY: ${LIBYANA_STAGING_GATEWAY_PRIVACY_KEY:-}
+      LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED: ${LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED:-false}
+      TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
   preflight:
     mem_limit: 384m
+    environment: *staging-settings
   backend:
     mem_limit: 768m
+    environment: *staging-settings
   edge:
     # Cloudflare Tunnel is the only ingress. No host port competes with production.
     ports: !reset []
@@ -21,6 +41,31 @@ services:
       - ./deploy/staging/badge.css:/usr/share/nginx/html/__staging.css:ro
   operations-scheduler:
     profiles: [staging-workers]
+    environment: *staging-settings
+  intelligence-scheduler:
+    extends:
+      file: compose.production.yaml
+      service: operations-scheduler
+    command:
+      [
+        "python",
+        "manage.py",
+        "run_operations_scheduler",
+        "--only",
+        "intelligence_outbox_fast,intelligence_suppression_sync,intelligence_decisions",
+      ]
+    mem_limit: 256m
+    environment: *staging-settings
+  file-scan-worker:
+    environment: *staging-settings
+  written-exam-worker:
+    profiles: [staging-written]
+    extends:
+      file: compose.production.yaml
+      service: operations-scheduler
+    command: ["python", "manage.py", "run_operations_scheduler", "--only", "written_exams"]
+    mem_limit: 256m
+    environment: *staging-settings
   mailpit:
     image: axllent/mailpit:v1.31.1
     restart: unless-stopped

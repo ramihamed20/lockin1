@@ -23,6 +23,9 @@
  * the "needs a second tap to clear" reports.
  */
 
+import { createSpringChannel } from "./motionSpring.js";
+import { expressiveClock } from "./expressiveMotion.js";
+
 /** Elements that can own a press state. Keep in sync with interaction.css. */
 export const INTERACTIVE_SELECTOR = [
   "button",
@@ -58,6 +61,62 @@ let pressedElement = null;
 let pressOrigin = null;
 let installed = false;
 
+// The pressed marker remains a truthful input state. A separate, interruptible
+// visual channel is allowed to settle after a tap, without delaying the click.
+const softPresses = new Map();
+const PRESS_CONFIG = { mass: 1, stiffness: 650, damping: 51, restDelta: .00025, restVelocity: .004 };
+const RELEASE_CONFIG = { mass: 1, stiffness: 420, damping: 41, restDelta: .00025, restVelocity: .004 };
+const WIDE_PRESS = ".list-row, .catalog-tile, .catalog-sheet-card, .material-card, .sheet-card, .study-mode-card, .theme-card, .character-card, .operations-row, .notification-item, .review-subject-row, .review-queue-link, .recent-mistake, .dashboard-recent-material, .stat-card, .plan-row, .choices button, [data-ix='row'], [data-ix='selectable-row']";
+
+function finishSoftPress(element, state) {
+  window.clearTimeout(state.timer);
+  state.spring.destroy();
+  element.style.removeProperty("--ix-soft-scale");
+  element.style.removeProperty("--ix-rest-transform");
+  element.removeAttribute("data-ix-soft-press");
+  softPresses.delete(element);
+}
+
+function startSoftPress(element) {
+  if (!(element instanceof HTMLElement) || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.hidden) return;
+  let state = softPresses.get(element);
+  if (!state) {
+    // Keep positioning/rotation separate from the tactile scale channel.
+    element.style.setProperty("--ix-rest-transform", getComputedStyle(element).transform);
+    element.setAttribute("data-ix-soft-press", "");
+    state = { timer: 0, started: 0, spring: null };
+    state.spring = createSpringChannel(1, {
+      ...expressiveClock, config: PRESS_CONFIG,
+      onUpdate(value) {
+        element.style.setProperty("--ix-soft-scale", String(Math.min(1, Math.max(.96, value))));
+      },
+      onRest(value) {
+        if (value === 1 && softPresses.get(element) === state) finishSoftPress(element, state);
+      }
+    });
+    softPresses.set(element, state);
+  }
+  window.clearTimeout(state.timer);
+  state.started = performance.now();
+  const drawerControl = element.matches(".mobile-drawer .nav-btn, .mobile-drawer button, .mobile-drawer [data-ix]");
+  state.spring.setTarget(drawerControl ? .966 : element.matches(WIDE_PRESS) ? .988 : .972, { config: PRESS_CONFIG });
+}
+
+function releaseSoftPress(element, completed) {
+  const state = softPresses.get(element);
+  if (!state) return;
+  window.clearTimeout(state.timer);
+  const release = () => {
+    if (softPresses.get(element) !== state) return;
+    if (!element.isConnected || document.hidden) { finishSoftPress(element, state); return; }
+    state.spring.setTarget(1, { config: RELEASE_CONFIG });
+  };
+  // A fast tap still has a visible, gentle pulse. Cancellation never holds it.
+  const delay = completed ? Math.max(0, 65 - (performance.now() - state.started)) : 0;
+  if (delay) state.timer = window.setTimeout(release, delay);
+  else release();
+}
+
 function root() {
   return document.documentElement;
 }
@@ -85,8 +144,12 @@ export function setInputKind(kind) {
 }
 
 /** Removes the press marker from whichever element currently holds it. */
-export function clearPress() {
-  if (pressedElement) pressedElement.removeAttribute(PRESSED_ATTRIBUTE);
+export function clearPress(event) {
+  if (pressedElement) {
+    const element = pressedElement;
+    element.removeAttribute(PRESSED_ATTRIBUTE);
+    releaseSoftPress(element, event?.type === "pointerup" || event?.type === "keyup");
+  }
   pressedElement = null;
   pressOrigin = null;
 }
@@ -114,6 +177,7 @@ function handlePointerDown(event) {
   if (!candidate) return;
   pressedElement = candidate;
   pressOrigin = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+  startSoftPress(candidate);
   candidate.setAttribute(PRESSED_ATTRIBUTE, "");
 }
 
@@ -143,6 +207,7 @@ function handleKeyDown(event) {
   if (!candidate || candidate !== event.target) return;
   clearPress();
   pressedElement = candidate;
+  startSoftPress(candidate);
   candidate.setAttribute(PRESSED_ATTRIBUTE, "");
 }
 
@@ -178,6 +243,7 @@ export function installInteractionRuntime() {
   return () => {
     installed = false;
     clearPress();
+    for (const [element, state] of softPresses) finishSoftPress(element, state);
     document.removeEventListener("pointerdown", handlePointerDown, capture);
     document.removeEventListener("pointermove", handlePointerMove, capture);
     document.removeEventListener("pointerup", clearPress, capture);

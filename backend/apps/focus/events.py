@@ -72,3 +72,14 @@ class ActiveStudyExamPassed(DomainEvent):
     score: int
     total: int
     run_completed: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ActiveStudyCheckpointFailed(DomainEvent):
+    event_name = "focus.active_study_checkpoint_failed"
+
+    attempt_id: UUID
+    run_id: UUID
+    user_id: UUID
+    sheet_id: UUID
+    weak_pages: tuple[int, ...]

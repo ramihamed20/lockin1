@@ -1,21 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { normalizeUserError } from "../lib/errors.js";
 
-// Last loaded copy per `cacheKey`, for this tab only (memory, never storage).
-// Bounded so a long session moving between many records cannot grow it freely.
-const remembered = new Map();
-const REMEMBERED_LIMIT = 60;
-
-function remember(key, data) {
-  remembered.delete(key);
-  remembered.set(key, data);
-  if (remembered.size > REMEMBERED_LIMIT) remembered.delete(remembered.keys().next().value);
-}
-
-/** Forget every remembered screen. Called on sign-out. */
-export function clearAsyncDataCache() {
-  remembered.clear();
-}
+import { useNavigationCache } from "./navigationData.js";
+import { EMPTY_READ } from "../lib/navigationCache.js";
 
 /**
  * Load data for the lifetime of a component.
@@ -45,24 +32,31 @@ export function clearAsyncDataCache() {
  * `cacheKey` is for screens a student moves between (Questions, Review,
  * Progress...). Returning to one shows what it showed last time at once, with
  * `refreshing` set while a fresh copy loads in the background, instead of a
- * loading screen on every visit. The key must name the account and the record
- * (`questions:<userId>:<source>`): it decides whose data may be shown.
+ * loading screen on repeat visits. The signed-in shell owns the account scope.
+ * The key identifies the resource and all of its filters within that scope.
  *
  * @param {(signal: AbortSignal) => Promise<any>} loader
  * @param {unknown[]} deps
- * @param {{ keepPreviousData?: boolean, retainOnError?: boolean, cacheKey?: string }} [options]
+ * @param {{ keepPreviousData?: boolean, retainOnError?: boolean, cacheKey?: string, freshMs?: number, maxAge?: number }} [options]
  */
-export function useAsyncData(loader, deps = [], { keepPreviousData = false, retainOnError = false, cacheKey = "" } = {}) {
-  const [state, setState] = useState(() => (
-    cacheKey && remembered.has(cacheKey)
-      ? { loading: false, refreshing: true, error: "", errorDetails: /** @type {any} */ (null), data: remembered.get(cacheKey) }
-      : { loading: true, refreshing: false, error: "", errorDetails: /** @type {any} */ (null), data: null }
-  ));
+export function useAsyncData(loader, deps = [], { keepPreviousData = false, retainOnError = false, cacheKey = "", freshMs, maxAge } = {}) {
+  const scope = useNavigationCache();
+  const scopedRead = Boolean(cacheKey) && scope !== undefined;
+  const cache = scopedRead ? scope : null;
+  // The resource key describes the bound loader. An old subscription must
+  // never use a new render's loader to write a different record to its key.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const read = useMemo(() => loader, [cache, cacheKey]);
+  const subscribe = useCallback((listener) => cache?.subscribe(cacheKey, listener, read, { freshMs, maxAge }) ?? (() => {}), [cache, cacheKey, freshMs, maxAge, read]);
+  const snapshot = useCallback(() => cache?.snapshot(cacheKey) ?? EMPTY_READ, [cache, cacheKey]);
+  const shared = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const [state, setState] = useState({ ...EMPTY_READ, data: /** @type {any} */ (null), errorDetails: /** @type {any} */ (null), ownerDeps: /** @type {unknown[] | null} */ (null) });
   const [reloadVersion, setReloadVersion] = useState(0);
   const lastRun = useRef({ deps: /** @type {unknown[] | null} */ (null), reloadVersion: 0 });
 
   /* eslint-disable react-hooks/exhaustive-deps -- callers provide the loader's semantic dependency list */
   useEffect(() => {
+    if (scopedRead) return undefined;
     let active = true;
     const controller = typeof AbortController === "undefined" ? null : new AbortController();
     const previous = lastRun.current;
@@ -72,31 +66,24 @@ export function useAsyncData(loader, deps = [], { keepPreviousData = false, reta
     const reloadOnly = sameRecord && previous.reloadVersion !== reloadVersion;
     lastRun.current = { deps, reloadVersion };
     setState((prev) => {
-      // A remembered copy of *this* record is always safe to show while the
-      // fresh one loads; it is never another record's data.
-      if (cacheKey && remembered.has(cacheKey) && !reloadOnly) {
-        return { loading: false, refreshing: true, error: "", errorDetails: /** @type {any} */ (null), data: remembered.get(cacheKey) };
-      }
       const keep = prev.data !== null
         && (reloadOnly || (keepPreviousData && (!prev.error || retainOnError)));
       return keep
-        ? { ...prev, loading: false, refreshing: true }
-        : { ...prev, loading: true, refreshing: false, error: "", errorDetails: null };
+        ? { ...prev, ownerDeps: deps, loading: false, refreshing: true }
+        : { ...EMPTY_READ, ownerDeps: deps, loading: true, refreshing: false, error: "", errorDetails: null };
     });
     Promise.resolve()
       .then(() => loader(controller?.signal))
       .then((data) => {
-        if (cacheKey) remember(cacheKey, data);
-        if (active) setState({ loading: false, refreshing: false, error: "", errorDetails: /** @type {any} */ (null), data });
+        if (!active) return;
+        setState({ ownerDeps: deps, loading: false, refreshing: false, error: "", errorDetails: /** @type {any} */ (null), data });
       })
       .catch((error) => {
         // A cancelled request is not a failure the reader should see: it was
         // this hook that cancelled it, and whatever replaced it owns the screen.
         if (!active || error?.code === "aborted" || error?.name === "AbortError") return;
-        // A failed refresh must not leave a copy that a later visit would show
-        // as if it were current -- above all after an authorization error.
-        if (cacheKey) remembered.delete(cacheKey);
         setState((prev) => ({
+          ownerDeps: deps,
           loading: false,
           refreshing: false,
           error: normalizeUserError(error?.message, "This information could not be loaded."),
@@ -111,13 +98,22 @@ export function useAsyncData(loader, deps = [], { keepPreviousData = false, reta
       active = false;
       controller?.abort();
     };
-  }, [...deps, reloadVersion]);
+  }, [...deps, reloadVersion, scopedRead]);
   /* eslint-enable react-hooks/exhaustive-deps */
 
-  const reload = useCallback(() => setReloadVersion((current) => current + 1), []);
+  const reload = useCallback(() => {
+    if (cache) cache.reload(cacheKey, read, { freshMs, maxAge });
+    else if (!scopedRead) setReloadVersion((current) => current + 1);
+  }, [cache, cacheKey, freshMs, maxAge, read, scopedRead]);
 
+  // A prop change commits before the passive loader effect runs. Do not
+  // expose the preceding record in that render (unless explicitly retaining
+  // an in-place filtered list). Scope-bound consumers use the shared cache.
+  const currentRecord = state.ownerDeps?.length === deps.length
+    && state.ownerDeps.every((value, index) => Object.is(value, deps[index]));
+  const current = currentRecord || keepPreviousData ? state : EMPTY_READ;
   return {
-    ...state,
+    ...(scopedRead ? shared : current),
     reload
   };
 }

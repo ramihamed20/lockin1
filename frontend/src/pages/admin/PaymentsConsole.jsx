@@ -1,3 +1,5 @@
+import { useI18n } from "../../components/I18nProvider.jsx";
+import { revenueAmount } from "../../features/admin/shared.jsx";
 import { RefundRequests } from "../../components/subscription/RefundRequests.jsx";
 /**
  * The payments review console.
@@ -586,9 +588,10 @@ function PaymentDetail({ paymentId, canManage, onReviewed, onClose }) {
   );
 }
 
-export default function PaymentsConsole({ canManage }) {
-  const [status, setStatus] = useState("pending_review");
-  const [query, setQuery] = useState("");
+export default function PaymentsConsole({ canManage, canViewAnalytics, initialQuery = "" }) {
+  const ar = useI18n().locale === "ar";
+  const [status, setStatus] = useState(initialQuery ? "" : "pending_review");
+  const [query, setQuery] = useState(initialQuery);
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
@@ -599,7 +602,7 @@ export default function PaymentsConsole({ canManage }) {
     [page, query, status, sort],
     { keepPreviousData: true }
   );
-  const summary = useAsyncData(() => adminControlApi.analytics(), []);
+  const summary = useAsyncData(() => canViewAnalytics ? adminControlApi.analytics() : Promise.resolve(null), [canViewAnalytics]);
 
   const reload = useCallback(() => {
     list.reload();
@@ -618,7 +621,6 @@ export default function PaymentsConsole({ canManage }) {
 
   return (
     <section className="operations-workspace">
-      {canManage && <RefundRequests finance onChanged={reload} />}
       <section className="ops-metrics" aria-label="Payment summary">
         <Metric
           label="Awaiting review"
@@ -629,7 +631,7 @@ export default function PaymentsConsole({ canManage }) {
         />
         <Metric label="Approved" value={reviews ? formatNumber(reviews.approved) : "—"} hint="In the reporting period" tone="healthy" icon="check" />
         <Metric label="Rejected" value={reviews ? formatNumber(reviews.rejected) : "—"} hint="In the reporting period" tone="danger" icon="alert-triangle" />
-        <Metric label="Collected" value={revenue ? money(revenue.gross_minor) : "—"} hint="Successful payments" tone="neutral" icon="coins" />
+        <Metric label="Collected" value={revenueAmount(revenue, "gross_minor")} hint="Successful payments" tone="neutral" icon="coins" />
       </section>
 
       <div className="ops-toolbar">
@@ -706,6 +708,11 @@ export default function PaymentsConsole({ canManage }) {
           )}
         </section>
       )}
+
+      {canManage && <details className="a3-refund-panel">
+        <summary>{ar ? "طلبات الاسترداد والتعويض" : "Refund and credit requests"}</summary>
+        <RefundRequests finance onChanged={reload} />
+      </details>}
 
       {selected && (
         <PaymentDetail

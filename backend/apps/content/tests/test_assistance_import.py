@@ -195,7 +195,7 @@ def test_mixed_subject_file_is_rejected_as_a_whole(context):
     assert StudyAssistanceIdea.objects.count() == 0
 
 
-def test_import_accepts_up_to_40_cards_with_required_nullable_page():
+def test_import_accepts_up_to_2000_cards_with_required_nullable_page():
     data = {
         "schema_version": 1,
         "subject_id": str(uuid4()),
@@ -214,7 +214,7 @@ def test_import_accepts_up_to_40_cards_with_required_nullable_page():
                         "question": "Title",
                         "explanation": "Short information.",
                     }
-                    for i in range(40)
+                    for i in range(2000)
                 ],
             }
         ],
@@ -225,3 +225,43 @@ def test_import_accepts_up_to_40_cards_with_required_nullable_page():
     data["sheets"][0]["cards"].pop()
     del data["sheets"][0]["cards"][0]["page"]
     assert not ImportSerializer(data=data).is_valid()
+
+
+def test_large_master_sheet_import_preserves_published_cards_and_page_scope(context):
+    document, student, *_ = context
+    document.version.page_count = 198
+    document.version.save(update_fields=("page_count",))
+    document.managed_file.pdf_page_count = 198
+    document.managed_file.save(update_fields=("pdf_page_count",))
+    data = payload(document)
+    template = data["sheets"][0]["cards"][0]
+    data["sheets"][0]["cards"] = [
+        {**template, "key": f"master-{i}", "page": i % 198 + 1} for i in range(796)
+    ]
+    client = admin(document)
+    assert client.get(endpoint(document)).status_code == 200
+    body = {"payload": data, "publish": True}
+    preview = client.post(endpoint(document), body, format="json")
+    assert preview.status_code == 200, preview.content
+    assert preview.json()["count"] == 796
+    assert StudyAssistanceIdea.objects.count() == 0
+    body["preview_token"] = preview.json()["preview_token"]
+    result = client.post(endpoint(document), body, format="json")
+    assert result.status_code == 200, result.content
+    assert StudyAssistanceIdea.objects.filter(is_published=True).count() == 796
+    saved = StudyAssistanceIdea.objects.get(position=795)
+    SavedStudyAssistanceIdea.objects.create(user=student, idea=saved)
+    body.pop("preview_token")
+    data["sheets"][0]["cards"].append({**template, "key": "master-extra", "page": 198})
+    preview = client.post(endpoint(document), body, format="json")
+    assert preview.status_code == 200, preview.content
+    body["preview_token"] = preview.json()["preview_token"]
+    assert client.post(endpoint(document), body, format="json").status_code == 200
+    assert StudyAssistanceIdea.objects.filter(is_published=True).count() == 797
+    assert SavedStudyAssistanceIdea.objects.filter(user=student, idea=saved).exists()
+    response = client_for(student).get(
+        f"/api/v1/catalog/documents/{document.id}/assistance", {"page": 198}
+    )
+    assert response.status_code == 200, response.content
+    assert len(response.json()["results"]) == 5
+    assert all(row["page"] == 198 for row in response.json()["results"])

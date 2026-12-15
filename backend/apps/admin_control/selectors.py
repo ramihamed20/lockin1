@@ -611,12 +611,14 @@ def operational_analytics(*, start: date, end: date) -> dict[str, Any]:
         missing_users=Count("id", filter=Q(account__primary_user_id__isnull=True)),
     )
     gross = revenue_metrics["gross"] or 0
-    refund_total = (
-        refunds.filter(succeeded_at__gte=start_dt, succeeded_at__lt=end_dt).aggregate(
-            value=Sum("amount_minor")
-        )["value"]
-        or 0
-    )
+    refund_groups = {
+        (row["currency"], row["currency_exponent"]): row["value"]
+        for row in refunds.filter(succeeded_at__gte=start_dt, succeeded_at__lt=end_dt)
+        .order_by()
+        .values("currency", "currency_exponent")
+        .annotate(value=Sum("amount_minor"))
+    }
+    refund_total = sum(refund_groups.values())
     payment_count = revenue_metrics["count"]
     focus = FocusSession.objects.filter(started_at__gte=start_dt, started_at__lt=end_dt)
     attempts = Attempt.objects.filter(created_at__gte=start_dt, created_at__lt=end_dt)
@@ -642,13 +644,36 @@ def operational_analytics(*, start: date, end: date) -> dict[str, Any]:
         | Exists(recent_owned(Question))
         | Exists(recent_owned(Quiz))
     )
-    revenue_points = list(
+    daily: dict[date, dict[str, Any]] = {}
+    collected: dict[tuple[str, int], list[int]] = {}
+    for point in (
         successful.filter(succeeded_at__gte=start_dt, succeeded_at__lt=end_dt)
         .annotate(day=TruncDate("succeeded_at"))
-        .values("day")
+        .values("day", "currency", "currency_exponent")
         .annotate(gross_minor=Sum("amount_minor"), count=Count("id"))
         .order_by("day")
-    )
+    ):
+        day = daily.setdefault(point["day"], {"day": point["day"], "gross_minor": 0, "count": 0})
+        group = collected.setdefault((point["currency"], point["currency_exponent"]), [0, 0])
+        group[0] += point["gross_minor"]
+        group[1] += point["count"]
+        day["gross_minor"] += point["gross_minor"]
+        day["count"] += point["count"]
+    revenue_points = list(daily.values())
+    by_currency = []
+    for currency, exponent in sorted(collected.keys() | refund_groups.keys()):
+        amount, orders = collected.get((currency, exponent), [0, 0])
+        refunded = refund_groups.get((currency, exponent), 0)
+        by_currency.append(
+            {
+                "currency": currency,
+                "currency_exponent": exponent,
+                "gross_minor": amount,
+                "net_minor": amount - refunded,
+                "refund_total_minor": refunded,
+                "average_order_minor": round(amount / orders) if orders else None,
+            }
+        )
     registrations = list(
         users.filter(date_joined__gte=start_dt, date_joined__lt=end_dt)
         .annotate(day=TruncDate("date_joined"))
@@ -709,6 +734,13 @@ def operational_analytics(*, start: date, end: date) -> dict[str, Any]:
         focus_sessions=Count("id"),
         focus_seconds=Sum("active_duration_seconds"),
         average_focus_seconds=Avg("active_duration_seconds"),
+        focus_sessions_today=Count(
+            "id",
+            filter=Q(
+                started_at__gte=datetime.combine(end, datetime.min.time(), tzinfo=UTC),
+                started_at__lt=end_dt,
+            ),
+        ),
     )
     progress_metrics = progress.aggregate(
         total=Count("id"), completed=Count("id", filter=Q(status=LearningProgress.Status.COMPLETED))
@@ -778,6 +810,7 @@ def operational_analytics(*, start: date, end: date) -> dict[str, Any]:
         # worse than no queue at all.
         "manual_reviews": review_metrics,
         "revenue": {
+            "by_currency": by_currency,
             "gross_minor": gross,
             "refund_total_minor": refund_total,
             "net_minor": gross - refund_total,
@@ -802,10 +835,7 @@ def operational_analytics(*, start: date, end: date) -> dict[str, Any]:
             "focus_sessions": focus_metrics["focus_sessions"],
             "focus_seconds": focus_metrics["focus_seconds"] or 0,
             "average_focus_seconds": focus_metrics["average_focus_seconds"] or 0,
-            "focus_sessions_today": FocusSession.objects.filter(
-                started_at__gte=datetime.combine(end, datetime.min.time(), tzinfo=UTC),
-                started_at__lt=end_dt,
-            ).count(),
+            "focus_sessions_today": focus_metrics["focus_sessions_today"],
             "focus_activity": focus_activity,
             "quiz_attempts": attempt_metrics["total"],
             "exam_attempts": attempt_metrics["submitted"],
@@ -835,8 +865,8 @@ def operational_analytics(*, start: date, end: date) -> dict[str, Any]:
             ),
         },
         "creators": {
-            "total": creators.count(),
-            "active": active_creators.count(),
+            "total": creators.values("id").distinct().count(),
+            "active": active_creators.values("id").distinct().count(),
             "published_content": content_metrics["published"],
             "draft_content": content_metrics["draft"],
             "content_awaiting_review": (

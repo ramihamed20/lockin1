@@ -1,15 +1,17 @@
 import { currentAppLocale } from "../lib/i18n.js";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { localSaveError } from "../lib/userErrors.js";
 import { StudyDock } from "../components/lock-in/StudyDock.jsx";
 import { SheetTranslationPanel } from "../workspace/catalog/SheetTranslationPanel.jsx";
 import { lazy, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  ArrowLeft,
+  ChevronLeft,
   ArrowUp,
   ArrowDown,
+  BookmarkCheck,
   Brain,
+  BookOpen,
   CheckCircle2,
 
 
@@ -54,6 +56,7 @@ import {
 
 } from "lucide-react";
 import { focusApi } from "../api/focus.js";
+import { curriculumStudyApi, learnFromOthersApi } from "../api/learnFromOthers.js";
 import { catalogWorkspaceApi } from "../api/catalogWorkspace.js";
 import { progressApi } from "../api/progress.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
@@ -80,6 +83,7 @@ import { useSheetSummaries } from "../workspace/summary/useSheetSummaries.js";
 import { sheetSummariesApi } from "../api/sheetSummaries.js";
 import { buildSummaryPdf, SUMMARY_COLORS } from "../workspace/summary/summaryPdf.js";
 import { useReadingSession } from "../hooks/useReadingSession.js";
+import { useAutomaticReadingTracker } from "../hooks/useAutomaticReadingTracker.js";
 import { subscribeConnection } from "../lib/connectionState.js";
 import { createCatalogServerSync } from "../workspace/catalog/catalogServerSync.js";
 import { SearchHighlights, SearchNavigator, useDocumentSearch } from "../workspace/catalog/DocumentSearchPanel.jsx";
@@ -87,7 +91,7 @@ import { coverRectangle, coveredSearchMatchIds, MAX_COVERS_PER_ACTION, searchCov
 import { assetPath, cssVars } from "../lib/utils.js";
 import { subscribeViewport } from "../lib/viewport.js";
 import { usePageTitle } from "../hooks/usePageTitle.js";
-import { useWorkspacePaneActive, useWorkspaceSplit } from "../workspace/catalog/workspacePane.js";
+import { useWorkspacePaneActive, useWorkspacePaneVisible, useWorkspaceSplit } from "../workspace/catalog/workspacePane.js";
 import {
   centeredScrollLeft,
   continuousPinchScale,
@@ -99,8 +103,7 @@ import {
   pagePointFromClient,
   pointerDistance,
   scrollForDocumentAnchor,
-  visibleDocumentScrollBounds,
-  zoomScrollForAnchor
+  visibleDocumentScrollBounds
 } from "../workspace/document/coordinateTransforms.js";
 import {
   addSpringImpulse,
@@ -144,9 +147,11 @@ import {
 } from "../workspace/ink/strokeModel.js";
 import { createInkInputController } from "../workspace/ink/inkInputController.js";
 import { createEraserSession } from "../workspace/ink/eraserSession.js";
+import { createPrecisionEraser } from "../workspace/ink/precisionEraser.js";
 import {
   analyzeClosedGesture,
   analyzeScribbleGesture,
+  hasDeliberateScribbleRelease,
   gestureBounds,
   recognizeHeldStroke,
   equalSidedEnd,
@@ -208,6 +213,7 @@ import { TransientInkCanvas } from "../workspace/ink/TransientInkCanvas.jsx";
 import { TRANSIENT_DEFAULT_COLOR, TRANSIENT_PEN_PROFILES, createTransientInk, currentPenProfile } from "../workspace/ink/transientInk.js";
 import { createWorkspacePerformanceMonitor } from "../workspace/catalog/workspacePerformance.js";
 import { addSavedColor, normalizeSavedPalette, normalizeToolColor, removeSavedColor } from "../workspace/catalog/toolPalette.js";
+import { advanceReaderMotion, readerMotionAxis, zoomCompensationTransform, zoomCompensationVelocity } from "../workspace/input/readerZoomMotion.js";
 import { WORKSPACE_GESTURE, WORKSPACE_ZOOM } from "../workspace/config.js";
 import { createAnnotationStore } from "../workspace/storage/annotationStore.js";
 import {
@@ -222,7 +228,7 @@ import {
   pageSignatures,
   parseImportPayload
 } from "../workspace/storage/workspaceSnapshot.js";
-import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
+import { EmptyState, ErrorPanel, LoadingPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { formatDate } from "../lib/i18n.js";
 import { savedStudyProgress } from "../components/shared/ActiveStudyCustomization.jsx";
@@ -231,7 +237,7 @@ import { ActiveStudyExitDialog } from "../components/shared/CheckpointExitDialog
 import { acknowledgeFocusDocument, markFocusDocumentDirty, registerOpenFocusDocument } from "../offline/focusSync.js";
 import { readActiveStudyRun } from "../offline/activeStudy.js";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
-import { AUTOSAVE_IDLE_MS, COLORS, CONFIGURABLE_TOOLS, DRAWING_TOOLS, ERASER_MODES, FAVORITE_COLORS_KEY, FINGER_SCROLL_HINT_KEY, HOLD_ENDPOINT_TOLERANCE_PX, HOLD_RECOGNITION_MS, HORIZONTAL_READING_ZOOM_FLOOR, MAX_FOCUS_ZOOM, MAX_PALETTE_COLORS, MIN_FOCUS_ZOOM, NO_ANNOTATIONS, PAGE_BACKGROUND_CHOICES, PAGE_COUNT, PAGE_SPACE, PAGE_WIDTH, PEN_PROFILE_OPTIONS, POPOVER_SURFACES, PRIMARY_WRITE_TOOLS, RECENT_COLORS_KEY, SERVER_SYNC_DELAY_MS, SPRING_DEADLINE_MS, STATUS_MESSAGE_MS, SWATCH_TOOLS, TOOL_ITEMS, TOOL_MEMORY_KEY, WORKSPACE_SETTINGS_KEY, ZOOM_OVERSHOOT_RATIO, ZOOM_SETTLE_MS, isStageControl, isUnfinished } from "./focus-workspace/constants.js";
+import { AUTOSAVE_IDLE_MS, COLORS, CONFIGURABLE_TOOLS, DRAWING_TOOLS, ERASER_MODES, FAVORITE_COLORS_KEY, FINGER_SCROLL_HINT_KEY, HOLD_ENDPOINT_TOLERANCE_PX, HOLD_RECOGNITION_MS, HORIZONTAL_READING_ZOOM_FLOOR, MAX_FOCUS_ZOOM, MAX_PALETTE_COLORS, MIN_FOCUS_ZOOM, NO_ANNOTATIONS, PAGE_BACKGROUND_CHOICES, PAGE_COUNT, PAGE_SPACE, PAGE_WIDTH, PEN_PROFILE_OPTIONS, POPOVER_SURFACES, PRIMARY_WRITE_TOOLS, RECENT_COLORS_KEY, SERVER_SYNC_DELAY_MS, SPRING_DEADLINE_MS, STATUS_MESSAGE_MS, SWATCH_TOOLS, TOOL_ITEMS, TOOL_MEMORY_KEY, WORKSPACE_SETTINGS_KEY, ZOOM_OVERSHOOT_RATIO, isStageControl, isUnfinished } from "./focus-workspace/constants.js";
 import { StudyModeDialog } from "./focus-workspace/studyDialogs.jsx";
 import { ACTIVE_RESULT_STAGES, clearActiveStudyDraft, clearActiveStudyEntry, clearActiveStudyResume, readActiveStudyDraft, readActiveStudyEntry, readActiveStudyResume, writeActiveStudyEntry, writeActiveStudyResume } from "./focus-workspace/activeStudyStorage.js";
 import { ActiveStudyQuiz } from "./focus-workspace/ActiveStudyQuiz.jsx";
@@ -242,6 +248,8 @@ import { WorkspaceToolIcon } from "./focus-workspace/WorkspaceToolIcon.jsx";
 import { WorkspaceIconButton } from "./focus-workspace/controls.jsx";
 import { useToolRail } from "./focus-workspace/useToolRail.js";
 import { PageNavigator, ZoomBar } from "./focus-workspace/pageControls.jsx";
+import { ActiveReadingCheckpoint } from "./focus-workspace/ActiveReadingCheckpoint.jsx";
+import { useReaderViewPreferences } from "./focus-workspace/readerViewPreferences.js";
 import { SettingsPopover } from "./focus-workspace/SettingsPopover.jsx";
 import { ToolOptionsPanel } from "./focus-workspace/ToolOptionsPanel.jsx";
 import { QuickColorPicker } from "./focus-workspace/QuickColorPicker.jsx";
@@ -250,6 +258,10 @@ import { FavoritePens } from "./focus-workspace/FavoritePens.jsx";
 import { FAVORITE_PENS_CHANGE_EVENT, FAVORITE_PENS_KEY, FAVORITE_PEN_TOOLS, MAX_FAVORITE_PENS, loadFavoritePens, matchingFavoritePen, normalizeFavoritePen, saveFavoritePens } from "./focus-workspace/favoritePens.js";
 import { ZoomWindow } from "./focus-workspace/ZoomWindow.jsx";
 import { initialZoomRegion } from "./focus-workspace/zoomWindowModel.js";
+import { usePresence } from "./focus-workspace/usePresence.js";
+import { mergeRefs, useRetainedPresence } from "../lib/motion.js";
+import "../styles/route-workspace.css";
+import "../styles/study-flow.css";
 import "./catalog-focus-workspace.css";
 import "./focus-workspace-glass.css";
 import "./focus-tool-panel-compact.css";
@@ -257,6 +269,8 @@ import "./focus-phone.css";
 import "./focus-workspace/compact-ink-options.css";
 import "./focus-workspace-menu-refresh.css";
 import "./focus-toolbar-rhythm.css";
+import "./focus-workspace/focus-visual-3.css";
+import "./focus-workspace/focus-motion.css";
 
 /**
  * The workspace mounts a large annotation and PDF stack, so the sheet is
@@ -271,9 +285,44 @@ import "./focus-toolbar-rhythm.css";
  * A whiteboard is the same reader too, over one lined page plus added pages.
  */
 export default function CatalogFocusWorkspace({ user = null, variant = "study" }) {
+  if (variant === "curriculum") return <CurriculumSheetWorkspace user={user} />;
   if (variant === "whiteboard") return <WhiteboardWorkspace user={user} />;
   if (variant === "personal") return <PersonalSheetWorkspace user={user} />;
   return <CatalogSheetWorkspace user={user} variant={variant} />;
+}
+
+function CurriculumSheetWorkspace({ user }) {
+  const { destinationId = "", documentId = "" } = useParams();
+  const { t } = useI18n();
+  const { data, loading, error, reload } = useAsyncData(
+    signal => learnFromOthersApi.sheets(destinationId, signal), [destinationId, user?.id]
+  );
+  const backTo = `/materials?curriculum=${encodeURIComponent(destinationId)}`;
+  const subject = data?.results?.find(item => item.sheets.some(sheet => sheet.id === documentId));
+  const document = subject?.sheets.find(sheet => sheet.id === documentId);
+  if (loading) return <Page title={t("route.materials")}><LoadingPanel variant="document" /></Page>;
+  if (!document) return <Page title={t("route.materials")}>
+    <ErrorPanel message={error || t("materials.sheetNotFoundText")} onRetry={reload} />
+  </Page>;
+
+  const materialSlug = `curriculum-${destinationId}`;
+  const materials = [{
+    slug: materialSlug,
+    title: subject.title,
+    sheets: [{
+      ...document,
+      slug: document.id,
+      editions: [{
+        edition: document.edition,
+        slug: document.id,
+        pageCount: document.pageCount,
+        pdfUrl: learnFromOthersApi.pdfUrl(destinationId, document.id)
+      }]
+    }]
+  }];
+  return <CatalogFocusWorkspaceView key={`${destinationId}/${document.id}`} user={user}
+    materials={materials} materialSlug={materialSlug} sheetSlug={document.id}
+    curriculum={destinationId} curriculumBackTo={backTo} preferredMode="normal" />;
 }
 
 const PERSONAL_SCOPE = Object.freeze({ edition: "university", view: "study" });
@@ -384,8 +433,7 @@ function CatalogSheetWorkspace({ user = null, variant = "study" }) {
     () => ({ edition: edition?.edition || "university", view: summaryMode ? "summary" : "study" }),
     [edition, summaryMode]
   );
-  const title = summaryMode ? t("materials.sheetSummary") : t("materials.coreCatalogTitle");
-  if (materialsLoading) return <Page title={title}><LoadingPanel variant="document" /></Page>;
+  if (materialsLoading) return <RouteLoadingPage />;
   if (materialsError) return <Page title={t("materials.sheetNotFoundTitle")}><ErrorPanel message={materialsError} onRetry={reloadMaterials} /></Page>;
   if (!material || !sheet) {
     // A named-but-unpublished edition says so, rather than being reported as a
@@ -395,11 +443,10 @@ function CatalogSheetWorkspace({ user = null, variant = "study" }) {
   }
   // The workspace sizes itself from the PDF when it first mounts, so it waits
   // for the document rather than mounting without one.
-  if (!sheet.pdfUrl && catalogDocument.loading) return <Page title={title}><LoadingPanel /></Page>;
-  if (marks.status === "loading") return <Page title={title}><LoadingPanel variant="document" /></Page>;
+  if ((!sheet.pdfUrl && catalogDocument.loading) || marks.status === "loading") return <RouteLoadingPage />;
   if (!sheet.pdfUrl && !catalogDocument.document) {
     if (summaryMode) {
-      return <Page title={title}><ErrorPanel message={t(sheet.summaryStatus === "processing" ? "materials.summaryProcessing" : "materials.summaryUnavailable")} onRetry={catalogDocument.reload} /></Page>;
+      return <Page title={t("materials.sheetSummary")}><ErrorPanel message={t(sheet.summaryStatus === "processing" ? "materials.summaryProcessing" : "materials.summaryUnavailable")} onRetry={catalogDocument.reload} /></Page>;
     }
     return <Page title={sheet.title}><ErrorPanel message={catalogDocument.error || t("materials.sheetNotFoundText")} onRetry={catalogDocument.reload} /></Page>;
   }
@@ -421,12 +468,13 @@ function CatalogSheetWorkspace({ user = null, variant = "study" }) {
   return <CatalogFocusWorkspaceView key={`${materialSlug}/${sheetSlug}/${documentScope.view}/${catalogDocument.document?.versionId || "fixture"}/${marks.marksSet?.id || "own"}`} marksSet={marks.marksSet} onSelectMarks={selectMarks} user={user} materials={resolvedMaterials} catalogDocument={catalogDocument.document} documentScope={documentScope} onDocumentChanged={catalogDocument.reload} summaryMode={summaryMode} preferredMode={preferredMode} />;
 }
 
-function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials = materials, materialSlug: materialSlugProp = "", sheetSlug: sheetSlugProp = "", whiteboard = false, personalBackTo = "", personalSubject = "", catalogDocument = null, documentScope = null, onDocumentChanged = () => {}, summaryMode = false, preferredMode = "", marksSet = null, onSelectMarks = /** @type {(marksId: string) => void} */ (() => {}) }) {
+function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", user = null, materials = [], tabMaterials = materials, materialSlug: materialSlugProp = "", sheetSlug: sheetSlugProp = "", whiteboard = false, personalBackTo = "", personalSubject = "", catalogDocument = null, documentScope = null, onDocumentChanged = () => {}, summaryMode = false, preferredMode = "", marksSet = null, onSelectMarks = /** @type {(marksId: string) => void} */ (() => {}) }) {
   // A student's own sheet: no Active Study and no reading credit.
   const personal = Boolean(personalBackTo);
+  const managedStudyApi = useMemo(() => curriculum ? curriculumStudyApi(curriculum) : focusApi, [curriculum]);
   // Personal sheets and the whiteboard are user-owned. The admin switch applies
   // only to managed catalog PDFs, including summaries and both editions.
-  const canExport = whiteboard || personal || catalogDocument?.allowExport !== false;
+  const canExport = !curriculum && (whiteboard || personal || catalogDocument?.allowExport !== false);
   // A catalog sheet shares under its own document; a copy of someone's marks
   // shares under the catalog document it was copied from.
   const shareDocumentId = whiteboard || summaryMode || personal ? "" : (catalogDocument?.id || "");
@@ -438,10 +486,12 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   // The Study launcher lists only the tools the server enables for this source;
   // the flags come from the same cached bootstrap the knowledge panel reads.
   const [studyToolFlags, setStudyToolFlags] = useState(/** @type {{documentId: string, tools: Record<string, boolean>} | null} */ (null));
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   // False while this reader is a tab kept open behind the one on screen.
   const paneActive = useWorkspacePaneActive();
-  const { isMulti, toolbarHost } = useWorkspaceSplit();
+  const paneVisible = useWorkspacePaneVisible();
+  const { isMulti, toolbarHost, overlayHost } = useWorkspaceSplit();
+  const chromePortalRef = useRef(null);
   // Effects that report status read the current language through a ref, so a
   // language change never re-runs them (their dependencies stay as they were).
   const translateRef = useRef(t);
@@ -483,6 +533,11 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   const liveStrokeCanvasRef = useRef(null);
   const inkInputControllerRef = useRef(null);
   const eraserSessionRef = useRef(null);
+  const precisionEraserRef = useRef(null);
+  if (precisionEraserRef.current === null) precisionEraserRef.current = createPrecisionEraser();
+  useLayoutEffect(() => {
+    precisionEraserRef.current.setVisible(paneVisible);
+  }, [paneVisible]);
   const stylusHoverRef = useRef(null);
   const eraserHitboxRef = useRef(null);
   const selectionClipboardRef = useRef([]);
@@ -500,13 +555,21 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   // position it left. The anchor is carried the way a pinch carries one.
   const pendingFitAnchorRef = useRef(null);
   const fittedStageWidthRef = useRef(null);
+  const fittedStageHeightRef = useRef(null);
   const pendingPinchCommitRef = useRef(null);
   const initialPageViewRef = useRef("");
   const wheelZoomEndTimerRef = useRef(null);
+  const wheelScrollEndTimerRef = useRef(null);
+  const wheelScrollGlideRef = useRef(null);
   const zoomHudTimerRef = useRef(null);
   const wheelHandlerRef = useRef(null);
   const cancelInteractionRef = useRef(null);
+  const stopActiveScrollRef = useRef(null);
+  const resumeZoomSettleRef = useRef(null);
+  const touchEndCleanupTimerRef = useRef(null);
   const jumpToPageRef = useRef(null);
+  const selectToolRef = useRef(null);
+  const zoomShortcutsRef = useRef(null);
   const inkHandoffRef = useRef(null);
   const pageGeometryCacheRef = useRef({ page: null, bounds: null });
   const storageModeRef = useRef("indexeddb");
@@ -553,6 +616,10 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     pan: null,
     momentum: null,
     momentumRafId: null,
+    readerCommandRafId: null,
+    nativeScrollActive: false,
+    centering: null,
+    centeringVelocity: null,
     panRafId: null,
     springRafId: null,
     spring: null,
@@ -563,7 +630,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     pinchSequence: 0,
     pinchRafId: null,
     zoomSettleRafId: null,
-    zoomSettleComplete: null,
+    zoomSettle: null,
     lastTap: null,
     eraserPreviewRafId: null,
     hoverRafId: null,
@@ -602,6 +669,10 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     && openDocumentRef.current?.materialSlug === materialSlug
     && openDocumentRef.current?.sheetSlug === storageSlug);
   const storedWorkspaceSettings = useMemo(loadWorkspaceSettings, []);
+  const { horizontalPanLocked, desktopMode, setDesktopMode } = useReaderViewPreferences();
+  const [zoomLocked, setZoomLocked] = useState(false);
+  const zoomLockedRef = useRef(false);
+  zoomLockedRef.current = zoomLocked;
   const storedCircleErase = storedWorkspaceSettings.circleToErase ?? storedWorkspaceSettings.circleToLasso;
   const initialRememberLastPosition = storedWorkspaceSettings.rememberLastPosition !== false;
   const initialRememberZoomLevel = storedWorkspaceSettings.rememberZoomLevel !== false;
@@ -622,6 +693,17 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   const [virtualPages, setVirtualPages] = useState([]);
   const [activeVirtualPageId, setActiveVirtualPageId] = useState(null);
   const activePageKey = activeVirtualPageId ?? page;
+  useAutomaticReadingTracker({
+    enabled: Boolean(!summaryMode && !whiteboard && !personal && catalogDocument?.versionId && pdfDocumentReady),
+    userId: user?.id || null,
+    contentVersionId: catalogDocument?.versionId || "",
+    sourceFileId: catalogDocument?.fileId || "",
+    edition: sheetEdition?.edition || "university",
+    physicalPage: activeVirtualPageId ? 0 : page,
+    logicalPageLabel: activeVirtualPageId ? "" : String(page),
+    paneActive,
+    activity: "reading"
+  });
   const [zoom, setZoom] = useState(() => {
     if (!sheet?.pdfUrl) return 1.3;
     // Only vertical page flow is exposed; ignore a previously saved sideways mode.
@@ -681,6 +763,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       const delta = boxRect.bottom > bottom ? boxRect.bottom - bottom : boxRect.top < top ? boxRect.top - top : 0;
       if (Math.abs(delta) < 1) return;
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      gestureRef.current.nativeScrollActive = !still;
       stage.scrollBy({ top: delta, behavior: still ? "auto" : "smooth" });
     });
     return () => window.cancelAnimationFrame(frame);
@@ -695,7 +778,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   const [shapeSnapGrid, setShapeSnapGrid] = useState(storedWorkspaceSettings.shapeSnapGrid === true);
   const [shapeAngle, setShapeAngle] = useState(Number(storedWorkspaceSettings.shapeAngle) || 0);
   const [lassoMode, setLassoMode] = useState("freeform");
-  const [scribbleToErase, setScribbleToErase] = useState(storedWorkspaceSettings.scribbleToErase !== false);
+  const [scribbleToErase, setScribbleToErase] = useState(storedWorkspaceSettings.scribbleToErase === true);
   const [drawAndHold, setDrawAndHold] = useState(storedWorkspaceSettings.drawAndHold !== false);
   const [eraserSize, setEraserSize] = useState(() => Math.max(6, Math.min(48, Number(storedWorkspaceSettings.eraserSize) || 8)));
   const [eraserMode, setEraserMode] = useState(() => ERASER_MODES.has(storedWorkspaceSettings.eraserMode) ? storedWorkspaceSettings.eraserMode : ERASER_MODE.PRECISION);
@@ -728,7 +811,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   // readers whose previous preference still says "horizontal".
   const [pageDirection] = useState("vertical");
   const [keepScreenAwake, setKeepScreenAwake] = useState(storedWorkspaceSettings.keepScreenAwake === true);
-  const [zoomHud, setZoomHud] = useState({ visible: false, label: "" });
+  const [_zoomHud, setZoomHud] = useState({ visible: false, label: "" });
   // Whether the student has chosen what draws. Until they do, the device
   // decides (see defaultDrawingInput), and a stylus seen on a phone takes over.
   const drawingInputChosenRef = useRef(false);
@@ -818,43 +901,23 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     draftLayerRef.current?.set(next);
   }, []);
   const toolOptionsOpen = openSurface?.startsWith("tool:") ? openSurface.slice(5) : null;
-  const [lastToolOptions, setLastToolOptions] = useState(null);
-  useEffect(() => {
-    if (toolOptionsOpen) {
-      setLastToolOptions(toolOptionsOpen);
-      return undefined;
-    }
-    if (!lastToolOptions) return undefined;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      setLastToolOptions(null);
-      return undefined;
-    }
-    const timer = window.setTimeout(() => setLastToolOptions(null), 170);
-    return () => window.clearTimeout(timer);
-  }, [lastToolOptions, toolOptionsOpen]);
-  const displayedToolOptions = toolOptionsOpen || lastToolOptions;
+  const toolOptionsPresence = useRetainedPresence(toolOptionsOpen, 160);
+  const displayedToolOptions = toolOptionsPresence.value;
   // A toolbar popover closing back to the page plays its exit before it
   // unmounts; stepping between menus (More -> Export) swaps them at once.
-  const [closingSurface, setClosingSurface] = useState(null);
-  const previousSurfaceRef = useRef(openSurface);
-  useEffect(() => {
-    const previous = previousSurfaceRef.current;
-    previousSurfaceRef.current = openSurface;
-    if (!POPOVER_SURFACES.has(previous) || POPOVER_SURFACES.has(openSurface)) {
-      setClosingSurface(null);
-      return undefined;
-    }
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return undefined;
-    setClosingSurface(previous);
-    const timer = window.setTimeout(() => setClosingSurface((current) => current === previous ? null : current), 170);
-    return () => window.clearTimeout(timer);
-  }, [openSurface]);
+  const activePopoverSurface = POPOVER_SURFACES.has(openSurface) ? openSurface : null;
+  const popoverPresence = useRetainedPresence(activePopoverSurface, 160);
   /** Mount state and exit attributes for one toolbar popover. */
   const popover = (surface) => {
     const open = openSurface === surface;
+    const shown = open || (popoverPresence.closing && popoverPresence.value === surface);
     return {
-      shown: open || closingSurface === surface,
-      props: open ? {} : { "aria-hidden": true, inert: /** @type {""} */ (""), "data-exiting": "true" }
+      shown,
+      props: {
+        ref: shown ? popoverPresence.ref : undefined,
+        "data-motion6-overlay": "popover",
+        ...(open ? {} : { "aria-hidden": true, inert: /** @type {""} */ (""), "data-exiting": "true" })
+      }
     };
   };
   const sideOpen = openSurface === "notes";
@@ -888,6 +951,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   // The floor is half the stage's width even where fit is a reading width.
   const minimumAllowedZoom = useCallback(() => {
     if (!sheet?.pdfUrl) return MIN_FOCUS_ZOOM;
+    if (desktopMode) return WORKSPACE_ZOOM.overviewMinimum;
     // Applies to both button Zoom Out and two-finger/trackpad pinch.
     if (pageDirection === "horizontal") return HORIZONTAL_READING_ZOOM_FLOOR;
     // A desktop reader cannot zoom out beyond its 120% starting scale.
@@ -896,7 +960,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     const stageWidth = stageRef.current?.clientWidth || window.innerWidth;
     const stageFit = Math.min(MAX_FOCUS_ZOOM, Math.max(MIN_FOCUS_ZOOM, fitWidthZoom(stageWidth, A4_PAGE_WIDTH, 0)));
     return Math.min(minimumPdfZoom(), Math.max(0.3, stageFit * 0.5));
-  }, [minimumPdfZoom, pageDirection, sheet?.pdfUrl]);
+  }, [desktopMode, minimumPdfZoom, pageDirection, sheet?.pdfUrl]);
 
   const clampReaderZoom = useCallback((value) => {
     return Math.min(MAX_FOCUS_ZOOM, Math.max(minimumAllowedZoom(), Number.isFinite(Number(value)) ? Number(value) : 1));
@@ -930,6 +994,16 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   const selectionCommandsRef = useRef(/** @type {Record<string, (() => void) | undefined>} */ ({}));
   const [selectionActionsOpen, setSelectionActionsOpen] = useState(false);
   const [isDocumentFullscreen, setIsDocumentFullscreen] = useState(false);
+  const [readingModeRequested, setReadingMode] = useState(false);
+  const readingMode = readingModeRequested && !isMulti;
+  const readingModeFocusRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!readingModeFocusRef.current) return;
+    readingModeFocusRef.current = false;
+    const toggles = [...(rootRef.current?.querySelectorAll("[data-reading-mode-toggle]") || [])];
+    const target = toggles.find((node) => node.getBoundingClientRect().width > 0) || toolbarRef.current?.querySelector("[data-reading-mode-toggle]");
+    target?.focus({ preventScroll: true });
+  }, [readingMode]);
   const [saveState, setSaveState] = useState("idle");
   const [saveErrorReason, setSaveErrorReason] = useState("");
   const [pageJumpDraft, setPageJumpDraft] = useState("1");
@@ -938,6 +1012,16 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   const [focusPayload, setFocusPayload] = useState(null);
   const [focusStatusChecked, setFocusStatusChecked] = useState(false);
   const [focusMessage, setFocusMessage] = useState("");
+  const thumbsPresence = usePresence(Boolean(showPageNumber && openSurface === "pages" && pageThumbsOpen && searchDocumentProxy), 150);
+  const lastZoomWindowRef = useRef(null);
+  if (zoomWindow) lastZoomWindowRef.current = zoomWindow;
+  const zoomWindowPresence = usePresence(Boolean(!readingMode && workspaceReady && zoomWindow), 150);
+  const displayedZoomWindow = zoomWindow || (zoomWindowPresence.mounted ? lastZoomWindowRef.current : null);
+  const sideBackdropPresence = usePresence(sideOpen, 150);
+  const lastToastRef = useRef("");
+  if (focusMessage) lastToastRef.current = focusMessage;
+  const toastPresence = usePresence(Boolean(!readingMode && focusMessage && !sideOpen), 150);
+  const displayedToast = focusMessage || (toastPresence.mounted ? lastToastRef.current : "");
   const [noteDraft, setNoteDraft] = useState("");
   const [textDraft, setTextDraft] = useState("");
   const [editingTextId, setEditingTextId] = useState(null);
@@ -975,7 +1059,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   const measureViewPositionRef = useRef(null);
   const pageOffsetStaleRef = useRef(false);
 
-  const sheetRoute = whiteboard ? "/materials" : personal ? personalBackTo : `/materials/catalog/${materialSlug}/sheets/${sheetSlug}`;
+  const sheetRoute = curriculumBackTo || (whiteboard ? "/materials" : personal ? personalBackTo : `/materials/catalog/${materialSlug}/sheets/${sheetSlug}`);
   const activePageRange = studyMode === "active" && activeStudy?.status === "active" ? activeStudy.current_page_range : null;
   // Active Study unlocks cumulatively. Earlier pages remain available while
   // the server-owned current range continues to determine checkpoint content.
@@ -1008,7 +1092,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   const currentTab = (title) => (whiteboard
     ? null
     : personal ? personalTab({ materialSlug: personalSubject, personalId: sheetSlug, title }) : sheetTab({ materialSlug, sheetSlug, title }));
-  const showWorkspaceTabs = !summaryMode && Boolean(sheet);
+  const showWorkspaceTabs = !curriculum && !summaryMode && Boolean(sheet);
   const sheetTitle = sheet?.title || "";
   useEffect(() => {
     if (!showWorkspaceTabs || !paneActive) return;
@@ -1035,7 +1119,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (!saved) return;
     const { difficulty } = saved;
     // Only a move to another sheet abandons the check; a re-render does not.
-    focusApi.getManagedActiveStudyAvailability(sheet.learningObjectId, sheetEdition?.edition)
+    managedStudyApi.getManagedActiveStudyAvailability(sheet.learningObjectId, sheetEdition?.edition)
       .then((payload) => {
         if (activeEntryCheckedRef.current !== entryKey) return;
         setActiveStudyAvailability(payload);
@@ -1048,7 +1132,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         void chooseActiveStudyRef.current?.(difficulty, { resuming: true, settings: saved });
       })
       .catch(() => undefined);
-  }, [activeEntryKey, restored, sheet?.learningObjectId, sheetEdition?.edition, summaryMode]);
+  }, [activeEntryKey, managedStudyApi, restored, sheet?.learningObjectId, sheetEdition?.edition, summaryMode]);
 
   useEffect(() => {
     if (!user?.id) return undefined;
@@ -1075,7 +1159,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (summaryMode || !modeDialogOpen || !sheet?.learningObjectId) return undefined;
     let cancelled = false;
     setActiveStudyAvailabilityLoading(true);
-    focusApi.getManagedActiveStudyAvailability(sheet.learningObjectId, sheetEdition?.edition)
+    managedStudyApi.getManagedActiveStudyAvailability(sheet.learningObjectId, sheetEdition?.edition)
       .then((payload) => {
         if (cancelled) return;
         setActiveStudyAvailability(payload);
@@ -1090,7 +1174,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       .catch(() => { if (!cancelled) setActiveStudyAvailability(null); })
       .finally(() => { if (!cancelled) setActiveStudyAvailabilityLoading(false); });
     return () => { cancelled = true; };
-  }, [modeDialogOpen, sheet?.learningObjectId, sheetEdition?.edition, summaryMode]);
+  }, [managedStudyApi, modeDialogOpen, sheet?.learningObjectId, sheetEdition?.edition, summaryMode]);
   const pageAnnotations = useMemo(() => annotations.filter((item) => item.page === activePageKey), [activePageKey, annotations]);
   const annotationsByPage = useMemo(() => {
     const groups = new Map();
@@ -1124,15 +1208,14 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   usePageTitle(sheet ? `${sheet.title} · ${summaryMode ? t("materials.sheetSummary") : t("focus.workspace")}` : t("route.focus"));
 
   const updateAnnotations = useCallback((updater) => {
-    setAnnotations((current) => {
-      const next = typeof updater === "function" ? updater(current) : updater;
-      annotationsRef.current = next;
-      return next;
-    });
+    // Pointer events and reconciliation can run before React commits its
+    // queued render. The ref is the authoritative latest local command state.
+    const next = typeof updater === "function" ? updater(annotationsRef.current) : updater;
+    annotationsRef.current = next;
+    setAnnotations(next);
   }, []);
 
   useEffect(() => {
-    annotationsRef.current = annotations;
     performanceMonitorRef.current.annotationSnapshot(annotations);
   }, [annotations]);
   useEffect(() => {
@@ -1149,8 +1232,13 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     const root = rootRef.current;
     if (!toolbar || !root) return undefined;
     const publish = () => {
-      const height = Math.round(toolbar.getBoundingClientRect().bottom - root.getBoundingClientRect().top);
+      const toolbarBottom = toolbar.getBoundingClientRect().bottom;
+      const height = Math.round(toolbarBottom - root.getBoundingClientRect().top);
       if (height > 0) root.style.setProperty("--workspace-toolbar-height", `${height}px`);
+      if (isMulti && overlayHost) {
+        const overlayHeight = Math.round(toolbarBottom - overlayHost.getBoundingClientRect().top);
+        if (overlayHeight > 0) overlayHost.style.setProperty("--workspace-toolbar-height", `${overlayHeight}px`);
+      }
     };
     publish();
     const observer = new window.ResizeObserver(publish);
@@ -1164,11 +1252,12 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       window.removeEventListener("resize", publish);
       window.removeEventListener("orientationchange", publish);
     };
-  }, []);
+  }, [isMulti, overlayHost]);
   // The tool rail never wraps, so on a phone part of it is always off screen.
   useToolRail({ railRef: toolRailRef, listRef: toolListRef, indicatorRef: toolIndicatorRef, activeTool });
   // Keep each inspector attached to its tool without letting it leave the
-  // reader at tablet widths. The phone inspector retains its full-width sheet.
+  // reader at tablet widths. Preserve its anchored coordinates while exiting so
+  // the panel never teleports to the center during its close animation.
   useLayoutEffect(() => {
     if (!toolOptionsOpen) return undefined;
     const panel = toolOptionsRef.current;
@@ -1177,70 +1266,113 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (!panel || !reader || !source) return undefined;
     panel.scrollTop = 0;
     const resetScroll = window.requestAnimationFrame(() => { panel.scrollTop = 0; });
-    const pointNotch = (side) => {
-      const box = panel.getBoundingClientRect();
-      const button = source.getBoundingClientRect();
-      const verticalEdge = side === "left" || side === "right";
-      const size = verticalEdge ? box.height : box.width;
-      const target = verticalEdge ? button.top + button.height / 2 - box.top : button.left + button.width / 2 - box.left;
-      panel.dataset.notchSide = side;
-      panel.style.setProperty("--workspace-notch-offset", `${Math.max(16, Math.min(size - 16, target))}px`);
+    const container = isMulti && overlayHost ? overlayHost : reader;
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const clamp = (value, min, max) => Math.max(min, Math.min(Math.max(min, max), value));
+    const setStyle = (name, value) => {
+      if (panel.style.getPropertyValue(name) !== value || panel.style.getPropertyPriority(name) !== "important") {
+        panel.style.setProperty(name, value, "important");
+      }
     };
     const position = () => {
+      if (!panel.isConnected || !source.isConnected) return;
+      // Bound the inspector to the visible reader AND visual viewport,
+      // including iPadOS Split View, Stage Manager and internal splits.
+      const host = container.getBoundingClientRect();
+      const viewLeft = viewport?.offsetLeft || 0;
+      const viewTop = viewport?.offsetTop || 0;
+      const left = Math.max(host.left, viewLeft) + 8;
+      const right = Math.min(host.right, viewLeft + (viewport?.width || window.innerWidth)) - 8;
+      const top = Math.max(host.top, viewTop) + 8;
+      const bottom = Math.min(host.bottom, viewTop + (viewport?.height || window.innerHeight)) - 8;
+      if (right <= left || bottom <= top) return;
+      const button = source.getBoundingClientRect();
       const dock = source.closest(".workspace-tool-dock");
-      if (dock && dock.dataset.dockEdge !== "top") {
-        const sourceBounds = source.getBoundingClientRect();
-        const dockBounds = dock.getBoundingClientRect();
-        const gap = 20;
-        const panelBounds = panel.getBoundingClientRect();
-        const width = panelBounds.width;
-        const height = Math.min(panelBounds.height, window.innerHeight - 16);
-        const vertical = dock.classList.contains("is-vertical");
-        const desiredLeft = vertical
-          ? (dockBounds.right + gap + width <= window.innerWidth - 8 ? dockBounds.right + gap : dockBounds.left - width - gap)
-          : sourceBounds.left + sourceBounds.width / 2 - width / 2;
-        const desiredTop = vertical ? sourceBounds.top : (dockBounds.bottom + gap + height <= window.innerHeight - 8 ? dockBounds.bottom + gap : dockBounds.top - height - gap);
-        panel.style.position = "fixed";
-        panel.style.transform = "none";
-        panel.style.maxHeight = `${window.innerHeight - 16}px`;
-        panel.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, desiredLeft))}px`;
-        panel.style.top = `${Math.max(8, Math.min(window.innerHeight - height - 8, desiredTop))}px`;
-        pointNotch(vertical ? (desiredLeft > sourceBounds.left ? "left" : "right") : (desiredTop > sourceBounds.top ? "top" : "bottom"));
-        return;
+      const dockBounds = dock?.getBoundingClientRect();
+      const toolbarBounds = toolbarRef.current?.getBoundingClientRect();
+      const edge = dock?.dataset.dockEdge || "top";
+      const vertical = dock?.classList.contains("is-vertical");
+      const gap = 20;
+      const centreX = button.left + button.width / 2;
+      const centreY = button.top + button.height / 2;
+      const belowTop = Math.max(button.bottom, toolbarBounds?.bottom || button.bottom) + gap;
+      const topRoom = bottom - belowTop;
+      const useBelow = edge === "top" && (topRoom >= 100 || topRoom >= button.top - top);
+      const availableHeight = edge === "top" ? (useBelow ? topRoom : button.top - top - gap) : bottom - top;
+      panel.dataset.viewportBound = "";
+      setStyle("position", "absolute");
+      setStyle("transform", "none");
+      // Reset logical insets, then write physical coordinates (RTL safe).
+      setStyle("inset-inline-start", "auto");
+      setStyle("inset-inline-end", "auto");
+      setStyle("inset-block-start", "auto");
+      setStyle("inset-block-end", "auto");
+      setStyle("right", "auto");
+      setStyle("bottom", "auto");
+      setStyle("max-width", `${Math.floor(right - left)}px`);
+      const compactLimit = panel.classList.contains("is-compact-ink") ? 430 : Infinity;
+      setStyle("max-height", `${Math.floor(Math.min(compactLimit, bottom - top, Math.max(100, availableHeight)))}px`);
+      const width = Math.min(panel.offsetWidth, right - left);
+      const height = Math.min(panel.offsetHeight, bottom - top);
+      let x = centreX - width / 2;
+      let y = useBelow ? belowTop : button.top - gap - height;
+      let side = useBelow ? "top" : "bottom";
+      if (edge !== "top" && dockBounds) {
+        if (vertical) {
+          const roomRight = right - dockBounds.right;
+          const roomLeft = dockBounds.left - left;
+          const onRight = roomRight >= width + gap || roomRight >= roomLeft;
+          x = onRight ? dockBounds.right + gap : dockBounds.left - width - gap;
+          y = centreY - height / 2;
+          side = onRight ? "left" : "right";
+        } else {
+          const below = bottom - dockBounds.bottom;
+          const above = dockBounds.top - top;
+          const onBottom = below >= height + gap || below >= above;
+          y = onBottom ? dockBounds.bottom + gap : dockBounds.top - height - gap;
+          side = onBottom ? "top" : "bottom";
+        }
       }
-      if (window.innerWidth <= 560 || window.innerHeight < 600) {
-        panel.style.removeProperty("left");
-        // The full-width phone panel still points its caret at the tool.
-        const panelBounds = panel.getBoundingClientRect();
-        const sourceBounds = source.getBoundingClientRect();
-        const toolCentre = sourceBounds.left + sourceBounds.width / 2 - panelBounds.left;
-        panel.style.setProperty("--workspace-popover-origin", `${Math.max(18, Math.min(panelBounds.width - 18, toolCentre))}px`);
-        pointNotch("top");
-        return;
-      }
-      const readerBounds = reader.getBoundingClientRect();
-      const sourceBounds = source.getBoundingClientRect();
-      const width = panel.getBoundingClientRect().width;
-      const desired = sourceBounds.left + sourceBounds.width / 2 - readerBounds.left;
-      const half = Math.min(width / 2, Math.max(0, readerBounds.width / 2 - 8));
-      const center = Math.max(half + 8, Math.min(readerBounds.width - half - 8, desired));
-      panel.style.left = `${center}px`;
-      panel.style.setProperty("--workspace-popover-origin", `${Math.max(0, Math.min(width, desired - center + width / 2))}px`);
-      pointNotch("top");
+      x = clamp(x, left, right - width);
+      y = clamp(y, top, bottom - height);
+      const parent = panel.offsetParent || container;
+      const origin = parent.getBoundingClientRect();
+      setStyle("left", `${Math.round(x - origin.left - parent.clientLeft + parent.scrollLeft)}px`);
+      setStyle("top", `${Math.round(y - origin.top - parent.clientTop + parent.scrollTop)}px`);
+      const verticalEdge = side === "left" || side === "right";
+      const notch = clamp(verticalEdge ? centreY - y : centreX - x, 16, (verticalEdge ? height : width) - 16);
+      panel.dataset.notchSide = side;
+      panel.style.setProperty("--workspace-notch-offset", `${notch}px`);
+      panel.style.setProperty("--workspace-popover-origin", `${clamp(centreX - x, 16, width - 16)}px`);
+    };
+    const schedulePosition = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => { frame = 0; position(); });
     };
     position();
-    const notchObserver = new window.ResizeObserver(position);
+    const notchObserver = new window.ResizeObserver(schedulePosition);
     notchObserver.observe(panel);
-    window.addEventListener("resize", position, { passive: true });
+    notchObserver.observe(container);
+    const toolbar = toolbarRef.current;
+    if (toolbar) notchObserver.observe(toolbar);
+    notchObserver.observe(source);
+    toolbar?.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
+    window.addEventListener("resize", schedulePosition, { passive: true });
+    window.addEventListener("orientationchange", schedulePosition);
+    viewport?.addEventListener("resize", schedulePosition, { passive: true });
+    viewport?.addEventListener("scroll", schedulePosition, { passive: true });
     return () => {
       window.cancelAnimationFrame(resetScroll);
+      window.cancelAnimationFrame(frame);
       notchObserver.disconnect();
-      window.removeEventListener("resize", position);
-      delete panel.dataset.notchSide;
-      panel.style.removeProperty("--workspace-notch-offset");
-      for (const property of ["position", "transform", "max-height", "top", "left"]) panel.style.removeProperty(property);
+      toolbar?.removeEventListener("scroll", schedulePosition, true);
+      window.removeEventListener("resize", schedulePosition);
+      window.removeEventListener("orientationchange", schedulePosition);
+      viewport?.removeEventListener("resize", schedulePosition);
+      viewport?.removeEventListener("scroll", schedulePosition);
     };
-  }, [toolOptionsOpen]);
+  }, [toolOptionsOpen, isMulti, overlayHost]);
   // The inspector stays mounted while switching writing tools. Interpolate its
   // own height after content changes; it is absolutely positioned and does not
   // resize the reader or trigger PDF canvas work during this transition.
@@ -1357,7 +1489,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }, [activeColor, activeTool, brushOpacity, brushSize, highlighterOpacity, penProfile, pencilOpacity, pressureSensitivity, shapeStyle, strokeSmoothing]);
   useEffect(() => { rememberLastPositionRef.current = rememberLastPosition; }, [rememberLastPosition]);
   useEffect(() => { rememberZoomLevelRef.current = rememberZoomLevel; }, [rememberZoomLevel]);
-  useEffect(() => { zoomRef.current = zoom; }, [zoom]);
+  useLayoutEffect(() => { zoomRef.current = zoom; }, [zoom]);
   useEffect(() => { activeVirtualPageIdRef.current = activeVirtualPageId; }, [activeVirtualPageId]);
   useEffect(() => {
     pageRef.current = page;
@@ -1396,15 +1528,20 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     const gesture = gestureRef.current;
     if (gesture.pinchRafId !== null) cancelAnimationFrame(gesture.pinchRafId);
     if (gesture.momentumRafId !== null) cancelAnimationFrame(gesture.momentumRafId);
+    if (gesture.readerCommandRafId !== null) cancelAnimationFrame(gesture.readerCommandRafId);
     if (gesture.panRafId !== null) cancelAnimationFrame(gesture.panRafId);
     if (gesture.springRafId !== null) cancelAnimationFrame(gesture.springRafId);
     if (gesture.liveStrokeRafId !== null) cancelAnimationFrame(gesture.liveStrokeRafId);
     if (gesture.transformRafId !== null) cancelAnimationFrame(gesture.transformRafId);
     if (gesture.eraserPreviewRafId !== null) cancelAnimationFrame(gesture.eraserPreviewRafId);
+    precisionEraserRef.current?.cancel();
     if (gesture.hoverRafId !== null) cancelAnimationFrame(gesture.hoverRafId);
     if (gesture.zoomSettleRafId !== null) cancelAnimationFrame(gesture.zoomSettleRafId);
+    if (gesture.centering?.frameId != null) cancelAnimationFrame(gesture.centering.frameId);
     if (gesture.holdTimerId !== null) window.clearTimeout(gesture.holdTimerId);
     if (wheelZoomEndTimerRef.current) window.clearTimeout(wheelZoomEndTimerRef.current);
+    if (wheelScrollEndTimerRef.current) window.clearTimeout(wheelScrollEndTimerRef.current);
+    stopWheelScrollGlide();
     if (zoomHudTimerRef.current) window.clearTimeout(zoomHudTimerRef.current);
     if (viewSaveTimerRef.current) window.clearTimeout(viewSaveTimerRef.current);
     if (saveIdleRef.current !== null && window.cancelIdleCallback) window.cancelIdleCallback(saveIdleRef.current);
@@ -1477,6 +1614,19 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     return () => window.removeEventListener("resize", closeOnWidthChange);
   }, [sideOpen]);
   useEffect(() => {
+    if (!paneActive || !sideOpen) return undefined;
+    const closeNotesOnEscape = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpenSurface(null);
+      const notes = rootRef.current?.querySelector('.workspace-v2-toolbar [data-workspace-tool="note"]');
+      (notes?.getClientRects().length ? notes : rootRef.current?.querySelector('[data-workspace-surface="more"]'))?.focus();
+    };
+    document.addEventListener("keydown", closeNotesOnEscape);
+    return () => document.removeEventListener("keydown", closeNotesOnEscape);
+  }, [paneActive, sideOpen]);
+  useEffect(() => {
     if (!paneActive || !openSurface || openSurface === "notes") return undefined;
     const dismissPopover = (event) => {
       if (event.target.closest?.(".workspace-v2-toolbar, .workspace-v2-tool-options, .workspace-v2-action-popover, .workspace-v2-settings-popover, .workspace-v2-page-dock")) return;
@@ -1526,21 +1676,34 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       // and buttons rendered inside the document opt out. touchmove stays
       // cancelled for every target: a drag that begins on a control must not
       // hand the gesture back to native scrolling half way through.
-      if (event.type === "touchstart" && isStageControl(event.target)) return;
+      if (event.type === "touchstart") {
+        if (touchEndCleanupTimerRef.current) {
+          window.clearTimeout(touchEndCleanupTimerRef.current);
+          touchEndCleanupTimerRef.current = null;
+        }
+        // Stop any in-flight momentum or spring immediately when a finger touches down.
+        stopActiveScrollRef.current?.();
+        if (isStageControl(event.target)) return;
+      }
       event.preventDefault();
     }
     function resetEndedTouchSession(event) {
       if (event.touches?.length) return;
-      const gesture = gestureRef.current;
-      const activeTouchSession = gesture.pan
-        || gesture.pinch?.active
-        || (gesture.drawingPointerId !== null && isTouchLikePointer(gesture.drawingPointerType));
-      if (activeTouchSession) {
-        cancelInteractionRef.current?.({ pointerId: null, pointerType: "touch", type: event.type });
-        return;
-      }
-      gesture.touches.clear();
-      gesture.rejectedTouches.clear();
+      const runCleanup = () => {
+        touchEndCleanupTimerRef.current = null;
+        const gesture = gestureRef.current;
+        if (touchOwnsWorkspaceGesture(gesture)) {
+          cancelInteractionRef.current?.({ pointerId: null, pointerType: "touch", type: event.type });
+          return;
+        }
+        gesture.touches.clear();
+        gesture.rejectedTouches.clear();
+        resumeZoomSettleRef.current?.();
+      };
+      // On iPadOS Safari, the touch event can precede the corresponding
+      // pointer event. Give the pointer owner the first chance to finish.
+      if (touchEndCleanupTimerRef.current) window.clearTimeout(touchEndCleanupTimerRef.current);
+      touchEndCleanupTimerRef.current = window.setTimeout(runCleanup, 60);
     }
     function preserveDrawingPosition() {
       const lock = drawingScrollLockRef.current;
@@ -1555,6 +1718,10 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     stage.addEventListener("touchcancel", resetEndedTouchSession, { passive: true });
     stage.addEventListener("scroll", preserveDrawingPosition, { passive: true });
     return () => {
+      if (touchEndCleanupTimerRef.current) {
+        window.clearTimeout(touchEndCleanupTimerRef.current);
+        touchEndCleanupTimerRef.current = null;
+      }
       stage.removeEventListener("wheel", handleNativeWheel);
       stage.removeEventListener("touchstart", preserveWorkspaceTouch);
       stage.removeEventListener("touchmove", preserveWorkspaceTouch);
@@ -1652,6 +1819,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     const root = documentRef.current;
     const stage = stageRef.current;
     if (!pending || !root || !stage || Math.abs(pending.finalZoom - zoom) > .001) return;
+    if (gestureRef.current.mode === INTERACTION_STATE.PINCHING && gestureRef.current.pinch?.active) return;
     root.style.transform = "";
     const documentElement = root.querySelector(".workspace-v2-a4-document") || root;
     const documentBounds = documentElement.getBoundingClientRect();
@@ -1661,20 +1829,17 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         pending, stage, root, documentBounds, zoom, pending.currentFocalX, pending.currentFocalY
       );
       const bounds = readerScrollBounds({ preserveCurrent: false });
-      stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, next.scrollLeft));
-      if (pending.constrainToBounds) {
+      if (Number.isFinite(next.scrollLeft)) {
+        stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, next.scrollLeft));
+      }
+      if (Number.isFinite(next.scrollTop)) {
         stage.scrollTop = Math.min(bounds.maxScrollTop, Math.max(bounds.minScrollTop, next.scrollTop));
-      } else {
-        stage.scrollTop = next.scrollTop;
       }
     }
     pendingPinchCommitRef.current = null;
-    root.classList.remove("is-live-pinching", "is-zoom-settling");
-    root.dispatchEvent(new window.CustomEvent("workspace:livezoomcommit", { detail: { zoom, pinchId: pending.pinchId } }));
-    const gesture = gestureRef.current;
-    const springStarted = startPanSpringBack(pending.elasticX, pending.constrainToBounds ? pending.elasticY : 0);
-    if (!springStarted && gesture.mode === INTERACTION_STATE.SETTLING && gesture.touches.size === 0) gesture.mode = INTERACTION_STATE.IDLE;
-    root.dispatchEvent(new window.CustomEvent("workspace:zoomgeometrysettled", { detail: { zoom, pinchId: pending.pinchId } }));
+    root.classList.remove("is-live-pinching");
+    if (pending.visual && settleZoomOvershoot(pending, zoom)) return;
+    notifyZoomSettled(root, zoom, pending.pinchId);
   // The commit must run exactly once for the newly mounted zoom geometry;
   // gesture helpers intentionally read the latest mutable refs in that frame.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1718,22 +1883,36 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   useEffect(() => {
     if (!sheet?.pdfUrl || !stageRef.current) return undefined;
     const stage = stageRef.current;
+    const root = documentRef.current;
     const keepPdfFitted = () => {
+      if (gestureRef.current.pinch?.active || gestureRef.current.zoomSettle) return;
+      if (stage.closest(".workspace-split-layout[data-split-resizing]")) return;
       const stageWidth = stage.clientWidth;
+      const stageHeight = stage.clientHeight;
       const fitZoom = minimumPdfZoom();
       const nextZoom = pdfZoomModeRef.current === "fit"
         ? fitZoom
         : clampReaderZoom(zoomRef.current);
       const previousStageWidth = fittedStageWidthRef.current;
+      const previousStageHeight = fittedStageHeightRef.current;
       fittedStageWidthRef.current = stageWidth;
-      if (Math.abs(zoomRef.current - nextZoom) < .001) return;
+      fittedStageHeightRef.current = stageHeight;
+      if (Math.abs(zoomRef.current - nextZoom) < .001) {
+        if (pageDirection !== "horizontal"
+          && previousStageWidth !== null && previousStageWidth !== stageWidth
+          && previousStageHeight !== null && previousStageHeight !== stageHeight
+          && stage.scrollTop > 0) {
+          const maxTop = Math.max(0, stage.scrollHeight - stageHeight);
+          stage.scrollTop = Math.max(0, Math.min(maxTop, stage.scrollTop + (previousStageHeight - stageHeight) / 2));
+        }
+        return;
+      }
       // Docking the side panel narrows the stage, and a narrower stage fits the
       // page at a smaller scale. The document shrinks around a scroll position
       // that does not move, which slides the reader forward - two pages deep
       // into a sheet, more further in. The point the stage is reading from is
       // remembered here in unscaled document space and restored once the new
       // zoom has laid out, exactly as a pinch reconciles its focal point.
-      const root = documentRef.current;
       const documentElement = root?.querySelector(".workspace-v2-a4-document") || root;
       const documentBounds = documentElement?.getBoundingClientRect();
       if (previousStageWidth !== null && previousStageWidth !== stageWidth && documentBounds?.height > 0) {
@@ -1759,7 +1938,13 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     keepPdfFitted();
     const observer = new window.ResizeObserver(keepPdfFitted);
     observer.observe(stage);
-    return () => observer.disconnect();
+    root?.addEventListener("workspace:zoomgeometrysettled", keepPdfFitted);
+    window.addEventListener("workspace:splitresizeend", keepPdfFitted);
+    return () => {
+      observer.disconnect();
+      root?.removeEventListener("workspace:zoomgeometrysettled", keepPdfFitted);
+      window.removeEventListener("workspace:splitresizeend", keepPdfFitted);
+    };
   }, [captureHorizontalZoomAnchor, captureVerticalZoomAnchor, clampReaderZoom, materialSlug, minimumPdfZoom, pageDirection, readerVisibleTopInset, sheet?.pdfUrl, sheetSlug]);
 
   const resetInitialPdfPosition = useCallback(() => {
@@ -1907,6 +2092,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
 
   useEffect(() => {
     setActiveVirtualPageId(null);
+    setZoomWindow(null);
     setPage(1);
     pageRef.current = 1;
     setPageJumpDraft("1");
@@ -2421,6 +2607,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }, []);
 
   useEffect(() => {
+    if (curriculum) return undefined;
     let active = true;
     focusApi.getLockIn().then((bootstrap) => {
       if (!active) return;
@@ -2430,20 +2617,20 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       setNoteDraft("");
     }).catch((error) => { if (active) { setFocusStatusChecked(error?.status === 0); setFocusMessage(error.message || translateRef.current("focus.focusStatusFailed")); } });
     return () => { active = false; };
-  }, []);
+  }, [curriculum]);
 
   useEffect(() => {
     let active = true;
     setBookmarked(false);
     // Bookmarks name catalog sheets; a student's own sheet is not one.
-    if (personal) return undefined;
+    if (personal || curriculum) return undefined;
     progressApi.getCatalogBookmark(materialSlug, sheetSlug)
       .then(() => { if (active) setBookmarked(true); })
       .catch((error) => {
         if (active && error?.status !== 404) setFocusMessage(error.message || translateRef.current("focus.bookmarkStatusFailed"));
       });
     return () => { active = false; };
-  }, [materialSlug, personal, sheetSlug]);
+  }, [curriculum, materialSlug, personal, sheetSlug]);
 
   useEffect(() => {
     const sessionId = focusPayload?.session?.id;
@@ -2511,11 +2698,24 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     const handleKeyDown = (event) => {
       if (event.target?.closest?.(".knowledge-panel, .study-companion")) return;
       if (isTypingTarget(event.target)) return;
+      if (readingMode) {
+        if (event.key === "Escape" && !modeDialogOpen && !activeQuiz && !activeExitOpen && !event.defaultPrevented) {
+          event.preventDefault();
+          readingModeFocusRef.current = true;
+          setReadingMode(false);
+        }
+        return;
+      }
       const commandKey = event.ctrlKey || event.metaKey;
       if (event.key === "Escape" && coverSelecting) {
         setCoverSelecting(false);
         setActiveTool("hand");
         setFocusMessage("");
+        return;
+      }
+      if (event.key === "Escape" && zoomWindow && !openSurface && !event.defaultPrevented) {
+        event.preventDefault();
+        setZoomWindow(null);
         return;
       }
       // The canvases hold no text the browser could find, so Find opens the
@@ -2525,10 +2725,32 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         setOpenSurface("search");
         return;
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+      if (commandKey && !event.altKey && event.key.toLowerCase() === "z") {
         event.preventDefault();
         if (event.shiftKey) redoTool(); else undoTool();
         return;
+      }
+      if (commandKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        redoTool();
+        return;
+      }
+      if (sheet?.pdfUrl && commandKey && !event.altKey) {
+        if (event.key === "=" || event.key === "+") {
+          event.preventDefault();
+          zoomShortcutsRef.current?.zoomByStep?.(1.25);
+          return;
+        }
+        if (event.key === "-") {
+          event.preventDefault();
+          zoomShortcutsRef.current?.zoomByStep?.(1 / 1.25);
+          return;
+        }
+        if (event.key === "0") {
+          event.preventDefault();
+          zoomShortcutsRef.current?.fitPdfWidth?.();
+          return;
+        }
       }
       const selectionCommand = commandKey ? { c: "copy", x: "cut", v: "paste", d: "duplicate" }[event.key.toLowerCase()] : null;
       if (selectionCommand && (selectionCommand === "paste" ? selectionClipboardRef.current.length : selectedAnnotations.length)) {
@@ -2550,7 +2772,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         setOpenSurface(null);
         return;
       }
-      if (event.repeat || event.altKey) return;
+      if (event.repeat || event.altKey || event.defaultPrevented) return;
       // Single-letter shortcuts must never fire for browser and OS commands
       // such as Ctrl+S, Ctrl+P, or Cmd+L.
       if (!commandKey) {
@@ -2558,14 +2780,14 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         const shortcutTool = shortcuts[event.key.toLowerCase()];
         if (shortcutTool) {
           event.preventDefault();
-          setActiveTool(shortcutTool);
+          if (shortcutTool !== activeToolRef.current) selectToolRef.current?.(shortcutTool);
           setOpenSurface(null);
         }
         // Page keys move the reader itself. Changing only the page number left
         // the indicator, the note editor, and the ink layer on a page that was
         // never brought into view. Composite widgets keep their own arrow
         // semantics.
-        const inCompositeWidget = Boolean(event.target?.closest?.("[role='tablist'], [role='radiogroup'], [role='group']"));
+        const inCompositeWidget = Boolean(event.target?.closest?.("[role='tablist'], [role='radiogroup'], [role='group'], [role='grid'], [role='menu'], [role='toolbar'], [role='slider']"));
         const pageStep = event.key === "ArrowLeft" || event.key === "PageUp"
           ? -1
           : event.key === "ArrowRight" || event.key === "PageDown"
@@ -2577,7 +2799,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         }
         if (event.key === "Home" && !inCompositeWidget) {
           event.preventDefault();
-          jumpToPageRef.current?.(1);
+          jumpToPageRef.current?.(accessiblePageStart);
         }
         if (event.key === "End" && !inCompositeWidget) {
           event.preventDefault();
@@ -2599,7 +2821,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
     return () => { window.removeEventListener("keydown", handleKeyDown); window.removeEventListener("keyup", handleKeyUp); };
-  }, [accessiblePageCount, activePageKey, coverSelecting, page, paneActive, redoTool, runCommand, selectedAnnotations, undoTool, workspaceReady]);
+  }, [accessiblePageCount, accessiblePageStart, activePageKey, coverSelecting, openSurface, page, paneActive, redoTool, runCommand, selectedAnnotations, sheet?.pdfUrl, undoTool, workspaceReady, readingMode, modeDialogOpen, activeQuiz, activeExitOpen, zoomWindow]);
 
   // Ids that no longer exist (undone, deleted, restored over) fall out of the
   // selection; nothing else ends it behind the student's back.
@@ -2619,7 +2841,9 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   // it keeps one size at every zoom. It follows the selection's box on screen
   // through scrolling, zooming, docking panels and rotation, and prefers the
   // space above the selection.
+  const annotationEditorOpen = openSurface === "text" || openSurface === "card";
   useLayoutEffect(() => {
+    if (annotationEditorOpen) return undefined;
     const toolbar = selectionToolbarRef.current;
     const reader = readerRef.current;
     const stage = stageRef.current;
@@ -2668,23 +2892,25 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       window.removeEventListener("resize", schedule);
       observer?.disconnect();
     };
-  }, [selectedBounds, selectionPage, zoom, selectionDragging, selectionActionsOpen]);
+  }, [annotationEditorOpen, selectedBounds, selectionPage, zoom, selectionDragging, selectionActionsOpen]);
 
   // The live canvas keeps the finished stroke until React has painted the same
   // stroke as SVG, so a heavy page hands over without a visible gap.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handoff = inkHandoffRef.current;
     if (!handoff) return undefined;
     if (annotations.some((annotation) => annotation.id === handoff.id)) {
       inkHandoffRef.current = null;
-      liveStrokeCanvasRef.current?.clear();
+      // A newer stroke may already own the canvas before this render lands.
+      if (!draftRef.current && liveStrokeCanvasRef.current?.pageNumber === handoff.page) liveStrokeCanvasRef.current.clear();
       return undefined;
     }
     // The stroke never arrived (undo, or a gesture claimed it). Do not strand
     // pixels the workspace can no longer account for.
     const timer = window.setTimeout(() => {
+      if (inkHandoffRef.current !== handoff) return;
       inkHandoffRef.current = null;
-      liveStrokeCanvasRef.current?.clear();
+      if (!draftRef.current && liveStrokeCanvasRef.current?.pageNumber === handoff.page) liveStrokeCanvasRef.current.clear();
     }, 1_200);
     return () => window.clearTimeout(timer);
   }, [annotations]);
@@ -2952,8 +3178,8 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     }, HOLD_RECOGNITION_MS);
   }
 
-  function scribbleEraseTargets(stroke) {
-    if (!scribbleToErase || stroke?.type !== "pen") return [];
+  function scribbleEraseTargets(stroke, deliberateRelease) {
+    if (!scribbleToErase || !deliberateRelease || stroke?.type !== "pen") return [];
     const analysis = analyzeScribbleGesture(stroke.points);
     if (!analysis.recognized || !analysis.bounds) return [];
     const radius = Math.max(5, stroke.width * 1.25);
@@ -2964,9 +3190,9 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       height: analysis.bounds.height + radius * 2
     });
     return candidates.filter((annotation) => {
-      if (!["pen", "pencil", "highlighter"].includes(annotation.type)) return false;
+      if (annotation.locked || !["pen", "pencil", "highlighter"].includes(annotation.type)) return false;
       const coverage = strokeEraseCoverage(annotation, stroke.points, radius);
-      return coverage.coverage >= .12 || coverage.intersectionRuns >= 2;
+      return coverage.coverage >= .30 && coverage.intersectionRuns >= 2;
     });
   }
 
@@ -3018,15 +3244,16 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (gesture.eraserPreviewRafId !== null) return;
     gesture.eraserPreviewRafId = requestAnimationFrame(() => {
       gesture.eraserPreviewRafId = null;
-      const preview = eraserSessionRef.current.getPreview().annotations;
+      const { annotations: preview, hiddenIds, svgCompatible } = eraserSessionRef.current.getPreview();
       performanceMonitorRef.current.measure("eraserFrame", () => {
-        liveStrokeCanvasRef.current?.drawAnnotations(preview, { svgPreview: eraserMode === ERASER_MODE.PRECISION, hiddenIds: eraserSessionRef.current.getHiddenIds() });
+        liveStrokeCanvasRef.current?.drawAnnotations(preview, { svgPreview: eraserMode === ERASER_MODE.PRECISION && svgCompatible, hiddenIds });
       });
       performanceMonitorRef.current.increment("liveCanvasRedraws");
     });
   }
 
   function eraseAtPoint(point, annotationPage = page) {
+    if (precisionEraserRef.current.active) { precisionEraserRef.current.append(point); return; }
     const radius = eraserRadiusForPage(annotationPage);
     const scale = eraserScaleForPage(annotationPage);
     const previous = eraserSessionRef.current.getLastPoint() || point;
@@ -3046,6 +3273,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   function clearEraserPreview({ restoreOriginals = true } = {}) {
+    precisionEraserRef.current.cancel();
     const gesture = gestureRef.current;
     if (gesture.eraserPreviewRafId !== null) cancelAnimationFrame(gesture.eraserPreviewRafId);
     gesture.eraserPreviewRafId = null;
@@ -3056,6 +3284,15 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   function commitEraserGesture() {
+    if (precisionEraserRef.current.active) {
+      const { command: erasure, replacements } = precisionEraserRef.current.finish(generateIdempotencyKey);
+      if (!erasure) return;
+      const command = withCommandPositions(erasure, annotationsRef.current);
+      updateAnnotations(current => applyAnnotationCommand(current, command, "redo"));
+      recordCommand(command);
+      setSelectedIds(current => current.flatMap(id => replacements.has(id) ? replacements.get(id).map(fragment => fragment.id) : [id]));
+      return;
+    }
     const hiddenIds = eraserSessionRef.current.getHiddenIds();
     if (!hiddenIds.length) {
       clearEraserPreview();
@@ -3121,7 +3358,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       runCommand({ type: "replace", before: [gesture.holdRawStroke], after: [draft] });
       return;
     }
-    if (!isLiveStroke(draft) || draft.points?.length < 2) return;
+    if (!isLiveStroke(draft) || !draft.points?.length) return;
     runCommand({
       type: "add",
       items: [{ ...draft, points: [...draft.points] }]
@@ -3137,6 +3374,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     gesture.drawingPointerId = event.pointerId;
     gesture.drawingPointerType = event.pointerType;
     gesture.annotationPage = annotationPage;
+    gesture.lastInkMoveAt = event.timeStamp;
     gesture.predictedStrokePoints = [];
     gesture.holdRawStroke = null;
     gesture.holdRecognition = null;
@@ -3147,6 +3385,14 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (activeTool === "eraser") {
       gesture.mode = INTERACTION_STATE.ERASING;
       clearEraserPreview();
+      if (eraserMode === ERASER_MODE.PRECISION) {
+        const pageNode = stageRef.current?.querySelector(`[data-workspace-page="${annotationPage}"]`) || documentRef.current;
+        const layer = pageNode?.querySelector("svg.workspace-v2-annotation-layer");
+        if (precisionEraserRef.current.begin(layer, point, {
+          radius: eraserRadiusForPage(annotationPage), scale: eraserScaleForPage(annotationPage),
+          annotations: annotationsRef.current.filter(item => item.page === annotationPage)
+        })) return;
+      }
       eraserSessionRef.current.begin(point, annotationPage);
       eraseAtPoint(point, annotationPage);
       return;
@@ -3160,7 +3406,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     }
     const id = generateIdempotencyKey();
     if (activeTool === "shapes") {
-      setDraft({ id, page: annotationPage, type: "shape", shape: shapeStyle, color: activeColor, width: brushSize * 2, opacity: brushOpacity, start: point, end: point, fill: shapeFill, fillColor: shapeFillColor, dashed: shapeDashed });
+      setDraft({ id, page: annotationPage, type: "shape", shape: shapeStyle === "filled-ellipse" ? "ellipse" : shapeStyle, color: activeColor, width: brushSize * 2, opacity: brushOpacity, start: point, end: point, fill: shapeStyle === "filled-ellipse" || (shapeFill && !["star","zigzag"].includes(shapeStyle)), fillColor: shapeFillColor, dashed: shapeDashed });
     } else {
       const nativeEvent = event.nativeEvent || event;
       const input = inkInputControllerRef.current.begin(nativeEvent, {
@@ -3275,16 +3521,22 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
 
   function renderSpringTransform() {
     const root = documentRef.current;
-    const system = gestureRef.current.spring;
-    if (!root || !system) return;
-    const pan = system.pan || { x: 0, y: 0 };
+    const gesture = gestureRef.current;
+    const system = gesture.spring;
+    if (!root || gesture.pinch?.active) return;
+    const pan = system?.pan || { x: 0, y: 0 };
+    if (gesture.zoomSettle) {
+      const pose = zoomCompensationTransform(gesture.zoomSettle, pan.x, pan.y);
+      root.style.transform = `translate3d(${pose.x}px, ${pose.y}px, 0) scale(${pose.ratio})`;
+      return;
+    }
     if (import.meta.env.DEV) {
       window.__lockInFocusElastic = {
         panX: pan.x,
         panY: pan.y,
         velocityX: pan.velocityX,
         velocityY: pan.velocityY,
-        paused: system.paused,
+        paused: system?.paused,
         rafActive: gestureRef.current.springRafId !== null
       };
     }
@@ -3300,11 +3552,12 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     const system = gesture.spring;
     if (!system || system.paused || gesture.springRafId !== null) return;
     gesture.springRafId = requestAnimationFrame((now) => {
+      if (gesture.spring !== system) return;
       gesture.springRafId = null;
       const current = gestureRef.current;
       const active = current.spring;
       if (!active || active.paused) return;
-      const elapsed = now - active.lastTime;
+      const elapsed = Math.max(1, now - active.lastTime);
       active.lastTime = now;
       let panSettled = true;
       if (active.pan.active) {
@@ -3356,7 +3609,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     gesture.spring = null;
     const root = documentRef.current;
     root?.classList.remove("is-springing-back", "is-live-panning");
-    if (root) root.style.transform = "";
+    renderSpringTransform();
     if (gesture.mode === INTERACTION_STATE.SPRING_BACK) gesture.mode = INTERACTION_STATE.IDLE;
   }
 
@@ -3374,8 +3627,8 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     }
     const limits = springLimits();
     const system = ensureSpringSystem();
-    const nextX = addSpringImpulse(system.pan, { position: offsetX, impulse: -Number(releaseVelocity.x || 0) * 180, maxPosition: limits.x, maxVelocity: limits.velocity });
-    const nextY = addSpringImpulse(system.pan, { position: offsetY, impulse: -Number(releaseVelocity.y || 0) * 180, maxPosition: limits.y, maxVelocity: limits.velocity });
+    const nextX = addSpringImpulse({ velocity: system.pan.velocityX }, { position: offsetX, impulse: -Number(releaseVelocity.x || 0) * 180, maxPosition: limits.x, maxVelocity: limits.velocity });
+    const nextY = addSpringImpulse({ velocity: system.pan.velocityY }, { position: offsetY, impulse: -Number(releaseVelocity.y || 0) * 180, maxPosition: limits.y, maxVelocity: limits.velocity });
     system.pan = { x: nextX.value, y: nextY.value, velocityX: nextX.velocity, velocityY: nextY.velocity, active: true };
     system.paused = false;
     system.startedAt = window.performance.now();
@@ -3398,26 +3651,25 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     // below so the PDF remains attached to the finger at a boundary.
     const delta = lockedGestureDelta(pan.direction, latest.x - pan.x, latest.y - pan.y);
     let elasticX = 0;
-    let elasticY = 0;
-    const movesHorizontally = pan.direction === GESTURE_DIRECTION.HORIZONTAL || pan.direction === GESTURE_DIRECTION.FREE;
+    let elasticY = pan.elasticY;
+    const movesHorizontally = !horizontalPanLocked && (pan.direction === GESTURE_DIRECTION.HORIZONTAL || pan.direction === GESTURE_DIRECTION.FREE);
     const movesVertically = pan.direction === GESTURE_DIRECTION.VERTICAL || pan.direction === GESTURE_DIRECTION.FREE;
     const hasHorizontalRange = pan.bounds.maxScrollLeft - pan.bounds.minScrollLeft > .5;
     if (movesHorizontally && hasHorizontalRange) {
       const rawLeft = pan.left - delta.x + (delta.x ? pan.baseVirtualX : 0);
       const left = elasticScrollPosition(rawLeft, pan.bounds.minScrollLeft, pan.bounds.maxScrollLeft, pan.limits.x);
       stage.scrollLeft = left.legal;
-      elasticX = delta.x ? -left.overshoot : 0;
+      // Clamp cleanly at horizontal sheet edges instead of rubber-banding sideways
+      // so diagonal/vertical drags glide smoothly along the edges without stopping momentum.
+      elasticX = 0;
     }
     if (movesVertically) {
       const rawTop = pan.top - delta.y + (delta.y ? pan.baseVirtualY : 0);
-      const top = elasticScrollPosition(rawTop, pan.bounds.minScrollTop, pan.bounds.maxScrollTop, pan.limits.y);
+      const atVerticalStart = pageDirection === "vertical" && sheet?.pdfUrl && rawTop < pan.bounds.minScrollTop;
+      const verticalLimit = atVerticalStart ? Math.min(pan.limits.y, 26) : pan.limits.y;
+      const top = elasticScrollPosition(rawTop, pan.bounds.minScrollTop, pan.bounds.maxScrollTop, verticalLimit);
       stage.scrollTop = top.legal;
-      // Never stretch the first vertical page into the toolbar or expose
-      // empty space above it on a downward pull. Normal page scrolling and
-      // the end-of-document edge keep their existing behaviour.
-      const atVerticalStart = pageDirection === "vertical" && sheet?.pdfUrl
-        && rawTop < pan.bounds.minScrollTop;
-      elasticY = atVerticalStart ? 0 : (delta.y ? -top.overshoot : 0);
+      elasticY = delta.y ? -top.overshoot : pan.elasticY;
     }
     // Free pan applies both components of the physical finger vector. Bounds
     // constrain each axis independently, so reaching one edge never kills the
@@ -3433,13 +3685,8 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     // Promoting the entire multi-page PDF to a transformed GPU layer here (even
     // with translate3d(0, 0, 0)) is particularly expensive on iPad. Only use a
     // document transform while displaying the small elastic edge overshoot.
-    if (system.pan.active) {
-      root.classList.add("is-live-panning");
-      root.style.transform = `translate3d(${pan.elasticX.toFixed(2)}px, ${pan.elasticY.toFixed(2)}px, 0)`;
-    } else {
-      root.classList.remove("is-live-panning");
-      root.style.transform = "";
-    }
+    root.classList.toggle("is-live-panning", system.pan.active);
+    renderSpringTransform();
   }
 
   function readerScrollBounds({ preserveCurrent = true } = {}) {
@@ -3454,9 +3701,14 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (!sheet?.pdfUrl || !stage || !root) return fullBounds;
     const stageRect = stage.getBoundingClientRect();
     const rootRect = root.getBoundingClientRect();
+    const gesture = gestureRef.current;
+    const pan = gesture.spring?.pan;
+    const offset = gesture.zoomSettle
+      ? zoomCompensationTransform(gesture.zoomSettle, pan?.x, pan?.y)
+      : { x: pan?.x || 0, y: pan?.y || 0 };
     const bounds = visibleDocumentScrollBounds({
-      contentStartX: rootRect.left - stageRect.left + stage.scrollLeft,
-      contentStartY: rootRect.top - stageRect.top + stage.scrollTop,
+      contentStartX: rootRect.left - offset.x - stageRect.left + stage.scrollLeft,
+      contentStartY: rootRect.top - offset.y - stageRect.top + stage.scrollTop,
       contentWidth: root.offsetWidth,
       contentHeight: root.offsetHeight,
       viewportWidth: stage.clientWidth,
@@ -3491,16 +3743,26 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   function schedulePanFrame() {
     const gesture = gestureRef.current;
     if (gesture.panRafId !== null) return;
+    const pan = gesture.pan;
     gesture.panRafId = requestAnimationFrame(() => {
+      if (gesture.pan !== pan) return;
       gesture.panRafId = null;
       const current = gestureRef.current;
       if ([INTERACTION_STATE.VERTICAL_SCROLL, INTERACTION_STATE.HORIZONTAL_PAN, INTERACTION_STATE.FREE_PAN].includes(current.mode)) {
-        applyPanPosition(current.pan);
+        applyPanPosition(pan);
       }
     });
   }
 
+  function stopWheelScrollGlide() {
+    const glide = wheelScrollGlideRef.current;
+    if (!glide) return;
+    if (glide.rafId !== null) cancelAnimationFrame(glide.rafId);
+    wheelScrollGlideRef.current = null;
+  }
+
   function stopScrollMomentum({ endActivity = true } = {}) {
+    stopWheelScrollGlide();
     const gesture = gestureRef.current;
     const wasActive = Boolean(gesture.momentum);
     if (gesture.momentumRafId !== null) cancelAnimationFrame(gesture.momentumRafId);
@@ -3509,6 +3771,68 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (gesture.mode === INTERACTION_STATE.MOMENTUM) gesture.mode = INTERACTION_STATE.IDLE;
     if (wasActive) documentRef.current?.dispatchEvent(new window.CustomEvent("workspace:scrollmomentumend"));
     if (endActivity) endScrollActivity();
+  }
+
+  function stopReaderScrollAnimation() {
+    const gesture = gestureRef.current;
+    if (gesture.readerCommandRafId !== null) cancelAnimationFrame(gesture.readerCommandRafId);
+    gesture.readerCommandRafId = null;
+    if (gesture.centering) {
+      const centering = gesture.centering;
+      if (centering.frameId !== null) cancelAnimationFrame(centering.frameId);
+      gesture.centeringVelocity = { x: centering.x.velocity, y: centering.y.velocity, at: window.performance.now() };
+      gesture.centering = null;
+    }
+    const stage = stageRef.current;
+    if (stage && gesture.nativeScrollActive) {
+      stage.scrollTo({ left: stage.scrollLeft, top: stage.scrollTop, behavior: "instant" });
+    }
+    gesture.nativeScrollActive = false;
+  }
+
+  function interruptReaderMotion() {
+    stopReaderScrollAnimation();
+    stopScrollMomentum();
+    stopSpringBack();
+    cancelZoomSettle();
+  }
+  stopActiveScrollRef.current = interruptReaderMotion;
+
+  function centerReaderAt(stage, left, top) {
+    const gesture = gestureRef.current;
+    const targetX = Math.max(0, Math.min(left, stage.scrollWidth - stage.clientWidth));
+    const targetY = Math.max(0, Math.min(top, stage.scrollHeight - stage.clientHeight));
+    const previous = gesture.centeringVelocity;
+    gesture.centeringVelocity = null;
+    if (prefersReducedMotion()) {
+      stage.scrollTo({ left: targetX, top: targetY, behavior: "instant" });
+      return;
+    }
+    const velocity = previous && window.performance.now() - previous.at < 120 ? previous : { x: 0, y: 0 };
+    const centering = {
+      x: readerMotionAxis(stage.scrollLeft, velocity.x),
+      y: readerMotionAxis(stage.scrollTop, velocity.y),
+      targetX, targetY, frameId: null
+    };
+    gesture.centering = centering;
+    startScrollActivity();
+    let last = window.performance.now();
+    const step = (now) => {
+      if (gesture.centering !== centering) return;
+      const done = advanceReaderMotion(centering, (now - last) / 1000);
+      last = now;
+      // A target at an edge must stay within the scrollable stage even if the
+      // carried velocity briefly points beyond the edge.
+      stage.scrollLeft = centering.x.value;
+      stage.scrollTop = centering.y.value;
+      if (done) {
+        gesture.centering = null;
+        endScrollActivity();
+      } else {
+        centering.frameId = requestAnimationFrame(step);
+      }
+    };
+    centering.frameId = requestAnimationFrame(step);
   }
 
   function startScrollMomentum(measuredVelocity) {
@@ -3521,7 +3845,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     });
     const velocity = momentumVelocityForIntent(measuredVelocity, config);
     const bounds = readerScrollBounds();
-    const velocityX = bounds.maxScrollLeft > bounds.minScrollLeft ? velocity.x : 0;
+    const velocityX = !horizontalPanLocked && bounds.maxScrollLeft > bounds.minScrollLeft ? velocity.x : 0;
     const velocityY = bounds.maxScrollTop > bounds.minScrollTop ? velocity.y : 0;
     if (Math.hypot(velocityX, velocityY) < config.stopVelocity) {
       endScrollActivity();
@@ -3544,28 +3868,35 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       const currentGesture = gestureRef.current;
       if (currentGesture.momentum !== momentum || currentGesture.mode !== INTERACTION_STATE.MOMENTUM) return;
       currentGesture.momentumRafId = null;
-      const next = advanceMomentumFrame(momentum, now - momentum.lastTime, momentum.config, momentum.bounds);
+      const elapsed = Math.max(1, now - momentum.lastTime);
       momentum.lastTime = now;
+      // Keep bounds synced with live PDF page geometry as pages load during fast scroll.
+      const liveMaxLeft = Math.max(0, stage.scrollWidth - stage.clientWidth);
+      const liveMaxTop = Math.max(0, stage.scrollHeight - stage.clientHeight);
+      if (liveMaxLeft > momentum.bounds.maxScrollLeft) momentum.bounds.maxScrollLeft = liveMaxLeft;
+      if (liveMaxTop > momentum.bounds.maxScrollTop) momentum.bounds.maxScrollTop = liveMaxTop;
+      const next = advanceMomentumFrame(momentum, elapsed, momentum.config, momentum.bounds);
       momentum.velocityX = next.velocityX;
       momentum.velocityY = next.velocityY;
       momentum.scrollLeft = next.scrollLeft;
       momentum.scrollTop = next.scrollTop;
       stage.scrollLeft = next.scrollLeft;
       stage.scrollTop = next.scrollTop;
-      if (next.unclampedLeft !== next.scrollLeft || next.unclampedTop !== next.scrollTop) {
-        const speedFactor = Math.min(1.25, 1 + Math.hypot(momentum.velocityX, momentum.velocityY) / 14);
-        const horizontalLimit = Math.min(60, Math.max(24, stage.clientWidth * .08)) * speedFactor;
-        const verticalLimit = Math.min(60, Math.max(24, stage.clientHeight * .07)) * speedFactor;
-        const edgeX = -elasticScrollPosition(next.unclampedLeft, momentum.bounds.minScrollLeft, momentum.bounds.maxScrollLeft, horizontalLimit).overshoot;
-        const edgeY = pageDirection === "vertical" && sheet?.pdfUrl
-          && next.unclampedTop < momentum.bounds.minScrollTop
-          ? 0
-          : -elasticScrollPosition(next.unclampedTop, momentum.bounds.minScrollTop, momentum.bounds.maxScrollTop, verticalLimit).overshoot;
-        stopScrollMomentum({ endActivity: false });
-        startPanSpringBack(edgeX, edgeY);
-        return;
-      }
+      const hitVerticalEdge = next.unclampedTop !== next.scrollTop;
+      // Only end momentum when all moving axes have stopped; brushing a side
+      // edge glides cleanly along the edge without bouncing or freezing scroll.
       if (!next.active) {
+        if (hitVerticalEdge) {
+          const speedFactor = Math.min(1.25, 1 + Math.hypot(momentum.velocityX, momentum.velocityY) / 14);
+          const verticalLimit = Math.min(60, Math.max(24, stage.clientHeight * .07)) * speedFactor;
+          const topEdgeLimit = pageDirection === "vertical" && sheet?.pdfUrl && next.unclampedTop < momentum.bounds.minScrollTop
+            ? Math.min(verticalLimit, 24)
+            : verticalLimit;
+          const edgeY = -elasticScrollPosition(next.unclampedTop, momentum.bounds.minScrollTop, momentum.bounds.maxScrollTop, topEdgeLimit).overshoot;
+          stopScrollMomentum({ endActivity: false });
+          startPanSpringBack(0, edgeY);
+          return;
+        }
         stopScrollMomentum();
         return;
       }
@@ -3579,7 +3910,8 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   function beginPan(event, direction = GESTURE_DIRECTION.FREE) {
     const stage = stageRef.current;
     if (!stage) return;
-    stopSpringBack({ discard: true });
+    stopSpringBack();
+    cancelZoomSettle();
     stopScrollMomentum();
     const clientX = event.clientX ?? event.currentX;
     const clientY = event.clientY ?? event.currentY;
@@ -3613,13 +3945,20 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   function startLivePinch(points) {
+    if (zoomLockedRef.current) return false;
     const gesture = gestureRef.current;
     const root = documentRef.current;
     const stage = stageRef.current;
     if (!root || !stage) return false;
     if (sheet?.pdfUrl) pdfZoomModeRef.current = "manual";
     if (gesture.mode === INTERACTION_STATE.PINCHING && gesture.pinch?.active) return true;
-    cancelZoomSettle();
+    flushPendingZoom();
+    stopReaderScrollAnimation();
+    const center = midpoint(points[0], points[1]);
+    const rootBounds = root.getBoundingClientRect();
+    const startZoom = visibleReaderZoom();
+    const velocity = readerVelocityAt(center, rootBounds);
+    const anchor = captureZoomAnchor(center.x, center.y, startZoom);
     // Suspend PDF.js work before ending a one-finger pan so the renderer never
     // observes an unsuspended gap while the gesture changes from one to two pointers.
     root.dispatchEvent(new window.CustomEvent("workspace:livezoomstart"));
@@ -3630,12 +3969,11 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     gesture.panRafId = null;
     if (gesture.pinchRafId !== null) cancelAnimationFrame(gesture.pinchRafId);
     gesture.pinchRafId = null;
-    const center = midpoint(points[0], points[1]);
-    const startZoom = zoomRef.current;
-    const rootBounds = root.getBoundingClientRect();
-    const documentElement = root.querySelector(".workspace-v2-a4-document") || root;
-    const documentBounds = documentElement.getBoundingClientRect();
-    const documentAnchor = documentAnchorFromClient(center.x, center.y, documentBounds, startZoom);
+    cancelZoomSettle({ discard: true });
+    root.style.transform = "";
+    const layoutBounds = root.getBoundingClientRect();
+    const baseX = rootBounds.left - layoutBounds.left;
+    const baseY = rootBounds.top - layoutBounds.top;
     const initialDistance = pointerDistance(points[0], points[1]) || 1;
     gesture.mode = INTERACTION_STATE.PINCHING;
     gesture.pan = null;
@@ -3644,18 +3982,23 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       id: pinchId,
       active: true,
       initialScale: startZoom,
-      currentScale: startZoom,
+      layoutScale: zoomRef.current,
+      currentScale: clampReaderZoom(startZoom),
       displayScale: startZoom,
+      baseX,
+      baseY,
+      carry: {
+        x: readerMotionAxis(0, velocity.x),
+        y: readerMotionAxis(0, velocity.y),
+        scale: readerMotionAxis(0, velocity.scale)
+      },
       initialFingerDistance: initialDistance,
-      currentFingerDistance: initialDistance,
       initialFocalX: center.x,
       initialFocalY: center.y,
       currentFocalX: center.x,
       currentFocalY: center.y,
-      documentAnchorX: documentAnchor.x,
-      documentAnchorY: documentAnchor.y,
-      horizontalAnchor: captureHorizontalZoomAnchor(center.x, center.y),
-      verticalAnchor: captureVerticalZoomAnchor(center.x, center.y),
+      lastFrameTime: window.performance.now(),
+      ...anchor,
       startingScrollLeft: stage.scrollLeft,
       startingScrollTop: stage.scrollTop,
       initialDocumentLeft: rootBounds.left,
@@ -3674,18 +4017,22 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     root.classList.remove("is-zoom-settling");
     root.classList.remove("is-live-panning");
     root.classList.add("is-live-pinching");
-    root.style.transform = "translate3d(0, 0, 0) scale(1)";
+    root.style.transform = `translate3d(${baseX}px, ${baseY}px, 0) scale(${startZoom / zoomRef.current})`;
+    if (velocity.x || velocity.y || velocity.scale) scheduleLivePinchFrame();
     return true;
   }
 
-  function applyLivePinchFrame(pinchId, frameId) {
+  function applyLivePinchFrame(pinchId, frameId, now) {
     const gesture = gestureRef.current;
     if (gesture.pinchRafId !== frameId) return;
     gesture.pinchRafId = null;
     const pinch = gesture.pinch;
     const root = documentRef.current;
     if (!pinch?.active || pinch.id !== pinchId || gesture.mode !== INTERACTION_STATE.PINCHING || !root) return;
+    const moving = !advanceReaderMotion(pinch.carry, (now - pinch.lastFrameTime) / 1000);
+    pinch.lastFrameTime = now;
     renderLivePinchTransform(pinch);
+    if (moving) scheduleLivePinchFrame();
   }
 
   function renderLivePinchTransform(pinch) {
@@ -3696,25 +4043,23 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     // Pointer motion owns the viewport until release; restore its starting
     // scroll so the page stays exactly under the student's fingertips.
     const stage = stageRef.current;
-    if (stage) {
+    if (stage && pinch.active) {
       if (Math.abs(stage.scrollLeft - pinch.startingScrollLeft) > 0.01) stage.scrollLeft = pinch.startingScrollLeft;
       if (Math.abs(stage.scrollTop - pinch.startingScrollTop) > 0.01) stage.scrollTop = pinch.startingScrollTop;
     }
     // The compositor follows the resisted display scale so a pinch past a zoom
     // limit still tracks the fingers; only `currentScale` may be committed.
-    const displayScale = Number.isFinite(pinch.displayScale) ? pinch.displayScale : pinch.currentScale;
+    const displayScale = pinch.displayScale * Math.exp(pinch.carry.scale.value);
+    const renderedScale = pageDirection === "horizontal" ? Math.max(HORIZONTAL_READING_ZOOM_FLOOR, displayScale) : displayScale;
     const { ratio, translateX, translateY } = livePinchTransform({
       originX: pinch.visualOriginX,
       originY: pinch.visualOriginY,
       startCenter: { x: pinch.initialFocalX, y: pinch.initialFocalY },
       currentCenter: { x: pinch.currentFocalX, y: pinch.currentFocalY },
       fromScale: pinch.initialScale,
-      toScale: displayScale
+      toScale: renderedScale
     });
-    const constrained = constrainPinchTranslation({
-      translateX,
-      translateY,
-      ratio,
+    const pinchBounds = {
       contentLeft: pinch.initialDocumentLeft,
       contentTop: pinch.initialDocumentTop,
       contentWidth: pinch.initialDocumentWidth,
@@ -3725,17 +4070,52 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       viewportHeight: pinch.viewportHeight,
       horizontalEdgeReveal: WORKSPACE_GESTURE.horizontalEdgeReveal,
       verticalEdgeReveal: WORKSPACE_GESTURE.verticalEdgeReveal
-    });
-    // X always obeys the physical PDF edges. Y remains focal-exact while
-    // zooming in and is constrained only while zooming out or two-finger panning.
-    pinch.elasticX = resistedDistance(constrained.overflowX, WORKSPACE_GESTURE.pinchElasticLimit);
-    if (displayScale <= pinch.initialScale + Number.EPSILON) {
-      pinch.elasticY = resistedDistance(constrained.overflowY, WORKSPACE_GESTURE.pinchElasticLimit);
-      root.style.transform = `translate3d(${constrained.translateX + pinch.elasticX}px, ${constrained.translateY + pinch.elasticY}px, 0) scale(${ratio})`;
-      return;
+    };
+    const constrained = constrainPinchTranslation({ ...pinchBounds, translateX, translateY, ratio });
+    if (!pinch.initialConstraint) {
+      const neutral = constrainPinchTranslation({ ...pinchBounds, translateX: 0, translateY: 0, ratio: 1 });
+      pinch.initialConstraint = {
+        x: neutral.translateX + resistedDistance(neutral.overflowX, WORKSPACE_GESTURE.pinchElasticLimit),
+        y: neutral.translateY + resistedDistance(neutral.overflowY, WORKSPACE_GESTURE.pinchElasticLimit)
+      };
     }
-    pinch.elasticY = 0;
-    root.style.transform = `translate3d(${constrained.translateX + pinch.elasticX}px, ${translateY}px, 0) scale(${ratio})`;
+    // X always obeys the physical PDF edges. While magnifying, preserve the
+    // vertical point under the fingers even near page one's toolbar inset.
+    // Zoom-out remains elastic; on release the legal layout and its spring
+    // compensation reconcile the physical scroll bounds without a jump.
+    const constrainY = renderedScale <= pinch.initialScale + Number.EPSILON;
+    const rawX = constrained.translateX + resistedDistance(constrained.overflowX, WORKSPACE_GESTURE.pinchElasticLimit);
+    const rawY = constrainY
+      ? constrained.translateY + resistedDistance(constrained.overflowY, WORKSPACE_GESTURE.pinchElasticLimit)
+      : translateY;
+    // Retain the edge displacement carried into this pinch. Ease its effect
+    // out as the fingers move away from their starting pose.
+    const travel = Math.hypot(translateX, translateY, Math.log(ratio) * 160);
+    const carryEdge = Math.exp(-travel / 24);
+    const x = pinch.baseX + rawX - pinch.initialConstraint.x * carryEdge + pinch.carry.x.value;
+    const y = pinch.baseY + rawY - (constrainY ? pinch.initialConstraint.y * carryEdge : 0) + pinch.carry.y.value;
+    root.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${renderedScale / pinch.layoutScale})`;
+    pinch.renderedScale = renderedScale;
+    const now = window.performance.now();
+    const pose = {
+      x: pinch.initialDocumentLeft + x - pinch.baseX + pinch.visualOriginX * ratio,
+      y: pinch.initialDocumentTop + y - pinch.baseY + pinch.visualOriginY * ratio,
+      scale: Math.log(renderedScale),
+      at: now
+    };
+    const previous = pinch.lastPose;
+    if (!previous || now - previous.at >= 4) {
+      if (previous) {
+        const dt = (now - previous.at) / 1000;
+        pinch.velocity = {
+          x: Math.max(-650, Math.min(650, (pose.x - previous.x) / dt)),
+          y: Math.max(-650, Math.min(650, (pose.y - previous.y) / dt)),
+          scale: Math.max(-1.5, Math.min(1.5, (pose.scale - previous.scale) / dt)),
+          at: now
+        };
+      }
+      pinch.lastPose = pose;
+    }
   }
 
   function scheduleLivePinchFrame() {
@@ -3743,132 +4123,150 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     const pinchId = gesture.pinch?.id;
     if (gesture.pinchRafId !== null || !pinchId) return;
     let frameId = null;
-    frameId = requestAnimationFrame(() => applyLivePinchFrame(pinchId, frameId));
+    frameId = requestAnimationFrame((now) => applyLivePinchFrame(pinchId, frameId, now));
     gesture.pinchRafId = frameId;
   }
 
-  function clearLivePinchTransform() {
+  function visibleReaderZoom() {
     const gesture = gestureRef.current;
-    if (gesture.pinch) gesture.pinch.active = false;
-    if (gesture.pinchRafId !== null) cancelAnimationFrame(gesture.pinchRafId);
-    gesture.pinchRafId = null;
+    return gesture.pinch?.renderedScale
+      ?? zoomRef.current * Math.exp(gesture.zoomSettle?.scale.value ?? 0);
+  }
+
+  function captureZoomAnchor(x, y, scale) {
     const root = documentRef.current;
-    if (root) {
-      root.dispatchEvent(new window.CustomEvent("workspace:livezoomcancel"));
-      root.style.transform = "";
-      root.classList.remove("is-live-pinching");
-      root.classList.remove("is-zoom-settling");
-    }
-  }
-
-  function commitPinchLegal(pinch, finalZoom) {
-    const gesture = gestureRef.current;
-    gesture.mode = INTERACTION_STATE.SETTLING;
-    gesture.pan = null;
-    if (Math.abs(finalZoom - pinch.initialScale) <= Number.EPSILON) {
-      const root = documentRef.current;
-      const stage = stageRef.current;
-      if (root && stage) {
-        root.style.transform = "";
-        const documentElement = root.querySelector(".workspace-v2-a4-document") || root;
-        const documentBounds = documentElement.getBoundingClientRect();
-        const next = reconciledZoomScroll(
-          pinch, stage, root, documentBounds, finalZoom, pinch.currentFocalX, pinch.currentFocalY
-        );
-        const constrainToBounds = finalZoom <= pinch.initialScale + Number.EPSILON;
-        const bounds = readerScrollBounds({ preserveCurrent: false });
-        stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, next.scrollLeft));
-        if (constrainToBounds) {
-          stage.scrollTop = Math.min(bounds.maxScrollTop, Math.max(bounds.minScrollTop, next.scrollTop));
-        } else {
-          stage.scrollTop = next.scrollTop;
-        }
-        root.classList.remove("is-live-pinching", "is-zoom-settling");
-      }
-      root?.dispatchEvent(new window.CustomEvent("workspace:livezoomcommit", { detail: { zoom: finalZoom, pinchId: pinch.id } }));
-      root?.dispatchEvent(new window.CustomEvent("workspace:zoomgeometrysettled", { detail: { zoom: finalZoom, pinchId: pinch.id } }));
-      gesture.pinch = null;
-      const springStarted = startPanSpringBack(pinch.elasticX, finalZoom <= pinch.initialScale + Number.EPSILON ? pinch.elasticY : 0);
-      if (!springStarted && gesture.touches.size === 0) gesture.mode = INTERACTION_STATE.IDLE;
-      revealZoomHud(finalZoom);
-      return;
-    }
-    documentRef.current?.classList.add("is-zoom-settling");
-    pendingPinchCommitRef.current = {
-      pinchId: pinch.id,
-      finalZoom,
-      currentFocalX: pinch.currentFocalX,
-      currentFocalY: pinch.currentFocalY,
-      documentAnchorX: pinch.documentAnchorX,
-      documentAnchorY: pinch.documentAnchorY,
-      horizontalAnchor: pinch.horizontalAnchor,
-      verticalAnchor: pinch.verticalAnchor,
-      startingScrollLeft: pinch.startingScrollLeft,
-      startingScrollTop: pinch.startingScrollTop,
-      constrainToBounds: finalZoom <= pinch.initialScale + Number.EPSILON,
-      elasticX: pinch.elasticX,
-      elasticY: pinch.elasticY
+    const bounds = (root.querySelector(".workspace-v2-a4-document") || root).getBoundingClientRect();
+    const anchor = documentAnchorFromClient(x, y, bounds, scale);
+    return {
+      documentAnchorX: anchor.x, documentAnchorY: anchor.y,
+      horizontalAnchor: captureHorizontalZoomAnchor(x, y),
+      verticalAnchor: captureVerticalZoomAnchor(x, y)
     };
-    zoomRef.current = finalZoom;
-    gesture.pinch = null;
-    // This is the completion of a direct pointer interaction, so the matching
-    // document geometry must not be deferred behind unrelated transitions.
-    // A deferred commit can leave the compositor-only pinch frame attached for
-    // seconds (and make a following Fit action read stale geometry).
-    setZoom(finalZoom);
-    setPinchCommitEpoch((current) => current + 1);
-    revealZoomHud(finalZoom);
   }
 
-  /**
-   * Ends an in-flight rubber-band zoom animation. Interrupting always finishes
-   * the pending commit so committed zoom, `zoomRef`, and the visible transform
-   * can never disagree when the next gesture reads them.
-   */
-  function cancelZoomSettle() {
+  function visibleAnchorPoint(anchor, scale) {
+    const stage = stageRef.current;
+    const root = documentRef.current;
+    const bounds = (root.querySelector(".workspace-v2-a4-document") || root).getBoundingClientRect();
+    const position = reconciledZoomScroll(anchor, stage, root, bounds, scale, 0, 0);
+    return { x: position.scrollLeft - stage.scrollLeft, y: position.scrollTop - stage.scrollTop };
+  }
+
+  function readerVelocityAt(point, bounds) {
+    const gesture = gestureRef.current;
+    const centering = gesture.centeringVelocity;
+    const velocity = gesture.zoomSettle
+      ? zoomCompensationVelocity(gesture.zoomSettle, bounds, point)
+      : { x: gesture.spring?.pan.velocityX || 0, y: gesture.spring?.pan.velocityY || 0, scale: 0 };
+    if (centering && window.performance.now() - centering.at < 120) {
+      velocity.x -= Math.max(-850, Math.min(850, centering.x));
+      velocity.y -= Math.max(-850, Math.min(850, centering.y));
+    }
+    gesture.centeringVelocity = null;
+    return velocity;
+  }
+
+  function captureZoomPose(anchor, scale, velocity) {
+    if (prefersReducedMotion()) return null;
+    const point = visibleAnchorPoint(anchor, scale);
+    return {
+      ...point, scale,
+      velocity: velocity ?? readerVelocityAt(point, documentRef.current.getBoundingClientRect())
+    };
+  }
+
+  function commitPinchLegal(anchor, finalZoom, visual) {
+    const gesture = gestureRef.current;
+    cancelZoomSettle({ discard: true });
+    gesture.pinch = null;
+    gesture.pan = null;
+    gesture.mode = INTERACTION_STATE.IDLE;
+    stopSpringBack({ discard: true });
+    const root = documentRef.current;
+    root?.classList.add("is-zoom-settling");
+    root?.dispatchEvent(new window.CustomEvent("workspace:livezoomstart"));
+    pendingPinchCommitRef.current = { ...anchor, finalZoom, visual };
+    zoomRef.current = finalZoom;
+    // Commit the legal layout and install its compensation in the same paint.
+    // Input and scroll bounds can immediately use the actual page geometry.
+    flushSync(() => {
+      setZoom(finalZoom);
+      setPinchCommitEpoch((current) => current + 1);
+    });
+  }
+
+  function notifyZoomSettled(root, zoom, pinchId) {
+    root.classList.remove("is-zoom-settling", "is-live-pinching");
+    root.dispatchEvent(new window.CustomEvent("workspace:livezoomcommit", { detail: { zoom, pinchId } }));
+    root.dispatchEvent(new window.CustomEvent("workspace:zoomgeometrysettled", { detail: { zoom, pinchId } }));
+  }
+
+  function cancelZoomSettle({ discard = false } = {}) {
     const gesture = gestureRef.current;
     if (gesture.zoomSettleRafId !== null) cancelAnimationFrame(gesture.zoomSettleRafId);
     gesture.zoomSettleRafId = null;
-    const complete = gesture.zoomSettleComplete;
-    gesture.zoomSettleComplete = null;
-    complete?.();
+    if (discard) gesture.zoomSettle = null;
   }
 
-  /** Animates a pinch that overshot a zoom limit back to the legal scale. */
-  function settleZoomOvershoot(pinch, finalZoom, commit) {
-    const gesture = gestureRef.current;
-    const from = Number.isFinite(pinch.displayScale) ? pinch.displayScale : finalZoom;
-    if (Math.abs(from - finalZoom) < .002 || prefersReducedMotion() || !documentRef.current) {
-      pinch.displayScale = finalZoom;
-      commit();
-      return;
+  function flushPendingZoom({ finishPinch = false } = {}) {
+    if (wheelZoomEndTimerRef.current) {
+      window.clearTimeout(wheelZoomEndTimerRef.current);
+      wheelZoomEndTimerRef.current = null;
     }
-    gesture.mode = INTERACTION_STATE.SETTLING;
-    const started = window.performance.now();
-    const finish = () => {
-      pinch.displayScale = finalZoom;
-      renderLivePinchTransform(pinch);
-      commit();
+    const fit = pendingFitAnchorRef.current;
+    if (fit) flushSync(() => setZoom(fit.finalZoom));
+    if (finishPinch || gestureRef.current.pinch?.source === "wheel") commitLivePinch();
+  }
+
+  function settleZoomOvershoot(pending, zoom) {
+    const gesture = gestureRef.current;
+    const root = documentRef.current;
+    const target = visibleAnchorPoint(pending.compensationAnchor ?? pending, zoom);
+    const bounds = root.getBoundingClientRect();
+    const { x, y, scale, velocity } = pending.visual;
+    const logScale = Math.log(scale / zoom);
+    if (Math.abs(x - target.x) < .2 && Math.abs(y - target.y) < .2 && Math.abs(logScale) < .0005
+      && Math.abs(velocity.x) < 2 && Math.abs(velocity.y) < 2 && Math.abs(velocity.scale) < .006) return false;
+    gesture.zoomSettle = {
+      x: readerMotionAxis(x - target.x, velocity.x),
+      y: readerMotionAxis(y - target.y, velocity.y),
+      scale: readerMotionAxis(logScale, velocity.scale),
+      minimumLogScale: pageDirection === "horizontal" ? Math.min(0, Math.log(HORIZONTAL_READING_ZOOM_FLOOR / zoom)) : -Infinity,
+      anchorX: target.x - bounds.left,
+      anchorY: target.y - bounds.top,
+      zoom,
+      pinchId: pending.pinchId
     };
-    gesture.zoomSettleComplete = finish;
+    renderSpringTransform();
+    if (gesture.touches.size === 0) resumeZoomSettle();
+    return true;
+  }
+
+  function resumeZoomSettle() {
+    const gesture = gestureRef.current;
+    const motion = gesture.zoomSettle;
+    const root = documentRef.current;
+    if (!motion || !root || gesture.zoomSettleRafId !== null) return;
+    let last = window.performance.now();
     const step = (now) => {
-      const current = gestureRef.current;
-      current.zoomSettleRafId = null;
-      if (current.zoomSettleComplete !== finish) return;
-      const progress = Math.min(1, (now - started) / ZOOM_SETTLE_MS);
-      pinch.displayScale = from + (finalZoom - from) * (1 - (1 - progress) ** 3);
-      renderLivePinchTransform(pinch);
-      if (progress < 1) {
-        current.zoomSettleRafId = requestAnimationFrame(step);
-        return;
+      if (gesture.zoomSettle !== motion) return;
+      gesture.zoomSettleRafId = null;
+      const done = advanceReaderMotion(motion, (now - last) / 1000);
+      last = now;
+      if (done) {
+        gesture.zoomSettle = null;
+        renderSpringTransform();
+        notifyZoomSettled(root, motion.zoom, motion.pinchId);
+      } else {
+        renderSpringTransform();
+        gesture.zoomSettleRafId = requestAnimationFrame(step);
       }
-      current.zoomSettleComplete = null;
-      finish();
     };
     gesture.zoomSettleRafId = requestAnimationFrame(step);
   }
+  resumeZoomSettleRef.current = resumeZoomSettle;
 
-  function commitLivePinch() {
+  function commitLivePinch(releasedAt = window.performance.now()) {
     const gesture = gestureRef.current;
     const pinch = gesture.pinch;
     if (!pinch?.active) return;
@@ -3877,29 +4275,59 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       cancelAnimationFrame(gesture.pinchRafId);
       gesture.pinchRafId = null;
     }
-    // Track every raw finger movement continuously; only settle to the nearest
-    // 5% once the fingers lift. This keeps split-pane and single-PDF gestures
-    // fluid, with a gentle visual transition rather than 5% jumps mid-pinch.
+    // Commit the exact continuous zoom currently on screen so lifting fingers
+    // never jumps or snaps to a different percentage.
     renderLivePinchTransform(pinch);
-    const finalZoom = pinch.currentScale;
-    const committedZoom = clampReaderZoom(Math.round(finalZoom * 20) / 20);
-    gesture.pinch = null;
-    const stage = stageRef.current;
-    for (const touch of gesture.touches.values()) {
-      try { if (stage?.hasPointerCapture?.(touch.pointerId)) stage.releasePointerCapture(touch.pointerId); } catch { /* Releasing an already-ended pointer is harmless. */ }
+    const remaining = gesture.touches.size === 1 ? gesture.touches.values().next().value : null;
+    const scale = pinch.renderedScale ?? pinch.initialScale;
+    const compensationAnchor = remaining ? captureZoomAnchor(remaining.currentX, remaining.currentY, scale) : pinch;
+    const velocity = pinch.velocity && window.performance.now() - pinch.velocity.at < 90
+      ? pinch.velocity
+      : { x: 0, y: 0, scale: 0 };
+    const visual = captureZoomPose(compensationAnchor, scale, { ...velocity });
+    if (visual && pinch.lastPose) {
+      visual.velocity.x += (visual.x - pinch.lastPose.x) * velocity.scale;
+      visual.velocity.y += (visual.y - pinch.lastPose.y) * velocity.scale;
     }
-    gesture.touches.clear();
-    settleZoomOvershoot(pinch, committedZoom, () => commitPinchLegal(pinch, committedZoom));
+    for (const touch of gesture.touches.values()) touch.resumePanAt = releasedAt;
+    gesture.lastTap = null;
+    commitPinchLegal({ ...pinch, compensationAnchor, pinchId: pinch.id }, clampReaderZoom(pinch.currentScale), visual);
+  }
+
+  function touchOwnsWorkspaceGesture(gesture) {
+    return gesture.touches.has(gesture.pan?.pointerId)
+      || (gesture.pinch?.active && gesture.pinch.source !== "wheel")
+      || gesture.touches.has(gesture.drawingPointerId);
   }
 
   function beginWorkspacePointer(event) {
     if (!workspaceReady) return;
     // The tapped tool, even if React has not re-rendered since the tap.
     const activeTool = activeToolRef.current;
-    if (isTypingTarget(event.target) || isStageControl(event.target) || event.button > 0) return;
+    if (event.button > 0) return;
     const gesture = gestureRef.current;
-    stopSpringBack({ discard: true });
-    stopScrollMomentum();
+    if (isTouchLikePointer(event.pointerType)) {
+      if (touchEndCleanupTimerRef.current) {
+        window.clearTimeout(touchEndCleanupTimerRef.current);
+        touchEndCleanupTimerRef.current = null;
+      }
+      // A new primary contact can arrive before Safari delivers cancellation
+      // for the old touch session. Resolve its owner before registering it.
+      if (event.isPrimary && gesture.touches.size) {
+        if (touchOwnsWorkspaceGesture(gesture)) {
+          cancelWorkspacePointer({ pointerId: null, pointerType: "touch", type: "pointerdown" });
+        } else {
+          gesture.touches.clear();
+          gesture.rejectedTouches.clear();
+        }
+      }
+    }
+    if (isTypingTarget(event.target) || isStageControl(event.target)) {
+      interruptReaderMotion();
+      return;
+    }
+    flushPendingZoom();
+    interruptReaderMotion();
     if (event.pointerType === "pen") {
       hideStylusHover();
       // A phone with a stylus: until the student says otherwise, the stylus
@@ -3915,8 +4343,14 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         event.preventDefault();
         return;
       }
+      if (gesture.touches.size >= 2) {
+        gesture.rejectedTouches.add(event.pointerId);
+        event.preventDefault();
+        return;
+      }
       gesture.touches.set(event.pointerId, pointerSnapshot(event));
       if (gesture.touches.size === 2) {
+        if (zoomLockedRef.current) return;
         if (gesture.mode === INTERACTION_STATE.PINCHING && gesture.pinch?.active) return;
         if (gesture.drawingPointerType === "pen") commitInterruptedLiveStroke({ pointerId: null });
         if (gesture.mode === INTERACTION_STATE.OBJECT_TRANSFORMING && transformRef.current) {
@@ -3943,7 +4377,6 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         debugGesture("pinch-start", event, { prevented: true });
         return;
       }
-      if (gesture.touches.size > 2) return;
       if (gesture.drawingPointerType === "pen") {
         try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Capture is progressive enhancement. */ }
         event.preventDefault();
@@ -4150,21 +4583,36 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     }
     if (isTouchLikePointer(event.pointerType) && gesture.touches.has(event.pointerId)) {
       const touch = gesture.touches.get(event.pointerId);
+      if (touch.resumePanAt != null && gesture.touches.size === 1) {
+        if (event.timeStamp < touch.resumePanAt) return;
+        beginPan({ ...touch, timeStamp: touch.resumePanAt }, GESTURE_DIRECTION.PENDING);
+        if (!gesture.pan) return;
+        gesture.pan.fromPinch = true;
+        if (gesture.zoomSettle) {
+          gesture.zoomSettle.x.velocity = 0;
+          gesture.zoomSettle.y.velocity = 0;
+          gesture.zoomSettle.scale.velocity = 0;
+        }
+        touch.resumePanAt = null;
+      }
       touch.currentX = event.clientX;
       touch.currentY = event.clientY;
     }
-    if (gesture.mode === INTERACTION_STATE.PINCHING && gesture.pinch && gesture.touches.size === 2) {
+    if (gesture.mode === INTERACTION_STATE.PINCHING && gesture.pinch && gesture.touches.has(event.pointerId) && gesture.touches.size === 2) {
       event.preventDefault();
       const points = [...gesture.touches.values()];
       const focal = midpoint(points[0], points[1]);
       const distance = pointerDistance(points[0], points[1]);
-      gesture.pinch.currentFocalX = focal.x;
+      gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : focal.x;
       gesture.pinch.currentFocalY = focal.y;
-      gesture.pinch.currentFingerDistance = distance;
+      const dampedDistance = gesture.pinch.initialFingerDistance * Math.pow(
+        Math.max(1, distance) / Math.max(1, gesture.pinch.initialFingerDistance),
+        WORKSPACE_ZOOM.pinchSensitivity
+      );
       const rawScale = continuousPinchScale({
         initialScale: gesture.pinch.initialScale,
         initialDistance: gesture.pinch.initialFingerDistance,
-        currentDistance: distance,
+        currentDistance: dampedDistance,
         minimum: MIN_FOCUS_ZOOM * .2,
         maximum: MAX_FOCUS_ZOOM * 4
       });
@@ -4178,7 +4626,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       scheduleLivePinchFrame();
       return;
     }
-    if ((gesture.mode === INTERACTION_STATE.SETTLING || gesture.mode === INTERACTION_STATE.SPRING_BACK) && isTouchLikePointer(event.pointerType)) {
+    if (gesture.mode === INTERACTION_STATE.SPRING_BACK && isTouchLikePointer(event.pointerType)) {
       event.preventDefault();
       return;
     }
@@ -4186,7 +4634,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       event.preventDefault();
       const pan = gesture.pan;
       appendRecentPointerSamples(pan.samples, pointerEventSamples(event));
-      const direction = classifyGestureDirection(event.clientX - pan.x, event.clientY - pan.y, {
+      const direction = classifyGestureDirection(horizontalPanLocked ? 0 : event.clientX - pan.x, event.clientY - pan.y, {
         allowFreePan: true
       });
       if (direction === GESTURE_DIRECTION.PENDING) return;
@@ -4264,6 +4712,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       // The controller owns the mutable gesture-local buffer; React only sees
       // the finished annotation command.
       const nativeEvent = event.nativeEvent || event;
+      gesture.lastInkMoveAt = event.timeStamp;
       if (inkInputControllerRef.current.hasActivePointer(event.pointerId)) {
         inkInputControllerRef.current.append(nativeEvent);
         gesture.predictedStrokePoints = inkInputControllerRef.current.predicted(nativeEvent);
@@ -4281,27 +4730,15 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     let suppressMomentum = false;
     if (isTouchLikePointer(event.pointerType)) {
       if (gesture.rejectedTouches.delete(event.pointerId)) return;
-      gesture.touches.delete(event.pointerId);
+      if (!gesture.touches.delete(event.pointerId)) return;
       try { if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* Pointer capture is progressive enhancement. */ }
       if (gesture.mode === INTERACTION_STATE.PINCHING) {
-        commitLivePinch();
-        event.preventDefault();
-        return;
-      }
-      if (gesture.mode === INTERACTION_STATE.SETTLING) {
-        gesture.pan = null;
-        // Releasing the second finger must not mark the reader idle before the
-        // snap animation has run its completion callback. A subsequent pen
-        // cancellation otherwise discards that callback, leaving the PDF
-        // permanently tagged is-live-pinching with its old transform.
-        if (gesture.touches.size === 0 && !pendingPinchCommitRef.current && !gesture.zoomSettleComplete) {
-          gesture.mode = INTERACTION_STATE.IDLE;
-        }
+        commitLivePinch(event.timeStamp);
         event.preventDefault();
         return;
       }
       if (gesture.pan?.pointerId === event.pointerId && activeToolRef.current === "hand" && gesture.touches.size === 0) {
-        const isTap = Math.hypot(event.clientX - gesture.pan.x, event.clientY - gesture.pan.y) < 14;
+        const isTap = !gesture.pan.fromPinch && Math.hypot(event.clientX - gesture.pan.x, event.clientY - gesture.pan.y) < 14;
         const previousTap = gesture.lastTap;
         if (isTap && previousTap && event.timeStamp - previousTap.time < WORKSPACE_GESTURE.doubleTapDelayMs && Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) < WORKSPACE_GESTURE.doubleTapDistance) {
           gesture.lastTap = null;
@@ -4374,7 +4811,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         : null;
       gesture.pan = null;
       gesture.mode = INTERACTION_STATE.IDLE;
-      const hasElasticOffset = !pendingDirection && (Math.abs(completedPan.elasticX) > .1 || Math.abs(completedPan.elasticY) > .1);
+      const hasElasticOffset = Math.abs(completedPan.elasticX) > .1 || Math.abs(completedPan.elasticY) > .1;
       const releaseVelocity = pendingDirection
         ? { x: 0, y: 0, speed: 0 }
         : lockedGestureVelocity(completedPan.direction, estimateReleaseScrollVelocity(completedPan.samples, event.timeStamp));
@@ -4382,13 +4819,16 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
         // Paged swipes advance exactly one accessible page; cancel the normal
         // free-pan momentum before restoring the page centre.
         documentRef.current?.classList.remove("is-live-panning");
-        if (documentRef.current) documentRef.current.style.transform = "";
+        stopSpringBack({ discard: true });
         endScrollActivity();
-        requestAnimationFrame(() => jumpToPagePosition(horizontalTarget));
+        gesture.readerCommandRafId = requestAnimationFrame(() => {
+          gesture.readerCommandRafId = null;
+          jumpToPagePosition(horizontalTarget);
+        });
       } else if (hasElasticOffset) startPanSpringBack(completedPan.elasticX, completedPan.elasticY, releaseVelocity);
       else {
         documentRef.current?.classList.remove("is-live-panning");
-        if (documentRef.current) documentRef.current.style.transform = "";
+        stopSpringBack({ discard: true });
         // A flick glides on whether it came from a finger or a stylus; a mouse
         // drag stops where it is released, as on a desktop.
         const momentumStarted = (isTouchLikePointer(event.pointerType) || event.pointerType === "pen") && !suppressMomentum && startScrollMomentum(releaseVelocity);
@@ -4413,6 +4853,15 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       applyHeldRecognition(draftRef.current?.id);
     }
     const activeDraft = draftRef.current;
+    const lastInkPoint = activeDraft?.points?.at(-1);
+    const releasedAt = isLiveStroke(activeDraft) && lastInkPoint
+      ? documentPoint(event.clientX, event.clientY, activeDraft.page) : null;
+    const deliberateScribbleRelease = hasDeliberateScribbleRelease({
+      lastMoveAt: gesture.lastInkMoveAt,
+      releaseAt: event.timeStamp,
+      endDistancePx: releasedAt && lastInkPoint
+        ? pagePointScreenDistance(releasedAt, lastInkPoint, activeDraft.page) : Infinity
+    });
     if (isLiveStroke(activeDraft) && !gesture.holdRecognition && inkInputControllerRef.current.hasActivePointer(event.pointerId)) {
       inkInputControllerRef.current.finish(event.nativeEvent || event);
       gesture.predictedStrokePoints = [];
@@ -4426,7 +4875,10 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (gesture.holdTimerId !== null) window.clearTimeout(gesture.holdTimerId);
     gesture.holdTimerId = null;
     const draft = draftRef.current;
-    if (gesture.mode === INTERACTION_STATE.ERASING) commitEraserGesture();
+    if (gesture.mode === INTERACTION_STATE.ERASING) {
+      for (const sample of eventSamples(event, gesture.annotationPage)) eraseAtPoint(sample, gesture.annotationPage);
+      commitEraserGesture();
+    }
     if (gesture.mode === INTERACTION_STATE.OBJECT_TRANSFORMING && transformRef.current?.pending) finishSelectionTap(event, transformRef.current);
     if (gesture.mode === INTERACTION_STATE.OBJECT_TRANSFORMING && transformRef.current?.after) {
       if (gesture.transformRafId !== null) cancelAnimationFrame(gesture.transformRafId);
@@ -4459,13 +4911,15 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       if (meaningful) {
         let committed = isLiveStroke(draft) ? { ...draft, points: [...draft.points] } : draft;
         if (committed.type === "shape" && !gesture.holdRecognition) committed = finalizeShape(committed);
-        const scribbled = isLiveStroke(committed) ? scribbleEraseTargets(draft) : [];
+        const bounds = isLiveStroke(committed) ? pageBoundsFor(committed.page) : null;
+        const aspect = bounds?.width ? bounds.height / bounds.width : 1;
+        const recognition = isLiveStroke(committed) && drawAndHold && !gesture.holdRecognition && committed.points.length >= 2
+          ? recognizeHeldStroke(committed.points, { unitsPerCssPixel: pageUnitsPerCssPixel(committed.page), aspect }) : null;
+        // An explicitly enabled, deliberate erase across existing ink wins
+        // over automatic shape cleanup; it must not turn into another mark.
+        const scribbled = isLiveStroke(committed) ? scribbleEraseTargets(draft, deliberateScribbleRelease) : [];
         let recognizedShape = null;
-        if (!scribbled.length && isLiveStroke(committed) && drawAndHold && !gesture.holdRecognition && committed.points.length >= 2) {
-          const unitsPerCssPixel = pageUnitsPerCssPixel(committed.page);
-          const bounds = pageBoundsFor(committed.page);
-          const aspect = bounds?.width ? bounds.height / bounds.width : 1;
-          const recognition = recognizeHeldStroke(committed.points, { unitsPerCssPixel, aspect });
+        if (!scribbled.length && recognition) {
           if (recognition?.kind === "line") {
             // A line stays ink of the same tool: color, width, opacity, pen
             // style and highlighter blending are unchanged, only straightened.
@@ -4511,46 +4965,30 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       debugGesture("rejected-touch-cancel", event);
       return;
     }
-    // A stylus can be cancelled after its stroke has already been handed off
-    // to a two-finger pinch. That stale cancellation does not own the pinch
-    // settlement and must not cancel its animation or leave the compositor
-    // transform permanently attached to the document.
-    if (gesture.mode === INTERACTION_STATE.SETTLING) {
-      // An interrupted settling gesture (touch or stylus) still commits the
-      // last legal zoom; never drop the callback before releasing the layer.
-      gesture.touches.delete(event.pointerId);
-      gesture.penPointers.delete(event.pointerId);
-      // Finish rather than abandon the touch-owned settlement. This commits
-      // its legal zoom and lets the geometry effect remove compositor classes.
-      cancelZoomSettle();
-      // The cancellation can arrive before React commits that geometry. Clear
-      // the compositor frame synchronously so no stale live class or transform
-      // survives in the meantime.
-      clearLivePinchTransform();
-      unlockStageForDrawing(event.pointerId ?? null);
-      debugGesture("settling-stale-pointer-cancel", event);
-      return;
+    gesture.penPointers.delete(event.pointerId);
+    if (event.pointerId != null) {
+      const ownedTouch = gesture.touches.delete(event.pointerId);
+      if (ownedTouch && gesture.pinch?.active && gesture.pinch.source !== "wheel") {
+        commitLivePinch(event.timeStamp);
+        return;
+      }
+      // Safari may deliver a cancellation after capture has already moved
+      // from a stroke or a previous touch to another gesture.
+      if (gesture.pan?.pointerId !== event.pointerId && gesture.drawingPointerId !== event.pointerId) return;
     }
-    stopScrollMomentum();
-    endScrollActivity();
-    stopSpringBack({ discard: true });
+    flushPendingZoom({ finishPinch: true });
+    interruptReaderMotion();
     if (gesture.panRafId !== null) cancelAnimationFrame(gesture.panRafId);
     gesture.panRafId = null;
     const root = documentRef.current;
     if ([INTERACTION_STATE.PENDING_DIRECTION, INTERACTION_STATE.VERTICAL_SCROLL, INTERACTION_STATE.HORIZONTAL_PAN, INTERACTION_STATE.FREE_PAN].includes(gesture.mode)) {
       root?.classList.remove("is-live-panning");
-      if (root) root.style.transform = "";
+      stopSpringBack({ discard: true });
     }
-    if (gesture.mode === INTERACTION_STATE.PINCHING) {
-      pendingPinchCommitRef.current = null;
-      clearLivePinchTransform();
-    }
-    if (gesture.zoomSettleRafId !== null) cancelAnimationFrame(gesture.zoomSettleRafId);
-    gesture.zoomSettleRafId = null;
-    gesture.zoomSettleComplete = null;
+    const stage = stageRef.current;
+    const captureIds = [...gesture.touches.keys(), gesture.pan?.pointerId, gesture.drawingPointerId];
     gesture.touches.clear();
-    gesture.penPointers.delete(event.pointerId);
-    gesture.rejectedTouches.delete(event.pointerId);
+    gesture.rejectedTouches.clear();
     if (isLiveStroke(draftRef.current) && inkInputControllerRef.current.hasActivePointer(event.pointerId)) {
       inkInputControllerRef.current.finish(event.nativeEvent || event, "pointercancel");
       gesture.predictedStrokePoints = [];
@@ -4581,12 +5019,20 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     gesture.pan = null;
     gesture.pinch = null;
     gesture.lastTap = null;
+    resumeZoomSettle();
+    for (const pointerId of new Set(captureIds)) {
+      if (pointerId == null) continue;
+      try {
+        if (stage?.hasPointerCapture(pointerId)) stage.releasePointerCapture(pointerId);
+      } catch { /* Safari may have already ended the pointer. */ }
+    }
     debugGesture("pointer-cancel", event);
   }
 
   function lostWorkspacePointer(event) {
     const gesture = gestureRef.current;
-    if (gesture.drawingPointerId !== event.pointerId) return;
+    // Transfer from a child's implicit capture to the stage is expected.
+    if (event.target !== event.currentTarget || event.currentTarget.hasPointerCapture(event.pointerId)) return;
     if (isLiveStroke(draftRef.current) && inkInputControllerRef.current.hasActivePointer(event.pointerId)) {
       inkInputControllerRef.current.lostCapture(event.nativeEvent || event);
       gesture.predictedStrokePoints = [];
@@ -4597,7 +5043,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
 
   function revealZoomHud(nextZoom, label = "") {
     if (zoomHudTimerRef.current) window.clearTimeout(zoomHudTimerRef.current);
-    setZoomHud({ visible: true, label: label || `${Math.round(nextZoom * 100)}%` });
+    setZoomHud({ visible: true, label: label || `${Number((nextZoom * 100).toFixed(1))}%` });
     zoomHudTimerRef.current = window.setTimeout(() => {
       zoomHudTimerRef.current = null;
       setZoomHud((current) => ({ ...current, visible: false }));
@@ -4605,22 +5051,9 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   function zoomTo(nextZoom, clientX, clientY, { mode = "manual", label = "" } = {}) {
-    stopScrollMomentum();
-    cancelZoomSettle();
-    const gesture = gestureRef.current;
-    if (wheelZoomEndTimerRef.current) {
-      window.clearTimeout(wheelZoomEndTimerRef.current);
-      wheelZoomEndTimerRef.current = null;
-    }
-    if (gesture.pinch?.source === "wheel" || pendingPinchCommitRef.current) {
-      // Fit width can be pressed while React is reconciling the last wheel
-      // pinch. The live compositor scale is not document geometry: discard it
-      // before measuring the page or the result can stay ~100px too wide.
-      pendingPinchCommitRef.current = null;
-      clearLivePinchTransform();
-      gesture.pinch = null;
-      gesture.mode = INTERACTION_STATE.IDLE;
-    }
+    if (zoomLockedRef.current) return;
+    interruptReaderMotion();
+    flushPendingZoom({ finishPinch: true });
     const stage = stageRef.current;
     if (!stage) return;
     if (sheet?.pdfUrl) pdfZoomModeRef.current = mode;
@@ -4628,35 +5061,27 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     const x = clientX ?? bounds.left + bounds.width / 2;
     const y = clientY ?? bounds.top + bounds.height / 2;
     const finalZoom = clampReaderZoom(nextZoom);
-    // `zoomRef` is updated before React commits the resized PDF. A Fit width
-    // click during that small window must still repair stale document
-    // geometry instead of returning because the numeric target already
-    // matches the ref.
-    const liveWidth = documentRef.current?.getBoundingClientRect().width || 0;
-    const fitGeometryMatches = mode !== "fit" || Math.abs(liveWidth - bounds.width) < 1.5;
-    if (Math.abs(finalZoom - zoomRef.current) < .001 && fitGeometryMatches) {
+    if (Math.abs(finalZoom - zoomRef.current) < .001) {
+      resumeZoomSettle();
       revealZoomHud(finalZoom, label || (mode === "fit" ? t("focus.fitWidth") : ""));
       return;
     }
-    const documentElement = documentRef.current?.querySelector(".workspace-v2-a4-document");
-    const documentBounds = documentElement?.getBoundingClientRect();
-    if (sheet?.pdfUrl && documentBounds?.width > 0 && documentBounds.height > 0) {
-      const anchor = documentAnchorFromClient(x, y, documentBounds, zoomRef.current);
-      pendingFitAnchorRef.current = {
-        finalZoom,
-        documentAnchorX: anchor.x,
-        documentAnchorY: anchor.y,
-        horizontalAnchor: captureHorizontalZoomAnchor(x, y),
-        verticalAnchor: captureVerticalZoomAnchor(x, y),
-        focalClientX: x,
-        focalClientY: y
-      };
-    } else {
-      const anchored = zoomScrollForAnchor({ scrollLeft: stage.scrollLeft, scrollTop: stage.scrollTop, viewportLeft: bounds.left, viewportTop: bounds.top, clientX: x, clientY: y, fromScale: zoomRef.current, toScale: finalZoom });
-      requestAnimationFrame(() => { stage.scrollLeft = anchored.scrollLeft; stage.scrollTop = anchored.scrollTop; });
+    const gesture = gestureRef.current;
+    if (gesture.pan) {
+      // A drag that survives a toolbar zoom must take its next delta from
+      // the new layout, rather than reusing the old absolute scroll origin.
+      const touch = gesture.touches.get(gesture.pan.pointerId);
+      if (touch) touch.resumePanAt = window.performance.now();
+      if (gesture.panRafId !== null) cancelAnimationFrame(gesture.panRafId);
+      gesture.panRafId = null;
+      gesture.pan = null;
+      gesture.mode = INTERACTION_STATE.IDLE;
     }
-    zoomRef.current = finalZoom;
-    setZoom(finalZoom);
+    if (documentRef.current) {
+      const scale = visibleReaderZoom();
+      const anchor = { ...captureZoomAnchor(x, y, scale), currentFocalX: x, currentFocalY: y };
+      commitPinchLegal(anchor, finalZoom, captureZoomPose(anchor, scale));
+    }
     revealZoomHud(finalZoom, label || (mode === "fit" ? t("focus.fitWidth") : ""));
   }
 
@@ -4669,7 +5094,8 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   function jumpToPagePosition(nextPage, point = null) {
-    stopScrollMomentum();
+    interruptReaderMotion();
+    flushPendingZoom({ finishPinch: true });
     const virtual = isVirtualPageKey(nextPage) ? virtualPagesRef.current.find((item) => item.id === nextPage) : null;
     const targetPage = virtual?.afterPage || Math.min(accessiblePageCount, Math.max(accessiblePageStart, Number(nextPage) || accessiblePageStart));
     if (virtual && (targetPage < accessiblePageStart || targetPage > accessiblePageCount)) return;
@@ -4683,7 +5109,17 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     const target = virtual ? stage?.querySelector(`[data-workspace-page="${virtual.id}"]`) : sheet?.pdfUrl ? stage?.querySelector(`[data-pdf-page="${targetPage}"]`) : documentRef.current;
     if (!stage || !target) return;
     const stageBounds = stage.getBoundingClientRect();
-    const targetBounds = target.getBoundingClientRect();
+    let targetBounds = target.getBoundingClientRect();
+    const gesture = gestureRef.current;
+    const root = documentRef.current;
+    if (root && (gesture.zoomSettle || gesture.spring)) {
+      // A center command targets the laid-out PDF. Sampling transformed page
+      // boxes would otherwise apply the zoom spring's offset a second time.
+      const transform = root.style.transform;
+      root.style.transform = "";
+      targetBounds = target.getBoundingClientRect();
+      root.style.transform = transform;
+    }
     const targetTop = targetBounds.top - stageBounds.top + stage.scrollTop;
     const targetLeft = targetBounds.left - stageBounds.left + stage.scrollLeft;
     // The toolbar floats over the top of the stage; its padding keeps a page
@@ -4697,11 +5133,12 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       : pageDirection === "horizontal" && sheet?.pdfUrl
         ? centeredScrollLeft({ scrollLeft: stage.scrollLeft, pageLeft: targetBounds.left, viewportLeft: stageBounds.left, viewportWidth: stage.clientWidth, pageWidth: targetBounds.width, scrollWidth: stage.scrollWidth })
         : stage.scrollLeft;
-    stage.scrollTo({
-      top: pageDirection === "horizontal" && !point ? 0 : Math.max(0, top),
-      left: Math.max(0, left),
-      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
-    });
+    if (gesture.spring?.pan.active) {
+      const { x, y } = gesture.spring.pan;
+      startPanSpringBack(x, y);
+    }
+    resumeZoomSettle();
+    centerReaderAt(stage, left, pageDirection === "horizontal" && !point ? 0 : top);
     if (window.matchMedia?.("(max-width: 820px)").matches) setOpenSurface(null);
   }
 
@@ -4795,8 +5232,17 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       const stage = stageRef.current;
       if (!stage || !sheet?.pdfUrl) return;
       event.preventDefault();
-      stopScrollMomentum({ endActivity: false });
-      const bounds = readerScrollBounds();
+      stopReaderScrollAnimation();
+      flushPendingZoom({ finishPinch: true });
+      stopSpringBack({ discard: true });
+      resumeZoomSettle();
+      if (gestureRef.current.momentum) stopScrollMomentum({ endActivity: false });
+      startScrollActivity();
+      if (wheelScrollEndTimerRef.current) window.clearTimeout(wheelScrollEndTimerRef.current);
+      wheelScrollEndTimerRef.current = window.setTimeout(() => {
+        wheelScrollEndTimerRef.current = null;
+        if (!wheelScrollGlideRef.current && gestureRef.current.mode === INTERACTION_STATE.IDLE) endScrollActivity();
+      }, 180);
       const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? Math.max(1, stage.clientHeight) : 1;
       // A trackpad reports its horizontal component in deltaX and a mouse wheel
       // reports Shift-scroll in deltaY. Both have to reach a zoomed page or the
@@ -4804,13 +5250,66 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       const shiftPansHorizontally = event.shiftKey && !event.deltaX;
       const horizontalDelta = (shiftPansHorizontally ? event.deltaY : event.deltaX) * multiplier;
       const verticalDelta = (shiftPansHorizontally ? 0 : event.deltaY) * multiplier;
-      if (horizontalDelta) stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, stage.scrollLeft + horizontalDelta));
-      if (verticalDelta) stage.scrollTop = Math.min(bounds.maxScrollTop, Math.max(bounds.minScrollTop, stage.scrollTop + verticalDelta));
+      const bounds = readerScrollBounds();
+      if (prefersReducedMotion()) {
+        if (!horizontalPanLocked && horizontalDelta) stage.scrollLeft = Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, stage.scrollLeft + horizontalDelta));
+        if (verticalDelta) stage.scrollTop = Math.min(bounds.maxScrollTop, Math.max(bounds.minScrollTop, stage.scrollTop + verticalDelta));
+        return;
+      }
+      const existing = wheelScrollGlideRef.current;
+      const baseLeft = existing ? existing.targetLeft : stage.scrollLeft;
+      const baseTop = existing ? existing.targetTop : stage.scrollTop;
+      const nextLeft = !horizontalPanLocked && horizontalDelta
+        ? Math.min(bounds.maxScrollLeft, Math.max(bounds.minScrollLeft, baseLeft + horizontalDelta))
+        : baseLeft;
+      const nextTop = verticalDelta
+        ? Math.min(bounds.maxScrollTop, Math.max(bounds.minScrollTop, baseTop + verticalDelta))
+        : baseTop;
+      if (existing) {
+        existing.targetLeft = nextLeft;
+        existing.targetTop = nextTop;
+        return;
+      }
+      const glide = {
+        targetLeft: nextLeft,
+        targetTop: nextTop,
+        lastTime: window.performance.now(),
+        rafId: null
+      };
+      wheelScrollGlideRef.current = glide;
+      const stepGlide = (now) => {
+        if (wheelScrollGlideRef.current !== glide) return;
+        glide.rafId = null;
+        const dt = Math.min(48, Math.max(1, now - glide.lastTime));
+        glide.lastTime = now;
+        const alpha = 1 - Math.exp(-dt / 48);
+        const liveBounds = readerScrollBounds();
+        glide.targetLeft = Math.min(liveBounds.maxScrollLeft, Math.max(liveBounds.minScrollLeft, glide.targetLeft));
+        glide.targetTop = Math.min(liveBounds.maxScrollTop, Math.max(liveBounds.minScrollTop, glide.targetTop));
+        const dx = glide.targetLeft - stage.scrollLeft;
+        const dy = glide.targetTop - stage.scrollTop;
+        // DOM scroll positions can be quantized to whole CSS pixels.
+        // Snap the final pixel and guarantee progress even on fast frames.
+        const doneX = Math.abs(dx) <= 1;
+        const doneY = Math.abs(dy) <= 1;
+        const step = (delta) => Math.sign(delta) * Math.min(Math.abs(delta), Math.max(1, Math.abs(delta) * alpha));
+        stage.scrollLeft = doneX ? glide.targetLeft : stage.scrollLeft + step(dx);
+        stage.scrollTop = doneY ? glide.targetTop : stage.scrollTop + step(dy);
+        if (doneX && doneY) {
+          wheelScrollGlideRef.current = null;
+          if (!wheelScrollEndTimerRef.current && gestureRef.current.mode === INTERACTION_STATE.IDLE) endScrollActivity();
+          return;
+        }
+        glide.rafId = requestAnimationFrame(stepGlide);
+      };
+      glide.rafId = requestAnimationFrame(stepGlide);
       return;
     }
     event.preventDefault();
+    if (zoomLockedRef.current) return;
+    stopWheelScrollGlide();
     const gesture = gestureRef.current;
-    if (gesture.touches.size >= 2) return;
+    if (gesture.touches.size) return;
     if (!gesture.pinch || gesture.pinch.source !== "wheel") {
       const halfSpan = 48;
       const started = startLivePinch([
@@ -4819,13 +5318,21 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       ]);
       if (!started) return;
       gesture.pinch.source = "wheel";
+      gesture.pinch.rawScale = gesture.pinch.initialScale;
     }
-    gesture.pinch.currentFocalX = event.clientX;
+    gesture.pinch.currentFocalX = horizontalPanLocked ? gesture.pinch.initialFocalX : event.clientX;
     gesture.pinch.currentFocalY = event.clientY;
-    gesture.pinch.currentScale = clampReaderZoom(
-      gesture.pinch.currentScale * Math.exp(-event.deltaY * WORKSPACE_ZOOM.wheelSensitivity)
-    );
-    gesture.pinch.displayScale = gesture.pinch.currentScale;
+    const wheelLimit = WORKSPACE_ZOOM.wheelMaximumDelta;
+    const deltaPixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? wheelLimit : 1);
+    const zoomDelta = Math.max(-wheelLimit, Math.min(wheelLimit, deltaPixels));
+    const baseRaw = Number.isFinite(gesture.pinch.rawScale) ? gesture.pinch.rawScale : gesture.pinch.currentScale;
+    const rawScale = Math.max(MIN_FOCUS_ZOOM * .2, Math.min(MAX_FOCUS_ZOOM * 4, baseRaw * Math.exp(-zoomDelta * WORKSPACE_ZOOM.wheelSensitivity)));
+    gesture.pinch.rawScale = rawScale;
+    const elasticZoom = elasticZoomScale(rawScale, minimumAllowedZoom(), MAX_FOCUS_ZOOM, ZOOM_OVERSHOOT_RATIO);
+    gesture.pinch.currentScale = elasticZoom.legal;
+    gesture.pinch.displayScale = pageDirection === "horizontal"
+      ? Math.max(HORIZONTAL_READING_ZOOM_FLOOR, elasticZoom.display)
+      : elasticZoom.display;
     scheduleLivePinchFrame();
     if (wheelZoomEndTimerRef.current) window.clearTimeout(wheelZoomEndTimerRef.current);
     wheelZoomEndTimerRef.current = window.setTimeout(() => {
@@ -4836,6 +5343,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
   wheelHandlerRef.current = handleWheel;
   jumpToPageRef.current = jumpToPagePosition;
+  selectToolRef.current = selectTool;
 
   function selectTool(nextTool) {
     setCoverSelecting(false);
@@ -5356,8 +5864,10 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   function updateSelectionColor(color) {
     setActiveColor(color);
     if (!selectedAnnotations.length || activeTool !== "select") return;
-    const after = selectedAnnotations.map((item) => ({ ...item, color }));
-    runCommand({ type: "update", before: selectedAnnotations, after });
+    const editable = selectedAnnotations.filter((item) => !item.locked && item.color !== color);
+    if (!editable.length) return;
+    const after = editable.map((item) => ({ ...item, color }));
+    runCommand({ type: "update", before: editable, after });
   }
 
   chooseActiveStudyRef.current = chooseActiveStudy;
@@ -5378,7 +5888,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       // The selected difficulty owns its own run.  Never substitute a different
       // in-progress difficulty here: it can already be at a checkpoint and
       // would make choosing Easy / Medium / Hard appear to open a quiz.
-      const payload = await focusApi.startManagedActiveStudy({ sheetId: sheet.learningObjectId, difficulty, edition: sheetEdition?.edition, ...settings, replaceExisting });
+      const payload = await managedStudyApi.startManagedActiveStudy({ sheetId: sheet.learningObjectId, difficulty, edition: sheetEdition?.edition, ...settings, replaceExisting });
       const run = /** @type {any} */ (payload.run);
       setActiveDifficulty(run.difficulty);
       setActiveCustomization({ studyMode: run.study_mode || "standard", pagesPerCheckpoint: run.pages_per_checkpoint || 3, questionsPerCheckpoint: run.questions_per_checkpoint || 5 });
@@ -5403,7 +5913,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   async function loadManagedQuestions(run) {
-    const payload = await focusApi.getManagedActiveStudyQuestions(run.id);
+    const payload = await managedStudyApi.getManagedActiveStudyQuestions(run.id);
     const existingAnswers = {};
     const questions = /** @type {any[]} */ (payload.questions).map((question) => {
       if (question.answered) existingAnswers[String(question.position)] = question.answered;
@@ -5441,7 +5951,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     setActiveStudyError("");
     try {
       const run = activeStudy.stage === "reading"
-        ? (await focusApi.managedActiveStudyAction(activeStudy.id, "complete-reading")).run
+        ? (await managedStudyApi.managedActiveStudyAction(activeStudy.id, "complete-reading")).run
         : activeStudy;
       await loadManagedQuestions(run);
     } catch (error) {
@@ -5457,7 +5967,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     setActiveStudyBusy(true);
     setActiveStudyError("");
     try {
-      const payload = await focusApi.managedActiveStudyAction(activeStudy.id, "complete-reading", choices);
+      const payload = await managedStudyApi.managedActiveStudyAction(activeStudy.id, "complete-reading", choices);
       const run = /** @type {any} */ (payload.run);
       // Keep the frozen boundary even if loading the questions then loses the connection.
       setActiveStudy(run);
@@ -5711,7 +6221,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       // One request saves and grades the whole attempt; answering each
       // question separately made a 50-question exam wait on 50 round trips.
       const held = activeQuiz.questions.map((question) => ({ position: question.position, selectedAnswer: activeAnswers[question.id] }));
-      const payload = await focusApi.submitManagedActiveStudy(activeStudy.id, activeQuiz.attempt_id, held);
+      const payload = await managedStudyApi.submitManagedActiveStudy(activeStudy.id, activeQuiz.attempt_id, held);
       const result = /** @type {any} */ (payload.result);
       const verdicts = new Map((Array.isArray(result.review) ? result.review : []).map((item) => [item.position, item]));
       const review = activeQuiz.questions.map((question) => {
@@ -5730,7 +6240,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       // server already holds) is resumed from the server's copy, so pressing
       // Submit again finishes the same attempt instead of being refused.
       const attemptId = activeQuiz.attempt_id;
-      const payload = /** @type {any} */ (await focusApi.getManagedActiveStudyQuestions(activeStudy.id).catch(() => null));
+      const payload = /** @type {any} */ (await managedStudyApi.getManagedActiveStudyQuestions(activeStudy.id).catch(() => null));
       if (payload?.attempt_id === attemptId) {
         const held = {};
         for (const question of payload.questions || []) if (question.answered) held[String(question.position)] = question.answered;
@@ -5746,7 +6256,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (!activeStudy || activeStudyBusy) return;
     setActiveStudyBusy(true);
     try {
-      const payload = await focusApi.managedActiveStudyAction(activeStudy.id, "continue");
+      const payload = await managedStudyApi.managedActiveStudyAction(activeStudy.id, "continue");
       const run = /** @type {any} */ (payload.run);
       setActiveStudy(run);
       setActiveQuiz(null);
@@ -5768,7 +6278,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     setActiveStudyBusy(true);
     try {
       const action = activeQuiz?.kind === "final" ? "retry-final" : "study-again";
-      const payload = await focusApi.managedActiveStudyAction(activeStudy.id, action);
+      const payload = await managedStudyApi.managedActiveStudyAction(activeStudy.id, action);
       const run = /** @type {any} */ (payload.run);
       setActiveStudy(run);
       setActiveQuiz(null);
@@ -5798,7 +6308,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     setActiveStudyBusy(true);
     try {
       clearActiveStudyDraft(activeQuiz.attempt_id);
-      const payload = await focusApi.managedActiveStudyAction(activeStudy.id, "discard-attempt");
+      const payload = await managedStudyApi.managedActiveStudyAction(activeStudy.id, "discard-attempt");
       const run = /** @type {any} */ (payload.run);
       done();
       if (restart) await loadManagedQuestions(run);
@@ -5910,7 +6420,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
 
   usePlannedSourceNavigation({ search: searchParams, source: catalogDocument, limit: accessiblePageCount,
     ready: workspaceReady && pdfDocumentReady && paneActive && (!modeDialogOpen || searchParams.get("studyActivity") === "active_study"),
-    onActive: difficulty => { setActiveDifficulty(difficulty); setModeDialogOpen(true); },
+    onActive: (difficulty, range) => { setActiveDifficulty(difficulty); if (range?.pageStart && range?.pageEnd) setActiveCustomization((current) => ({ ...current, pageStart: range.pageStart, pageEnd: range.pageEnd })); setModeDialogOpen(true); },
     onRead: jumpToPagePosition, onUnavailable: () => setFocusMessage(t("knowledge.lockedSource")),
     onExplain: questionId => {
       if (!STUDY_TOOLS_ENABLED || COMING_SOON_STUDY_TOOLS.includes("explain")) return;
@@ -5944,9 +6454,11 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   function zoomByStep(factor) {
+    if (zoomLockedRef.current) return;
     const stage = stageRef.current;
     if (!stage) return;
     const focal = toolbarZoomFocalPoint(stage);
+    flushPendingZoom({ finishPinch: true });
     zoomTo(zoomRef.current * factor, focal.x, focal.y);
   }
 
@@ -6058,7 +6570,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     if (activeStudyBusy || !activeStudy?.id) return;
     setActiveStudyBusy(true);
     try {
-      const payload = await focusApi.managedActiveStudyAction(activeStudy.id, "restart");
+      const payload = await managedStudyApi.managedActiveStudyAction(activeStudy.id, "restart");
       const fresh = /** @type {any} */ (payload.run);
       clearActiveStudyResume(activeStudy.id);
       clearActiveStudyEntry(activeEntryKey);
@@ -6079,7 +6591,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     setActiveStudyBusy(true);
     setActiveStudyError("");
     try {
-      const payload = await focusApi.managedActiveStudyAction(progress.id, "restart");
+      const payload = await managedStudyApi.managedActiveStudyAction(progress.id, "restart");
       const run = /** @type {any} */ (payload.run);
       setActiveStudyAvailability((current) => current ? {
         ...current,
@@ -6320,18 +6832,44 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   function fitPdfWidth() {
+    if (zoomLockedRef.current) return;
     const stage = stageRef.current;
     if (!stage) return;
     // Closing Settings can expand the reader in the same frame as this click.
     // Measure on the next painted layout so Fit uses the viewport the student
     // actually sees, rather than the narrower closing-panel width.
-    requestAnimationFrame(() => {
+    interruptReaderMotion();
+    const gesture = gestureRef.current;
+    gesture.readerCommandRafId = requestAnimationFrame(() => {
+      gesture.readerCommandRafId = null;
       const currentStage = stageRef.current;
       if (!currentStage) return;
       const bounds = currentStage.getBoundingClientRect();
       zoomTo(minimumPdfZoom(), bounds.left + bounds.width / 2, bounds.top + Math.min(bounds.height / 2, 180), { mode: "fit" });
     });
     setFocusMessage(t("focus.pdfFittedToWidth"));
+  }
+
+  function toggleZoomLock() {
+    const next = !zoomLockedRef.current;
+    if (next) {
+      // Resolve any pending legal layout and remove transient scale compensation
+      // before exposing the locked state. A running spring must not keep
+      // changing the apparent magnification after the lock is pressed.
+      flushPendingZoom({ finishPinch: true });
+      stopReaderScrollAnimation();
+      const settlement = gestureRef.current.zoomSettle;
+      cancelZoomSettle({ discard: true });
+      stopSpringBack({ discard: true });
+      renderSpringTransform();
+      const root = documentRef.current;
+      if (root && settlement) notifyZoomSettled(root, zoomRef.current, settlement.pinchId);
+    }
+    zoomLockedRef.current = next;
+    setZoomLocked(next);
+    setFocusMessage(next
+      ? (locale === "ar" ? "تم قفل التكبير" : "Zoom locked")
+      : (locale === "ar" ? "تم إلغاء قفل التكبير" : "Zoom unlocked"));
   }
 
   if (!material || !sheet) return <main className="workspace-v2 workspace-v2-missing"><h1>{t("focus.workspaceUnavailable")}</h1><button type="button" onClick={() => navigate("/materials")}>{t("focus.backToMaterials")}</button></main>;
@@ -6359,9 +6897,11 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
     smoothing: autoImproveHandwriting && zoomWindowTool !== "highlighter" ? Math.max(.8, strokeSmoothing) : strokeSmoothing
   };
   const activeFavoritePen = matchingFavoritePen(favoritePens, { tool: activeTool, profile: penProfile, color: activeColor, width: brushSize, opacity: activeToolOpacity });
+  zoomShortcutsRef.current = { zoomByStep, fitPdfWidth };
   // The pen panel saves and manages favorites at every size; the tablet and
   // desktop toolbar shows the saved ones for one tap (a phone's toolbar is full).
-  const favoritePensStrip = (placement) => <FavoritePens className={placement} favorites={favoritePens} activeIndex={activeFavoritePen} canSave={placement === "is-panel" && FAVORITE_PEN_TOOLS.has(activeTool)} onApply={applyFavoritePen} onSave={saveFavoritePen} onReplace={replaceFavoritePen} onRemove={removeFavoritePen} />;
+  chromePortalRef.current = isMulti && overlayHost ? overlayHost : rootRef.current;
+  const favoritePensStrip = (placement) => <FavoritePens className={placement} portalRef={chromePortalRef} favorites={favoritePens} activeIndex={activeFavoritePen} canSave={placement === "is-panel" && FAVORITE_PEN_TOOLS.has(activeTool)} onApply={applyFavoritePen} onSave={saveFavoritePen} onReplace={replaceFavoritePen} onRemove={removeFavoritePen} />;
   const inkToolActive = ["pen", "pencil", "highlighter", "shapes"].includes(activeTool);
   // The lasso only offers colours while they have something to recolour.
   const showColorPalette = inkToolActive || (activeTool === "select" && selectedAnnotations.length > 0);
@@ -6409,7 +6949,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   function renderSelectionToolbar() {
-    if (!selectedAnnotations.length || selectionPage === null || annotationsHidden) return null;
+    if (!selectedAnnotations.length || selectionPage === null || annotationsHidden || annotationEditorOpen) return null;
     const locked = selectedAnnotations.some((item) => item.locked);
     const allLocked = selectedAnnotations.every((item) => item.locked);
     const editable = editableTarget(selectedAnnotations);
@@ -6446,7 +6986,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
   }
 
   function renderPdfPageOverlay(pageNumber, pageAspect = 1) {
-    if (!workspaceReady) return null;
+    if (!workspaceReady || readingMode) return null;
     const annotationsOnPage = annotationsByPage.get(pageNumber) || NO_ANNOTATIONS;
     const pageIsCurrent = pageNumber === activePageKey;
     const searchMatches = documentSearch.matchesByPage.get(pageNumber);
@@ -6469,11 +7009,36 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
 
   // The existing Focus toolbar is rendered only once. The selected pane portals
   // its genuine controls into the shared full-width chrome (no duplicate tools).
-  const toolbarMarkup = (
+  function enterReadingMode() {
+    selectTool("hand");
+    setOpenSurface(null);
+    setSelectedIds([]);
+    setZoomWindow(null);
+    setKnowledgeOpen(false);
+    setMarksOpen(false);
+    setTranslationOpen(false);
+    setSummaryPanelOpen(false);
+    spacePanRef.current = false;
+    readingModeFocusRef.current = true;
+    setReadingMode(true);
+  }
+
+  const readingModeAvailable = !whiteboard && !personal && !isMulti && Boolean(sheet.pdfUrl);
+  const readingModeLabel = t("focus.readingMode");
+  const leaveReadingLabel = t("focus.exitReadingMode");
+  const toolbarMarkup = readingMode ? (
+    <nav className="workspace-v2-toolbar workspace-reading-toolbar" aria-label={readingModeLabel} ref={toolbarRef}>
+      <WorkspaceIconButton label={leaveReadingLabel} data-reading-mode-toggle="" onClick={() => {
+        readingModeFocusRef.current = true;
+        setReadingMode(false);
+      }}><X size={18} /></WorkspaceIconButton>
+      {!studyInProgress && <button type="button" className="btn" disabled={!workspaceReady || activeStudyBusy} onClick={() => setModeDialogOpen(true)}><Brain size={18} aria-hidden="true" />{t("materials.activeStudy")}</button>}
+    </nav>
+  ) : (
     <nav className="workspace-v2-toolbar" aria-label={t("focus.documentTools")} ref={toolbarRef}>
-            {showWorkspaceTabs && <WorkspaceTabBar tabs={tabBarTabs} activeId={currentTabId} materials={tabMaterials} portalRef={rootRef} onSelect={showWorkspaceTab} onClose={closeTab} onNewWhiteboard={openNewWhiteboard} onOpenSheet={openSheetTab} />}
+            {showWorkspaceTabs && <WorkspaceTabBar tabs={tabBarTabs} activeId={currentTabId} materials={tabMaterials} portalRef={chromePortalRef} onSelect={showWorkspaceTab} onClose={closeTab} onNewWhiteboard={openNewWhiteboard} onOpenSheet={openSheetTab} />}
             <div className="workspace-v2-control-group is-exit">
-              <WorkspaceIconButton label={t("focus.exitWorkspace")} onClick={requestWorkspaceExit}><ArrowLeft size={19} /></WorkspaceIconButton>
+              <WorkspaceIconButton label={t("focus.exitWorkspace")} onClick={requestWorkspaceExit}><ChevronLeft size={21} strokeWidth={2} /></WorkspaceIconButton>
               <div className="workspace-v3-document-context" dir="auto">
                 <strong>{sheet.title}</strong>
                 <span>{whiteboard ? t("workspaceTabs.whiteboardStoredHere") : personal ? t("personalSheets.readerLabel") : summaryMode ? t("materials.sheetSummary") : sheetEdition?.edition === "lockin" ? t("focus.lockinEdition") : t("focus.universityEdition")}</span>
@@ -6501,32 +7066,32 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
                     onClick={() => chooseWritingTool(id)}
                   ><WorkspaceToolIcon tool={id} fallback={ToolIcon} />{animatingColor && <span key={colorAnimation.revision} className="workspace-v3-tool-color-trace" aria-hidden="true" />}{id === activeTool && SWATCH_TOOLS.has(id) && <span className="workspace-v3-tool-swatch" aria-hidden="true" />}</WorkspaceIconButton>;
                 })}
-                <WorkspaceIconButton label={t("focus.add")} className="workspace-v3-tool-button" active={openSurface === "add"} aria-expanded={openSurface === "add"} aria-controls="workspace-add-popover" data-workspace-surface="add" onClick={() => setOpenSurface((current) => current === "add" ? null : "add")}><Plus size={20} /></WorkspaceIconButton>
+                <WorkspaceIconButton label={t("focus.add")} className="workspace-v3-tool-button" active={openSurface === "add"} aria-expanded={openSurface === "add"} aria-controls="workspace-add-popover" data-workspace-surface="add" onClick={() => setOpenSurface((current) => current === "add" ? null : "add")}><Plus size={20} strokeWidth={1.85} /></WorkspaceIconButton>
               </div>
               {/* The edit controls stay with writing tools. Quick colours and
                   saved pens follow as secondary choices, without divider bars. */}
               <div className="workspace-v2-history" aria-label={t("focus.editHistory")}>
-                <WorkspaceIconButton label={t("focus.undoCtrlZ")} className="workspace-v3-history-button" disabled={!undoHistory.length} onClick={undoTool}><Undo2 size={18} /></WorkspaceIconButton>
-                <WorkspaceIconButton label={t("focus.redoCtrlShiftZ")} className="workspace-v3-history-button" disabled={!redoHistory.length} onClick={redoTool}><Redo2 size={18} /></WorkspaceIconButton>
+                <WorkspaceIconButton label={t("focus.undoCtrlZ")} className="workspace-v3-history-button" disabled={!undoHistory.length} onClick={undoTool}><Undo2 size={19} strokeWidth={1.85} /></WorkspaceIconButton>
+                <WorkspaceIconButton label={t("focus.redoCtrlShiftZ")} className="workspace-v3-history-button" disabled={!redoHistory.length} onClick={redoTool}><Redo2 size={19} strokeWidth={1.85} /></WorkspaceIconButton>
               </div>
               {/* All colours and up to five starred pens stay in the SAME
                   horizontally scrolling tool rail as the writing tools. Do
                   not move them to a tab row when a favorite is added. */}
               <QuickColorPicker colors={quickColors} activeColor={activeColor} enabled={showColorPalette}
                 allowAdd={paletteColors.length < MAX_PALETTE_COLORS} onSelect={chooseAnnotationColor}
-                onSave={commitCustomColor} portalRef={rootRef} t={t} />
+                onSave={commitCustomColor} portalRef={chromePortalRef} t={t} />
               {workspaceReady && favoritePens.length > 0 && favoritePensStrip("is-toolbar")}
             </DockableToolRail>
             {/* A phone shows Undo and Redo here, pinned beside the tool rail,
                 because the rail scrolls them out of reach exactly when writing
                 needs them. */}
             <div className="workspace-v2-history is-docked" role="group" aria-label={t("focus.editHistory")}>
-              <WorkspaceIconButton label={t("focus.undoCtrlZ")} className="workspace-v3-history-button" disabled={!undoHistory.length} onClick={undoTool}><Undo2 size={18} /></WorkspaceIconButton>
-              <WorkspaceIconButton label={t("focus.redoCtrlShiftZ")} className="workspace-v3-history-button" disabled={!redoHistory.length} onClick={redoTool}><Redo2 size={18} /></WorkspaceIconButton>
+              <WorkspaceIconButton label={t("focus.undoCtrlZ")} className="workspace-v3-history-button" disabled={!undoHistory.length} onClick={undoTool}><Undo2 size={19} strokeWidth={1.85} /></WorkspaceIconButton>
+              <WorkspaceIconButton label={t("focus.redoCtrlShiftZ")} className="workspace-v3-history-button" disabled={!redoHistory.length} onClick={redoTool}><Redo2 size={19} strokeWidth={1.85} /></WorkspaceIconButton>
             </div>
             <input ref={imageInputRef} className="workspace-v2-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={!workspaceReady} onChange={addImage} tabIndex={-1} aria-hidden="true" />
             <div className="workspace-v2-toolbar-actions" aria-label={t("focus.workspaceControls")}>
-              {focusPayload?.session?.experience_version === 2 && <StudyDock payload={focusPayload} onChange={setFocusPayload} active={paneActive} portalRef={rootRef} />}
+              {focusPayload?.session?.experience_version === 2 && <StudyDock payload={focusPayload} onChange={setFocusPayload} active={paneActive} portalRef={chromePortalRef} />}
               {RESCUE_ENABLED && shareDocumentId && user?.id && rescueSource.managed_file_id && <StartRescue
                 key={user.id + "/" + shareDocumentId}
                 userId={user.id} source={rescueSource} page={page} pageLimit={accessiblePageCount}
@@ -6543,48 +7108,57 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
                   return true;
                 }}
               />}
-              <WorkspaceIconButton label={sideOpen ? t("focus.closeNotes") : t("focus.openNotes")} className="workspace-v3-utility-button is-phone-overflow" active={sideOpen} aria-pressed={sideOpen} aria-expanded={sideOpen} aria-controls="workspace-notes-panel" data-workspace-tool="note" disabled={!workspaceReady} onClick={() => selectTool("note")}><MessageSquare size={18} /></WorkspaceIconButton>
-              {!whiteboard && !personal && <button type="button" className={`workspace-v2-study-mode-button is-narrow-overflow is-${studyMode || "choose"}${studyMode === "active" && activeStudy ? " has-progress" : ""}${openSurface === "study" ? " is-active" : ""}`} data-workspace-surface="study" aria-haspopup="dialog" aria-expanded={openSurface === "study"} aria-controls="workspace-study-popover" disabled={!workspaceReady} onClick={() => setOpenSurface((current) => current === "study" ? null : "study")} aria-label={studyMode === "active" && activeStudy ? t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page }) : t("focus.study")} title={studyMode === "active" && activeStudy ? t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page }) : t("focus.study")}><Brain size={18} />{!(studyMode === "active" && activeStudy) && <span className="workspace-v2-study-mode-label" aria-hidden="true">{t("focus.study")}</span>}{studyMode === "active" && activeStudy && <span className="workspace-v2-study-mode-status"><strong>{t("focus.active")}</strong><small>{t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page })}</small></span>}</button>}
-              <WorkspaceIconButton label={t("focus.moreWorkspaceActions")} className={`workspace-v3-utility-button${studyInProgress ? " has-study-progress" : ""}`} active={openSurface === "more" || settingsOpen} aria-expanded={openSurface === "more" || settingsOpen} aria-controls="workspace-more-popover" data-workspace-surface="more" disabled={!workspaceReady} onClick={() => setOpenSurface((current) => current === "more" ? null : "more")}><MoreHorizontal size={20} />{studyInProgress && <span className="workspace-v3-more-badge" aria-hidden="true" />}</WorkspaceIconButton>
+              <WorkspaceIconButton label={sideOpen ? t("focus.closeNotes") : t("focus.openNotes")} className="workspace-v3-utility-button is-phone-overflow" active={sideOpen} aria-pressed={sideOpen} aria-expanded={sideOpen} aria-controls="workspace-notes-panel" data-workspace-tool="note" disabled={!workspaceReady} onClick={() => selectTool("note")}><MessageSquare size={19} strokeWidth={1.85} /></WorkspaceIconButton>
+              {!whiteboard && !personal && <button type="button" className={`workspace-v2-study-mode-button is-narrow-overflow is-${studyMode || "choose"}${studyMode === "active" && activeStudy ? " has-progress" : ""}${openSurface === "study" ? " is-active" : ""}`} data-workspace-surface="study" aria-haspopup="dialog" aria-expanded={openSurface === "study"} aria-controls="workspace-study-popover" disabled={!workspaceReady} onClick={() => setOpenSurface((current) => current === "study" ? null : "study")} aria-label={studyMode === "active" && activeStudy ? t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page }) : t("focus.study")} title={studyMode === "active" && activeStudy ? t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page }) : t("focus.study")}><Brain size={19} strokeWidth={1.85} />{!(studyMode === "active" && activeStudy) && <span className="workspace-v2-study-mode-label" aria-hidden="true">{t("focus.study")}</span>}{studyMode === "active" && activeStudy && <span className="workspace-v2-study-mode-status"><strong>{t("focus.active")}</strong><small>{t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page })}</small></span>}</button>}
+              <WorkspaceIconButton label={t("focus.moreWorkspaceActions")} className={`workspace-v3-utility-button${studyInProgress ? " has-study-progress" : ""}`} active={openSurface === "more" || settingsOpen} aria-expanded={openSurface === "more" || settingsOpen} aria-controls="workspace-more-popover" data-workspace-surface="more" disabled={!workspaceReady} onClick={() => setOpenSurface((current) => current === "more" ? null : "more")}><MoreHorizontal size={20} strokeWidth={1.85} />{studyInProgress && <span className="workspace-v3-more-badge" aria-hidden="true" />}</WorkspaceIconButton>
             </div>
           </nav>
   );
 
-  return (
-    <main className={`workspace-v2${zoomWindow ? " has-zoom-window" : ""}${isDocumentFullscreen ? " is-document-fullscreen" : ""}${whiteboard ? " is-whiteboard" : ""}${showWorkspaceTabs ? " has-tabs" : ""}${singleTab ? " has-single-tab" : ""}`} ref={rootRef} data-knowledge-open={knowledgeOpen ? "true" : undefined} aria-busy={!workspaceReady} aria-label={t("focus.workspaceLabel", { title: sheet.title })}>
-      <div className={`workspace-v2-body${sideOpen ? " has-side" : ""}`}>
-        <section ref={readerRef} className={`workspace-v2-reader${isDocumentFullscreen ? " is-document-fullscreen" : ""}`} aria-label={t("focus.documentReader")}>
-          {!isMulti ? toolbarMarkup : paneActive && toolbarHost ? createPortal(toolbarMarkup, toolbarHost) : null}
-
-          {marksSet && <button type="button" className="workspace-marks-chip" data-workspace-marks-chip="" onClick={() => setMarksOpen(true)}>
-            <Users size={14} aria-hidden="true" />
-            <span dir="auto">{marksSet.author ? t("marks.viewing", { author: marksSet.author }) : t("marks.viewingAnonymous")}</span>
-          </button>}
-
-          <AddMenu companionUserId={user?.id} companionAvailable={!whiteboard && !personal && Boolean(catalogDocument?.id || sheet?.pdfUrl) && Boolean(user?.id)} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} page={page} popover={popover} selectTool={selectTool} setActiveTool={setActiveTool} setCardDraft={setCardDraft} setCardKind={setCardKind} setClipSelecting={setClipSelecting} setCoverSelecting={setCoverSelecting} setEditingCardId={setEditingCardId} setEditingTextId={setEditingTextId} setFocusMessage={setFocusMessage} setLassoMode={setLassoMode} setOpenSurface={setOpenSurface} setSelectedIds={setSelectedIds} setTextDraft={setTextDraft} sheet={sheet} studyMode={studyMode} t={t} workspaceReady={workspaceReady} />
+  const toolbarPopovers = !readingMode ? <>
+          <AddMenu companionUserId={user?.id} companionAvailable={!whiteboard && !personal && Boolean(catalogDocument?.id) && Boolean(user?.id)} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} page={page} popover={popover} selectTool={selectTool} setActiveTool={setActiveTool} setCardDraft={setCardDraft} setCardKind={setCardKind} setClipSelecting={setClipSelecting} setCoverSelecting={setCoverSelecting} setEditingCardId={setEditingCardId} setEditingTextId={setEditingTextId} setFocusMessage={setFocusMessage} setLassoMode={setLassoMode} setOpenSurface={setOpenSurface} setSelectedIds={setSelectedIds} setTextDraft={setTextDraft} sheet={sheet} studyMode={studyMode} t={t} workspaceReady={workspaceReady} />
 
           <PageBackgroundMenu addBlankPage={addBlankPage} page={page} popover={popover} setOpenSurface={setOpenSurface} t={t} workspaceReady={workspaceReady} />
 
-          <CardEditor cardDraft={cardDraft} cardKind={cardKind} deleteEditingCard={deleteEditingCard} editingCardId={editingCardId} popover={popover} saveCard={saveCard} setCardDraft={setCardDraft} setCardKind={setCardKind} setOpenSurface={setOpenSurface} t={t} workspaceReady={workspaceReady} />
+          <CardEditor cardDraft={cardDraft} cardKind={cardKind} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteEditingCard={deleteEditingCard} editingCardId={editingCardId} popover={popover} saveCard={saveCard} setCardDraft={setCardDraft} setCardKind={setCardKind} setOpenSurface={setOpenSurface} t={t} workspaceReady={workspaceReady} />
 
           <TextEditor activeVirtualPageId={activeVirtualPageId} addTextAnnotation={addTextAnnotation} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} editingTextId={editingTextId} page={page} popover={popover} setTextAlign={setTextAlign} setTextBold={setTextBold} setTextColor={setTextColor} setTextDraft={setTextDraft} setTextFontSize={setTextFontSize} t={t} textAlign={textAlign} textBold={textBold} textColor={textColor} textDraft={textDraft} textFontSize={textFontSize} textInputRef={textInputRef} workspaceReady={workspaceReady} />
 
-          <StudyMenu activeStudy={activeStudy} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} knowledgeNavigation={knowledgeNavigation} knowledgeOpen={knowledgeOpen} openStudyTool={openStudyTool} personal={personal} popover={popover} setMarksOpen={setMarksOpen} setModeDialogOpen={setModeDialogOpen} setOpenSurface={setOpenSurface} setSummaryDialogOpen={setSummaryDialogOpen} shareDocumentId={shareDocumentId} sheetSummaries={sheetSummaries} studyMode={studyMode} studyTools={studyTools} summariesEnabled={summariesEnabled} t={t} whiteboard={whiteboard} workspaceReady={workspaceReady} />
+          <StudyMenu activeStudy={activeStudy} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} knowledgeNavigation={knowledgeNavigation} knowledgeOpen={knowledgeOpen} openStudyTool={openStudyTool} personal={personal} popover={popover}
+            readingCheckpoint={shareDocumentId && catalogDocument?.versionId && user?.id && !readingMode && studyMode === "normal" && paneActive && activeVirtualPageId === null && page >= accessiblePageStart && page <= accessiblePageCount
+              ? <ActiveReadingCheckpoint key={JSON.stringify([user.id, shareDocumentId, catalogDocument.versionId, documentScope?.view, page])}
+                  documentId={shareDocumentId} versionId={catalogDocument.versionId} view={documentScope?.view || "study"} page={page} />
+              : null}
+            setMarksOpen={setMarksOpen} setModeDialogOpen={setModeDialogOpen} setOpenSurface={setOpenSurface} setSummaryDialogOpen={setSummaryDialogOpen} shareDocumentId={shareDocumentId} sheetSummaries={sheetSummaries} studyMode={studyMode} studyTools={studyTools} summariesEnabled={summariesEnabled} t={t} whiteboard={whiteboard} workspaceReady={workspaceReady} />
 
-          <MoreMenu canExport={canExport} openTranslation={() => setTranslationOpen(true)} openZoomWindow={openZoomWindow} activeVirtualPageId={activeVirtualPageId} allCoversRevealed={allCoversRevealed} annotationsHidden={annotationsHidden} bookmarkBusy={bookmarkBusy} bookmarked={bookmarked} chooseWritingTool={chooseWritingTool} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} coverIds={coverIds} deleteBlankPage={deleteBlankPage} documentSearch={documentSearch} exportBusy={exportBusy} openNewWhiteboard={openNewWhiteboard} page={page} personal={personal} popover={popover} searchDocumentProxy={searchDocumentProxy} selectTool={selectTool} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setExportForShare={setExportForShare} setExportRangeEnd={setExportRangeEnd} setExportRangeStart={setExportRangeStart} setMarksOpen={setMarksOpen} setOpenSurface={setOpenSurface} setSelectedIds={setSelectedIds} shareDocumentId={shareDocumentId} sheet={sheet} sheetEdition={sheetEdition} singleTab={singleTab} studyInProgress={studyInProgress} studyRangeLabel={studyRangeLabel} summaryMode={summaryMode} t={t} toggleAllCovers={toggleAllCovers} toggleBookmark={toggleBookmark} whiteboard={whiteboard} workspaceReady={workspaceReady} />
+          <MoreMenu canBookmark={!curriculum} canExport={canExport} openTranslation={() => setTranslationOpen(true)} openZoomWindow={openZoomWindow} activeVirtualPageId={activeVirtualPageId} allCoversRevealed={allCoversRevealed} annotationsHidden={annotationsHidden} bookmarkBusy={bookmarkBusy} bookmarked={bookmarked} chooseWritingTool={chooseWritingTool} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} coverIds={coverIds} deleteBlankPage={deleteBlankPage} documentSearch={documentSearch} exportBusy={exportBusy} openNewWhiteboard={openNewWhiteboard} page={page} personal={personal} popover={popover} searchDocumentProxy={searchDocumentProxy} selectTool={selectTool} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setExportForShare={setExportForShare} setExportRangeEnd={setExportRangeEnd} setExportRangeStart={setExportRangeStart} setMarksOpen={setMarksOpen} setOpenSurface={setOpenSurface} setSelectedIds={setSelectedIds} shareDocumentId={shareDocumentId} sheet={sheet} sheetEdition={sheetEdition} singleTab={singleTab} studyInProgress={studyInProgress} studyRangeLabel={studyRangeLabel} summaryMode={summaryMode} t={t} toggleAllCovers={toggleAllCovers} toggleBookmark={toggleBookmark} whiteboard={whiteboard} workspaceReady={workspaceReady} />
 
           <ExportMenu canExport={canExport} accessiblePageCount={accessiblePageCount} exportBusy={exportBusy} exportForShare={exportForShare} exportRangeEnd={exportRangeEnd} exportRangeStart={exportRangeStart} exportStudyDocument={exportStudyDocument} popover={popover} setExportRangeEnd={setExportRangeEnd} setExportRangeStart={setExportRangeStart} setOpenSurface={setOpenSurface} studyMode={studyMode} t={t} workspaceReady={workspaceReady} />
 
           <SearchMenu closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} coveredMatchIds={coveredMatchIds} documentSearch={documentSearch} hideSearchMatches={hideSearchMatches} openSurface={openSurface} popover={popover} showSearchMatch={showSearchMatch} t={t} workspaceReady={workspaceReady} />
           {workspaceReady && openSurface !== "search" && <SearchNavigator search={documentSearch} onShowMatch={showSearchMatch} onOpen={() => setOpenSurface("search")} onHideMatch={() => documentSearch.activeMatch && hideSearchMatches([documentSearch.activeMatch], true)} covered={Boolean(documentSearch.activeMatch && coveredMatchIds.has(documentSearch.activeMatch.id))} />}
 
-          <ToolOptionsPanel favoritesStrip={favoritePensStrip("is-panel")} activeColor={activeColor} activePenOption={activePenOption} activeTool={activeTool} activeToolLabel={activeToolLabel} activeToolOpacity={activeToolOpacity} brushSize={brushSize} changePenProfile={changePenProfile} chooseAnnotationColor={chooseAnnotationColor} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} commitCustomColor={commitCustomColor} customColorDraft={customColorDraft} customColorEditorOpen={customColorEditorOpen} customColorSet={customColorSet} deleteCustomColor={deleteCustomColor} displayedToolOptions={displayedToolOptions} drawAndHold={drawAndHold} eraserMode={eraserMode} eraserSize={eraserSize} favoriteColors={favoriteColors} inkToolActive={inkToolActive} lassoMode={lassoMode} pageAnnotations={pageAnnotations} paletteColors={paletteColors} penProfile={penProfile} recentColors={recentColors} selectedAnnotations={selectedAnnotations} setBrushSize={setBrushSize} setCircleToErase={setCircleToErase} setCustomColorDraft={setCustomColorDraft} setCustomColorEditorOpen={setCustomColorEditorOpen} setDrawAndHold={setDrawAndHold} setEraserMode={setEraserMode} setEraserSize={setEraserSize} setLassoMode={setLassoMode} setShapeAngle={setShapeAngle} setShapeDashed={setShapeDashed} setShapeFill={setShapeFill} setShapeFillColor={setShapeFillColor} setShapeSnapGrid={setShapeSnapGrid} setShapeStyle={setShapeStyle} shapeAngle={shapeAngle} shapeDashed={shapeDashed} shapeFill={shapeFill} shapeFillColor={shapeFillColor} shapeSnapGrid={shapeSnapGrid} shapeStyle={shapeStyle} showColorPalette={showColorPalette} t={t} toggleFavoriteColor={toggleFavoriteColor} toolOptionsOpen={toolOptionsOpen} toolOptionsRef={toolOptionsRef} updateActiveToolOpacity={updateActiveToolOpacity} workspaceReady={workspaceReady} />
+          <ToolOptionsPanel favoritesStrip={favoritePensStrip("is-panel")} activeColor={activeColor} activePenOption={activePenOption} activeTool={activeTool} activeToolLabel={activeToolLabel} activeToolOpacity={activeToolOpacity} brushSize={brushSize} changePenProfile={changePenProfile} chooseAnnotationColor={chooseAnnotationColor} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} commitCustomColor={commitCustomColor} customColorDraft={customColorDraft} customColorEditorOpen={customColorEditorOpen} customColorSet={customColorSet} deleteCustomColor={deleteCustomColor} displayedToolOptions={displayedToolOptions} drawAndHold={drawAndHold} eraserMode={eraserMode} eraserSize={eraserSize} favoriteColors={favoriteColors} inkToolActive={inkToolActive} lassoMode={lassoMode} pageAnnotations={pageAnnotations} paletteColors={paletteColors} penProfile={penProfile} recentColors={recentColors} selectedAnnotations={selectedAnnotations} setBrushSize={setBrushSize} setCircleToErase={setCircleToErase} setCustomColorDraft={setCustomColorDraft} setCustomColorEditorOpen={setCustomColorEditorOpen} setDrawAndHold={setDrawAndHold} setEraserMode={setEraserMode} setEraserSize={setEraserSize} setLassoMode={setLassoMode} setShapeAngle={setShapeAngle} setShapeDashed={setShapeDashed} setShapeFill={setShapeFill} setShapeFillColor={setShapeFillColor} setShapeSnapGrid={setShapeSnapGrid} setShapeStyle={setShapeStyle} shapeAngle={shapeAngle} shapeDashed={shapeDashed} shapeFill={shapeFill} shapeFillColor={shapeFillColor} shapeSnapGrid={shapeSnapGrid} shapeStyle={shapeStyle} showColorPalette={showColorPalette} t={t} toggleFavoriteColor={toggleFavoriteColor} toolOptionsOpen={toolOptionsOpen} toolOptionsRef={mergeRefs(toolOptionsRef, toolOptionsPresence.ref)} updateActiveToolOpacity={updateActiveToolOpacity} workspaceReady={workspaceReady} />
 
-          <SettingsPopover canExport={canExport} openNotes={() => selectTool("note")} activeVirtualPage={activeVirtualPage} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} annotationsHidden={annotationsHidden} applyRestoredBackup={applyRestoredBackup} autoImproveHandwriting={autoImproveHandwriting} backupBusy={backupBusy} backupInputRef={backupInputRef} changeDrawingInput={changeDrawingInput} changeVirtualPageBackground={changeVirtualPageBackground} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteBlankPage={deleteBlankPage} drawAndHold={drawAndHold} drawingInput={drawingInput} exportBusy={exportBusy} exportStudyDocument={exportStudyDocument} exportWorkspaceBackup={exportWorkspaceBackup} includeWorkspacePages={includeWorkspacePages} keepScreenAwake={keepScreenAwake} page={page} pageAnnotations={pageAnnotations} pdfDocumentReady={pdfDocumentReady} pendingImport={pendingImport} popover={popover} readWorkspaceBackup={readWorkspaceBackup} rememberLastPosition={rememberLastPosition} rememberZoomLevel={rememberZoomLevel} saveErrorReason={saveErrorReason} saveState={saveState} scribbleToErase={scribbleToErase} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setAutoImproveHandwriting={setAutoImproveHandwriting} setCircleToErase={setCircleToErase} setDrawAndHold={setDrawAndHold} setIncludeWorkspacePages={setIncludeWorkspacePages} setKeepScreenAwake={setKeepScreenAwake} setPendingImport={setPendingImport} setRememberLastPosition={setRememberLastPosition} setRememberZoomLevel={setRememberZoomLevel} setScribbleToErase={setScribbleToErase} setSelectedIds={setSelectedIds} setSettingsTab={setSettingsTab} setShowPageNumber={setShowPageNumber} settingsTab={settingsTab} sheet={sheet} showPageNumber={showPageNumber} t={t} wakeLockSupported={wakeLockSupported} workspaceReady={workspaceReady} />
+          <SettingsPopover desktopMode={desktopMode} setDesktopMode={setDesktopMode} canExport={canExport} openNotes={() => selectTool("note")} activeVirtualPage={activeVirtualPage} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} annotationsHidden={annotationsHidden} applyRestoredBackup={applyRestoredBackup} autoImproveHandwriting={autoImproveHandwriting} backupBusy={backupBusy} backupInputRef={backupInputRef} changeDrawingInput={changeDrawingInput} changeVirtualPageBackground={changeVirtualPageBackground} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteBlankPage={deleteBlankPage} drawAndHold={drawAndHold} drawingInput={drawingInput} exportBusy={exportBusy} exportStudyDocument={exportStudyDocument} exportWorkspaceBackup={exportWorkspaceBackup} includeWorkspacePages={includeWorkspacePages} keepScreenAwake={keepScreenAwake} page={page} pageAnnotations={pageAnnotations} pdfDocumentReady={pdfDocumentReady} pendingImport={pendingImport} popover={popover} readWorkspaceBackup={readWorkspaceBackup} rememberLastPosition={rememberLastPosition} rememberZoomLevel={rememberZoomLevel} saveErrorReason={saveErrorReason} saveState={saveState} scribbleToErase={scribbleToErase} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setAutoImproveHandwriting={setAutoImproveHandwriting} setCircleToErase={setCircleToErase} setDrawAndHold={setDrawAndHold} setIncludeWorkspacePages={setIncludeWorkspacePages} setKeepScreenAwake={setKeepScreenAwake} setPendingImport={setPendingImport} setRememberLastPosition={setRememberLastPosition} setRememberZoomLevel={setRememberZoomLevel} setScribbleToErase={setScribbleToErase} setSelectedIds={setSelectedIds} setSettingsTab={setSettingsTab} setShowPageNumber={setShowPageNumber} settingsTab={settingsTab} sheet={sheet} showPageNumber={showPageNumber} t={t} wakeLockSupported={wakeLockSupported} workspaceReady={workspaceReady} />
+  </> : null;
 
+  return (
+    <main className={`workspace-v2${readingMode ? " is-reading-mode" : ""}${zoomWindow ? " has-zoom-window" : ""}${isDocumentFullscreen ? " is-document-fullscreen" : ""}${whiteboard ? " is-whiteboard" : ""}${showWorkspaceTabs && !readingMode ? " has-tabs" : ""}${singleTab ? " has-single-tab" : ""}`} ref={rootRef} data-knowledge-open={knowledgeOpen ? "true" : undefined} aria-busy={!workspaceReady} aria-label={t("focus.workspaceLabel", { title: sheet.title })}>
+      <div className={`workspace-v2-body${sideOpen ? " has-side" : ""}`}>
+        <section ref={readerRef} className={`workspace-v2-reader${isDocumentFullscreen ? " is-document-fullscreen" : ""}`} aria-label={t("focus.documentReader")}>
+          {!isMulti ? toolbarMarkup : paneActive && toolbarHost ? createPortal(toolbarMarkup, toolbarHost) : null}
+
+          {!readingMode && marksSet && <button type="button" className="workspace-marks-chip" data-workspace-marks-chip="" onClick={() => setMarksOpen(true)}>
+            <Users size={14} aria-hidden="true" />
+            <span dir="auto">{marksSet.author ? t("marks.viewing", { author: marksSet.author }) : t("marks.viewingAnonymous")}</span>
+          </button>}
+
+          {!isMulti ? toolbarPopovers : paneActive && overlayHost ? createPortal(toolbarPopovers, overlayHost) : null}
           <div
             className={`workspace-v2-document-stage is-tool-${activeTool}`}
             data-page-direction={sheet.pdfUrl ? pageDirection : undefined}
+            data-horizontal-pan-locked={horizontalPanLocked ? "" : undefined}
             role={sheet.pdfUrl ? "application" : undefined}
             tabIndex={sheet.pdfUrl ? 0 : undefined}
             aria-label={sheet.pdfUrl ? t("focus.documentReader") : undefined}
@@ -6596,18 +7170,23 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
               const index = keys.indexOf(activePageKey);
               if (index < 0 || !keys[index + step]) return;
               event.preventDefault();
+              event.stopPropagation();
               jumpToPagePosition(keys[index + step]);
             }}
             ref={stageRef}
             inert={workspaceReady ? undefined : ""}
             onPointerDown={beginWorkspacePointer}
             onPointerMove={moveWorkspacePointer}
-            onPointerUp={finishWorkspacePointer}
+            onPointerUp={(event) => {
+              finishWorkspacePointer(event);
+              const gesture = gestureRef.current;
+              if (!gesture.touches.size && !gesture.pan && gesture.drawingPointerId === null) resumeZoomSettle();
+            }}
             onPointerCancel={cancelWorkspacePointer}
             onLostPointerCapture={lostWorkspacePointer}
             onPointerLeave={() => { hideStylusHover(); hideEraserHitbox(); }}
           >
-            {sheet.pdfUrl ? <ContinuousA4Pdf pageDirection={pageDirection === "horizontal" ? "horizontal" : "vertical"} pdfUrl={sheet.pdfUrl} pageCount={pageCount} visiblePageStart={accessiblePageStart} visiblePageCount={accessiblePageCount} zoom={zoom} stageRef={stageRef} documentRootRef={documentRef} onPageCount={syncPdfPageCount} onDocumentReady={markPdfDocumentReady} onDocumentLoaded={handlePdfDocumentLoaded} onCurrentPageChange={handleCurrentWorkspacePage} virtualPages={readerVirtualPages} renderPageOverlay={renderPdfPageOverlay} onPdfPageRendered={recordPdfPageRender} documentFooter={whiteboard ? <div className="workspace-whiteboard-footer"><button type="button" onClick={addWhiteboardPage}><Plus size={18} /><span>{t("workspaceTabs.addPage")}</span></button></div> : null} /> : <article ref={documentRef} className="workspace-v2-document" onDoubleClick={smartZoom} style={cssVars({ "--workspace-document-width": `${PAGE_WIDTH * zoom}px`, "--workspace-document-min-height": `${760 * zoom}px`, "--workspace-document-max-width": "none" })}>
+            {sheet.pdfUrl ? <ContinuousA4Pdf pageDirection={pageDirection === "horizontal" ? "horizontal" : "vertical"} pdfUrl={sheet.pdfUrl} onlineOnly={Boolean(curriculum)} pageCount={pageCount} visiblePageStart={accessiblePageStart} visiblePageCount={accessiblePageCount} zoom={zoom} stageRef={stageRef} documentRootRef={documentRef} onPageCount={syncPdfPageCount} onDocumentReady={markPdfDocumentReady} onDocumentLoaded={handlePdfDocumentLoaded} onCurrentPageChange={handleCurrentWorkspacePage} virtualPages={readerVirtualPages} renderPageOverlay={renderPdfPageOverlay} onPdfPageRendered={recordPdfPageRender} documentFooter={whiteboard ? <div className="workspace-whiteboard-footer"><button type="button" onClick={addWhiteboardPage}><Plus size={18} /><span>{t("workspaceTabs.addPage")}</span></button></div> : null} /> : <article ref={documentRef} className="workspace-v2-document" onDoubleClick={smartZoom} style={cssVars({ "--workspace-document-width": `${PAGE_WIDTH * zoom}px`, "--workspace-document-min-height": `${760 * zoom}px`, "--workspace-document-max-width": "none" })}>
               <svg className={annotationLayerClass} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label={t("focus.documentAnnotations")}>
                 <AnnotationVisuals annotations={annotationsHidden ? [] : pageAnnotations} prefix={`document-${page}`} includeHitTargets={activeTool === "select" && !annotationsHidden} revealedIds={revealedCoverIds} />
                 <DraftAnnotationLayer ref={draftLayerRef} latest={draftAnnotationRef} />
@@ -6621,8 +7200,9 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
             <span ref={eraserHitboxRef} className="workspace-v2-eraser-hitbox" aria-hidden="true" />
           </div>
           {!workspaceReady && <p className="workspace-v2-hydration-status" role="status">{t("focus.restoringSavedWork")}</p>}
-          {showPageNumber && <div className={`workspace-v2-page-dock${pageNavigatorOpen ? " is-open" : ""}`} inert={workspaceReady ? undefined : ""}>
-            {pageNavigatorOpen && pageThumbsOpen && searchDocumentProxy && <PageThumbnails
+          {!readingMode && (showPageNumber || readingModeAvailable) && <div className={`workspace-v2-page-dock${pageNavigatorOpen ? " is-open" : ""}`} inert={workspaceReady ? undefined : ""}>
+            {thumbsPresence.mounted && searchDocumentProxy && <PageThumbnails
+              containerAttrs={thumbsPresence.attrs}
               pdf={searchDocumentProxy}
               total={Math.max(pageCount, searchDocumentProxy.numPages || 0)}
               accessibleCount={accessiblePageCount}
@@ -6631,33 +7211,46 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
               onJump={(target) => { jumpToPagePosition(target); setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
               onClose={() => { setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
             />}
-            <PageNavigator accessiblePageCount={accessiblePageCount} accessiblePageStart={accessiblePageStart} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} commitPageJump={commitPageJump} deleteBlankPage={deleteBlankPage} fitPdfWidth={fitPdfWidth} jumpToPagePosition={jumpToPagePosition} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} page={page} pageJumpDraft={pageJumpDraft} pageNavigatorOpen={pageNavigatorOpen} pageThumbsOpen={pageThumbsOpen} searchDocumentProxy={searchDocumentProxy} setPageJumpDraft={setPageJumpDraft} setPageThumbsOpen={setPageThumbsOpen} sheet={sheet} t={t} whiteboard={whiteboard} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />
-            <button
-              type="button"
-              className="workspace-v2-page-number"
-              aria-label={activeVirtualPageId === null ? t("focus.pdfPageOf", { page, total: accessiblePageCount }) : t("focus.blankPageAfter", { page, total: accessiblePageCount })}
-              title={t("focus.pageWorkspacePagesAndZoom")}
-              aria-expanded={pageNavigatorOpen}
-              aria-controls="workspace-page-navigator"
-              onClick={() => setOpenSurface((current) => current === "pages" ? null : "pages")}
-            ><Hash size={12} aria-hidden="true" />{whiteboard
-              // A whiteboard counts its own pages: the lined base page, then each added one.
-              ? <><strong>{activeVirtualPageId === null ? 1 : Math.max(1, virtualPages.findIndex((item) => item.id === activeVirtualPageId) + 2)}</strong><span>/ {virtualPages.length + 1}</span></>
-              : <><strong>{page}</strong><span>/ {accessiblePageCount}</span></>}</button>
+            {showPageNumber && <PageNavigator zoomLocked={zoomLocked} accessiblePageCount={accessiblePageCount} accessiblePageStart={accessiblePageStart} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} commitPageJump={commitPageJump} deleteBlankPage={deleteBlankPage} fitPdfWidth={fitPdfWidth} jumpToPagePosition={jumpToPagePosition} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} page={page} pageJumpDraft={pageJumpDraft} pageNavigatorOpen={pageNavigatorOpen} pageThumbsOpen={pageThumbsOpen} searchDocumentProxy={searchDocumentProxy} setPageJumpDraft={setPageJumpDraft} setPageThumbsOpen={setPageThumbsOpen} sheet={sheet} t={t} whiteboard={whiteboard} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
+            <div className="workspace-v2-page-dock-pills">
+              {showPageNumber && <button
+                type="button"
+                className="workspace-v2-page-number"
+                aria-label={activeVirtualPageId === null ? t("focus.pdfPageOf", { page, total: accessiblePageCount }) : t("focus.blankPageAfter", { page, total: accessiblePageCount })}
+                title={t("focus.pageWorkspacePagesAndZoom")}
+                aria-expanded={pageNavigatorOpen}
+                aria-controls="workspace-page-navigator"
+                onClick={() => setOpenSurface((current) => current === "pages" ? null : "pages")}
+              ><Hash size={12} aria-hidden="true" />{whiteboard
+                // A whiteboard counts its own pages: the lined base page, then each added one.
+                ? <><strong>{activeVirtualPageId === null ? 1 : Math.max(1, virtualPages.findIndex((item) => item.id === activeVirtualPageId) + 2)}</strong><span>/ {virtualPages.length + 1}</span></>
+                : <><strong>{page}</strong><span>/ {accessiblePageCount}</span></>}</button>}
+              {sheet.pdfUrl && <WorkspaceIconButton
+                label={zoomLocked ? (locale === "ar" ? "إلغاء قفل التكبير" : "Unlock zoom") : (locale === "ar" ? "قفل التكبير" : "Lock zoom")}
+                className={`workspace-reading-mode-toggle workspace-zoom-lock-toggle${zoomLocked ? " is-active" : ""}`}
+                aria-pressed={zoomLocked}
+                data-zoom-lock-toggle=""
+                disabled={!workspaceReady}
+                onClick={toggleZoomLock}
+              >{zoomLocked ? <Lock size={15} strokeWidth={1.9} /> : <Unlock size={15} strokeWidth={1.9} />}</WorkspaceIconButton>}
+              {readingModeAvailable && <WorkspaceIconButton label={readingModeLabel} className="workspace-reading-mode-toggle" data-reading-mode-toggle="" disabled={!workspaceReady || Boolean(activeQuiz) || modeDialogOpen} onClick={enterReadingMode}><BookOpen size={16} strokeWidth={1.85} /></WorkspaceIconButton>}
+            </div>
           </div>}
           {/* Laptop and desktop readers get a zoom bar that is always on screen. CSS
               shows it only for a fine pointer without a touchscreen, so phones and
               iPads keep pinch zoom and the page dock exactly as they were. */}
-          <ZoomBar fitPdfWidth={fitPdfWidth} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} sheet={sheet} t={t} workspaceReady={workspaceReady} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />
-          {workspaceReady && zoomWindow && <ZoomWindow region={zoomWindow} onRegionChange={setZoomWindow} pageAspect={pageAspectFor(zoomWindow.page)} annotations={annotationsHidden ? NO_ANNOTATIONS : (annotationsByPage.get(zoomWindow.page) || NO_ANNOTATIONS)} pdfDocument={searchDocumentProxy} pen={zoomWindowPen} onCommit={commitZoomWindowStroke} onClose={() => setZoomWindow(null)} onHeightChange={setZoomWindowHeight} />}
-          {sheet.pdfUrl && <output className={`workspace-v4-zoom-hud${zoomHud.visible ? " is-visible" : ""}`} aria-live="polite" aria-label={t("focus.currentZoom", { percent: Math.round(zoom * 100) })}><strong>{Math.round(zoom * 100)}%</strong><span>{zoomHud.label && !zoomHud.label.endsWith("%") ? zoomHud.label : pdfZoomModeRef.current === "fit" ? t("focus.fitWidth") : t("focus.zoom")}</span></output>}
+          {!readingMode && <ZoomBar zoomLocked={zoomLocked} fitPdfWidth={fitPdfWidth} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} sheet={sheet} t={t} workspaceReady={workspaceReady} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
+          {zoomWindowPresence.mounted && displayedZoomWindow && <ZoomWindow containerAttrs={zoomWindowPresence.attrs} region={displayedZoomWindow} onRegionChange={setZoomWindow} pageAspect={pageAspectFor(displayedZoomWindow.page)} annotations={annotationsHidden ? NO_ANNOTATIONS : (annotationsByPage.get(displayedZoomWindow.page) || NO_ANNOTATIONS)} pdfDocument={searchDocumentProxy} pen={zoomWindowPen} onCommit={commitZoomWindowStroke} onClose={() => setZoomWindow(null)} onHeightChange={setZoomWindowHeight} />}
           {saveState === "error" && <p className="workspace-v2-save-warning" role="alert"><Zap size={14} aria-hidden="true" />{saveErrorReason || t("errors.localSaveFailed")}</p>}
-          {focusMessage && !sideOpen && <p className="workspace-v2-toast" aria-hidden="true">{focusMessage}</p>}
-          {workspaceReady && renderSelectionToolbar()}
-          {workspaceReady && renderExportSheet()}
+          {toastPresence.mounted && displayedToast && <p {...toastPresence.attrs} className="workspace-v2-toast" aria-hidden="true">
+            {displayedToast === t("focus.sheetSavedToBookmarks") && <BookmarkCheck size={14} strokeWidth={1.9} className="action-confirmed-icon" />}
+            {displayedToast}
+          </p>}
+          {!readingMode && workspaceReady && renderSelectionToolbar()}
+          {!readingMode && workspaceReady && renderExportSheet()}
         </section>
 
-        {sideOpen && <button className="workspace-v2-side-backdrop" type="button" onClick={() => setOpenSurface(null)} aria-label={t("focus.closeWorkspacePanel")} />}
+        {sideBackdropPresence.mounted && <button {...sideBackdropPresence.attrs} className="workspace-v2-side-backdrop" type="button" onClick={() => setOpenSurface(null)} aria-label={t("focus.closeWorkspacePanel")} />}
         <aside id="workspace-notes-panel" className={`workspace-v2-side${sideOpen ? " is-open" : ""}`} aria-label={t("focus.workspaceNotesAndActions")} aria-hidden={!sideOpen || !workspaceReady} inert={sideOpen && workspaceReady ? undefined : ""}>
           <button ref={sideCloseRef} className="workspace-v2-side-close" type="button" onClick={() => {
             setOpenSurface(null);
@@ -6666,16 +7259,28 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
             (notes?.getClientRects().length ? notes : rootRef.current?.querySelector('[data-workspace-surface="more"]'))?.focus();
           }} aria-label={t("focus.closeWorkspacePanel")}><X size={18} /></button>
           <div className="workspace-v2-tabs" role="tablist" aria-label={t("focus.workspacePanels")}>
-            <button type="button" id="workspace-notes-tab" role="tab" aria-selected={sideTab === "notes"} aria-controls="workspace-notes-tabpanel" tabIndex={sideTab === "notes" ? 0 : -1} className={sideTab === "notes" ? "is-active" : ""} onClick={() => setSideTab("notes")}>{t("focus.notes")}</button>
-            <button type="button" id="workspace-highlights-tab" role="tab" aria-selected={sideTab === "highlights"} aria-controls="workspace-highlights-tabpanel" tabIndex={sideTab === "highlights" ? 0 : -1} className={sideTab === "highlights" ? "is-active" : ""} onClick={() => setSideTab("highlights")}>{t("focus.highlights")} <span>{highlights.length}</span></button>
+            <button type="button" id="workspace-notes-tab" role="tab" aria-selected={sideTab === "notes"} aria-controls="workspace-notes-tabpanel" tabIndex={sideTab === "notes" ? 0 : -1} className={sideTab === "notes" ? "is-active" : ""} onClick={() => setSideTab("notes")} onKeyDown={(event) => {
+              if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                event.preventDefault();
+                setSideTab("highlights");
+                rootRef.current?.querySelector("#workspace-highlights-tab")?.focus();
+              }
+            }}>{t("focus.notes")}</button>
+            <button type="button" id="workspace-highlights-tab" role="tab" aria-selected={sideTab === "highlights"} aria-controls="workspace-highlights-tabpanel" tabIndex={sideTab === "highlights" ? 0 : -1} className={sideTab === "highlights" ? "is-active" : ""} onClick={() => setSideTab("highlights")} onKeyDown={(event) => {
+              if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                event.preventDefault();
+                setSideTab("notes");
+                rootRef.current?.querySelector("#workspace-notes-tab")?.focus();
+              }
+            }}>{t("focus.highlights")} <span>{highlights.length}</span></button>
           </div>
           <div className="workspace-v2-side-content">
             {sideTab === "notes" && <section id="workspace-notes-tabpanel" role="tabpanel" aria-labelledby="workspace-notes-tab" tabIndex={0} className="workspace-v2-note-list">
-              <label className="workspace-v2-note-editor"><span>{t("focus.noteForPage", { page })}</span><textarea value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} maxLength={10000} placeholder={t("focus.writeNoteForPage", { page })} /><button type="button" onClick={saveNote} disabled={noteBusy || !noteDraft.trim()}>{noteBusy ? t("focus.saving") : t("focus.saveToPage", { page })}</button></label>
+              <label className="workspace-v2-note-editor"><span>{t("focus.noteForPage", { page })}</span><textarea dir="auto" value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} maxLength={10000} placeholder={t("focus.writeNoteForPage", { page })} /><button type="button" onClick={saveNote} disabled={noteBusy || !noteDraft.trim()}>{noteBusy ? t("focus.saving") : t("focus.saveToPage", { page })}</button></label>
               {sortedNotes.map((note) => <div key={note.id} className="workspace-v2-note-item">
                 <button type="button" className="workspace-v2-note-card" onClick={() => openNote(note)} aria-label={t("focus.openNoteFromPage", { page: note.page })}>
                   <span className="workspace-v2-card-meta"><strong>{t("focus.pageNumberLabel", { page: note.page })}</strong><span>{formatDate(note.createdAt)}</span></span>
-                  <span className="workspace-v2-card-copy">{note.body}</span>
+                  <span className="workspace-v2-card-copy" dir="auto">{note.body}</span>
                 </button>
                 <button type="button" className="workspace-v2-note-delete" onClick={() => deleteNote(note)} aria-label={t("focus.deleteNoteFromPage", { page: note.page })} title={t("focus.deleteNote")}><Trash2 size={15} aria-hidden="true" /></button>
               </div>)}
@@ -6686,9 +7291,9 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
           {focusMessage && <p className="workspace-v2-status" role="status">{focusMessage}</p>}
         </aside>
       </div>
-      {!whiteboard && !personal && catalogDocument?.id && user?.id && <Suspense fallback={null}><StudyCompanion
-        key={[user.id, catalogDocument.id, documentScope?.edition, documentScope?.view].join("/")}
-        userId={user.id} documentId={catalogDocument.id} versionId={catalogDocument.versionId}
+      {!readingMode && !whiteboard && !personal && catalogDocument?.id && user?.id && <Suspense fallback={null}><StudyCompanion
+        key={[user.id, catalogDocument.id, catalogDocument.versionId, catalogDocument.fileId, documentScope?.edition, documentScope?.view].join("/")}
+        userId={user.id} documentId={catalogDocument.id} versionId={catalogDocument.versionId} fileId={catalogDocument.fileId}
         edition={documentScope?.edition || "university"} view={documentScope?.view || "study"}
         page={activeVirtualPageId === null ? page : 0} pageStart={accessiblePageStart} pageLimit={accessiblePageCount}
         active={paneActive && workspaceReady && !activeQuiz && !modeDialogOpen && !activeExitOpen && !knowledgeOpen && !marksOpen && !sideOpen && !summaryDialogOpen && !openSurface && !exportBusy}
@@ -6697,23 +7302,23 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       {studyMode === "active" && activeStudy?.study_mode !== "pomodoro" && activeStudy?.status === "active" && (["reading", "checkpoint", "final"].includes(activeStudy.stage) || ACTIVE_RESULT_STAGES.has(activeStudy.stage)) && <div className="workspace-v2-checkpoint-dock" role="status" aria-live="polite">
         <button type="button" className={`workspace-v2-checkpoint-button${activeStudyButtonReady ? " is-ready" : ""}`} onClick={openActiveQuiz} disabled={activeStudyBusy || !activeStudyButtonReady} aria-label={activeStudyButtonReady ? t(activeStudy.stage.startsWith("final") ? "activeStudy.openFinal" : "activeStudy.openCheckpoint") : t("activeStudy.reachToUnlock", { page: accessiblePageCount })}>{!activeStudy.stage.startsWith("final") && activeStudy.number_of_parts > 1 && <span className="workspace-v9-step-part" aria-hidden="true">{t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page })}</span>}{activeStudyButtonReady ? <><CheckCircle2 size={20} /><span className="workspace-v2-checkpoint-copy">{t(activeStudy.stage.startsWith("final") ? "activeStudy.finalExam" : "activeStudy.checkpoint")}</span></> : <><CheckCircle2 size={20} /><span className="workspace-v2-checkpoint-copy">{t("activeStudy.reachPage", { page: accessiblePageCount })}</span></>}</button>
       </div>}
-      {knowledgeVisited && shareDocumentId && user?.id && <Suspense fallback={null}><KnowledgeWorkspace key={`${user.id}/${shareDocumentId}`} userId={user.id} documentId={shareDocumentId} title={sheet.title} page={page} pageLimit={accessiblePageCount} onSaveState={setKnowledgeSaveStatus} navigation={knowledgeNavigation} visible={knowledgeOpen && paneActive} onClose={() => setKnowledgeOpen(false)} onRead={(target) => { if (target >= accessiblePageStart && target <= accessiblePageCount) jumpToPagePosition(target); }} /></Suspense>}
-      {studyMode === "active" && activeStudy?.study_mode === "pomodoro" && activeStudy?.status === "active" && <PomodoroStudy key={`${user?.id}:${activeStudy.id}`} userId={user?.id || ownerKey} run={activeStudy} page={page} virtualPage={activeVirtualPageId !== null} active={paneActive && workspaceReady && !modeDialogOpen && !activeExitOpen} blocked={Boolean(activeQuiz)} deferSetup={knowledgeOpen || marksOpen || sideOpen} busy={activeStudyBusy} onStartTest={openPomodoroQuiz} onOpenTest={openActiveQuiz} onSaveClock={(clock) => focusApi.savePomodoroClock(activeStudy.id, clock)} />}
-      {translationOpen && shareDocumentId && paneActive && workspaceReady && !activeQuiz && !modeDialogOpen && <SheetTranslationPanel
+      {knowledgeVisited && shareDocumentId && user?.id && <Suspense fallback={null}><KnowledgeWorkspace key={`${user.id}/${shareDocumentId}`} userId={user.id} documentId={shareDocumentId} title={sheet.title} page={page} pageLimit={accessiblePageCount} onSaveState={setKnowledgeSaveStatus} navigation={knowledgeNavigation} visible={!readingMode && knowledgeOpen && paneActive} onClose={() => setKnowledgeOpen(false)} onRead={(target) => { if (target >= accessiblePageStart && target <= accessiblePageCount) jumpToPagePosition(target); }} /></Suspense>}
+      {studyMode === "active" && activeStudy?.study_mode === "pomodoro" && activeStudy?.status === "active" && <PomodoroStudy key={`${user?.id}:${activeStudy.id}`} userId={user?.id || ownerKey} run={activeStudy} page={page} virtualPage={activeVirtualPageId !== null} active={paneActive && workspaceReady && !modeDialogOpen && !activeExitOpen} blocked={Boolean(activeQuiz)} deferSetup={knowledgeOpen || marksOpen || sideOpen} busy={activeStudyBusy} onStartTest={openPomodoroQuiz} onOpenTest={openActiveQuiz} onSaveClock={(clock) => managedStudyApi.savePomodoroClock(activeStudy.id, clock)} />}
+      {!readingMode && translationOpen && shareDocumentId && paneActive && workspaceReady && !activeQuiz && !modeDialogOpen && <SheetTranslationPanel
         documentId={shareDocumentId} page={page} onClose={() => { setTranslationOpen(false); rootRef.current?.querySelector('[data-workspace-surface="more"]')?.focus(); }} />}
-      {summariesEnabled && paneActive && workspaceReady && !activeQuiz && summaryPanelOpen && shownKeyboardSummaries.length > 0 && <SummaryTextPanel
+      {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && summaryPanelOpen && shownKeyboardSummaries.length > 0 && <SummaryTextPanel
         summaries={shownKeyboardSummaries} activeId={summaryPanelId} onActive={setSummaryPanelId} page={page}
         open={true} onToggle={() => setSummaryPanelOpen(false)}
         pageText={sheetSummaries.pageText} onWrite={sheetSummaries.writePage} saveState={sheetSummaries.saveState} />}
-      {summariesEnabled && paneActive && workspaceReady && !activeQuiz && jumpSummary && jumpTarget !== undefined && <button type="button" className="summary-jump"
+      {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && jumpSummary && jumpTarget !== undefined && <button type="button" className="summary-jump"
         style={/** @type {any} */ ({ "--summary-accent": SUMMARY_COLORS[jumpSummary.color]?.accent })}
         onClick={() => jumpToPagePosition(jumpTarget)}>{activeSummaryPage ? <ArrowUp size={15} aria-hidden="true" /> : <ArrowDown size={15} aria-hidden="true" />}{t(activeSummaryPage ? "summary.goToSheetPage" : "summary.goToSummaryPage")}</button>}
-      {showSummaryReceive && paneActive && <SummaryReceiveCard busy={summaryBusy} onReceive={() => void receiveSummary(writingSummaries[0])} onDismiss={() => setSummaryReceiveDismissed(true)} />}
+      {!readingMode && showSummaryReceive && paneActive && <SummaryReceiveCard busy={summaryBusy} onReceive={() => void receiveSummary(writingSummaries[0])} onDismiss={() => setSummaryReceiveDismissed(true)} />}
       {summaryDialogOpen && <MySummaryDialog summaries={sheetSummaries.summaries} maxPerSheet={sheetSummaries.maxPerSheet} progressOf={summaryProgress} busy={summaryBusy}
         error={summaryError || (sheetSummaries.error && !sheetSummaries.loaded ? t("summary.loadFailed") : "")}
         onCreate={createSummary} onContinue={continueSummary} onUpdate={updateSummary} onDelete={deleteSummary} onReceive={receiveSummary}
         onClose={() => { setSummaryDialogOpen(false); setSummaryError(""); }} />}
-      {modeDialogOpen && <StudyModeDialog customization={activeCustomization} setCustomization={setActiveCustomization} availability={selectedActiveStudyAvailability} difficulty={activeDifficulty} setDifficulty={(key) => { setActiveDifficulty(key); setActiveCustomization((current) => ({ ...current, studyMode: current.studyMode === "pomodoro" ? "pomodoro" : "standard" })); }} activeAvailable={activeStudyReady} restartProgress={savedStudyProgress(activeCustomization, selectedActiveStudyAvailability)} completed={(activeStudyAvailability?.difficulties || []).filter((item) => item.completed).map((item) => item.difficulty)} busy={activeStudyBusy || activeStudyAvailabilityLoading} checking={activeStudyAvailabilityLoading && !activeStudyBusy} error={activeStudyError} onNormal={chooseNormalStudy} onActive={(replaceExisting) => chooseActiveStudy(activeDifficulty, { replaceExisting })} onRestart={restartActiveStudy} activeOnly={entryModePreference === "active"} />}
+      {modeDialogOpen && <StudyModeDialog customization={activeCustomization} setCustomization={setActiveCustomization} availability={selectedActiveStudyAvailability} difficulty={activeDifficulty} setDifficulty={(key) => { setActiveDifficulty(key); setActiveCustomization((current) => ({ ...current, studyMode: current.studyMode === "pomodoro" ? "pomodoro" : "standard" })); }} activeAvailable={activeStudyReady} restartProgress={savedStudyProgress(activeCustomization, selectedActiveStudyAvailability)} completed={(activeStudyAvailability?.difficulties || []).filter((item) => item.completed).map((item) => item.difficulty)} busy={activeStudyBusy || activeStudyAvailabilityLoading} checking={activeStudyAvailabilityLoading && !activeStudyBusy} error={activeStudyError} onNormal={chooseNormalStudy} onActive={(replaceExisting) => chooseActiveStudy(activeDifficulty, { replaceExisting })} onRestart={restartActiveStudy} activeOnly={readingMode || entryModePreference === "active"} onCancel={readingMode || studyMode !== null ? () => setModeDialogOpen(false) : undefined} />}
       {shareDocumentId && <AnnotationSharePanel
         open={marksOpen}
         onClose={() => setMarksOpen(false)}
@@ -6731,7 +7336,7 @@ function CatalogFocusWorkspaceView({ user = null, materials = [], tabMaterials =
       />}
       <ConfirmDialog open={deletePageConfirmOpen} title={t("focus.deleteBlankPageConfirm")} message={t("focus.deleteBlankPageUndo")} confirmLabel={t("common.delete")} onCancel={() => setDeletePageConfirmOpen(false)} onConfirm={() => deleteBlankPage({ confirmed: true })} />
       <ActiveStudyExitDialog open={activeExitOpen} busy={activeStudyBusy} onSave={exitActiveStudyAndSave} onDiscard={exitActiveStudyWithoutSaving} onCancel={() => setActiveExitOpen(false)} />
-      {activeQuiz && activeStudy && <ActiveStudyQuiz key={activeQuiz.attempt_id} quiz={activeQuiz} answers={activeAnswers} setAnswers={setActiveAnswers} locked={activeLocked} result={activeResult} explainLinks={mcqExplain.links} explainAvailability={STUDY_TOOLS_ENABLED && !COMING_SOON_STUDY_TOOLS.includes("explain") ? mcqExplain.availability : ""} onExplain={openMistakeExplain} busy={activeStudyBusy} onSubmit={submitActiveQuiz} onDismiss={dismissActiveQuiz} onRetake={retakeActiveQuiz} onContinue={continueActiveStudyAnyway} onDiscard={(done) => discardActiveAttempt({ restart: false }, done)} onRestart={(done) => discardActiveAttempt({ restart: true }, done)} onOpenPage={activeStudy.study_mode === "pomodoro" ? openPageFromResult : undefined} />}
+      {activeQuiz && activeStudy && <ActiveStudyQuiz key={activeQuiz.attempt_id} quiz={activeQuiz} answers={activeAnswers} setAnswers={setActiveAnswers} locked={activeLocked} result={activeResult} explainLinks={mcqExplain.links} explainAvailability={!readingMode && STUDY_TOOLS_ENABLED && !COMING_SOON_STUDY_TOOLS.includes("explain") ? mcqExplain.availability : ""} onExplain={openMistakeExplain} busy={activeStudyBusy} onSubmit={submitActiveQuiz} onDismiss={dismissActiveQuiz} onRetake={retakeActiveQuiz} onContinue={continueActiveStudyAnyway} onDiscard={(done) => discardActiveAttempt({ restart: false }, done)} onRestart={(done) => discardActiveAttempt({ restart: true }, done)} onOpenPage={activeStudy.study_mode === "pomodoro" ? openPageFromResult : undefined} />}
     </main>
   );
 }

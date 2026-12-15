@@ -14,7 +14,6 @@ from apps.subscriptions.events import SubscriptionStatusChanged
 from apps.subscriptions.models import Subscription, SubscriptionTransition
 from apps.subscriptions.services import (
     advance_billing_period,
-    create_trial_for_user,
     transition_subscription,
 )
 from platform_core.events import domain_events
@@ -23,18 +22,41 @@ _registered = False
 
 
 def _email_verified(event: UserEmailVerified) -> None:
-    user = User.objects.get(id=event.user_id)
-    create_trial_for_user(
-        user=user,
-        started_at=event.occurred_at,
-        source_reference=f"event:{event.event_id}",
-    )
+    # Lock-in Free Access 1.0: new accounts no longer receive a time-limited
+    # Free Trial. They immediately study the first sheet of each subject for free.
+    return None
 
 
 def _subscription_changed(event: SubscriptionStatusChanged) -> None:
     sync_subscription_entitlements(subscription_id=event.subscription_id)
     if event.user_id is None:
         return
+    if event.to_status == Subscription.Status.ACTIVE:
+        from apps.entitlements.free_access import free_access_ends_at
+        from apps.entitlements.free_access_policy import record_free_access_event
+        from apps.entitlements.models import FreeAccessEvent
+
+        user = User.objects.filter(id=event.user_id).first()
+        if user is not None and free_access_ends_at(user) is None:
+            first_free_event = (
+                FreeAccessEvent.objects.filter(
+                    user=user,
+                    access_tier=FreeAccessEvent.AccessTier.FREE,
+                )
+                .order_by("created_at")
+                .first()
+            )
+            if first_free_event is not None:
+                record_free_access_event(
+                    event_type=FreeAccessEvent.EventType.CONVERTED_TO_PAID,
+                    user=user,
+                    access_tier=FreeAccessEvent.AccessTier.PAID,
+                    dedupe_key=f"converted:{user.id}:{event.subscription_id}",
+                    metadata={
+                        "subscription_id": str(event.subscription_id),
+                        "first_free_at": first_free_event.created_at.isoformat(),
+                    },
+                )
     # Installment holds and releases send their own, specific notifications;
     # "needs administrator review" would tell the reader the wrong thing.
     if event.reason_code.startswith("installment_"):
@@ -91,6 +113,10 @@ def _payment_succeeded(event: PaymentSucceeded) -> None:
     payment = Payment.objects.select_related(
         "subscription__account", "subscription__plan_version", "price"
     ).get(id=event.payment_id)
+    if payment.method == Payment.Method.WALLET:
+        # Wallet checkout already committed debit, entitlement and invoice atomically.
+        # Never replay the generic provider period calculation on a wallet payment.
+        return
     subscription = payment.subscription
     live_statuses = (
         Subscription.Status.TRIALING,

@@ -239,6 +239,16 @@ class LearningObject(models.Model):
     # Stored on the logical sheet, so replacing or uploading a PDF cannot
     # silently restore exports.
     block_file_export = models.BooleanField(default=False)
+    exam_classification = models.CharField(
+        max_length=12,
+        choices=[
+            ("unclassified", "Unclassified"),
+            ("midterm", "Midterm"),
+            ("final", "Final"),
+            ("both", "Both"),
+        ],
+        default="unclassified",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -583,6 +593,56 @@ class ActiveStudyQuestionContent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.sheet_id}:{self.difficulty}:active-study-questions"
+
+
+class ActiveStudyBankVersion(models.Model):
+    """Immutable snapshot of an Active Study question bank revision (never overwritten/deleted)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sheet = models.ForeignKey(
+        LearningObject,
+        on_delete=models.CASCADE,
+        related_name="active_study_bank_versions",
+    )
+    difficulty = models.CharField(
+        max_length=12, choices=ActiveStudyQuestionContent.Difficulty.choices
+    )
+    revision = models.PositiveBigIntegerField()
+    payload = models.JSONField()
+    plan_signature = models.JSONField()
+    source_version = models.ForeignKey(
+        LearningObjectVersion,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="active_study_bank_version_sources",
+    )
+    checkpoint_question_count = models.PositiveIntegerField()
+    final_exam_question_count = models.PositiveIntegerField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_active_study_bank_versions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-revision", "-created_at")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("sheet", "difficulty", "revision"),
+                name="active_study_bank_ver_unique",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=("sheet", "difficulty", "-revision"),
+                name="active_study_bank_ver_idx",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.sheet_id}:{self.difficulty}:v{self.revision}"
 
 
 class PersonalSheet(models.Model):
@@ -965,3 +1025,85 @@ class SheetPageTranslation(models.Model):
 
     def __str__(self) -> str:
         return f"{self.managed_file_id}:{self.page}:ar"
+
+
+class LearnFromOthersCampaign(models.Model):
+    """One switch for all cross-cohort access."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    enabled = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="content_learning_pilot_singleton"),
+        ]
+
+    def __str__(self) -> str:
+        return "Learn from Others"
+
+
+class LearnFromOthersRoute(models.Model):
+    """The administrator-approved direction and content for one pair of cohorts."""
+
+    source = models.ForeignKey(StudentCohort, on_delete=models.CASCADE, related_name="+")
+    destination = models.ForeignKey(
+        "education.StudentCohort", on_delete=models.CASCADE, related_name="+"
+    )
+    enabled = models.BooleanField(default=False)
+    sheets = models.BooleanField(default=False)
+    normal_questions = models.BooleanField(default=False)
+    past_exam_questions = models.BooleanField(default=False)
+    lab_questions = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("source", "destination"), name="content_learning_pilot_route_unique"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(source=models.F("destination")),
+                name="content_learning_pilot_distinct_cohorts",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"{self.source.program} ({self.source}) → "
+            f"{self.destination.program} ({self.destination})"
+        )
+
+
+class LearnFromOthersPreference(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    route = models.ForeignKey(LearnFromOthersRoute, on_delete=models.CASCADE)
+    selected_routes = models.ManyToManyField(
+        LearnFromOthersRoute,
+        blank=True,
+        related_name="selected_by_preferences",
+    )
+    enabled = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Preference {self.pk}"
+
+
+class LearnFromOthersAnswer(models.Model):
+    """Practice history kept outside the primary answer, review and XP models."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    route = models.ForeignKey(LearnFromOthersRoute, on_delete=models.PROTECT)
+    version = models.ForeignKey("questions.QuestionVersion", on_delete=models.PROTECT)
+    selected_option_ids = models.JSONField(default=list)
+    is_correct = models.BooleanField()
+    answered_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "route", "version"), name="content_learning_pilot_first_answer"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Practice answer {self.pk}"

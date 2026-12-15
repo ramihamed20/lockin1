@@ -73,6 +73,10 @@ test("the page dock opens thumbnails, marks the current page and jumps on click"
   const painted = await panel.locator('[data-thumb-state="ready"] canvas').first().evaluate((canvas) => canvas.width > 0 && canvas.height > canvas.width);
   expect(painted).toBe(true);
 
+  await panel.locator("[data-thumb-columns]").evaluate(node => {
+    const columns = Number(node.dataset.thumbColumns);
+    node.scrollTop = Math.floor(6 / columns) * 158;
+  });
   await panel.locator('[data-thumb-page="7"]').click();
   await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-label", "PDF page 7 of 41");
   await expect(panel).toBeHidden();
@@ -126,8 +130,11 @@ test("pages outside the Active Study range are locked and cannot be jumped to", 
   await expect(page.getByRole("button", { name: "Reach page 10 to unlock the checkpoint" })).toBeVisible();
   const panel = await openThumbnails(page);
 
+  await panel.locator("[data-thumb-columns]").evaluate(node => {
+    const columns = Number(node.dataset.thumbColumns);
+    node.scrollTop = Math.floor(10 / columns) * 158;
+  });
   await expect(panel.locator('[data-thumb-page="10"]')).not.toHaveAttribute("aria-disabled", "true");
-  await panel.locator("[data-thumb-columns]").evaluate((node) => { node.scrollTop = 160; });
   const locked = panel.locator('[data-thumb-page="11"]');
   await expect(locked).toHaveAttribute("aria-disabled", "true");
   await expect(locked).toHaveAttribute("aria-label", "Page 11, locked");
@@ -136,6 +143,10 @@ test("pages outside the Active Study range are locked and cannot be jumped to", 
   await expect(panel).toBeVisible();
   await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-label", "PDF page 1 of 10");
 
+  await panel.locator("[data-thumb-columns]").evaluate(node => {
+    const columns = Number(node.dataset.thumbColumns);
+    node.scrollTop = Math.floor(8 / columns) * 158;
+  });
   await panel.locator('[data-thumb-page="9"]').click();
   await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-label", "PDF page 9 of 10");
 });

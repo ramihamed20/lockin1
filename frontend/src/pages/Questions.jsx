@@ -1,18 +1,26 @@
+import "../styles/route-questions.css";
+import { WrittenCategory, WrittenTile } from "../components/learning/WrittenQuestions.jsx";
+import "../styles/study-flow.css";
+import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { SearchableDirectory } from "../components/learning/SearchableDirectory.jsx";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { learnFromOthersApi } from "../api/learnFromOthers.js";
 import { catalogWorkspaceApi } from "../api/catalogWorkspace.js";
 import { getCohortQuestionCategories } from "../lib/materialCatalog.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { Icon } from "../lib/icons.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
 import { CatalogTile } from "../components/learning/CatalogTile.jsx";
+import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
+import { QuestionPlayerCard } from "../components/shared/QuestionPlayerCard.jsx";
 import { QuestionExplanation } from "../components/shared/QuestionExplanation.jsx";
 import { gradeRecordedRetry } from "../lib/practiceRetry.js";
 import { prefersReducedMotion } from "../lib/motion.js";
 import { DirectoryState, QuestionBreadcrumbs, QuestionDirectoryHeader } from "../components/learning/QuestionDirectory.jsx";
 import { PracticeCategory, PracticeSubject, PracticePlayerPage } from "../components/learning/PracticeQuestions.jsx";
+import { FreeAccessUpgradeModal } from "../components/subscription/FreeAccessUpgradeModal.jsx";
 
 /**
  * Exam and AI sheet questions share the player, but use separate published banks.
@@ -53,25 +61,85 @@ function sourceForCategory(categoryId) { return categoryId === "years" ? "exam" 
 
 function useQuestionMaterials(user, categoryId) {
   const key = [user?.id || "", user?.cohort?.id || "", categoryId].join("|");
-  const data = useAsyncData(() => catalogWorkspaceApi.questionMaterials(sourceForCategory(categoryId), user?.id), [key], { cacheKey: `questions:${key}` });
+  const data = useAsyncData(signal => catalogWorkspaceApi.questionMaterials(sourceForCategory(categoryId), user?.id, { signal }), [key], { cacheKey: `questions:${key}` });
   const materials = useMemo(() => (Array.isArray(data.data?.results) ? data.data.results : []), [data.data]);
   return { ...data, materials };
 }
 
 export default function Questions({ user = null }) {
-  const { t } = useI18n();
+  const { t, direction } = useI18n();
+  const [params] = useSearchParams();
+  const pilot = useAsyncData(
+    (signal) => user?.id ? learnFromOthersApi.options(signal) : Promise.resolve(null), [user?.id], { cacheKey: "curriculum:options" }
+  );
+  const selected = pilot.data?.selected?.question_sources?.length ? pilot.data.selected : null;
+  const isPilot = Boolean(selected?.id && params.get("curriculum") === selected.id);
   const categories = cohortCategories(user);
+  const university = direction === "rtl" ? selected?.program_name_ar : selected?.program_name_en;
 
   return (
-    <Page width="reading" title="Questions" headingHandled>
+    <Page width="reading" title={t("route.questions")} headingHandled>
       <section className="question-directory" aria-labelledby="question-sources-heading">
         <QuestionDirectoryHeader id="question-sources-heading" title={t("route.questions")} />
-        <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
-          {categories.map((category) => <CategoryCard key={category.id} category={category} />)}
-        </section>
+        <ContextualIntelligenceStrip surface="questions" limit={1} compact />
+        {selected && (isPilot || !params.has("curriculum")) && <CurriculumSwitch university={university}
+          to={isPilot ? "/questions" : pilotQuestionPath(selected.id)} showingPilot={isPilot} />}
+        {isPilot ? <PilotQuestions key={`${user.id}/${selected.id}/${params.get("source")}/${params.get("sheet")}`}
+          destination={selected} source={params.get("source")} sheetId={params.get("sheet")} />
+          : params.has("curriculum")
+            ? pilot.loading ? <LoadingPanel routePending /> : <ErrorPanel message={t("pilot.unavailable")} />
+            : <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
+              {categories.map((category) => <Fragment key={category.id}>
+                <CategoryCard category={category} />
+                {category.id === "ai-sheet" && <WrittenTile />}
+              </Fragment>)}
+              {!categories.some(category => category.id === "ai-sheet") && <WrittenTile />}
+            </section>}
       </section>
     </Page>
   );
+}
+
+function pilotQuestionPath(destination, source, sheetId) {
+  const params = new URLSearchParams({ curriculum: destination });
+  if (source) params.set("source", source);
+  if (sheetId) params.set("sheet", sheetId);
+  return `/questions?${params}`;
+}
+
+function PilotQuestions({ destination, source, sheetId }) {
+  const { t } = useI18n();
+  const sources = {
+    "ai-sheet": "questions.aiSheet",
+    exam: "questions.years",
+    lab: "questions.lab"
+  };
+  const allowed = destination.question_sources.includes(source);
+  const { data, loading, error } = useAsyncData(
+    (signal) => allowed ? learnFromOthersApi.questions(destination.id, source, sheetId, signal) : Promise.resolve(null),
+    [destination.id, source, sheetId, allowed]
+  );
+  const backTo = pilotQuestionPath(destination.id, source);
+  if (!allowed) return <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
+    {destination.question_sources.filter(item => sources[item]).map(item =>
+      <CatalogTile key={item} title={t(sources[item])} meta={t(`${sources[item]}Meta`)} kind="question" icon="book-open" to={pilotQuestionPath(destination.id, item)} />
+    )}
+  </section>;
+  if (loading) return <LoadingPanel routePending />;
+  if (error) return <ErrorPanel message={error} />;
+  if (sheetId) return <section aria-label={data.title}>
+    <QuestionDirectoryHeader id="pilot-question-sheet" title={data.title} backTo={backTo} backLabel={t(sources[source])} />
+    <QuestionPlayer sheetId={sheetId} source={source} questions={data.results} backTo={backTo} pilotDestination={destination.id} />
+  </section>;
+  return <section aria-label={t(sources[source])}>
+    <QuestionDirectoryHeader id="pilot-question-source" title={t(sources[source])} backTo={pilotQuestionPath(destination.id)} backLabel={t("route.questions")} />
+    {data.results.length ? data.results.map(subject => <section key={subject.slug}>
+      <h3 dir="auto">{subject.title}</h3>
+      <div className="questions-category-grid">
+        {subject.sheets.map(sheet => <CatalogTile key={sheet.id} title={sheet.title} meta={t("questions.questionCount", { count: sheet.questionCount })} kind="question" icon="file-question" to={pilotQuestionPath(destination.id, source, sheet.id)} />)}
+      </div>
+    </section>) : <EmptyState title={t("questions.noQuestionsTitle")} text={t("questions.noSubjectsText")} />}
+  </section>;
 }
 
 function CategoryCard({ category }) {
@@ -81,6 +149,7 @@ function CategoryCard({ category }) {
 
 export function QuestionCategory({ user = null }) {
   const { categoryId } = useParams();
+  if (categoryId === "written") return <WrittenCategory user={user} />;
   if (categoryId === "practice") return <PracticeCategory user={user} category={cohortCategories(user).find((item) => item.id === "practice")} />;
   if (categoryId === "mix") return <MixedQuestions user={user} />;
   return <ExamCategory user={user} />;
@@ -93,7 +162,7 @@ function MixedQuestions({ user = null }) {
   const questions = Array.isArray(data.data?.results) ? data.data.results : [];
   const back = { backTo: "/questions", backLabel: t("route.questions") };
   if (!allowed) return <DirectoryState title={t("questions.mix")} {...back}><ErrorPanel message={t("questions.subjectUnavailable")} /></DirectoryState>;
-  if (data.loading) return <DirectoryState title={t("questions.mix")} {...back}><LoadingPanel variant="quiz" /></DirectoryState>;
+  if (data.loading) return <DirectoryState title={t("questions.mix")} {...back}><LoadingPanel routePending /></DirectoryState>;
   if (data.error) return <DirectoryState title={t("questions.mix")} {...back}><ErrorPanel message={data.error} onRetry={data.reload} /></DirectoryState>;
   if (!questions.length) return <DirectoryState title={t("questions.mix")} {...back}><EmptyState icon="study" title={t("questions.noQuestionsTitle")} text={t("questions.noQuestionsText")} /></DirectoryState>;
   return <Page width="reading" title={t("questions.mix")} headingHandled>
@@ -115,7 +184,7 @@ function ExamCategory({ user = null }) {
   if (!category.available) return <DirectoryState title={t(category.titleKey)} {...back}>{categoryEmptyState(category, t)}</DirectoryState>;
   // A directory still in flight is not an empty directory, and a failed one is
   // not a curriculum with nothing in it.
-  if (loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel variant="material-list" /></DirectoryState>;
+  if (loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel routePending /></DirectoryState>;
   if (error) return <DirectoryState title={t(category.titleKey)} {...back}><ErrorPanel message={error} onRetry={reload} /></DirectoryState>;
   if (!materials.length) return <DirectoryState title={t(category.titleKey)} {...back}><EmptyState icon="study" title={t("questions.noQuestionsTitle")} text={t("questions.noSubjectsText")} /></DirectoryState>;
 
@@ -123,8 +192,8 @@ function ExamCategory({ user = null }) {
     <Page width="reading" title={t(category.titleKey)} headingHandled>
       <section className="question-directory" aria-labelledby="question-category-heading">
         <QuestionDirectoryHeader id="question-category-heading" title={t(category.titleKey)} backTo="/questions" backLabel={t("route.questions")} breadcrumbs={<QuestionBreadcrumbs category={category} />} />
-<SearchableDirectory key={category.id} items={materials}>{visible => (
-        <section className="material-grid catalog-material-grid" aria-label={t("questions.subjectsLabel")}>
+<SearchableDirectory key={category.id} items={materials}>{(visible, listRef) => (
+        <section className="material-grid catalog-material-grid" ref={listRef} aria-label={t("questions.subjectsLabel")}>
           {visible.map((material) => (
             <CatalogTile
               key={material.slug}
@@ -150,14 +219,15 @@ export function QuestionSubjectSheets({ user = null }) {
 
 function ExamSubjectSheets({ user = null }) {
   const { categoryId, subjectId } = useParams();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [lockedSheet, setLockedSheet] = useState(null);
   const category = cohortCategories(user).find((item) => item.id === categoryId);
   const { materials, loading, error, reload } = useQuestionMaterials(user, categoryId);
   const material = materials.find((item) => item.slug === subjectId) || null;
 
   const back = category?.available ? { backTo: `/questions/categories/${category.id}`, backLabel: t(category.titleKey) } : { backTo: "/questions", backLabel: t("route.questions") };
   if (!category?.available) return <DirectoryState title={t("materials.notFoundTitle")} {...back}><ErrorPanel message={t("questions.subjectUnavailable")} /></DirectoryState>;
-  if (loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel variant="card-list" /></DirectoryState>;
+  if (loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel routePending /></DirectoryState>;
   if (error) return <DirectoryState title={t(category.titleKey)} {...back}><ErrorPanel message={error} onRetry={reload} /></DirectoryState>;
   if (!material) return <DirectoryState title={t("materials.notFoundTitle")} {...back}><ErrorPanel message={t("questions.subjectUnavailable")} /></DirectoryState>;
   if (!material.sheets.length) return <DirectoryState title={material.title} {...back}><EmptyState icon="study" title={t("questions.noQuestionsTitle")} text={t("questions.noQuestionsText")} /></DirectoryState>;
@@ -167,18 +237,46 @@ function ExamSubjectSheets({ user = null }) {
       <section className="question-directory" aria-labelledby="question-subject-heading">
         <QuestionDirectoryHeader id="question-subject-heading" title={material.title} backTo={`/questions/categories/${category.id}`} backLabel={t(category.titleKey)} breadcrumbs={<QuestionBreadcrumbs category={category} material={material} />} />
         <section className="material-grid catalog-material-grid" aria-label={t("questions.sheetsLabel")}>
-          {material.sheets.map((sheet) => (
-            <CatalogTile
-              key={sheet.id}
-              title={sheet.title}
-              meta={t("questions.questionCount", { count: sheet.questionCount || 0 })}
-              icon="file-question"
-              kind="question"
-              to={`/questions/categories/${category.id}/subjects/${material.slug}/sheets/${sheet.id}`}
-            />
-          ))}
+          {material.sheets.map((sheet) => {
+            const isLocked = sheet.is_locked === true;
+            const isFreeBadge = !isLocked && sheet.access_status === "free";
+            const metaText = t("questions.questionCount", { count: sheet.questionCount || 0 });
+            const badgeText = isFreeBadge ? (locale === "ar" ? "مجاني" : "Free") : "";
+            return isLocked ? (
+              <button
+                key={sheet.id}
+                type="button"
+                className="catalog-tile catalog-tile--question is-actionable is-locked"
+                data-locked="true"
+                onClick={() => setLockedSheet(sheet)}
+              >
+                <span className="catalog-tile-icon" aria-hidden="true"><Icon name="lock" size={20} /></span>
+                <span className="catalog-tile-copy" dir="auto">
+                  <strong>{sheet.title}</strong>
+                  <small>{metaText}</small>
+                </span>
+                <span className="locked-badge-pill">{locale === "ar" ? "للمشتركين" : "Locked"}</span>
+              </button>
+            ) : (
+              <CatalogTile
+                key={sheet.id}
+                title={sheet.title}
+                meta={badgeText ? `${metaText} · ${badgeText}` : metaText}
+                icon="file-question"
+                kind="question"
+                to={`/questions/categories/${category.id}/subjects/${material.slug}/sheets/${sheet.id}`}
+              />
+            );
+          })}
         </section>
       </section>
+      <FreeAccessUpgradeModal
+        open={Boolean(lockedSheet)}
+        onClose={() => setLockedSheet(null)}
+        surface={`questions:${category.id}`}
+        resourceId={lockedSheet?.id || ""}
+        learningObjectId={lockedSheet?.id || ""}
+      />
     </Page>
   );
 }
@@ -200,15 +298,27 @@ export function QuestionSheetQuestions({ user = null }) {
 
 function ExamSheetQuestions({ user = null }) {
   const { categoryId, subjectId, sheetId } = useParams();
+  const [searchParams] = useSearchParams();
+  const planTask = searchParams.get("plan_task") || "";
+  const questionIds = searchParams.get("question_ids") || "";
   const { t } = useI18n();
   const category = cohortCategories(user).find((item) => item.id === categoryId);
-  const data = useAsyncData((signal) => catalogWorkspaceApi.sheetQuestions(sheetId, { signal, source: sourceForCategory(categoryId), userId: user?.id }), [sheetId, categoryId, user?.id]);
+  const data = useAsyncData(
+    (signal) => catalogWorkspaceApi.sheetQuestions(sheetId, {
+      signal,
+      source: sourceForCategory(categoryId),
+      userId: user?.id,
+      planTask,
+      questionIds
+    }),
+    [sheetId, categoryId, user?.id, planTask, questionIds]
+  );
   const questions = useMemo(() => (Array.isArray(data.data?.results) ? data.data.results : []), [data.data]);
   const sheetTitle = data.data?.sheet?.title || t("questions.aiSheet");
 
   const back = category?.available ? { backTo: `/questions/categories/${categoryId}/subjects/${subjectId}`, backLabel: data.data?.sheet?.subject_title || t(category.titleKey) } : { backTo: "/questions", backLabel: t("route.questions") };
   if (!category?.available) return <DirectoryState title={t("materials.notFoundTitle")} {...back}><ErrorPanel message={t("questions.subjectUnavailable")} /></DirectoryState>;
-  if (data.loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel variant="quiz" /></DirectoryState>;
+  if (data.loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel routePending /></DirectoryState>;
   if (data.error) return <DirectoryState title={t(category.titleKey)} {...back}><ErrorPanel message={data.errorDetails || data.error} onRetry={data.reload} /></DirectoryState>;
   if (!questions.length) return <DirectoryState title={sheetTitle} {...back}><EmptyState icon="study" title={t("questions.noQuestionsTitle")} text={t("questions.noQuestionsText")} /></DirectoryState>;
 
@@ -219,7 +329,7 @@ function ExamSheetQuestions({ user = null }) {
       <section className="question-session-shell" aria-labelledby="question-sheet-heading">
         <QuestionDirectoryHeader id="question-sheet-heading" title={sheetTitle} subtitle={subjectTitle} backTo={backTo} backLabel={subjectTitle} breadcrumbs={<QuestionBreadcrumbs category={category} material={{ slug: subjectId, title: subjectTitle }} sheetTitle={sheetTitle} />} />
         <QuestionPlayer
-          key={`${categoryId}:${sheetId}`}
+          key={`${categoryId}:${sheetId}:${planTask}:${questionIds}`}
           sheetId={sheetId}
           userId={user?.id}
           source={sourceForCategory(categoryId)}
@@ -235,7 +345,7 @@ function initialAnswers(questions) {
   return Object.fromEntries(questions.filter((question) => question.answer).map((question) => [question.id, question.answer]));
 }
 
-function QuestionPlayer({ sheetId, userId, source, questions, backTo }) {
+function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilotDestination = "" }) {
   const { t, direction: textDirection } = useI18n();
   const [answers, setAnswers] = useState(() => initialAnswers(questions));
   const [started, setStarted] = useState(false);
@@ -246,11 +356,11 @@ function QuestionPlayer({ sheetId, userId, source, questions, backTo }) {
   const [travel, setTravel] = useState("forward");
   // Restart is a practice round over the same sheet. The server keeps each
   // student's one graded answer (and its XP) for good, so a round never touches
-  // it: questions already answered are re-graded here from the verdict the
-  // server already revealed, and a question never answered still goes to the
-  // server like any first answer.
+  // it. A first correct retry can earn reduced XP, and a question never
+  // answered still goes to the server like any first answer.
   const [replay, setReplay] = useState(/** @type {Record<string, any> | null} */ (null));
   const [round, setRound] = useState(0);
+  const activeRound = useRef(0);
   const playerRef = useRef(null);
   const total = questions.length;
   const question = questions[index];
@@ -261,12 +371,14 @@ function QuestionPlayer({ sheetId, userId, source, questions, backTo }) {
 
   function record(questionId, answer, local = false) {
     if (!local) setAnswers((current) => (current[questionId] ? current : { ...current, [questionId]: answer }));
-    setReplay((current) => (current && !current[questionId] ? { ...current, [questionId]: answer } : current));
+    if (round !== activeRound.current) return;
+    setReplay((current) => (current && (local || !current[questionId]) ? { ...current, [questionId]: answer } : current));
   }
 
   function restart() {
     setReplay({});
-    setRound((current) => current + 1);
+    activeRound.current += 1;
+    setRound(activeRound.current);
     setFinished(false);
     setTravel("back");
     setIndex(0);
@@ -278,6 +390,20 @@ function QuestionPlayer({ sheetId, userId, source, questions, backTo }) {
     setTravel(next > index ? "forward" : "back");
     setIndex(next);
   }
+
+  useEffect(() => {
+    if (!started || finished) return;
+    const frame = requestAnimationFrame(() => {
+      const player = playerRef.current;
+      if (!player) return;
+      const card = player.querySelector(".question-player-card");
+      if (card) card.scrollTop = 0;
+      if (window.matchMedia("(max-width: 720px)").matches) {
+        player.scrollIntoView({ block: "start", behavior: "instant" });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [index, round, started, finished]);
 
   // Keyboard: letters or digits pick a choice, the arrows move (mirrored in
   // Arabic), and Enter advances once the current question is answered.
@@ -355,7 +481,7 @@ function QuestionPlayer({ sheetId, userId, source, questions, backTo }) {
           <strong aria-live="polite">{t("questions.progress", { index: position, total })}</strong>
           <span className="question-progress-side">
             <span className="muted">{t("questions.remaining", { count: total - position })}</span>
-            {Object.keys(shown).length > 0 && <button className="btn btn-ghost compact" type="button" onClick={restart}><Icon name="reset" size={14} />{t("questions.restart")}</button>}
+            <button className="btn btn-ghost compact" type="button" onClick={restart}><Icon name="reset" size={14} />{t("questions.restart")}</button>
           </span>
         </div>
         <div
@@ -370,11 +496,11 @@ function QuestionPlayer({ sheetId, userId, source, questions, backTo }) {
           <QuestionRail questions={questions} answers={shown} current={index} />
         </div>
       </header>
-      {replay && <p className="save-hint question-replay-note" role="status">{t("questions.restartNote")}</p>}
       <PracticeItem
         key={`${round}:${question.id}`}
         sheetId={question.sheet_id || sheetId}
         userId={userId}
+        pilotDestination={pilotDestination}
         source={source}
         question={question}
         answer={shown[question.id] || null}
@@ -425,7 +551,7 @@ function QuestionRail({ questions, answers, current }) {
  * complete, so only that type keeps a check button. The card locks while the
  * request is in flight and for good once the server has graded it.
  */
-function PracticeItem({ sheetId, userId, source, question, answer, recorded = null, onAnswered }) {
+function PracticeItem({ sheetId, userId, source, pilotDestination, question, answer, recorded = null, onAnswered }) {
   const { t } = useI18n();
   const [selected, setSelected] = useState([]);
   const [pending, setPending] = useState(false);
@@ -449,52 +575,58 @@ function PracticeItem({ sheetId, userId, source, question, answer, recorded = nu
     note.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, [answer]);
   const multiple = question.question_type === "multiple_select";
-  const choices = Array.isArray(question.choices) ? question.choices : [];
   const locked = Boolean(answer) || pending;
-  const picked = answer ? answer.selected_choice_ids : selected;
-  const correctIds = answer?.correct_choice_ids || [];
 
   async function submit(choiceIds) {
     if (answer || inFlight.current || !choiceIds.length) return;
+    if (recorded && pilotDestination) {
+      const correctIds = recorded.correct_choice_ids;
+      answeredHere.current = true;
+      onAnswered(question.id, {
+        ...recorded, selected_choice_ids: choiceIds,
+        is_correct: choiceIds.length === correctIds.length && choiceIds.every(id => correctIds.includes(id))
+      }, true);
+      return;
+    }
     if (recorded) {
-      // Practice round on a question the server already graded: worth no XP.
-      // The server counts a wrong try as another mistake in Review; if it cannot
-      // be reached the try is still judged here against the recorded verdict.
       inFlight.current = true;
-      setPending(true);
       setError("");
       const immediate = gradeRecordedRetry(question, recorded, choiceIds);
+      const correctIds = recorded.correct_choice_ids || [];
+      const fallback = immediate || {
+        ...recorded, correct_choice_ids: correctIds, selected_choice_ids: choiceIds,
+        is_correct: choiceIds.length === correctIds.length && choiceIds.every(id => correctIds.includes(id)),
+        xp_awarded: 0
+      };
+      answeredHere.current = true;
       if (immediate) {
-        answeredHere.current = true;
         onAnswered(question.id, immediate, true);
-        setPending(false);
-        // Only practice feedback is immediate. The server still records the
-        // retry, counts mistakes and enforces access; this never awards XP.
-        void catalogWorkspaceApi.retryQuestion(sheetId, question.id, choiceIds).catch(() => undefined);
-        return;
+      } else {
+        setPending(true);
       }
-      let correctIds = recorded.correct_choice_ids || [];
-      let isCorrect = choiceIds.length === correctIds.length && choiceIds.every((id) => correctIds.includes(id));
       try {
         const response = await catalogWorkspaceApi.retryQuestion(sheetId, question.id, choiceIds);
-        if (typeof response?.is_correct === "boolean") {
-          isCorrect = response.is_correct;
-          if (Array.isArray(response.correct_choice_ids)) correctIds = response.correct_choice_ids;
-        }
+        onAnswered(question.id, {
+          ...fallback,
+          correct_choice_ids: response.correct_choice_ids ?? fallback.correct_choice_ids,
+          is_correct: response.is_correct ?? fallback.is_correct,
+          xp_awarded: response.xp_awarded ?? 0
+        }, true);
       } catch {
-        // Offline or rejected: keep the local verdict.
+        if (!immediate) onAnswered(question.id, fallback, true);
+      } finally {
+        inFlight.current = false;
+        setPending(false);
       }
-      answeredHere.current = true;
-      onAnswered(question.id, { ...recorded, correct_choice_ids: correctIds, selected_choice_ids: choiceIds, is_correct: isCorrect, xp_awarded: 0 }, true);
-      inFlight.current = false;
-      setPending(false);
       return;
     }
     inFlight.current = true;
     setPending(true);
     setError("");
     try {
-      const response = await catalogWorkspaceApi.answerQuestion(sheetId, question.id, choiceIds, { userId, source });
+      const response = pilotDestination
+        ? await learnFromOthersApi.answer(pilotDestination, source, sheetId, question.id, choiceIds)
+        : await catalogWorkspaceApi.answerQuestion(sheetId, question.id, choiceIds, { userId, source });
       if (response?.answer) {
         answeredHere.current = true;
         onAnswered(question.id, response.answer);
@@ -518,56 +650,5 @@ function PracticeItem({ sheetId, userId, source, question, answer, recorded = nu
     setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   }
 
-  const tone = answer ? (answer.is_correct ? " answered-correct" : " answered-wrong") : "";
-  return (
-    <article className={`question-card question-player-card${tone}`} aria-busy={pending}>
-      <div className="question-card-meta">
-        <span className={`question-difficulty is-${question.difficulty}`}>{t(`questions.difficulty.${question.difficulty}`)}</span>
-        {question.xp_value > 0 && !answer && !recorded && <span className="muted">{t("questions.xpValue", { count: question.xp_value })}</span>}
-      </div>
-      <h2 dir="auto">{question.prompt}</h2>
-      {multiple && !answer && <p className="save-hint">{t("assessment.selectEvery")}</p>}
-      <div className={`choices${multiple ? " is-multiple" : ""}`}>
-        {choices.map((choice, choiceIndex) => {
-          const isSelected = picked.includes(choice.id);
-          const isCorrect = correctIds.includes(choice.id);
-          // The existing answer vocabulary, so a practice card reads exactly
-          // like a released attempt result rather than inventing a second one.
-          const state = answer ? (isCorrect ? " correct" : isSelected ? " wrong" : "") : "";
-          return (
-            <button
-              key={choice.id}
-              type="button"
-              // Once graded, the pick is shown as right or wrong, not as a selection.
-              className={answer ? state.trim() : isSelected ? `selected${pending ? " is-pending" : ""}` : ""}
-              aria-pressed={isSelected}
-              disabled={locked}
-              onClick={() => choose(choice.id)}
-            >
-              <span className="choice-prefix">{String.fromCharCode(65 + choiceIndex)}</span>
-              <span dir="auto">{choice.text}</span>
-              {answer && isCorrect && <Icon name="check" size={18} aria-hidden="true" />}
-              {answer && isSelected && !isCorrect && <Icon name="x" size={18} aria-hidden="true" />}
-            </button>
-          );
-        })}
-      </div>
-      {multiple && !answer && (
-        <button className="btn btn-primary compact" type="button" disabled={!selected.length || pending} onClick={() => submit(selected)}>
-          {t("questions.checkAnswer")}
-        </button>
-      )}
-      {pending && <p className="muted question-pending" role="status">{t("questions.submitting")}</p>}
-      {error && <p className="question-error" role="alert">{error}</p>}
-      {answer && (
-        <div ref={noteRef} className={`answer-note ${answer.is_correct ? "correct" : "wrong"}`} role="status">
-          <div className="question-answer-head">
-            <strong>{answer.is_correct ? t("questions.answerCorrect") : t("questions.answerIncorrect")}</strong>
-            {answer.xp_awarded > 0 && <span className="question-xp-chip">{t("questions.xpEarned", { count: answer.xp_awarded })}</span>}
-          </div>
-          <QuestionExplanation explanation={answer.explanation} />
-        </div>
-      )}
-    </article>
-  );
+  return <QuestionPlayerCard question={question} answer={answer} selected={selected} pending={pending} error={error} recorded={recorded} onChoose={choose} onSubmit={submit} noteRef={noteRef} explanation={<QuestionExplanation explanation={answer?.explanation} />} />;
 }

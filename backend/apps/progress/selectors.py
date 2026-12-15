@@ -79,10 +79,18 @@ def due_question_reviews(
 
 def learning_dashboard(*, user: User) -> dict[str, object]:
     next_progress = resumable_progress(user=user).first()
-    recent_bookmark = bookmarks_for_user(user=user).filter(learning_object__isnull=False).first()
     from apps.content.selectors import published_learning_objects
+    from apps.education.policies import filter_queryset_by_cohort_path
 
-    recent_content = published_learning_objects()[:4]
+    recent_content = list(
+        filter_queryset_by_cohort_path(
+            published_learning_objects(),
+            user=user,
+            path_field="published_version__academic_node__path",
+        )
+        .filter(published_version__isnull=False)
+        .values("id", "published_version__title", "published_version__content_type")[:4]
+    )
     next_item = None
     if next_progress is not None:
         version = next_progress.learning_object.published_version
@@ -95,18 +103,40 @@ def learning_dashboard(*, user: User) -> dict[str, object]:
                 "reason": "resume",
                 "completion_percent": next_progress.completion_percent,
             }
-    elif recent_bookmark is not None and recent_bookmark.learning_object is not None:
-        version = recent_bookmark.learning_object.published_version
-        if version is not None:
-            next_item = {
-                "learning_object_id": recent_bookmark.learning_object_id,
-                "focus_document_version_id": version.id if version.content_type == "pdf" else None,
-                "title": version.title,
-                "content_type": version.content_type,
-                "reason": "bookmark",
-                "completion_percent": 0,
-            }
-    review_due = due_question_reviews(user=user)[:4]
+    else:
+        recent_bookmark = (
+            bookmarks_for_user(user=user).filter(learning_object__isnull=False).first()
+        )
+        if recent_bookmark is not None and recent_bookmark.learning_object is not None:
+            version = recent_bookmark.learning_object.published_version
+            if version is not None:
+                focus_doc_id = version.id if version.content_type == "pdf" else None
+                next_item = {
+                    "learning_object_id": recent_bookmark.learning_object_id,
+                    "focus_document_version_id": focus_doc_id,
+                    "title": version.title,
+                    "content_type": version.content_type,
+                    "reason": "bookmark",
+                    "completion_percent": 0,
+                }
+    from apps.review.models import ReviewItem
+
+    review_due_items = list(
+        filter_queryset_by_cohort_path(
+            ReviewItem.objects.filter(
+                user=user,
+                state=ReviewItem.State.ACTIVE,
+                next_review_at__lte=timezone.now(),
+                question__isnull=False,
+                question__retired_at__isnull=True,
+                question__published_version__isnull=False,
+            ),
+            user=user,
+            path_field="question__published_version__academic_node__path",
+        )
+        .select_related("question__published_version__academic_node")
+        .order_by("next_review_at", "id")[:4]
+    )
     return {
         "next_item": next_item,
         "bookmark_count": bookmarks_for_user(user=user).count(),
@@ -115,12 +145,11 @@ def learning_dashboard(*, user: User) -> dict[str, object]:
         ).count(),
         "recent_content": [
             {
-                "learning_object_id": item.id,
-                "title": item.published_version.title,
-                "content_type": item.published_version.content_type,
+                "learning_object_id": item["id"],
+                "title": item["published_version__title"],
+                "content_type": item["published_version__content_type"],
             }
             for item in recent_content
-            if item.published_version is not None
         ],
         "review_due": [
             {
@@ -128,10 +157,10 @@ def learning_dashboard(*, user: User) -> dict[str, object]:
                 "prompt": review.question.published_version.prompt[:220],
                 "academic_node_id": review.question.published_version.academic_node_id,
                 "academic_node_title": review.question.published_version.academic_node.title,
-                "due_at": review.due_at,
-                "repetitions": review.repetitions,
+                "due_at": review.next_review_at,
+                "repetitions": review.review_correct_count,
             }
-            for review in review_due
-            if review.question.published_version is not None
+            for review in review_due_items
+            if review.question is not None and review.question.published_version is not None
         ],
     }

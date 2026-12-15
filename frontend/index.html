@@ -10,31 +10,27 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Lock-in" />
     <link id="app-apple-touch-icon" rel="apple-touch-icon" sizes="180x180" href="/icons/lockin-light-180-v3.png" />
-    <title>Lockin | الدخول إلى بيئتك الدراسية</title>
-    <meta name="description" content="Lockin بيئة دراسية مترابطة، متاحة حاليًا لطلبة الطب البشري وطب الأسنان في ليبيا." />
-    <meta name="robots" content="noindex, nofollow, noarchive" />
-    <meta property="og:title" content="Lockin | بيئة دراسية مترابطة" />
-    <meta property="og:description" content="بيئة دراسية مترابطة لطلبة الطب البشري وطب الأسنان في ليبيا." />
+    <title>الدخول إلى منصة Lock-in التعليمية</title>
+    <meta name="description" content="سجّل الدخول إلى Lock-in لفتح الشيتات والأسئلة وأدوات الدراسة المتاحة لمسارك في ليبيا." />
+    <meta name="robots" content="noindex, follow" />
+    <link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="48x48 96x96 192x192" />
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","@id":"https://lockin.ly/#website","name":"Lock-in","alternateName":["Lock-in Libya","Lockin","لوك إن","لوكين"],"url":"https://lockin.ly/"}</script>
+    <meta property="og:site_name" content="Lock-in" />
+    <meta property="og:title" content="الدخول إلى منصة Lock-in التعليمية" />
+    <meta property="og:description" content="سجّل الدخول إلى Lock-in لفتح الشيتات والأسئلة وأدوات الدراسة المتاحة لمسارك في ليبيا." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preload" as="image" href="%BASE_URL%icons/lockin-logo.svg" fetchpriority="high" />
     <link rel="stylesheet" href="%BASE_URL%startup.css" />
+    <script defer src="%BASE_URL%startup-motion.js"></script>
     <link id="app-favicon-32" rel="icon" type="image/svg+xml" sizes="any" href="/icons/lockin-logo.svg" />
     <link id="app-favicon-16" rel="icon" type="image/svg+xml" sizes="any" href="/icons/lockin-logo.svg" />
     <link id="app-shortcut-icon" rel="shortcut icon" type="image/svg+xml" href="/icons/lockin-logo.svg" />
   </head>
   <body>
-    <div id="root">
-      <main class="startup-shell" aria-label="Opening Lock-in" aria-busy="true">
-        <span class="startup-emblem" aria-hidden="true">
-          <span class="startup-halo"></span>
-          <span class="startup-logo-frame">
-            <img class="startup-logo" src="%BASE_URL%icons/lockin-logo.svg" alt="" width="96" height="96" decoding="sync" fetchpriority="high" />
-          </span>
-        </span>
-        <p class="startup-message" role="status">Opening your study room...</p>
-        <span class="startup-progress" aria-hidden="true"><span></span></span>
-      </main>
+    <div id="root"></div>
+    <noscript><a href="/home/">اكتشف منصة Lock-in التعليمية</a> · <a href="/en/home/">Discover Lock-in</a></noscript>
+    <div id="startup-intro" class="signature-stage startup-intro" data-model="signature" role="status" aria-label="Opening Lock-in">
+      <!-- lock-in:signature -->
     </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

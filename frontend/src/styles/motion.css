@@ -1,17 +1,23 @@
-/* Route entry motion is deliberately confined to the page root. No scrolling,
-   PDF canvas, gesture target or persistent shell element is transformed. */
+/* Opacity alone keeps positioning, scroll geometry and fixed overlays intact. */
 @keyframes lockin-page-enter {
-  from { opacity: .72; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: .86; }
+  to { opacity: 1; }
 }
 
-/* Fill backwards, never forwards: a finished `both` fill keeps the end frame
-   as an identity transform, and any transform makes the page the containing
-   block for position:fixed. Every sheet, scrim and dialog rendered inside a
-   page was then fixed to the scrolled page instead of the screen (the Paper
-   checkpoint slid under the top bar). */
 @media (prefers-reduced-motion: no-preference) {
-  .page-shell > :not(.workspace-v2) {
-    animation: lockin-page-enter var(--motion-page-duration) var(--motion-enter-ease) backwards;
+  :root:not([data-lockin-motion-version="6.0"]) .page-shell > .page:not([data-motion-route]):not(:has([data-route-loading], .creator-studio-frame, .result-hero, .settings-v2)),
+  :root:not([data-lockin-motion-version="6.0"]) .page-shell > .feature-coming-soon,
+  .auth-v2-card-inner,
+  .public-info-card {
+    animation: lockin-page-enter var(--motion-micro-duration) var(--motion-enter-ease);
   }
+
+}
+
+:root[data-lockin-motion="reduced"] :is(.auth-v2-card-inner,.public-info-card,.page-shell > .page,.page-shell > .feature-coming-soon) {
+  animation: none;
+}
+:root[data-lockin-motion="reduced"] [data-skeleton-system] .skeleton,
+:root[data-lockin-motion="reduced"] [data-skeleton-system] {
+  animation: none;
 }

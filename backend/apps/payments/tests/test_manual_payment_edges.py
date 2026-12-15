@@ -83,6 +83,7 @@ def test_telegram_adapter_is_optional_successful_and_best_effort(settings) -> No
     response = MagicMock()
     response.status = 200
     response.__enter__.return_value.status = 200
+    response.__enter__.return_value.read.return_value = b'{"ok": true}'
     with patch("apps.payments.telegram.urlopen", return_value=response) as opened:
         assert notify_manual_payment(message) is True
     request = opened.call_args.args[0]

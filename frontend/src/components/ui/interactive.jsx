@@ -22,7 +22,7 @@
  */
 import { createContext, forwardRef, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useGlide } from "../../lib/motion.js";
+import { useGlide } from "../../lib/motionGlide.js";
 
 /** @param {(string | false | null | undefined)[]} parts */
 function classNames(...parts) {

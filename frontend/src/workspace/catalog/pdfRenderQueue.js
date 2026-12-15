@@ -6,6 +6,20 @@ export function pdfRenderGenerationIsCurrent(controller, generation, cancelled =
   return !cancelled && !controller.suspended && controller.generation === generation;
 }
 
+/** Ask PDF.js to discard an idle page's operator list and page-local objects.
+ * Cleanup may be refused while another render is using the same page.
+ * The bitmap already displayed is independent of these cached PDF objects.
+ * @param {{cleanup?: () => boolean} | null | undefined} page
+ */
+export function releasePdfPageResources(page) {
+  try {
+    return page?.cleanup?.() === true;
+  } catch {
+    // The owning document may already have been destroyed.
+    return false;
+  }
+}
+
 export class PdfRenderQueue {
   constructor({ concurrency = 1 } = {}) {
     this.concurrency = Math.max(1, Number(concurrency) || 1);
@@ -36,6 +50,16 @@ export class PdfRenderQueue {
     return () => this.cancelJob(job);
   }
 
+  reprioritize(key, priority) {
+    if (this.destroyed) return;
+    const job = this.jobs.get(key);
+    if (!job || job.cancelled || job.active) return;
+    const nextPriority = Number(priority) || 0;
+    if (job.priority === nextPriority) return;
+    job.priority = nextPriority;
+    this.scheduleDrain();
+  }
+
   cancel(key) {
     const job = this.jobs.get(key);
     if (job) this.cancelJob(job);
@@ -45,13 +69,19 @@ export class PdfRenderQueue {
     if (!job || job.cancelled) return;
     job.cancelled = true;
     if (this.jobs.get(job.key) === job) this.jobs.delete(job.key);
+    // Pending jobs can hold large PDF proxies and render closures. Drop
+    // them immediately even while the only render lane is busy.
+    if (!job.active) {
+      const index = this.pending.indexOf(job);
+      if (index !== -1) this.pending.splice(index, 1);
+    }
     job.cancelActive?.();
     this.scheduleDrain();
   }
 
   clear() {
-    [...this.jobs.values()].forEach((job) => this.cancelJob(job));
     this.pending = [];
+    [...this.jobs.values()].forEach((job) => this.cancelJob(job));
   }
 
   destroy() {

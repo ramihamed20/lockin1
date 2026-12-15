@@ -11,7 +11,7 @@ class PreviewTests(unittest.TestCase):
     def test_live_frontend_cannot_mount_credentials_or_extra_source(self):
         value = plan()
         value["services"]["edge"]["volumes"][1]["source"] = "/repo/deploy/staging/nginx.dev.conf"
-        frontend = {"image": "node:24.16.0-bookworm-slim", "volumes": [
+        frontend = {"image": "node:24.16.0-bookworm-slim", "environment": {"VITE_WALLET_PILOT": "true"}, "volumes": [
             {"type": "bind", "source": "/repo/frontend", "target": "/app", "read_only": True},
             {"type": "volume", "source": "dev_node_modules", "target": "/app/node_modules"},
             {"type": "volume", "source": "dev_node_modules", "target": "/deps/node_modules"},

@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
+test.use({ serviceWorkers: "block" });
+
 // The reader's toolbar layout contract: one row on a phone with one document
 // open, the writing tools first and on screen, Undo/Redo pinned beside them,
 // and every action dropped for room still reachable from More.

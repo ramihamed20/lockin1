@@ -19,7 +19,22 @@ ARG VITE_OFFLINE_LEASE_PUBLIC_KEY
 ENV VITE_OFFLINE_LEASE_PUBLIC_KEY=$VITE_OFFLINE_LEASE_PUBLIC_KEY
 # Validate against the full read-only checkout; evidence never enters runtime layers.
 RUN --mount=type=bind,target=/lockin-source \
-    LOCKIN_PUBLIC_EVIDENCE_ROOT=/lockin-source pnpm build
+    LOCKIN_PUBLIC_EVIDENCE_ROOT=/lockin-source pnpm build && node check-public-build.mjs
+
+FROM python:3.13.14-slim AS backend-dependency-metadata
+
+WORKDIR /metadata
+COPY backend/pyproject.toml ./
+RUN python -c "import pathlib, tomllib; dependencies = tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['dependencies']; pathlib.Path('requirements.txt').write_text(''.join(f'{item}\n' for item in dependencies))"
+
+FROM python:3.13.14-slim AS backend-dependency-wheels
+
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /build
+COPY --from=backend-dependency-metadata /metadata/requirements.txt ./
+RUN python -m pip wheel --wheel-dir=/wheels --requirement requirements.txt
 
 FROM python:3.13.14-slim
 
@@ -30,7 +45,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PORT=10000
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends nginx gettext-base \
+    && apt-get install -y --no-install-recommends \
+        nginx gettext-base \
+        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-noto-core \
     && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default
 
 # Debian ships an nginx.conf written for a root master: it declares `user
@@ -54,13 +71,16 @@ RUN addgroup --system --gid 10001 lockin \
     && adduser --system --uid 10001 --ingroup lockin --home /home/lockin lockin
 
 WORKDIR /app
+RUN --mount=type=bind,from=backend-dependency-wheels,source=/wheels,target=/tmp/wheels \
+    --mount=type=bind,from=backend-dependency-metadata,source=/metadata/requirements.txt,target=/tmp/requirements.txt \
+    python -m pip install --no-index --find-links=/tmp/wheels --requirement /tmp/requirements.txt \
+    && mkdir -p /app/media /app/staticfiles /srv/lockin/app
 COPY backend/pyproject.toml backend/README.md ./
 COPY backend/apps ./apps
 COPY backend/config ./config
 COPY backend/platform_core ./platform_core
 COPY backend/manage.py ./
-RUN python -m pip install . \
-    && mkdir -p /app/media /app/staticfiles /srv/lockin/app
+RUN python -m pip install --no-deps .
 
 COPY --from=frontend-build /frontend/dist /srv/lockin/app
 COPY deploy/container-host/nginx.conf.template /etc/nginx/templates/default.conf.template

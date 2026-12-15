@@ -1,3 +1,4 @@
+import "../../styles/route-review.css";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { biweeklyApi } from "../../api/biweekly.js";
@@ -38,7 +39,9 @@ export function BiweeklyCurrent({ type, biweekly }) {
   // so the card does not change height or jump when the period arrives.
   if (biweekly.loading) return <section className="biweekly-current is-loading" aria-busy="true" aria-label={t("common.loading")}><div className="biweekly-current-main" aria-hidden="true"><span className="skeleton biweekly-current-icon" /><span className="biweekly-skeleton-lines"><span className="skeleton biweekly-skeleton is-kicker" /><span className="skeleton biweekly-skeleton" /><span className="skeleton biweekly-skeleton is-meta" /></span></div></section>;
   if (biweekly.error) return <section className="biweekly-current"><p role="alert">{biweekly.error}</p><button className="btn btn-soft compact" type="button" onClick={biweekly.reload}>{t("common.tryAgain")}</button></section>;
-  const { current_period: current, history } = biweekly.data;
+  const current = biweekly.data?.current_period;
+  const history = Array.isArray(biweekly.data?.history) ? biweekly.data.history : [];
+  if (!current?.next_report_at || !current.period_start || !current.period_end) return <section className="biweekly-current"><p role="status">{t("common.tryAgain")}</p><button className="btn btn-soft compact" type="button" onClick={biweekly.reload}>{t("common.tryAgain")}</button></section>;
   const latest = history[0];
   const title = type === "review" ? t("biweekly.reviewTitle") : t("biweekly.analysisTitle");
   return <section className="biweekly-current" aria-label={title}>
@@ -64,6 +67,7 @@ export function BiweeklyCurrent({ type, biweekly }) {
 export function BiweeklyHistory({ type, biweekly }) {
   const { t, locale } = useI18n();
   if (biweekly.loading || biweekly.error) return null;
+  if (!Array.isArray(biweekly.data?.history)) return null;
   const { history } = biweekly.data;
   return <section className="biweekly-history" aria-label={t("biweekly.history")}>
     <h2>{t("biweekly.history")}</h2>

@@ -75,7 +75,9 @@ for (const viewport of [
     await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
     await page.mouse.down();
     await page.mouse.move(source.x + source.width / 2 + 25, source.y + 45, { steps: 4 });
-    await page.mouse.move(stage.x + stage.width * .78, stage.y + stage.height * .78, { steps: 14 });
+    const side = viewport.name === "phone" ? "bottom" : "right";
+    const [x, y] = side === "bottom" ? [.5, .87] : [.92, .5];
+    await page.mouse.move(stage.x + stage.width * x, stage.y + stage.height * y, { steps: 14 });
     console.log("SPLIT_DRAG_GEOMETRY", viewport.name, JSON.stringify(await page.evaluate(() => {
       const keys = [".workspace-split-layout", ".workspace-pane.is-active", ".workspace-v2-document-stage", ".workspace-tab-drag-ghost", ".workspace-tab-drop-highlight"];
       return keys.map(selector => {
@@ -86,7 +88,7 @@ for (const viewport of [
       });
     })));
     await page.screenshot({ path: `output/playwright/pdf-split-${viewport.name}-drag-attempt.png`, fullPage: false });
-    await expect(page.locator(".workspace-tab-drop-highlight.is-end")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator(`.workspace-tab-drop-highlight[data-drop-side="${side}"]`)).toBeVisible({ timeout: 10000 });
     const purple = await page.locator(".workspace-tab-drop-highlight").boundingBox();
     const globalToolbar = await page.locator(".workspace-pane.is-active .workspace-v2-toolbar").boundingBox();
     expect(purple.y).toBeGreaterThanOrEqual(globalToolbar.y + globalToolbar.height - 1);
@@ -120,11 +122,10 @@ for (const viewport of [
     await page.screenshot({ path: `output/playwright/pdf-split-${viewport.name}-before-align-assert.png`, fullPage: false });
     await expectTopAlignedPages(page, 2);
     await page.screenshot({ path: `output/playwright/pdf-split-${viewport.name}-after.png`, fullPage: false });
-    const seam = page.locator('.workspace-split-divider[data-axis="primary"]');
+    const seam = page.getByRole("separator", { name: /Resize sheet/ });
     // The old ratio popover is intentionally removed; resize in 5% steps.
     const axisIsRows = (await seam.getAttribute("aria-orientation")) === "horizontal";
-    const rtlColumns = await page.locator(".workspace-split-layout").evaluate((node) => getComputedStyle(node).direction === "rtl");
-    const growKey = axisIsRows ? "ArrowDown" : (rtlColumns ? "ArrowLeft" : "ArrowRight");
+    const growKey = axisIsRows ? "ArrowDown" : "ArrowRight";
     for (let i = 0; i < 4; i += 1) await seam.press(growKey);
     await expect(seam).toHaveAttribute("aria-valuenow", "70");
     const bigger = await page.locator('.workspace-pane[data-split-slot="0"]').boundingBox();
@@ -135,22 +136,32 @@ for (const viewport of [
     expect(amount).toBeGreaterThan(.65);
     expect(amount).toBeLessThan(.75);
     await page.screenshot({ path: `output/playwright/pdf-split-${viewport.name}-70-30.png`, fullPage: false });
-    // Drag freely to 63%, then release at 65%. Exercise phone and tablet axes.
+    // Release at the exact dragged ratio on both axes.
     const edges = await page.locator(".workspace-pane[data-split-slot]").evaluateAll((nodes, rows) => {
       const bounds = nodes.map((node) => node.getBoundingClientRect());
       return { start: Math.min(...bounds.map((box) => rows ? box.top : box.left)),
         end: Math.max(...bounds.map((box) => rows ? box.bottom : box.right)) };
     }, axisIsRows);
     const grip = await seam.boundingBox();
-    const target = rtlColumns && !axisIsRows ? edges.end - .632 * (edges.end - edges.start)
-      : edges.start + .632 * (edges.end - edges.start);
+    const target = edges.start + .632 * (edges.end - edges.start);
     await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
     await page.mouse.down();
     await page.mouse.move(axisIsRows ? grip.x + grip.width / 2 : target,
       axisIsRows ? target : grip.y + grip.height / 2, { steps: 6 });
     await expect.poll(async () => Number(await seam.getAttribute("aria-valuenow"))).toBe(63);
+    const coordinate = async () => seam.evaluate((node, rows) => {
+      const bounds = node.getBoundingClientRect();
+      return rows ? bounds.y : bounds.x;
+    }, axisIsRows);
+    // Wait for the preview frame and require a stable seam, not just rounded ARIA.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const held = await coordinate();
     await page.mouse.up();
-    await expect(seam).toHaveAttribute("aria-valuenow", "65");
+    await expect(seam).toHaveAttribute("aria-valuenow", "63");
+    const released = await coordinate();
+    expect(Math.abs(released - held)).toBeLessThanOrEqual(1);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(Math.abs(await coordinate() - held)).toBeLessThanOrEqual(1);
   });
 }
 
@@ -169,24 +180,30 @@ test("one original shared toolbar controls two, three and four PDF cells", async
   await page.locator(".workspace-pane.is-active .workspace-tab [role=tab]").filter({ hasText: "Vitamin -1" }).click();
   await expect(page.locator(".workspace-pane.is-active .workspace-v3-document-context strong")).toHaveText("Vitamin -1");
 
-  const addByDragging = async (name) => {
+  const addByDragging = async (name, target, side) => {
     const barReady = (await page.locator(".workspace-split-shared-chrome .workspace-tab [role=tab]").count()) > 0;
     const source = (barReady ? page.locator(".workspace-split-shared-chrome") : page.locator(".workspace-pane.is-active"))
       .locator(".workspace-tab [role=tab]").filter({ hasText: name });
     await source.scrollIntoViewIfNeeded();
     const a = await source.boundingBox();
-    const stage = await page.locator(".workspace-pane.is-active .workspace-v2-document-stage").boundingBox();
+    const stage = await page.locator(`[data-workspace-pane-id="sheet:biochemistry-1/${target}"] .workspace-v2-document-stage`).boundingBox();
     expect(a).toBeTruthy();
     expect(stage).toBeTruthy();
     await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
     await page.mouse.down();
     await page.mouse.move(a.x + a.width / 2 + 22, a.y + 42, { steps: 4 });
-    await page.mouse.move(stage.x + stage.width * .77, stage.y + stage.height * .67, { steps: 13 });
+    const [x, y] = side === "right" ? [.92, .5] : [.5, .87];
+    await page.mouse.move(stage.x + stage.width * x, stage.y + stage.height * y, { steps: 13 });
+    await expect(page.locator(".workspace-tab-drop-highlight")).toHaveAttribute("data-drop-side", side);
     await page.mouse.up();
   };
 
-  for (const [n, name, suffix] of [[2, "Vitamin -2", "two"], [3, "Vitamin -3", "three"], [4, "Range probe", "four"]]) {
-    await addByDragging(name);
+  for (const [n, name, suffix, target, side] of [
+    [2, "Vitamin -2", "two", "vitamin-1", "right"],
+    [3, "Vitamin -3", "three", "vitamin-2", "bottom"],
+    [4, "Range probe", "four", "vitamin-1", "bottom"]
+  ]) {
+    await addByDragging(name, target, side);
     const layout = page.locator(".workspace-split-layout.is-split");
     await expect(layout).toHaveAttribute("data-pane-count", String(n));
     await expect(page.locator(".workspace-pane[data-split-slot]")).toHaveCount(n);
@@ -202,39 +219,29 @@ test("one original shared toolbar controls two, three and four PDF cells", async
       expect(box.height).toBeGreaterThan(130);
     }
     if (n >= 3) {
-      const primary = layout.locator('.workspace-split-divider[data-axis="primary"]');
-      const secondary = layout.locator('.workspace-split-divider[data-axis="secondary"]');
-      await expect(primary).toBeVisible();
-      await expect(secondary).toBeVisible();
-      const rtlColumns = await layout.evaluate((node) => getComputedStyle(node).direction === "rtl");
-      // Pane count and previous resizing can leave either divider above or below
-      // the target. Exercise both directions instead of assuming it starts at 50%.
-      const primaryDelta = (70 - Number(await primary.getAttribute("aria-valuenow"))) / 5;
-      const secondaryDelta = (60 - Number(await secondary.getAttribute("aria-valuenow"))) / 5;
-      const growPrimary = rtlColumns ? "ArrowLeft" : "ArrowRight";
-      const shrinkPrimary = rtlColumns ? "ArrowRight" : "ArrowLeft";
-      for (let i = 0; i < Math.abs(primaryDelta); i += 1) {
-        await primary.press(primaryDelta >= 0 ? growPrimary : shrinkPrimary);
+      const vertical = layout.getByRole("separator", { name: "Resize sheet columns" });
+      const horizontal = layout.getByRole("separator", { name: "Resize sheet rows" });
+      await expect(horizontal).toHaveCount(n - 2);
+      if (n === 3) {
+        for (let i = 0; i < 4; i += 1) await vertical.press("ArrowRight");
+        for (let i = 0; i < 2; i += 1) await horizontal.press("ArrowDown");
+        await expect(vertical).toHaveAttribute("aria-valuenow", "70");
+        await expect(horizontal).toHaveAttribute("aria-valuenow", "60");
       }
-      for (let i = 0; i < Math.abs(secondaryDelta); i += 1) {
-        await secondary.press(secondaryDelta >= 0 ? "ArrowDown" : "ArrowUp");
-      }
-      await expect(primary).toHaveAttribute("aria-valuenow", "70");
-      await expect(secondary).toHaveAttribute("aria-valuenow", "60");
     }
     await expectTopAlignedPages(page, n);
     await page.waitForTimeout(450);
     await page.screenshot({ path: `output/playwright/pdf-grid-ipad-${suffix}.png`, fullPage: false });
   }
   const first = await page.locator('.workspace-pane[data-split-slot="0"]').boundingBox();
-  const rightTop = await page.locator('.workspace-pane[data-split-slot="1"]').boundingBox();
-  const rightBottom = await page.locator('.workspace-pane[data-split-slot="2"]').boundingBox();
-  const leftBottom = await page.locator('.workspace-pane[data-split-slot="3"]').boundingBox();
+  const leftBottom = await page.locator('.workspace-pane[data-split-slot="1"]').boundingBox();
+  const rightTop = await page.locator('.workspace-pane[data-split-slot="2"]').boundingBox();
+  const rightBottom = await page.locator('.workspace-pane[data-split-slot="3"]').boundingBox();
   expect(first.x).toBeLessThan(rightTop.x);
   expect(rightBottom.y).toBeGreaterThan(rightTop.y);
   expect(leftBottom.y).toBeGreaterThan(first.y);
-  await page.locator('.workspace-pane[data-split-slot="2"] .workspace-v2-document-stage').click({ position: { x: 22, y: 70 }, force: true });
-  await expect(page.locator('.workspace-pane[data-split-slot="2"]')).toHaveAttribute("data-focused", "true");
+  await page.locator('.workspace-pane[data-split-slot="3"] .workspace-v2-document-stage').click({ position: { x: 22, y: 70 }, force: true });
+  await expect(page.locator('.workspace-pane[data-split-slot="3"]')).toHaveAttribute("data-focused", "true");
   await expect(page.locator(".workspace-split-shared-chrome .workspace-v2-toolbar")).toHaveCount(1);
   // The shared toolbar now follows the focused sheet; the old Active Study
   // sheet selector was deliberately removed from the compact toolbar.
@@ -252,10 +259,10 @@ test("one original shared toolbar controls two, three and four PDF cells", async
   await expect(page.locator(".workspace-pane[data-split-slot]")).toHaveCount(3);
   await expect(page.locator(".workspace-split-shared-chrome .workspace-v2-toolbar")).toHaveCount(1);
   await page.screenshot({ path: "output/playwright/pdf-grid-phone-three-after-removal.png", fullPage: false });
-  await page.locator('.workspace-pane[data-split-slot="0"] .workspace-split-pane-remove').click();
+  await page.locator('[data-workspace-pane-id="sheet:biochemistry-1/vitamin-2"] .workspace-split-pane-remove').click();
   await expect(page.locator('.workspace-split-layout')).toHaveAttribute("data-pane-count", "2");
   await expect(page.locator(".workspace-pane[data-split-slot]")).toHaveCount(2);
-  await page.locator('.workspace-pane[data-split-slot="0"] .workspace-split-pane-remove').click();
+  await page.locator('[data-workspace-pane-id="sheet:biochemistry-1/vitamin-3"] .workspace-split-pane-remove').click();
   await expect(page.locator(".workspace-split-layout.is-split")).toHaveCount(0);
   await expect(page).toHaveURL(/\/sheets\/range-probe\/workspace$/);
   await expect(page.locator(".workspace-pane.is-active .workspace-v3-document-context strong")).toHaveText("Range probe");

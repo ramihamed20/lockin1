@@ -179,6 +179,7 @@ def global_search(
     candidates = list(
         search(
             query=query,
+            user=user,
             resource_kinds=resource_kinds,
             content_types=content_types,
             academic_path=academic_path,

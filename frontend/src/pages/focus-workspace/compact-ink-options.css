@@ -26,7 +26,6 @@
 .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v2-color-swatch::before { content: ''; position: absolute; width: 23px; height: 23px; border-radius: 50%; background: var(--workspace-tool-color); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); }
 .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v2-color-swatch.is-active::before { outline: 1.5px solid var(--fx-text); outline-offset: 3px; }
 .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v2-color-swatch::after { display: none; }
-.workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v2-color-swatch > svg { position: relative; z-index: 1; color: white; filter: drop-shadow(0 1px 1px rgb(0 0 0 / .6)); }
 .workspace-v2 .workspace-v2-tool-options.is-compact-ink :is(.workspace-v2-custom-color, .workspace-v4-favorite-color) { color: var(--fx-text-2); }
 .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v2-custom-color::before { content: ''; position: absolute; inset: 9px; border-radius: 50%; border: 1px dashed var(--fx-text-3); }
 .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v2-custom-color-editor { grid-column: 1 / -1; width: 100%; }
@@ -66,7 +65,7 @@
 .workspace-v2 .workspace-v2-tool-options.is-compact-ink[data-notch-side="right"]::before { top: calc(var(--workspace-notch-offset) - 6px); left: auto; right: -7px; width: 7px; height: 12px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v4-pen-profiles .workspace-v4-nib { color: var(--fx-text-2); filter: none; }
 .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v4-pen-profiles button.is-active .workspace-v4-nib { color: var(--fx-text); }
-.workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v4-nib svg { width: 28px; height: 30px; }
+.workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v4-nib svg { width: 30px; height: 32px; }
 
 /* Open adjustment rows: full-width tracks, quiet labels and inline values. */
 .workspace-v2 .workspace-v2-tool-options.is-compact-ink {

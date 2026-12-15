@@ -1,0 +1,178 @@
+import { expect, test } from "@playwright/test";
+import { fulfillAccessContract, studentSession } from "./fixtures/productionApi.js";
+import { POLICY_VERSION } from "../src/lib/policyContent.js";
+import { mockAdmin } from "./helpers/mock-admin-workspace.js";
+
+const subject = "00000000-0000-4000-8000-000000000801";
+const sheet = "00000000-0000-4000-8000-000000000802";
+const exam = "00000000-0000-4000-8000-000000000803";
+const sessionId = "00000000-0000-4000-8000-000000000804";
+const nextSessionId = "00000000-0000-4000-8000-000000000805";
+const endpoint = `/api/v1/written-exams/sessions/${sessionId}`;
+const questions = [
+  { prompt: "أكمل أسماء العظام: ___ و___ و___ و___ و___", kind: "complete", response_slots: 5, ordered: false },
+  { prompt: "اذكر عظمتَي الساعد", kind: "mention", response_slots: 2, ordered: false },
+  { prompt: "اشرح كيف يتغير حجم التجويف الصدري", kind: "discuss", response_slots: 1, ordered: false },
+];
+const empty = { count: 0, results: [] };
+
+test.use({ serviceWorkers: "block" });
+
+async function studentApi(page) {
+  const summary = { id: sessionId, subject, sheet, exam, status: "in_progress", total: 20,
+    title: "الامتحان الكتابي في التشريح", score: null, question_count: 3, answered: 0, graded: 0,
+    revision: 1, created_at: "2026-12-05T12:00:00Z" };
+  const examInfo = { id: exam, title: summary.title, question_count: 3, total: 20, available: true };
+  const student = studentSession({ preferred_language: "ar", policy_version: POLICY_VERSION, policy_accepted_at: "2026-12-01T10:00:00Z" });
+  const initial = { ...summary, questions, responses: {}, position: 0, ai_available: true, practice_available: true };
+  let draft = initial;
+  const status = { value: "in_progress", offline: false, payload: null };
+  const details = questions.map((row, index) => ({ ...row, score: index ? 10 : 2,
+    reference_answer: `الإجابة المرجعية ${index + 1}`, responses: [], corrections: [], assessment: [], criteria: [] }));
+  const result = { percentage: 73.33, counts: { correct: 2, partial: 1, incorrect: 0 },
+    by_type: { complete: { count: 1, average: 2 }, mention: { count: 1, average: 10 }, discuss: { count: 1, average: 10 } }, questions: details };
+  await page.addInitScript(() => {
+    localStorage.setItem("lock-in.locale", "ar");
+    localStorage.setItem("lock-in.pwa-launch.dismissed-at", String(Date.now()));
+  });
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    const json = (body, code = 200) => route.fulfill({ status: code, json: body });
+    if (pathname.endsWith("/auth/session")) return json({ user: student });
+    if (pathname.endsWith("/auth/csrf")) return json({ csrf_token: "synthetic-csrf" });
+    if (pathname.endsWith("/operations/session")) return json({ error: { code: "permission_denied" } }, 403);
+    if (await fulfillAccessContract(route, pathname)) return;
+    if (pathname === "/api/v1/written-exams") return json({ enabled: true, results: [{ id: subject, title: "التشريح", sheets: 2, exam_sheets: 1, questions: 3 }] });
+    if (pathname.endsWith(`/subjects/${subject}`)) return json({ title: "التشريح", results: [
+      { id: sheet, title: "شيت العظام", exams: [examInfo] }, { id: "empty-sheet", title: "شيت الأعصاب", exams: [] },
+    ] });
+    if (pathname.endsWith(`/${exam}/start`)) {
+      const body = request.postDataJSON();
+      if (body.previous) {
+        status.restart = body;
+        return json({ ...initial, id: nextSessionId });
+      }
+      return json(draft);
+    }
+    if (pathname.endsWith(`/sessions/${nextSessionId}`)) return json({ ...initial, id: nextSessionId });
+    if (pathname.endsWith(`/${exam}/history`)) return json({ results: [summary], before: null });
+    if (pathname === endpoint && request.method() === "PATCH") {
+      if (status.offline) return route.abort("internetdisconnected");
+      const patch = request.postDataJSON();
+      draft = { ...draft, position: patch.position, revision: draft.revision + 1, responses: { ...draft.responses, ...patch.responses } };
+      return json(draft);
+    }
+    if (pathname === `${endpoint}/submit`) {
+      const submission = request.postDataJSON();
+      status.payload = { ...submission, responses: { ...draft.responses, ...submission.responses } };
+      status.value = "submitted";
+      return json({ ...summary, status: status.value, practice_available: true }, 202);
+    }
+    if (pathname === endpoint) {
+      if (status.value === "in_progress") return json(draft);
+      if (status.value === "completed") return json({ ...summary, status: status.value, score: 14.67, graded: 3, result, practice_available: true });
+      return json({ ...summary, status: status.value, graded: status.value === "grading" ? 2 : 0 });
+    }
+    return json(empty);
+  });
+  return status;
+}
+
+for (const discard of [true, false]) {
+  test(`start a blank written exam after ${discard ? "discarding a draft" : "submitting"}`, async ({ page }) => {
+    const status = await studentApi(page);
+    await page.goto(`/#/questions/categories/written?subject=${subject}&session=${sessionId}`);
+    await page.getByRole("textbox", { name: "الفراغ 1", exact: true }).fill("frontal");
+    if (discard) {
+      await page.getByRole("button", { name: "البدء من جديد", exact: true }).click();
+      await page.getByRole("button", { name: "البدء دون حفظ", exact: true }).click();
+    } else {
+      await page.getByRole("button", { name: "إنهاء الامتحان", exact: true }).click();
+      await page.getByRole("button", { name: "تسليم الامتحان", exact: true }).click();
+      await page.getByRole("button", { name: "بدء محاولة جديدة", exact: true }).click();
+    }
+    await expect(page).toHaveURL(new RegExp(`session=${nextSessionId}$`));
+    await expect(page.getByRole("textbox", { name: "الفراغ 1", exact: true })).toHaveValue("");
+    expect(status.restart).toMatchObject({ previous: sessionId, discard_draft: discard });
+  });
+}
+
+for (const [device, viewport] of Object.entries({ phone: { width: 390, height: 844 }, ipad: { width: 820, height: 1180 } })) {
+  test.describe(device, () => {
+    test.use({ viewport, hasTouch: true, reducedMotion: "reduce" });
+    test("Arabic student exam, draft recovery, backend stages and result", async ({ page }, testInfo) => {
+      const status = await studentApi(page);
+      await page.goto("/#/questions/categories/written");
+      await page.getByRole("link", { name: /التشريح/ }).click();
+      await expect(page.getByRole("link", { name: /شيت الأعصاب/ })).toHaveCount(0);
+      await page.getByRole("link", { name: /شيت العظام/ }).click();
+      await page.getByRole("button", { name: /بدء الامتحان/ }).click();
+      await expect(page.getByRole("textbox", { name: /الفراغ/ })).toHaveCount(5);
+      await expect(page.getByText(/الإجابة المرجعية/)).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      await page.getByRole("textbox", { name: "الفراغ 1", exact: true }).fill("frontal");
+      await expect(page.getByText("محفوظ في حسابك")).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`${device}-exam.png`), fullPage: true });
+      await page.getByRole("button", { name: "التالي", exact: true }).click();
+      await expect(page.getByRole("textbox", { name: "النقطة 2" })).toBeVisible();
+      await expect(page.getByText("محفوظ في حسابك")).toBeVisible();
+      status.offline = true;
+      await page.getByRole("textbox", { name: "النقطة 1" }).fill("radius");
+      await expect(page.getByText("محفوظ في علامة التبويب")).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole("textbox", { name: "النقطة 1" })).toHaveValue("radius");
+      status.offline = false;
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await expect(page.getByText("محفوظ في حسابك")).toBeVisible();
+      await page.getByRole("button", { name: "التالي", exact: true }).click();
+      await page.getByRole("textbox", { name: "إجابتك" }).fill("يزيد الحجم عند الانقباض");
+      await page.getByRole("button", { name: "إنهاء الامتحان" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.getByRole("dialog").getByRole("checkbox").check();
+      await page.getByRole("button", { name: "تسليم الامتحان", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "يتم تحليل إجاباتك" })).toBeVisible();
+      expect(status.payload.allow_ai).toBe(true);
+      expect(status.payload.responses[2][0]).toBe("يزيد الحجم عند الانقباض");
+      await expect(page.getByRole("heading", { name: "نتيجة الامتحان" })).toHaveCount(0);
+      status.value = "grading";
+      await expect(page.getByRole("progressbar", { name: "الأسئلة المصححة" })).toHaveAttribute("value", "2");
+      await page.locator(".written-exam-analysis").screenshot({ path: testInfo.outputPath(`${device}-grading.png`) });
+      status.value = "completed";
+      await expect(page.getByRole("heading", { name: "نتيجة الامتحان" })).toBeVisible();
+      await expect(page.getByText("14.67", { exact: false })).toBeVisible();
+      await page.locator(".written-exam-detail summary").first().click();
+      await expect(page.getByText("الإجابة المرجعية 1")).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`${device}-result.png`), fullPage: true });
+    });
+  });
+}
+
+test("Admin 3.0 university to sheet to exam and rubric preview", async ({ page }, testInfo) => {
+  await mockAdmin(page, { locale: "ar" });
+  const rubric = [{ concept: "الزند", points: 10, phrases: ["ulna", "الزند"] }];
+  const sample = { id: exam, title: "امتحان التشريح", question_count: 1, total: 20, published: false, revision: 1, source_reviewed: false,
+    questions: [{ kind: "mention", prompt: "اذكر العظمة الإنسية في الساعد", response_slots: 1, ordered: false, reference_answer: "الزند", source_quote: "الزند هي العظمة الإنسية في الساعد", rubric }] };
+  await page.route("**/operations/admin/written/**", async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.endsWith("exam-subjects")) return route.fulfill({ json: { results: [{ id: subject, title: "التشريح", university: "جامعة الاختبار", year: "السنة الثانية" }] } });
+    if (pathname.endsWith("exam-sheets")) return route.fulfill({ json: { title: "التشريح", results: [{ id: sheet, title: "الشيت الأول", exams: [sample] }] } });
+    if (pathname.endsWith(`/exams/${exam}`)) return route.fulfill({ json: sample });
+    if (pathname.endsWith("/preview")) return route.fulfill({ json: { results: [{ verdicts: ["supported"], corrections: [], score: 10 }] } });
+    return route.fulfill({ json: { results: [], page: 1, pages: 1 } });
+  });
+  await page.goto("/#/operations/admin/written");
+  await page.getByRole("combobox", { name: "الجامعة", exact: true }).selectOption("جامعة الاختبار");
+  await page.getByRole("combobox", { name: "السنة", exact: true }).selectOption("السنة الثانية");
+  await page.getByRole("button", { name: /التشريح/ }).click();
+  await page.getByRole("combobox", { name: "الشيت", exact: true }).selectOption(sheet);
+  await page.getByRole("button", { name: "فتح الامتحان" }).click();
+  await expect(page.getByRole("textbox", { name: "المفهوم 1" })).toHaveValue("الزند");
+  await page.getByText("معاينة تجربة الطالب وتجربة التصحيح المحلي", { exact: true }).click();
+  await page.getByRole("textbox", { name: "النقطة 1" }).fill("ulna");
+  await page.getByRole("button", { name: "جرّب التصحيح" }).click();
+  await expect(page.getByText("الزند · صحيح")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath("admin-exam.png"), fullPage: true });
+});

@@ -1,4 +1,7 @@
+import SubscriptionWalletCheckout from "./SubscriptionWalletCheckout.jsx";
+import "../styles/route-subscription.css";
 import { RefundRequests } from "../components/subscription/RefundRequests.jsx";
+import { LockinCodeWallet } from "../components/subscription/LockinCodeWallet.jsx";
 import { accountsApi } from "../api/accounts.js";
 import { POLICY_VERSION } from "../lib/policyContent.js";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -184,10 +187,6 @@ const PREVIOUS_PRICE_MINOR = {
   dentistry_full_year_upgrade_20_lyd: 40_000
 };
 
-function isFiveLyd(price) {
-  return Number(price?.amount_minor) === 5 * (10 ** Number(price?.currency_exponent || 0));
-}
-
 const PLAN_COPY = {
   lockin_first_month: { en: ["First month", "One-month subscription"], ar: ["الشهر الأول", "اشتراك لمدة شهر"] },
   lockin_two_months: { en: ["Two months", "Two-month subscription"], ar: ["شهران", "اشتراك لمدة شهرين"] },
@@ -264,13 +263,29 @@ function paymentStatus(value, t) {
   return labels[value] || "—";
 }
 
+function discountedMinorForOffer(offer, appliedDiscount) {
+  if (!offer?.price || !appliedDiscount || appliedDiscount.kind !== "discount") {
+    return { applies: false, originalMinor: offer?.price?.amount_minor || 0, discountedMinor: offer?.price?.amount_minor || 0, discountPercent: 0 };
+  }
+  if (appliedDiscount.restricted_plan_id && appliedDiscount.restricted_plan_id !== offer.plan.id) {
+    return { applies: false, originalMinor: offer.price.amount_minor, discountedMinor: offer.price.amount_minor, discountPercent: 0 };
+  }
+  const originalMinor = Number(offer.price.amount_minor) || 0;
+  const percent = Number(appliedDiscount.discount_percent) || 0;
+  const discountMinor = Math.floor((originalMinor * percent) / 100);
+  const discountedMinor = Math.max(1, originalMinor - discountMinor);
+  return { applies: percent > 0, originalMinor, discountedMinor, discountPercent: percent };
+}
+
 export default function Subscription({ onPoliciesAccepted }) {
   const { locale, direction, t } = useI18n();
   const subscriptionSession = useSubscriptionSession();
-  const details = useAsyncData(() => billingApi.details(), [], { cacheKey: "subscription-details" });
+  const details = useAsyncData(signal => billingApi.details({ signal }), [], { cacheKey: "billing:details", freshMs: 0, maxAge: 15_000 });
+  const myCodes = useAsyncData(signal => billingApi.myLockinCodes({ signal }), [], { cacheKey: "billing:codes", freshMs: 0, maxAge: 15_000 });
   const [selectedPlan, setSelectedPlan] = useState("");
   const [codes, setCodes] = useState([""]);
   const [payInInstallments, setPayInInstallments] = useState(false);
+  const [appliedDiscount, setAppliedDiscount] = useState(null);
   const [accepted, setAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState("");
@@ -309,18 +324,26 @@ export default function Subscription({ onPoliciesAccepted }) {
     reloadDetails();
   }, [reloadDetails, reviewStamp]);
 
-  if (details.loading) return <Page width="reading" title={t("subscription.title")}><LoadingPanel variant="list" /></Page>;
+  if (details.loading) return <Page width="reading" title={t("subscription.title")}><LoadingPanel variant="list" routePending /></Page>;
   if (details.error) return <Page width="reading" title={t("subscription.title")}><ErrorPanel message={details.errorDetails || details.error} onRetry={details.reload} /></Page>;
 
   const { subscription, directAccess, accessExempt } = subscriptionSession;
   const { payments, catalog } = details.data;
   const recentPayments = payments.filter((payment) => payment.method === "libyana").slice(0, 5);
+  const redeemedCodes = Array.isArray(myCodes.data) ? myCodes.data : [];
   const selectedOffer = offers.find(({ plan }) => plan.id === effectivePlan) || offers[0];
-  const oneCardOnly = isFiveLyd(selectedOffer?.price);
-  const installmentsOffered = Boolean(selectedOffer?.price?.installments_available);
+  const selectedDiscount = discountedMinorForOffer(selectedOffer, appliedDiscount);
+  const installmentsOffered = Boolean(selectedOffer?.price?.installments_available) && !selectedDiscount.applies;
   const installmentMode = installmentsOffered && payInInstallments;
   const installmentAmounts = selectedOffer?.price?.installment_amounts_minor || [];
-  const dueNowMinor = installmentMode ? installmentAmounts[0] : selectedOffer?.price?.amount_minor;
+  const dueNowMinor = installmentMode
+    ? installmentAmounts[0]
+    : selectedDiscount.applies
+      ? selectedDiscount.discountedMinor
+      : selectedOffer?.price?.amount_minor;
+  const oneCardOnly = selectedOffer?.price
+    ? Number(dueNowMinor) === 5 * (10 ** Number(selectedOffer.price.currency_exponent || 0))
+    : false;
   const installmentPlan = subscription?.installment_plan || null;
   const installmentHold = installmentPlan?.state === "overdue" || installmentPlan?.state === "defaulted";
   // Asked of the access session, not of the payment list this screen loaded
@@ -341,6 +364,14 @@ export default function Subscription({ onPoliciesAccepted }) {
     : subscription?.payment_verification === "verified"
       ? t("subscription.verified")
       : "—";
+
+  if (import.meta.env.VITE_WALLET_PILOT === "true") {
+    const reloadAccount = () => { details.reload(); void subscriptionSession.refresh(); };
+    return <Page title={t("subscription.title")} headingHandled>
+      <SubscriptionWalletCheckout subscription={subscription?.access_allowed ? subscription : null} payments={payments}
+        catalogOffers={lydOffers(catalog)} planCopy={PLAN_COPY} onPaid={reloadAccount} onRefundChanged={reloadAccount} />
+    </Page>;
+  }
 
   if (directAccess || accessExempt) {
     const freeUntil = subscription?.free_access_until || "";
@@ -379,16 +410,19 @@ export default function Subscription({ onPoliciesAccepted }) {
         effectivePlan,
         submittedCodes(codes, oneCardOnly),
         paymentAttemptKey.current,
-        installmentMode
+        installmentMode,
+        selectedDiscount.applies ? appliedDiscount.code : ""
       );
       paymentAttemptKey.current = "";
       subscriptionSession.setAuthoritativeSubscription(result.subscription);
       setCodes([""]);
       setPayInInstallments(false);
+      setAppliedDiscount(null);
       setAccepted(false);
       setCheckoutStep(0);
       setNotice(t("subscription.submitted"));
       details.reload();
+      myCodes.reload();
     } catch (requestError) {
       setError(requestError.message || t("subscription.submitError"));
     } finally {
@@ -458,6 +492,26 @@ export default function Subscription({ onPoliciesAccepted }) {
           </div>
         </header>
 
+        <LockinCodeWallet
+          selectedPlanId={effectivePlan}
+          appliedDiscount={appliedDiscount}
+          onDiscountApplied={(preview) => {
+            setAppliedDiscount(preview);
+            setPayInInstallments(false);
+            if (preview.restricted_plan_id) setSelectedPlan(preview.restricted_plan_id);
+          }}
+          onDiscountCleared={() => setAppliedDiscount(null)}
+          onFreeRedeemed={(result) => {
+            subscriptionSession.setAuthoritativeSubscription(result.subscription);
+            setAppliedDiscount(null);
+            setCheckoutStep(0);
+            details.reload();
+            myCodes.reload();
+          }}
+          disabled={submitting || pendingManualReview}
+          locale={locale}
+        />
+
         <section className="subscription-purchase" id="libyana-payment" dir={direction} aria-labelledby="subscription-plan-heading">
           {!offers.length && coveredOffers > 0 ? (
             <div className="subscription-payment-unavailable">
@@ -497,8 +551,11 @@ export default function Subscription({ onPoliciesAccepted }) {
               <fieldset className="subscription-plan-options">
                 <legend className="visually-hidden">{t("subscription.choosePlan")}</legend>
                 <div className="subscription-plan-grid">
-                  {offers.map(({ plan, version, price }) => {
+                  {offers.map((offer) => {
+                    const { plan, version, price } = offer;
                     const copy = offerCopy(plan, version, locale);
+                    const offerDiscount = discountedMinorForOffer(offer, appliedDiscount);
+                    const displayAmount = offerDiscount.applies ? offerDiscount.discountedMinor : price.amount_minor;
                     return (
                     <label className={`${effectivePlan === plan.id ? "selected" : ""}${price.upgrade_offer ? " is-upgrade" : ""}`.trim()} key={plan.id}>
                       <input type="radio" name="subscription-plan" value={plan.id} aria-label={copy.title} checked={effectivePlan === plan.id} onChange={() => { setSelectedPlan(plan.id); setCodes([""]); setPayInInstallments(false); setAccepted(false); setError(""); }} />
@@ -508,9 +565,17 @@ export default function Subscription({ onPoliciesAccepted }) {
                         {price.upgrade_offer && <small>{locale === "ar" ? "ترقية من الأسئلة إلى الشيتات لنفس الفترة" : "Upgrade from questions to full study for the same term"}</small>}
                       </span>
                       <span className="subscription-plan-price">
-                        {PREVIOUS_PRICE_MINOR[price.code] && <s className="subscription-plan-was"><span className="visually-hidden">{t("subscription.wasPrice")} </span>{money(PREVIOUS_PRICE_MINOR[price.code], price.currency, price.currency_exponent, locale)}</s>}
-                        <b>{money(price.amount_minor, price.currency, price.currency_exponent, locale)}</b>
-                        {priceBadge(price, t) && <small>{priceBadge(price, t)}</small>}
+                        {offerDiscount.applies ? (
+                          <s className="subscription-plan-was"><span className="visually-hidden">{t("subscription.wasPrice")} </span>{money(price.amount_minor, price.currency, price.currency_exponent, locale)}</s>
+                        ) : PREVIOUS_PRICE_MINOR[price.code] && (
+                          <s className="subscription-plan-was"><span className="visually-hidden">{t("subscription.wasPrice")} </span>{money(PREVIOUS_PRICE_MINOR[price.code], price.currency, price.currency_exponent, locale)}</s>
+                        )}
+                        <b>{money(displayAmount, price.currency, price.currency_exponent, locale)}</b>
+                        {offerDiscount.applies ? (
+                          <small>{locale === "ar" ? `خصم ${offerDiscount.discountPercent}%` : `${offerDiscount.discountPercent}% off`}</small>
+                        ) : priceBadge(price, t) && (
+                          <small>{priceBadge(price, t)}</small>
+                        )}
                         {price.upgrade_offer && <small className="subscription-upgrade-math">
                           {locale === "ar" ? "دفعت " : "Already paid "}
                           {money(price.upgrade_offer.already_paid_minor, price.currency, price.currency_exponent, locale)}
@@ -544,7 +609,13 @@ export default function Subscription({ onPoliciesAccepted }) {
                   </div>
                   <div className="subscription-order-price">
                     <span>{installmentMode ? t("subscription.dueNow") : t("subscription.total")}</span>
+                    {selectedDiscount.applies && (
+                      <s className="subscription-plan-was">{money(selectedDiscount.originalMinor, selectedOffer.price.currency, selectedOffer.price.currency_exponent, locale)}</s>
+                    )}
                     <b>{money(dueNowMinor, selectedOffer.price.currency, selectedOffer.price.currency_exponent, locale)}</b>
+                    {selectedDiscount.applies && (
+                      <small>{locale === "ar" ? `رمز ${appliedDiscount.code} (-${selectedDiscount.discountPercent}%)` : `Code ${appliedDiscount.code} (-${selectedDiscount.discountPercent}%)`}</small>
+                    )}
                     {installmentMode && <small>{t("subscription.ofTotal", { total: money(selectedOffer.price.amount_minor, selectedOffer.price.currency, selectedOffer.price.currency_exponent, locale) })}</small>}
                   </div>
                   <button type="button" className="btn btn-quiet compact subscription-change-plan" disabled={submitting} onClick={() => setCheckoutStep(0)}>{t("subscription.changePlan")}</button>
@@ -605,6 +676,37 @@ export default function Subscription({ onPoliciesAccepted }) {
                 {recentPayments.map((payment) => <article className="list-row" key={payment.id}><div><h3>{payment.price_snapshot?.plan_title || t("subscription.payLibyana")}</h3><p>{money(payment.amount_minor, payment.currency, payment.currency_exponent, locale)} · {formatDateTime(payment.created_at)}</p><small>{paymentStatus(payment.manual_submission?.status, t)}</small>{payment.manual_submission?.status === "rejected" && <p className="subscription-rejection"><span>{t("subscription.paymentRejected")}: {payment.manual_submission?.rejection_reason}</span><a href="#libyana-payment">{t("subscription.retryPayment")}</a></p>}</div><span>{(payment.manual_submission?.recharge_codes_masked || []).join(" · ")}</span></article>)}
               </div>
             ) : <EmptyState title={t("subscription.noPayments")} text={t("subscription.noPaymentsBody")} />}
+          </details>
+
+          <details className="subscription-secondary">
+            <summary>
+              <span>{locale === "ar" ? "رموز Lock-in المستخدمة" : "Redeemed Lock-in codes"}</span>
+              <strong>{redeemedCodes.length}</strong>
+            </summary>
+            {redeemedCodes.length ? (
+              <div className="subscription-history-list">
+                {redeemedCodes.map((entry) => (
+                  <article className="list-row" key={entry.id}>
+                    <div>
+                      <h3 dir="ltr">{entry.code}</h3>
+                      <p>
+                        {entry.kind === "discount"
+                          ? (locale === "ar" ? `خصم ${entry.discount_percent}%` : `${entry.discount_percent}% discount`)
+                          : (locale === "ar" ? `اشتراك مجاني — ${entry.plan_title}` : `Free subscription — ${entry.plan_title}`)}
+                        {" · "}
+                        {formatDateTime(entry.redeemed_at)}
+                      </p>
+                      <small>{entry.status === "released" ? (locale === "ar" ? "تم تحرير الرمز" : "Released") : (locale === "ar" ? "مُطبّق" : "Applied")}</small>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title={locale === "ar" ? "لا توجد رموز مستخدمة بعد" : "No redeemed Lock-in codes yet"}
+                text={locale === "ar" ? "أي رمز خصم أو اشتراك مجاني تستخدمه سيظهر هنا." : "Any discount or free subscription code you redeem will appear here."}
+              />
+            )}
           </details>
         </div>
       </div>

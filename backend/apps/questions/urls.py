@@ -1,5 +1,7 @@
 from django.urls import path
 
+from . import written_exam_admin as exam_admin
+from . import written_exam_views as exams
 from .admin_views import (
     AdminQuestionBulkActionView,
     AdminQuestionImportHistoryView,
@@ -16,10 +18,124 @@ from .views import (
     RetireQuestionView,
     SubmitQuestionView,
 )
+from .written_views import (
+    AdminWrittenBankView,
+    AdminWrittenGradeView,
+    AdminWrittenImportValidateView,
+    AdminWrittenImportView,
+    AdminWrittenPublicationView,
+    AdminWrittenReviewView,
+    WrittenAnswerView,
+    WrittenDirectoryView,
+    WrittenSubjectView,
+)
 
 app_name = "questions"
 
 urlpatterns = [
+    path("operations/admin/written/exam-subjects", exam_admin.AdminExamSubjectsView.as_view()),
+    path("written-exams", exams.ExamDirectoryView.as_view(), name="written-exam-directory"),
+    path(
+        "written-exams/subjects/<uuid:subject_id>",
+        exams.ExamSubjectView.as_view(),
+        name="written-exam-subject",
+    ),
+    path(
+        "written-exams/<uuid:exam_id>/start",
+        exams.ExamStartView.as_view(),
+        name="written-exam-start",
+    ),
+    path(
+        "written-exams/<uuid:exam_id>/history",
+        exams.ExamHistoryView.as_view(),
+        name="written-exam-history",
+    ),
+    path(
+        "written-exams/sessions/<uuid:session_id>",
+        exams.ExamSessionView.as_view(),
+        name="written-exam-session",
+    ),
+    path(
+        "written-exams/sessions/<uuid:session_id>/submit",
+        exams.ExamSubmitView.as_view(),
+        name="written-exam-submit",
+    ),
+    path(
+        "written-exams/sessions/<uuid:session_id>/retry",
+        exams.ExamRetryView.as_view(),
+        name="written-exam-retry",
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>/exam-sheets",
+        exam_admin.AdminExamSheetsView.as_view(),
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>/sheets/<uuid:sheet_id>/exams",
+        exam_admin.AdminExamCreateView.as_view(),
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>/exam-publication",
+        exam_admin.AdminExamBulkView.as_view(),
+    ),
+    path("operations/admin/written/exams/<uuid:exam_id>", exam_admin.AdminExamDetailView.as_view()),
+    path(
+        "operations/admin/written/exams/<uuid:exam_id>/preview",
+        exam_admin.AdminExamPreviewView.as_view(),
+    ),
+    path(
+        "operations/admin/written/exams/<uuid:exam_id>/preview/<uuid:session_id>",
+        exam_admin.AdminExamPreviewStatusView.as_view(),
+    ),
+    path(
+        "operations/admin/written/exams/<uuid:exam_id>/attempts",
+        exam_admin.AdminExamAttemptsView.as_view(),
+    ),
+    path(
+        "operations/admin/written/exam-attempts/<uuid:session_id>",
+        exam_admin.AdminExamGradeView.as_view(),
+    ),
+    path("operations/admin/written/exam-settings", exam_admin.AdminExamSettingsView.as_view()),
+    path("written-questions", WrittenDirectoryView.as_view(), name="written-directory"),
+    path(
+        "written-questions/subjects/<uuid:subject_id>",
+        WrittenSubjectView.as_view(),
+        name="written-subject",
+    ),
+    path(
+        "written-questions/<uuid:question_id>/answer",
+        WrittenAnswerView.as_view(),
+        name="written-answer",
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>",
+        AdminWrittenBankView.as_view(),
+        name="written-admin-bank",
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>/validate",
+        AdminWrittenImportValidateView.as_view(),
+        name="written-admin-validate",
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>/import",
+        AdminWrittenImportView.as_view(),
+        name="written-admin-import",
+    ),
+    path(
+        "operations/admin/written/questions/<uuid:question_id>",
+        AdminWrittenPublicationView.as_view(),
+        name="written-admin-publication",
+    ),
+    path(
+        "operations/admin/written/subjects/<uuid:subject_id>/review",
+        AdminWrittenReviewView.as_view(),
+        name="written-admin-review",
+    ),
+    path(
+        "operations/admin/written/attempts/<uuid:attempt_id>/grade",
+        AdminWrittenGradeView.as_view(),
+        name="written-admin-grade",
+    ),
     path(
         "operations/admin/content/sheets/<uuid:sheet_id>/questions",
         AdminSheetQuestionListView.as_view(),

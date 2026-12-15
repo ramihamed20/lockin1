@@ -116,10 +116,13 @@ def test_a_passed_active_study_checkpoint_records_a_study_day(
     with django_capture_on_commit_callbacks(execute=True):
         _, result = _pass_checkpoint(student, sheet)
 
+    from zoneinfo import ZoneInfo
+
+    tripoli = ZoneInfo("Africa/Tripoli")
     assert result["passed"] is True
     activities = list(StreakActivity.objects.filter(user=student))
     assert [activity.activity_type for activity in activities] == ["assessment.passed"]
-    assert activities[0].qualified_on == timezone.now().date()
+    assert activities[0].qualified_on == timezone.localtime(timezone.now(), tripoli).date()
     state = UserStreak.objects.get(user=student)
     # The whole point: a student who studied today is on a one-day streak, not
     # a zero-day one, and it came from stored evidence rather than a constant.
@@ -189,6 +192,9 @@ def test_a_reading_sitting_of_twenty_minutes_records_a_study_day(
 def test_a_reading_sitting_left_open_is_settled_when_the_next_one_starts(
     django_capture_on_commit_callbacks: Any,
 ) -> None:
+    from zoneinfo import ZoneInfo
+
+    tripoli = ZoneInfo("Africa/Tripoli")
     admin, sheet = _active_study_sheet()
     student = create_user(email="streak-reading-abandoned@example.com")
     _grant_focus(student)
@@ -219,4 +225,44 @@ def test_a_reading_sitting_left_open_is_settled_when_the_next_one_starts(
     assert 1_700 <= settled.active_duration_seconds <= 1_900
     activity = StreakActivity.objects.get(user=student)
     assert activity.activity_type == "focus.deep_session"
-    assert activity.qualified_on == (opened + timedelta(minutes=30)).date()
+    assert (
+        activity.qualified_on == timezone.localtime(opened + timedelta(minutes=30), tripoli).date()
+    )
+
+
+def test_tripoli_midnight_boundary_frozen_clock_2159_vs_2200_utc(monkeypatch: Any) -> None:
+    """Deterministic frozen-clock boundary proof for Africa/Tripoli (UTC+2) midnight rollover."""
+    from datetime import UTC, date, datetime
+
+    from apps.streaks.services import record_activity
+
+    student = create_user(email="streak-tripoli-boundary@example.com")
+
+    # 21:59:59 UTC == 23:59:59 Africa/Tripoli (still 2026-12-01 locally)
+    before_midnight_utc = datetime(2026, 12, 1, 21, 59, 59, tzinfo=UTC)
+    monkeypatch.setattr("apps.streaks.services.timezone.now", lambda: before_midnight_utc)
+    state_before, created_before = record_activity(
+        user_id=student.id,
+        source_key="boundary:before",
+        activity_type="assessment.passed",
+        source_object_id=None,
+        occurred_at=before_midnight_utc,
+    )
+    assert created_before is True
+    assert state_before.last_qualified_on == date(2026, 12, 1)
+    assert state_before.current_days == 1
+
+    # 22:00:00 UTC == 00:00:00 Africa/Tripoli (local rollover -> consecutive 2-day streak)
+    at_midnight_utc = datetime(2026, 12, 1, 22, 0, 0, tzinfo=UTC)
+    monkeypatch.setattr("apps.streaks.services.timezone.now", lambda: at_midnight_utc)
+    state_after, created_after = record_activity(
+        user_id=student.id,
+        source_key="boundary:after",
+        activity_type="assessment.passed",
+        source_object_id=None,
+        occurred_at=at_midnight_utc,
+    )
+    assert created_after is True
+    assert state_after.last_qualified_on == date(2026, 12, 2)
+    assert state_after.current_days == 2
+    assert state_after.longest_days == 2

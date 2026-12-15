@@ -520,3 +520,21 @@ def test_session_history_is_paginated_and_owner_scoped() -> None:
     assert response.status_code == 200
     assert response.json()["count"] == 1
     assert response.json()["results"][0]["workspace"]["document_version_id"] == version_id
+
+
+def test_wide_annotation_batch_preserves_legacy_and_absolute_limits() -> None:
+    from rest_framework.exceptions import ValidationError
+
+    from apps.focus.views import _page_numbers
+
+    ten = ",".join(str(number) for number in range(1, 11))
+    fifty = ",".join(str(number) for number in range(1, 51))
+    fifty_one = fifty + ",51"
+    assert _page_numbers(ten) == tuple(range(1, 11))
+    assert _page_numbers(fifty, wide=True) == tuple(range(1, 51))
+    with pytest.raises(ValidationError):
+        _page_numbers(fifty)
+    with pytest.raises(ValidationError):
+        _page_numbers(fifty_one, wide=True)
+    with pytest.raises(ValidationError):
+        _page_numbers("10001", wide=True)

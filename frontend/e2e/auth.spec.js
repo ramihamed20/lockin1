@@ -379,12 +379,59 @@ test("forgot-password flow keeps its generic recovery response", async ({ page }
   await expect(page.getByText(/If this email is eligible, you’ll receive a message with the next steps.*check your spam folder too/)).toBeVisible();
 });
 
+test("the static signature hands off once when the first route is ready", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.setItem("lock-in.locale", "en"));
+  await mockAuth(page);
+  const session = Promise.withResolvers();
+  await page.route("**/api/v1/auth/session", async (route) => {
+    await session.promise;
+    await route.fallback();
+  });
+
+  await page.goto("/#/", { waitUntil: "domcontentloaded" });
+  const intro = page.locator("#startup-intro");
+  try {
+    await expect(intro).toHaveAttribute("data-motion", "still");
+    await expect(intro.locator(".signature-mark")).toHaveCount(1);
+    await expect(page.locator("[data-startup-pending]")).toBeAttached();
+    await expect(page.locator("#root .startup-shell")).toHaveCount(0);
+  } finally {
+    session.resolve();
+  }
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await expect(intro).toHaveCount(0);
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await expect(intro).toHaveCount(0);
+});
+
+test("the animated signature releases the ready route and replays on reload", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => localStorage.setItem("lock-in.locale", "en"));
+  await mockAuth(page);
+
+  for (const reload of [false, true]) {
+    if (reload) await page.reload({ waitUntil: "domcontentloaded" });
+    else await page.goto("/#/", { waitUntil: "domcontentloaded" });
+
+    const intro = page.locator("#startup-intro");
+    const root = page.locator("#root");
+    const heading = root.getByRole("heading", { name: "Welcome back", includeHidden: true });
+    await expect(heading).toBeVisible();
+    // The signature must never hold an already rendered form inert.
+    await expect(root).toHaveJSProperty("inert", false);
+    await page.getByLabel("Email").fill("student@example.test");
+    await expect(page.getByLabel("Email")).toHaveValue("student@example.test");
+    await expect(intro).toHaveCount(0);
+  }
+});
+
 test("a transient session failure recovers on its own without asking the reader", async ({ page }) => {
   const captured = await mockAuth(page, { sessionUser: userPayload(), sessionFailures: 2 });
   await page.goto("/#/");
   // Two backed-off retries land inside the automatic budget, so the reader is
   // kept informed and is never asked to take an action.
-  const shell = page.locator(".startup-shell");
+  const shell = page.locator(".startup-shell, [data-startup-pending]");
   await expect(shell).toContainText(/Reconnecting|Opening your study room/, { timeout: 10_000 });
   await expect(shell.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await expect(shell).toHaveCount(0, { timeout: 20_000 });
@@ -416,7 +463,7 @@ test("a persistent session failure stops retrying and offers a retry that works"
 
   await retry.click();
   await expect(retry).toHaveCount(0, { timeout: 20_000 });
-  await expect(shell).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator(".startup-shell, [data-startup-pending]")).toHaveCount(0, { timeout: 20_000 });
   expect(captured.sessionRequests).toBe(5);
 });
 
@@ -442,7 +489,7 @@ test("an offline start explains itself and recovers when the connection returns"
     window.__forcedOffline = false;
     window.dispatchEvent(new Event("online"));
   });
-  await expect(page.locator(".startup-shell")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator(".startup-shell, [data-startup-pending]")).toHaveCount(0, { timeout: 20_000 });
   expect(captured.sessionRequests).toBe(2);
 });
 
@@ -464,7 +511,7 @@ test("the standalone PWA rechecks its session on foreground after a network hand
 
   disconnected = false;
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(shell).toHaveCount(0);
+  await expect(page.locator(".startup-shell, [data-startup-pending]")).toHaveCount(0);
   expect(captured.sessionRequests).toBe(2);
 });
 
@@ -1438,9 +1485,12 @@ test("Google switched off on this deployment is shown as unavailable, not broken
   expect(captured.oauthStarts).toHaveLength(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
+  // The visible form must be interactive, not held inert by the startup signature.
+  await expect(page.locator("#root")).toHaveJSProperty("inert", false);
   // Email and password still sign in.
   await page.getByLabel("Email").fill("student@example.test");
   await page.getByLabel("Password", { exact: true }).fill("Lock-in-test-pass-2026");
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("Lock-in-test-pass-2026");
   await page.getByRole("button", { name: "Log in" }).first().click();
   await expect.poll(() => captured.logins).toBe(1);
 });

@@ -1,8 +1,11 @@
+import { WrittenExamSettings, WrittenExamStudio, WrittenExamSubjects } from "./admin/WrittenExamStudio.jsx";
+import WrittenBank from "./admin/WrittenBank.jsx";
+import QuestionChecks from "../features/admin/content/QuestionChecks.jsx";
 import { StudyAssistancePanel } from "./admin/StudyAssistancePanel.jsx";
+import { PageCoveragePanel } from "./admin/PageCoveragePanel.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { SheetTranslationEditor } from "./admin/SheetTranslationEditor.jsx";
-import { bankPageNumbers } from "../lib/activeStudyPages.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { adminControlApi } from "../api/adminControl.js";
 import { managementApi } from "../api/management.js";
@@ -10,15 +13,16 @@ import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel, RadioGroup, RadioOption, Tab, TabList } from "../components/ui/index.jsx";
 import { useAsyncData, useDebouncedValue } from "../hooks/useAsyncData.js";
 import { hasOperationalCapability } from "../lib/authz.js";
-import { buildActiveStudyJsonPrompt } from "../lib/activeStudyPrompt.js";
 import { copyTextToClipboard } from "../lib/clipboard.js";
 import { Icon } from "../lib/icons.jsx";
 import { formatDateTime, formatNumber } from "../lib/i18n.js";
 import { readinessSummary, sheetReadiness } from "../lib/sheetReadiness.js";
 import { AllQuestionsPanel } from "./admin/AllQuestionsPanel.jsx";
-import { ExclusionField } from "./admin/ExclusionField.jsx";
 import { PracticeSetEditor, PracticeSetList } from "./admin/PracticePanel.jsx";
+import { AdminNotice, humanize } from "../features/admin/content/shared.jsx";
 import "./admin-active-study.css";
+
+const ActiveStudySettings = lazy(() => import("../features/admin/content/ActiveStudySettings.jsx"));
 
 const EDITIONS = [
   ["university", "University Sheet"],
@@ -28,6 +32,7 @@ const EDITIONS = [
 const CONTENT_AREAS = [
   ["sheets", "Sheets", "content.view", "file"],
   ["questions", "Questions", "assessments.view", "file-question"],
+  ["written", "Written Questions", "assessments.view", "file-question"],
   ["practice", "Practice", "content.view", "brain"],
   ["imports", "Import history", "assessments.view", "activity"]
 ];
@@ -60,27 +65,11 @@ function studyOptions(subjects, field) {
   return [...options.values()];
 }
 
-function humanize(value) {
-  return String(value || "Not available").replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
 function bytes(value) {
   const size = Number(value);
   if (!Number.isFinite(size)) return "—";
   if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`;
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function AdminNotice({ error = null, message = "" }) {
-  if (!error && !message) return null;
-  const importErrors = Array.isArray(error?.payload?.errors) ? error.payload.errors : [];
-  // useAsyncData reports load failures as strings; request handlers pass the
-  // error object. Both must show their text, never an empty red box.
-  const text = typeof error === "string" ? error : error?.message || (error ? "Something went wrong. Try again." : message);
-  return <div className={`form-alert ${error ? "error" : "success"}`} role={error ? "alert" : "status"}>
-    {text}
-    {importErrors.slice(0, 8).map((item, index) => <small key={`${item.index}-${item.field}-${index}`}>Question {Number(item.index) + 1 || "batch"} · {item.field}: {item.message}</small>)}
-  </div>;
 }
 
 /**
@@ -143,6 +132,8 @@ function HierarchyBreadcrumb({ subject, onBack = null, sheetTitle = "" }) {
 }
 
 export default function AdminContentManagement({ operationsSession, initialArea = "sheets" }) {
+  const ar = useI18n().locale === "ar";
+  const labels = { sheets: "الشيتات", questions: "الأسئلة", written: "الأسئلة الكتابية", practice: "التدريب", imports: "سجل الاستيراد" };
   const visible = CONTENT_AREAS.filter(([, , capability]) => hasOperationalCapability(operationsSession, capability));
   const [area, setArea] = useState(initialArea);
   const active = visible.some(([key]) => key === area) ? area : visible[0]?.[0];
@@ -150,10 +141,11 @@ export default function AdminContentManagement({ operationsSession, initialArea 
   return <section className="admin-content-shell">
     <header className="admin-content-header">
       {/* The Studio top bar already names this area and owns the page h1. */}
-      <TabList label="Content management areas" variant="tint" value={active} onChange={setArea}>{visible.map(([key, label, , icon]) => <Tab key={key} value={key}><Icon name={icon} size={17} />{label}</Tab>)}</TabList>
+      <TabList label={ar ? "أدوات المحتوى" : "Content management areas"} variant="tint" value={active} onChange={setArea}>{visible.map(([key, label, , icon]) => <Tab key={key} value={key}><Icon name={icon} size={17} />{ar ? labels[key] ?? label : label}</Tab>)}</TabList>
     </header>
     {active === "sheets" && <SheetsArea canManage={hasOperationalCapability(operationsSession, "content.manage")} canManageQuestions={hasOperationalCapability(operationsSession, "assessments.manage")} />}
     {active === "questions" && <QuestionsArea canManage={hasOperationalCapability(operationsSession, "assessments.manage")} />}
+    {active === "written" && <WrittenArea canManage={hasOperationalCapability(operationsSession, "assessments.manage")} canViewSettings={hasOperationalCapability(operationsSession, "configuration.view")} canManageSettings={hasOperationalCapability(operationsSession, "configuration.manage")} />}
     {active === "practice" && <PracticeArea canManage={hasOperationalCapability(operationsSession, "content.manage")} />}
     {active === "imports" && <ImportHistory canManage={hasOperationalCapability(operationsSession, "assessments.manage")} />}
   </section>;
@@ -189,6 +181,18 @@ function SubjectBrowser({ onSelect, purpose = "sheets" }) {
   </section>;
 }
 
+function WrittenArea({ canManage, canViewSettings, canManageSettings }) {
+  const { locale } = useI18n();
+  const { params, open, back } = useContentLocation();
+  const subjectId = params.get("subject");
+  if (canViewSettings && params.get("written-settings")) return <WrittenExamSettings canManage={canManageSettings} onBack={() => back("written-settings")} />;
+  if (subjectId && params.get("legacy")) return <WrittenBank key={subjectId} subjectId={subjectId} canManage={canManage} onBack={() => back("legacy")} />;
+  return <>
+    {canViewSettings && <button className="btn btn-soft" type="button" onClick={() => open("written-settings", "1")}>{locale.startsWith("ar") ? "إعدادات التصحيح واستهلاك AI" : "Grading settings and AI usage"}</button>}
+    {subjectId ? <WrittenExamStudio key={subjectId} subjectId={subjectId} canManage={canManage} onBack={() => back("subject")} onLegacy={() => open("legacy", "1")} /> : <WrittenExamSubjects onSelect={(id) => open("subject", id)} />}
+  </>;
+}
+
 function PracticeArea({ canManage }) {
   const { params, open, back } = useContentLocation();
   const subjectId = params.get("subject"); const setId = params.get("set");
@@ -205,6 +209,7 @@ function SheetsArea({ canManage, canManageQuestions = false }) {
 }
 
 function SheetList({ subject, canManage, canManageQuestions = false, onBack, selectMode = false, onSelectSheet = null }) {
+  const ar = useI18n().locale === "ar";
   const [status, setStatus] = useState(""); const [query, setQuery] = useState(""); const [createOpen, setCreateOpen] = useState(false); const [message, setMessage] = useState(""); const [attentionOnly, setAttentionOnly] = useState(false);
   const searchQuery = useDebouncedValue(query.trim());
   const catalog = useAsyncData(() => adminControlApi.contentSubjects({}), []);
@@ -212,9 +217,9 @@ function SheetList({ subject, canManage, canManageQuestions = false, onBack, sel
   const subjectInfo = (catalog.data?.results || []).find((item) => item.id === subject.id) || { ...subject, title: data.data?.subject?.title || subject.title };
   return <section className="admin-content-section">
     <HierarchyBreadcrumb subject={subjectInfo} onBack={onBack} />
-    <div className="admin-content-toolbar"><div><h2>{data.data?.subject?.title || subject.title || "Subject"}</h2><p>{selectMode ? "Choose a sheet to manage its questions." : "Published order is shared with the student Materials view."}</p></div>{canManage && !selectMode && <button className="btn btn-primary" type="button" onClick={() => setCreateOpen((value) => !value)}><Icon name="plus" size={17} />{createOpen ? "Close" : "Add sheet"}</button>}</div>
+    <div className="admin-content-toolbar"><div><h2>{data.data?.subject?.title || subject.title || "Subject"}</h2><p>{selectMode ? "Choose a sheet to manage its questions." : "Published order is shared with the student Materials view."}</p></div>{canManage && !selectMode && <button className="btn btn-primary" type="button" onClick={() => setCreateOpen((value) => !value)}><Icon name="plus" size={17} />{createOpen ? (ar ? "إغلاق" : "Close") : (ar ? "إضافة شيت" : "Add sheet")}</button>}</div>
     {message && <AdminNotice message={message} />}
-    {createOpen && <AddSheetForm subject={{ ...subject, title: data.data?.subject?.title || subject.title || "this subject" }} onCreated={() => { setCreateOpen(false); setMessage("Sheet saved successfully."); data.reload(); }} />}
+    {createOpen && <AddSheetForm subject={{ ...subject, title: data.data?.subject?.title || subject.title || "this subject" }} onCreated={() => { setCreateOpen(false); setMessage(ar ? "تم حفظ الشيت." : "Sheet saved successfully."); data.reload(); }} />}
     <div className="admin-content-filters"><label className="field"><span>Search sheets</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-busy={data.refreshing || undefined} /></label><label className="field"><span>Status</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All</option>{["draft", "in_review", "published", "rejected", "archived"].map((value) => <option key={value} value={value}>{humanize(value)}</option>)}</select></label></div>
     {data.data && !selectMode && <ReadinessBar sheets={data.data.results} attentionOnly={attentionOnly} onToggle={() => setAttentionOnly((value) => !value)} />}
     {data.loading ? <LoadingPanel variant="admin-list" /> : data.error ? <ErrorPanel message={data.errorDetails || data.error} onRetry={data.reload} /> : <div className={`admin-sheet-list${data.refreshing ? " is-refreshing" : ""}`}>{visibleSheets(data.data.results, attentionOnly && !selectMode).length ? visibleSheets(data.data.results, attentionOnly && !selectMode).map((sheet) => selectMode ? <button className="admin-sheet-select" type="button" key={sheet.id} onClick={() => onSelectSheet?.(sheet)}><span><strong>{sheet.title}</strong><small>{sheet.question_count} questions · {sheet.published_question_count ?? 0} live to students · {humanize(sheet.workflow_status)}</small></span><Icon name="chevron-right" size={18} /></button> : <SheetRow key={sheet.id} sheet={sheet} sheets={data.data.results} index={data.data.results.indexOf(sheet)} subject={subjectInfo} canManage={canManage} canManageQuestions={canManageQuestions} onChanged={data.reload} />) : attentionOnly ? <EmptyState title="Nothing needs attention" text="Every sheet in this view is ready or a draft by choice." /> : <EmptyState title="No sheets in this view" text="Change the filters or add the first PDF sheet." />}</div>}
@@ -238,93 +243,116 @@ function ReadinessBar({ sheets, attentionOnly, onToggle }) {
 }
 
 function AddSheetForm({ subject, onCreated }) {
+  const ar = useI18n().locale === "ar";
+  const t = (en, arabic) => ar ? arabic : en;
+  const [review, setReview] = useState(false);
   const [title, setTitle] = useState("");
-  const [position, setPosition] = useState(0);
-  const [status, setStatus] = useState("published");
-  const [notify, setNotify] = useState(true);
+  const [position, setPosition] = useState("0");
+  const [publish, setPublish] = useState(false);
+  const [notify, setNotify] = useState(false);
   const [allowDownload, setAllowDownload] = useState(false);
   const [blockFileExport, setBlockFileExport] = useState(false);
   const [file, setFile] = useState(null);
   const [summaryFile, setSummaryFile] = useState(null);
-  const [pending, setPending] = useState(false);
   const [phase, setPhase] = useState("");
   const [error, setError] = useState(null);
+  const requestRunning = useRef(false);
+  const uploaded = useRef(new WeakMap());
+
+  function choose(event, setFileValue) {
+    const next = event.target.files?.[0] || null;
+    if (next && (!/\.pdf$/i.test(next.name) || (next.type && next.type !== "application/pdf") || next.size > 50 * 1024 * 1024)) {
+      event.target.value = "";
+      setFileValue(null);
+      setError(new Error(t("Choose a PDF up to 50 MB.", "اختر ملف PDF بحجم لا يتجاوز 50 ميغابايت.")));
+      return;
+    }
+    setFileValue(next);
+    setError(null);
+  }
+
+  async function upload(pdf) {
+    if (!pdf) return null;
+    if (uploaded.current.has(pdf)) return uploaded.current.get(pdf);
+    const result = await managementApi.uploadFile({ kind: "pdf", file: pdf });
+    uploaded.current.set(pdf, result.id);
+    return result.id;
+  }
 
   async function submit(event) {
     event.preventDefault();
-    if (!file || pending) return;
-    setPending(true);
+    if (requestRunning.current || !file || !title.trim()) return;
+    if (!review) { setReview(true); setError(null); return; }
+    requestRunning.current = true;
     setError(null);
     try {
-      setPhase("Uploading and validating PDF…");
-      const [managed, summaryManaged] = await Promise.all([
-        managementApi.uploadFile({ kind: "pdf", file }),
-        summaryFile ? managementApi.uploadFile({ kind: "pdf", file: summaryFile }) : Promise.resolve(null)
-      ]);
-      setPhase("Saving sheet…");
+      setPhase(t("Uploading PDF files…", "جارٍ رفع ملفات PDF…"));
+      const primaryId = await upload(file);
+      const summaryId = await upload(summaryFile);
+      setPhase(t("Saving sheet…", "جارٍ حفظ الشيت…"));
       await adminControlApi.createSheet(subject.id, {
-        title,
-        primary_file_id: managed.id,
-        summary_file_id: summaryManaged?.id || null,
+        title: title.trim(),
+        primary_file_id: primaryId,
+        summary_file_id: summaryId,
         position: Number(position),
-        publish: status === "published",
-        notify_students: status === "published" && notify,
-        allow_download: allowDownload,
+        publish,
+        notify_students: publish && notify,
+        allow_download: allowDownload && !blockFileExport,
         block_file_export: blockFileExport
       });
       onCreated();
     } catch (requestError) {
       setError(requestError);
     } finally {
-      setPending(false);
+      requestRunning.current = false;
       setPhase("");
     }
   }
 
-  function choose(event) {
-    const next = event.target.files?.[0] || null;
-    if (next && (next.type !== "application/pdf" || !next.name.toLowerCase().endsWith(".pdf"))) {
-      setError(new Error("Choose a valid PDF file."));
-      setFile(null);
-      return;
-    }
-    if (next && next.size > 50 * 1024 * 1024) {
-      setError(new Error("The PDF exceeds the 50 MB upload limit."));
-      setFile(null);
-      return;
-    }
-    setFile(next);
-    setError(null);
-  }
-
-  function chooseSummary(event) {
-    const next = event.target.files?.[0] || null;
-    if (next && (next.type !== "application/pdf" || !next.name.toLowerCase().endsWith(".pdf"))) {
-      setError(new Error("Choose a valid summary PDF file."));
-      setSummaryFile(null);
-      return;
-    }
-    if (next && next.size > 50 * 1024 * 1024) {
-      setError(new Error("The summary PDF exceeds the 50 MB upload limit."));
-      setSummaryFile(null);
-      return;
-    }
-    setSummaryFile(next);
-    setError(null);
-  }
-
-  return (
-    <form className="admin-sheet-form" onSubmit={submit}>
-      <div className="admin-form-heading"><div><h3>Add sheet to {subject.title}</h3><p>The subject is fixed by this page and is never read from the file name. A draft is visible here and to no student.</p></div><span className="pill">Students see published sheets only</span></div>
-      <div className="admin-form-grid"><label className="field"><span>Sheet name</span><input value={title} maxLength={220} required onChange={(event) => setTitle(event.target.value)} placeholder="Cell" /></label><label className="field"><span>Order / position</span><input type="number" min="0" max="1000000" value={position} onChange={(event) => setPosition(Number(event.target.value))} /></label><label className="field"><span>Status</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="draft">Draft</option><option value="published">Published</option></select></label></div>
-      <label className="admin-file-drop"><span className="stat-icon"><Icon name="file" /></span><span><strong>{file ? file.name : "Choose PDF"}</strong><small>{file ? `${bytes(file.size)} · application/pdf` : "PDF only · maximum 50 MB · server signature validation"}</small></span><input type="file" accept="application/pdf,.pdf" required onChange={choose} /></label>
-      <label className="admin-file-drop admin-summary-file-drop"><span className="stat-icon"><Icon name="book-open" /></span><span><strong>{summaryFile ? summaryFile.name : "Choose Sheet Summary PDF"}</strong><small>{summaryFile ? `${bytes(summaryFile.size)} · application/pdf` : "Optional · Normal Mode only · no Active Study"}</small></span><input type="file" accept="application/pdf,.pdf" onChange={chooseSummary} /></label>
-      <div className="admin-form-checks"><label className="check-row"><input type="checkbox" checked={allowDownload} disabled={blockFileExport} onChange={(event) => setAllowDownload(event.target.checked)} /> Allow student download</label><label className="check-row"><input type="checkbox" checked={blockFileExport} onChange={(event) => setBlockFileExport(event.target.checked)} /> Block PDF downloads &amp; exports for this sheet and its future editions</label><label className="check-row"><input type="checkbox" checked={notify} disabled={status !== "published"} onChange={(event) => setNotify(event.target.checked)} /> Notify students after publishing</label></div>
-      {pending && <div className="admin-upload-status" role="status"><progress />{phase}</div>}
-      <AdminNotice error={error} />
-      <button className="btn btn-primary" type="submit" disabled={!file || pending}>{pending ? "Working…" : status === "published" ? "Upload & publish" : "Save as draft"}</button>
-    </form>
-  );
+  return <form className="admin-sheet-form a3-authoring" onSubmit={submit}>
+    <div className="a3-authoring-heading"><h3>{t("Add sheet", "إضافة شيت")}</h3><span>{subject.title}</span></div>
+    <ol className="a3-authoring-steps" aria-label={t("Sheet steps", "خطوات إضافة الشيت")}>
+      <li aria-current={!review ? "step" : undefined}>{t("Files and title", "الملفات واسم الشيت")}</li>
+      <li aria-current={review ? "step" : undefined}>{t("Review and visibility", "المراجعة والظهور للطلبة")}</li>
+    </ol>
+    <fieldset disabled={Boolean(phase)} className={review ? "a3-authoring-fields is-hidden" : "a3-authoring-fields"}>
+      <label className="field"><span>{t("Sheet title", "اسم الشيت")}</span>
+        <input value={title} maxLength={220} required onChange={event => setTitle(event.target.value)} />
+      </label>
+      <div className="a3-pdf-pair">
+        {[[file, setFile, t("Main PDF", "ملف الشيت")], [summaryFile, setSummaryFile, t("Summary PDF (optional)", "ملف الملخص (اختياري)")]].map(([pdf, setter, label], index) =>
+          <label className="a3-upload-field" key={label}>
+            <Icon name={index === 0 ? "file" : "book-open"} size={22} aria-hidden="true" />
+            <strong>{label}</strong>
+            {pdf && <small dir="auto">{pdf.name} · {bytes(pdf.size)}</small>}
+            <input type="file" aria-label={label} accept="application/pdf,.pdf" onChange={event => choose(event, setter)} />
+          </label>)}
+      </div>
+    </fieldset>
+    {review && <fieldset className="a3-authoring-fields" disabled={Boolean(phase)}>
+      <div className="a3-review-context"><strong dir="auto">{title.trim()}</strong><span dir="auto">{file?.name}</span>{summaryFile && <small dir="auto">{summaryFile.name}</small>}</div>
+      <label className="field"><span>{t("Student visibility", "الظهور للطلبة")}</span>
+        <select value={publish ? "published" : "draft"} onChange={event => setPublish(event.target.value === "published")}>
+          <option value="draft">{t("Draft — admin only", "مسودة للإدارة")}</option>
+          <option value="published">{t("Publish to eligible students", "نشر للطلبة المستحقين")}</option>
+        </select>
+      </label>
+      {publish && <label className="check-row"><input type="checkbox" checked={notify} onChange={event => setNotify(event.target.checked)} />{t("Notify students", "إشعار الطلبة")}</label>}
+      <details className="a3-authoring-options"><summary>{t("Order and file permissions", "الترتيب وصلاحيات الملف")}</summary>
+        <label className="field"><span>{t("Position", "ترتيب الشيت")}</span><input type="number" min="0" max="1000000" required value={position} onChange={event => setPosition(event.target.value)} /></label>
+        <label className="check-row"><input type="checkbox" checked={allowDownload && !blockFileExport} disabled={blockFileExport} onChange={event => setAllowDownload(event.target.checked)} />{t("Allow student downloads", "السماح للطلبة بالتحميل")}</label>
+        <label className="check-row"><input type="checkbox" checked={blockFileExport} onChange={event => setBlockFileExport(event.target.checked)} />{t("Block downloads and exports for all editions", "منع التحميل والتصدير لكل النسخ")}</label>
+      </details>
+    </fieldset>}
+    {phase && <div className="admin-upload-status" role="status"><progress />{phase}</div>}
+    <AdminNotice error={error} />
+    <div className="a3-authoring-actions">
+      {review && <button className="btn btn-soft" type="button" disabled={Boolean(phase)} onClick={() => setReview(false)}>{t("Back to files", "رجوع للملفات")}</button>}
+      <button className="btn btn-primary" type="submit" disabled={!file || !title.trim() || Boolean(phase)}>
+        {review ? publish ? t("Upload and publish", "رفع ونشر الشيت") : t("Save as draft", "حفظ مسودة") : t("Review sheet", "مراجعة الشيت")}
+      </button>
+    </div>
+  </form>;
 }
 
 /** Picks which edition the sheet controls below it act on. */
@@ -347,7 +375,7 @@ function SheetRow({ sheet, sheets, index, subject, canManage, canManageQuestions
   // server whenever the sheet itself changes (a reorder renumbers positions);
   // otherwise Save details could send a stale position and undo the move.
   useEffect(() => { setTitle(sheet.title); setPosition(sheet.position); }, [sheet.revision, sheet.title, sheet.position]);
-  async function run(action, target = null, placement = null) { if (pending) return; setPending(action); setError(null); try { if (action === "replace") { const managed = await managementApi.uploadFile({ kind: "pdf", file: replacement }); if (edition === "lockin") await adminControlApi.replaceSheetLockinPdf(sheet.id, { expected_revision: sheet.revision, lockin_file_id: managed.id }); else await adminControlApi.replaceSheetPdf(sheet.id, { expected_revision: sheet.revision, primary_file_id: managed.id, notify_students: false }); setReplacement(null); } else if (action === "replace-summary") { const managed = await managementApi.uploadFile({ kind: "pdf", file: summaryReplacement }); await adminControlApi.replaceSheetSummaryPdf(sheet.id, { expected_revision: sheet.revision, summary_file_id: managed.id }, edition); setSummaryReplacement(null); } else if (action === "remove-summary") await adminControlApi.removeSheetSummaryPdf(sheet.id, sheet.revision, edition); else if (action === "remove-lockin") await adminControlApi.removeSheetLockinPdf(sheet.id, sheet.revision); else if (action === "reorder") await adminControlApi.reorderSheet(sheet.id, { expected_revision: sheet.revision, target_sheet_id: target.id, placement }); else if (action === "remove-pdf") await adminControlApi.removeSheetPdf(sheet.id, sheet.revision); else if (action === "delete") await adminControlApi.deleteSheet(sheet.id); else if (action === "details") await adminControlApi.updateSheet(sheet.id, { expected_revision: sheet.revision, title: title.trim(), position: Number(position) }); else if (action === "block-export" || action === "unblock-export") await adminControlApi.updateSheet(sheet.id, { expected_revision: sheet.revision, block_file_export: action === "block-export" }); else await adminControlApi.sheetAction(sheet.id, { expected_revision: sheet.revision, action, notify_students: false }); setConfirm(null); onChanged(); } catch (requestError) { setError(requestError); } finally { setPending(""); } }
+  async function run(action, target = null, placement = null) { if (pending) return; setPending(action); setError(null); try { if (action === "replace") { const managed = await managementApi.uploadFile({ kind: "pdf", file: replacement }); if (edition === "lockin") await adminControlApi.replaceSheetLockinPdf(sheet.id, { expected_revision: sheet.revision, lockin_file_id: managed.id }); else await adminControlApi.replaceSheetPdf(sheet.id, { expected_revision: sheet.revision, primary_file_id: managed.id, notify_students: false }); setReplacement(null); } else if (action === "replace-summary") { const managed = await managementApi.uploadFile({ kind: "pdf", file: summaryReplacement }); await adminControlApi.replaceSheetSummaryPdf(sheet.id, { expected_revision: sheet.revision, summary_file_id: managed.id }, edition); setSummaryReplacement(null); } else if (action === "remove-summary") await adminControlApi.removeSheetSummaryPdf(sheet.id, sheet.revision, edition); else if (action === "remove-lockin") await adminControlApi.removeSheetLockinPdf(sheet.id, sheet.revision); else if (action === "reorder") await adminControlApi.reorderSheet(sheet.id, { expected_revision: sheet.revision, target_sheet_id: target.id, placement }); else if (action === "remove-pdf") await adminControlApi.removeSheetPdf(sheet.id, sheet.revision); else if (action === "delete") await adminControlApi.deleteSheet(sheet.id); else if (action === "details") await adminControlApi.updateSheet(sheet.id, { expected_revision: sheet.revision, title: title.trim(), position: Number(position) }); else if (action === "exam-classification") await adminControlApi.updateSheet(sheet.id, { expected_revision: sheet.revision, exam_classification: target }); else if (action === "block-export" || action === "unblock-export") await adminControlApi.updateSheet(sheet.id, { expected_revision: sheet.revision, block_file_export: action === "block-export" }); else await adminControlApi.sheetAction(sheet.id, { expected_revision: sheet.revision, action, notify_students: false }); setConfirm(null); onChanged(); } catch (requestError) { setError(requestError); } finally { setPending(""); } }
   const editionRow = (Array.isArray(sheet.editions) ? sheet.editions : []).find((item) => item.edition === edition) || {};
   const readiness = sheetReadiness(sheet);
   const editionLabel = EDITIONS.find(([key]) => key === edition)?.[1] || "Sheet";
@@ -368,12 +396,13 @@ function SheetRow({ sheet, sheets, index, subject, canManage, canManageQuestions
           <summary>Open control center <Icon name="chevron-right" size={17} /></summary>
           <HierarchyBreadcrumb subject={subject} sheetTitle={sheet.title} />
           <TabList className="admin-sheet-control-tabs" label="Sheet control center" variant="tint" value={manageTab} onChange={setManageTab}>
-            {[['overview', 'Overview'], ['files', 'Files'], ['translation', 'Arabic translation'], ['questions', 'Questions'], ['active-study', 'Active Study'], ['all-questions', 'All Questions'], ['study-assistance', t('studyCompanion.admin.title')], ['publication', 'Publication'], ['danger', 'Danger Zone']].map(([key, label]) => <Tab key={key} value={key}>{label}</Tab>)}
+            {[['overview', 'Overview'], ['page-coverage', 'Content Readiness'], ['files', 'Files'], ['translation', 'Arabic translation'], ['questions', 'Questions'], ['active-study', 'Active Study'], ['all-questions', 'All Questions'], ['study-assistance', t('studyCompanion.admin.title')], ['publication', 'Publication'], ['danger', 'Danger Zone']].map(([key, label]) => <Tab key={key} value={key}>{label}</Tab>)}
           </TabList>
           <div className="admin-sheet-control">
             {manageTab === "overview" && <section className="admin-control-section" aria-labelledby={`sheet-overview-${sheet.id}`}>
               <div className="admin-control-heading"><div><h4 id={`sheet-overview-${sheet.id}`}>{sheet.title}</h4><p>{subject.title || "Subject"} · {subject.college_title || "College not labelled"} · {subject.specialty_title || "Specialty not labelled"} · {subject.academic_year_title || "Year not labelled"}</p></div><span className={`pill status-${sheet.workflow_status}`}>{humanize(sheet.workflow_status)}</span></div>
               <SheetReadiness readiness={readiness} />
+              <label>Exam classification / تصنيف الامتحان <select value={sheet.exam_classification || "unclassified"} disabled={Boolean(pending)} onChange={(event) => void run("exam-classification", event.target.value)}><option value="unclassified">غير محدد</option><option value="midterm">نصفي</option><option value="final">نهائي</option><option value="both">نصفي ونهائي</option></select></label>
               <dl className="admin-control-summary">
                 <div><dt>University Sheet</dt><dd>{sheet.pdf ? `${sheet.pdf.page_count || "—"} pages` : "Missing PDF"}</dd></div>
                 <div><dt>Lock-in Edition</dt><dd>{(sheet.editions || []).find((item) => item.edition === "lockin")?.available ? "Available" : "Not added"}</dd></div>
@@ -397,6 +426,8 @@ function SheetRow({ sheet, sheets, index, subject, canManage, canManageQuestions
                 <button className="btn btn-soft compact" type="button" disabled={Boolean(pending) || index === sheets.length - 1} onClick={() => run("reorder", sheets[index + 1], "after")}><Icon name="chevron-down" size={15} />Move down</button>
               </div>
             </section>}
+
+            {manageTab === "page-coverage" && <PageCoveragePanel sheet={sheet} />}
 
             {manageTab === "files" && <section className="admin-control-section" aria-label="Sheet files">
               <EditionTabs sheet={sheet} edition={edition} onChange={(next) => { setEdition(next); setReplacement(null); setSummaryReplacement(null); setError(null); }} />
@@ -423,7 +454,7 @@ function SheetRow({ sheet, sheets, index, subject, canManage, canManageQuestions
 
             {manageTab === "active-study" && <section className="admin-control-section" aria-label="Active Study administration">
               <EditionTabs sheet={sheet} edition={edition} onChange={(next) => { setEdition(next); setError(null); }} />
-              {edition === "lockin" && !editionRow.available ? <p className="form-alert">Add the Lock-in Edition PDF in Files before configuring Active Study for it.</p> : <ActiveStudySettings key={edition} sheet={sheet} edition={edition} onSaved={onChanged} />}
+              {edition === "lockin" && !editionRow.available ? <p className="form-alert">Add the Lock-in Edition PDF in Files before configuring Active Study for it.</p> : <Suspense fallback={<LoadingPanel />}><ActiveStudySettings key={edition} sheet={sheet} edition={edition} onSaved={onChanged} /></Suspense>}
             </section>}
 
             {manageTab === "all-questions" && <section className="admin-control-section" aria-label="All Questions">
@@ -455,153 +486,29 @@ function SheetRow({ sheet, sheets, index, subject, canManage, canManageQuestions
   );
 }
 
-/** Reads the API envelope's field map so each input can show its own error. */
-function fieldErrorMap(error) {
-  const fields = error && typeof error === "object" && error.fields && typeof error.fields === "object" ? error.fields : null;
-  if (!fields) return {};
-  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, Array.isArray(value) ? String(value[0]) : String(value)]));
-}
-
-function FieldError({ errors, field }) {
-  if (!errors[field]) return null;
-  return <small className="form-alert error" role="alert">{errors[field]}</small>;
-}
-
-/** Sends a page-boundary field only when it holds a real value, so a blank or half-loaded form never clears a saved setting. */
-function activeStudyBoundaryBody(form) {
-  const body = {};
-  for (const key of ["total_pdf_pages", "excluded_start_pages", "excluded_end_pages"]) {
-    const raw = String(form[key] ?? "").trim();
-    if (raw !== "" && Number.isFinite(Number(raw))) body[key] = Number(raw);
-  }
-  return body;
-}
-
-function activeStudySettingsBody(form, edition) {
-  const body = activeStudyBoundaryBody(form);
-  if (edition === "university") {
-    for (const key of ["questions_per_checkpoint", "final_exam_questions"]) {
-      const raw = String(form[key] ?? "").trim();
-      if (raw !== "" && Number.isInteger(Number(raw))) body[key] = Number(raw);
-    }
-  }
-  return body;
-}
-
-function ActiveStudySettings({ sheet, edition = "university", onSaved }) {
-  const data = useAsyncData(() => adminControlApi.activeStudySettings(sheet.id, edition), [sheet.id, edition]);
-  const [form, setForm] = useState(null); const [pending, setPending] = useState(false); const [error, setError] = useState(null); const [confirm, setConfirm] = useState(false);
-  const [preview, setPreview] = useState({ plan: null, error: null, loading: false });
-  useEffect(() => { if (data.data) setForm({ enabled: Boolean(data.data.enabled), total_pdf_pages: data.data.total_pdf_pages ?? "", excluded_start_pages: data.data.excluded_start_pages ?? 0, excluded_end_pages: data.data.excluded_end_pages ?? 0, questions_per_checkpoint: data.data.questions_per_checkpoint ?? 15, final_exam_questions: data.data.final_exam_questions ?? 50 }); }, [data.data]);
-  const previewKey = form ? JSON.stringify(activeStudySettingsBody(form, edition)) : "";
-  useEffect(() => {
-    if (!previewKey) return undefined;
-    let cancelled = false; setPreview((current) => ({ ...current, loading: true }));
-    const timer = setTimeout(async () => {
-      try { const plan = await adminControlApi.previewActiveStudyPlan(sheet.id, JSON.parse(previewKey), edition); if (!cancelled) setPreview({ plan, error: null, loading: false }); }
-      catch (requestError) { if (!cancelled) setPreview({ plan: null, error: requestError, loading: false }); }
-    }, 250);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [sheet.id, edition, previewKey]);
-  if (data.loading || !form) return <LoadingPanel />;
-  if (data.error) return <ErrorPanel message={data.errorDetails || data.error} onRetry={data.reload} />;
-  const plan = data.data;
-  // Preview is the backend's own planner, so these parts and page ranges are exactly what Save stores.
-  const planned = preview.plan;
-  const difficulties = planned ? plan.difficulties.map((row) => ({ ...row, ...(planned.difficulties.find((item) => item.difficulty === row.difficulty) || {}) })) : plan.difficulties;
-  const totalPages = planned ? planned.total_pdf_pages : plan.total_pdf_pages;
-  const excludedTotal = planned ? planned.excluded_start_pages + planned.excluded_end_pages : (plan.excluded_start_pages || 0) + (plan.excluded_end_pages || 0);
-  const eligiblePages = planned ? planned.eligible_study_pages : plan.eligible_study_pages;
-  // Editions are compared by study pages after exclusions, never by raw PDF page counts.
-  const universityStudyPages = plan.parts_follow_university ? (planned?.university_eligible_study_pages ?? plan.university_eligible_study_pages ?? null) : null;
-  const studyPagesMatch = planned ? planned.study_pages_match_university : plan.study_pages_match_university;
-  const boundariesChanged = Number(form.total_pdf_pages || 0) !== Number(plan.total_pdf_pages || 0) || Number(form.excluded_start_pages || 0) !== Number(plan.excluded_start_pages || 0) || Number(form.excluded_end_pages || 0) !== Number(plan.excluded_end_pages || 0);
-  // A sheet nobody has configured yet opens clean; a plan that cannot be built
-  // is only reported once the admin enables it or edits a boundary, and it only
-  // blocks the save that would enable it.
-  const planBlocking = Boolean(preview.error) && (form.enabled || boundariesChanged);
-  const errors = { ...(planBlocking ? fieldErrorMap(preview.error) : {}), ...fieldErrorMap(error) };
-  function change(key, value) { setForm((current) => ({ ...current, [key]: value })); }
-  async function save(confirmed = false) {
-    if (planBlocking && form.enabled) { setError(preview.error); return; }
-    if (planned?.boundary_change_requires_confirmation && !confirmed) { setConfirm(true); return; }
-    setPending(true); setError(null);
-    try {
-      await adminControlApi.updateActiveStudySettings(sheet.id, { expected_revision: plan.revision, enabled: form.enabled, ...activeStudySettingsBody(form, edition), confirm_boundary_change: confirmed }, edition);
-      setConfirm(false); await data.reload(); onSaved();
-    } catch (requestError) { setError(requestError); } finally { setPending(false); }
-  }
-  return <section className="admin-active-study" aria-label={`Active Study settings for ${sheet.title}`}><div className="admin-form-heading"><div><h3>Active Study settings — {plan.edition_label || "University Sheet"}</h3><p>Saved page boundaries and question content are validated by the backend.{plan.parts_follow_university ? " This edition keeps the University Sheet's part count and uses the sheet's one question bank." : ""}</p></div><span className={`pill ${form.enabled ? "status-published" : "status-draft"}`}>{form.enabled ? "Enabled" : "Disabled"}</span></div><label className="check-row"><input type="checkbox" checked={form.enabled} onChange={(event) => change("enabled", event.target.checked)} /> Enable Active Study for this sheet</label><div className="admin-form-grid"><label className="field"><span>Total PDF pages</span><input type="number" inputMode="numeric" min="1" max="10000" step="1" required={form.enabled} aria-invalid={Boolean(errors.total_pdf_pages)} value={form.total_pdf_pages} onChange={(event) => change("total_pdf_pages", event.target.value)} placeholder="22" />{Boolean(plan.pdf_total_pdf_pages) && <small>Prefilled from the uploaded {plan.edition_label || "University Sheet"} PDF ({plan.pdf_total_pdf_pages} pages).</small>}{plan.total_pdf_pages_source === "pdf" && <small>Calculated from the uploaded PDF ({plan.total_pdf_pages} pages) until you set one.</small>}<FieldError errors={errors} field="total_pdf_pages" /></label><ExclusionField label="Exclude from beginning" value={form.excluded_start_pages} onChange={(value) => change("excluded_start_pages", value)} error={errors.excluded_start_pages} /><ExclusionField label="Exclude from end" value={form.excluded_end_pages} onChange={(value) => change("excluded_end_pages", value)} error={errors.excluded_end_pages} /></div>{edition === "university" && <div className="admin-form-grid"><label className="field"><span>{difficulties[0]?.question_format === "pages" ? "Questions per test (standard style)" : "Questions per Part"}</span><input type="number" min="1" max={difficulties[0]?.question_format === "pages" ? "15" : "200"} step="1" value={form.questions_per_checkpoint} onChange={(event) => change("questions_per_checkpoint", event.target.value)} /><FieldError errors={errors} field="questions_per_checkpoint" /></label><label className="field"><span>Final Exam questions</span><input type="number" min="1" max="200" step="1" value={form.final_exam_questions} onChange={(event) => change("final_exam_questions", event.target.value)} /><FieldError errors={errors} field="final_exam_questions" /></label></div>}{totalPages != null && !preview.error && <div className="admin-active-study-summary"><strong>Total pages: {totalPages}</strong><span>Excluded: {excludedTotal}</span><span>Study pages: {eligiblePages}</span>{universityStudyPages != null && <span>University study pages: {universityStudyPages}</span>}<span>{boundariesChanged ? "Previewing unsaved boundaries" : "Saved boundaries"}</span></div>}{plan.parts_follow_university && studyPagesMatch === false && <p className="form-alert">This edition has a different number of study pages than the University Sheet. It keeps the same questions and part count, split evenly across its own study pages; exclude pages here if its study range should match.</p>}{plan.settings_inherited && <p className="form-alert">Following the University Sheet: Active Study is on and every page of this PDF is studied. Save to set this edition&apos;s own excluded pages.</p>}{planBlocking && !Object.keys(fieldErrorMap(preview.error)).length && <AdminNotice error={preview.error} />}<div className="admin-active-study-plans">{difficulties.map((difficulty) => <ActiveStudyDifficultyContent key={difficulty.difficulty} sheet={sheet} edition={edition} settingsRevision={plan.revision} difficulty={difficulty} activeStudyEnabled={plan.enabled} sharedBank={Boolean(plan.parts_follow_university)} onContentChanged={data.reload} />)}</div>{planned?.boundary_change_requires_confirmation && <p className="form-alert">Changing excluded pages changes Active Study part boundaries. Existing question configuration may no longer match this sheet.</p>}{!Object.keys(fieldErrorMap(error)).length && <AdminNotice error={error} />}<button className="btn btn-primary compact" type="button" disabled={pending || preview.loading || (planBlocking && form.enabled)} onClick={() => save()}>{pending ? "Saving…" : "Save Active Study settings"}</button><ConfirmDialog busy={Boolean(pending)} open={confirm} title="Update Active Study boundaries?" message="Changing these boundaries may make existing question configuration incompatible. Existing JSON is retained and will be marked Needs Review when its structure no longer matches." confirmLabel={pending ? "Saving…" : "Save changes"} onCancel={() => setConfirm(false)} onConfirm={() => save(true)} /></section>;
-}
-
-function ActiveStudyDifficultyContent({ sheet, edition = "university", settingsRevision = 0, difficulty, activeStudyEnabled, sharedBank = false, onContentChanged }) {
-  const data = useAsyncData(() => adminControlApi.activeStudyQuestions(sheet.id, difficulty.difficulty, edition), [sheet.id, difficulty.difficulty, edition, settingsRevision]);
-  const [editor, setEditor] = useState(false); const [preview, setPreview] = useState(false); const [confirmDelete, setConfirmDelete] = useState(false); const [pending, setPending] = useState(false); const [error, setError] = useState(null);
-  const fallback = difficulty.content || { status: "not_configured", checkpoint_question_count: 0, checkpoint_question_target: difficulty.number_of_parts * difficulty.questions_per_checkpoint, final_exam_question_count: 0, final_exam_question_target: difficulty.final_exam_questions, revision: 0 };
-  const content = data.data?.content || fallback;
-  const readinessReason = content.readiness?.reason || difficulty.readiness?.reason || "Questions have not been configured.";
-  const pageBank = difficulty.question_format === "pages";
-  const targetQuestions = pageBank ? 15 : difficulty.questions_per_checkpoint;
-  const displayRanges = pageBank ? bankPageNumbers(difficulty.page_ranges).map((page) => ({ part: page, start_page: page, end_page: page })) : difficulty.page_ranges;
-  const payloadParts = pageBank ? (data.data?.content?.payload?.pages || []).map((page) => ({ part: page.page, questions: page.questions })) : (data.data?.content?.payload?.parts || []);
-  const completeAggregate = Number(content.checkpoint_question_count) >= Number(content.checkpoint_question_target);
-  const partCount = (part) => payloadParts.length ? payloadParts.find((item) => Number(item.part) === Number(part))?.questions?.length || 0 : completeAggregate ? targetQuestions : 0;
-  const finalCount = data.data?.content?.payload?.final_exam?.questions?.length ?? content.final_exam_question_count ?? 0;
-  async function remove() { setPending(true); setError(null); try { await adminControlApi.deleteActiveStudyQuestions(sheet.id, difficulty.difficulty, content.revision, edition); setConfirmDelete(false); setPreview(false); await data.reload(); await onContentChanged(); } catch (requestError) { setError(requestError); } finally { setPending(false); } }
-  return <article className="admin-active-study-difficulty"><header><div><h4>{humanize(difficulty.difficulty)}</h4><p>{pageBank ? `${displayRanges.length} pages · 15 questions per page · customization available` : `${difficulty.number_of_parts} parts · ${difficulty.target_pages_per_part} target pages per part`}</p></div><span className={`creator-badge active-study-status-${content.status}`}>{humanize(content.status)}</span></header>{content.status !== "ready" && <p className="form-alert">Active Study is not ready: {readinessReason}</p>}<div className="admin-active-study-readiness-list">{displayRanges.map((range) => { const count = partCount(range.part); const missing = Math.max(0, targetQuestions - count); return <div key={range.part}><span><strong>{pageBank ? "Page" : "Part"} {range.part}</strong><small>Pages {range.start_page}–{range.end_page}</small></span><b>{count} / {targetQuestions} questions</b><em className={missing ? "is-missing" : "is-ready"}>{missing ? `Needs ${missing} question${missing === 1 ? "" : "s"}` : "Ready"}</em></div>; })}<div><span><strong>Final Exam</strong><small>All eligible pages</small></span><b>{finalCount} / {difficulty.final_exam_questions} questions</b><em className={finalCount < difficulty.final_exam_questions ? "is-missing" : "is-ready"}>{finalCount < difficulty.final_exam_questions ? `Needs ${difficulty.final_exam_questions - finalCount} question${difficulty.final_exam_questions - finalCount === 1 ? "" : "s"}` : "Ready"}</em></div></div>{data.loading && <small>Loading question content…</small>}{data.error && <AdminNotice error={data.error} />}{error && <AdminNotice error={error} />}{content.status === "needs_review" && <p className="form-alert">Page boundaries changed after this import. Review and replace this JSON before using it.</p>}{sharedBank && <p className="admin-active-study-rules">Questions are shared with the University Sheet. Import or replace them on the University Sheet tab.</p>}{difficulty.plan_available === false && <p className="form-alert error">Active Study parts cannot be calculated yet — {difficulty.plan_error || "check the page settings above."}</p>}{difficulty.plan_available !== false && !difficulty.prompt_template_supported && <p className="form-alert error">This sheet produces {difficulty.number_of_parts} Active Study parts. A matching prompt template is not configured yet.</p>}<div className="admin-active-study-content-actions"><ActiveStudyCopyPromptButton difficulty={difficulty} enabled={activeStudyEnabled} />{!sharedBank && <button className="btn btn-primary compact" type="button" disabled={data.loading} onClick={() => { setEditor(true); setPreview(false); }}>{content.revision ? "Edit / Replace JSON" : "Import JSON"}</button>}{content.revision > 0 && <><button className="btn btn-soft compact" type="button" onClick={() => { setPreview((value) => !value); setEditor(false); }}>{preview ? "Close preview" : "Preview"}</button>{!sharedBank && <button className="btn btn-danger compact" type="button" disabled={pending} onClick={() => setConfirmDelete(true)}>Delete content</button>}</>}</div>{editor && <ActiveStudyJsonEditor sheet={sheet} edition={edition} difficulty={difficulty} existingPayload={data.data?.content?.payload || null} expectedRevision={content.revision} onCancel={() => setEditor(false)} onSaved={async () => { setEditor(false); await data.reload(); await onContentChanged(); }} />}{preview && data.data?.content?.payload && <ActiveStudyQuestionPreview payload={data.data.content.payload} pageRanges={difficulty.page_ranges} />}<ConfirmDialog busy={Boolean(pending)} open={confirmDelete} title={`Delete ${humanize(difficulty.difficulty)} Active Study questions?`} message="Only this difficulty's JSON questions will be deleted. Active Study settings, other difficulties, the sheet, and its PDF remain unchanged." confirmLabel={pending ? "Deleting…" : "Delete content"} onCancel={() => setConfirmDelete(false)} onConfirm={remove} /></article>;
-}
-
-/**
- * Copies the difficulty's prompt, built from the plan currently on screen.
- *
- * The prompt is always produced here rather than fetched, so an administrator
- * can still read and copy it by hand when the browser refuses clipboard
- * access -- which it does routinely, for reasons that are nothing to do with
- * this page. The fallback is therefore shown, focused and selected rather than
- * left to be noticed.
- */
-function ActiveStudyCopyPromptButton({ difficulty, enabled }) {
-  const [status, setStatus] = useState(""); const [showPrompt, setShowPrompt] = useState(false);
-  const promptRef = useRef(null);
-  const plan = { questionFormat: difficulty.question_format, difficulty: difficulty.difficulty, numberOfParts: difficulty.number_of_parts, pageRanges: difficulty.page_ranges, questionsPerPart: difficulty.questions_per_checkpoint, finalExamQuestions: difficulty.final_exam_questions };
-  let prompt = ""; let planError = null;
-  if (difficulty.plan_available === false) planError = difficulty.plan_error || "Active Study parts cannot be calculated yet.";
-  else try { prompt = buildActiveStudyJsonPrompt(plan); } catch (error) { planError = error instanceof Error ? error.message : "Active Study plan is invalid."; }
-  useEffect(() => { if (showPrompt && promptRef.current) { promptRef.current.focus(); promptRef.current.select(); } }, [showPrompt]);
-  async function copy() {
-    if (!prompt) return;
-    const copied = await copyTextToClipboard(prompt);
-    setStatus(copied ? "Prompt copied" : "Your browser blocked the clipboard. The prompt is selected below — press Ctrl+C.");
-    setShowPrompt(!copied);
-  }
-  return <><button className="btn btn-soft compact" type="button" disabled={!enabled || Boolean(planError)} onClick={copy}>Copy JSON Prompt</button>{Boolean(prompt) && <button className="btn btn-soft compact" type="button" onClick={() => setShowPrompt((value) => !value)}>{showPrompt ? "Hide prompt" : "Show prompt"}</button>}{!enabled && <small className="admin-active-study-copy-status">Enable Active Study to copy its prompt.</small>}{planError && <small className="form-alert error">{planError}</small>}{status && <small className="admin-active-study-copy-status" role="status">{status}</small>}{showPrompt && prompt && <label className="field admin-active-study-copy-fallback"><span>{difficulty.question_format === "pages" ? `${bankPageNumbers(difficulty.page_ranges).length} pages` : `${difficulty.number_of_parts} parts`} · Copy this prompt</span><textarea ref={promptRef} readOnly value={prompt} onFocus={(event) => event.target.select()} /></label>}</>;
-}
-
-function ActiveStudyValidationErrors({ error }) {
-  const errors = Array.isArray(error?.payload?.errors) ? error.payload.errors : [];
-  if (!errors.length) return <AdminNotice error={error} />;
-  return <div className="form-alert error" role="alert"><strong>JSON needs correction.</strong><ul>{errors.slice(0, 12).map((item, index) => <li key={`${item.path}-${index}`}><b>{item.path || "JSON"}</b>: {item.message}</li>)}</ul></div>;
-}
-
-function ActiveStudyJsonEditor({ sheet, edition = "university", difficulty, existingPayload, expectedRevision, onCancel, onSaved }) {
-  const [text, setText] = useState(() => JSON.stringify(existingPayload || { [difficulty.question_format === "pages" ? "pages" : "parts"]: [], final_exam: { questions: [] } }, null, 2)); const [validation, setValidation] = useState(null); const [validatedText, setValidatedText] = useState(""); const [pending, setPending] = useState(""); const [error, setError] = useState(null);
-  async function validate() { setPending("validate"); setError(null); setValidation(null); try { const payload = JSON.parse(text); const result = await adminControlApi.validateActiveStudyQuestions(sheet.id, difficulty.difficulty, payload, edition); setValidation(result); setValidatedText(text); } catch (requestError) { setValidatedText(""); setError(requestError instanceof SyntaxError ? new Error(`Invalid JSON syntax: ${requestError.message}`) : requestError); } finally { setPending(""); } }
-  async function save() { if (!validation || text !== validatedText) { setError(new Error("Validate the current JSON before saving.")); return; } setPending("save"); setError(null); try { await adminControlApi.saveActiveStudyQuestions(sheet.id, difficulty.difficulty, { expected_revision: expectedRevision, payload: JSON.parse(text) }, edition); await onSaved(); } catch (requestError) { setError(requestError); } finally { setPending(""); } }
-  return <section className="admin-active-study-editor"><div><h5>{expectedRevision ? `Replace ${humanize(difficulty.difficulty)} JSON` : `Import ${humanize(difficulty.difficulty)} JSON`}</h5><p>{difficulty.question_format === "pages" ? `Paste every eligible PDF page with 15 questions each, plus ${difficulty.final_exam_questions} final-exam questions.` : `Paste exactly ${difficulty.number_of_parts} parts with ${difficulty.questions_per_checkpoint} questions each, plus ${difficulty.final_exam_questions} final-exam questions.`} MCQ and True/False can be mixed in any ratio.</p></div><label className="field admin-json-field"><span>Paste JSON</span><textarea spellCheck="false" value={text} onChange={(event) => { setText(event.target.value); setValidation(null); setValidatedText(""); }} /></label><div className="admin-active-study-content-actions"><button className="btn btn-soft compact" type="button" onClick={onCancel} disabled={Boolean(pending)}>Cancel</button><button className="btn btn-primary compact" type="button" disabled={!text.trim() || Boolean(pending)} onClick={validate}>{pending === "validate" ? "Validating…" : "Validate"}</button><button className="btn btn-primary compact" type="button" disabled={!validation || text !== validatedText || Boolean(pending)} onClick={save}>{pending === "save" ? "Saving…" : "Save"}</button></div>{validation && <><div className="admin-validation"><strong>Valid JSON</strong><span>{difficulty.question_format === "pages" ? `${bankPageNumbers(difficulty.page_ranges).length} Pages` : `${difficulty.number_of_parts} Parts`} · {validation.checkpoint_question_count} Checkpoint Questions · {validation.final_exam_question_count} Final Exam Questions</span></div><ActiveStudyQuestionPreview payload={validation.payload} pageRanges={difficulty.page_ranges} /></>}<ActiveStudyValidationErrors error={error} /></section>;
-}
-
-function ActiveStudyQuestionPreview({ payload, pageRanges }) {
-  const pageBank = Array.isArray(payload?.pages);
-  const [section, setSection] = useState(() => `part-${pageBank ? payload.pages[0]?.page : 1}`); const parts = pageBank ? payload.pages.map((page) => ({ part: page.page, questions: page.questions })) : Array.isArray(payload?.parts) ? payload.parts : []; const finalQuestions = Array.isArray(payload?.final_exam?.questions) ? payload.final_exam.questions : []; const currentPart = parts.find((part) => `part-${part.part}` === section); const questions = currentPart ? currentPart.questions : finalQuestions; const range = currentPart ? pageRanges.find((item) => item.part === currentPart.part) : null;
-  return <section className="admin-active-study-preview"><div className="admin-active-study-content-actions">{parts.map((part) => <button key={part.part} className={`btn btn-soft compact ${section === `part-${part.part}` ? "is-active" : ""}`} type="button" onClick={() => setSection(`part-${part.part}`)}>{pageBank ? "Page" : "Part"} {part.part}</button>)}<button className={`btn btn-soft compact ${section === "final" ? "is-active" : ""}`} type="button" onClick={() => setSection("final")}>Final exam</button></div><p>{currentPart ? (pageBank ? `Page ${currentPart.part} · ${questions.length} questions` : `Part ${currentPart.part} · Pages ${range?.start_page}–${range?.end_page} · ${questions.length} questions`) : `Final exam · ${questions.length} questions`}</p><div className="admin-active-study-preview-list">{questions.map((question, index) => <details key={index}><summary>Q{index + 1}. {question.question}</summary><div>{question.type === "true_false" ? <p>True / False</p> : <ol type="A">{["A", "B", "C", "D"].map((key) => <li key={key} className={question.correct_answer === key ? "is-correct" : ""}>{question.options?.[key]}</li>)}</ol>}<p><strong>Correct answer:</strong> {question.type === "true_false" ? String(question.correct_answer) : question.correct_answer}</p><p><strong>Explanation:</strong> {question.explanation}</p></div></details>)}</div></section>;
-}
-
 function QuestionsArea({ canManage }) {
   const { params, open, back } = useContentLocation();
   const subjectId = params.get("subject"); const sheetId = params.get("sheet");
   if (!subjectId) return <SubjectBrowser onSelect={(subject) => open("subject", subject.id)} purpose="question sheets" />;
   if (!sheetId) return <SheetList subject={{ id: subjectId }} canManage={false} selectMode onSelectSheet={(sheet) => open("sheet", sheet.id)} onBack={() => back("subject", "sheet")} />;
   return <QuestionList key={sheetId} subject={{ id: subjectId }} sheet={{ id: sheetId }} canManage={canManage} onBack={() => back("sheet")} />;
+}
+
+function QuestionAddMenu({ value, onChange }) {
+  const ar = useI18n().locale === "ar";
+  const t = (en, arabic) => ar ? arabic : en;
+  return <div className="a3-add-menu" role="group" aria-label={t("Add questions", "إضافة أسئلة")}>
+    {[
+      ["ai-sheet", "file-question", "Import sheet questions", "استيراد أسئلة الشيت", "JSON · AI Sheet"],
+      ["exam", "layers", "Import past-year questions", "استيراد أسئلة السنوات", "JSON · Exam Questions"],
+      ["manual", "pencil", "Write one exam question", "كتابة سؤال امتحان", t("Save a single draft", "حفظ سؤال واحد كمسودة")]
+    ].map(([key, icon, en, arabic, hint]) => <button
+      key={key}
+      type="button"
+      aria-pressed={value === key}
+      onClick={() => onChange(value === key ? "" : key)}
+    ><Icon name={icon} size={20} aria-hidden="true" /><strong>{t(en, arabic)}</strong><small>{hint}</small></button>)}
+  </div>;
 }
 
 function QuestionList({ subject, sheet, canManage, onBack }) {
@@ -614,7 +521,10 @@ function QuestionList({ subject, sheet, canManage, onBack }) {
   function change(key, value) { setFilters((current) => ({ ...current, [key]: value })); setSelected([]); }
   async function bulk(action) { if (!selected.length || (action === "move" && !targetSheetId)) return; setPending(action); setError(null); try { await adminControlApi.bulkQuestions(selected, action, action === "move" ? targetSheetId : null); setSelected([]); setConfirm(null); data.reload(); } catch (requestError) { setError(requestError); } finally { setPending(""); } }
   const results = data.data?.results || []; const allSelected = results.length > 0 && results.every((item) => selected.includes(item.id));
-  return <section className="admin-content-section"><BreadcrumbButton onClick={onBack}>{subjectTitle}</BreadcrumbButton><div className="admin-content-toolbar"><div><h2>{sheetDetail.title || "Sheet"}</h2><p>{data.data ? `${data.data.count} questions · ${Object.entries(data.data.type_counts).map(([key, value]) => `${value} ${humanize(key)}`).join(" · ") || "No types"}` : "Loading question summary…"}</p></div>{canManage && <button className="btn btn-primary" type="button" onClick={() => { setManualOpen(false); setImportOpen((value) => value === "ai-sheet" ? "" : "ai-sheet"); }}><Icon name="plus" size={17} />{importOpen === "ai-sheet" ? "Close importer" : "Import questions"}</button>}{canManage && <button className="btn btn-primary" type="button" onClick={() => { setManualOpen(false); setImportOpen((value) => value === "exam" ? "" : "exam"); }}><Icon name="plus" size={17} />{importOpen === "exam" ? "Close years importer" : "Add years questions"}</button>}{canManage && <button className="btn btn-soft" type="button" onClick={() => { setImportOpen(""); setManualOpen((value) => !value); }}><Icon name="plus" size={17} />{manualOpen ? "Close editor" : "Add custom exam question"}</button>}</div>{manualOpen && <ExamQuestionCreator sheet={sheetDetail} onSaved={() => { setManualOpen(false); change("source", "exam"); data.reload(); }} />}{importOpen && <QuestionImporter key={importOpen} source={importOpen} sheet={sheetDetail} onImported={() => { const imported = importOpen; setImportOpen(""); if (imported === "exam") change("source", "exam"); data.reload(); }} />}<div className="admin-question-filters"><label className="field"><span>Source</span><select value={filters.source} onChange={(event) => change("source", event.target.value)}><option value="">All</option><option value="ai-sheet">AI Sheet</option><option value="exam">Exam questions</option></select></label><label className="field"><span>Search</span><input type="search" value={filters.query} onChange={(event) => change("query", event.target.value)} /></label><label className="field"><span>Topic</span><input value={filters.topic} onChange={(event) => change("topic", event.target.value)} /></label><label className="field"><span>Type</span><select value={filters.type} onChange={(event) => change("type", event.target.value)}><option value="">All</option>{["single_choice", "true_false", "multiple_select"].map((value) => <option key={value} value={value}>{humanize(value)}</option>)}</select></label><label className="field"><span>Status</span><select value={filters.status} onChange={(event) => change("status", event.target.value)}><option value="">All</option>{["draft", "in_review", "published", "rejected", "retired"].map((value) => <option key={value} value={value}>{humanize(value)}</option>)}</select></label><label className="field"><span>Difficulty</span><select value={filters.difficulty} onChange={(event) => change("difficulty", event.target.value)}><option value="">All</option>{["easy", "medium", "hard"].map((value) => <option key={value}>{humanize(value)}</option>)}</select></label></div>{error && <AdminNotice error={error} />}{canManage && results.length > 0 && <div className="admin-bulk-bar"><label className="check-row"><input type="checkbox" checked={allSelected} onChange={() => setSelected(allSelected ? selected.filter((id) => !results.some((item) => item.id === id)) : [...new Set([...selected, ...results.map((item) => item.id)])])} /> Select all</label><span>{selected.length} selected</span><button className="btn btn-soft compact" disabled={!selected.length || Boolean(pending)} type="button" onClick={() => bulk("publish")}>Publish</button><button className="btn btn-soft compact" disabled={!selected.length || Boolean(pending)} type="button" onClick={() => bulk("unpublish")}>Unpublish</button><label className="field compact-field"><span>Move to</span><select value={targetSheetId} onChange={(event) => setTargetSheetId(event.target.value)}><option value="">Choose sheet</option>{(sheetOptions.data?.results || []).filter((item) => item.id !== sheet.id).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><button className="btn btn-soft compact" disabled={!selected.length || !targetSheetId || Boolean(pending)} type="button" onClick={() => bulk("move")}>Move</button><button className="btn btn-danger compact" disabled={!selected.length || Boolean(pending)} type="button" onClick={() => setConfirm("delete")}>Archive selected</button></div>}{data.loading ? <LoadingPanel variant="admin-list" /> : data.error ? <ErrorPanel message={data.errorDetails || data.error} onRetry={data.reload} /> : <div className={`admin-question-list${data.refreshing ? " is-refreshing" : ""}`}>{results.length ? results.map((question, index) => <article key={question.id}><label className="admin-question-select"><input type="checkbox" checked={selected.includes(question.id)} onChange={() => setSelected((current) => current.includes(question.id) ? current.filter((id) => id !== question.id) : [...current, question.id])} /><span>Q{index + 1}</span></label><div className="admin-question-copy"><h3>{question.question}</h3><p>{question.source === "exam" ? "Exam" : "AI Sheet"} · {humanize(question.question_type)} · {humanize(question.difficulty)}{question.topic ? ` · ${question.topic}` : ""}</p><small>{question.explanation || "No explanation"}</small></div><div className="admin-question-meta"><span className={`pill status-${question.workflow_status}`}>{humanize(question.workflow_status)}</span>{canManage && <button className="btn btn-soft compact" type="button" onClick={() => setEditing(editing === question.id ? null : question.id)}><Icon name="pencil" size={15} />Edit</button>}{canManage && <button className="btn btn-danger compact" type="button" onClick={() => { setSelected([question.id]); setConfirm("delete"); }}><Icon name="trash" size={15} />Archive</button>}</div>{editing === question.id && <QuestionEditor question={question} sheet={data.data.sheet} onSaved={() => { setEditing(null); data.reload(); }} />}</article>) : <EmptyState title="No questions found" text="Add a custom exam question, import a batch, or change the filters." />}</div>}<ConfirmDialog busy={Boolean(pending)} open={confirm === "delete"} title={`Archive ${selected.length} questions?`} message="The questions will be retired from future quizzes. Student attempts, Review Bank entries, analytics, and immutable question versions remain intact." confirmLabel={pending ? "Working…" : "Archive questions"} onCancel={() => setConfirm(null)} onConfirm={() => bulk("delete")} /></section>;
+  return <section className="admin-content-section"><BreadcrumbButton onClick={onBack}>{subjectTitle}</BreadcrumbButton>{data.data && <QuestionChecks rows={results} />}<div className="admin-content-toolbar"><div><h2>{sheetDetail.title || "Sheet"}</h2><p>{data.data ? `${data.data.count} questions · ${Object.entries(data.data.type_counts).map(([key, value]) => `${value} ${humanize(key)}`).join(" · ") || "No types"}` : "Loading question summary…"}</p></div></div>{canManage && <QuestionAddMenu value={manualOpen ? "manual" : importOpen} onChange={mode => {
+    setManualOpen(mode === "manual");
+    setImportOpen(mode === "manual" ? "" : mode);
+  }} />}{manualOpen && <ExamQuestionCreator sheet={sheetDetail} onSaved={() => { setManualOpen(false); change("source", "exam"); data.reload(); }} />}{importOpen && <QuestionImporter key={importOpen} source={importOpen} sheet={sheetDetail} onImported={() => { const imported = importOpen; setImportOpen(current => current === imported ? "" : current); if (imported === "exam") change("source", "exam"); data.reload(); }} />}<div className="admin-question-filters"><label className="field"><span>Source</span><select value={filters.source} onChange={(event) => change("source", event.target.value)}><option value="">All</option><option value="ai-sheet">AI Sheet</option><option value="exam">Exam questions</option></select></label><label className="field"><span>Search</span><input type="search" value={filters.query} onChange={(event) => change("query", event.target.value)} /></label><label className="field"><span>Topic</span><input value={filters.topic} onChange={(event) => change("topic", event.target.value)} /></label><label className="field"><span>Type</span><select value={filters.type} onChange={(event) => change("type", event.target.value)}><option value="">All</option>{["single_choice", "true_false", "multiple_select"].map((value) => <option key={value} value={value}>{humanize(value)}</option>)}</select></label><label className="field"><span>Status</span><select value={filters.status} onChange={(event) => change("status", event.target.value)}><option value="">All</option>{["draft", "in_review", "published", "rejected", "retired"].map((value) => <option key={value} value={value}>{humanize(value)}</option>)}</select></label><label className="field"><span>Difficulty</span><select value={filters.difficulty} onChange={(event) => change("difficulty", event.target.value)}><option value="">All</option>{["easy", "medium", "hard"].map((value) => <option key={value}>{humanize(value)}</option>)}</select></label></div>{error && <AdminNotice error={error} />}{canManage && results.length > 0 && <div className="admin-bulk-bar"><label className="check-row"><input type="checkbox" checked={allSelected} onChange={() => setSelected(allSelected ? selected.filter((id) => !results.some((item) => item.id === id)) : [...new Set([...selected, ...results.map((item) => item.id)])])} /> Select all</label><span>{selected.length} selected</span><button className="btn btn-soft compact" disabled={!selected.length || Boolean(pending)} type="button" onClick={() => bulk("publish")}>Publish</button><button className="btn btn-soft compact" disabled={!selected.length || Boolean(pending)} type="button" onClick={() => bulk("unpublish")}>Unpublish</button><label className="field compact-field"><span>Move to</span><select value={targetSheetId} onChange={(event) => setTargetSheetId(event.target.value)}><option value="">Choose sheet</option>{(sheetOptions.data?.results || []).filter((item) => item.id !== sheet.id).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label><button className="btn btn-soft compact" disabled={!selected.length || !targetSheetId || Boolean(pending)} type="button" onClick={() => bulk("move")}>Move</button><button className="btn btn-danger compact" disabled={!selected.length || Boolean(pending)} type="button" onClick={() => setConfirm("delete")}>Archive selected</button></div>}{data.loading ? <LoadingPanel variant="admin-list" /> : data.error ? <ErrorPanel message={data.errorDetails || data.error} onRetry={data.reload} /> : <div className={`admin-question-list${data.refreshing ? " is-refreshing" : ""}`}>{results.length ? results.map((question, index) => <article key={question.id}><label className="admin-question-select"><input type="checkbox" checked={selected.includes(question.id)} onChange={() => setSelected((current) => current.includes(question.id) ? current.filter((id) => id !== question.id) : [...current, question.id])} /><span>Q{index + 1}</span></label><div className="admin-question-copy"><h3>{question.question}</h3><p>{question.source === "exam" ? "Exam" : "AI Sheet"} · {humanize(question.question_type)} · {humanize(question.difficulty)}{question.topic ? ` · ${question.topic}` : ""}</p><small>{question.explanation || "No explanation"}</small></div><div className="admin-question-meta"><span className={`pill status-${question.workflow_status}`}>{humanize(question.workflow_status)}</span>{canManage && <button className="btn btn-soft compact" type="button" onClick={() => setEditing(editing === question.id ? null : question.id)}><Icon name="pencil" size={15} />Edit</button>}{canManage && <button className="btn btn-danger compact" type="button" onClick={() => { setSelected([question.id]); setConfirm("delete"); }}><Icon name="trash" size={15} />Archive</button>}</div>{editing === question.id && <QuestionEditor question={question} sheet={data.data.sheet} onSaved={() => { setEditing(null); data.reload(); }} />}</article>) : <EmptyState title="No questions found" text="Add a custom exam question, import a batch, or change the filters." />}</div>}<ConfirmDialog busy={Boolean(pending)} open={confirm === "delete"} title={`Archive ${selected.length} questions?`} message="The questions will be retired from future quizzes. Student attempts, Review Bank entries, analytics, and immutable question versions remain intact." confirmLabel={pending ? "Working…" : "Archive questions"} onCancel={() => setConfirm(null)} onConfirm={() => bulk("delete")} /></section>;
 }
 
 function ExamQuestionCreator({ sheet, onSaved }) {
@@ -701,18 +611,152 @@ function aiPrompt(counts, enforceMix = false, source = "ai-sheet") {
 }
 
 function QuestionImporter({ sheet, onImported, source = "ai-sheet" }) {
-  const [preset, setPreset] = useState("standard"); const [counts, setCounts] = useState(QUESTION_PRESETS.standard); const [mixSpecified, setMixSpecified] = useState(false); const [text, setText] = useState(() => JSON.stringify(templatePayload(QUESTION_PRESETS.standard), null, 2)); const [payload, setPayload] = useState(null); const [validation, setValidation] = useState(null); const [validatedToken, setValidatedToken] = useState(""); const [pending, setPending] = useState(""); const [error, setError] = useState(null); const [message, setMessage] = useState(""); const [promptText, setPromptText] = useState("");
+  const ar = useI18n().locale === "ar";
+  const t = (en, arabic) => ar ? arabic : en;
+  const [preset, setPreset] = useState("standard");
+  const [counts, setCounts] = useState(QUESTION_PRESETS.standard);
+  const [mixSpecified, setMixSpecified] = useState(false);
+  const [text, setText] = useState("");
+  const [payload, setPayload] = useState(null);
+  const [validation, setValidation] = useState(null);
+  const [pending, setPending] = useState("");
+  const [error, setError] = useState(null);
+  const [message, setMessage] = useState("");
+  const [promptText, setPromptText] = useState("");
+  const requestRunning = useRef(false);
   const total = Number(counts.mcq) + Number(counts.true_false) + Number(counts.multiple_select);
-  function selectPreset(value) { const next = QUESTION_PRESETS[value]; setPreset(value); setCounts({ ...next }); setMixSpecified(true); setValidation(null); }
-  function generate() { const next = templatePayload(counts); setPayload(next); setText(JSON.stringify(next, null, 2)); setValidation(null); setValidatedToken(""); setMessage(`Generated a ${total}-question JSON template.`); }
-  function setDraft(next) { setPayload(next); setText(JSON.stringify(next, null, 2)); setValidation((current) => current ? { ...current, valid: false, dirty: true } : current); setValidatedToken(""); }
-  // Same clipboard reality as the Active Study prompt: try the API, fall back
-  // to a selection copy, and only then ask the administrator to copy by hand.
-  async function copyPrompt() { const text = aiPrompt(counts, mixSpecified, source); const copied = await copyTextToClipboard(text); if (copied) { setError(null); setMessage("AI prompt copied. Paste it into ChatGPT with the lecture."); return; } setPromptText(text); setMessage(""); setError(new Error("Your browser blocked the clipboard. The prompt is shown below — select it and press Ctrl+C.")); }
-  async function validate() { setPending("validate"); setError(null); try { const parsed = JSON.parse(text); const result = await adminControlApi.validateQuestionImport(sheet.id, parsed); setPayload(parsed); setValidation(result); setValidatedToken(JSON.stringify(parsed)); setMessage("Validation passed. Review every question before importing."); } catch (requestError) { setValidation(null); setValidatedToken(""); setError(requestError instanceof SyntaxError ? new Error(`Invalid JSON syntax: ${requestError.message}`) : requestError); } finally { setPending(""); } }
-  async function commit(publish) { if (!payload || JSON.stringify(payload) !== validatedToken) { setError(new Error("Validate the latest edited JSON before importing.")); return; } setPending(publish ? "publish" : "draft"); setError(null); try { await adminControlApi.importQuestions(sheet.id, payload, publish, source); onImported(); } catch (requestError) { setError(requestError); } finally { setPending(""); } }
-  async function upload(event) { const file = event.target.files?.[0]; if (!file) return; if (!file.name.toLowerCase().endsWith(".json") || file.size > 2 * 1024 * 1024) { setError(new Error("Choose a JSON file smaller than 2 MB.")); return; } const content = await file.text(); setText(content); setPayload(null); setValidation(null); setValidatedToken(""); setMessage(`${file.name} loaded. Validate it before import.`); }
-  return <section className="admin-importer"><div className="admin-importer-heading"><div><h3>{source === "exam" ? "Years questions import" : "Question import"}</h3><p>{source === "exam" ? "These questions are filed under Exam Questions (previous years) for this sheet. " : ""}The template is generated on this device. The whole batch is validated and committed together.</p></div><span className="pill">lockin_questions_v1</span></div><RadioGroup className="admin-preset-list" label="Question mix preset" value={preset} onChange={selectPreset}>{Object.entries(QUESTION_PRESETS).map(([key, value]) => <RadioOption className={preset === key ? "active" : ""} key={key} value={key}><strong>{value.label}</strong><small>{value.mcq} MCQ · {value.true_false} T/F · {value.multiple_select} Multi</small></RadioOption>)}</RadioGroup><div className="admin-count-grid">{[["mcq", "MCQ"], ["true_false", "True / False"], ["multiple_select", "Multiple Select"]].map(([key, label]) => <label className="field" key={key}><span>{label}</span><input type="number" min="0" max="200" value={counts[key]} onChange={(event) => { setPreset("custom"); setMixSpecified(true); setCounts((current) => ({ ...current, [key]: Number(event.target.value) })); }} /></label>)}</div><div className="admin-template-actions"><button className="btn btn-soft" type="button" disabled={total < 1 || total > 200} onClick={generate}>Generate template</button><button className="btn btn-outline" type="button" disabled={total < 1 || total > 200} onClick={copyPrompt}><Icon name="sparkles" size={17} />Copy AI prompt</button><label className="btn btn-soft admin-file-button">Upload JSON<input type="file" accept="application/json,.json" onChange={(event) => void upload(event)} /></label></div>{message && <AdminNotice message={message} />}<label className="field admin-json-field"><span>Paste JSON</span><textarea spellCheck="false" value={text} onChange={(event) => { setText(event.target.value); setPayload(null); setValidation(null); setValidatedToken(""); }} /></label><button className="btn btn-primary" type="button" disabled={!text.trim() || Boolean(pending)} onClick={validate}>{pending === "validate" ? "Validating…" : "Validate JSON"}</button><AdminNotice error={error} />{promptText && <label className="field admin-active-study-copy-fallback"><span>Copy this AI prompt</span><textarea readOnly value={promptText} onFocus={(event) => event.target.select()} /></label>}{validation && payload && <section className="admin-validation"><div className="admin-validation-summary"><div><Icon name={validation.valid ? "check" : "activity"} /><span><strong>{validation.valid ? `${validation.question_count} questions detected` : "Preview changed — validate again"}</strong><small>{Object.entries(validation.type_counts).map(([key, value]) => `${value} ${humanize(key)}`).join(" · ")}</small></span></div><span>{validation.warnings.length} warnings</span></div>{validation.warnings.length > 0 && <ul>{validation.warnings.map((warning, index) => <li key={index}>Question {warning.index + 1}: {warning.message}</li>)}</ul>}<div className="admin-import-preview">{payload.questions.map((question, index) => <ImportQuestionEditor key={index} question={question} index={index} onChange={(updated) => setDraft({ ...payload, questions: payload.questions.map((item, itemIndex) => itemIndex === index ? updated : item) })} onRemove={() => setDraft({ ...payload, questions: payload.questions.filter((_, itemIndex) => itemIndex !== index) })} />)}</div><div className="admin-import-actions"><button className="btn btn-soft" type="button" disabled={Boolean(pending) || !validation.valid} onClick={() => commit(false)}>{pending === "draft" ? "Importing…" : "Save as draft"}</button><button className="btn btn-primary" type="button" disabled={Boolean(pending) || !validation.valid} onClick={() => commit(true)}>{pending === "publish" ? "Publishing…" : "Import & publish"}</button></div></section>}</section>;
+  const validMix = total >= 1 && total <= 200 && [counts.mcq, counts.true_false, counts.multiple_select].every(value => Number.isInteger(value) && value >= 0);
+
+  function changeText(next) {
+    setText(next);
+    setPayload(null);
+    setValidation(null);
+    setError(null);
+    setMessage("");
+  }
+
+  function editPreview(next) {
+    changeText(JSON.stringify(next, null, 2));
+    setPayload(next);
+    setMessage(t("Changes saved in the editor. Validate again.", "تعدّل محتوى الدفعة. أعد التحقق قبل الحفظ."));
+  }
+
+  async function copyPrompt() {
+    const prompt = aiPrompt(counts, mixSpecified, source);
+    if (await copyTextToClipboard(prompt)) {
+      setPromptText("");
+      setMessage(t("Prompt copied.", "تم نسخ البرومبت."));
+    } else {
+      setPromptText(prompt);
+    }
+  }
+
+  async function loadFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || requestRunning.current) return;
+    if (!/\.json$/i.test(file.name) || file.size > 2 * 1024 * 1024) {
+      setError(new Error(t("Choose a JSON file up to 2 MB.", "اختر ملف JSON بحجم لا يتجاوز 2 ميغابايت.")));
+      return;
+    }
+    requestRunning.current = true;
+    setPending("file");
+    try {
+      changeText(await file.text());
+      setMessage(file.name);
+    } catch (requestError) {
+      setError(requestError);
+    } finally {
+      requestRunning.current = false;
+      setPending("");
+    }
+  }
+
+  async function validate() {
+    if (requestRunning.current) return;
+    requestRunning.current = true;
+    setPending("validate");
+    setError(null);
+    setValidation(null);
+    setMessage("");
+    try {
+      const parsed = JSON.parse(text);
+      if (!Array.isArray(parsed?.questions)) throw new Error(t("The JSON must contain a questions array.", "ملف JSON لازم يحتوي على قائمة questions."));
+      const result = await adminControlApi.validateQuestionImport(sheet.id, parsed);
+      setPayload(parsed);
+      setValidation(result);
+    } catch (requestError) {
+      setError(requestError);
+    } finally {
+      requestRunning.current = false;
+      setPending("");
+    }
+  }
+
+  async function commit(publish) {
+    if (!validation?.valid || !payload || requestRunning.current) return;
+    requestRunning.current = true;
+    setPending(publish ? "publish" : "draft");
+    setError(null);
+    try {
+      await adminControlApi.importQuestions(sheet.id, payload, publish, source);
+      onImported();
+    } catch (requestError) {
+      setError(requestError);
+    } finally {
+      requestRunning.current = false;
+      setPending("");
+    }
+  }
+
+  const batchTitle = source === "exam" ? t("Past-year questions", "أسئلة السنوات") : t("Sheet questions", "أسئلة الشيت");
+  return <section className="admin-importer a3-authoring">
+    <div className="a3-authoring-heading"><h3>{batchTitle}</h3><span>{sheet.title}</span></div>
+    <ol className="a3-authoring-steps" aria-label={t("Import steps", "خطوات الاستيراد")}>
+      <li aria-current={!validation?.valid ? "step" : undefined}>{t("Load and validate JSON", "تحميل JSON والتحقق")}</li>
+      <li aria-current={validation?.valid ? "step" : undefined}>{t("Review and save", "المراجعة والحفظ")}</li>
+    </ol>
+    <fieldset className="a3-authoring-fields" disabled={Boolean(pending)}>
+      <details className="a3-authoring-options">
+        <summary>{t("Generate a template or AI prompt", "توليد قالب أو برومبت")}</summary>
+        <RadioGroup className="admin-preset-list" label={t("Question mix preset", "توزيع أنواع الأسئلة")} value={preset} onChange={value => {
+          setPreset(value); setCounts({ ...QUESTION_PRESETS[value] }); setMixSpecified(true);
+        }}>
+          {Object.entries(QUESTION_PRESETS).map(([key, value]) => <RadioOption key={key} value={key}><strong>{value.label}</strong><small>{value.mcq} MCQ · {value.true_false} T/F · {value.multiple_select} Multi</small></RadioOption>)}
+        </RadioGroup>
+        <div className="admin-count-grid">{[["mcq", "MCQ"], ["true_false", "T/F"], ["multiple_select", "Multiple select"]].map(([key, label]) =>
+          <label className="field" key={key}><span>{label}</span><input type="number" min="0" max="200" value={counts[key]} onChange={event => {
+            setPreset("custom"); setMixSpecified(true); setCounts(current => ({ ...current, [key]: Number(event.target.value) }));
+          }} /></label>)}</div>
+        <div className="a3-authoring-actions">
+          <button className="btn btn-soft" type="button" disabled={!validMix} onClick={() => changeText(JSON.stringify(templatePayload(counts), null, 2))}>{t("Generate template", "توليد قالب")}</button>
+          <button className="btn btn-soft" type="button" disabled={!validMix} onClick={copyPrompt}>{t("Copy AI prompt", "نسخ البرومبت")}</button>
+        </div>
+        {promptText && <label className="field"><span>{t("Select and copy the prompt", "حدّد البرومبت وانسخه")}</span><textarea dir="auto" readOnly value={promptText} onFocus={event => event.target.select()} /></label>}
+      </details>
+      <label className="a3-upload-field"><Icon name="file" size={20} aria-hidden="true" /><strong>{t("Load a JSON file", "تحميل ملف JSON")}</strong>
+        <input type="file" accept="application/json,.json" onChange={loadFile} />
+      </label>
+      <label className="field admin-json-field"><span>{t("Or paste JSON", "أو الصق JSON")}</span><textarea dir="ltr" spellCheck="false" value={text} onChange={event => changeText(event.target.value)} /></label>
+      <button className="btn btn-primary" type="button" disabled={!text.trim()} onClick={validate}>
+        {pending === "validate" ? t("Validating…", "جارٍ التحقق…") : t("Validate JSON", "تحقق من JSON")}
+      </button>
+    </fieldset>
+    {message && <AdminNotice message={message} />}
+    <AdminNotice error={error} />
+    {payload && <fieldset className="a3-authoring-fields admin-validation" disabled={Boolean(pending)}>
+      <div className="a3-review-context"><strong role="status">
+        {validation?.valid ? `${validation.question_count} ${t("validated questions", "سؤال تم التحقق منه")}` : t("Validation required before saving", "الحفظ يتطلب تحققًا ناجحًا")}
+      </strong>{validation?.warnings?.length > 0 && <ul>{validation.warnings.map((warning, index) => <li key={index}>{warning.index + 1} · {warning.message}</li>)}</ul>}</div>
+      {(!validation || validation.valid) && <div className="admin-import-preview">{payload.questions.map((question, index) => <ImportQuestionEditor key={index} index={index} question={question}
+        onChange={updated => editPreview({ ...payload, questions: payload.questions.map((item, itemIndex) => itemIndex === index ? updated : item) })}
+        onRemove={() => editPreview({ ...payload, questions: payload.questions.filter((_, itemIndex) => itemIndex !== index) })} />)}</div>}
+      <div className="a3-authoring-actions">
+        <button className="btn btn-primary" type="button" disabled={!validation?.valid} onClick={() => commit(false)}>{t("Save as draft", "حفظ مسودة")}</button>
+        <button className="btn btn-outline" type="button" disabled={!validation?.valid} onClick={() => commit(true)}>{t("Import and publish", "استيراد ونشر")}</button>
+      </div>
+    </fieldset>}
+  </section>;
 }
 
 function ImportQuestionEditor({ question, index, onChange, onRemove }) {

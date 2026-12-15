@@ -19,6 +19,9 @@ declare global {
     readonly VITE_SUPPORT_EMAIL?: string;
     readonly VITE_POLICY_VERSION?: string;
     readonly VITE_OFFLINE_LEASE_PUBLIC_KEY?: string;
+    readonly VITE_WALLET_PILOT?: string;
+    readonly VITE_COSMETICS_PREVIEW?: string;
+    readonly VITE_APP_VERSION?: string;
   }
 
   interface ImportMeta {

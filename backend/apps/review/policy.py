@@ -1,9 +1,13 @@
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from math import floor
+from zoneinfo import ZoneInfo
 
 from .models import ReviewItem
 
+DEFAULT_REVIEW_TIMEZONE = ZoneInfo("Africa/Tripoli")
 MASTERY_INTERVAL_DAYS: dict[int, int] = {0: 0, 1: 7, 2: 14, 3: 30, 4: 90}
+STUDY_PLAN_REVIEW_INTERVALS: tuple[int, ...] = (1, 3, 7, 14)
 WEEKLY_RECALL_LIMIT = 12
 
 PRIORITY_WEIGHTS = {
@@ -15,22 +19,66 @@ PRIORITY_WEIGHTS = {
 }
 
 
+def _in_review_tz(value: datetime) -> datetime:
+    if value.tzinfo is not None:
+        return value.astimezone(DEFAULT_REVIEW_TIMEZONE)
+    return value
+
+
 def iso_week_key(value: datetime) -> str:
-    iso_year, iso_week, _ = value.date().isocalendar()
+    local = _in_review_tz(value)
+    iso_year, iso_week, _ = local.date().isocalendar()
     return f"{iso_year}-W{iso_week:02d}"
 
 
 def iso_week_start(value: datetime) -> datetime:
-    return value - timedelta(
-        days=value.weekday(),
-        hours=value.hour,
-        minutes=value.minute,
-        seconds=value.second,
-        microseconds=value.microsecond,
+    local = _in_review_tz(value)
+    return local - timedelta(
+        days=local.weekday(),
+        hours=local.hour,
+        minutes=local.minute,
+        seconds=local.second,
+        microseconds=local.microsecond,
     )
 
 
-def next_review_at(*, reviewed_at: datetime, mastery_level: int) -> datetime:
+def horizon_review_interval_days(
+    *,
+    mastery_level: int,
+    days_until_exam: int | None,
+    base_intervals: tuple[int, ...] = STUDY_PLAN_REVIEW_INTERVALS,
+    compress_ratio: float = 0.45,
+) -> int:
+    """Compute horizon-compressed spaced review interval (1/3/7/14) never exceeding exam horizon."""
+    idx = max(0, min(len(base_intervals) - 1, int(mastery_level)))
+    base = max(1, int(base_intervals[idx]))
+    if days_until_exam is None:
+        return base
+    if days_until_exam <= 0:
+        return 0
+    if days_until_exam == 1:
+        return 1
+    max_allowed = max(1, floor(days_until_exam * compress_ratio))
+    return min(base, max_allowed, days_until_exam - 1)
+
+
+def next_review_at(
+    *,
+    reviewed_at: datetime,
+    mastery_level: int,
+    exam_date: date | None = None,
+    use_study_plan_intervals: bool = False,
+) -> datetime:
+    if use_study_plan_intervals or exam_date is not None:
+        days_rem = (exam_date - reviewed_at.date()).days if exam_date is not None else None
+        days = horizon_review_interval_days(
+            mastery_level=mastery_level,
+            days_until_exam=days_rem,
+        )
+        candidate = reviewed_at + timedelta(days=days)
+        if exam_date is not None and candidate.date() > exam_date:
+            return reviewed_at + timedelta(days=max(0, (exam_date - reviewed_at.date()).days))
+        return candidate
     days = MASTERY_INTERVAL_DAYS[max(0, min(4, mastery_level))]
     return reviewed_at + timedelta(days=days)
 

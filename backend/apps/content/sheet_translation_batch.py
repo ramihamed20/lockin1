@@ -883,6 +883,15 @@ def extract_pdf_pages_text(
     return pages_text
 
 
+def extract_pdf_page_text(managed_file: ManagedFile, *, page: int) -> str:
+    """Read only the requested physical page from a validated managed PDF."""
+    with managed_file.blob.storage.open(managed_file.blob.name, "rb") as handle:
+        reader = PdfReader(handle, strict=False)
+        if not 1 <= page <= len(reader.pages):
+            raise IndexError("Page is outside this PDF.")
+        return _normalize_extracted_page_text(reader.pages[page - 1].extract_text() or "")
+
+
 def extract_medical_terms(source_text: str) -> list[str]:
     """Identify key English medical/scientific terms from a page's source text."""
 

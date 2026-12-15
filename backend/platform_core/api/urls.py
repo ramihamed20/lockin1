@@ -1,3 +1,4 @@
+from django.apps import apps
 from django.urls import include, path
 
 from .views import client_error, live, ready
@@ -43,5 +44,11 @@ urlpatterns = [
     path("", include("apps.operational_actions.urls")),
     path("", include("apps.system_configuration.urls")),
     path("", include("apps.admin_control.urls")),
+    path("operations/admin/public-site/", include("apps.public_site.editor_urls")),
     path("", include("apps.feedback.urls")),
+    path("", include("apps.intelligence.urls")),
 ]
+
+# Cosmetics are registered only in test and isolated staging settings.
+if apps.is_installed("apps.cosmetics"):
+    urlpatterns += [path("", include("apps.cosmetics.urls"))]

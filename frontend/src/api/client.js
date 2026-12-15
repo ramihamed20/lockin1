@@ -24,11 +24,13 @@ const CSRF_COOKIE_NAMES = ["__Host-lockin_csrf", "csrftoken"];
  *   signal?: AbortSignal,
  *   timeoutMs?: number,
  *   retryable?: boolean,
- *   allowOfflineQueue?: boolean
+ *   allowOfflineQueue?: boolean,
+ *   keepalive?: boolean
  * }} ApiRequestOptions
  */
 
 const unauthorizedSubscribers = new Set();
+const writeSubscribers = new Set();
 let cachedCsrfToken = "";
 let pendingCsrfToken = null;
 
@@ -229,17 +231,27 @@ function browserReportsOffline() {
 }
 
 function combineSignals(callerSignal, deadlineSignal) {
-  if (!callerSignal) return deadlineSignal || undefined;
-  if (!deadlineSignal) return callerSignal;
+  const noop = () => {};
+  if (!callerSignal) return { signal: deadlineSignal || undefined, dispose: noop };
+  if (!deadlineSignal) return { signal: callerSignal, dispose: noop };
   if (typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function") {
-    return AbortSignal.any([callerSignal, deadlineSignal]);
+    return { signal: AbortSignal.any([callerSignal, deadlineSignal]), dispose: noop };
   }
   const controller = new AbortController();
-  const abort = () => controller.abort();
+  const dispose = () => {
+    callerSignal.removeEventListener("abort", abort);
+    deadlineSignal.removeEventListener("abort", abort);
+  };
+  const abort = () => {
+    controller.abort();
+    dispose();
+  };
   if (callerSignal.aborted || deadlineSignal.aborted) abort();
-  callerSignal.addEventListener("abort", abort, { once: true });
-  deadlineSignal.addEventListener("abort", abort, { once: true });
-  return controller.signal;
+  else {
+    callerSignal.addEventListener("abort", abort, { once: true });
+    deadlineSignal.addEventListener("abort", abort, { once: true });
+  }
+  return { signal: controller.signal, dispose };
 }
 
 /** Wait without cancelling shared work (such as the CSRF bootstrap). */
@@ -340,6 +352,12 @@ export function onUnauthorized(subscriber) {
   };
 }
 
+/** @param {(path: string) => void} subscriber */
+export function onSuccessfulWrite(subscriber) {
+  writeSubscribers.add(subscriber);
+  return () => { writeSubscribers.delete(subscriber); };
+}
+
 async function readErrorPayload(response) {
   const contentType = response.headers.get("content-type") || "";
   if (contentType.includes("json")) {
@@ -406,7 +424,7 @@ export async function ensureCsrfToken() {
   return request;
 }
 
-async function parseResponse(response, responseType) {
+async function parseResponse(response, responseType, signal) {
   if (!response.ok) {
     const payload = await readErrorPayload(response);
     const error = new ApiError(
@@ -419,7 +437,7 @@ async function parseResponse(response, responseType) {
     // on the server, or a sign-out performed on another device, looks like from
     // here. Only that precise code counts: a permission_denied 403 is a real
     // answer about a live session, and a CSRF failure is not an ended one.
-    if (response.status === 401 || (response.status === 403 && error.code === "not_authenticated")) {
+    if (!signal?.aborted && (response.status === 401 || (response.status === 403 && error.code === "not_authenticated"))) {
       notifyUnauthorized();
     }
     const reference = response.headers?.get("X-Request-ID");
@@ -453,6 +471,7 @@ async function parseResponse(response, responseType) {
  */
 export async function request(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
+  const writeObservers = isUnsafe(method) ? [...writeSubscribers] : [];
   if (isOffline() && isUnsafe(method) && !options.allowOfflineQueue) {
     throw new ApiError(0, null, "You’re offline. This action needs a connection before it can be confirmed.", "offline");
   }
@@ -467,7 +486,7 @@ export async function request(path, options = {}) {
   // One budget covers CSRF preparation, headers AND response body. A caller's
   // cancellation stops only its wait, never another caller's shared bootstrap.
   const deadline = timeoutSignal(requestTimeoutMs(options, method));
-  const signal = combineSignals(options.signal, deadline?.signal);
+  const { signal, dispose } = combineSignals(options.signal, deadline?.signal);
   const defaultRead = deadline && ["GET", "HEAD"].includes(method) && !(Number(options.timeoutMs) > 0);
   const stopWatching = defaultRead ? subscribeConnection(({ status }) => {
     if (status !== "connected") deadline.shorten(status === "offline" ? OFFLINE_READ_TIMEOUT_MS : UNREACHABLE_READ_TIMEOUT_MS);
@@ -480,7 +499,17 @@ export async function request(path, options = {}) {
     for (let attempt = 0; ; attempt += 1) {
       try {
         requestSent = true;
-        response = await withinSignal(fetch(apiPath(path), { method, headers, body: /** @type {BodyInit | null | undefined} */ (body), credentials: "include", signal }), signal);
+        response = await withinSignal(
+          fetch(apiPath(path), {
+            method,
+            headers,
+            body: /** @type {BodyInit | null | undefined} */ (body),
+            credentials: "include",
+            ...(options.keepalive ? { keepalive: true } : {}),
+            signal
+          }),
+          signal
+        );
         reportConnectionSuccess();
         break;
       } catch (error) {
@@ -493,7 +522,13 @@ export async function request(path, options = {}) {
         throw new ApiError(0, null, "Network error. Check your connection and try again.", "network_error");
       }
     }
-    return await withinSignal(parseResponse(response, options.responseType || "json"), signal);
+    const result = await withinSignal(parseResponse(response, options.responseType || "json", signal), signal);
+    for (const observer of writeObservers) {
+      if (!writeSubscribers.has(observer)) continue;
+      try { observer(path.split("?")[0]); }
+      catch { /* A UI observer must never make a committed write appear failed. */ }
+    }
+    return result;
   } catch (cause) {
     let error = cause;
     if (deadline?.expired) {
@@ -517,6 +552,7 @@ export async function request(path, options = {}) {
     }
     throw error;
   } finally {
+    dispose();
     deadline?.clear();
     stopWatching();
   }
@@ -526,7 +562,7 @@ configureConnectionProbe(async (probeSignal) => {
   // A probe that can hang would leave the state "reconnecting" forever on a
   // radio that reports a connection but carries nothing.
   const deadline = timeoutSignal(UNREACHABLE_READ_TIMEOUT_MS);
-  const signal = combineSignals(probeSignal, deadline?.signal);
+  const { signal, dispose } = combineSignals(probeSignal, deadline?.signal);
   try {
     const response = await withinSignal(fetch(apiPath("/health/live"), {
       cache: "no-store", headers: { Accept: "application/json" }, signal
@@ -537,6 +573,7 @@ configureConnectionProbe(async (probeSignal) => {
       throw new Error("Unexpected Lock-in health response");
     }
   } finally {
+    dispose();
     deadline?.clear();
   }
 });

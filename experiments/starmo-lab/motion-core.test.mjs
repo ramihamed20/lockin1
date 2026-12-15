@@ -1,0 +1,8 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createMotion,samplePart,STATES} from "./motion-core.mjs";
+import data from "../../frontend/src/assets/study-companion/original-motion.js";
+test("both original rigs contain 5 masks and 96 finite keyframes",()=>{for(const name of ["boy","girl"]){assert.equal(data[name].length,5);for(const part of data[name]){assert.equal(part.poses.length,96);assert.ok(part.pivot.every(Number.isFinite));for(const frame of part.poses)assert.ok(Number.isFinite(frame.y)&&Number.isFinite(frame.rotation));}}});
+test("every state stays finite on both characters, including interruption and invalid time",()=>{for(const character of ["boy","girl"]){const motion=createMotion(character);for(const state of STATES){assert.equal(motion.setState(state),true);motion.point(9,-8);for(let i=0;i<240;i++){const pose=motion.step(i===10?NaN:1/60);assert.ok(Object.values(pose).every(Number.isFinite));for(const part of data[character])assert.ok(Object.values(samplePart(part,motion.time,pose)).every(Number.isFinite));}}assert.equal(motion.setState("bad"),false);}});
+test("one-shot states return to idle and pointer changes are bounded",()=>{const motion=createMotion("boy");motion.setState("correct");for(let i=0;i<180;i++)motion.step(1/60);assert.equal(motion.state,"idle");motion.point(100,-100);let pose;for(let i=0;i<120;i++)pose=motion.step(1/60);assert.ok(Math.abs(pose.head)<10);});
+test("paused time never jumps and same inputs are deterministic",()=>{const a=createMotion("girl"),b=createMotion("girl");for(let i=0;i<100;i++){assert.deepEqual(a.step(.016),b.step(.016));}const t=a.time;a.step(0);assert.equal(a.time,t);a.step(999);assert.ok(a.time-t<=.100001);});

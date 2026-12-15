@@ -56,25 +56,28 @@ def create_payment(
         or subscription.plan_version_id != price.plan_version_id
     ):
         raise ValueError("Payment price and subscription must describe the same account plan.")
-    existing = Payment.objects.filter(account=account, idempotency_key=idempotency_key).first()
-    if existing is not None:
-        return existing, False
     now = timezone.now()
     snapshot = _price_snapshot(price)
     if account.primary_user is not None:
         snapshot["policy_version"] = account.primary_user.policy_version
-    payment = Payment.objects.create(
+    # The unique (account, idempotency_key) constraint arbitrates concurrent retries.
+    # Only the winning transaction may emit a transition or domain event.
+    payment, created = Payment.objects.get_or_create(
         account=account,
-        subscription=subscription,
-        price=price,
-        amount_minor=price.amount_minor if amount_minor is None else amount_minor,
-        currency=price.currency,
-        currency_exponent=price.currency_exponent,
-        status=Payment.Status.INITIATED,
         idempotency_key=idempotency_key,
-        price_snapshot=snapshot,
-        initiated_at=now,
+        defaults={
+            "subscription": subscription,
+            "price": price,
+            "amount_minor": price.amount_minor if amount_minor is None else amount_minor,
+            "currency": price.currency,
+            "currency_exponent": price.currency_exponent,
+            "status": Payment.Status.INITIATED,
+            "price_snapshot": snapshot,
+            "initiated_at": now,
+        },
     )
+    if not created:
+        return payment, False
     PaymentTransition.objects.create(
         payment=payment,
         from_status="",
@@ -112,6 +115,8 @@ def apply_provider_payment_state(
         .select_related("account", "subscription")
         .get(id=payment_id)
     )
+    if payment.method == Payment.Method.WALLET:
+        raise ValueError("Provider events cannot settle wallet payments.")
     idempotency_key = f"provider-event:{provider_event_id}"
     if PaymentTransition.objects.filter(payment=payment, idempotency_key=idempotency_key).exists():
         return PaymentTransitionResult(payment=payment, changed=False)
@@ -195,6 +200,8 @@ def apply_admin_reconciled_payment_state(
         .select_related("account", "subscription")
         .get(id=payment_id)
     )
+    if payment.method == Payment.Method.WALLET:
+        raise ValueError("Wallet payments require dedicated reconciliation.")
     idempotency_key = f"admin-correction:{correction_id}"
     if PaymentTransition.objects.filter(payment=payment, idempotency_key=idempotency_key).exists():
         return PaymentTransitionResult(payment=payment, changed=False)
@@ -247,7 +254,11 @@ def apply_admin_reconciled_payment_state(
 
 @transaction.atomic
 def apply_successful_refund(*, payment_id: UUID, amount_minor: int, refund_id: UUID) -> Payment:
-    payment = Payment.objects.select_for_update().select_related("account").get(id=payment_id)
+    payment = (
+        Payment.objects.select_for_update(of=("self",)).select_related("account").get(id=payment_id)
+    )
+    if payment.method == Payment.Method.WALLET:
+        raise ValueError("Wallet refunds require a matching ledger reversal.")
     transition_key = f"refund:{refund_id}"
     if PaymentTransition.objects.filter(payment=payment, idempotency_key=transition_key).exists():
         return payment

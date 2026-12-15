@@ -84,7 +84,7 @@ test("fast touch swipes adjust thickness and opacity without the inspector steal
   await swipeRangeRapidly(thickness, .18, 1.15);
   await expect.poll(async () => Number(await thickness.inputValue())).toBe(12);
   await swipeRangeRapidly(thickness, .8, -.15);
-  await expect.poll(async () => Number(await thickness.inputValue())).toBe(1);
+  await expect.poll(async () => Number(await thickness.inputValue())).toBe(0.25);
 
   await swipeRangeRapidly(opacity, .2, 1.12);
   await expect.poll(async () => Number(await opacity.inputValue())).toBe(1);
@@ -127,8 +127,11 @@ test("choosing an ink colour replays a brief pen animation in the toolbar", asyn
     const buttonBounds = await button.boundingBox();
     expect(glyphBounds.y).toBeGreaterThanOrEqual(buttonBounds.y - 1);
     expect(glyphBounds.y + glyphBounds.height).toBeLessThanOrEqual(buttonBounds.y + buttonBounds.height + 1);
-    await expect(button.locator(":scope > svg")).toHaveCSS("animation-name", "none");
-    await expect(button.locator(":scope > svg")).toHaveCSS("transform", "none");
+    // Active tools retain their intentional final icon pose. Verify that
+    // the animation has actually stopped, not that its CSS name is removed.
+    await expect.poll(() => button.locator(":scope > svg").evaluate(node =>
+      node.getAnimations().every(animation => animation.playState !== "running" && animation.playState !== "pending")
+    )).toBe(true);
   }
 
   // Motion-sensitive users retain the new colour without the animation.
@@ -184,8 +187,10 @@ test("a phone keeps starred pens inside the scrollable tool row and in the pen p
   await expect(toolbar.locator(".workspace-toolbar-accessories")).toHaveCount(0);
   await expect(toolbar.locator(".workspace-tool-dock .workspace-favorite-pens.is-toolbar")).toBeVisible();
   for (const button of await strip.getByRole("button").all()) {
-    const box = await button.boundingBox();
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await expect.poll(async () => {
+      const box = await button.boundingBox();
+      return box ? Math.min(box.width, box.height) : 0;
+    }).toBeGreaterThanOrEqual(44);
   }
 });
 

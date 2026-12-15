@@ -5,12 +5,17 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.education.models import CreatorScope
-from apps.education.policies import is_assessment_administrator
+from apps.education.policies import filter_queryset_by_cohort_path, is_assessment_administrator
 
 from .models import Attempt, Quiz
 
 
-def published_quizzes(*, node_id: UUID | None = None, mode: str | None = None) -> QuerySet[Quiz]:
+def published_quizzes(
+    *,
+    user: User | None = None,
+    node_id: UUID | None = None,
+    mode: str | None = None,
+) -> QuerySet[Quiz]:
     now = timezone.now()
     queryset = Quiz.objects.filter(
         published_version__isnull=False,
@@ -20,6 +25,12 @@ def published_quizzes(*, node_id: UUID | None = None, mode: str | None = None) -
         Q(published_version__available_until__isnull=True)
         | Q(published_version__available_until__gt=now)
     )
+    if user is not None:
+        queryset = filter_queryset_by_cohort_path(
+            queryset,
+            user=user,
+            path_field="published_version__academic_node__path",
+        )
     if node_id is not None:
         queryset = queryset.filter(published_version__academic_node_id=node_id)
     if mode:
@@ -29,8 +40,8 @@ def published_quizzes(*, node_id: UUID | None = None, mode: str | None = None) -
     ).order_by("published_version__available_from", "published_version__title", "id")
 
 
-def published_quiz(*, quiz_id: UUID) -> Quiz:
-    return published_quizzes().get(id=quiz_id)
+def published_quiz(*, quiz_id: UUID, user: User | None = None) -> Quiz:
+    return published_quizzes(user=user).get(id=quiz_id)
 
 
 def manageable_quizzes(*, user: User) -> QuerySet[Quiz]:

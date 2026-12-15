@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
+import { WORKSPACE_ZOOM } from "../src/workspace/config.js";
+
+// These routed fixtures test the reader, not the browser service worker.
+test.use({ serviceWorkers: "block" });
 
 /**
  * Guards for the blocking findings of the phone/iPad responsive audit. Each
@@ -339,14 +343,35 @@ test("fit-width PDF follows a live resize while manual zoom preserves magnificat
     return Math.round(pageCanvas.getBoundingClientRect().width) <= stage.clientWidth + 1;
   })).toBe(true);
 
-  await pinchReaderIn(page);
-  const manualZoom = await page.locator(".workspace-v2-a4-document").evaluate((node) => (
+  const readZoom = () => page.locator(".workspace-v2-a4-document").evaluate((node) => (
     Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom"))
   ));
+  const stage = page.locator(".workspace-v2-document-stage");
+  const liveLayer = page.locator(".workspace-v2-a4-live-layer");
+  const phoneWidth = await stage.evaluate((node) => node.getBoundingClientRect().width);
+  const fittedZoom = phoneWidth / A4_PAGE_WIDTH;
+  await expect.poll(readZoom, { message: "Fit width must commit before pinching" })
+    .toBeCloseTo(fittedZoom, 2);
+
+  await pinchReaderIn(page);
+  // The live compositor settles and React commits on different frames.
+  // Do not use the old fit scale as the manual-zoom baseline while that
+  // commit is pending. The gesture expands 110px to 156px with the
+  // configured sensitivity, and commits the exact continuous scale.
+  const expectedManualZoom = fittedZoom * Math.pow(156 / 110, WORKSPACE_ZOOM.pinchSensitivity);
+  await expect.poll(readZoom, { message: "Pinch must commit its new magnification" })
+    .toBeCloseTo(expectedManualZoom, 2);
+  await expect(liveLayer).not.toHaveClass(/is-live-pinching|is-zoom-settling/);
+  const manualZoom = await readZoom();
+  expect(manualZoom).toBeGreaterThan(fittedZoom);
+
   await page.setViewportSize({ width: 430, height: 932 });
-  await expect.poll(() => page.locator(".workspace-v2-a4-document").evaluate((node) => (
-    Number(getComputedStyle(node).getPropertyValue("--workspace-a4-zoom"))
-  ))).toBeCloseTo(manualZoom, 2);
+  await expect.poll(() => stage.evaluate((node) => node.getBoundingClientRect().width))
+    .toBeGreaterThan(phoneWidth);
+  // Let ResizeObserver and the resulting layout commit run before checking
+  // that manual zoom, rather than fit-to-width, survived the resize.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect.poll(readZoom).toBeCloseTo(manualZoom, 2);
 });
 
 // P0: a right-to-left reader starts scrolled to its right edge, so a page wider

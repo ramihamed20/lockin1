@@ -5,7 +5,7 @@ one of its completed Lockin sessions. Opening a PDF is never completion evidence
 """
 
 import hashlib
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -35,10 +35,19 @@ from .models import ActiveStudyAttempt, FocusSession, FocusSessionActivity, Focu
 ACCURACY_MIN_ANSWERS = 20
 
 
+def _weekly_start_dt() -> datetime:
+    start_date = timezone.localdate() - timedelta(days=6)
+    tz = timezone.get_current_timezone()
+    return timezone.make_aware(
+        datetime(start_date.year, start_date.month, start_date.day),
+        tz,
+    )
+
+
 def completed_sessions(period: str, cohort_id: UUID | None) -> Any:
     sessions = FocusSession.objects.filter(status="completed", user__cohort_id=cohort_id)
     if period == "weekly":
-        sessions = sessions.filter(ended_at__date__gte=timezone.localdate() - timedelta(days=6))
+        sessions = sessions.filter(ended_at__gte=_weekly_start_dt())
     return sessions
 
 
@@ -65,6 +74,7 @@ def _score_totals(period: str, cohort_id: UUID | None, *, team: bool) -> Any:
             user_id__exact=OuterRef("run__user_id"),
         )
     attempts = ActiveStudyAttempt.objects.filter(
+        run__pilot_route__isnull=True,
         run__user__cohort_id=cohort_id,
         submitted_at__isnull=False,
         score__isnull=False,
@@ -144,6 +154,7 @@ def _longest_span(period: str, cohort_id: UUID | None) -> Any:
 
 
 def rankings(*, period: str, metric: str, cohort_id: UUID | None) -> dict[str, object]:
+    weekly_start = _weekly_start_dt() if period == "weekly" else None
     teams = _annotate_metrics(
         FocusTeam.objects.filter(cohort_id=cohort_id).annotate(
             member_total=Count("memberships", distinct=True)
@@ -166,11 +177,7 @@ def rankings(*, period: str, metric: str, cohort_id: UUID | None) -> dict[str, o
                     team__isnull=True,
                     anonymous=True,
                     user_id=OuterRef("pk"),
-                    **(
-                        {"started_at__date__gte": timezone.localdate() - timedelta(days=6)}
-                        if period == "weekly"
-                        else {}
-                    ),
+                    **({"started_at__gte": weekly_start} if weekly_start is not None else {}),
                 )
             ),
         )
@@ -224,9 +231,9 @@ def rankings(*, period: str, metric: str, cohort_id: UUID | None) -> dict[str, o
                 ),
                 "anonymous": row.hide_identity,
                 "avatar": None if row.hide_identity else avatar_payload(row),
-                "longest_focus_seconds": int(row.longest_span.total_seconds())
-                if row.longest_span
-                else None,
+                "longest_focus_seconds": (
+                    int(row.longest_span.total_seconds()) if row.longest_span else None
+                ),
                 **metrics(row),
             }
             for row in solo.order_by(solo_order, "-total_active_seconds", "pk")[:10]

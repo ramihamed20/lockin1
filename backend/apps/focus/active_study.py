@@ -468,7 +468,7 @@ def start_active_study(
 
 def active_quiz(*, user: User, run_id: UUID) -> tuple[ActiveStudyRun, list[StudyQuestionPayload]]:
     try:
-        run = ActiveStudyRun.objects.get(id=run_id, user=user)
+        run = ActiveStudyRun.objects.get(id=run_id, user=user, sheet__isnull=True)
     except ActiveStudyRun.DoesNotExist as error:
         raise ActiveStudyRuleError("Active Study run was not found.") from error
     if run.status != ActiveStudyRun.Status.ACTIVE:
@@ -481,7 +481,9 @@ def submit_active_quiz(
     *, user: User, run_id: UUID, answers: dict[str, str]
 ) -> tuple[ActiveStudyRun, dict[str, object]]:
     try:
-        run = ActiveStudyRun.objects.select_for_update().get(id=run_id, user=user)
+        run = ActiveStudyRun.objects.select_for_update().get(
+            id=run_id, user=user, sheet__isnull=True
+        )
     except ActiveStudyRun.DoesNotExist as error:
         raise ActiveStudyRuleError("Active Study run was not found.") from error
     if run.status != ActiveStudyRun.Status.ACTIVE:
@@ -572,7 +574,9 @@ def submit_active_quiz(
 @transaction.atomic
 def continue_active_study(*, user: User, run_id: UUID) -> ActiveStudyRun:
     try:
-        run = ActiveStudyRun.objects.select_for_update().get(id=run_id, user=user)
+        run = ActiveStudyRun.objects.select_for_update().get(
+            id=run_id, user=user, sheet__isnull=True
+        )
     except ActiveStudyRun.DoesNotExist as error:
         raise ActiveStudyRuleError("Active Study run was not found.") from error
     if run.status != ActiveStudyRun.Status.ACTIVE or run.last_outcome != "advisory":

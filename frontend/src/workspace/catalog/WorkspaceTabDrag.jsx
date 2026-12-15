@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FileText } from "lucide-react";
 import { currentAppLocale } from "../../lib/i18n.js";
+import { splitDropSide } from "./splitLayout.js";
 
 const DRAG_START_PX = 12;
-const MOBILE_BREAKPOINT = "(max-width: 640px)";
 
 /** Derive a drop zone only when the pointer actually reaches the PDF area. */
-function dropGeometry(x, y) {
+function dropTarget(x, y) {
   // The current sheet and every visible split pane are valid drop targets.
   // Never consider a hidden keep-alive reader: it may have stale geometry.
-  const panes = document.querySelectorAll(".workspace-pane.is-active, .workspace-pane.is-secondary");
+  const panes = document.querySelectorAll(".workspace-pane[data-workspace-pane-id]");
   const sharedToolbar = document.querySelector(".workspace-split-shared-chrome .workspace-v2-toolbar");
   for (const pane of panes) {
     const stage = pane.querySelector(".workspace-v2-document-stage");
@@ -40,20 +40,15 @@ function dropGeometry(x, y) {
     // Exclude only the toolbar itself, not everything above/below it.
     if (toolbarRect && x >= toolbarRect.left && x <= toolbarRect.right
         && y >= toolbarRect.top && y <= toolbarRect.bottom) continue;
+    const width = right - left;
+    const height = bottom - usableTop;
     return {
-      left, top: usableTop, width: right - left, height: bottom - usableTop,
-      stacked: window.matchMedia(MOBILE_BREAKPOINT).matches
+      id: pane.getAttribute("data-workspace-pane-id"),
+      side: splitDropSide((x - left) / width, (y - usableTop) / height),
+      left, top: usableTop, width, height
     };
   }
   return null;
-}
-export function splitDropZone(x, y) {
-  const bounds = dropGeometry(x, y);
-  if (!bounds) return null;
-  if (x < bounds.left || x > bounds.left + bounds.width || y < bounds.top + 8 || y > bounds.top + bounds.height) return null;
-  return bounds.stacked
-    ? (y < bounds.top + bounds.height / 2 ? "start" : "end")
-    : (x < bounds.left + bounds.width / 2 ? "start" : "end");
 }
 
 /**
@@ -67,16 +62,21 @@ export function useWorkspaceTabDrag(onDrop) {
 
   useEffect(() => () => cleanupRef.current?.(), []);
 
-  function startDrag(event, tab, label) {
+  function startDrag(event, tab, label, canDrag) {
     if (event.button !== 0 || event.isPrimary === false) return;
     if (event.target.closest(".workspace-tab-close")) return;
     cleanupRef.current?.();
     suppressClickRef.current = false;
+    setPreview(null);
+    if (!canDrag) return;
 
     const id = event.pointerId;
     const startX = event.clientX, startY = event.clientY;
     const touch = event.pointerType === "touch";
     let active = false;
+    let frame = 0;
+    let x = startX;
+    let y = startY;
     const pointer = (nextEvent) => {
       if (nextEvent.pointerId !== id) return;
       const dx = nextEvent.clientX - startX;
@@ -86,13 +86,16 @@ export function useWorkspaceTabDrag(onDrop) {
         && (!touch || Math.abs(dy) > 10 || Math.abs(dx) > 52)) active = true;
       if (!active) return;
       if (nextEvent.cancelable) nextEvent.preventDefault();
-      setPreview({
-        id: tab.id, x: nextEvent.clientX, y: nextEvent.clientY, label,
-        side: splitDropZone(nextEvent.clientX, nextEvent.clientY),
-        geometry: dropGeometry(nextEvent.clientX, nextEvent.clientY)
+      x = nextEvent.clientX;
+      y = nextEvent.clientY;
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        setPreview({ id: tab.id, x, y, label, target: dropTarget(x, y) });
       });
     };
     const cleanup = () => {
+      window.cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", pointer);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
@@ -103,8 +106,8 @@ export function useWorkspaceTabDrag(onDrop) {
       cleanup();
       if (active) {
         suppressClickRef.current = true;
-        const side = splitDropZone(nextEvent.clientX, nextEvent.clientY);
-        if (side) onDrop(tab.id, side);
+        const target = dropTarget(nextEvent.clientX, nextEvent.clientY);
+        if (target?.id) onDrop(tab.id, target.side, target.id);
         setPreview(null);
       }
     };
@@ -131,19 +134,21 @@ export function useWorkspaceTabDrag(onDrop) {
 export function WorkspaceTabDragPreview({ preview }) {
   if (!preview) return null;
   const ar = currentAppLocale() === "ar";
-  const bounds = preview.geometry;
-  const dropStyle = bounds ? /** @type {import("react").CSSProperties} */ ({
-    "--drop-left": `${bounds.left + 7}px`,
-    "--drop-top": `${bounds.top + 7}px`,
-    "--drop-width": `${Math.max(0, bounds.width - 14)}px`,
-    "--drop-height": `${Math.max(0, bounds.height - 14)}px`
-  }) : undefined;
+  const target = preview.target;
+  let dropStyle;
+  if (target) {
+    const { left, top, width, height, side } = target;
+    const rows = side === "top" || side === "bottom";
+    dropStyle = {
+      left: left + (side === "right" ? width / 2 : 0) + 4,
+      top: top + (side === "bottom" ? height / 2 : 0) + 4,
+      width: Math.max(0, (rows ? width : width / 2) - 8),
+      height: Math.max(0, (rows ? height / 2 : height) - 8)
+    };
+  }
   return createPortal(
     <div className="workspace-tab-drag-overlay" aria-hidden="true">
-      {preview.side && <div
-        className={`workspace-tab-drop-highlight is-${preview.side}${bounds?.stacked ? " is-stacked" : ""}`}
-        style={dropStyle}
-      >
+      {target && <div className="workspace-tab-drop-highlight" data-drop-side={target.side} style={dropStyle}>
         <span>{ar ? "أفلت لفتح الشيت هنا" : "Release to open here"}</span>
       </div>}
       <div className="workspace-tab-drag-ghost" style={{ left: preview.x, top: preview.y }}>

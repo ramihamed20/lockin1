@@ -46,17 +46,16 @@ export const focusApi = {
   // Managed Active Study. Each method reaches Django first; when the network
   // is gone and the sheet was downloaded, the offline client answers with the
   // same response shape from this device and queues the result for sync.
-  async getManagedActiveStudyAvailability(sheetId, edition = "") {
+  /** @param {string} sheetId @param {string} [edition] @param {{signal?: AbortSignal}} [options] */
+  async getManagedActiveStudyAvailability(sheetId, edition = "", { signal } = {}) {
     return objectPayload(await activeStudyClient.availability({ sheetId, edition },
-      () => request(`/focus/managed-active-study/sheets/${sheetId}` + (edition ? `?edition=${encodeURIComponent(edition)}` : ""))
+      () => request(`/focus/managed-active-study/sheets/${sheetId}` + (edition ? `?edition=${encodeURIComponent(edition)}` : ""), { signal })
     ), "Active Study availability could not be loaded.");
   },
 
-  async startManagedActiveStudy({ sheetId, difficulty, edition = "", studyMode = "standard", pagesPerCheckpoint = undefined, questionsPerCheckpoint = undefined, replaceExisting = false }) {
-    // An omitted edition means the University Sheet, which is what this
-    // endpoint always meant.
+  async startManagedActiveStudy({ sheetId, difficulty, edition = "", studyMode = "standard", pagesPerCheckpoint = undefined, questionsPerCheckpoint = undefined, pageStart = undefined, pageEnd = undefined, replaceExisting = false }) {
     return objectPayload(await activeStudyClient.start({ sheetId, difficulty, edition, studyMode, pagesPerCheckpoint, questionsPerCheckpoint, replaceExisting },
-      (options = {}) => request("/focus/managed-active-study/start", { ...options, method: "POST", body: { sheet_id: sheetId, difficulty, study_mode: studyMode, replace_existing: replaceExisting, ...(edition ? { edition } : {}), ...(studyMode === "custom" ? { pages_per_checkpoint: pagesPerCheckpoint, questions_per_checkpoint: questionsPerCheckpoint } : {}) } })
+      (options = {}) => request("/focus/managed-active-study/start", { ...options, method: "POST", body: { sheet_id: sheetId, difficulty, study_mode: studyMode, replace_existing: replaceExisting, ...(edition ? { edition } : {}), ...(Number.isInteger(pageStart) && Number.isInteger(pageEnd) && pageEnd >= pageStart ? { page_start: pageStart, page_end: pageEnd } : {}), ...(studyMode === "custom" ? { pages_per_checkpoint: pagesPerCheckpoint, questions_per_checkpoint: questionsPerCheckpoint } : {}) } })
     ), "Active Study could not be started.");
   },
 
@@ -336,13 +335,14 @@ export const focusApi = {
   // `scope` names which of the sheet's PDFs the marks belong to: an edition
   // and either its study document or its Sheet Summary. Omitted means the
   // University study document, which is what this endpoint always meant.
-  async getAnnotations(documentVersionId, { pages = [1], page = 1, pageSize = 250, scope = null } = {}) {
-    const validPages = Array.from(new Set(pages.map(Number).filter((value) => Number.isInteger(value) && value > 0))).slice(0, 10);
-    if (!validPages.length || pages.length > 10) {
-      throw new ApiError(0, null, "Focus annotations can load one to ten valid pages at a time.", "invalid_request");
+  async getAnnotations(documentVersionId, { pages = [1], page = 1, pageSize = 250, scope = null, wide = false } = {}) {
+    const limit = wide ? 50 : 10;
+    const validPages = Array.from(new Set(pages.map(Number).filter((value) => Number.isInteger(value) && value > 0))).slice(0, limit);
+    if (!validPages.length || pages.length > limit) {
+      throw new ApiError(0, null, "Focus annotations exceed the valid page batch size.", "invalid_request");
     }
     const payload = objectPayload(
-      await request(`/focus/documents/${documentVersionId}/annotations` + buildQueryString({ pages: validPages, page, page_size: pageSize, ...scopeQuery(scope) })),
+      await request(`/focus/documents/${documentVersionId}/annotations` + buildQueryString({ pages: validPages, page, page_size: pageSize, ...(wide ? { wide: 1 } : {}), ...scopeQuery(scope) })),
       "The Focus annotation response was incomplete."
     );
     if (typeof payload.collection_revision !== "number") {

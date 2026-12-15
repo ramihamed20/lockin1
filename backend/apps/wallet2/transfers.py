@@ -1,0 +1,586 @@
+"""Transfer top-up workflow with shared atomic manual and hybrid AutoPay settlement."""
+
+import base64
+import hashlib
+import hmac
+import re
+import secrets
+from uuid import UUID
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
+
+from apps.accounts.models import User
+from apps.administration.permissions import has_operational_capability
+from apps.audit.models import AuditRecord
+from apps.subscriptions.models import SubscriptionAccount
+from platform_core.wallet_environment import wallet_pilot_environment
+
+from .accounting import accounting_enabled, post_event
+from .gateway import gateway_enabled, hash_sender_phone
+from .ledger import assert_wallet_reconciled
+from .libyana_autopay import (
+    AUTO_VERIFY_WINDOW,
+    CLOCK_SKEW_TOLERANCE,
+    notify_libyana_topup_created,
+    sync_libyana_topup_telegram_resolved,
+)
+from .libyana_sms import normalize_libyana_phone
+from .models import (
+    FundingReference,
+    GatewayObservation,
+    JournalEntry,
+    TransferTopup,
+    Wallet,
+    WalletEntry,
+)
+from .notifications import notify_wallet
+from .services import WalletUnavailable, next_balance
+from .settlements import (
+    BANK_REFERENCE_PREFIX,
+    bank_statements_enabled,
+    needs_bank_evidence,
+    require_bank_evidence,
+)
+
+_KEY = re.compile(r"[A-Za-z0-9_-]{12,100}", re.ASCII)
+_REF = re.compile(r"[a-z0-9][a-z0-9:._/-]{0,159}", re.ASCII)
+_LIMITS = {"libyana": (1000, 50000), "bank": (1000, 100000)}
+
+
+def _enabled() -> None:
+    if (
+        not wallet_pilot_environment()
+        or getattr(settings, "WALLET2_ENABLED", False) is not True
+        or getattr(settings, "WALLET2_TRANSFERS_ENABLED", False) is not True
+    ):
+        raise WalletUnavailable("Wallet transfer pilot is disabled.")
+
+
+def _operator(actor_id: UUID) -> User:
+    actor = User.objects.filter(pk=actor_id, status=User.Status.ACTIVE, is_active=True).first()
+    if actor is None or not has_operational_capability(actor, "payments.manage"):
+        raise WalletUnavailable("Financial permission required.")
+    return actor
+
+
+def _lock_account(account_id: UUID) -> SubscriptionAccount:
+    account = (
+        SubscriptionAccount.objects.select_for_update()
+        .filter(
+            pk=account_id,
+            kind=SubscriptionAccount.Kind.INDIVIDUAL,
+            status=SubscriptionAccount.Status.ACTIVE,
+        )
+        .first()
+    )
+    if (
+        account is None
+        or account.primary_user_id is None
+        or not User.objects.filter(
+            pk=account.primary_user_id,
+            is_active=True,
+            status=User.Status.ACTIVE,
+            email_verified_at__isnull=False,
+            policy_accepted_at__isnull=False,
+            policy_version=settings.ACCOUNT_POLICY_VERSION,
+        ).exists()
+    ):
+        raise WalletUnavailable("Active verified account required.")
+    return account
+
+
+def _audit(
+    actor: User | None,
+    topup: TransferTopup,
+    action: str,
+    *,
+    previous_reference: str | None = None,
+    source: str = "wallet2_internal",
+    reason: str = "Transfer review",
+) -> None:
+    AuditRecord.objects.create(
+        actor=actor,
+        action=action,
+        domain="wallet2",
+        target_type="transfer_topup",
+        target_id=str(topup.pk),
+        reason=reason,
+        source=source,
+        previous_state={"reference": previous_reference} if previous_reference else {},
+        new_state={
+            "channel": topup.channel,
+            "amount_millimes": topup.amount_millimes,
+            "status": topup.status,
+            "approval_mode": topup.approval_mode,
+        },
+    )
+
+
+def _sync_matched_observations_manual(topup: TransferTopup) -> None:
+    """Mark any matching gateway observation as manually approved to keep gateway in sync."""
+    if topup.channel != TransferTopup.Channel.LIBYANA or not topup.sender_digest:
+        return
+    window_start = topup.created_at - CLOCK_SKEW_TOLERANCE
+    window_end = topup.auto_verify_expires_at or (topup.created_at + AUTO_VERIFY_WINDOW)
+    GatewayObservation.objects.filter(
+        sender_digest=topup.sender_digest,
+        amount_millimes=topup.amount_millimes,
+        observation_at__gte=window_start,
+        observation_at__lte=window_end,
+        state__in=(GatewayObservation.State.UNMATCHED, GatewayObservation.State.MATCHED),
+    ).update(state=GatewayObservation.State.MANUAL_APPROVED)
+
+
+def settle_topup_credit(
+    *,
+    account: SubscriptionAccount,
+    topup: TransferTopup,
+    approval_mode: str,
+    actor: User | None = None,
+    observation: GatewayObservation | None = None,
+) -> WalletEntry:
+    """Shared atomic, idempotent settlement service for manual and automatic approval.
+
+    Callers MUST hold row locks on ``account`` and ``topup`` in canonical order
+    (SubscriptionAccount -> TransferTopup) inside ``transaction.atomic()``.
+    """
+    if topup.status == TransferTopup.Status.CREDITED and topup.entry_id is not None:
+        if topup.entry is None:
+            raise WalletUnavailable("Transfer credit entry missing.")
+        return topup.entry
+    if (
+        not topup.settlement_id
+        or not FundingReference.objects.filter(
+            pk=topup.settlement_id,
+            purpose=FundingReference.Purpose.TOPUP,
+        ).exists()
+    ):
+        raise WalletUnavailable("Settlement reservation invalid.")
+    wallet, _ = Wallet.objects.get_or_create(account=account)
+    wallet = Wallet.objects.select_for_update().get(pk=wallet.pk)
+    if wallet.frozen:
+        raise WalletUnavailable("Wallet unavailable.")
+    balance = next_balance(assert_wallet_reconciled(wallet), topup.amount_millimes, "credit")
+    entry = WalletEntry.objects.create(
+        wallet=wallet,
+        direction=WalletEntry.Direction.CREDIT,
+        source=WalletEntry.Source.TRANSFER,
+        source_reference=topup.settlement_id,
+        amount_millimes=topup.amount_millimes,
+        balance_after_millimes=balance,
+    )
+    wallet.balance_millimes = balance
+    wallet.save(update_fields=("balance_millimes",))
+    topup.entry = entry
+    topup.approved_by = actor
+    topup.approval_mode = approval_mode
+    topup.matched_observation = observation
+    topup.card_ciphertext = ""
+    topup.status = TransferTopup.Status.CREDITED
+    topup.save(
+        update_fields=(
+            "settlement",
+            "entry",
+            "approved_by",
+            "approval_mode",
+            "matched_observation",
+            "card_ciphertext",
+            "status",
+            "evidence_required",
+        )
+    )
+    post_event(JournalEntry.Kind.TRANSFER, topup.pk)
+    notify_wallet(account.primary_user_id, "topup_credited", topup.pk)
+    return entry
+
+
+def _manual_card_key(namespace: bytes) -> bytes:
+    material = getattr(settings, "WALLET2_CODE_HMAC_KEY", "")
+    if not isinstance(material, str) or len(material.encode()) < 32:
+        raise WalletUnavailable("Card review key unavailable.")
+    return hmac.digest(material.encode(), b"lockin/wallet/manual-card/v1/" + namespace, "sha256")
+
+
+@sensitive_variables("code", "nonce", "ciphertext")
+@transaction.atomic
+def request_libyana_card(
+    *,
+    account_id: UUID,
+    authenticated_user_id: UUID,
+    code: str,
+    amount_millimes: int,
+    idempotency_key: str,
+) -> TransferTopup:
+    """Isolated card submission; never credits a wallet or contacts the carrier."""
+    _enabled()
+    if not getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False):
+        raise WalletUnavailable("Card requests unavailable.")
+    if not isinstance(code, str) or not re.fullmatch(r"[0-9]{13}", code):
+        raise ValueError("Invalid recharge card.")
+    if type(amount_millimes) is not int or not 1000 <= amount_millimes <= 50000:
+        raise ValueError("Invalid card face value.")
+    if not isinstance(idempotency_key, str) or not _KEY.fullmatch(idempotency_key):
+        raise ValueError("Stable request key required.")
+    account = _lock_account(account_id)
+    if (
+        account.primary_user_id != authenticated_user_id
+        or Wallet.objects.filter(account=account, frozen=True).exists()
+    ):
+        raise WalletUnavailable("Wallet unavailable.")
+    digest = hmac.new(_manual_card_key(b"digest"), code.encode("ascii"), hashlib.sha256).hexdigest()
+    existing = TransferTopup.objects.filter(
+        account=account, idempotency_key=idempotency_key
+    ).first()
+    if existing:
+        if existing.card_digest != digest or existing.amount_millimes != amount_millimes:
+            raise ValueError("Request key conflict.")
+        return existing
+    nonce = secrets.token_bytes(12)
+    ciphertext = base64.urlsafe_b64encode(
+        nonce
+        + AESGCM(_manual_card_key(b"encryption")).encrypt(
+            nonce, code.encode("ascii"), digest.encode("ascii")
+        )
+    ).decode("ascii")
+    topup, created = TransferTopup.objects.get_or_create(
+        card_digest=digest,
+        defaults={
+            "account": account,
+            "idempotency_key": idempotency_key,
+            "channel": TransferTopup.Channel.LIBYANA,
+            "amount_millimes": amount_millimes,
+            "card_ciphertext": ciphertext,
+        },
+    )
+    if not created:
+        raise WalletUnavailable("Card already submitted.")
+    notify_wallet(authenticated_user_id, "topup_requested", topup.pk)
+    transaction.on_commit(lambda: notify_libyana_topup_created(topup.pk), robust=True)
+    return topup
+
+
+@sensitive_variables("raw")
+def reveal_libyana_card(*, actor_id: UUID, topup_id: UUID) -> str:
+    _enabled()
+    actor = _operator(actor_id)
+    topup = TransferTopup.objects.select_related("account").get(pk=topup_id)
+    if (
+        not topup.card_digest
+        or not topup.card_ciphertext
+        or topup.status != TransferTopup.Status.PENDING
+        or actor.pk == topup.account.primary_user_id
+    ):
+        raise WalletUnavailable("Card unavailable.")
+    try:
+        raw = base64.urlsafe_b64decode(topup.card_ciphertext)
+        result = (
+            AESGCM(_manual_card_key(b"encryption"))
+            .decrypt(raw[:12], raw[12:], topup.card_digest.encode("ascii"))
+            .decode("ascii")
+        )
+    except (InvalidTag, ValueError):
+        raise WalletUnavailable("Card unavailable.") from None
+    AuditRecord.objects.create(
+        actor=actor,
+        domain="wallet2",
+        action="wallet3.manual_card_revealed",
+        target_type="transfer_topup",
+        target_id=str(topup.pk),
+        source="wallet2.admin_panel",
+    )
+    return result
+
+
+@transaction.atomic
+def request_topup(
+    *,
+    account_id: UUID,
+    authenticated_user_id: UUID,
+    channel: str,
+    amount_millimes: int,
+    idempotency_key: str,
+    sender_phone: str = "",
+) -> TransferTopup:
+    _enabled()
+    if not isinstance(channel, str) or channel not in _LIMITS:
+        raise ValueError("Unsupported transfer channel.")
+    low, high = _LIMITS[channel]
+    if type(amount_millimes) is not int or not low <= amount_millimes <= high:
+        raise ValueError("Unsupported transfer amount.")
+    if not isinstance(idempotency_key, str) or not _KEY.fullmatch(idempotency_key):
+        raise ValueError("Stable request key required.")
+    sender_digest = ""
+    if sender_phone:
+        if channel != TransferTopup.Channel.LIBYANA:
+            raise ValueError("Sender phone is only supported for Libyana transfers.")
+        normalized_phone = normalize_libyana_phone(sender_phone)
+        if normalized_phone is None:
+            raise ValueError("A valid Libyana sender number (092/094) is required.")
+        if gateway_enabled():
+            sender_digest = hash_sender_phone(normalized_phone)
+    account = _lock_account(account_id)
+    if account.primary_user_id != authenticated_user_id:
+        raise WalletUnavailable("Wallet unavailable.")
+    topup = TransferTopup.objects.filter(account=account, idempotency_key=idempotency_key).first()
+    if topup is not None:
+        if (
+            topup.card_digest is not None
+            or topup.channel != channel
+            or topup.amount_millimes != amount_millimes
+            or topup.sender_digest != sender_digest
+        ):
+            raise ValueError("Request key conflict.")
+        return topup
+    if Wallet.objects.filter(account=account, frozen=True).exists():
+        raise WalletUnavailable("Wallet activity is restricted.")
+    now = timezone.now()
+    auto_expires = now + AUTO_VERIFY_WINDOW if channel == TransferTopup.Channel.LIBYANA else None
+    topup = TransferTopup.objects.create(
+        account=account,
+        idempotency_key=idempotency_key,
+        channel=channel,
+        amount_millimes=amount_millimes,
+        sender_digest=sender_digest,
+        auto_verify_expires_at=auto_expires,
+        evidence_required=channel == "bank" and bank_statements_enabled(),
+    )
+    notify_wallet(authenticated_user_id, "topup_requested", topup.pk)
+    if channel == TransferTopup.Channel.LIBYANA:
+        topup_id = topup.pk
+        transaction.on_commit(lambda: notify_libyana_topup_created(topup_id), robust=True)
+    return topup
+
+
+@transaction.atomic
+def review_transfer(
+    *, actor_id: UUID, topup_id: UUID, reference: str, confirmed_amount_millimes: int
+) -> TransferTopup:
+    """Only after inspecting independent provider evidence, not a screenshot or SMS."""
+    _enabled()
+    actor = _operator(actor_id)
+    account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)
+    account = _lock_account(account_id)
+    topup = TransferTopup.objects.select_for_update().get(pk=topup_id, account=account)
+    if actor.pk == account.primary_user_id:
+        raise WalletUnavailable("Cannot review your own deposit.")
+    if (
+        not isinstance(reference, str)
+        or not _REF.fullmatch(reference)
+        or not reference.startswith(topup.channel + ":")
+        or len(reference) <= len(topup.channel) + 1
+        or type(confirmed_amount_millimes) is not int
+        or confirmed_amount_millimes != topup.amount_millimes
+    ):
+        raise ValueError("Canonical settlement reference and exact amount required.")
+    if topup.card_digest and reference != f"libyana:card:{topup.card_digest}":
+        raise ValueError("Card review requires the reserved card reference.")
+    old_reference = topup.settlement_id
+    replacing_manual_review = (
+        topup.status == TransferTopup.Status.REVIEW
+        and not topup.evidence_required
+        and old_reference is not None
+        and bool(old_reference)
+        and not old_reference.startswith(BANK_REFERENCE_PREFIX)
+        and reference.startswith(BANK_REFERENCE_PREFIX)
+    )
+    if needs_bank_evidence(topup) or reference.startswith(BANK_REFERENCE_PREFIX):
+        require_bank_evidence(topup, reference)
+        topup.evidence_required = True
+    if topup.status == TransferTopup.Status.REVIEW and not replacing_manual_review:
+        if topup.settlement_id == reference and topup.reviewed_by_id == actor.pk:
+            return topup
+        raise WalletUnavailable("Transfer already reviewed.")
+    if topup.status != TransferTopup.Status.PENDING and not replacing_manual_review:
+        raise WalletUnavailable("Transfer is not pending.")
+    reservation, created = FundingReference.objects.get_or_create(
+        reference=reference,
+        defaults={"purpose": FundingReference.Purpose.TOPUP},
+    )
+    if not created:
+        raise WalletUnavailable("Settlement reference already reserved.")
+    topup.settlement = reservation
+    topup.reviewed_by = actor
+    topup.status = TransferTopup.Status.REVIEW
+    topup.card_ciphertext = ""
+    topup.save(
+        update_fields=(
+            "settlement",
+            "reviewed_by",
+            "status",
+            "evidence_required",
+            "card_ciphertext",
+        )
+    )
+    action = (
+        "wallet3.transfer_evidence_replaced"
+        if replacing_manual_review
+        else "wallet2.transfer_reviewed"
+    )
+    _audit(
+        actor, topup, action, previous_reference=old_reference if replacing_manual_review else None
+    )
+    return topup
+
+
+@transaction.atomic
+def approve_transfer(*, actor_id: UUID, topup_id: UUID) -> WalletEntry:
+    """A distinct operator attests independent evidence and posts one credit."""
+    _enabled()
+    actor = _operator(actor_id)
+    account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)
+    account = _lock_account(account_id)
+    topup = TransferTopup.objects.select_for_update().get(pk=topup_id, account=account)
+    if actor.pk in (account.primary_user_id, topup.reviewed_by_id):
+        raise WalletUnavailable("Independent financial approver required.")
+    if topup.status == TransferTopup.Status.CREDITED:
+        if topup.approved_by_id != actor.pk:
+            raise WalletUnavailable("Transfer already approved.")
+        if topup.entry is None:
+            raise WalletUnavailable("Transfer credit entry missing.")
+        return topup.entry
+    if topup.status != TransferTopup.Status.REVIEW or not topup.settlement_id:
+        raise WalletUnavailable("Transfer has not been reviewed.")
+    if needs_bank_evidence(topup) or topup.settlement_id.startswith(BANK_REFERENCE_PREFIX):
+        if not accounting_enabled():
+            raise WalletUnavailable("Bank deposits require journal accounting.")
+        require_bank_evidence(topup, topup.settlement_id)
+        topup.evidence_required = True
+    entry = settle_topup_credit(
+        account=account,
+        topup=topup,
+        approval_mode=TransferTopup.ApprovalMode.MANUAL,
+        actor=actor,
+    )
+    _sync_matched_observations_manual(topup)
+    _audit(actor, topup, "wallet2.transfer_credited")
+    if topup.channel == TransferTopup.Channel.LIBYANA:
+        reviewer_label = actor.username or actor.full_name or "Lock-in operator"
+        topup_pk = topup.pk
+        transaction.on_commit(
+            lambda: sync_libyana_topup_telegram_resolved(
+                topup_id=topup_pk,
+                outcome="approve",
+                reviewer=reviewer_label,
+            )
+        )
+    return entry
+
+
+@transaction.atomic
+def approve_libyana_topup_telegram(
+    *,
+    actor_id: UUID,
+    topup_id: UUID,
+    reason: str,
+    source: str = "payments.telegram",
+) -> tuple[TransferTopup, bool]:
+    """Approve a pending Libyana top-up from an authorized Telegram operator.
+
+    Shares the exact same atomic settlement service and PostgreSQL lock order as
+    automatic approval so the first valid approval always wins.
+    """
+    _enabled()
+    actor = _operator(actor_id)
+    account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)
+    account = _lock_account(account_id)
+    topup = TransferTopup.objects.select_for_update().get(pk=topup_id, account=account)
+    if topup.channel != TransferTopup.Channel.LIBYANA:
+        raise WalletUnavailable("Telegram approval is only available for Libyana top-ups.")
+    if topup.card_digest:
+        raise WalletUnavailable(
+            "Recharge cards require independent manual review in the finance panel."
+        )
+    if actor.pk == account.primary_user_id:
+        raise WalletUnavailable("Cannot approve your own deposit.")
+    if topup.status == TransferTopup.Status.CREDITED:
+        return topup, False
+    if topup.status == TransferTopup.Status.CANCELLED:
+        raise WalletUnavailable("This deposit request was already cancelled.")
+    if topup.status == TransferTopup.Status.REVIEW and topup.settlement_id:
+        reservation = topup.settlement
+    else:
+        reference = f"libyana:telegram:{topup.pk}"
+        reservation, _ = FundingReference.objects.get_or_create(
+            reference=reference,
+            defaults={"purpose": FundingReference.Purpose.TOPUP},
+        )
+        topup.settlement = reservation
+    approval_mode = (
+        TransferTopup.ApprovalMode.MANUAL
+        if topup.reviewed_by_id is not None and topup.reviewed_by_id != actor.pk
+        else TransferTopup.ApprovalMode.TELEGRAM
+    )
+    if approval_mode == TransferTopup.ApprovalMode.TELEGRAM:
+        topup.reviewed_by = None
+    settle_topup_credit(
+        account=account,
+        topup=topup,
+        approval_mode=approval_mode,
+        actor=actor,
+    )
+    _sync_matched_observations_manual(topup)
+    _audit(
+        actor,
+        topup,
+        "wallet3.libyana_topup_telegram_approved",
+        source=source,
+        reason=reason.strip()[:300] or "Approved from Telegram",
+    )
+    return topup, True
+
+
+@transaction.atomic
+def reject_libyana_topup_telegram(
+    *,
+    actor_id: UUID,
+    topup_id: UUID,
+    reason: str,
+    source: str = "payments.telegram",
+) -> tuple[TransferTopup, bool]:
+    """Reject (cancel) a pending Libyana top-up from an authorized Telegram operator."""
+    _enabled()
+    actor = _operator(actor_id)
+    account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)
+    account = _lock_account(account_id)
+    topup = TransferTopup.objects.select_for_update().get(pk=topup_id, account=account)
+    if topup.channel != TransferTopup.Channel.LIBYANA:
+        raise WalletUnavailable("Telegram rejection is only available for Libyana top-ups.")
+    if topup.status == TransferTopup.Status.CANCELLED:
+        return topup, False
+    if topup.status == TransferTopup.Status.CREDITED:
+        raise WalletUnavailable("Transfer was already credited and cannot be rejected.")
+    if topup.status != TransferTopup.Status.PENDING:
+        raise WalletUnavailable("Reviewed transfers require financial reconciliation.")
+    topup.status = TransferTopup.Status.CANCELLED
+    topup.card_ciphertext = ""
+    topup.save(update_fields=("status", "card_ciphertext"))
+    _audit(
+        actor,
+        topup,
+        "wallet3.libyana_topup_telegram_rejected",
+        source=source,
+        reason=reason.strip()[:300] or "Rejected from Telegram",
+    )
+    return topup, True
+
+
+@transaction.atomic
+def cancel_topup(*, account_id: UUID, authenticated_user_id: UUID, topup_id: UUID) -> TransferTopup:
+    _enabled()
+    account = _lock_account(account_id)
+    if account.primary_user_id != authenticated_user_id:
+        raise WalletUnavailable("Wallet unavailable.")
+    topup = TransferTopup.objects.select_for_update().get(pk=topup_id, account=account)
+    if topup.status == TransferTopup.Status.CANCELLED:
+        return topup
+    if topup.status != TransferTopup.Status.PENDING:
+        raise WalletUnavailable("Reviewed transfers require financial reconciliation.")
+    topup.status = TransferTopup.Status.CANCELLED
+    topup.card_ciphertext = ""
+    topup.save(update_fields=("status", "card_ciphertext"))
+    return topup

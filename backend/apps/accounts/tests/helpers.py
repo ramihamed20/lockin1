@@ -28,13 +28,62 @@ def create_user(
         **extra_fields,
     )
     if verified and with_trial:
+        from django.test import override_settings
+
         from apps.entitlements.services import sync_subscription_entitlements
+        from apps.product_catalog.models import Plan, PlanVersion, Product
         from apps.subscriptions.services import create_trial_for_user
 
-        subscription, _ = create_trial_for_user(
-            user=user,
-            source_reference="test-helper",
-        )
+        if not Plan.objects.filter(code="lockin_trial").exists():
+            product, _ = Product.objects.get_or_create(
+                code="lockin",
+                defaults={
+                    "title": "Lock-in",
+                    "description": "The Lock-in learning operating system.",
+                    "status": "active",
+                },
+            )
+            plan, _ = Plan.objects.get_or_create(
+                code="lockin_trial",
+                defaults={"product": product, "status": "active"},
+            )
+            version, _ = PlanVersion.objects.get_or_create(
+                plan=plan,
+                version=1,
+                defaults={
+                    "title": "Lock-in trial",
+                    "description": "Thirty days to explore the core Lock-in study experience.",
+                    "audience": "individual",
+                    "trial_days": 30,
+                    "grace_days": 0,
+                    "terms": {"policy": "trial-v1"},
+                    "published_at": timezone.now(),
+                },
+            )
+            Plan.objects.filter(pk=plan.pk).update(status="active", current_version=version)
+            Product.objects.filter(pk=product.pk).update(status="active")
+
+            from apps.entitlements.models import EntitlementDefinition, PlanEntitlementRule
+
+            for code, title in (
+                ("focus.workspace", "Focus workspace"),
+                ("content.premium", "Premium learning content"),
+                ("files.download", "File downloads"),
+            ):
+                definition, _ = EntitlementDefinition.objects.get_or_create(
+                    code=code, defaults={"title": title, "description": title}
+                )
+                PlanEntitlementRule.objects.get_or_create(
+                    plan_version=version,
+                    entitlement=definition,
+                    defaults={"configuration": {}},
+                )
+
+        with override_settings(FREE_TRIAL_CREATION_ENABLED=True):
+            subscription, _ = create_trial_for_user(
+                user=user,
+                source_reference="test-helper",
+            )
         # pytest's database fixture wraps a test in a transaction, so ordinary
         # on_commit subscribers do not run until teardown. Materialize the same
         # grants here before protected endpoint and query-budget assertions.

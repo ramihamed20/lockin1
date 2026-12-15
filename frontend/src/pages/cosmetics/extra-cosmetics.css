@@ -1,0 +1,24 @@
+@layer system {
+  .extra-art { display: grid; place-items: center; inline-size: 80px; block-size: 80px; max-inline-size: 100%; background: var(--extra-base); color: var(--extra-accent); border-radius: var(--radius-lg); overflow: hidden; }
+  .extra-art[data-kind="avatar"] { border-radius: 50%; }
+  .extra-art[data-kind="companion"] { background: transparent; }
+  .extra-art[data-kind="companion"] img { inline-size: 100%; block-size: 100%; object-fit: contain; }
+  .extra-art[data-kind="icon"] { border-radius: 22%; }
+  .extra-art[data-kind="scene"] { inline-size: 100%; block-size: auto; aspect-ratio: 16 / 9; }
+  .extra-profile { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-4); background: var(--surface); border-radius: var(--radius-card); }
+  .extra-profile .extra-art { inline-size: 56px; block-size: 56px; flex: 0 0 56px; }
+  .extra-profile strong { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+  .extra-scene { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-4); background: var(--extra-base); color: #fff; border-radius: var(--radius-card); }
+  .extra-scene > .extra-art { max-inline-size: 320px; }
+  .extra-companion { display: flex; align-items: end; justify-content: center; gap: var(--space-2); max-inline-size: 100%; }
+  .extra-companion .extra-art[data-kind="companion"] { inline-size: 128px; block-size: 128px; }
+  .extra-companion .extra-art[data-kind="accessory"] { inline-size: 48px; block-size: 48px; flex: 0 0 48px; }
+  .extra-effect-preview { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-card); background: var(--surface); }
+  .extra-effect-preview[data-effect="orbit"] .extra-effect-play { animation: cosmetic-orbit 700ms ease-out 1; }
+  .extra-effect-preview[data-effect="pulse"] .extra-effect-play { animation: cosmetic-pulse 550ms ease-out 1; }
+  .extra-effect-preview[data-effect="spark"] .extra-effect-play { animation: cosmetic-spark 650ms ease-out 1; }
+  @keyframes cosmetic-orbit { 0% { transform: rotate(0); } 100% { transform: rotate(360deg); } }
+  @keyframes cosmetic-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+  @keyframes cosmetic-spark { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-10px) rotate(12deg); } }
+  @media (prefers-reduced-motion: reduce) { .extra-effect-preview[data-effect] .extra-effect-play { animation: none; } }
+}

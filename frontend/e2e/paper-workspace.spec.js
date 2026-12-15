@@ -223,6 +223,9 @@ test("a paper checkpoint saves answers and advances the session", async ({ page 
   await page.getByRole("button", { name: /Checkpoint/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: QUESTIONS[0].question })).toBeVisible();
+  await expect(dialog.locator(".question-player-card .choices")).toBeVisible();
+  await expect(dialog.getByRole("progressbar")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Next/ })).toBeDisabled();
   expect(server.calls).toContain("POST /api/v1/focus/managed-active-study/:run/complete-reading");
   await dialog.getByRole("button", { name: /Gap junction/ }).click();
   // The explanation waits behind the product's Explanation control.
@@ -231,8 +234,8 @@ test("a paper checkpoint saves answers and advances the session", async ({ page 
   await expect(dialog.getByText(QUESTIONS[0].explanation)).toBeVisible();
   await dialog.getByRole("button", { name: "Hide explanation" }).click();
   await expect(dialog.getByText(QUESTIONS[0].explanation)).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: /Tight junction/ })).toHaveClass(/is-correct/);
-  await expect(dialog.getByRole("button", { name: /Gap junction/ })).toHaveClass(/is-wrong/);
+  await expect(dialog.getByRole("button", { name: /Tight junction/ })).toHaveClass(/\bcorrect\b/);
+  await expect(dialog.getByRole("button", { name: /Gap junction/ })).toHaveClass(/\bwrong\b/);
   await dialog.getByRole("button", { name: /Next/ }).click();
   await dialog.getByRole("button", { name: /Diffusion/ }).click();
   await dialog.getByRole("button", { name: /See result/ }).click();
@@ -432,6 +435,9 @@ test("a checkpoint cannot be closed by accident: Exit & Save resumes, Exit Witho
   // Restart asks, then clears the attempt and starts again at question 1.
   await dialog.getByRole("button", { name: "Restart" }).click();
   const restart = page.getByRole("alertdialog", { name: "Restart this checkpoint?" });
+  await expect(restart).toBeVisible();
+  await expect(page.locator("body > .confirm-backdrop--sheet")).toBeVisible();
+  await expect.poll(async () => { const box = await restart.boundingBox(); return box ? Math.abs(box.y + box.height - 860) : Infinity; }).toBeLessThan(4);
   await restart.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog.locator(".paper-quiz-count")).toHaveText(/2 of 2$/);
   await dialog.getByRole("button", { name: "Restart" }).click();

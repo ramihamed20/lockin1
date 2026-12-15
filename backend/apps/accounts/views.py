@@ -27,7 +27,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.education.models import StudentCohort
+from apps.education.selectors import selectable_cohorts
 from apps.education.serializers import StudentCohortSerializer
 from apps.files.models import ManagedFile
 from apps.files.services import FileValidationError, create_managed_file
@@ -563,14 +563,7 @@ class CohortListView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request: Request) -> Response:
-        # Third Year has no configured Catalog branch. Keep legacy records
-        # intact for audit/history, but never offer an empty path at signup or
-        # during a later study-path change.
-        cohorts = (
-            StudentCohort.objects.filter(is_active=True)
-            .exclude(code="year-3")
-            .select_related("program")
-        )
+        cohorts = selectable_cohorts()
         return Response({"cohorts": StudentCohortSerializer(cohorts, many=True).data})
 
 
@@ -1111,7 +1104,7 @@ class DashboardView(APIView):
 class AdminUserListView(ListAPIView[User]):
     permission_classes = [IsAdministrator]
     serializer_class = UserSerializer
-    queryset = User.objects.prefetch_related("groups").all()
+    queryset = User.objects.select_related("cohort__program").prefetch_related("groups").all()
 
 
 class AdminUserRolesView(APIView):

@@ -28,6 +28,8 @@ class JobSpec:
     interval_setting: str
     default_interval_seconds: int
     options: Callable[[], dict[str, Any]]
+    min_interval_seconds: int = 60
+    lease_seconds: int | None = None
 
 
 def _no_options() -> dict[str, Any]:
@@ -40,10 +42,16 @@ def _yesterday_options() -> dict[str, str]:
     return {"date_from": value, "date_to": value}
 
 
+def _motivation_window_options() -> dict[str, int]:
+    return {"since_days": 7}
+
+
 # Jobs run one after another in a single loop, so a job's position is a delay
 # for everything behind it. Account email goes first: a verification code is
 # only good for ten minutes and the reader is waiting on the screen for it,
 # while every other job here is background work that can start a little later.
+# The bounded Intelligence Fast Outbox Lane runs immediately second (capped to
+# 3.5s per tick) so learning events project promptly without ever starving email.
 JOBS = (
     JobSpec(
         "account_email_delivery",
@@ -51,6 +59,34 @@ JOBS = (
         "ACCOUNT_EMAIL_DELIVERY_INTERVAL_SECONDS",
         60,
         _no_options,
+        lease_seconds=120,
+    ),
+    JobSpec(
+        "intelligence_outbox_fast",
+        "process_intelligence_outbox",
+        "INTELLIGENCE_OUTBOX_FAST_INTERVAL_SECONDS",
+        10,
+        lambda: {"batch_size": 250, "max_seconds": 3.5, "max_batches": 4, "max_per_user": 25},
+        min_interval_seconds=5,
+        lease_seconds=60,
+    ),
+    JobSpec(
+        "intelligence_suppression_sync",
+        "apply_privacy_suppression_ledger",
+        "INTELLIGENCE_SUPPRESSION_SYNC_INTERVAL_SECONDS",
+        60,
+        lambda: {"reconcile_auto": True, "fail_closed": True},
+        min_interval_seconds=15,
+        lease_seconds=120,
+    ),
+    JobSpec(
+        "intelligence_decisions",
+        "process_intelligence_decisions",
+        "INTELLIGENCE_DECISIONS_INTERVAL_SECONDS",
+        30,
+        lambda: {"batch_size": 50, "max_seconds": 2.5},
+        min_interval_seconds=15,
+        lease_seconds=60,
     ),
     JobSpec(
         "lock_in_expiry",
@@ -114,7 +150,32 @@ JOBS = (
         "rebuild_motivation",
         "MOTIVATION_REBUILD_INTERVAL_SECONDS",
         86400,
+        _motivation_window_options,
+    ),
+    JobSpec(
+        "study_plan_replan_tick",
+        "run_study_plan_v3_tick",
+        "STUDY_PLAN_REPLAN_TICK_INTERVAL_SECONDS",
+        300,
+        lambda: {"batch_size": 25, "max_seconds": 20.0},
+        lease_seconds=180,
+    ),
+    JobSpec(
+        "study_plan_ai_tick",
+        "run_study_plan_ai_tick",
+        "STUDY_PLAN_AI_TICK_INTERVAL_SECONDS",
+        600,
+        lambda: {"batch_size": 15, "max_seconds": 20.0},
+        lease_seconds=180,
+    ),
+    JobSpec(
+        "written_exams",
+        "grade_written_exams",
+        "WRITTEN_EXAM_INTERVAL_SECONDS",
+        15,
         _no_options,
+        5,
+        lease_seconds=120,
     ),
 )
 
@@ -124,9 +185,26 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--once", action="store_true")
+        parser.add_argument(
+            "--only",
+            help="Single job code or comma-separated list of job codes to run.",
+        )
 
     def handle(self, *args: object, **options: object) -> None:
         del args
+        valid_codes = {job.code for job in JOBS}
+        only_raw = str(options.get("only") or "").strip()
+        only_codes: set[str] = set()
+        if only_raw:
+            only_codes = {code.strip() for code in only_raw.split(",") if code.strip()}
+            invalid = only_codes - valid_codes
+            if invalid:
+                from django.core.management.base import CommandError
+
+                raise CommandError(
+                    f"Invalid --only job code(s): {', '.join(sorted(invalid))}. "
+                    f"Valid: {', '.join(sorted(valid_codes))}."
+                )
         stopped = Event()
 
         def stop(*args: object) -> None:
@@ -136,26 +214,35 @@ class Command(BaseCommand):
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
         poll_seconds = max(5, int(getattr(settings, "OPERATIONS_SCHEDULER_POLL_SECONDS", 15)))
-        lease_seconds = max(300, int(getattr(settings, "OPERATIONS_JOB_LEASE_SECONDS", 7200)))
+        default_lease_seconds = max(
+            300, int(getattr(settings, "OPERATIONS_JOB_LEASE_SECONDS", 7200))
+        )
         run_once = bool(options["once"])
         self.stdout.write(f"Operations scheduler polling every {poll_seconds} seconds.")
 
+        from django.db import close_old_connections
+
         while not stopped.is_set():
+            if not run_once:
+                close_old_connections()
             for job in JOBS:
-                interval = max(
-                    60,
-                    int(
-                        getattr(
-                            settings,
-                            job.interval_setting,
-                            job.default_interval_seconds,
-                        )
-                    ),
+                if only_codes and job.code not in only_codes:
+                    continue
+                if job.code == "written_exams" and not settings.WRITTEN_EXAMS_ENABLED:
+                    continue
+                interval = int(
+                    getattr(settings, job.interval_setting, job.default_interval_seconds)
+                )
+                effective_lease = (
+                    min(default_lease_seconds, max(60, job.lease_seconds))
+                    if job.lease_seconds is not None
+                    else default_lease_seconds
                 )
                 claim = claim_scheduled_job(
                     code=job.code,
                     interval_seconds=interval,
-                    lease_seconds=lease_seconds,
+                    lease_seconds=effective_lease,
+                    minimum_interval_seconds=job.min_interval_seconds,
                 )
                 if claim is None:
                     continue
@@ -190,6 +277,9 @@ class Command(BaseCommand):
                         value=float(duration_ms),
                         attributes=attributes,
                     )
+                finally:
+                    if not run_once:
+                        close_old_connections()
             if run_once:
                 return
             stopped.wait(poll_seconds)

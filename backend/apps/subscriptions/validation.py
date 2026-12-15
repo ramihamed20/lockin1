@@ -30,6 +30,7 @@ ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     Subscription.Status.GRACE: frozenset(
         {
             Subscription.Status.ACTIVE,
+            Subscription.Status.GRACE,
             Subscription.Status.EXPIRED,
             Subscription.Status.CANCELLED,
             Subscription.Status.SUSPENDED,

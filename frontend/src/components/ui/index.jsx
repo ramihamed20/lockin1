@@ -1,5 +1,5 @@
 import { userErrorMessage, userFieldErrors } from "../../lib/userErrors.js";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, Suspense, useContext, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
 import { LockinIcon } from "../../lib/lockinIcons.jsx";
@@ -7,6 +7,10 @@ import { usePageTitle } from "../../hooks/usePageTitle.js";
 import { routeMetadata } from "../../lib/routeMetadata.js";
 import { translate } from "../../lib/i18n.js";
 import { useI18n } from "../I18nProvider.jsx";
+import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
+import { useMotionPolicy } from "../motion/MotionProvider.jsx";
+import ExpressiveRoutes from "../motion/ExpressiveRoutes.jsx";
+import { useMotionRouteRegion } from "../motion/useMotionRouteRegion.js";
 import { cssVars } from "../../lib/utils.js";
 
 /** @type {import("react").Context<boolean>} */
@@ -14,13 +18,16 @@ const PageIdentityContext = createContext(false);
 /** True inside a Page that prints its own visible title. */
 /** @type {import("react").Context<boolean>} */
 const PageHeadingContext = createContext(false);
+const RouteLoadingStart = createContext(null);
+const ROUTE_SKELETON_DELAY = 160;
 
 /**
  * `width="reading"` sets the page in the one reading column list and detail
  * screens share (catalogue, questions, review, inbox, account). Pages that lay
  * content side by side (dashboard, progress, settings, workspaces) leave it off.
  */
-export function Page({ title, subtitle = "", children, showHeading = false, headingHandled = false, width = "" }) {
+export function Page({ title, subtitle = "", children, showHeading = false, headingHandled = false, width = "", motionStage = "ready", routeFallback = false }) {
+  const motionRegion = useMotionRouteRegion(motionStage);
   usePageTitle(title);
   const location = useLocation();
   const { t } = useI18n();
@@ -30,7 +37,7 @@ export function Page({ title, subtitle = "", children, showHeading = false, head
   return (
     <PageIdentityContext.Provider value={true}>
       <PageHeadingContext.Provider value={Boolean(showHeading || headingHandled)}>
-        <div className={width ? `page page--${width}` : "page"}>
+        <div className={width ? `page page--${width}` : "page"} ref={motionRegion.ref} data-motion-route={motionRegion.active || undefined} data-route-fallback={routeFallback || undefined}>
           {showHeading && <header className="section-heading"><h1 dir="auto">{resolvedTitle}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</header>}
           {!showHeading && !headingHandled && <h1 className="visually-hidden" dir="auto">{resolvedTitle}</h1>}
           {children}
@@ -68,7 +75,7 @@ export function ListRow({ title, meta, icon, action }) {
  * The icon is decorative here -- the heading and the body text carry the
  * meaning, so it stays out of the accessibility tree.
  */
-export function EmptyState({ title, text, icon = "", action = null }) {
+export function EmptyState({ title, text = "", icon = "", action = null }) {
   // `action` ({ label, to }) turns an ending into a next step: an empty list
   // offers the one place that would fill it.
   return <article className="empty-state">{icon ? <LockinIcon name={icon} size={30} /> : <Icon name="sparkles" />}<h2 dir="auto">{title}</h2><p dir="auto">{text}</p>{action && <Link className="btn btn-soft compact empty-state-action" to={action.to}>{action.label}</Link>}</article>;
@@ -270,11 +277,14 @@ function loadingVariant(pathname) {
   if (/^\/(dashboard)?$/.test(pathname)) return "dashboard";
   if (/^\/profile/.test(pathname)) return "profile";
   if (/^\/progress/.test(pathname)) return "progress";
-  if (/\/workspace|^\/focus\//.test(pathname)) return "document";
+  if (/\/workspace|^\/focus\/|^\/paper-workspace$|^\/materials\/catalog\/[^/]+\/sheets\/[^/]+\/summary$/.test(pathname)) return "document";
   if (/\/results?\//.test(pathname)) return "result";
-  if (/\/attempts?\//.test(pathname)) return "quiz";
-  if (/^\/(materials|questions)$/.test(pathname)) return "material-list";
-  if (/^\/materials\/catalog\/[^/]+$/.test(pathname)) return "sheet-library";
+  if (/^\/questions\/(attempts|quizzes)\/|^\/questions\/categories\/mix$|^\/questions\/categories\/[^/]+\/subjects\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "quiz";
+  if (/^\/materials(?:\/catalog\/[^/]+)?$/.test(pathname)) return "sheet-library";
+  if (/^\/materials\/catalog\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "sheet";
+  if (/^\/questions\/categories\/[^/]+\/subjects\/[^/]+$/.test(pathname)) return "card-list";
+  if (/^\/questions\/categories\/[^/]+$/.test(pathname)) return "material-list";
+  if (pathname === "/review/bank") return "list";
   if (/^\/review(?:\/|$)/.test(pathname)) return "review";
   if (/^\/study-plan(?:\/|$)/.test(pathname)) return "study-plan";
   if (/^\/notifications(?:\/|$)/.test(pathname)) return "notifications";
@@ -283,57 +293,81 @@ function loadingVariant(pathname) {
   return "grid";
 }
 
-export function LoadingPanel({ variant = "auto" }) {
+export function LoadingPanel({ variant = "auto", routePending = false }) {
   const hasPageIdentity = useContext(PageIdentityContext);
+  const startedAt = useContext(RouteLoadingStart);
   const location = useLocation();
   const { t } = useI18n();
   const metadata = routeMetadata(location.pathname, t);
-  const resolvedVariant = variant === "auto" ? loadingVariant(location.pathname) : variant;
-  return (
-    <section className={`loading-panel loading-panel--${resolvedVariant}`} aria-label={t("common.loading")} aria-busy="true" data-skeleton-system="cupertino">
-      <span className="visually-hidden" role="status">{t("common.loading")}</span>
+  const resolvedVariant = variant === "auto" ? loadingVariant(location.pathname.replace(/\/+$/, "") || "/") : variant;
+  const panel = (
+    <section data-p2-route-unit={routePending || undefined} className={`loading-panel loading-panel--${resolvedVariant}`} aria-label={t("common.loading")} aria-busy="true" data-skeleton-system="cupertino">
+      {!routePending && <span className="visually-hidden" role="status">{t("common.loading")}</span>}
       {!hasPageIdentity && <h1 className="visually-hidden">{metadata.h1}</h1>}
-      <StandardSkeleton variant={resolvedVariant} />
+      {routePending ? <DelayedRouteSkeleton key={startedAt} startedAt={startedAt} variant={resolvedVariant} label={t("common.loading")} /> : <StandardSkeleton variant={resolvedVariant} />}
     </section>
   );
+  if (!routePending) return panel;
+  return <div className="route-loading" data-route-loading={resolvedVariant}>
+    {panel}
+  </div>;
 }
 
-/**
- * The Suspense fallback for a route whose code is still arriving. A chunk from
- * the cache resolves in a frame or two, and flashing a skeleton for that long
- * reads as flicker, so nothing is drawn for the first ~300 ms. Past that (a
- * cold start on a slow connection) the route's own skeleton appears, shaped
- * like the screen that is coming, instead of an empty content area.
- */
-export function DeferredLoadingPanel({ delay = 300 }) {
-  const [visible, setVisible] = useState(false);
-  const location = useLocation();
-  const { t } = useI18n();
+// Only a mounted placeholder pays for a timer. Its budget starts at the
+// route commit, so a module-to-data handoff never restarts the wait.
+function DelayedRouteSkeleton({ startedAt, variant, label }) {
+  const [visible, setVisible] = useState(() => startedAt === null || performance.now() - startedAt >= ROUTE_SKELETON_DELAY);
   useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(true), delay);
+    if (visible) return undefined;
+    const timer = window.setTimeout(() => setVisible(true), Math.max(0, ROUTE_SKELETON_DELAY - (performance.now() - startedAt)));
     return () => window.clearTimeout(timer);
-  }, [delay]);
-  if (!visible) return null;
-  // Screens with a large title wait inside the same column under the same
-  // title they will show, so the arrival changes only the content.
-  const frame = ROUTE_LOADING_FRAMES[location.pathname];
-  if (frame) return <Page width={frame.width} title={frame.titleKey ? t(frame.titleKey) : ""} showHeading><LoadingPanel /></Page>;
-  return <div className="route-loading-fallback"><LoadingPanel /></div>;
+  }, [startedAt, visible]);
+  return visible && <><span className="visually-hidden" role="status">{label}</span><StandardSkeleton variant={variant} /></>;
+}
+
+export function RouteLoadingBoundary({ children }) {
+  const location = useLocation();
+  const { direction, enabled } = useMotionPolicy();
+  const startedAt = useMemo(() => ({ key: location.key, at: performance.now() }), [location.key]);
+  const params = new URLSearchParams(location.search);
+  const visit = location.pathname + (params.has("curriculum") || location.pathname === "/materials" && params.has("year") ? location.search : "");
+  const content = <Suspense fallback={<RouteLoadingPage />}>{children}</Suspense>;
+  return <RouteLoadingStart.Provider value={startedAt.at}>
+    {EXPRESSIVE_MOTION && enabled ? <ExpressiveRoutes path={location.pathname} visit={visit} direction={direction}>{content}</ExpressiveRoutes> : content}
+  </RouteLoadingStart.Provider>;
+}
+
+export function RouteLoadingPage() {
+  const { pathname } = useLocation();
+  const { t } = useI18n();
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const variant = loadingVariant(path);
+  const frame = ROUTE_LOADING_FRAMES[path]
+    ?? (variant === "sheet-library" ? { width: "sheets", titleKey: "materials.coreCatalogTitle" } : null)
+    ?? (variant === "sheet" ? { width: "reading", titleKey: "materials.coreCatalogTitle" } : null)
+    ?? (variant === "document" ? { width: "", titleKey: path.endsWith("/summary") ? "materials.sheetSummary" : "route.focus" } : null)
+    ?? (path.startsWith("/questions/") ? { width: "reading" } : null);
+  return <Page width={frame?.width} title={frame?.titleKey ? t(frame.titleKey) : ""} motionStage="pending" routeFallback showHeading={Boolean(frame && !frame.hideHeading)}>
+    <LoadingPanel variant={variant} routePending />
+  </Page>;
 }
 
 /** Routes whose loaded screen opens with a large title (the route's own name
  * unless `titleKey` says otherwise) and the column it sits in. */
 const ROUTE_LOADING_FRAMES = {
-  "/materials": { width: "reading" },
-  "/questions": { width: "reading" },
-  "/review": { width: "reading" },
+  "/materials": { width: "sheets", hideHeading: true },
+  "/questions": { width: "reading", hideHeading: true },
+  "/review": { width: "reading", hideHeading: true },
+  "/review/bank": { width: "reading", titleKey: "review.bank", hideHeading: true },
+  "/paper-workspace": { width: "", titleKey: "route.paperWorkspace", hideHeading: true },
+  "/search": { width: "reading", hideHeading: true },
   "/bookmarks": { width: "reading" },
   "/achievements": { width: "reading" },
-  "/notifications": { width: "reading" },
+  "/notifications": { width: "reading", hideHeading: true },
   "/analysis": { width: "reading" },
-  "/subscription": { width: "reading" },
+  "/subscription": { width: "reading", hideHeading: true },
   "/my-group": { width: "reading" },
-  "/progress": { width: "", titleKey: "progress.title" }
+  "/progress": { width: "", titleKey: "progress.title", hideHeading: true }
 };
 
 export function ErrorPanel({ message, onRetry = null }) {

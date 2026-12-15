@@ -1,0 +1,44 @@
+name: Release lint cleanup preview (no writes)
+
+on:
+  push:
+    branches: ["0.1.6"]
+    paths: [".github/workflows/release-lint-preview.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13.14"
+      - name: Generate safe Ruff cleanup patch for review
+        run: |
+          set -euo pipefail
+          python -m pip install "ruff==0.15.21"
+          mkdir -p "$RUNNER_TEMP/lint-preview"
+          cd backend
+          # This disposable checkout never pushes or changes the production gate.
+          python -m ruff check . --fix --exit-zero
+          python -m ruff format .
+          python -m ruff check . --output-format=json > "$RUNNER_TEMP/lint-preview/remaining.json" || test "$?" -eq 1
+          python -m ruff format --check .
+          cd ..
+          git diff --check
+          git diff --stat -- backend
+          git diff --binary -- backend > "$RUNNER_TEMP/lint-preview/ruff-safe.patch"
+          git rev-parse HEAD > "$RUNNER_TEMP/lint-preview/base-commit.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-ruff-safe-patch
+          path: ${{ runner.temp }}/lint-preview/
+          retention-days: 7
+          if-no-files-found: error

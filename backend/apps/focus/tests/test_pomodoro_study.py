@@ -10,7 +10,7 @@ from apps.focus.models import ActiveStudyAttempt, ActiveStudyRun
 from apps.focus.question_identity import canonical_keys_for_attempt
 from apps.focus.tests.test_managed_active_study import _client, _setup
 from apps.focus.tests.test_page_active_study import custom_start, page_world, pass_test
-from apps.offline.tests.test_active_study_offline import _attempt_operation, _sync
+from apps.offline.tests.test_active_study_offline import _attempt_operation, _entitled, _sync
 from apps.xp.models import XpTransaction
 
 pytestmark = pytest.mark.django_db
@@ -151,6 +151,7 @@ def test_legacy_sheets_reject_pomodoro_and_normal_reading_rejects_its_metadata()
 
 def test_api_starts_pomodoro_and_validates_checkpoint_request():
     user, sheet, _ = page_world()
+    _entitled(user)
     client = _client(user)
     started = client.post(
         "/api/v1/focus/managed-active-study/start",
@@ -240,6 +241,7 @@ def test_changed_bank_cannot_close_or_resume_a_pomodoro_session():
 
 def test_downloaded_bundle_advertises_pomodoro_without_versioning_student_progress():
     user, sheet, _ = page_world()
+    _entitled(user)
     client = _client(user)
     path = f"/api/v1/offline/active-study/{sheet.id}/"
     before = client.get(path)
@@ -273,6 +275,7 @@ def test_results_name_each_questions_page_and_the_final_carries_a_session_summar
 
 def test_the_newest_clock_is_shared_across_devices_and_bad_clocks_are_refused():
     user, sheet, _ = page_world()
+    _entitled(user)
     client = _client(user)
     run = pomodoro_start(user, sheet)
     path = f"/api/v1/focus/managed-active-study/{run.id}/pomodoro-clock"

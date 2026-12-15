@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
+import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 import { toggleNotesPanel } from "./helpers/workspaceToolbar.js";
 
 /**
@@ -42,6 +43,7 @@ const TABLETS = [
 ];
 
 async function mockStudent(page) {
+  await withoutServiceWorker(page);
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });

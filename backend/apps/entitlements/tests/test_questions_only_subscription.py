@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 
 import pytest
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -15,7 +16,6 @@ from apps.payments.models import Payment
 from apps.product_catalog.models import Plan, Price
 from apps.product_catalog.selectors import plan_version_available_to_user
 from apps.subscriptions.models import Subscription
-from apps.subscriptions.services import create_trial_for_user
 
 pytestmark = pytest.mark.django_db
 
@@ -49,28 +49,39 @@ def _client(user):
 
 
 def _paid_subscription(user, code):
-    subscription, _ = create_trial_for_user(user=user, source_reference="test")
+    from apps.subscriptions.models import SubscriptionAccount
+
+    account, _ = SubscriptionAccount.objects.get_or_create(primary_user=user)
     plan = Plan.objects.select_related("current_version").get(code=code)
-    subscription.plan_version = plan.current_version
-    subscription.status = Subscription.Status.ACTIVE
-    subscription.current_period_started_at = timezone.now()
-    subscription.current_period_ends_at = YEAR_END
-    subscription.grace_ends_at = YEAR_END
-    subscription.save()
+    now = timezone.now()
+    subscription = Subscription.objects.create(
+        account=account,
+        plan_version=plan.current_version,
+        status=Subscription.Status.ACTIVE,
+        started_at=now,
+        current_period_started_at=now,
+        current_period_ends_at=YEAR_END,
+        grace_ends_at=YEAR_END,
+    )
     sync_subscription_entitlements(subscription_id=subscription.id)
     return subscription
 
 
 def _expired_subscription(user):
-    subscription, _ = create_trial_for_user(user=user, source_reference="test")
+    from apps.subscriptions.models import SubscriptionAccount
+
+    account, _ = SubscriptionAccount.objects.get_or_create(primary_user=user)
+    plan = Plan.objects.select_related("current_version").get(code="lockin_monthly")
     now = timezone.now()
-    subscription.status = Subscription.Status.EXPIRED
-    subscription.trial_started_at = None
-    subscription.trial_ends_at = None
-    subscription.current_period_started_at = now - timedelta(days=32)
-    subscription.current_period_ends_at = now - timedelta(days=1)
-    subscription.ended_at = now - timedelta(days=1)
-    subscription.save()
+    subscription = Subscription.objects.create(
+        account=account,
+        plan_version=plan.current_version,
+        status=Subscription.Status.EXPIRED,
+        started_at=now - timedelta(days=32),
+        current_period_started_at=now - timedelta(days=32),
+        current_period_ends_at=now - timedelta(days=1),
+        ended_at=now - timedelta(days=1),
+    )
     sync_subscription_entitlements(subscription_id=subscription.id)
     return subscription
 
@@ -120,6 +131,7 @@ def test_question_only_prices_and_scoped_access_rules():
     )
 
 
+@override_settings(FREE_ACCESS_V1_ENABLED=False)
 def test_questions_plan_unblocks_questions_but_not_pdf_or_workspace():
     user = _student(email="questions-access@example.com")
     subscription = _paid_subscription(user, "tripoli_y2_questions_year")
@@ -166,6 +178,7 @@ def test_other_cohort_cannot_buy_questions_plan():
     assert response.status_code == 400
 
 
+@override_settings(FREE_ACCESS_V1_ENABLED=False)
 def test_rejected_question_plan_revokes_provisional_access():
     user = _student(email="rejected-questions@example.com")
     _expired_subscription(user)
@@ -181,6 +194,7 @@ def test_rejected_question_plan_revokes_provisional_access():
     assert client.get("/api/v1/review-bank").status_code == 403
 
 
+@override_settings(FREE_ACCESS_V1_ENABLED=False)
 def test_approved_question_plan_works_and_standard_paid_plan_remains_full():
     user = _student(email="approved-questions@example.com")
     _expired_subscription(user)
@@ -201,3 +215,28 @@ def test_approved_question_plan_works_and_standard_paid_plan_remains_full():
     assert full_client.get("/api/v1/catalog/questions").status_code == 200
     assert full_client.get("/api/v1/catalog/materials").status_code == 200
     assert full_client.get("/api/v1/review-bank").status_code == 200
+
+
+@override_settings(FREE_ACCESS_V1_ENABLED=True)
+def test_questions_only_subscriber_with_free_access_v1_enabled():
+    user = _student(email="questions-v1@example.com")
+    subscription = _paid_subscription(user, "tripoli_y2_questions_year")
+    client = _client(user)
+    assert entitlement_decision(user=user, entitlement_code="questions.access").allowed
+    assert not entitlement_decision(user=user, entitlement_code="content.premium").allowed
+    assert client.get("/api/v1/catalog/questions").status_code == 200
+    assert client.get("/api/v1/catalog/questions/mix").status_code == 200
+    assert client.get("/api/v1/review-bank").status_code == 200
+    # Materials directory returns 200 with free/locked metadata; paid PDFs remain locked.
+    assert client.get("/api/v1/catalog/materials").status_code == 200
+    download_url = "/api/v1/files/00000000-0000-0000-0000-000000000001/download"
+    assert client.get(download_url).status_code in (403, 404)
+    # Expiring questions-only plan revokes questions.access and closes mixed bank immediately.
+    subscription.status = Subscription.Status.EXPIRED
+    subscription.current_period_started_at = timezone.now() - timedelta(days=2)
+    subscription.current_period_ends_at = timezone.now() - timedelta(days=1)
+    subscription.grace_ends_at = None
+    subscription.save()
+    sync_subscription_entitlements(subscription_id=subscription.id)
+    assert not entitlement_decision(user=user, entitlement_code="questions.access").allowed
+    assert client.get("/api/v1/catalog/questions/mix").status_code == 403

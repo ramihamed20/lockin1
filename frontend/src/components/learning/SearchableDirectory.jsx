@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
+import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { useI18n } from "../I18nProvider.jsx";
+import { useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { directorySearchMessages, filterDirectory } from "../../lib/directorySearch.js";
 import "./searchable-directory.css";
 
@@ -7,6 +10,11 @@ export function SearchableDirectory({ items, getTitle = (item) => item.title, ch
   const { locale } = useI18n();
   const copy = directorySearchMessages[locale] || directorySearchMessages.en;
   const [query, setQuery] = useState("");
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const [animateListRef, enableListAnimation] = useAutoAnimate({ duration: 150, easing: "ease-out" });
+  useLayoutEffect(() => {
+    enableListAnimation(!reducedMotion && !EXPRESSIVE_MOTION);
+  }, [enableListAnimation, reducedMotion]);
   // Small directories need no additional controls.
   const searchable = items.length > 5 || Boolean(query);
   const visible = filterDirectory(items, query, getTitle);
@@ -15,6 +23,6 @@ export function SearchableDirectory({ items, getTitle = (item) => item.title, ch
       <label className="field"><span>{copy.label}</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} autoComplete="off" dir="auto" /></label>
       {query && <button type="button" className="btn btn-soft" onClick={() => setQuery("")}>{copy.clear}</button>}
     </div>}
-    {visible.length ? children(visible) : <p role="status">{copy.empty}</p>}
+    {visible.length ? children(visible, reducedMotion ? undefined : animateListRef) : <p role="status">{copy.empty}</p>}
   </div>;
 }

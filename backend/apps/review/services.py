@@ -7,8 +7,10 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.education.models import EducationNode
+from platform_core.events import publish_after_commit
 
 from .contracts import QuestionAttemptEvent
+from .events import ReviewAnswerRecorded
 from .models import (
     MistakeEvent,
     ReviewAnswerLog,
@@ -114,6 +116,7 @@ def _record_mistake_locked(*, event: QuestionAttemptEvent) -> tuple[ReviewItem, 
     item.source_id = event.source_id
     item.source_label_snapshot = event.source_label
     item.source_question_index = event.source_question_index
+    item.source_reference = dict(event.source_reference)
     item.prompt_snapshot = event.prompt.strip()
     item.explanation_snapshot = event.explanation.strip()
     item.options_snapshot = list(event.options)
@@ -144,7 +147,12 @@ def _record_mistake_locked(*, event: QuestionAttemptEvent) -> tuple[ReviewItem, 
         correct_option_ids_snapshot=list(event.correct_option_ids),
         subject_label_snapshot=event.subject_label,
         question_version_id_snapshot=event.question_version.id if event.question_version else None,
-        source_page_snapshot=event.question_version.source_page if event.question_version else None,
+        source_page_snapshot=(
+            event.question_version.source_page
+            if event.question_version
+            else event.source_reference.get("page")
+        ),
+        source_reference_snapshot=dict(event.source_reference),
         selected_answer_snapshot=_answer_texts(event.options, event.selected_option_ids),
         correct_answer_snapshot=_answer_texts(event.options, event.correct_option_ids),
         answered_at=event.answered_at,
@@ -257,14 +265,21 @@ def answer_review_item(
         user=user,
         review_item=item,
         weekly_question=weekly_question,
+        question_version=item.last_question_version,
         idempotency_key=idempotency_key,
         context=context,
         selected_option_ids=list(selected_option_ids),
+        options_snapshot=list(item.options_snapshot or []),
         was_correct=was_correct,
         confidence=confidence,
         active_seconds=active_seconds,
         answered_at=answered_at,
     )
+    if answer_log.question_version_id is not None:
+        from apps.intelligence.backfill import build_review_answer_event_kwargs
+        from apps.intelligence.events import emit_learning_event
+
+        emit_learning_event(**build_review_answer_event_kwargs(answer_log))
 
     mistake = None
     previous_state = item.state
@@ -315,6 +330,7 @@ def answer_review_item(
             answered_at=answered_at,
             question_version=item.last_question_version,
             subject=item.subject,
+            source_reference=dict(item.source_reference),
         )
         mistake = MistakeEvent.objects.create(
             user=user,
@@ -340,7 +356,8 @@ def answer_review_item(
             else None,
             source_page_snapshot=event.question_version.source_page
             if event.question_version
-            else None,
+            else event.source_reference.get("page"),
+            source_reference_snapshot=dict(event.source_reference),
             selected_answer_snapshot=_answer_texts(event.options, event.selected_option_ids),
             correct_answer_snapshot=_answer_texts(event.options, event.correct_option_ids),
             answered_at=answered_at,
@@ -355,6 +372,7 @@ def answer_review_item(
         weekly_question.save(update_fields=("selected_option_ids", "was_correct", "answered_at"))
         _complete_weekly_session_if_ready(weekly_session, answered_at)
         weekly_session.refresh_from_db()
+    publish_after_commit(ReviewAnswerRecorded(user_id=user.pk, answer_id=answer_log.pk))
     return ReviewAnswerResult(answer_log, item, mistake, weekly_session)
 
 

@@ -2,13 +2,13 @@
   "version": 1,
   "note": "English edition of public-knowledge.json. Every published Arabic entry needs its translation here; facts, availability and evidence stay in the Arabic source and are reviewed there.",
   "brand": {
-    "eyebrow": "A connected study environment",
-    "headline": "Your studies. In sync."
+    "eyebrow": "A connected educational platform",
+    "headline": "Everything in sync."
   },
   "ui": {
     "navLabel": "Public pages",
     "nav": {
-      "about": "About Lockin",
+      "about": "About Lock-in",
       "medicine": "Medicine",
       "dentistry": "Dentistry",
       "features": "Features",
@@ -16,7 +16,7 @@
     },
     "language": "العربية",
     "languageLabel": "اقرأ هذه الصفحة بالعربية",
-    "footerDescription": "A connected study environment for medicine and dentistry students in",
+    "footerDescription": "A connected educational platform for students, currently open in",
     "footerCountry": "Libya",
     "footerLabel": "Account information",
     "footerLinks": {
@@ -24,17 +24,16 @@
       "terms": "Terms",
       "privacy": "Privacy",
       "support": "Contact and support",
-      "app": "Sign in to Lockin"
+      "app": "Sign in to Lock-in"
     },
     "skip": "Skip to content",
     "breadcrumbsLabel": "Page path",
     "start": "Start studying",
-    "logoAlt": "Lockin logo",
-    "appDescription": "A connected study environment for medicine and dentistry students in Libya.",
+    "logoAlt": "Lock-in logo",
     "steps": "Steps",
     "availability": "Availability",
     "verified": "Guide last reviewed:",
-    "openApp": "Open Lockin",
+    "openApp": "Open Lock-in",
     "relatedGuides": "Related guides",
     "relatedQuestions": "Related questions",
     "howTo": "How to use it",
@@ -42,10 +41,10 @@
     "features": "Features",
     "helpCenter": "Help center",
     "startHere": "Start here",
-    "helpEyebrow": "Lockin Help",
-    "topicTitleSuffix": " | Lockin Help Center",
-    "topicDescriptionSuffix": " Short official guides to using Lockin.",
-    "guideTitleSuffix": " | Lockin",
+    "helpEyebrow": "Lock-in Help",
+    "topicTitleSuffix": " | Lock-in Help Center",
+    "topicDescriptionSuffix": " Short official guides to using Lock-in.",
+    "guideTitleSuffix": " | Lock-in",
     "discover": "Get to know your study environment.",
     "discoverFeatures": [
       "Tools that work together",
@@ -53,9 +52,9 @@
     ],
     "discoverHelp": [
       "Every answer. In its place.",
-      "Guides for using Lockin and getting help."
+      "Guides for using Lock-in and getting help."
     ],
-    "llmsSummary": "A connected study environment for medicine and dentistry students in Libya, within the supported study paths and content.",
+    "llmsSummary": "A connected educational platform bringing reading, notes, Active Study, practice questions, review and study planning together for students; currently open in Libya across supported study paths.",
     "llmsSources": "Official sources",
     "llmsQuestions": "Questions and answers",
     "llmsNote": "This index is an optional aid. The HTML pages are the source; it does not include student files or accounts, and it implies no ranking or endorsement by any search engine.",
@@ -88,7 +87,7 @@
       "requirements": "Content depends on your study path and access; not every subject is available to every student."
     },
     "materials": {
-      "requirements": "A sheet appears when it is published for your study path and available to your account."
+      "requirements": "Your account shows published sheets available for your study path. If Learn from Others is available to you, enabling it may reveal sheets from another curriculum."
     },
     "notes": {
       "requirements": "Inside the sheets available to your account; saving and syncing between your devices depend on your connection."
@@ -97,7 +96,7 @@
       "requirements": "A prepared sheet with published questions for the chosen difficulty. Customization and the Pomodoro style are available in the Focus reader only for new sheets prepared with a page-based question bank."
     },
     "questions": {
-      "requirements": "Only sources and published questions for your study path appear; Mix and Lab are available to Tripoli Dentistry Year 2 where published questions exist."
+      "requirements": "Your account shows the published sources and questions available to you. Learn from Others adds sources for eligible study paths. Mix and Lab are available in the primary curriculum for Tripoli Dentistry Year 2 where published questions exist."
     },
     "review": {
       "requirements": "Your daily review selects up to 20 due questions from your mistake bank using the existing schedule, prioritising repeated mistakes. You can also choose a subject."
@@ -120,18 +119,18 @@
   },
   "questions": {
     "what-is-lockin": {
-      "question": "What is Lockin?",
-      "shortAnswer": "Lockin is a connected study environment that brings sheets, questions, notes and review together in one experience. It currently serves medicine and dentistry students in Libya.",
+      "question": "What is Lock-in?",
+      "shortAnswer": "Lock-in is an independent educational platform for students in Libya at lockin.ly. It offers course-sheet reading, Active Study, question banks, mistake review and study planning for supported paths.",
       "detailedSteps": []
     },
     "who-is-lockin-for": {
-      "question": "Who is Lockin available for?",
-      "shortAnswer": "Medicine students in Tripoli, and First and Second Year dentistry students in Tripoli, Benghazi and Zawiya. The subjects and questions each student sees depend on their study path and the content published for it.",
+      "question": "Who is Lock-in available for?",
+      "shortAnswer": "Availability depends on your study path. See Universities for currently open paths and cohorts. Your account shows the subjects and questions published for your path.",
       "detailedSteps": []
     },
     "supported-universities": {
-      "question": "Does Lockin cover every university and year?",
-      "shortAnswer": "Not yet. The study paths you can choose now are dentistry (First and Second Year) in Tripoli, Benghazi and Zawiya, and medicine in Tripoli (Batch 60 and 61). Published content differs between paths, and other universities and years are not supported yet.",
+      "question": "Does Lock-in cover every university and year?",
+      "shortAnswer": "See Universities for the current list of selectable universities and cohorts. Published content varies by study path.",
       "detailedSteps": []
     },
     "need-account": {

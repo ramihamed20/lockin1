@@ -26,12 +26,13 @@ export function CheckpointExitDialog({ open, busy = false, onSave, onDiscard, on
 }
 
 /** Confirmation before a checkpoint attempt is cleared and started again. */
-export function CheckpointRestartDialog({ open, busy = false, onConfirm, onCancel }) {
+export function CheckpointRestartDialog({ open, busy = false, onConfirm, onCancel, bottomSheet = false }) {
   const { t } = useI18n();
   return (
     <ConfirmDialog
       open={open}
       busy={busy}
+      bottomSheet={bottomSheet}
       title={t("checkpoint.restartTitle")}
       message={t("checkpoint.restartMessage")}
       confirmLabel={t("checkpoint.restart")}

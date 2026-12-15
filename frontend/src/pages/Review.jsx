@@ -1,4 +1,7 @@
+import "../styles/route-review.css";
+import "../styles/study-flow.css";
 import { SearchableDirectory } from "../components/learning/SearchableDirectory.jsx";
+import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { COMING_SOON_STUDY_TOOLS, STUDY_TOOLS_ENABLED } from "../workspace/knowledge/model.js";
 const ReviewRecovery = lazy(() => import("../workspace/knowledge/ReviewRecovery.jsx"));
@@ -37,15 +40,17 @@ function sourceDescription(item, t) {
 
 export default function ReviewCenter({ user = null }) {
   const { t } = useI18n();
-  const bankState = useAsyncData(() => reviewApi.getBank(user?.id || ""), [user?.id], { cacheKey: `review-bank:${user?.id || ""}` });
-  const queueState = useAsyncData(() => reviewApi.getQueue(user?.id || ""), [user?.id], { cacheKey: `review-queue:${user?.id || ""}` });
-  const weeklyState = useAsyncData(() => reviewApi.getWeeklyRecall(user?.id || ""), [user?.id], { cacheKey: `review-weekly:${user?.id || ""}` });
+  const bankState = useAsyncData(signal => reviewApi.getBank(user?.id || "", { signal }), [user?.id], { cacheKey: "review:bank" });
+  const queueState = useAsyncData(signal => reviewApi.getQueue(user?.id || "", { signal }), [user?.id], { cacheKey: "review:queue" });
+  const weeklyState = useAsyncData(signal => reviewApi.getWeeklyRecall(user?.id || "", { signal }), [user?.id], { cacheKey: "review:weekly" });
   const biweekly = useBiweekly("review");
   const bank = bankState.data;
   const queue = queueState.data;
   const weekly = weeklyState.data;
   const [dailyMinutes, setDailyMinutes] = useState(5);
-  const daily = useAsyncData(signal => reviewApi.getDaily(user?.id || "", { signal }), [user?.id]);
+  const [recentOpen, setRecentOpen] = useState(false);
+  const daily = useAsyncData(signal => reviewApi.getDaily(user?.id || "", { signal }), [user?.id], { cacheKey: "review:daily" });
+  const routePending = bankState.loading && daily.loading && weeklyState.loading;
   const dailyLimit = reviewQuestionLimit(daily.data, dailyMinutes);
   const dailyItems = daily.data?.results.slice(0, dailyLimit) || [];
   const secondsPerQuestion = daily.data?.seconds_per_question || 30;
@@ -58,9 +63,9 @@ export default function ReviewCenter({ user = null }) {
           scheduled reviews as quieter peers, then the material itself, and
           the archive last. */}
       <div className="review-center-layout review-v2">
-        {bankState.loading && <ReviewCenterSkeleton inline />}
+        {bankState.loading && <LoadingPanel variant="review" routePending={routePending} />}
         {bankState.error && <ErrorPanel message={bankState.errorDetails || bankState.error} onRetry={bankState.reload} />}
-        {daily.loading && <LoadingPanel variant="list" />}
+        {daily.loading && !routePending && <LoadingPanel variant="list" />}
         {daily.error && <ErrorPanel message={daily.errorDetails || daily.error} onRetry={daily.reload} />}
         {daily.data && <section className={`review-bank-entry review-daily-entry ${dailyItems.length ? "has-work" : "is-clear"}`} aria-labelledby="review-daily-title">
           <div className="review-bank-entry-copy">
@@ -85,13 +90,14 @@ export default function ReviewCenter({ user = null }) {
             <Link className="review-daily-customize" to="/review/bank">{t("review.dailyChooseSubject")}</Link>
           </div>
         </section>}
+        <ContextualIntelligenceStrip surface="review" limit={1} compact />
         {bank?.mastered_this_week > 0 && <p className="review-week-progress" dir="auto"><Icon name="check" size={16} />{t("review.weekRecovered", { count: bank.mastered_this_week })}</p>}
         {bank?.subjects.length > 0 && <section className="review-center-section" aria-labelledby="subjects-title">
           <header className="review-section-heading"><h2 id="subjects-title">{t("review.subjectsTitle")}</h2><Link to="/review/bank">{t("review.viewAll")}</Link></header>
           <div className="review-subject-list">{[...bank.subjects].sort((a, b) => (b.due_count || 0) - (a.due_count || 0) || b.repeated_count - a.repeated_count).slice(0, 4).map((subject) => <SubjectRow key={subject.subject_key} subject={subject} />)}</div>
         </section>}
 
-        {weeklyState.loading && <LoadingPanel variant="list" />}
+        {weeklyState.loading && !routePending && <LoadingPanel variant="list" />}
         {weeklyState.error && <ErrorPanel message={weeklyState.errorDetails || weeklyState.error} onRetry={weeklyState.reload} />}
         {weekly && <section className={`weekly-recall-entry ${weekly.available ? "is-available" : ""}`} aria-labelledby="weekly-recall-title">
           <div>
@@ -103,11 +109,11 @@ export default function ReviewCenter({ user = null }) {
 
         <BiweeklyCurrent type="review" biweekly={biweekly} />
 
-        {queueState.loading && <LoadingPanel variant="list" />}
+        {queueState.loading && !routePending && <LoadingPanel variant="list" />}
         {queueState.error && <ErrorPanel message={queueState.errorDetails || queueState.error} onRetry={queueState.reload} />}
         {queue?.results.length > 0 && <section className="review-center-section" aria-labelledby="recent-mistakes-title">
           <header className="review-section-heading"><h2 id="recent-mistakes-title">{t("review.recentMistakes")}</h2><span>{queue.count}</span></header>
-          <details className="review-recent-details"><summary>{t("review.showRecent")}</summary><div className="recent-mistake-list">{queue.results.map((item) => <RecentMistake key={item.id} item={item} />)}</div></details>
+          <details className="review-recent-details" onToggle={event => setRecentOpen(event.currentTarget.open)}><summary>{t("review.showRecent")}</summary>{recentOpen && <div className="recent-mistake-list">{queue.results.map((item) => <RecentMistake key={item.id} item={item} />)}</div>}</details>
         </section>}
 
         {STUDY_TOOLS_ENABLED && user?.id && <Suspense fallback={null}><KnowledgeShelf key={user.id} userId={user.id} /></Suspense>}
@@ -115,12 +121,6 @@ export default function ReviewCenter({ user = null }) {
       </div>
     </Page>
   );
-}
-
-function ReviewCenterSkeleton({ inline = false }) {
-  const { t } = useI18n();
-  const skeleton = <LoadingPanel variant="review" />;
-  return inline ? skeleton : <Page width="reading" title={t("review.center")}>{skeleton}</Page>;
 }
 
 function SubjectRow({ subject }) {
@@ -141,8 +141,8 @@ function RecentMistake({ item }) {
 
 export function ReviewBank({ user = null }) {
   const { t } = useI18n();
-  const bank = useAsyncData(() => reviewApi.getBank(user?.id || ""), [user?.id], { cacheKey: `review-bank:${user?.id || ""}` });
-  if (bank.loading) return <Page width="reading" title={t("review.bank")}><LoadingPanel variant="list" /></Page>;
+  const bank = useAsyncData(signal => reviewApi.getBank(user?.id || "", { signal }), [user?.id], { cacheKey: "review:bank" });
+  if (bank.loading) return <Page width="reading" title={t("review.bank")}><LoadingPanel variant="list" routePending /></Page>;
   if (bank.error) return <Page width="reading" title={t("review.bank")}><ErrorPanel message={bank.errorDetails || bank.error} onRetry={bank.reload} /></Page>;
   return (
     <Page width="reading" title={t("review.bank")} subtitle={t("review.bankSubtitle")}>
@@ -150,7 +150,7 @@ export function ReviewBank({ user = null }) {
         <div><p className="eyebrow">{t("review.activeReview")}</p><h2 id="review-bank-overview-title" dir="auto">{bank.data.active_count ? t("review.questionsToReview", { count: bank.data.active_count }) : t("review.caughtUpTitle")}</h2><p dir="auto">{bank.data.active_count ? t("review.masteredCopy", { count: bank.data.mastered_this_week }) : t("review.caughtUpBankText")}</p></div>
         <Link className="btn btn-soft" to="/review">{t("review.backToCenter")}</Link>
       </section>
-      {bank.data.subjects.length ? <SearchableDirectory items={bank.data.subjects} getTitle={subject => subject.subject_label_snapshot}>{visible => <section className="review-bank-subjects" aria-label={t("review.bankSubjectsLabel")}>{visible.map(subject => <SubjectRow key={subject.subject_key} subject={subject} />)}</section>}</SearchableDirectory> : <EmptyState title={t("review.caughtUpTitle")} text={t("review.caughtUpText")} />}
+      {bank.data.subjects.length ? <SearchableDirectory items={bank.data.subjects} getTitle={subject => subject.subject_label_snapshot}>{(visible, listRef) => <section className="review-bank-subjects" ref={listRef} aria-label={t("review.bankSubjectsLabel")}>{visible.map(subject => <SubjectRow key={subject.subject_key} subject={subject} />)}</section>}</SearchableDirectory> : <EmptyState title={t("review.caughtUpTitle")} text={t("review.caughtUpText")} />}
     </Page>
   );
 }
@@ -209,7 +209,7 @@ export function SubjectReviewSession({ user = null, daily = false }) {
   const requestedItem = daily ? null : searchParams.get("item");
   const dailyLimit = requestedReviewLimit(searchParams.get("limit"));
   const automaticLimit = !searchParams.has("limit");
-  const detail = useAsyncData(() => daily ? reviewApi.getDaily(user?.id || "") : reviewApi.getSubject(subjectKey, user?.id || ""), [subjectKey, user?.id, daily, dailyLimit]);
+  const detail = useAsyncData(signal => daily ? reviewApi.getDaily(user?.id || "", { signal }) : reviewApi.getSubject(subjectKey, user?.id || "", { signal }), [subjectKey, user?.id, daily, dailyLimit]);
   const returnPath = daily ? "/review" : "/review/bank";
   const [items, setItems] = useState([]);
   const [index, setIndex] = useState(0);
@@ -266,7 +266,7 @@ export function SubjectReviewSession({ user = null, daily = false }) {
     }
   }
 
-  if (detail.loading) return <LoadingPanel variant="quiz" />;
+  if (detail.loading) return <LoadingPanel variant="quiz" routePending />;
   if (detail.error) return <Page width="reading" title={t("review.sessionTitle")}><ErrorPanel message={detail.errorDetails || detail.error} onRetry={detail.reload} /></Page>;
   if (missingRequested) return <Page width="reading" title={t("review.sessionTitle")}><p role="status">{t("connected.reviewUnavailable")}</p><Link className="btn btn-primary" to="/review/bank">{t("review.backToBank")}</Link></Page>;
   if (!items.length) return <Page width="reading" title={daily ? t("review.dailyTitle") : detail.data?.subject_label || t("review.subjectReview")}><EmptyState title={daily ? t("review.dailyClearTitle") : t("review.subjectCleared")} text={daily ? t("review.dailyClear") : t("review.subjectClearedText")} /><div className="result-actions"><Link className="btn btn-primary" to={returnPath}>{t(daily ? "review.backToCenter" : "review.backToBank")}</Link></div></Page>;
@@ -303,7 +303,7 @@ export function SubjectReviewSession({ user = null, daily = false }) {
 
 export function WeeklyRecall({ user = null }) {
   const { t } = useI18n();
-  const detail = useAsyncData(() => reviewApi.getWeeklyRecall(user?.id || ""), [user?.id]);
+  const detail = useAsyncData(signal => reviewApi.getWeeklyRecall(user?.id || "", { signal }), [user?.id]);
   const [weekly, setWeekly] = useState(null);
   const [selected, setSelected] = useState({});
   const [busy, setBusy] = useState(false);
@@ -372,7 +372,7 @@ export function WeeklyRecall({ user = null }) {
   }
 
   if (detail.error) return <Page width="reading" title={t("review.weekly")}><ErrorPanel message={detail.errorDetails || detail.error} onRetry={detail.reload} /></Page>;
-  if (detail.loading || weekly === null) return <LoadingPanel variant="quiz" />;
+  if (detail.loading || weekly === null) return <LoadingPanel variant="quiz" routePending />;
   if (!session) return <Page width="reading" title={t("review.weekly")} subtitle={t("review.weeklySubtitle")}><section className="weekly-recall-start"><span><Icon name="calendar" size={28} /></span><h2 dir="auto">{weekly.available ? t("review.weeklyEligible", { count: weekly.eligible_count }) : t("review.weeklyNotReady")}</h2><p>{t(weekly.available ? "review.weeklyStableCopy" : "review.weeklyPrepareCopy")}</p>{weekly.available && <button className="btn btn-primary" type="button" disabled={busy} aria-busy={busy || undefined} onClick={() => void start()}>{t(busy ? "review.preparingSet" : "review.startWeekly")}</button>}{error && <p className="inline-error" role="alert" dir="auto">{error}</p>}<Link className="btn btn-soft" to="/review">{t("review.backToCenter")}</Link></section></Page>;
   if (session.status === "completed" && showCompleted) return <Page width="reading" title={t("review.weekly")}><section className="review-session-complete"><span><Icon name="check" size={28} /></span><h2>{t("review.weeklyDone")}</h2><p dir="auto">{t("review.weeklyScore", { correct: session.correct_answers, total: session.total_questions })}</p><div className="result-actions"><Link className="btn btn-primary" to="/review/bank">{t("review.openBank")}</Link><Link className="btn btn-soft" to="/review">{t("review.backToCenter")}</Link></div></section></Page>;
   if (!question || !item) return <Page width="reading" title={t("review.weekly")}><ErrorPanel message={t("review.weeklyNoQuestions")} onRetry={detail.reload} /></Page>;

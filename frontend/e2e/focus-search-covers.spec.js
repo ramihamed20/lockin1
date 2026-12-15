@@ -1,5 +1,10 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
+import { withoutServiceWorker } from "./helpers/serviceWorker.js";
+
+// These routed fixtures test the reader, not the browser service worker.
+test.use({ serviceWorkers: "block" });
 
 /**
  * Searching inside the open PDF, and hiding parts of a page to recall them:
@@ -10,6 +15,7 @@ import { fulfillAccessContract } from "./fixtures/productionApi.js";
 const ROUTE = "/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace";
 
 async function mockWorkspace(page, { language = "en" } = {}) {
+  await withoutServiceWorker(page);
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     const json = (payload, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(payload) });
@@ -24,8 +30,7 @@ async function mockWorkspace(page, { language = "en" } = {}) {
 async function openWorkspace(page, viewport = { width: 1280, height: 900 }) {
   await page.setViewportSize(viewport);
   await page.addInitScript(() => localStorage.setItem("lock-in.pwa-launch.dismissed-at", String(Date.now())));
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study|الدراسة العادية/ }).first().click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => page.locator(".workspace-v2-a4-canvas.is-visible").first().evaluate((canvas) => canvas.width > 0)).toBe(true);
 }
@@ -191,7 +196,6 @@ test("an area hidden from the Add menu stays hidden after reopening the sheet", 
   // Saved with the sheet; a new visit starts with every answer hidden again.
   await expect.poll(async () => (await storedAnnotationTypes(page)).includes("cover"), { timeout: 15_000 }).toBe(true);
   await page.reload();
-  await page.getByRole("button", { name: /Normal Study|الدراسة العادية/ }).first().click();
   const restored = page.locator('[data-annotation-type="cover"]');
   await expect(restored).toHaveCount(1, { timeout: 20_000 });
   await expect(restored).not.toHaveClass(/is-revealed/);
@@ -226,8 +230,11 @@ test("changing the query invalidates results before debounce can run", async ({ 
   const field = await openSearch(page);
   await field.fill("end of page 2");
   await expect(page.getByRole("button", { name: /Hide every match/ })).toBeVisible();
-  await page.clock.install();
-  await page.clock.pauseAt(new Date());
+  // Freeze browser time before the new input, using a future timestamp to
+  // avoid host/browser clock skew and elapsed protocol time during install.
+  const clockStart = new Date();
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 5_000));
   await field.fill("new query");
   await expect(page.locator(".workspace-search-results")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Hide every match/ })).toHaveCount(0);

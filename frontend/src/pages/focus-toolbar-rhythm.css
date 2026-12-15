@@ -493,3 +493,14 @@
 @media (prefers-reduced-motion: reduce) {
   .workspace-v2 .workspace-v2-toolbar > .workspace-toolbar-accessories * { transition: none; }
 }
+
+/* Favorite pens remain real 44px finger targets on narrow screens; the rail
+   owns horizontal overflow instead of squeezing the preset buttons. */
+@media (max-width: 699px) {
+  .workspace-v2 .workspace-v2-toolbar .workspace-favorite-pens.is-toolbar .workspace-favorite-pen {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+}

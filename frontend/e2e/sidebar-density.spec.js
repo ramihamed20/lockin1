@@ -43,7 +43,15 @@ async function mockAccount(page, { roles, capabilities }) {
         await route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: { code: "permission_denied", message: "Student account" } }) });
         return;
       }
-      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ capabilities, role: "administrator" }) });
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          roles: ["administrator"],
+          capabilities,
+          dashboards: ["overview", "content", "support"],
+          timezone: "UTC"
+        })
+      });
       return;
     }
     if (route.request().method() === "GET") {
@@ -61,6 +69,9 @@ async function openShell(page, viewport, account) {
   await page.goto("/#/");
   await expect(page.locator(".sidebar")).toBeVisible();
   await expect(page.locator(".sidebar[data-density]")).toHaveCount(1);
+  if (account.capabilities?.length) {
+    await expect(page.locator(".sidebar .nav-list a[href^='#/operations/admin/']")).toHaveCount(1);
+  }
   await page.waitForFunction(() => !document.querySelector(".sidebar .streak-mini[aria-busy]"));
 }
 

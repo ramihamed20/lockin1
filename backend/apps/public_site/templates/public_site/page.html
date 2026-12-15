@@ -1,0 +1,198 @@
+{% load l10n %}<!doctype html>
+<html lang="{{ language }}" dir="{% if ar %}rtl{% else %}ltr{% endif %}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title }}</title>
+<meta name="description" content="{{ page.description }}">
+<meta name="robots" content="{{ robots }}">
+{% if canonical %}<link rel="canonical" href="{{ canonical }}">{% endif %}
+{% if markdown_url %}<link rel="alternate" type="text/markdown" href="{{ markdown_url }}">{% endif %}
+{% for code, alternate in alternates %}<link rel="alternate" hreflang="{{ code }}" href="{{ alternate }}">{% endfor %}
+{% if default_alternate and not preview %}<link rel="alternate" hreflang="x-default" href="{{ default_alternate }}">{% endif %}
+{% if google_verification %}<meta name="google-site-verification" content="{{ google_verification }}">{% endif %}
+{% if bing_verification %}<meta name="msvalidate.01" content="{{ bing_verification }}">{% endif %}
+{% if canonical %}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lock-in">
+<meta property="og:title" content="{{ page.title }}">
+<meta property="og:description" content="{{ page.description }}">
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:locale" content="{% if ar %}ar_LY{% else %}en_US{% endif %}">
+<meta property="og:locale:alternate" content="{% if ar %}en_US{% else %}ar_LY{% endif %}">
+<meta property="og:image" content="{{ origin }}{% if image %}{{ image.src }}{% else %}/icons/lockin-light-512-v3.png{% endif %}">
+<meta property="og:image:width" content="{% if image %}{{ image.width }}{% else %}512{% endif %}">
+<meta property="og:image:height" content="{% if image %}{{ image.height }}{% else %}512{% endif %}">
+<meta property="og:image:alt" content="{% if image %}{% include 'public_site/image-alt.html' %}{% else %}Lock-in{% endif %}">
+<meta name="twitter:card" content="{% if image %}summary_large_image{% else %}summary{% endif %}">
+<meta name="twitter:title" content="{{ page.title }}">
+<meta name="twitter:description" content="{{ page.description }}">
+<meta name="twitter:image" content="{{ origin }}{% if image %}{{ image.src }}{% else %}/icons/lockin-light-512-v3.png{% endif %}">
+<meta name="twitter:image:alt" content="{% if image %}{% include 'public_site/image-alt.html' %}{% else %}Lock-in{% endif %}">
+{% endif %}
+<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="48x48 96x96 192x192">
+<link rel="stylesheet" href="/public-site/site.css">
+{% if key == "home" and ar and not preview %}<script src="/public-site/entry.js" defer></script>{% endif %}
+{% if schema %}<script type="application/ld+json">{{ schema }}</script>{% endif %}
+{% if tools or learning_articles %}<script src="/public-site/knowledge-filter.js" defer></script>{% endif %}
+</head>
+<body>
+<a class="skip" href="#main">{% if ar %}انتقل إلى المحتوى{% else %}Skip to content{% endif %}</a>
+<header class="site-header">
+  <div class="shell header-inner">
+    <a href="{{ home }}" class="brand" dir="ltr"><img src="/icons/lockin-logo-transparent.svg" width="32" height="32" alt=""><span>Lock-in</span></a>
+    <nav aria-label="{% if ar %}التنقل الرئيسي{% else %}Main navigation{% endif %}">
+      {% for item in primary %}<a href="{{ item.path }}"{% if item.key == key %} aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}
+    </nav>
+    <div class="header-actions">
+      <a href="{{ language_path }}" lang="{% if ar %}en{% else %}ar{% endif %}" hreflang="{% if ar %}en{% else %}ar{% endif %}">{% if ar %}English{% else %}العربية{% endif %}</a>
+      <a class="button button-small" href="/index.html#/">{% if ar %}دخول{% else %}Sign in{% endif %}</a>
+    </div>
+  </div>
+</header>
+<main id="main" class="shell" tabindex="-1">
+  {% if preview %}<p class="preview">{% if ar %}معاينة المسودة{% else %}Draft preview{% endif %}</p>{% endif %}
+  {% if breadcrumbs %}
+  <nav class="breadcrumbs" aria-label="{% if ar %}مسار الصفحة{% else %}Breadcrumb{% endif %}">
+    <ol>{% for item in breadcrumbs %}<li>{% if forloop.last %}<span aria-current="page">{{ item.label }}</span>{% else %}<a href="{{ item.path }}">{{ item.label }}</a>{% endif %}</li>{% endfor %}</ol>
+  </nav>
+  {% endif %}
+  <div class="hero{% if image %} hero-media{% endif %}">
+    <div>
+      <h1>{{ page.heading }}</h1>
+      <p class="lede">{{ page.lead }}</p>
+      {% if key == "home" %}
+      <div class="actions">
+        {% if journey %}<a class="button" href="{{ journey }}">{% if ar %}كيف تدرس مع <bdi dir="ltr">Lock-in</bdi>؟{% else %}See how to study{% endif %}</a>{% endif %}
+        <a class="button secondary" href="{% if ar %}/home/{% else %}/en/home/{% endif %}">{% if ar %}العرض التفاعلي{% else %}Interactive showcase{% endif %}</a>
+      </div>
+      {% elif key == "founder" and founder_linkedin %}
+      <div class="actions"><a class="button secondary" href="{{ founder_linkedin }}" rel="me noopener noreferrer">{% if ar %}الحساب المهني على <bdi dir="ltr">LinkedIn</bdi>{% else %}Professional profile on LinkedIn{% endif %}</a></div>
+      {% elif key == "pricing" or key == "how-it-works" %}
+      <div class="actions"><a class="button" href="/index.html#/">{% if ar %}افتح <bdi dir="ltr">Lock-in</bdi>{% else %}Open Lock-in{% endif %}</a></div>
+      {% endif %}
+    </div>
+    {% if image %}
+    <figure class="product-shot">
+      <img src="{{ image.src }}" alt="{% include 'public_site/image-alt.html' %}" width="{{ image.width }}" height="{{ image.height }}" decoding="async"{% if key == "home" %} fetchpriority="high"{% endif %}>
+    </figure>
+    {% endif %}
+  </div>
+  {% if key == "pricing" and pricing %}{% include 'public_site/pricing.html' %}{% endif %}
+  {% if key == "universities" and page.description %}
+    <section aria-labelledby="programs-title">
+      <h2 id="programs-title">{% if ar %}المسارات المفتوحة{% else %}Open study paths{% endif %}</h2>
+      {% if cohorts is None %}
+      <p>{% if ar %}يتعذر عرض المسارات المفتوحة مؤقتًا. حاول مرة أخرى لاحقًا.{% else %}The open study paths are temporarily unavailable. Try again later.{% endif %}</p>
+      {% else %}
+      <div class="tile-grid">{% for program, entries in cohorts.items %}
+        <article class="tile"><h3>{{ program }}</h3><ul>{% for entry in entries %}<li>{{ entry }}</li>{% endfor %}</ul></article>
+      {% empty %}<p>{% if ar %}لا توجد دفعات مفتوحة للتسجيل حاليًا.{% else %}There are currently no cohorts open for registration.{% endif %}</p>{% endfor %}</div>
+      {% endif %}
+    </section>
+  {% endif %}
+  {% if key == "contact" and page.description %}
+    <div class="actions contact-actions">
+      {% if support_email %}<a class="button" href="mailto:{{ support_email }}">{% if ar %}أرسل بريدًا للدعم{% else %}Email support{% endif %}</a>{% endif %}
+      <a class="button secondary" href="https://t.me/LockinTeam">{% if ar %}فريق الدعم على <bdi dir="ltr">Telegram</bdi>{% else %}Support team on Telegram{% endif %}</a>
+    </div>
+  {% endif %}
+  {% if learning_articles %}
+  <section class="section-space" aria-labelledby="learning-title">
+    <h2 id="learning-title">{% if ar %}المقالات التعليمية{% else %}Learning articles{% endif %}</h2>
+    <div class="knowledge-filter" hidden>
+      <label for="learning-filter">{% if ar %}ابحث في المقالات{% else %}Find an article{% endif %}</label>
+      <input type="search" id="learning-filter" autocomplete="off" data-knowledge-filter="learning-list">
+      <p class="knowledge-count" role="status" aria-live="polite" data-knowledge-count="learning-list"></p>
+    </div>
+    <ul class="tile-grid link-grid" id="learning-list">{% for item in learning_articles %}
+      <li><a class="tile" href="{{ item.path }}"><h3>{{ item.label }}</h3><p>{{ item.lead }}</p></a></li>
+    {% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if tools %}
+    <section class="section-space" aria-labelledby="tools-title">
+      <h2 id="tools-title">{% if ar %}استكشف الأدوات{% else %}Explore the tools{% endif %}</h2>
+      <div class="knowledge-filter" hidden>
+        <label for="feature-filter">{% if ar %}ابحث في الأدلة{% else %}Find a guide{% endif %}</label>
+        <input type="search" id="feature-filter" autocomplete="off" data-knowledge-filter="feature-list">
+        <p class="knowledge-count" role="status" aria-live="polite" data-knowledge-count="feature-list"></p>
+      </div>
+      <ul class="tile-grid link-grid" id="feature-list">{% for item in tools %}
+        <li><a class="tile" href="{{ item.path }}"><h3>{{ item.label }}</h3><p>{{ item.lead }}</p></a></li>
+      {% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if markdown_url %}<div class="guide-layout">{% endif %}
+  {% if markdown_url %}
+  <nav class="guide-outline" aria-label="{% if ar %}محتوى الدليل{% else %}In this guide{% endif %}">
+    <h2>{% if ar %}في هذا الدليل{% else %}In this guide{% endif %}</h2>
+    <ol>{% for block in page.blocks %}<li><a href="#section-{{ forloop.counter }}">{{ block.heading }}</a></li>{% endfor %}</ol>
+    <a class="guide-source" href="{{ markdown_url }}">{% if ar %}نسخة نصية من الدليل (Markdown){% else %}Text edition (Markdown){% endif %}</a>
+  </nav>
+  {% endif %}
+  {% if page.blocks %}
+    <div class="editorial{% if key == "home" %} editorial-home{% endif %}">
+      {% if key == "how-it-works" %}<ol class="journey">{% endif %}
+      {% for block in page.blocks %}
+        {% if key == "faq" %}
+          <details open><summary>{{ block.heading }}</summary><p>{{ block.text }}</p></details>
+        {% elif key == "how-it-works" %}
+          <li><h2>{{ block.heading }}</h2><p>{{ block.text }}</p></li>
+        {% else %}
+          <section id="section-{{ forloop.counter }}"><h2>{{ block.heading }}</h2><p>{{ block.text }}</p></section>
+        {% endif %}
+      {% endfor %}
+      {% if key == "how-it-works" %}</ol>{% endif %}
+    </div>
+  {% endif %}
+  {% if markdown_url %}</div>{% endif %}
+  {% if is_learning_article and page.sources %}
+    <section class="guide-references section-space" aria-labelledby="references-title">
+      <h2 id="references-title">{% if ar %}المراجع والقراءة الإضافية{% else %}References and further reading{% endif %}</h2>
+      <ul>{% for source in page.sources %}<li><a href="{{ source.url }}" rel="noopener noreferrer" lang="en" dir="ltr">{{ source.label }}</a></li>{% endfor %}</ul>
+    </section>
+  {% endif %}
+  {% if key == "about" and official_facts %}
+    <section id="official-facts" class="section-space" aria-labelledby="official-facts-title">
+      <h2 id="official-facts-title">{% if ar %}الحقائق الرسمية عن <bdi dir="ltr">Lock-in</bdi>{% else %}Official Lock-in facts{% endif %}</h2>
+      <div class="tile-grid">
+        <article class="tile">
+          <h3>{% if ar %}الهوية والنطاق الرسمي{% else %}Identity and official domain{% endif %}</h3>
+          <p>{% if ar %}تُكتب العلامة <bdi dir="ltr">Lock-in</bdi>، وتُعرف أيضًا باسم لوك إن، لوكين و<bdi dir="ltr">Lockin</bdi>. شعارها «دراستك. بتناغم.»{% else %}The official name is Lock-in, also written as Lockin, لوك إن and لوكين. Its tagline is “Everything in sync.”{% endif %}</p>
+          <p>{% if ar %}الموقع الرسمي: <a href="{{ official_facts.domain }}"><bdi dir="ltr">{{ official_facts.domain }}</bdi></a>{% else %}Official website: <a href="{{ official_facts.domain }}">{{ official_facts.domain }}</a>{% endif %}</p>
+        </article>
+        <article class="tile">
+          <h3>{% if ar %}التصنيف والإتاحة الحالية{% else %}Category and current availability{% endif %}</h3>
+          <p>{% if ar %}<bdi dir="ltr">Lock-in</bdi> منصة تعليمية مستقلة للطلاب، متاحة حاليًا في ليبيا. تجمع الشيتات والملاحظات والدراسة النشطة والأسئلة والمراجعة والخطة الدراسية. راجع <a href="/universities/">الجامعات والمسارات المفتوحة</a> للتحقق من إتاحة التسجيل.{% else %}Lock-in is an independent educational platform for students, currently available in Libya. It brings course sheets, annotations, Active Study, practice questions, review and study planning together. See the <a href="/en/universities/">universities and study paths</a> open for registration.{% endif %}</p>
+        </article>
+        <article class="tile">
+          <h3>{% if ar %}القنوات الرسمية والتحقق{% else %}Official channels and verification{% endif %}</h3>
+          <p>{% if ar %}القناة الرسمية: <a href="{{ official_facts.telegram }}" rel="me noopener"><bdi dir="ltr">@lock_in_official</bdi></a>{% if official_facts.support_email %} · البريد: <a href="mailto:{{ official_facts.support_email }}"><bdi dir="ltr">{{ official_facts.support_email }}</bdi></a>{% endif %}{% else %}Official channel: <a href="{{ official_facts.telegram }}" rel="me noopener">@lock_in_official</a>{% if official_facts.support_email %} · Email: <a href="mailto:{{ official_facts.support_email }}">{{ official_facts.support_email }}</a>{% endif %}{% endif %}</p>
+          <p>{% if ar %}تاريخ آخر تحقق: <time datetime="{{ official_facts.verified_on }}"><bdi dir="ltr">{{ official_facts.verified_on }}</bdi></time>{% else %}Last verified: <time datetime="{{ official_facts.verified_on }}">{{ official_facts.verified_on }}</time>{% endif %}</p>
+        </article>
+      </div>
+    </section>
+  {% endif %}
+  {% if related %}
+    <nav class="next" aria-label="{% if ar %}صفحات مرتبطة{% else %}Related pages{% endif %}">
+      {% for item in related %}<a href="{{ item.path }}">{{ item.label }} <span aria-hidden="true">{% if ar %}←{% else %}→{% endif %}</span></a>{% endfor %}
+    </nav>
+  {% endif %}
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div>
+      <a href="{{ home }}" class="brand" dir="ltr">Lock-in</a>
+      <p>{% if ar %}منصة تعليمية مترابطة للطلاب{% else %}A connected educational platform for students{% endif %}</p>
+      {% if founder_credit %}<p class="founder-credit">{% if ar %}تأسيس وتطوير:{% else %}Founded and developed by{% endif %} <a href="{{ founder_credit.path }}">{{ founder_credit.name }}</a></p>{% endif %}
+      <a href="{{ telegram }}">{% if ar %}قناة <bdi dir="ltr">Lock-in</bdi> الرسمية{% else %}Official Lock-in channel{% endif %}</a>
+    </div>
+    <nav class="footer-nav" aria-label="{% if ar %}صفحات Lock-in{% else %}Lock-in pages{% endif %}">
+      {% for group in footer_groups %}<ul>{% for item in group %}<li><a href="{{ item.path }}">{{ item.label }}</a></li>{% endfor %}</ul>{% endfor %}
+    </nav>
+    <div class="legal"><a href="/index.html#/terms">{% if ar %}الشروط{% else %}Terms{% endif %}</a><a href="/index.html#/privacy">{% if ar %}الخصوصية{% else %}Privacy{% endif %}</a></div>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { titles } from "../src/features/admin/navigation.js";
 import { STUDIO_AREAS } from "../src/lib/studioAreas.js";
 
 test.use({ serviceWorkers: "block" });
@@ -29,10 +30,10 @@ for (const [device, width, height, touch] of VIEWPORTS) {
       await page.getByRole("combobox", { name: "Specialty", exact: true }).selectOption(SUBJECT.specialty_key);
       await page.getByRole("combobox", { name: "Year / batch", exact: true }).selectOption(SUBJECT.academic_year_key);
       await page.getByRole("button", { name: new RegExp(SUBJECT.title) }).click();
-      await page.getByRole("button", { name: "Add sheet", exact: true }).click();
-      await expect(page.getByRole("textbox", { name: "Sheet name", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "إضافة شيت", exact: true }).click();
+      await expect(page.getByRole("textbox", { name: "اسم الشيت", exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await page.getByRole("button", { name: "إغلاق", exact: true }).click();
       await page.locator(".admin-sheet-row summary").click();
       const tabs = page.getByRole("tablist", { name: "Sheet control center" });
       for (const tab of ["Files", "Questions", "Active Study", "Publication", "Danger Zone"]) {
@@ -48,7 +49,7 @@ for (const [device, width, height, touch] of VIEWPORTS) {
     });
   });
 }
-for (const [area, label] of STUDIO_AREAS) {
+for (const [area] of STUDIO_AREAS) {
   for (const [device, width, height, touch] of VIEWPORTS) {
     test.describe(`${area} ${device}`, () => {
       test.use({ viewport: { width, height }, hasTouch: touch });
@@ -57,16 +58,17 @@ for (const [area, label] of STUDIO_AREAS) {
         page.on("pageerror", (error) => errors.push(error.message));
         await mockAdmin(page, { locale: "ar" });
         await page.goto(`/#/operations/admin/${area}`);
-        const main = page.locator(".creator-studio-content");
-        await expect(page.locator(".studio-header h1")).toHaveText(label);
+        const main = page.locator(".a3-body .creator-studio");
+        await expect(page.locator(".a3-body h1")).toHaveText(titles[area][1]);
         await expect(main.locator(".loading-panel")).toHaveCount(0);
         await expect(main).not.toHaveText("");
         expect(errors).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
         expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
+        await expect.poll(() => page.locator("#root").evaluate(node => node.inert), { timeout: 8000 }).toBe(false);
         await page.keyboard.press("Tab");
         expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
-        if (device === "320" || device === "iPad landscape") await page.screenshot({ path: testInfo.outputPath(`${area}-${width}.png`), fullPage: true });
+        if (area === "overview" || device === "320" || device === "iPad landscape") await page.screenshot({ path: testInfo.outputPath(`${area}-${width}.png`), fullPage: true });
       });
     });
   }
@@ -78,7 +80,7 @@ for (const [device, width, height, touch] of VIEWPORTS) {
     test("detail controls fit and remain reachable after scrolling", async ({ page }, testInfo) => {
       await mockAdmin(page, { locale: "ar" });
       await page.goto("/#/operations/admin/users");
-      await page.getByRole("button", { name: /View/ }).first().click();
+      await page.getByRole("button", { name: /عرض الحساب/ }).first().click();
       const drawer = page.getByRole("dialog");
       await expect(drawer.getByRole("heading", { name: STUDENT.full_name })).toBeVisible();
       const close = drawer.getByRole("button", { name: "Close", exact: true });
@@ -163,3 +165,54 @@ test("an administrative confirmation cannot send duplicate account actions", asy
   release();
   await expect(confirmation).toHaveCount(0);
 });
+
+test("search opens the selected subject and supports arrow navigation", async ({ page }) => {
+  await mockAdmin(page);
+  await page.route("**/api/v1/operations/admin/content/subjects?*", route =>
+    route.fulfill({ json: { results: [SUBJECT], count: 1 } }));
+  await page.goto("/#/operations/admin/content");
+  await page.getByRole("button", { name: "Search administration" }).click();
+  const modal = page.getByRole("dialog");
+  await modal.getByRole("textbox").fill("Histology");
+  const result = modal.getByRole("button", { name: /Histology synthetic subject/ });
+  await expect(result).toBeVisible();
+  await modal.getByRole("textbox").press("ArrowUp");
+  await expect(modal.getByRole("button", { name: "Student platform" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(result).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp("content\\?subject=" + ID));
+  await expect(modal).toHaveCount(0);
+});
+
+test("a roles-only operator can inspect the catalogue without seeing financial destinations", async ({ page }) => {
+  await mockAdmin(page);
+  await page.route("**/api/v1/operations/session", route =>
+    route.fulfill({ json: { roles: ["administrator"], capabilities: ["operational_roles.manage"], dashboards: [], timezone: "UTC" } }));
+  await page.goto("/#/operations/admin/roles");
+  await page.getByText("Support · 1 capabilities").click();
+  await expect(page.getByText("users.view", { exact: true })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Payments" })).toHaveCount(0);
+});
+
+for (const [device, width, height, touch] of VIEWPORTS) {
+  test.describe(`English overview ${device}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    test("light theme and quick navigation remain usable in LTR", async ({ page }, testInfo) => {
+      await mockAdmin(page);
+      await page.goto("/#/operations/admin/overview");
+      await expect(page.locator(".a3-body h1")).toHaveText(titles.overview[0]);
+      const root = page.locator("html");
+      if (await root.getAttribute("data-theme") !== "day") {
+        await page.getByRole("button", { name: "Change theme" }).click();
+      }
+      await expect(root).toHaveAttribute("data-theme", "day");
+      await expect(root).toHaveAttribute("dir", "ltr");
+      await page.getByRole("button", { name: /Search administration/ }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: testInfo.outputPath(`palette-light-${width}.png`) });
+    });
+  });
+}

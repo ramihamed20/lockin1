@@ -160,5 +160,154 @@ DEFINITIONS = {
             value_type="boolean",
             default=True,
         ),
+        ConfigurationDefinition(
+            key="wallet.libyana_receiving_phone",
+            name="Libyana receiving number",
+            description=(
+                "Staging transfer destination. Leave blank to disable "
+                "new student transfer requests."
+            ),
+            value_type="string",
+            default="",
+        ),
+        ConfigurationDefinition(
+            key="wallet.libyana_autopay_enabled",
+            name="Libyana Hybrid AutoPay automatic approval",
+            description=(
+                "Emergency switch controlling automatic Libyana wallet approval. "
+                "Disabling this immediately halts automatic credit while preserving "
+                "manual Telegram and Admin Panel payment approvals. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="intelligence_core",
+            name="Lock-in Intelligence core pipeline",
+            description=(
+                "Enables unified LearningEvent emission, transactional outbox processing, "
+                "and deterministic LearnerConceptState memory updates. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="content_quality_quarantine",
+            name="Content quality quarantine & evidence invalidation",
+            description=(
+                "Enables question/content defect quarantine and deterministic memory "
+                "recomputation on evidence invalidation. Requires intelligence_core."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="history_backfill",
+            name="Historical learning event backfill",
+            description=(
+                "Enables resumable, idempotent administrative backfill of verified historical "
+                "learning records. Requires intelligence_core and content_quality_quarantine."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="knowledge_map",
+            name="Knowledge graph & learner memory map",
+            description=(
+                "Enables cross-year CanonicalConcept graph queries and the student "
+                "concept-level learning memory view. Requires intelligence_core."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="intelligence_beta_v1_config",
+            name="Mastery model beta_v1 calibration thresholds (JSON)",
+            description=(
+                "Versioned, transparent JSON calibration thresholds for deterministic "
+                "4D mastery (tau_days, difficulty_mult, item_type_mult, status thresholds)."
+            ),
+            value_type="string",
+            default=(
+                '{"model_version":"beta_v1","min_evidence_count":4,"min_distinct_items":3,'
+                '"verification_gap_days":30.0,"good_evidence_score":0.78,'
+                '"good_evidence_confidence":0.60,"good_evidence_min_sessions":2,'
+                '"needs_practice_score":0.58}'
+            ),
+        ),
+        ConfigurationDefinition(
+            key="smart_recovery_v1",
+            name="Deterministic Smart Recovery & Central Decision Engine",
+            description=(
+                "Enables cautious diagnosis, centralized DecisionEngine, interventions, "
+                "StudyPlanAdapter, and deterministic adaptive strategy tracking. "
+                "Requires intelligence_core, content_quality_quarantine, and "
+                "knowledge_map. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="personal_bundle_deterministic",
+            name="Deterministic PersonalBundle (Tier 0 & Tier 1)",
+            description=(
+                "Enables zero-AI deterministic assembly of PersonalBundle and curated "
+                "SharedBundleCache resources. Requires smart_recovery_v1. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="starmo_proactive",
+            name="Unified Starmo & Starsea proactive recommendations",
+            description=(
+                "Enables Quiet/Balanced/Proactive deterministic Starmo & Starsea nudges "
+                "and typed recommendation actions. Requires smart_recovery_v1. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="feature.store_v1_enabled",
+            name="Lock-in Store 1.0 availability",
+            description=(
+                "Controls access to the Lock-in Store 1.0 reward catalog. "
+                "Disabling never revokes owned themes or Lock Coin balances. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="feature.lock_coin_rewards_enabled",
+            name="Lock Coin study rewards",
+            description=(
+                "Controls automatic Lock Coin reward earning from verified study milestones. "
+                "Default OFF in production until owner approval."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="feature.paid_themes_enabled",
+            name="Store 1.0 theme purchases",
+            description=(
+                "Controls whether students can purchase themes using Lock Coin. "
+                "Disabling preserves all existing owned themes and balances. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
+            key="feature.curriculum_discovery_enabled",
+            name="Other colleges curriculum discovery",
+            description=(
+                "Controls visibility of same-specialty curricula from other colleges in "
+                "Settings and Materials. Visibility only; "
+                "never bypasses cohort/entitlement rules. Default OFF."
+            ),
+            value_type="boolean",
+            default=False,
+        ),
     )
 }

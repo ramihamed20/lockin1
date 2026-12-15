@@ -1,3 +1,4 @@
+import "../styles/route-lockin.css";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { focusApi } from "../api/focus.js";

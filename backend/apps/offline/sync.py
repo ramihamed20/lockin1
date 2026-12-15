@@ -16,7 +16,7 @@ from uuid import UUID
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
 from apps.accounts.models import User
 from apps.content.editions import UnknownEditionError
@@ -171,6 +171,71 @@ def _review_answer(user: User, payload: dict[str, object]) -> dict[str, object]:
     return replay_review_answer(user=user, payload=payload)
 
 
+def _study_plan_reading_progress(user: User, payload: dict[str, object]) -> dict[str, object]:
+    from apps.study_plans.evidence import report_progress
+    from apps.study_plans.learning_snapshot import student_exam_periods
+    from apps.study_plans.serializers import ReadingEvidenceSerializer
+
+    period_id = _uuid(payload.get("period_id"), "period_id")
+    period = get_object_or_404(student_exam_periods(user=user), pk=period_id)
+    serializer = ReadingEvidenceSerializer(
+        data={k: v for k, v in payload.items() if k != "period_id"}
+    )
+    serializer.is_valid(raise_exception=True)
+    return report_progress(
+        user=user, task=None, data={**serializer.validated_data, "period": period}
+    )
+
+
+def _study_plan_task_progress(user: User, payload: dict[str, object]) -> dict[str, object]:
+    from apps.study_plans.evidence import report_progress
+    from apps.study_plans.learning_snapshot import student_exam_periods
+    from apps.study_plans.models import StudyPlanItem
+    from apps.study_plans.serializers import TaskProgressSerializer
+
+    item_id = _uuid(payload.get("item_id"), "item_id")
+    task = get_object_or_404(
+        StudyPlanItem.objects.select_related("planner_run"),
+        user=user,
+        pk=item_id,
+        planner_run__isnull=False,
+    )
+    if task.planner_run is None:
+        raise Http404()
+    period = get_object_or_404(student_exam_periods(user=user), pk=task.planner_run.period_id)
+    serializer = TaskProgressSerializer(data={k: v for k, v in payload.items() if k != "item_id"})
+    serializer.is_valid(raise_exception=True)
+    return report_progress(
+        user=user, task=task, data={**serializer.validated_data, "period": period}
+    )
+
+
+def _study_reading_tracking(user: User, payload: dict[str, object]) -> dict[str, object]:
+    from apps.study_plans.tracking_v3 import record_reading_tracking_batch
+    from apps.study_plans.v3_models import StudyActivitySlice
+    from apps.study_plans.v3_serializers import V3ReadingTrackingSerializer
+
+    serializer = V3ReadingTrackingSerializer(data=payload)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+    if data["user_id"] != user.pk:
+        raise PermissionDenied("Tracking belongs to a different account.")
+    return record_reading_tracking_batch(
+        user=user,
+        client_event_id=data["client_event_id"],
+        content_version_id=data["content_version_id"],
+        source_file_id=data.get("source_file_id"),
+        edition=data.get("edition", "university"),
+        started_at=data["started_at"],
+        ended_at=data["ended_at"],
+        pages=list(data["pages"]),
+        device_id=data.get("device_id", ""),
+        session_id=data.get("session_id"),
+        activity=data.get("activity", "reading"),
+        provenance=StudyActivitySlice.Provenance.OFFLINE_REPLAY,
+    )
+
+
 def _handler(kind: object) -> Callable[[User, dict[str, object]], dict[str, object]] | None:
     # Resolved per call so each handler stays an ordinary module function.
     return {
@@ -179,6 +244,9 @@ def _handler(kind: object) -> Callable[[User, dict[str, object]], dict[str, obje
         "active_study_continue": _active_study_continue,
         "active_study_restart": _active_study_restart,
         "review_answer": _review_answer,
+        "study_plan_reading_progress": _study_plan_reading_progress,
+        "study_plan_task_progress": _study_plan_task_progress,
+        "study_reading_tracking": _study_reading_tracking,
     }.get(str(kind))
 
 
@@ -243,7 +311,11 @@ def replay_batch(*, user: User, operations: list[object]) -> dict[str, object]:
                     logger.info("Offline sync duplicate", extra={"user_id": str(user.pk)})
                     result = receipt.response_payload
                 else:
-                    result = handler(user, payload)
+                    from apps.intelligence.events import event_emission_context
+                    from apps.intelligence.models import LearningEvent
+
+                    with event_emission_context(provenance=LearningEvent.Provenance.OFFLINE_REPLAY):
+                        result = handler(user, payload)
                     OfflineOperationReceipt.objects.create(
                         user=user,
                         operation_id=key,

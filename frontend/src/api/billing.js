@@ -78,21 +78,33 @@ export const billingApi = {
   },
 
   async accessSnapshot() {
-    const [subscription, entitlements] = await Promise.all([
-      this.currentSubscription(),
+    const [currentPayload, entitlements] = await Promise.all([
+      request("/subscriptions/current"),
       this.currentEntitlements()
     ]);
-    return { subscription, entitlements };
+    const subscription = currentSubscriptionPayload(currentPayload);
+    return {
+      subscription,
+      entitlements,
+      freeAccessV1Enabled: currentPayload?.free_access_v1_enabled === true,
+      accessTier: typeof currentPayload?.access_tier === "string" ? currentPayload.access_tier : "free"
+    };
   },
 
-  async details() {
-    const [catalog, payments, invoices, refunds] = await Promise.all([
-      request("/catalog/products").then(catalogPayload),
-      request("/payments").then((payload) => resultsPayload(payload, "The payment history response was incomplete.")),
-      request("/invoices").then((payload) => resultsPayload(payload, "The invoice history response was incomplete.")),
-      request("/refunds").then((payload) => resultsPayload(payload, "The refund history response was incomplete."))
+  recordPaywallOpened(payload = {}) {
+    return request("/entitlements/free-access/paywall-event", {
+      method: "POST",
+      body: payload
+    });
+  },
+
+  /** @param {{ signal?: AbortSignal }} [options] */
+  async details({ signal } = {}) {
+    const [catalog, payments] = await Promise.all([
+      request("/catalog/products", { signal }).then(catalogPayload),
+      request("/payments", { signal }).then((payload) => resultsPayload(payload, "The payment history response was incomplete.")),
     ]);
-    return { catalog, payments, invoices, refunds };
+    return { catalog, payments };
   },
 
   async summary() {
@@ -139,13 +151,59 @@ export const billingApi = {
    * @param {string[]} rechargeCodes
    * @param {string} idempotencyKey
    * @param {boolean} [payInInstallments]
+   * @param {string} [lockinCode]
    */
-  async submitLibyana(planId, rechargeCodes, idempotencyKey, payInInstallments = false) {
+  async submitLibyana(planId, rechargeCodes, idempotencyKey, payInInstallments = false, lockinCode = "") {
+    const body = { plan_id: planId, recharge_codes: rechargeCodes, pay_in_installments: payInInstallments };
+    if (typeof lockinCode === "string" && lockinCode.trim()) {
+      body.lockin_code = lockinCode.trim();
+    }
     return manualPaymentPayload(await request("/payments/manual-libyana", {
       method: "POST",
-      body: { plan_id: planId, recharge_codes: rechargeCodes, pay_in_installments: payInInstallments },
+      body,
       idempotencyKey: requireAttemptKey(idempotencyKey)
     }));
+  },
+
+  /**
+   * Validates a Lock-in code (25%/50%/75% discount or free subscription) against the server.
+   * @param {string} code
+   * @param {string|null} [planId]
+   */
+  async previewLockinCode(code, planId = null) {
+    const body = { code: String(code || "").trim() };
+    if (planId) body.plan_id = planId;
+    return objectPayload(
+      await request("/payments/lockin-codes/preview", { method: "POST", body }),
+      "The Lock-in code preview response was incomplete."
+    );
+  },
+
+  /**
+   * Redeems a free-subscription Lock-in code immediately.
+   * @param {string} code
+   * @param {string} idempotencyKey
+   */
+  async redeemLockinCode(code, idempotencyKey) {
+    const payload = objectPayload(
+      await request("/payments/lockin-codes/redeem", {
+        method: "POST",
+        body: { code: String(code || "").trim() },
+        idempotencyKey: requireAttemptKey(idempotencyKey)
+      }),
+      "The Lock-in code redemption response was incomplete."
+    );
+    return {
+      redemption: objectPayload(payload.redemption, "The redemption record was incomplete."),
+      subscription: objectPayload(payload.subscription, "The subscription response was incomplete.")
+    };
+  },
+
+  /** @param {{ signal?: AbortSignal }} [options] */
+  myLockinCodes({ signal } = {}) {
+    return request("/payments/lockin-codes/mine", { signal }).then((payload) =>
+      resultsPayload(payload, "The Lock-in codes history response was incomplete.")
+    );
   },
 
   /**

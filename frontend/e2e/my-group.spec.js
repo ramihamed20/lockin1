@@ -127,6 +127,10 @@ test("a new Year 1 student picks Theory, then Practical, reviews and confirms du
   await expect(page.locator("#welcome-title")).toBeVisible();
   expect(account.puts).toEqual([{ theory_group: "B", default_practical_group: "C", practical_overrides: {} }]);
   await page.locator(".welcome-actions .btn-primary").click();
+  // The current welcome CTA starts in Materials, not Dashboard. Navigate
+  // back to Dashboard only after onboarding has actually completed.
+  await expect(page).toHaveURL(/#\/materials$/);
+  await page.goto("/#/dashboard");
   const card = page.locator(".mg-card");
   await expect(card.locator(".mg-badge").filter({ hasText: "Theory" })).toContainText("B");
   await expect(card.locator(".mg-badge").filter({ hasText: "Practical" })).toContainText("C");
@@ -155,6 +159,10 @@ test("onboarding can be left for later, and the Dashboard then invites instead",
   await expect(page.locator("#welcome-title")).toBeVisible();
   expect(account.puts).toEqual([]);
   await page.locator(".welcome-actions .btn-primary").click();
+  // The current welcome CTA starts in Materials, not Dashboard. Navigate
+  // back to Dashboard only after onboarding has actually completed.
+  await expect(page).toHaveURL(/#\/materials$/);
+  await page.goto("/#/dashboard");
   await expect(page.locator(".mg-card--invite")).toBeVisible();
 });
 

@@ -1,0 +1,71 @@
+@layer interaction {
+  .page-shell[data-motion6-route-active] { overflow-x: clip; }
+  [data-motion6-route-enter] { position: relative; z-index: 1; transform-origin: center top; }
+  /* Motion 6 owns the entrance for the entire visit, not just while the
+     transient page marker is present. Never restart the legacy keyframe. */
+  :root[data-lockin-motion-version="6.0"] :is(.questions-category-grid > .catalog-tile, .review-center-layout > .review-daily-entry, .review-center-layout > .weekly-recall-entry) { animation: none !important; }
+  [data-motion6-driven] {
+    animation: none !important;
+    transition-property: none !important;
+  }
+}
+@layer interaction {
+  @keyframes motion6-workspace-reveal {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes motion6-workspace-toolbar-in {
+    from { opacity: 0; translate: 0 -10px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes motion6-workspace-dock-in {
+    from { opacity: 0; translate: 0 10px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    /* The shared Soft Press runtime owns tactile scale across all controls. */
+    :root[data-lockin-motion-version="6.0"] .ui-switch-thumb {
+      transition-duration: 210ms;
+      transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+    }
+    /* Motion 6 workspace entrance: never transform the PDF stage or canvas;
+       animate opacity on the shell and spring-settle chrome bars only. */
+    :root[data-lockin-motion-version="6.0"] .workspace-v2 {
+      animation: motion6-workspace-reveal 240ms cubic-bezier(.22, 1, .36, 1) both;
+    }
+    :root[data-lockin-motion-version="6.0"] .workspace-v2 .workspace-v2-toolbar {
+      animation: motion6-workspace-toolbar-in 320ms cubic-bezier(.22, 1, .36, 1) both;
+    }
+    :root[data-lockin-motion-version="6.0"] .workspace-v2 :is(.workspace-v2-page-number, .workspace-v2-zoom-bar) {
+      animation: motion6-workspace-dock-in 340ms cubic-bezier(.22, 1, .36, 1) 40ms both;
+    }
+  }
+}
+@layer interaction {
+  .mobile-drawer[data-motion6-drawer] {
+    /* A single composited motion layer independent of the underlying page. */
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    will-change: transform;
+    transform: translate3d(var(--motion6-drawer-offset, 0px), 0, 0);
+    visibility: var(--motion6-drawer-visible, hidden) !important;
+    transition-property: none !important;
+  }
+  .mobile-drawer[data-motion6-drawer]:not([data-motion6-compositor]) {
+    transform: translate3d(var(--motion6-drawer-offset, 0px), 0, 0) !important;
+  }
+  .drawer-backdrop[data-motion6-drawer] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    will-change: opacity;
+    opacity: var(--motion6-drawer-shade, 0);
+    visibility: var(--motion6-drawer-visible, hidden) !important;
+    transition-property: none !important;
+  }
+}
+
+@layer interaction {
+  .drawer-backdrop[data-motion6-drawer]:not([data-motion6-compositor]) {
+    opacity: var(--motion6-drawer-shade, 0) !important;
+  }
+}

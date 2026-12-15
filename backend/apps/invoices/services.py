@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from django.db import transaction
@@ -12,18 +13,43 @@ from .validation import validate_invoice_totals
 
 
 @transaction.atomic
-def issue_paid_invoice(*, payment_id: UUID) -> tuple[Invoice, bool]:
+def issue_paid_invoice(
+    *, payment_id: UUID, period_override: tuple[datetime, datetime] | None = None
+) -> tuple[Invoice, bool]:
     payment = (
-        Payment.objects.select_for_update()
+        Payment.objects.select_for_update(of=("self",))
         .select_related("account", "subscription", "price")
         .get(id=payment_id, status=Payment.Status.SUCCEEDED)
     )
+    if period_override is not None:
+        start, end = period_override
+        if (
+            payment.method != Payment.Method.WALLET
+            or start >= end
+            or payment.price_snapshot.get("wallet2_paid_start") != start.isoformat()
+            or payment.price_snapshot.get("wallet2_paid_end") != end.isoformat()
+        ):
+            raise ValueError("Invalid wallet invoice segment.")
     existing = Invoice.objects.filter(payment=payment).first()
     if existing is not None:
         return existing, False
+    snapshot = payment.price_snapshot or {}
+    raw_original = snapshot.get("original_amount_minor")
+    raw_discount = snapshot.get("discount_amount_minor")
+    if (
+        isinstance(raw_original, int)
+        and isinstance(raw_discount, int)
+        and raw_discount > 0
+        and raw_original - raw_discount == payment.amount_minor
+    ):
+        subtotal_minor = raw_original
+        discount_minor = raw_discount
+    else:
+        subtotal_minor = payment.amount_minor
+        discount_minor = 0
     validate_invoice_totals(
-        subtotal_minor=payment.amount_minor,
-        discount_minor=0,
+        subtotal_minor=subtotal_minor,
+        discount_minor=discount_minor,
         tax_minor=0,
         total_minor=payment.amount_minor,
     )
@@ -39,15 +65,19 @@ def issue_paid_invoice(*, payment_id: UUID) -> tuple[Invoice, bool]:
         status=Invoice.Status.PAID,
         currency=payment.currency,
         currency_exponent=payment.currency_exponent,
-        subtotal_minor=payment.amount_minor,
+        subtotal_minor=subtotal_minor,
+        discount_minor=discount_minor,
         total_minor=payment.amount_minor,
         amount_paid_minor=payment.amount_minor,
-        period_started_at=payment.subscription.current_period_started_at,
-        period_ends_at=payment.subscription.current_period_ends_at,
+        period_started_at=period_override[0]
+        if period_override
+        else payment.subscription.current_period_started_at,
+        period_ends_at=period_override[1]
+        if period_override
+        else payment.subscription.current_period_ends_at,
         issued_at=issued_at,
         paid_at=issued_at,
     )
-    snapshot = payment.price_snapshot
     InvoiceLine.objects.create(
         invoice=invoice,
         line_number=1,
@@ -82,7 +112,9 @@ def issue_paid_invoice(*, payment_id: UUID) -> tuple[Invoice, bool]:
 @transaction.atomic
 def apply_invoice_refund(*, payment_id: UUID, refund_id: UUID, amount_minor: int) -> Invoice:
     invoice = (
-        Invoice.objects.select_for_update().select_related("account").get(payment_id=payment_id)
+        Invoice.objects.select_for_update(of=("self",))
+        .select_related("account")
+        .get(payment_id=payment_id)
     )
     if (
         amount_minor <= 0

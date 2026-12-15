@@ -86,19 +86,20 @@ html.ix-hover .workspace-v2-toolbar .workspace-v2-icon-button:hover:not(:disable
 }
 .workspace-v2-toolbar .workspace-v2-control-group.is-exit::after { inset-inline-end: 0; }
 .workspace-v2-toolbar :is(.workspace-v2-toolbar-actions, .workspace-v3-quick-colors, .workspace-v3-primary .workspace-v2-history)::before { inset-inline-start: 0; }
-.workspace-v2-toolbar .workspace-v2-control-group.is-exit .workspace-v2-icon-button { background: rgb(255 255 255 / .08); }
+.workspace-v2-toolbar .workspace-v2-control-group.is-exit .workspace-v2-icon-button { background: transparent; border-radius: 11px; }
 .workspace-v2 .workspace-v2-toolbar .workspace-v2-toolbar-actions { background: transparent; }
 .workspace-v3-document-context strong { color: var(--fx-text); letter-spacing: -.01em; }
 .workspace-v3-document-context span { color: var(--fx-text-3); }
 
-/* One capsule slides between tools and takes on the chosen tool's accent. */
+/* One crisp, glow-free capsule slides between tools and takes on the chosen tool's subtle tint. */
 .workspace-v2-tool-indicator {
   border-radius: 11px;
-  background: linear-gradient(180deg, rgb(255 255 255 / .1), rgb(255 255 255 / 0)) color-mix(in srgb, var(--fx-accent) 24%, rgb(255 255 255 / .05));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fx-accent) 45%, transparent), inset 0 1px 0 rgb(255 255 255 / .16), 0 10px 24px -12px color-mix(in srgb, var(--fx-accent) 80%, transparent);
+  background: color-mix(in srgb, var(--fx-accent) 16%, rgb(255 255 255 / .05));
+  border: 1px solid color-mix(in srgb, var(--fx-accent) 26%, transparent);
+  box-shadow: none;
 }
 .workspace-v2-tool-indicator[data-ready="true"] {
-  transition: transform 480ms var(--fx-spring), width 480ms var(--fx-spring), height 480ms var(--fx-spring), opacity 150ms var(--fx-spring), background 340ms ease, box-shadow 340ms ease;
+  transition: transform 230ms cubic-bezier(.22, 1, .36, 1), width 230ms cubic-bezier(.22, 1, .36, 1), height 230ms cubic-bezier(.22, 1, .36, 1), opacity 120ms ease, background-color 180ms ease, border-color 180ms ease;
 }
 
 /* An open menu is disclosure, not a chosen tool: neutral glass, no accent. */
@@ -1075,7 +1076,8 @@ html.ix-hover .workspace-v8-selection-toolbar button:not(:disabled):hover,
 /* One sheet with two choices. Normal Study is a single row; Active Study is
    the block with the decision in it (difficulty, then Start). No card sits
    inside another card, and only Start carries the accent. */
-.workspace-v2-mode-backdrop { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+/* The PDF can still be painting beneath this chooser. Its scrim dims the
+   reader without asking the compositor to blur every new PDF frame. */
 .workspace-v2-mode-dialog {
   width: min(440px, 100%);
   padding: 24px 20px 20px;
@@ -1128,7 +1130,7 @@ html.ix-hover button.workspace-v2-mode-card:hover:not(:disabled) { border: 0; ba
    edge, zoom at the end edge (mouse readers only), and the Active Study step
    in the middle, where it can never sit on either of them. Brief messages
    drop from under the toolbar instead of competing with that row. */
-.workspace-v2 :is(.workspace-v2-page-number, .workspace-v2-zoom-bar, .workspace-v2-page-navigator, .workspace-v2-toast) {
+.workspace-v2 :is(.workspace-v2-page-number, .workspace-reading-mode-toggle, .workspace-v2-zoom-bar, .workspace-v2-page-navigator, .workspace-v2-toast) {
   border: 1px solid var(--fx-edge);
   color: var(--fx-text);
   background: var(--fx-glass);
@@ -1147,7 +1149,13 @@ html.ix-hover button.workspace-v2-mode-card:hover:not(:disabled) { border: 0; ba
 .workspace-v2 .workspace-v2-page-number > svg { display: none; }
 .workspace-v2 .workspace-v2-page-number span { color: var(--fx-text-3); font-weight: 500; }
 html.ix-hover .workspace-v2 .workspace-v2-page-number:hover,
+html.ix-hover .workspace-v2 .workspace-reading-mode-toggle:hover:not(:disabled),
 .workspace-v2 .workspace-v2-page-dock.is-open .workspace-v2-page-number { background: var(--fx-panel); }
+.workspace-v2 .workspace-zoom-lock-toggle.is-active {
+  color: var(--fx-accent, var(--color-primary, #7650ed));
+  border-color: color-mix(in srgb, var(--fx-accent, var(--color-primary, #7650ed)) 48%, var(--fx-edge));
+  background: color-mix(in srgb, var(--fx-accent, var(--color-primary, #7650ed)) 16%, var(--fx-glass));
+}
 .workspace-v2 .workspace-v2-page-navigator { gap: 8px; padding: 8px; border-radius: 18px; }
 .workspace-v2 .workspace-v2-page-navigator button { border-radius: 10px; color: var(--fx-text); background: var(--fx-fill); }
 html.ix-hover .workspace-v2 .workspace-v2-page-navigator button:hover:not(:disabled) { color: var(--fx-text); background: var(--fx-fill-strong); }
@@ -1161,6 +1169,16 @@ html.ix-hover .workspace-v2 .workspace-v2-page-navigator button:hover:not(:disab
     gap: 3px;
     padding: 0 10px;
     font-size: .7rem;
+  }
+  .workspace-v2 .workspace-reading-mode-toggle {
+    min-inline-size: 29px;
+    inline-size: 29px;
+    min-block-size: 29px;
+    block-size: 29px;
+  }
+  .workspace-v2 .workspace-reading-mode-toggle svg {
+    width: 14px;
+    height: 14px;
   }
   .workspace-v2 .workspace-v2-zoom-bar {
     gap: 1px;
@@ -1399,7 +1417,7 @@ html.ix-hover .workspace-v2-answer-list button:hover:not(.is-selected):not([aria
    of this file says. A few floating pieces had light-theme overrides and went
    white under Day, Dawn and Sunset while the rest stayed dark, and the page
    count's "/ 12" became white on white. They follow the chrome again. */
-:root:is([data-theme]) .workspace-v2 :is(.workspace-v2-page-number, .workspace-v2-toast, .workspace-v2-page-navigator, .workspace-v2-zoom-bar) {
+:root:is([data-theme]) .workspace-v2 :is(.workspace-v2-page-number, .workspace-reading-mode-toggle, .workspace-v2-toast, .workspace-v2-page-navigator, .workspace-v2-zoom-bar) {
   border-color: var(--fx-edge);
   color: var(--fx-text);
   background: var(--fx-glass);
@@ -1725,10 +1743,14 @@ html.ix-hover .workspace-tab:not(.is-active):is(:hover, :focus-within) .workspac
 .workspace-tabs-menu small { color: var(--fx-text-3); font-size: .67rem; }
 
 .workspace-tabs-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / .45); }
-.workspace-tabs-picker { display: grid; width: min(460px, 100%); min-height: min(340px, calc(100% - 32px)); max-height: min(520px, calc(100% - 32px)); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border: 1px solid var(--fx-edge); border-radius: 18px; color: var(--fx-text); background: var(--fx-panel); box-shadow: var(--fx-shine), var(--fx-depth); backdrop-filter: blur(30px) saturate(1.8); -webkit-backdrop-filter: blur(30px) saturate(1.8); }
-.workspace-tabs-picker > header { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 8px 18px; }
+.workspace-tabs-picker { display: grid; width: min(480px, calc(100% - 8px)); min-height: min(320px, calc(100% - 32px)); max-height: min(560px, 78dvh, calc(100% - 24px)); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border: 1px solid var(--fx-edge); border-radius: 18px; color: var(--fx-text); background: var(--fx-panel); box-shadow: var(--fx-shine), var(--fx-depth); backdrop-filter: blur(30px) saturate(1.8); -webkit-backdrop-filter: blur(30px) saturate(1.8); }
+@media (max-width: 600px), (max-height: 540px) {
+  .workspace-tabs-backdrop { padding: 10px; }
+  .workspace-tabs-picker { width: min(400px, 100%); min-height: 0; max-height: min(76dvh, calc(100dvh - 20px)); border-radius: 16px; }
+}
+.workspace-tabs-picker > header { display: flex; align-items: center; justify-content: space-between; padding-block: 14px 8px; padding-inline: 18px 14px; }
 .workspace-tabs-picker > header strong { font-size: .95rem; }
-.workspace-tabs-picker > header button { display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 10px; color: var(--fx-text-2); background: var(--fx-fill); cursor: pointer; }
+.workspace-tabs-picker > header button { display: grid; width: 38px; height: 38px; place-items: center; border: 0; border-radius: 10px; color: var(--fx-text-2); background: var(--fx-fill); cursor: pointer; }
 .workspace-tabs-picker > header { gap: 10px; }
 .workspace-tabs-picker > header > div { display: grid; flex: 1; min-width: 0; gap: 1px; }
 .workspace-tabs-picker > header small { color: var(--fx-text-3); font-size: .64rem; font-weight: 600; }
@@ -1857,7 +1879,7 @@ html.ix-hover .workspace-tab:not(.is-active):is(:hover, :focus-within) .workspac
   .workspace-v2.has-tabs .workspace-v2-toolbar .workspace-v3-quick-color > span { width: 16px; height: 16px; }
   .workspace-v2.has-tabs .workspace-tab > button[role="tab"] { height: 30px; font-size: .71rem; }
   .workspace-v2.has-tabs .workspace-tabs-add { width: 30px; height: 30px; flex-basis: 30px; }
-  .workspace-v2.has-tabs .workspace-v2-toolbar .workspace-v2-control-group.is-exit .workspace-v2-icon-button { border-radius: 50%; }
+  .workspace-v2.has-tabs .workspace-v2-toolbar .workspace-v2-control-group.is-exit .workspace-v2-icon-button { border-radius: 10px; }
 }
 /* Panels hang just under the slim bar rather than floating away from it. */
 @media (min-width: 1180px) and (min-height: 600px) {
@@ -1953,9 +1975,6 @@ html.ix-hover .workspace-tab:not(.is-active):is(:hover, :focus-within) .workspac
 @media (max-width: 560px) {
   .workspace-v2 .workspace-v2-toolbar .workspace-v2-icon-button.is-phone-overflow { display: none; }
 }
-@media (max-width: 399px) {
-  .workspace-v2 .workspace-v2-toolbar .workspace-v2-study-mode-button.is-narrow-overflow { display: none; }
-}
 /* With a mouse the phone-width row is compact; Undo/Redo match the tools. */
 @media (max-width: 560px) and (pointer: fine), (max-height: 500px) and (max-width: 900px) and (pointer: fine) {
   .workspace-v2 .workspace-v2-toolbar > .workspace-v2-history.is-docked > button { block-size: 38px; min-block-size: 38px; inline-size: 38px; min-inline-size: 38px; }
@@ -2000,7 +2019,8 @@ html.ix-hover .workspace-tab:not(.is-active):is(:hover, :focus-within) .workspac
   align-items: center;
   gap: 7px;
   min-height: 48px;
-  padding: 5px 12px 5px 7px;
+  padding-block: 5px;
+  padding-inline: 7px 12px;
   color: var(--fx-text-2);
 }
 .workspace-v2 .workspace-v3-menu-document > svg { justify-self: center; }
@@ -2027,14 +2047,13 @@ html.ix-hover .workspace-tab:not(.is-active):is(:hover, :focus-within) .workspac
   height: var(--workspace-swatch-size, 8px);
   border-radius: 50%;
   background: var(--workspace-tool-color);
-  box-shadow: 0 0 0 1.5px rgb(20 24 30), 0 0 0 2.5px rgb(255 255 255 / .55);
+  box-shadow: 0 0 0 1.5px var(--workspace-panel, #1e2127);
   pointer-events: none;
   transition: width 160ms var(--fx-spring), height 160ms var(--fx-spring), background-color 160ms ease;
 }
 
-/* WebKit retained a second painted SVG when an ink selection remounted and
-   transformed the active pen. Keep one stable, untransformed glyph, clipped to
-   its own button; animate the separate ink trace instead. */
+/* Crisp pen-selection micro-motion without glowing halos or persistent WebKit
+   layer ghosting: the icon performs a quick tactile dip/lift and settles flat. */
 .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button:is([data-workspace-tool="pen"], [data-workspace-tool="highlighter"]) {
   overflow: hidden;
   isolation: isolate;
@@ -2050,30 +2069,48 @@ html.ix-hover .workspace-tab:not(.is-active):is(:hover, :focus-within) .workspac
 }
 .workspace-v3-tool-color-trace {
   position: absolute;
-  inset-inline-start: calc(50% - 10px);
+  inset-inline-start: calc(50% - 9px);
   inset-block-end: 4px;
   z-index: 1;
-  width: 20px;
-  height: 3px;
+  width: 18px;
+  height: 2.5px;
   border-radius: 999px;
   background: var(--workspace-tool-color);
-  box-shadow: 0 0 7px color-mix(in srgb, var(--workspace-tool-color) 42%, transparent);
+  box-shadow: none;
   pointer-events: none;
   opacity: 0;
   transform-origin: left center;
 }
+[dir="rtl"] .workspace-v3-tool-color-trace { transform-origin: right center; }
+@keyframes workspace-tool-select-pop {
+  0% { transform: scale(.9) translateY(1px) rotate(0deg); }
+  55% { transform: scale(1.08) translateY(-2px) rotate(-5deg); }
+  100% { transform: scale(1) translateY(-1px) rotate(0deg); }
+}
 @keyframes workspace-v3-ink-swipe {
-  0% { opacity: 0; transform: scaleX(.12) translateY(2px); }
-  28% { opacity: .92; transform: scaleX(.35) translateY(0); }
-  70% { opacity: 1; transform: scaleX(1); }
+  0% { opacity: 0; transform: scaleX(.15) translateY(1.5px); }
+  25% { opacity: 1; transform: scaleX(.48) translateY(0); }
+  72% { opacity: 1; transform: scaleX(1); }
   100% { opacity: 0; transform: scaleX(1); }
 }
+@keyframes workspace-swatch-pop {
+  0% { transform: scale(.65); }
+  60% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
 @media (prefers-reduced-motion: no-preference) {
+  .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active > svg {
+    animation: workspace-tool-select-pop 240ms cubic-bezier(.22, 1, .36, 1) both;
+  }
   .workspace-v3-tool-button.is-color-animated > .workspace-v3-tool-color-trace {
-    animation: workspace-v3-ink-swipe 540ms ease-out both;
+    animation: workspace-v3-ink-swipe 440ms cubic-bezier(.22, 1, .36, 1) both;
+  }
+  .workspace-v3-tool-button.is-color-animated > .workspace-v3-tool-swatch {
+    animation: workspace-swatch-pop 260ms cubic-bezier(.22, 1, .36, 1) both;
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active > svg { animation: none; }
   .workspace-v3-tool-color-trace { display: none; }
 }
 
@@ -2116,8 +2153,8 @@ html.ix-hover .workspace-tab:not(.is-active):is(:hover, :focus-within) .workspac
 }
 
 /* One active tool at a time: the sliding capsule is the only highlight once it
-   has measured itself, carries the tool's accent, and arrives quickly, so a
-   switch never shows the old and new tool lit together. */
+   has measured itself, carries the tool's accent tint with zero outer glow,
+   and arrives quickly so a switch never shows two tools lit together. */
 .workspace-v2 .workspace-v2-toolbar .workspace-v2-tool-list:has(> .workspace-v2-tool-indicator[data-ready="true"]) > .workspace-v3-tool-button.is-active {
   background: transparent;
   box-shadow: none;
@@ -2132,11 +2169,13 @@ html.ix-hover .workspace-tab:not(.is-active):is(:hover, :focus-within) .workspac
 .workspace-v2 .workspace-v2-tool-list[data-active-tool="hand"] { --workspace-tool-accent: #9bc4db; }
 .workspace-v2 .workspace-v2-tool-list[data-active-tool="shapes"] { --workspace-tool-accent: #8ddcc3; }
 .workspace-v2 .workspace-v2-tool-list > .workspace-v2-tool-indicator {
-  background: color-mix(in srgb, var(--workspace-tool-accent, var(--fx-accent)) 24%, #30383e);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--workspace-tool-accent, var(--fx-accent)) 55%, transparent), 0 4px 13px color-mix(in srgb, var(--workspace-tool-accent, var(--fx-accent)) 13%, transparent);
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--workspace-tool-accent, var(--fx-accent)) 16%, rgb(255 255 255 / .05));
+  border: 1px solid color-mix(in srgb, var(--workspace-tool-accent, var(--fx-accent)) 28%, transparent);
+  box-shadow: none;
 }
 .workspace-v2 .workspace-v2-tool-list > .workspace-v2-tool-indicator[data-ready="true"] {
-  transition: transform 240ms cubic-bezier(.22, 1, .36, 1), width 240ms cubic-bezier(.22, 1, .36, 1), height 240ms cubic-bezier(.22, 1, .36, 1), opacity 120ms ease, background-color 200ms ease, box-shadow 200ms ease;
+  transition: transform 230ms cubic-bezier(.22, 1, .36, 1), width 230ms cubic-bezier(.22, 1, .36, 1), height 230ms cubic-bezier(.22, 1, .36, 1), opacity 120ms ease, background-color 180ms ease, border-color 180ms ease;
 }
 
 /* Use available tablet width for the tools instead of centring a narrow group.

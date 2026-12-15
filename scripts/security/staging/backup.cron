@@ -1,0 +1,5 @@
+# /etc/cron.d/lockin-staging-backup inside a dedicated database management environment
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/bin:/bin
+15 1 * * 0 postgres /usr/local/sbin/lockin-staging-backup full
+15 1 * * 1-6 postgres /usr/local/sbin/lockin-staging-backup diff

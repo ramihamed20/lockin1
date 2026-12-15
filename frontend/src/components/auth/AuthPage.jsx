@@ -1,3 +1,4 @@
+import "../../styles/route-auth.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
@@ -638,7 +639,6 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const googleUnavailable = providers.google === false;
   const signupForm = mode === "signup" && !signedUp;
   const studyPathVisible = mode === "complete" && !requiresUsername && requiresCohort;
-  const backIcon = direction === "rtl" ? "chevron-right" : "chevron-left";
 
   const nameField = (
     <div className="auth-v2-field">
@@ -704,10 +704,10 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   return (
     <main className="auth-v2" dir={direction}>
       <header className="auth-v2-topbar">
-        <div className="auth-v2-brand" aria-label="Lock-in">
+        <a className="auth-v2-brand" href={locale === "en" ? "/en/home/" : "/home/"} aria-label={t("auth.aboutLockin")} {...POLICY_LINK_PROPS}>
           <img src={assetPath("/icons/lockin-logo.svg")} alt="" width="38" height="38" />
           <div><strong>Lock-in</strong><span>{t("auth.platform")}</span></div>
-        </div>
+        </a>
         <label className="auth-v2-language">
           <Icon name="globe" size={16} aria-hidden="true" />
           <span className="auth-v2-language-label">{t("auth.language")}</span>
@@ -873,7 +873,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               {mode === "signup" && signupStep === 2 ? (
                 <div className="auth-v2-actions">
                   <button className="auth-v2-secondary" type="button" disabled={busy} onClick={() => goToSignupStep(1)}>
-                    <Icon name={backIcon} size={18} aria-hidden="true" /><span>{t("auth.back")}</span>
+                    <Icon name="chevron-left" size={18} aria-hidden="true" /><span>{t("auth.back")}</span>
                   </button>
                   {submitButton}
                 </div>
@@ -885,10 +885,9 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
             )}
 
             <div className="auth-v2-switch">
-              <p><a href={locale === "en" ? "/en/about/" : "/about/"}>{t("auth.aboutLockin")}</a></p>
               {mode === "login" && <p>{t("auth.noAccount")} <button type="button" onClick={() => changeMode("signup")}>{t("auth.create")}</button></p>}
               {mode === "signup" && (signupStep === 1 || signedUp) && <p>{t("auth.hasAccount")} <button type="button" onClick={() => changeMode("login")}>{t("auth.login")}</button></p>}
-              {mode === "forgot" && <button type="button" onClick={() => changeMode("login")}><Icon name={backIcon} size={17} />{t("auth.backToLogin")}</button>}
+              {mode === "forgot" && <button type="button" onClick={() => changeMode("login")}><Icon name="chevron-left" size={17} />{t("auth.backToLogin")}</button>}
               {mode === "complete" && onSignOut && <button type="button" onClick={onSignOut}>{t("auth.signOut")}</button>}
             </div>
           </div>

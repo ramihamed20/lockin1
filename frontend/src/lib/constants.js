@@ -16,6 +16,10 @@ export const assets = {
 // the rail and the phone's bottom bar; an entry with a `hub` is reached as a
 // tab inside that primary destination (see navHubs), and the rest live in the
 // drawer, which still lists everything so nothing becomes undiscoverable.
+const walletNavigation = import.meta.env?.VITE_WALLET_PILOT === "true"
+  ? { path: "/wallet", label: "My wallet", labelKey: "route.wallet", icon: "coins" }
+  : { path: "/subscription", label: "Plans", labelKey: "nav.subscription", icon: "sparkles" };
+
 export const navItems = [
   { path: "/", label: "Dashboard", labelKey: "nav.dashboard", icon: "home", group: "Study", groupKey: "group.study", primary: true },
   { path: "/study-plan", label: "Study Plan", labelKey: "nav.studyPlan", icon: "calendar", group: "Study", groupKey: "group.study" },
@@ -28,7 +32,7 @@ export const navItems = [
   { path: "/store", label: "Store", labelKey: "nav.store", icon: "shopping-bag", group: "Personal", groupKey: "group.personal" },
   // Directly under Store: students looked for plans there and could not find
   // them, because the page was only reachable from the account menu and banners.
-  { path: "/subscription", label: "Plans", labelKey: "nav.subscription", icon: "sparkles", group: "Personal", groupKey: "group.personal" },
+  { ...walletNavigation, group: "Personal", groupKey: "group.personal" },
   { path: "/progress", label: "Progress", labelKey: "nav.progress", icon: "activity", group: "Personal", groupKey: "group.personal", primary: true },
   { path: "/analysis", label: "Analysis", labelKey: "nav.analysis", icon: "analytics", group: "Personal", groupKey: "group.personal", hub: "/progress" },
   { path: "/community", label: "Community", labelKey: "nav.community", icon: "messages", group: "Social", groupKey: "group.social" },
@@ -40,7 +44,7 @@ export const navItems = [
 // two rail entries are ever current together. Everything else stays in "More".
 export const railExtraItems = [
   { path: "/store", label: "Store", labelKey: "nav.store", icon: "shopping-bag", group: "More", groupKey: "common.more" },
-  { path: "/subscription", label: "Plans", labelKey: "nav.subscription", icon: "sparkles", group: "More", groupKey: "common.more" },
+  { ...walletNavigation, group: "More", groupKey: "common.more" },
   { path: "/notifications", label: "Notifications", labelKey: "nav.notifications", icon: "bell", group: "More", groupKey: "common.more" },
   { path: "/settings", label: "Settings", labelKey: "nav.settings", icon: "settings", group: "More", groupKey: "common.more" }
 ];

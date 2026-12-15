@@ -1,0 +1,12 @@
+✔ P1 Student Learning Memory displays Unassessed for null scores and exposes EN/AR export & reset (1.9915ms)
+✔ P1 Admin 3.0 mounts Knowledge Graph and Content Quality under content.view/content.manage (0.4391ms)
+✔ P1 intelligence API client covers all student and admin endpoints via same-origin request() (1.6267ms)
+✔ P2 intelligenceApi exports all student and Admin 3.0 methods (1.3492ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 199.816

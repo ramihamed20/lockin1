@@ -1,11 +1,12 @@
 import hashlib
 import json
+import random
 from typing import Any, cast
 from uuid import UUID
 
-from django.conf import settings
 from django.db import models, transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.generics import ListAPIView
@@ -17,11 +18,9 @@ from apps.accounts.models import User
 from apps.education.models import EducationNode
 from apps.education.permissions import IsCreatorOrAdministrator
 from apps.education.policies import is_content_administrator
-from apps.entitlements.services import require_entitlement
 from apps.files.models import ManagedFile
 from apps.files.services import (
     managed_file_delivery_ready,
-    managed_file_delivery_size,
 )
 from apps.focus.selectors import annotation_collection_revision
 from apps.focus.services import touch_reading_session
@@ -34,7 +33,7 @@ from apps.questions.answering import (
 from apps.questions.models import Question, QuestionAnswer, QuestionVersion
 from apps.xp.models import XpBalance
 
-from .active_study_readiness import readiness_payload
+from .active_study_readiness import effective_settings, readiness_payload
 from .added_subjects import (
     AddedSubjectError,
     add_subject,
@@ -54,14 +53,17 @@ from .editions import (
     summary_role,
 )
 from .models import (
+    ActiveStudyQuestionContent,
+    ActiveStudySettings,
     CatalogDocument,
     CatalogSubject,
     CatalogWorkspaceReceipt,
     CatalogWorkspaceSnapshot,
+    LearnFromOthersAnswer,
     LearningObject,
     LearningObjectVersion,
 )
-from .policies import can_view_learning_object
+from .policies import can_view_learning_object, viewable_academic_node_q
 from .selectors import (
     manageable_learning_objects,
     published_learning_object,
@@ -130,11 +132,14 @@ def _rule_error(error: ContentRuleError) -> APIException:
     return ContentRejected(message)
 
 
-def _catalog_document(*, user: User, material_slug: str, sheet_slug: str) -> CatalogDocument:
-    require_entitlement(user=user, entitlement_code="focus.workspace")
+def _catalog_document(
+    *, user: User, material_slug: str, sheet_slug: str
+) -> tuple[CatalogDocument, bool]:
+    from apps.entitlements.free_access_policy import require_sheet_access
+
     try:
         document = CatalogDocument.objects.select_related(
-            "version__learning_object", "managed_file"
+            "version__learning_object__published_version__academic_node", "managed_file"
         ).get(material_slug=material_slug, sheet_slug=sheet_slug, is_active=True)
     except CatalogDocument.DoesNotExist as error:
         raise NotFound("Catalog document not found.") from error
@@ -149,9 +154,15 @@ def _catalog_document(*, user: User, material_slug: str, sheet_slug: str) -> Cat
         or not can_view_learning_object(user=user, learning_object=version.learning_object)
     ):
         raise PermissionDenied("You cannot access this catalog document.")
-    if managed_file_delivery_size(document.managed_file) is None:
+    decision = require_sheet_access(
+        user=user,
+        learning_object=version.learning_object,
+        action="workspace",
+        skip_scope_check=True,
+    )
+    if not managed_file_delivery_ready(document.managed_file):
         raise CatalogFileUnavailable()
-    return document
+    return document, decision.is_free_preview
 
 
 class CatalogDocumentResolveView(APIView):
@@ -163,13 +174,35 @@ class CatalogDocumentResolveView(APIView):
     """
 
     def get(self, request: Request, material_slug: str, sheet_slug: str) -> Response:
-        document = _catalog_document(
-            user=_user(request), material_slug=material_slug, sheet_slug=sheet_slug
+        from django.utils import timezone as dj_timezone
+
+        from apps.entitlements.free_access_policy import (
+            record_free_access_event,
+            subject_for_learning_object,
+        )
+        from apps.entitlements.models import FreeAccessEvent
+
+        user = _user(request)
+        document, is_free_preview = _catalog_document(
+            user=user, material_slug=material_slug, sheet_slug=sheet_slug
         )
         try:
             view = normalize_view(request.query_params.get("view"))
         except UnknownEditionError as error:
             raise ContentRejected(str(error)) from error
+        if is_free_preview:
+            lo = document.version.learning_object
+            record_free_access_event(
+                event_type=FreeAccessEvent.EventType.STUDY_SESSION,
+                user=user,
+                subject=subject_for_learning_object(lo),
+                learning_object=lo,
+                dedupe_key=f"study:{user.id}:{lo.id}:{dj_timezone.now().strftime('%Y%m%d')}",
+                metadata={"edition": document.edition, "view": view},
+            )
+        allow_export = (not document.version.learning_object.block_file_export) and (
+            not is_free_preview
+        )
         if view == STUDY:
             return Response(
                 {
@@ -178,7 +211,8 @@ class CatalogDocumentResolveView(APIView):
                         "document_version_id": str(document.version_id),
                         "file_id": str(document.managed_file_id),
                         "view_url": f"/api/v1/files/{document.managed_file_id}/view",
-                        "allow_export": not document.version.learning_object.block_file_export,
+                        "allow_export": allow_export,
+                        "is_free_preview": is_free_preview,
                     }
                 }
             )
@@ -187,7 +221,7 @@ class CatalogDocumentResolveView(APIView):
         )
         if asset is None:
             raise NotFound("This sheet has no summary.")
-        if managed_file_delivery_size(asset.managed_file) is None:
+        if not managed_file_delivery_ready(asset.managed_file):
             raise CatalogFileUnavailable()
         return Response(
             {
@@ -205,7 +239,8 @@ class CatalogDocumentResolveView(APIView):
                     "document_version_id": str(document.version_id),
                     "file_id": str(asset.managed_file_id),
                     "view_url": f"/api/v1/files/{asset.managed_file_id}/view",
-                    "allow_export": not document.version.learning_object.block_file_export,
+                    "allow_export": allow_export,
+                    "is_free_preview": is_free_preview,
                 }
             }
         )
@@ -253,7 +288,26 @@ def _published_documents_by_subject(
             "version__learning_object__published_version",
         )
         .prefetch_related("version__learning_object__active_study_settings_set")
-        .prefetch_related("version__learning_object__active_study_question_content")
+        .prefetch_related(
+            models.Prefetch(
+                "version__learning_object__active_study_question_content",
+                queryset=ActiveStudyQuestionContent.objects.filter(
+                    models.Exists(
+                        ActiveStudySettings.objects.filter(
+                            sheet_id=models.OuterRef("sheet_id"), enabled=True
+                        )
+                    )
+                ).only(
+                    "id",
+                    "sheet_id",
+                    "difficulty",
+                    "revision",
+                    "updated_at",
+                    "plan_signature",
+                    "source_version_id",
+                ),
+            )
+        )
         .prefetch_related("version__assets__managed_file")
         .order_by("version__learning_object__position", "sheet_slug", "id")
     )
@@ -271,6 +325,53 @@ def _published_documents_by_subject(
         if subject_id is not None:
             grouped[subject_id].append(document)
     return grouped
+
+
+def _published_sheet_counts_by_subject(
+    subjects: list[CatalogSubject],
+) -> dict[UUID, int]:
+    """Count published learning objects without loading editions or question banks."""
+    scoped = [
+        (subject, subject.source_node) for subject in subjects if subject.source_node is not None
+    ]
+    counts: dict[UUID, set[UUID]] = {subject.id: set() for subject in subjects}
+    if not scoped:
+        return {subject.id: 0 for subject in subjects}
+    condition = models.Q()
+    for subject, node in scoped:
+        condition |= models.Q(
+            material_slug=subject.material_slug,
+            version__academic_node__path__startswith=node.path,
+        )
+    rows = (
+        CatalogDocument.objects.filter(
+            condition,
+            is_active=True,
+            version__learning_object__published_version_id=models.F("version_id"),
+            version__learning_object__archived_at__isnull=True,
+        )
+        .order_by()
+        .values_list("material_slug", "version__academic_node__path", "version__learning_object_id")
+        .distinct()
+    )
+    for slug, path, sheet_id in rows:
+        for subject, node in scoped:
+            if subject.material_slug == slug and path.startswith(node.path):
+                counts[subject.id].add(sheet_id)
+                break
+    return {subject_id: len(sheets) for subject_id, sheets in counts.items()}
+
+
+def _edition_has_active_study(document: CatalogDocument) -> bool:
+    sheet = document.version.learning_object
+    edition = document.edition
+    if not effective_settings(sheet=sheet, edition=edition).enabled:
+        return False
+    readiness = readiness_payload(sheet=sheet, edition=edition)
+    return bool(readiness["enabled"]) and any(
+        cast(dict[str, object], item["readiness"])["ready"] is True
+        for item in cast(list[dict[str, object]], readiness["difficulties"])
+    )
 
 
 def _sheet_edition(*, document: CatalogDocument) -> dict[str, object]:
@@ -297,11 +398,6 @@ def _sheet_edition(*, document: CatalogDocument) -> dict[str, object]:
     primary_asset = next(
         (asset for asset in version.assets.all() if asset.role == primary_role(edition)),
         None,
-    )
-    readiness = readiness_payload(sheet=version.learning_object, edition=edition)
-    active_ready = any(
-        cast(dict[str, object], item["readiness"])["ready"] is True
-        for item in cast(list[dict[str, object]], readiness["difficulties"])
     )
     summary_deliverable = summary_asset is not None and managed_file_delivery_ready(
         summary_asset.managed_file
@@ -335,9 +431,52 @@ def _sheet_edition(*, document: CatalogDocument) -> dict[str, object]:
         "pageCount": page_count if isinstance(page_count, int) and page_count > 0 else None,
         # ``enabled`` already accounts for a Lock-in edition that shares the
         # University Sheet's settings and question bank.
-        "hasActiveStudy": bool(readiness["enabled"] and active_ready),
+        "hasActiveStudy": _edition_has_active_study(document),
         "deliverable": managed_file_delivery_ready(document.managed_file),
     }
+
+
+def _paper_material_directory(branches: list[CatalogSubject]) -> dict[str, object]:
+    documents_by_subject = _published_documents_by_subject(branches)
+    results = []
+    for subject in branches:
+        by_sheet: dict[UUID, CatalogDocument] = {}
+        for document in documents_by_subject.get(subject.id, []):
+            sheet_id = document.version.learning_object_id
+            previous = by_sheet.get(sheet_id)
+            if previous is None or (
+                previous.edition != UNIVERSITY and document.edition == UNIVERSITY
+            ):
+                by_sheet[sheet_id] = document
+        if not by_sheet:
+            continue
+        sheets = []
+        for document in by_sheet.values():
+            if document.edition == UNIVERSITY:
+                page_count = document.version.page_count
+            else:
+                primary_asset = next(
+                    (
+                        asset
+                        for asset in document.version.assets.all()
+                        if asset.role == primary_role(document.edition)
+                    ),
+                    None,
+                )
+                page_count = primary_asset.managed_file.pdf_page_count if primary_asset else None
+            sheets.append(
+                {
+                    "learningObjectId": str(document.version.learning_object_id),
+                    "title": document.version.title,
+                    "pageCount": page_count
+                    if isinstance(page_count, int) and page_count > 0
+                    else None,
+                    "hasActiveStudy": _edition_has_active_study(document),
+                    "editions": [{"edition": document.edition}],
+                }
+            )
+        results.append({"slug": subject.material_slug, "title": subject.title, "sheets": sheets})
+    return {"count": len(results), "results": results}
 
 
 class CatalogMaterialListView(APIView):
@@ -352,6 +491,9 @@ class CatalogMaterialListView(APIView):
         user = _user(request)
         subjects = student_subjects(user).select_related("cohort__program", "source_node")
         own_cohort_id = None if is_content_administrator(user) else user.cohort_id
+        material_slug = request.query_params.get("material")
+        if material_slug:
+            subjects = subjects.filter(material_slug=material_slug)
         branches = list(
             subjects.order_by(
                 "cohort__program__position", "cohort__position", "position", "title", "id"
@@ -361,7 +503,52 @@ class CatalogMaterialListView(APIView):
         branches.sort(
             key=lambda item: own_cohort_id is not None and item.cohort_id != own_cohort_id
         )
+        # The directory cards need only subject identity and a count of unique
+        # published sheets. Keep the identical authorized scope and ordering,
+        # but skip readiness, entitlement metadata and all document assets.
+        if request.query_params.get("summary") == "1":
+            counts = _published_sheet_counts_by_subject(branches)
+            summaries = [
+                {
+                    "slug": subject.material_slug,
+                    "title": subject.title,
+                    "sheetCount": counts[subject.id],
+                    "cohort": {
+                        "program_code": subject.cohort.program.code,
+                        "cohort_code": subject.cohort.code,
+                        "name": subject.cohort.name_en,
+                    },
+                    "added": own_cohort_id is not None and subject.cohort_id != own_cohort_id,
+                }
+                for subject in branches
+                if subject.cohort.code != "year-3" or counts[subject.id]
+            ]
+            return Response({"count": len(summaries), "results": summaries})
+
+        if request.query_params.get("view") == "paper":
+            return Response(_paper_material_directory(branches))
+
+        from apps.entitlements.free_access_policy import (
+            has_full_study_access,
+            resolve_free_sheet_ids_for_subjects,
+        )
+        from apps.questions.written_exams import (
+            feature_enabled,
+            published_question_counts,
+            visible_sheets,
+        )
+
         documents_by_subject = _published_documents_by_subject(branches)
+        eligible_written = set()
+        if any(documents_by_subject.values()) and feature_enabled():
+            eligible_written = {
+                (subject_id, sheet.pk)
+                for subject_id, sheets in visible_sheets(user, branches).items()
+                for sheet in sheets
+            }
+        written_counts = published_question_counts({sheet_id for _, sheet_id in eligible_written})
+        full_access = has_full_study_access(user)
+        free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(branches)
         results = []
         for subject in branches:
             documents = documents_by_subject.get(subject.id, [])
@@ -380,8 +567,9 @@ class CatalogMaterialListView(APIView):
             by_sheet: dict[UUID, list[CatalogDocument]] = {}
             for document in documents:
                 by_sheet.setdefault(document.version.learning_object_id, []).append(document)
+            subject_free_ids = free_sheets_by_subject.get(subject.id, set())
             sheets = []
-            for number, (_, editions) in enumerate(by_sheet.items(), start=1):
+            for number, (sheet_lo_id, editions) in enumerate(by_sheet.items(), start=1):
                 university = next(
                     (item for item in editions if item.edition == UNIVERSITY), editions[0]
                 )
@@ -390,6 +578,9 @@ class CatalogMaterialListView(APIView):
                 primary = next(
                     (row for row in rows if row["edition"] == university.edition), rows[0]
                 )
+                is_free = sheet_lo_id in subject_free_ids
+                is_locked = not full_access and not is_free
+                written_count = written_counts.get((subject.pk, sheet_lo_id), 0)
                 sheets.append(
                     {
                         "slug": university.sheet_slug,
@@ -403,11 +594,27 @@ class CatalogMaterialListView(APIView):
                         "pageCount": primary["pageCount"],
                         "hasActiveStudy": primary["hasActiveStudy"],
                         "deliverable": primary["deliverable"],
+                        **(
+                            {
+                                "writtenQuestions": {
+                                    "subjectId": str(subject.pk),
+                                    "count": written_count,
+                                }
+                            }
+                            if written_count and (subject.pk, sheet_lo_id) in eligible_written
+                            else {}
+                        ),
                         "editions": rows,
+                        "is_free": is_free,
+                        "is_locked": is_locked,
+                        "access_status": "full"
+                        if full_access
+                        else ("free" if is_free else "locked"),
                     }
                 )
             results.append(
                 {
+                    "id": str(subject.pk),
                     "slug": subject.material_slug,
                     "title": subject.title,
                     "sheets": sheets,
@@ -583,20 +790,42 @@ class CatalogQuestionMaterialListView(APIView):
     """
 
     def get(self, request: Request) -> Response:
+        from apps.entitlements.free_access_policy import (
+            has_question_bank_access,
+            resolve_free_past_exam_targets_for_subjects,
+            resolve_free_sheet_ids_for_subjects,
+        )
+
         user = _user(request)
         subjects = _catalog_subjects_for(user)
-        counts = _published_question_counts(subjects, _question_source(request))
+        source = _question_source(request)
+        counts = _published_question_counts(subjects, source)
         sheets_by_subject = _question_sheets_by_subject(subjects)
+        full_q_access = has_question_bank_access(user)
+        free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(subjects)
+        free_past_by_subject = (
+            resolve_free_past_exam_targets_for_subjects(subjects) if source == "exam" else {}
+        )
         results = []
         for subject in subjects:
             sheets: list[dict[str, object]] = []
             subject_total = 0
+            subject_free_ids = free_sheets_by_subject.get(subject.id, set())
+            past_free_ids = free_past_by_subject.get(subject.id, {}).get(
+                "learning_object_ids", set()
+            )
             for number, sheet in enumerate(sheets_by_subject.get(subject.id, []), start=1):
                 total = counts.get(sheet.id, 0)
                 if not total:
                     continue
                 version = sheet.current_version
                 subject_total += total
+                is_free = (
+                    (sheet.id in subject_free_ids or sheet.id in past_free_ids)
+                    if source == "exam"
+                    else (sheet.id in subject_free_ids)
+                )
+                is_locked = not full_q_access and not is_free
                 sheets.append(
                     {
                         "id": str(sheet.id),
@@ -604,6 +833,11 @@ class CatalogQuestionMaterialListView(APIView):
                         "number": number,
                         "title": version.title if version is not None else "Sheet",
                         "questionCount": total,
+                        "is_free": is_free,
+                        "is_locked": is_locked,
+                        "access_status": "full"
+                        if full_q_access
+                        else ("free" if is_free else "locked"),
                     }
                 )
             if not sheets:
@@ -633,21 +867,30 @@ class CatalogMixedQuestionsView(APIView):
         sheet_ids = [sheet.id for sheets in eligible.values() for sheet in sheets]
         if not sheet_ids:
             return Response({"count": 0, "results": []})
-        questions = list(
-            Question.objects.filter(
-                published_version__source_learning_object_id__in=sheet_ids,
-                published_version__isnull=False,
-                retired_at__isnull=True,
-            )
+        eligible_questions = Question.objects.filter(
+            published_version__source_learning_object_id__in=sheet_ids,
+            published_version__isnull=False,
+            retired_at__isnull=True,
+        )
+        question_ids = list(eligible_questions.order_by("id").values_list("id", flat=True)[:160])
+        if not question_ids:
+            return Response({"count": 0, "results": []})
+        sampled_ids = question_ids
+        if len(question_ids) > 40:
+            rng = random.Random(f"{user.pk}:{timezone.localdate().isoformat()}")  # noqa: S311
+            sampled_ids = rng.sample(question_ids, 40)
+        questions_by_id = {
+            question.id: question
+            for question in eligible_questions.filter(id__in=sampled_ids)
             .select_related("published_version")
             .prefetch_related("published_version__options")
-            .order_by("?")[:40]
-        )
+        }
+        questions = [questions_by_id[qid] for qid in sampled_ids if qid in questions_by_id]
         answers = {
             answer.question_id: answer
-            for answer in QuestionAnswer.objects.filter(
-                user=user, question__in=questions
-            ).prefetch_related("version__options")
+            for answer in QuestionAnswer.objects.filter(user=user, question__in=questions)
+            .select_related("version")
+            .prefetch_related("version__options")
         }
         results = []
         for question in questions:
@@ -699,7 +942,7 @@ def _sheet_questions(sheet: LearningObject, source: str = "") -> models.QuerySet
     )
 
 
-def _answer_payload(answer: QuestionAnswer) -> dict[str, object]:
+def _answer_payload(answer: QuestionAnswer | LearnFromOthersAnswer) -> dict[str, object]:
     """The graded result, revealed from the version the student answered."""
 
     options = list(answer.version.options.all())
@@ -708,12 +951,17 @@ def _answer_payload(answer: QuestionAnswer) -> dict[str, object]:
         "correct_choice_ids": [str(option.id) for option in options if option.is_correct],
         "is_correct": answer.is_correct,
         "explanation": answer.version.explanation,
-        "xp_awarded": answer.xp_awarded,
+        "xp_awarded": getattr(answer, "xp_awarded", 0),
         "answered_at": answer.answered_at.isoformat(),
     }
 
 
-def _student_question(question: Question, answer: QuestionAnswer | None) -> dict[str, object]:
+def _student_question(
+    question: Question,
+    answer: QuestionAnswer | LearnFromOthersAnswer | None,
+    *,
+    pilot: bool = False,
+) -> dict[str, object]:
     """A question as a student sees it.
 
     Correctness and the explanation are withheld until the server has graded
@@ -722,17 +970,19 @@ def _student_question(question: Question, answer: QuestionAnswer | None) -> dict
     """
 
     published = cast(QuestionVersion, question.published_version)
+    display_version = answer.version if answer is not None else published
     return {
         "id": str(question.id),
-        "question_type": published.question_type,
-        "prompt": published.prompt,
-        "topic": published.topic,
-        "difficulty": published.difficulty,
-        "xp_value": XP_BY_DIFFICULTY.get(published.difficulty, 0),
-        "source_page": published.source_page,
+        "version_id": str(display_version.id),
+        "question_type": display_version.question_type,
+        "prompt": display_version.prompt,
+        "topic": display_version.topic,
+        "difficulty": display_version.difficulty,
+        "xp_value": 0 if pilot else XP_BY_DIFFICULTY.get(display_version.difficulty, 0),
+        "source_page": display_version.source_page,
         "choices": [
             {"id": str(option.id), "text": option.text, "position": option.position}
-            for option in published.options.all()
+            for option in display_version.options.all()
         ],
         "answer": _answer_payload(answer) if answer is not None else None,
     }
@@ -742,23 +992,85 @@ class CatalogSheetQuestionListView(APIView):
     """One Material sheet's published questions, for the reader who owns it."""
 
     def get(self, request: Request, sheet_id: UUID) -> Response:
-        # Subscription access is not checked here on purpose: every route in
-        # this app already passes through SubscriptionProtectedPermission, which
-        # gates the whole content domain on ``content.premium`` and reconciles
-        # the trial a newly verified account should hold. A second check here
-        # would be the same test written twice, and the weaker of the two.
+        from apps.entitlements.free_access_policy import require_sheet_access
+
         user = _user(request)
         sheet, subject = _owned_question_sheet(user, sheet_id)
-        questions = [
-            question
-            for question in _sheet_questions(sheet, _question_source(request))
-            if question.published_version is not None
-        ]
+        source = _question_source(request)
+        require_sheet_access(
+            user=user,
+            learning_object=sheet,
+            action="past_years" if source == "exam" else "questions",
+            subject=subject,
+            skip_scope_check=True,
+        )
+        ordered_ids: list[UUID] = []
+        pinned_versions: dict[str, str] = {}
+        plan_task_raw = (request.query_params.get("plan_task") or "").strip()
+        if plan_task_raw:
+            from apps.study_plans.models import StudyPlanItem
+
+            try:
+                task_uuid = UUID(plan_task_raw)
+            except ValueError as error:
+                raise NotFound("Question batch is unavailable.") from error
+            task = (
+                StudyPlanItem.objects.filter(
+                    pk=task_uuid,
+                    user=user,
+                    content_version_id=sheet.published_version_id,
+                    activity=StudyPlanItem.Activity.QUESTIONS,
+                    status__in=(
+                        StudyPlanItem.Status.PLANNED,
+                        StudyPlanItem.Status.IN_PROGRESS,
+                        StudyPlanItem.Status.COMPLETED,
+                    ),
+                )
+                .select_related("pool_item")
+                .first()
+            )
+            if task is None or not task.question_ids:
+                raise NotFound("Question batch is unavailable.")
+            try:
+                ordered_ids = [UUID(str(value)) for value in task.question_ids]
+            except ValueError as error:
+                raise NotFound("Question batch is unavailable.") from error
+            source = task.question_source
+            if task.pool_item is not None:
+                pinned_versions = task.pool_item.question_version_ids
+
+        qs = _sheet_questions(sheet, "" if plan_task_raw else source)
+        if plan_task_raw and source:
+            qs = qs.filter(published_version__source_kind=source)
+        raw_qids = (request.query_params.get("question_ids") or "").strip()
+        if raw_qids and not ordered_ids:
+            for part in raw_qids.split(",")[:100]:
+                token = part.strip()
+                if not token:
+                    continue
+                try:
+                    ordered_ids.append(UUID(token))
+                except ValueError:
+                    continue
+
+        if ordered_ids:
+            qs = qs.filter(id__in=ordered_ids)
+
+        questions = [question for question in qs if question.published_version is not None]
+        if plan_task_raw and len(questions) != len(ordered_ids):
+            raise NotFound("Question batch is unavailable.")
+        if pinned_versions and pinned_versions != {
+            str(question.pk): str(question.published_version_id) for question in questions
+        }:
+            raise NotFound("Question batch is unavailable.")
+        if ordered_ids:
+            order_pos = {qid: idx for idx, qid in enumerate(ordered_ids)}
+            questions.sort(key=lambda q: order_pos.get(q.id, len(ordered_ids)))
         answers = {
             answer.question_id: answer
-            for answer in QuestionAnswer.objects.filter(
-                user=user, question__in=questions
-            ).prefetch_related("version__options")
+            for answer in QuestionAnswer.objects.filter(user=user, question__in=questions)
+            .select_related("version")
+            .prefetch_related("version__options")
         }
         results = [_student_question(question, answers.get(question.id)) for question in questions]
         version = cast(LearningObjectVersion, sheet.current_version)
@@ -785,14 +1097,33 @@ class CatalogSheetQuestionAnswerView(APIView):
     """
 
     def post(self, request: Request, sheet_id: UUID, question_id: UUID) -> Response:
+        from django.utils import timezone as dj_timezone
+
+        from apps.entitlements.free_access_policy import (
+            record_free_access_event,
+            require_sheet_access,
+        )
+        from apps.entitlements.models import FreeAccessEvent
+
         user = _user(request)
-        sheet, _ = _owned_question_sheet(user, sheet_id)
+        sheet, subject = _owned_question_sheet(user, sheet_id)
         question = get_object_or_404(
             _sheet_questions(sheet).select_related(
                 "published_version__academic_node",
                 "published_version__source_learning_object__published_version",
             ),
             id=question_id,
+        )
+        is_exam = (
+            question.published_version is not None
+            and question.published_version.source_kind == "exam"
+        )
+        decision = require_sheet_access(
+            user=user,
+            learning_object=sheet,
+            action="past_years" if is_exam else "questions",
+            subject=subject,
+            skip_scope_check=True,
         )
         raw = request.data.get("choice_ids") if isinstance(request.data, dict) else None
         if not isinstance(raw, list) or not raw:
@@ -805,6 +1136,19 @@ class CatalogSheetQuestionAnswerView(APIView):
             answer, created = answer_question(user=user, question=question, choice_ids=choice_ids)
         except AnswerRejected as error:
             raise AnswerInvalid(str(error)) from error
+        if decision.is_free_preview and created:
+            record_free_access_event(
+                event_type=FreeAccessEvent.EventType.QUESTION_ANSWERED,
+                user=user,
+                subject=subject,
+                learning_object=sheet,
+                dedupe_key=f"q:{user.id}:{question.id}:{dj_timezone.now().strftime('%Y%m%d')}",
+                metadata={
+                    "source_kind": question.published_version.source_kind
+                    if question.published_version
+                    else ""
+                },
+            )
         balance = XpBalance.objects.filter(user=user).first()
         return Response(
             {
@@ -820,19 +1164,32 @@ class CatalogSheetQuestionAnswerView(APIView):
 class CatalogSheetQuestionRetryView(APIView):
     """Grade another try at an answered question; a wrong one counts as a repeat mistake.
 
-    The recorded answer and its XP never change. ``retry_key`` makes a resent
-    request count once.
+    The first correct retry can award reduced XP. ``retry_key`` makes
+    a resent request count once.
     """
 
     def post(self, request: Request, sheet_id: UUID, question_id: UUID) -> Response:
+        from apps.entitlements.free_access_policy import require_sheet_access
+
         user = _user(request)
-        sheet, _ = _owned_question_sheet(user, sheet_id)
+        sheet, subject = _owned_question_sheet(user, sheet_id)
         question = get_object_or_404(
             _sheet_questions(sheet).select_related(
                 "published_version__academic_node",
                 "published_version__source_learning_object__published_version",
             ),
             id=question_id,
+        )
+        is_exam = (
+            question.published_version is not None
+            and question.published_version.source_kind == "exam"
+        )
+        require_sheet_access(
+            user=user,
+            learning_object=sheet,
+            action="past_years" if is_exam else "questions",
+            subject=subject,
+            skip_scope_check=True,
         )
         data = request.data if isinstance(request.data, dict) else {}
         raw = data.get("choice_ids")
@@ -847,7 +1204,7 @@ class CatalogSheetQuestionRetryView(APIView):
         except ValueError as error:
             raise AnswerInvalid("A retry key is required.") from error
         try:
-            is_correct, _, correct, mistakes = retry_question(
+            is_correct, correct, mistakes, points = retry_question(
                 user=user, question=question, choice_ids=choice_ids, retry_key=retry_key
             )
         except AnswerRejected as error:
@@ -858,6 +1215,7 @@ class CatalogSheetQuestionRetryView(APIView):
                 "is_correct": is_correct,
                 "correct_choice_ids": sorted(str(choice_id) for choice_id in correct),
                 "mistake_count": mistakes,
+                "xp_awarded": points,
             }
         )
 
@@ -867,7 +1225,6 @@ class RecentCatalogWorkspacesView(APIView):
 
     def get(self, request: Request) -> Response:
         user = _user(request)
-        require_entitlement(user=user, entitlement_code="focus.workspace")
         candidates = (
             CatalogWorkspaceSnapshot.objects.filter(
                 user=user, revision__gt=0, document__is_active=True
@@ -879,7 +1236,7 @@ class RecentCatalogWorkspacesView(APIView):
         results = []
         for snapshot in candidates:
             try:
-                document = _catalog_document(
+                document, _ = _catalog_document(
                     user=user,
                     material_slug=snapshot.document.material_slug,
                     sheet_slug=snapshot.document.sheet_slug,
@@ -998,6 +1355,33 @@ class CatalogWorkspaceView(APIView):
                 request_digest=digest,
                 response_payload=payload,
             )
+            raw_page = state.get("page") if isinstance(state, dict) else None
+            if raw_page is None and isinstance(state, dict):
+                raw_page = state.get("currentPage")
+            if (
+                document.version_id is not None
+                and isinstance(raw_page, int)
+                and not isinstance(raw_page, bool)
+                and raw_page >= 1
+            ):
+                from apps.intelligence.backfill import build_reading_progress_event_kwargs
+                from apps.intelligence.events import emit_learning_event
+                from apps.intelligence.flags import is_flag_enabled
+
+                if is_flag_enabled("intelligence_core"):
+                    reading_mode = bool(
+                        state.get("readingMode")
+                        or state.get("reading_mode")
+                        or state.get("mode") == "reading"
+                    )
+                    emit_learning_event(
+                        **build_reading_progress_event_kwargs(
+                            user=user,
+                            document_version_id=document.version_id,
+                            page=raw_page,
+                            reading_mode=reading_mode,
+                        )
+                    )
         # The reader is demonstrably still on this document. Carrying that onto
         # its Focus session is what lets a sitting be measured if the reader
         # never closes the tab, and it is the only continuous evidence of
@@ -1011,9 +1395,10 @@ def _catalog_document_by_id(*, user: User, document_id: UUID) -> CatalogDocument
         document = CatalogDocument.objects.get(id=document_id)
     except CatalogDocument.DoesNotExist as error:
         raise NotFound("Catalog document not found.") from error
-    return _catalog_document(
+    resolved, _ = _catalog_document(
         user=user, material_slug=document.material_slug, sheet_slug=document.sheet_slug
     )
+    return resolved
 
 
 def _write_input(*, actor: User, data: dict[str, Any]) -> LearningObjectInput:
@@ -1068,14 +1453,10 @@ class PublicLearningObjectListView(ListAPIView[LearningObject]):
         # catalogue itself is an access surface too.
         user = _user(self.request)
         candidates = published_learning_objects(node_id=node_id, content_type=content_type)
-        if not getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False):
+        scope_q = viewable_academic_node_q(user=user)
+        if scope_q is None:
             return candidates
-        allowed_ids = [
-            item.id
-            for item in candidates
-            if can_view_learning_object(user=user, learning_object=item)
-        ]
-        return candidates.filter(id__in=allowed_ids)
+        return candidates.filter(scope_q)
 
     def get_serializer_context(self) -> dict[str, object]:
         context = super().get_serializer_context()

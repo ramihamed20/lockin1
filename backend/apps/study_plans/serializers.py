@@ -48,7 +48,9 @@ class StudyPlanItemUpdateSerializer(StrictSerializer):
     scheduled_date = serializers.DateField(required=False)
     duration_minutes = serializers.IntegerField(min_value=1, max_value=480, required=False)
     pinned = serializers.BooleanField(required=False)
-    status = serializers.ChoiceField(choices=StudyPlanItem.Status.choices, required=False)
+    status = serializers.ChoiceField(
+        choices=(StudyPlanItem.Status.PLANNED, StudyPlanItem.Status.COMPLETED), required=False
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if not attrs:
@@ -77,6 +79,10 @@ def study_plan_item_payload(item: StudyPlanItem) -> dict[str, object]:
         "plan_mode": item.plan_mode,
         "activity": item.activity,
         "pinned": item.pinned,
+        "locked_by_user": item.locked_by_user,
+        "auto_assigned": item.auto_assigned,
+        "evidence_source": item.evidence_source,
+        "pool_item_id": str(item.pool_item_id) if item.pool_item_id is not None else None,
         "completed_page_end": item.completed_page_end,
         "priority_reasons": item.priority_reasons,
         "difficulty": item.difficulty,
@@ -133,8 +139,8 @@ class StudyPlanProfileWriteSerializer(StrictSerializer):
         return value
 
     def validate_weekly_minutes(self, value: dict[str, int]) -> dict[str, int]:
-        if any(key not in {str(i) for i in range(7)} for key in value):
-            raise serializers.ValidationError("Choose weekdays 0–6.")
+        if any(key not in {str(day) for day in range(7)} for key in value):
+            raise serializers.ValidationError("Choose weekdays 0-6.")
         return value
 
     def validate_date_minutes(self, value: dict[str, int]) -> dict[str, int]:
@@ -207,6 +213,40 @@ class PlanApplySerializer(ReadingPlanPreviewSerializer):
 def task_start_url(item: StudyPlanItem) -> str | None:
     from urllib.parse import quote
 
+    if (
+        item.activity == "manual"
+        and item.pool_item_id
+        and item.pool_item
+        and item.pool_item.canonical_key.startswith("curriculum:lockin-summary:")
+        and item.catalog_document_id
+        and item.content_version_id
+        and item.source_file_id
+    ):
+        from apps.content.edition_documents import edition_asset
+        from apps.content.editions import SUMMARY
+        from apps.files.services import managed_file_delivery_ready
+
+        doc = item.catalog_document
+        version = item.content_version
+        summary_asset = (
+            edition_asset(version=version, edition=doc.edition, view=SUMMARY)[0]
+            if doc and version
+            else None
+        )
+        if (
+            doc
+            and version
+            and doc.is_active
+            and doc.version_id == version.pk
+            and version.learning_object.published_version_id == version.pk
+            and summary_asset is not None
+            and summary_asset.managed_file_id == item.source_file_id
+            and managed_file_delivery_ready(summary_asset.managed_file)
+        ):
+            return (
+                f"/materials/catalog/{quote(doc.material_slug, safe='')}"
+                f"/sheets/{quote(doc.sheet_slug, safe='')}/summary"
+            )
     if item.activity == "review" and item.review_item_id:
         review = item.review_item
         if (
@@ -215,17 +255,44 @@ def task_start_url(item: StudyPlanItem) -> str | None:
             and review.state == "active_review"
         ):
             return f"/review/bank/{quote(review.subject_key, safe='')}?item={review.pk}"
+    if item.activity == "comprehensive_exam" and item.pool_item_id and item.pool_item:
+        assessment = item.pool_item.quiz_version
+        if (
+            assessment is not None
+            and assessment.quiz.published_version_id == assessment.pk
+            and assessment.quiz.retired_at is None
+        ):
+            return f"/questions/quizzes/{assessment.quiz_id}"
+    if item.activity == "written" and item.catalog_subject_id:
+        subject = item.catalog_subject
+        if subject is not None:
+            if item.question_ids:
+                if (
+                    item.pool_item_id
+                    and item.pool_item
+                    and item.pool_item.canonical_key.startswith("curriculum:written-exam:")
+                ):
+                    return (
+                        f"/questions/categories/written?subject={subject.pk}"
+                        f"&exam={item.question_ids[0]}"
+                    )
+                return f"/questions/categories/written?subject={subject.pk}&plan_task={item.pk}"
+            slug = quote(subject.material_slug, safe="")
+            return f"/questions/categories/practice/subjects/{slug}"
     if item.activity == "questions" and item.content_version_id and item.catalog_subject_id:
         source = "years" if item.question_source == "exam" else "ai-sheet"
         subject = item.catalog_subject
         version = item.content_version
         if version and subject and version.learning_object.published_version_id == version.pk:
-            return (
+            base = (
                 f"/questions/categories/{source}/subjects/{quote(subject.material_slug, safe='')}"
                 f"/sheets/{version.learning_object_id}"
             )
+            if item.question_ids:
+                return f"{base}?plan_task={item.pk}"
+            return base
     if (
-        item.activity in ("reading", "active_study")
+        item.activity in ("reading", "active_study", "companion")
         and item.catalog_document_id
         and item.source_file_id
     ):
@@ -236,16 +303,22 @@ def task_start_url(item: StudyPlanItem) -> str | None:
             and doc.version_id == item.content_version_id
             and doc.managed_file_id == item.source_file_id
         ):
+            page_end_param = (
+                f"&studyPageEnd={item.page_end}"
+                if item.activity == "active_study" and item.page_end
+                else ""
+            )
+            activity_param = (
+                f"&studyActivity=active_study&studyDifficulty={item.difficulty}{page_end_param}"
+                if item.activity == "active_study"
+                else ("&studyTool=companion" if item.activity == "companion" else "")
+            )
             return (
                 f"/materials/catalog/{doc.material_slug}/sheets/{doc.sheet_slug}/workspace"
                 f"?studyPage={max(item.page_start or 1, (item.completed_page_end or 0) + 1)}"
                 f"&studyVersion={item.content_version_id}"
                 f"&studyFile={item.source_file_id}"
-                + (
-                    f"&studyActivity=active_study&studyDifficulty={item.difficulty}"
-                    if item.activity == "active_study"
-                    else ""
-                )
+                f"{activity_param}"
             )
     return None
 

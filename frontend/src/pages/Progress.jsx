@@ -1,4 +1,7 @@
+import "../styles/route-community.css";
 import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { motivationApi } from "../api/motivation.js";
 import { Icon } from "../lib/icons.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
@@ -91,10 +94,10 @@ export default function Progress({ user = null }) {
   const [range, setRange] = useState("week");
   const [selectedDate, setSelectedDate] = useState(null);
   const [progressSection, setProgressSection] = useState("summary");
-  const xpState = useAsyncData(() => motivationApi.xpSummary(), [user?.id], { cacheKey: `progress-xp:${user?.id}` });
-  const streakState = useAsyncData(() => motivationApi.streakSummary(), [user?.id], { cacheKey: `progress-streak:${user?.id}` });
+  const xpState = useAsyncData(signal => motivationApi.xpSummary({ signal }), [user?.id], { cacheKey: "progress:xp" });
+  const streakState = useAsyncData(signal => motivationApi.streakSummary({ signal }), [user?.id], { cacheKey: "progress:streak" });
   const zone = streakState.data?.calendar?.timezone || "UTC";
-  const ledgerState = useAsyncData(() => motivationApi.xpLedger({ page, pageSize: 5, period: range, timezone: zone }), [user?.id, page, range, zone], { cacheKey: `progress-ledger:${user?.id}:${page}:${range}:${zone}` });
+  const ledgerState = useAsyncData(signal => streakState.loading ? Promise.resolve(null) : motivationApi.xpLedger({ page, pageSize: 5, period: range, timezone: zone, signal }), [user?.id, page, range, zone, streakState.loading], { cacheKey: streakState.loading ? "" : `progress:ledger:${page}:${range}:${zone}` });
   const xp = xpState.data;
   const streak = streakState.data;
   const ledger = ledgerState.loading ? null : ledgerState.data;
@@ -119,7 +122,7 @@ export default function Progress({ user = null }) {
         ))}
       </TabList>
 
-      {xpState.loading && <LoadingPanel variant="progress" />}
+      {xpState.loading && <LoadingPanel variant="progress" routePending={streakState.loading} />}
       {xpState.error && <ErrorPanel message={xpState.errorDetails || xpState.error} onRetry={xpState.reload} />}
       {xp && <section className={`progress-level-hero progress-mobile-section ${progressSection === "summary" ? "is-active" : ""}`}>
         <div className="progress-level-orb" aria-label={t("progress.levelLabel", { level: xp.level ?? 1 })}><strong>{xp.level ?? 1}</strong></div>
@@ -131,6 +134,12 @@ export default function Progress({ user = null }) {
         {streak && <article className="progress-stat-card progress-stat-card--streak"><span className="progress-stat-icon"><Icon name="flame" size={25} /></span><div><small>{t("progress.currentStreak")}</small><strong dir="auto">{currentDays} <em>{t("progress.dayCount", { count: currentDays })}</em></strong><p dir="auto">{t("progress.personalBest", { count: longestDays })}</p></div><Icon name="activity" size={26} /></article>}
         {streak && <article className="progress-stat-card progress-stat-card--policy"><span className="progress-stat-icon"><Icon name="calendar" size={25} /></span><div><small>{t("progress.streakPolicy")}</small><strong dir="auto">{!streak.policy?.title || streak.policy.title === "Meaningful learning days" ? t(streak.policy?.title ? "progress.meaningfulDays" : "progress.learningDays") : streak.policy.title}</strong><p dir="auto">{t("progress.graceDays", { count: streak?.policy?.grace_days ?? 0 })}</p></div><Icon name="help" size={19} /></article>}
       </section>
+      <div style={{ margin: "0.5rem 0 1rem" }}>
+        <Link to="/memory" className="btn btn-secondary" data-testid="progress-memory-link">
+          {document.documentElement.dir === "rtl" ? "ذاكرة التعلّم طويلة المدى" : "Long-Term Learning Memory"}
+        </Link>
+      </div>
+      <ContextualIntelligenceStrip surface="progress" limit={1} compact />
 
       <section className="progress-detail-grid">
         <article className={`progress-ledger-panel progress-mobile-section ${progressSection === "history" ? "is-active" : ""}`}>

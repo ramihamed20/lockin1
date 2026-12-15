@@ -1,0 +1,220 @@
+/* Detail routes only: leave the Materials grid, Questions and reader untouched. */
+/* These detail layouts override the shared catalogue components in the system
+ * layer. Specificity keeps lazy route import order from changing the result. */
+@layer system {
+  .catalog-material-detail.catalog-directory,
+  .catalog-sheet-detail.catalog-sheet-entry {
+    gap: clamp(14px, 2vw, 22px);
+    align-content: start;
+  }
+
+  .catalog-sheet-detail > .catalog-detail-header.catalog-directory-header,
+  .catalog-material-detail > .catalog-detail-header.catalog-directory-header {
+    gap: 8px;
+    margin-block-end: 0;
+  }
+
+  .catalog-detail-header .catalog-back-link { min-height: 40px; }
+
+  .catalog-detail-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(12px, 2.5vw, 28px);
+    min-width: 0;
+    padding: clamp(16px, 3vw, 28px);
+    border: 1px solid var(--polish-line, var(--border));
+    border-radius: var(--radius-lg);
+    background: var(--polish-raised, var(--surface-2));
+  }
+
+  .catalog-detail-header--subject .catalog-detail-heading {
+    border-color: color-mix(in srgb, var(--accent) 16%, var(--border));
+    background: color-mix(in srgb, var(--accent) 7%, var(--polish-raised, var(--surface-2)));
+  }
+
+  .catalog-detail-header--sheet .catalog-detail-heading {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 14px;
+    padding: 8px 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .catalog-detail-heading .catalog-directory-title {
+    min-width: 0;
+    gap: 7px;
+  }
+
+  .catalog-detail-header--sheet .catalog-directory-title {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .catalog-detail-header--sheet .catalog-directory-title p { display: none; }
+
+  .catalog-detail-heading .catalog-directory-title h1 {
+    font-size: clamp(1.25rem, 2.8vw, 1.75rem);
+    line-height: 1.22;
+    text-align: start;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+
+  .catalog-detail-heading .catalog-directory-title p {
+    display: block;
+    text-align: start;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .catalog-detail-heading .catalog-detail-art,
+  .catalog-detail-heading .catalog-detail-file {
+    display: grid;
+    place-items: center;
+    min-block-size: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+  }
+
+  .catalog-detail-heading .catalog-detail-art {
+    width: clamp(90px, 17vw, 176px);
+    height: clamp(76px, 11vw, 108px);
+    padding: 0;
+    background: transparent;
+    color: var(--accent-text);
+  }
+
+  .catalog-detail-art .subject-banner-art {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  .catalog-detail-heading .catalog-detail-file {
+    grid-column: 1;
+    grid-row: 1;
+    box-sizing: border-box;
+    width: 54px;
+    height: 54px;
+    min-height: 54px;
+    max-height: 54px;
+    aspect-ratio: 1;
+    flex: none;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+  }
+
+  .catalog-detail-file > svg {
+    display: block;
+    width: 26px;
+    height: 26px;
+    flex: none;
+  }
+
+  .catalog-material-detail > .catalog-detail-section-title {
+    grid-column: 1 / -1;
+    margin: 4px 0 -6px;
+    color: var(--text);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+  }
+
+  .catalog-material-detail > .catalog-detail-empty {
+    grid-column: 1 / -1;
+    min-width: 0;
+    display: grid;
+    padding: clamp(8px, 2vw, 20px);
+    border: 1px solid var(--polish-line, var(--border));
+    border-radius: var(--radius-lg);
+    background: var(--polish-raised, var(--surface-2));
+  }
+
+  .catalog-sheet-detail .catalog-edition-chooser { padding: 0; }
+
+  .catalog-sheet-detail .catalog-edition-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .catalog-sheet-detail .catalog-edition-offline-row {
+    border-radius: var(--radius-lg);
+    box-shadow: none;
+  }
+
+  .catalog-sheet-detail .catalog-edition-offline-row > .catalog-edition-option {
+    grid-template-columns: 44px minmax(0, 1fr);
+    min-height: 0;
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .catalog-sheet-detail .catalog-edition-option > span:not(.catalog-edition-open) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .catalog-sheet-detail .catalog-edition-offline-row .catalog-edition-open {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    line-height: 1.25;
+  }
+
+  .catalog-sheet-detail .catalog-edition-open > svg {
+    flex: none;
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
+
+  .catalog-sheet-detail .catalog-edition-offline-row > .offline-sheet-action {
+    flex-wrap: wrap;
+    padding: 5px 12px;
+  }
+
+  .catalog-sheet-detail .catalog-edition-offline-row > .offline-sheet-action .btn {
+    min-height: 40px;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  @media (min-width: 1000px) {
+    .catalog-sheet-detail .catalog-edition-chooser.has-choice .catalog-edition-options {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 480px) {
+    .catalog-detail-heading { gap: 10px; padding: 14px; }
+    .catalog-detail-heading .catalog-detail-art { width: 90px; height: 72px; }
+    .catalog-detail-header--sheet .catalog-detail-heading { padding: 6px 0; }
+    .catalog-detail-heading .catalog-detail-file {
+      width: 48px;
+      height: 48px;
+      min-height: 48px;
+      max-height: 48px;
+    }
+    .catalog-sheet-detail .catalog-edition-offline-row > .catalog-edition-option { padding: 12px; }
+  }
+}
+
+/* Keep the detail page anchored to its top throughout and after the pop. */
+.page--sheets:has(.catalog-material-detail) { transform-origin: center top; }

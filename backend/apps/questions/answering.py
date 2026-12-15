@@ -10,22 +10,25 @@ and question, so a second submission -- a double tap, a retry after a dropped
 response, a reopened sheet, another tab -- reads the recorded answer back and is
 never graded again. And the XP goes through the shared ledger under a source
 key that names the student and the question, whose own unique constraint makes
-a second award impossible even if the first lock were bypassed.
+a second initial award impossible even if the first lock were bypassed.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import datetime
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.xp.models import XpTransaction
 from apps.xp.services import award_xp
+from platform_core.events import publish_after_commit
 
-from .models import Question, QuestionAnswer, QuestionVersion
+from .events import QuestionAnswerRecorded
+from .models import Question, QuestionAnswer, QuestionRetryLog, QuestionVersion
 
 XP_BY_DIFFICULTY: dict[str, int] = {
     QuestionVersion.Difficulty.EASY.value: 5,
@@ -36,6 +39,7 @@ XP_BY_DIFFICULTY: dict[str, int] = {
 # Stable across difficulty edits: a question re-published at another difficulty
 # must not be able to earn a second award under a different rule.
 XP_RULE_CODE = "question_answered_v1"
+RETRY_XP_RULE_CODE = "question_retry_answered_v1"
 
 
 class AnswerRejected(ValueError):
@@ -46,7 +50,7 @@ def xp_source_key(*, user_id: UUID, question_id: UUID) -> str:
     return f"question-answer:{user_id}:{question_id}"
 
 
-def _selection(version: QuestionVersion, choice_ids: Iterable[UUID]) -> list[UUID]:
+def validate_choice_selection(version: QuestionVersion, choice_ids: Iterable[UUID]) -> list[UUID]:
     offered = {option.id for option in version.options.all()}
     selected = list(dict.fromkeys(choice_ids))
     if not selected:
@@ -105,27 +109,81 @@ def _record_wrong(
     )
 
 
+@transaction.atomic
 def retry_question(
     *, user: User, question: Question, choice_ids: Iterable[UUID], retry_key: UUID
-) -> tuple[bool, QuestionVersion, set[UUID], int]:
+) -> tuple[bool, set[UUID], int, int]:
     """Grade another try at a question the student already answered.
 
     The first answer, its verdict and its XP stay as recorded. A wrong retry is
     one more mistake in the Review Bank, so the question's mistake count rises
-    each time it is missed; a right one records nothing. ``retry_key`` makes a
-    resent request count once. Returns whether it was right, the version it was
-    graded against, the correct choices and the question's mistake count.
+    each time it is missed. The first correct retry earns half the original
+    question's reward, rounded down. A resent request returns the same award.
     """
 
-    if not QuestionAnswer.objects.filter(user=user, question=question).exists():
+    original = (
+        QuestionAnswer.objects.select_related("version")
+        .filter(user=user, question=question)
+        .first()
+    )
+    if original is None:
         raise AnswerRejected("Answer this question first.")
-    version = question.published_version
-    if version is None or question.retired_at is not None:
+    receipt_id = uuid5(NAMESPACE_URL, f"lockin:question-retry:{user.pk}:{question.pk}:{retry_key}")
+    previous = QuestionRetryLog.objects.select_related("version").filter(pk=receipt_id).first()
+    if question.published_version_id is None or question.retired_at is not None:
         raise AnswerRejected("This question is not available.")
-    selected = _selection(version, choice_ids)
+    version = previous.version if previous else original.version
+    selected = validate_choice_selection(version, choice_ids)
     correct = {option.id for option in version.options.all() if option.is_correct}
-    is_correct = set(selected) == correct
-    if not is_correct:
+    selected_ids = sorted(str(choice_id) for choice_id in selected)
+    receipt, created = QuestionRetryLog.objects.get_or_create(
+        pk=receipt_id,
+        defaults={
+            "user": user,
+            "question": question,
+            "version": version,
+            "selected_option_ids": selected_ids,
+            "is_correct": set(selected) == correct,
+            "source_context": "question_retry",
+        },
+    )
+    if sorted(receipt.selected_option_ids) != selected_ids or receipt.version_id != version.pk:
+        raise AnswerRejected("That retry key already belongs to a different submission.")
+    is_correct = receipt.is_correct
+    points = 0
+    if created:
+        from apps.intelligence.backfill import build_question_retry_event_kwargs
+        from apps.intelligence.events import emit_learning_event
+
+        emit_learning_event(**build_question_retry_event_kwargs(receipt))
+    if is_correct:
+        source_key = xp_source_key(user_id=user.id, question_id=question.id)
+        if created:
+            original_points = XP_BY_DIFFICULTY.get(
+                original.version.difficulty, XP_BY_DIFFICULTY["medium"]
+            )
+            award, _ = award_xp(
+                user_id=user.id,
+                source_key=source_key,
+                source_event_id=receipt.id,
+                source_event_name="questions.question.retried",
+                source_object_id=question.id,
+                rule_code=RETRY_XP_RULE_CODE,
+                points=original_points // 2,
+                category="learning",
+                reason="Question answered correctly on retry",
+                occurred_at=receipt.answered_at,
+                ranking_eligible=True,
+            )
+        else:
+            existing_award = XpTransaction.objects.filter(
+                user=user, source_key=source_key, rule_code=RETRY_XP_RULE_CODE
+            ).first()
+            if existing_award is not None and existing_award.source_event_id == receipt.id:
+                points = existing_award.points
+        if created and award.source_event_id == receipt.id:
+            points = award.points
+    if created and not is_correct:
         _record_wrong(
             user=user,
             question=question,
@@ -133,7 +191,7 @@ def retry_question(
             selected=selected,
             correct=correct,
             event_key=f"normal-question-retry:{retry_key}",
-            now=timezone.now(),
+            now=receipt.answered_at,
         )
     from apps.review.models import ReviewItem
 
@@ -142,7 +200,7 @@ def retry_question(
         .values_list("mistake_count", flat=True)
         .first()
     )
-    return is_correct, version, correct, mistakes or 0
+    return is_correct, correct, mistakes or 0, points
 
 
 def answer_question(
@@ -162,7 +220,7 @@ def answer_question(
     version = question.published_version
     if version is None or question.retired_at is not None:
         raise AnswerRejected("This question is not available.")
-    selected = _selection(version, choice_ids)
+    selected = validate_choice_selection(version, choice_ids)
     correct = {option.id for option in version.options.all() if option.is_correct}
     is_correct = set(selected) == correct
     points = XP_BY_DIFFICULTY.get(version.difficulty, XP_BY_DIFFICULTY["medium"])
@@ -171,7 +229,7 @@ def answer_question(
     try:
         with transaction.atomic():
             # The row is written whatever the verdict: a wrong answer is locked
-            # exactly like a right one, so it can never be retaken for XP.
+            # exactly like a right one. Later retries use a separate award.
             answer = QuestionAnswer.objects.create(
                 user=user,
                 question=question,
@@ -180,6 +238,11 @@ def answer_question(
                 is_correct=is_correct,
                 answered_at=now,
             )
+            from apps.intelligence.backfill import build_question_answer_event_kwargs
+            from apps.intelligence.events import emit_learning_event
+
+            emit_learning_event(**build_question_answer_event_kwargs(answer))
+            publish_after_commit(QuestionAnswerRecorded(user_id=user.pk, answer_id=answer.pk))
             if not is_correct:
                 _record_wrong(
                     user=user,

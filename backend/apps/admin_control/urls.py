@@ -1,11 +1,16 @@
 from django.urls import path
 
+from .learning_signals import SheetLearningSignalsView
 from .views import (
     AdminAnalyticsDashboardView,
     AdminEntitlementGrantView,
     AdminEntitlementInspectionView,
     AdminEntitlementRevokeView,
+    AdminLockinCodeActionView,
+    AdminLockinCodeDetailView,
+    AdminLockinCodeListView,
     AdminManualPaymentReviewView,
+    AdminNotificationCampaignAudienceView,
     AdminNotificationCampaignDispatchView,
     AdminNotificationCampaignListView,
     AdminPlanActionView,
@@ -29,6 +34,11 @@ from .views import (
 app_name = "admin_control"
 
 urlpatterns = [
+    path(
+        "operations/admin/analytics/sheets/<uuid:sheet_id>/learning-signals",
+        SheetLearningSignalsView.as_view(),
+        name="sheet-learning-signals",
+    ),
     path("operations/admin/purchases", AdminPurchaseListView.as_view(), name="purchases"),
     path(
         "operations/admin/purchases/<uuid:payment_id>",
@@ -118,6 +128,11 @@ urlpatterns = [
         name="notification-campaigns",
     ),
     path(
+        "operations/admin/notifications/campaigns/<uuid:campaign_id>/audience",
+        AdminNotificationCampaignAudienceView.as_view(),
+        name="notification-campaign-audience",
+    ),
+    path(
         "operations/admin/notifications/campaigns/<uuid:campaign_id>/dispatch",
         AdminNotificationCampaignDispatchView.as_view(),
         name="notification-campaign-dispatch",
@@ -127,5 +142,62 @@ urlpatterns = [
         "operations/admin/plans/<uuid:plan_id>/actions",
         AdminPlanActionView.as_view(),
         name="plan-action",
+    ),
+    path(
+        "operations/admin/lockin-codes",
+        AdminLockinCodeListView.as_view(),
+        name="lockin-codes",
+    ),
+    path(
+        "operations/admin/lockin-codes/<uuid:code_id>",
+        AdminLockinCodeDetailView.as_view(),
+        name="lockin-code-detail",
+    ),
+    path(
+        "operations/admin/lockin-codes/<uuid:code_id>/actions",
+        AdminLockinCodeActionView.as_view(),
+        name="lockin-code-action",
+    ),
+]
+
+from .free_access_views import (  # noqa: E402
+    AdminFreeAccessAnalyticsView,
+    AdminFreeAccessAuditView,
+    AdminFreeAccessBulkView,
+    AdminFreeAccessConfigView,
+    AdminFreeAccessSubjectDetailView,
+    AdminFreeAccessSubjectsView,
+)
+
+urlpatterns += [
+    path(
+        "operations/admin/free-access/subjects",
+        AdminFreeAccessSubjectsView.as_view(),
+        name="free-access-subjects",
+    ),
+    path(
+        "operations/admin/free-access/subjects/<uuid:subject_id>",
+        AdminFreeAccessSubjectDetailView.as_view(),
+        name="free-access-subject-detail",
+    ),
+    path(
+        "operations/admin/free-access/bulk",
+        AdminFreeAccessBulkView.as_view(),
+        name="free-access-bulk",
+    ),
+    path(
+        "operations/admin/free-access/config",
+        AdminFreeAccessConfigView.as_view(),
+        name="free-access-config",
+    ),
+    path(
+        "operations/admin/free-access/analytics",
+        AdminFreeAccessAnalyticsView.as_view(),
+        name="free-access-analytics",
+    ),
+    path(
+        "operations/admin/free-access/audit",
+        AdminFreeAccessAuditView.as_view(),
+        name="free-access-audit",
     ),
 ]

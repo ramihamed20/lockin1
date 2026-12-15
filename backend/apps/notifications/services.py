@@ -11,6 +11,7 @@ from apps.community.selectors import discussion_for_user
 from platform_core.events import publish_after_commit
 
 from .events import NotificationCreated
+from .localized_copy import localized_notification_copy
 from .models import Notification, NotificationCounter, NotificationDelivery, NotificationPreference
 
 
@@ -50,6 +51,9 @@ def create_notification(
         return None, False
     if target_route and (not target_route.startswith("/") or target_route.startswith("//")):
         raise ValueError("Notification routes must be safe application-relative paths.")
+    title, body = localized_notification_copy(
+        template_key, recipient.preferred_language, title, body
+    )
     counter, _ = NotificationCounter.objects.select_for_update().get_or_create(user=recipient)
     notification, created = Notification.objects.get_or_create(
         recipient=recipient,

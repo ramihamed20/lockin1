@@ -234,7 +234,8 @@ async function focusAccountPassword(page) {
   // default section.
   await expect(tab).toBeVisible();
   await tab.click();
-  const field = page.locator(".page-shell input[type='password']").first();
+  await page.getByRole("button", { name: "Change password", exact: true }).click();
+  const field = page.locator("#settings-password input[type='password']").first();
   await expect(field).toBeVisible();
   await field.scrollIntoViewIfNeeded();
   await focusField(page, field);

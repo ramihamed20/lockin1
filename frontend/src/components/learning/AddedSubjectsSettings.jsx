@@ -3,7 +3,7 @@ import { catalogWorkspaceApi } from "../../api/catalogWorkspace.js";
 import { ErrorPanel, LoadingPanel } from "../ui/index.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 import { formatDate } from "../../lib/i18n.js";
-import { clearCatalogMaterialsCache } from "../../hooks/useCatalogMaterials.js";
+import { useNavigationCache } from "../../hooks/navigationData.js";
 
 // The server decides; this only avoids asking on behalf of every other year.
 export function canAddSubjects(user) {
@@ -16,6 +16,7 @@ export function canAddSubjects(user) {
  */
 export default function AddedSubjectsSettings() {
   const { t } = useI18n();
+  const cache = useNavigationCache();
   const [state, setState] = useState(null);
   const [history, setHistory] = useState([]);
   const [loadError, setLoadError] = useState("");
@@ -35,11 +36,11 @@ export default function AddedSubjectsSettings() {
       setState(payload);
       setHistory(requests.results || []);
       // An approved swap changes the directory; Materials must not show a cached one.
-      clearCatalogMaterialsCache();
+      cache?.invalidate(key => key.startsWith("catalog:") || key.startsWith("questions:"));
     } catch {
       setLoadError(t("subjects.loadFailed"));
     }
-  }, [t]);
+  }, [cache, t]);
 
   useEffect(() => { load(); }, [load]);
 

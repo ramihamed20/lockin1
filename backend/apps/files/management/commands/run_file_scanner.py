@@ -27,7 +27,11 @@ class Command(BaseCommand):
         self.stdout.write(
             f"File scanner running with batch size {batch_size} every {interval} seconds."
         )
+        from django.db import close_old_connections
+
         while not stopped.is_set():
+            if not run_once:
+                close_old_connections()
             recovered = recover_stale_scans()
             processed = 0
             while processed < batch_size and process_one_scan():
@@ -36,4 +40,5 @@ class Command(BaseCommand):
                 self.stdout.write(f"Recovered {recovered}; processed {processed} file(s).")
             if run_once:
                 return
+            close_old_connections()
             stopped.wait(interval)

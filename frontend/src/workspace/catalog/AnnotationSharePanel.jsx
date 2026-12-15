@@ -215,7 +215,7 @@ export function AnnotationSharePanel({ open, onClose, documentId, getSnapshot, d
   const mine = list.shares.find((share) => share.id === list.mineId) || null;
 
   return (
-    <div className={`confirm-backdrop marks-backdrop${presence.closing ? " is-closing" : ""}`} inert={presence.closing ? "" : undefined} aria-hidden={presence.closing || undefined}>
+    <div ref={presence.ref} className={`confirm-backdrop marks-backdrop${presence.closing ? " is-closing" : ""}`} inert={presence.closing ? "" : undefined} aria-hidden={presence.closing || undefined}>
       <button className="confirm-backdrop-dismiss" type="button" tabIndex={-1} aria-label={t("common.close")} onClick={onClose} />
       <div className="confirm-dialog marks-panel" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialogRef} tabIndex={-1}>
         <header className="marks-panel__head">

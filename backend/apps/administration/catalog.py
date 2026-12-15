@@ -16,6 +16,8 @@ class Capability:
     SUBSCRIPTIONS_MANAGE = "subscriptions.manage"
     PAYMENTS_VIEW = "payments.view"
     PAYMENTS_MANAGE = "payments.manage"
+    WALLET_RESTRICT = "wallet.restrict"
+    WALLET_RELEASE = "wallet.release"
     ACHIEVEMENTS_VIEW = "achievements.view"
     ACHIEVEMENTS_MANAGE = "achievements.manage"
     NOTIFICATIONS_VIEW = "notifications.view"
@@ -28,6 +30,9 @@ class Capability:
     CONFIGURATION_MANAGE = "configuration.manage"
     ACTIONS_EXECUTE = "operational_actions.execute"
     ROLES_MANAGE = "operational_roles.manage"
+    STUDY_PLAN_VIEW = "study_plan.view"
+    STUDY_PLAN_MANAGE = "study_plan.manage"
+    STUDY_PLAN_ROLLOUT = "study_plan.rollout"
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +63,16 @@ CAPABILITIES = tuple(
         (Capability.SUBSCRIPTIONS_MANAGE, "Manage subscriptions", "Manage subscription state."),
         (Capability.PAYMENTS_VIEW, "View payments", "Read payment operations data."),
         (Capability.PAYMENTS_MANAGE, "Manage payments", "Perform approved payment operations."),
+        (
+            Capability.WALLET_RESTRICT,
+            "Restrict wallet activity",
+            "Freeze a wallet or request release.",
+        ),
+        (
+            Capability.WALLET_RELEASE,
+            "Approve wallet release",
+            "Independently authorize unfreezing.",
+        ),
         (Capability.ACHIEVEMENTS_VIEW, "View achievements", "Read achievement operations data."),
         (Capability.ACHIEVEMENTS_MANAGE, "Manage achievements", "Manage achievement definitions."),
         (Capability.NOTIFICATIONS_VIEW, "View notifications", "Read notification operations data."),
@@ -81,6 +96,21 @@ CAPABILITIES = tuple(
             Capability.ROLES_MANAGE,
             "Manage operational roles",
             "Assign least-privilege operational roles.",
+        ),
+        (
+            Capability.STUDY_PLAN_VIEW,
+            "View Study Plan operations",
+            "Read Study Plan cohorts, configs, difficulty ratings and aggregate metrics.",
+        ),
+        (
+            Capability.STUDY_PLAN_MANAGE,
+            "Manage Study Plan configuration",
+            "Manage exams, sheet difficulty, planner configs and AI settings.",
+        ),
+        (
+            Capability.STUDY_PLAN_ROLLOUT,
+            "Control Study Plan rollout",
+            "Toggle Study Plan cohort rollout, shadow mode and kill switches.",
         ),
     )
 )
@@ -111,6 +141,8 @@ ROLE_CAPABILITIES: dict[str, frozenset[str]] = {
             Capability.ASSESSMENTS_MANAGE,
             Capability.ANALYTICS_VIEW,
             Capability.REPORTS_EXPORT,
+            Capability.STUDY_PLAN_VIEW,
+            Capability.STUDY_PLAN_MANAGE,
         }
     ),
     "moderator": frozenset(
@@ -135,7 +167,12 @@ ROLE_CAPABILITIES: dict[str, frozenset[str]] = {
         }
     ),
     "analytics_viewer": frozenset(
-        {Capability.OVERVIEW_VIEW, Capability.ANALYTICS_VIEW, Capability.REPORTS_EXPORT}
+        {
+            Capability.OVERVIEW_VIEW,
+            Capability.ANALYTICS_VIEW,
+            Capability.REPORTS_EXPORT,
+            Capability.STUDY_PLAN_VIEW,
+        }
     ),
 }
 

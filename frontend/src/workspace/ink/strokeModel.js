@@ -275,7 +275,7 @@ export function smoothStrokePoints(points, smoothing = .5) {
     const duration = Math.max(1, finite(next.t, index + 1) - finite(previous.t, index - 1));
     const velocity = (pointDistance(previous, point) + pointDistance(point, next)) / duration;
     const strength = clamp(finite(smoothing, .5), 0, 1);
-    const smoothingAmount = (.04 + strength * .1) + clamp(velocity / 2.4, 0, 1) * (.1 + strength * .2);
+    const smoothingAmount = (.18 + strength * .26) + clamp(velocity / 1.8, 0, 1) * (.18 + strength * .28);
     const centerX = (previous.x + point.x * 2 + next.x) / 4;
     const centerY = (previous.y + point.y * 2 + next.y) / 4;
     smoothed.push({ ...point, x: point.x + (centerX - point.x) * smoothingAmount, y: point.y + (centerY - point.y) * smoothingAmount });
@@ -395,7 +395,40 @@ export function strokeOutlinePathRange(points, radii, fromIndex = 0, toPage = ID
   if (!Array.isArray(points) || points.length < 2 || start >= points.length) return "";
   // An appended range starts on the last sample already painted, so it joins it.
   const first = Math.max(0, start - 1);
-  const write = (x, y) => `${format(x * toPage.x)} ${format(y * toPage.y)}`;
+  const write = (x, y) => `${format(x)} ${format(y)}`;
+  // Drop only truly collinear edge vertices (< 0.015 page units) so curved
+  // handwriting keeps full silhouette fidelity without faceted micro-flats.
+  const simplifyEdge = (edge) => {
+    if (edge.length <= 2) return edge;
+    const kept = [edge[0]];
+    for (let index = 1; index < edge.length - 1; index += 1) {
+      const start = kept[kept.length - 1];
+      const point = edge[index];
+      const end = edge[index + 1];
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const lenSq = dx * dx + dy * dy;
+      const dist = lenSq < 1e-12
+        ? Math.hypot(point.x - start.x, point.y - start.y)
+        : Math.abs((point.x - start.x) * dy - (point.y - start.y) * dx) / Math.sqrt(lenSq);
+      if (dist >= .028) kept.push(point);
+    }
+    kept.push(edge[edge.length - 1]);
+    return kept;
+  };
+  const traceCurvedEdge = (edge, leadCommand) => {
+    const pts = simplifyEdge(edge);
+    if (pts.length === 2) return `${leadCommand}${write(pts[0].x, pts[0].y)} L${write(pts[1].x, pts[1].y)}`;
+    let out = `${leadCommand}${write(pts[0].x, pts[0].y)}`;
+    out += ` L${write((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2)}`;
+    for (let index = 1; index < pts.length - 1; index += 1) {
+      const curr = pts[index];
+      const next = pts[index + 1];
+      out += ` Q${write(curr.x, curr.y)} ${write((curr.x + next.x) / 2, (curr.y + next.y) / 2)}`;
+    }
+    const last = pts[pts.length - 1];
+    return `${out} L${write(last.x, last.y)}`;
+  };
   // Unit direction and length of the segment that ends at each index.
   const directions = [];
   let lastDirection = null;
@@ -412,11 +445,11 @@ export function strokeOutlinePathRange(points, radii, fromIndex = 0, toPage = ID
   let right = [];
   const offset = (index, normalX, normalY, distance) => {
     const point = points[index];
-    left.push(write(point.x + normalX * distance, point.y + normalY * distance));
-    right.push(write(point.x - normalX * distance, point.y - normalY * distance));
+    left.push({ x: (point.x + normalX * distance) * toPage.x, y: (point.y + normalY * distance) * toPage.y });
+    right.push({ x: (point.x - normalX * distance) * toPage.x, y: (point.y - normalY * distance) * toPage.y });
   };
   const closeStrip = () => {
-    if (left.length >= 2) path += `M${left.join(" L")} L${right.reverse().join(" L")} Z`;
+    if (left.length >= 2) path += `${traceCurvedEdge(left, "M")} ${traceCurvedEdge(right.reverse(), "L")} Z`;
     left = [];
     right = [];
   };
@@ -812,30 +845,56 @@ export function eraseStrokeWithPath(annotation, eraserStart, eraserEnd, radius, 
 }
 
 /**
+ * Precomputes the scaled eraser polyline and its spatial segment index once
+ * per frame so an eraser drag touching dozens of strokes never rebuilds the
+ * same index repeatedly.
+ */
+export function prepareEraserPolyline(eraserPoints, radius, scale = IDENTITY_SCALE) {
+  const pagePath = Array.isArray(eraserPoints) ? eraserPoints.filter((point) => Number.isFinite(point?.x) && Number.isFinite(point?.y)) : [];
+  if (!pagePath.length) return null;
+  const identity = isIdentityScale(scale);
+  const path = identity ? pagePath : pagePath.map((point) => scalePoint(point, scale));
+  const eraserIndex = createEraserPathIndex(path, radius);
+  const maskCount = Math.max(1, Math.ceil((pagePath.length - 1) / 95));
+  const precisionErasures = [];
+  for (let index = 0; index < maskCount; index += 1) {
+    const start = index * 95;
+    precisionErasures.push({ radius, points: pagePath.slice(start, start + 96).map(({ x, y }) => ({ x, y })) });
+  }
+  return { pagePath, identity, path, eraserIndex, maskCount, precisionErasures };
+}
+
+/**
  * Clips a stroke against a complete eraser drag in one pass. Recomputing from
  * the immutable source prevents fragment point counts from growing on every
  * pointer sample and keeps precision, segment, and stroke modes deterministic.
  */
-export function eraseStrokeWithPolyline(annotation, eraserPoints, radius, mode = String(ERASER_MODE.PRECISION), idFactory = () => `${annotation.id}-split`, scale = IDENTITY_SCALE) {
+export function eraseStrokeWithPolyline(annotation, eraserPoints, radius, mode = String(ERASER_MODE.PRECISION), idFactory = () => `${annotation.id}-split`, scale = IDENTITY_SCALE, prepared = null) {
   if (!annotation || !["pen", "pencil", "highlighter"].includes(annotation.type)) return { changed: false, fragments: [annotation] };
-  const pagePath = Array.isArray(eraserPoints) ? eraserPoints.filter((point) => Number.isFinite(point?.x) && Number.isFinite(point?.y)) : [];
-  if (!pagePath.length) return { changed: false, fragments: [annotation] };
+  const built = prepared || prepareEraserPolyline(eraserPoints, radius, scale);
+  if (!built) return { changed: false, fragments: [annotation] };
   // Hit-testing and clipping run in eraser space, where the tip is a circle.
   // Stored masks and fragments stay in page units.
-  const identity = isIdentityScale(scale);
-  const path = identity ? pagePath : pagePath.map((point) => scalePoint(point, scale));
+  const { pagePath, identity, eraserIndex, maskCount } = built;
   const stroke = identity ? annotation : strokeInEraserSpace(annotation, scale);
-  const eraserIndex = createEraserPathIndex(path, radius);
-  if (!strokeIntersectsEraserIndex(stroke, eraserIndex, radius)) return { changed: false, fragments: [annotation] };
+  if (!prepared && !strokeIntersectsEraserIndex(stroke, eraserIndex, radius)) return { changed: false, fragments: [annotation] };
+  if (prepared && !prepared.knownIntersecting && !strokeIntersectsEraserIndex(stroke, eraserIndex, radius)) return { changed: false, fragments: [annotation] };
   if (mode === ERASER_MODE.STROKE) return { changed: true, fragments: [] };
-  if (mode === ERASER_MODE.PRECISION && (annotation.erasures?.length || 0) < 32) {
-    // A centerline cut removes the whole width of a stroke when the tip touches
-    // its edge. Mask the exact swept area while retaining the original ink.
-    const simplified = simplifyStrokePoints(path, Math.max(.75, radius * .2));
-    const stride = Math.max(1, Math.ceil(simplified.length / 96));
-    const samples = simplified.filter((_, index) => index % stride === 0 || index === simplified.length - 1)
-      .map((point) => (identity ? { x: point.x, y: point.y } : { x: point.x / scale.x, y: point.y / scale.y }));
-    const erasures = [...(annotation.erasures || []), { radius, points: samples }];
+  const previousErasures = annotation.erasures || [];
+  if (mode === ERASER_MODE.PRECISION && previousErasures.length + maskCount <= 32) {
+    // Neighbouring masks share an endpoint. Keeping the samples in order
+    // prevents a long drag from moving or restoring an earlier erased area.
+    const erasures = prepared?.precisionErasures
+      ? [...previousErasures, ...prepared.precisionErasures]
+      : (() => {
+          const next = [...previousErasures];
+          for (let index = 0; index < maskCount; index += 1) {
+            const start = index * 95;
+            const points = pagePath.slice(start, start + 96).map(({ x, y }) => ({ x, y }));
+            next.push({ radius, points });
+          }
+          return next;
+        })();
     return { changed: true, fragments: [{ ...annotation, erasures }] };
   }
   const scaledFragments = mode === ERASER_MODE.SEGMENT

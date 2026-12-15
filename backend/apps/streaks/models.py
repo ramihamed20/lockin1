@@ -10,7 +10,7 @@ class StreakPolicy(models.Model):
     version = models.PositiveSmallIntegerField()
     title = models.CharField(max_length=120)
     qualifying_activity_types = models.JSONField(default=list)
-    boundary_timezone = models.CharField(max_length=64, default="UTC")
+    boundary_timezone = models.CharField(max_length=64, default="Africa/Tripoli")
     grace_days = models.PositiveSmallIntegerField(default=0)
     freeze_tokens_enabled = models.BooleanField(default=False)
     recovery_window_days = models.PositiveSmallIntegerField(default=0)

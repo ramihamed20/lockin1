@@ -1,0 +1,16 @@
+.wallet-admin{max-width:none;padding:0}.wallet-admin-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.wallet-admin-metrics strong{font-size:1.35rem;overflow-wrap:anywhere}.wallet-admin-tabs{display:flex;gap:8px;flex-wrap:wrap}.wallet-admin-tabs button{text-transform:capitalize}.wallet-admin-form{display:grid;gap:10px;padding:12px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px}.wallet-admin-note{font-size:.85rem;opacity:.8}.wallet-admin small,.wallet-admin code{overflow-wrap:anywhere}.wallet-admin code{user-select:all}.wallet-admin h3{margin:0;font-size:1rem}
+.wallet-trial-balance {
+  inline-size: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  margin-block-start: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-trial-balance th,
+.wallet-trial-balance td {
+  padding: 0.55rem 0.35rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+  border-block-end: 1px solid var(--border);
+}

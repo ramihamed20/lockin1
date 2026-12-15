@@ -205,7 +205,7 @@ test("erasing across a dense page stays responsive and undoes exactly", async ({
   await page.getByRole("button", { name: /Normal Study/ }).click();
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 30_000 });
   const inkOnPageOne = page.locator('[data-pdf-page="1"] .workspace-v2-annotation-layer [data-annotation-type="pen"]');
-  const eraseMasksOnPageOne = page.locator('[data-pdf-page="1"] .workspace-v2-annotation-layer mask[id^="workspace-erase-"]');
+  const eraseMasksOnPageOne = page.locator('[data-pdf-page="1"] .workspace-v2-annotation-layer mask[id*="-erase-"]');
   await expect.poll(async () => inkOnPageOne.count(), { timeout: 30_000 }).toBe(100);
   const before = await inkOnPageOne.count();
 

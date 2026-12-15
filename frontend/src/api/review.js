@@ -65,9 +65,10 @@ export const reviewApi = {
     return payload;
   },
 
-  async getSubject(subjectKey, userId = "") {
+  /** @param {string} subjectKey @param {string} [userId] @param {{ signal?: AbortSignal }} [options] */
+  async getSubject(subjectKey, userId = "", { signal } = {}) {
     const payload = objectPayload(
-      await reviewRead(`/review-bank/subjects/${encodeURIComponent(subjectKey)}`, userId, `subject:${subjectKey}`),
+      await reviewRead(`/review-bank/subjects/${encodeURIComponent(subjectKey)}`, userId, `subject:${subjectKey}`, { signal }),
       "The subject review response was incomplete."
     );
     if (!Array.isArray(payload.results) || typeof payload.count !== "number") {
@@ -119,9 +120,10 @@ export const reviewApi = {
     );
   },
 
-  async getWeeklyRecall(userId = "") {
+  /** @param {string} [userId] @param {{ signal?: AbortSignal }} [options] */
+  async getWeeklyRecall(userId = "", { signal } = {}) {
     return objectPayload(
-      await reviewRead("/weekly-recall", userId, "weekly"),
+      await reviewRead("/weekly-recall", userId, "weekly", { signal }),
       "The Weekly Recall response was incomplete."
     );
   },

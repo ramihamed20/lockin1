@@ -1,5 +1,6 @@
 import { ApiError, request } from "./client.js";
 import { uploadWithProgress } from "./personalSheets.js";
+import { generateIdempotencyKey } from "./pagination.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Only a same-origin managed-file view, which Django authorizes per request.
@@ -127,7 +128,7 @@ export const practiceApi = {
    */
   async check(setId, slideId, answer) {
     const payload = await request(`/catalog/practice/${encodeURIComponent(setId)}/slides/${encodeURIComponent(slideId)}/check`, {
-      method: "POST", retryable: true, body: { answer }
+      method: "POST", retryable: true, body: { answer, attempt_key: generateIdempotencyKey() }
     });
     return {
       correct: payload?.correct === true,

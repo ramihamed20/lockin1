@@ -1,4 +1,22 @@
-# Curated study companion
+# Starmo and Starsea in Focus
+
+In Page Awareness 1.0, opening either character starts an AI chat. The active
+reader pane supplies the published version, PDF file, edition, view and
+physical page. The gateway receives bounded text from that page and recent
+turns from the same file. Responses label page-supported material and
+supplementary academic knowledge separately. Scans without a matching
+transcription display a text-availability message.
+
+Reader chat requires premium access, the existing student AI approval and
+provider gates, and a license that permits processing by that provider. Set
+`STARMO_APPROVED_PDF_CHECKSUMS` to the comma-separated SHA-256 values of PDFs
+with confirmed permission. An empty list permits zero PDFs. Export-blocked PDFs
+remain ineligible and a replacement PDF requires its own checksum approval.
+
+## Historical curated Study Companion
+
+The following describes the retired reader experience. Its database records
+and historical authoring interfaces are retained.
 
 Implemented for published catalog PDFs in the Focus reader. This version uses reviewed content authored by staff; it makes no AI-provider calls and does not enable the reserved `ai.assistance` entitlement. Student access follows the existing catalog and `focus.workspace` permissions.
 

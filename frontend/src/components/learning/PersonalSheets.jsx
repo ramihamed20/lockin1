@@ -621,7 +621,7 @@ function AddPersonalSheetDialog({ open, materialSlug, existingTitles, initialFil
     : fraction >= 1 ? t("personalSheets.saving") : t("personalSheets.uploading", { percent: formatNumber(percent) });
 
   return (
-    <div className={`confirm-backdrop personal-add-backdrop${presence.closing ? " is-closing" : ""}`} inert={presence.closing ? "" : undefined} aria-hidden={presence.closing || undefined}>
+    <div ref={presence.ref} className={`confirm-backdrop personal-add-backdrop${presence.closing ? " is-closing" : ""}`} inert={presence.closing ? "" : undefined} aria-hidden={presence.closing || undefined}>
       <button className="confirm-backdrop-dismiss" type="button" tabIndex={-1} aria-label={t("common.close")} disabled={busy} onClick={cancel} />
       <form className="confirm-dialog personal-add" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialogRef} tabIndex={-1} onSubmit={submit} noValidate>
         <header className="personal-add__head">

@@ -167,7 +167,20 @@ def _briefing(reminder: StudyReminder, now: datetime) -> dict[str, str] | None:
         from apps.study_plans.reminders import daily_plan_briefing
 
         plan = daily_plan_briefing(user=user, today=local.date())
-    if count and plan:
+    deadline_days = plan.get("upcoming_exam_days") if plan else None
+    deadline = ""
+    if isinstance(deadline_days, int) and 0 <= deadline_days <= 3:
+        if deadline_days == 0:
+            deadline = "موعد هدفك اليوم." if arabic else "Your target date is today."
+        elif deadline_days == 1:
+            deadline = "موعد هدفك غدًا." if arabic else "Your target date is tomorrow."
+        else:
+            deadline = (
+                f"موعد هدفك خلال {deadline_days} أيام."
+                if arabic
+                else f"Your target date is in {deadline_days} days."
+            )
+    if count and plan and plan["count"] > 0:
         body_ar = (
             f"لديك {plan['count']} مهام دراسية ({plan['minutes']} دقيقة) "
             f"و{count} أسئلة للمراجعة. ابدأ بما يناسبك."
@@ -179,31 +192,50 @@ def _briefing(reminder: StudyReminder, now: datetime) -> dict[str, str] | None:
         return {
             "template_key": "study.reminder",
             "title": "خطتك ومراجعتك اليوم" if arabic else "Your plan and review today",
-            "body": body_ar if arabic else body_en,
+            "body": " ".join(part for part in (body_ar if arabic else body_en, deadline) if part),
             "target_route": "/study-plan",
         }
     if count:
         return {
             "template_key": "study.review",
-            "title": "مراجعة قصيرة تثبّت معلوماتك" if arabic else "A little review helps it stick",
-            "body": f"لديك {count} أسئلة جاهزة في بنك المراجعة. ابدأ ببضعة أسئلة اليوم."
-            if arabic
-            else f"{count} questions are ready in your Review Bank. Try a few today.",
+            "title": "مراجعتك جاهزة" if arabic else "Your review is ready",
+            "body": " ".join(
+                part
+                for part in (
+                    f"عدد الأسئلة الجاهزة للمراجعة: {count}. افتح بنك المراجعة."
+                    if arabic
+                    else f"Questions ready for review: {count}. Open your Review Bank.",
+                    deadline,
+                )
+                if part
+            ),
             "target_route": "/review",
         }
     if not reminder.study_enabled or already_studied:
         return None
-    if plan:
+    if plan and plan["count"] > 0:
         return {
             "template_key": "study.reminder",
             "title": "خطتك الدراسية اليوم" if arabic else "Your study plan today",
-            "body": (
-                f"لديك {plan['count']} مهام، نحو {plan['minutes']} دقيقة. ابدأ خطوتك التالية."
-                if arabic
-                else (
-                    f"{plan['count']} tasks, about {plan['minutes']} minutes. Start your next step."
+            "body": " ".join(
+                part
+                for part in (
+                    f"المهام المتبقية اليوم: {plan['count']}، "
+                    f"والوقت المقدّر {plan['minutes']} دقيقة."
+                    if arabic
+                    else f"Remaining tasks today: {plan['count']}. "
+                    f"Estimated time: {plan['minutes']} min.",
+                    deadline,
                 )
+                if part
             ),
+            "target_route": "/study-plan",
+        }
+    if deadline:
+        return {
+            "template_key": "study.reminder",
+            "title": "موعد هدفك الدراسي" if arabic else "Your study deadline",
+            "body": deadline,
             "target_route": "/study-plan",
         }
     return {

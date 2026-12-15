@@ -18,6 +18,7 @@ from apps.content.models import (
 from apps.education.models import AcademicProgram, EducationNode, StudentCohort
 from apps.education.services import create_node, set_node_status
 from apps.education.tests.helpers import create_admin, pdf_upload, published_path
+from apps.entitlements.free_access_policy import subject_for_learning_object
 from apps.entitlements.models import EntitlementDefinition, EntitlementGrant
 from apps.files.services import create_managed_file
 
@@ -27,13 +28,17 @@ pytestmark = pytest.mark.django_db
 
 
 def grant_focus(user: User) -> None:
-    EntitlementGrant.objects.create(
-        user=user,
-        entitlement=EntitlementDefinition.objects.get(code="focus.workspace"),
-        source_type=EntitlementGrant.SourceType.MANUAL,
-        source_id=uuid4(),
-        starts_at=timezone.now() - timedelta(minutes=1),
-    )
+    for code in ("focus.workspace", "content.premium"):
+        definition, _ = EntitlementDefinition.objects.get_or_create(
+            code=code, defaults={"title": code, "description": code}
+        )
+        EntitlementGrant.objects.create(
+            user=user,
+            entitlement=definition,
+            source_type=EntitlementGrant.SourceType.MANUAL,
+            source_id=uuid4(),
+            starts_at=timezone.now() - timedelta(minutes=1),
+        )
 
 
 def client_for(user: User) -> APIClient:
@@ -90,7 +95,7 @@ def test_catalog_resolver_enforces_cohort_entitlement_and_publication() -> None:
     assert denied_entitlement.status_code == 403
 
 
-@override_settings(COHORT_CONTENT_ENFORCEMENT=True)
+@override_settings(COHORT_CONTENT_ENFORCEMENT=True, FREE_ACCESS_V1_ENABLED=True)
 def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio() -> None:
     admin = create_admin(email="catalog-materials-admin@example.com")
     institution, subject, _ = published_path(admin=admin)
@@ -121,7 +126,7 @@ def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio()
         slug="dental-anatomy",
         material_slug="catalog-materials-own-dental-anatomy",
     )
-    CatalogSubject.objects.create(
+    other_catalog_subject = CatalogSubject.objects.create(
         cohort=other,
         source_node=other_subject,
         title="Dental Anatomy",
@@ -154,6 +159,7 @@ def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio()
     assert own_directory.status_code == 200
     assert own_directory.json()["results"] == [
         {
+            "id": str(own_subject.pk),
             "slug": own_subject.material_slug,
             "title": "Dental Anatomy",
             "sheets": [
@@ -181,6 +187,9 @@ def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio()
                             "deliverable": True,
                         }
                     ],
+                    "is_free": True,
+                    "is_locked": False,
+                    "access_status": "free",
                 }
             ],
             "cohort": {"program_code": "catalog-materials", "cohort_code": "own", "name": "Own"},
@@ -191,14 +200,56 @@ def test_catalog_materials_are_cohort_scoped_and_published_from_content_studio()
     assert [item["slug"] for item in other_directory.json()["results"]] == [
         "catalog-materials-other-dental-anatomy"
     ]
+    assert other_directory.json()["results"][0]["id"] == str(other_catalog_subject.pk)
+    assert other_directory.json()["results"][0]["sheets"] == []
+    # A targeted lookup must not expand the student's authorized scope.
+    for query in (
+        {"material": own_subject.material_slug},
+        {"material": own_subject.material_slug, "view": "paper"},
+    ):
+        denied_projection = client_for(other_student).get("/api/v1/catalog/materials", query)
+        assert denied_projection.status_code == 200
+        assert denied_projection.json() == {"count": 0, "results": []}
+    # The fast directory has the identical authorized scope and unique sheet
+    # counts but never exposes the detailed sheet records.
+    for account, full in (
+        (own_student, own_directory),
+        (other_student, other_directory),
+        (admin, founder_directory),
+    ):
+        summary = client_for(account).get("/api/v1/catalog/materials?summary=1")
+        assert summary.status_code == 200
+        expected = [
+            {
+                "slug": item["slug"],
+                "title": item["title"],
+                "sheetCount": len(item["sheets"]),
+                "cohort": item["cohort"],
+                "added": item["added"],
+            }
+            for item in full.json()["results"]
+        ]
+        assert summary.json() == {"count": len(expected), "results": expected}
+
     assert forbidden.status_code == 403
     assert {
         own_subject.material_slug,
         "catalog-materials-other-dental-anatomy",
     } <= {item["slug"] for item in founder_directory.json()["results"]}
 
+    # A free-sheet flag must agree with actual reader authorization before
+    # quarantine. No paid entitlement is granted to this fixture student.
+    assert subject_for_learning_object(sheet) == own_subject
+    reader_url = f"/api/v1/catalog/documents/{document.material_slug}/{document.sheet_slug}"
+    free_reader = client_for(own_student).get(reader_url)
+    assert free_reader.status_code == 200
+    assert free_reader.json()["document"]["is_free_preview"] is True
+    assert free_reader.json()["document"]["allow_export"] is False
+    assert client_for(other_student).get(reader_url).status_code == 403
+
     document.managed_file.scan_status = document.managed_file.ScanStatus.QUARANTINED
     document.managed_file.save(update_fields=("scan_status",))
+    assert client_for(other_student).get(reader_url).status_code == 403
     unavailable_directory = client_for(own_student).get("/api/v1/catalog/materials")
     unavailable_resolver = client_for(own_student).get(
         f"/api/v1/catalog/documents/{document.material_slug}/{document.sheet_slug}"

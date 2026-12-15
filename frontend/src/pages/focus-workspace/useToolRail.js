@@ -40,17 +40,37 @@ export function useToolRail({ railRef, listRef, indicatorRef, activeTool }) {
     const rail = railRef.current;
     const button = rail?.querySelector(`[data-workspace-tool="${activeTool}"]`);
     if (!rail || !button) return;
-    const track = rail.getBoundingClientRect();
-    const target = button.getBoundingClientRect();
-    // Scroll no further than needed: on a 390px phone a fifth tool overflows
-    // by ten pixels, and any margin on top would slide Pen under Back.
-    const margin = 0;
-    const delta = target.left < track.left + margin
-      ? target.left - track.left - margin
-      : target.right > track.right - margin ? target.right - track.right + margin : 0;
-    if (!delta) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    rail.scrollBy({ left: delta, behavior: still ? "auto" : "smooth" });
+    const reveal = (resizing = false) => {
+      const track = rail.getBoundingClientRect();
+      const target = button.getBoundingClientRect();
+      let delta = target.left < track.left
+        ? target.left - track.left
+        : target.right > track.right ? target.right - track.right : 0;
+      // Reclaim the leading writing tools when the viewport grows enough to
+      // show them together with the active tool. Do not override manual swipes.
+      const pen = rail.querySelector('[data-workspace-tool="pen"]')?.getBoundingClientRect();
+      const rtl = window.getComputedStyle(rail).direction === "rtl";
+      if (resizing && pen) {
+        const span = Math.max(pen.right, target.right) - Math.min(pen.left, target.left);
+        if (span <= track.width + 10) {
+          delta = rtl
+            ? Math.max(0, Math.max(pen.right, target.right) - track.right)
+            : Math.min(0, Math.min(pen.left, target.left) - track.left);
+        }
+      }
+      if (!delta) return;
+      const still = resizing || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      rail.scrollBy({ left: delta, behavior: still ? "instant" : "smooth" });
+    };
+    reveal();
+    let previousWidth = rail.clientWidth;
+    const observer = new window.ResizeObserver(() => {
+      if (rail.clientWidth === previousWidth) return;
+      previousWidth = rail.clientWidth;
+      reveal(true);
+    });
+    observer.observe(rail);
+    return () => observer.disconnect();
   }, [activeTool, railRef]);
   // One persistent capsule follows the selected tool. Measuring toolbar chrome
   // here never changes the PDF stage or its viewport/annotation coordinates.

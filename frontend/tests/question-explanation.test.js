@@ -7,7 +7,7 @@ import { readWorkspaceSource } from "./helpers/workspaceSource.js";
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("every question surface uses the one Explanation control", async () => {
-  for (const path of ["../src/pages/PaperWorkspace.jsx", "../src/pages/CatalogFocusWorkspace.jsx", "../src/pages/Questions.jsx", "../src/pages/Review.jsx", "../src/pages/AssessmentResult.jsx"]) {
+  for (const path of ["../src/pages/PaperSession.jsx", "../src/pages/CatalogFocusWorkspace.jsx", "../src/pages/Questions.jsx", "../src/pages/Review.jsx", "../src/pages/AssessmentResult.jsx"]) {
     assert.match(path.endsWith("CatalogFocusWorkspace.jsx") ? await readWorkspaceSource() : await read(path), /<QuestionExplanation /, path);
   }
   // Timed attempts keep explanations until the result is released.

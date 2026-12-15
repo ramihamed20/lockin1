@@ -72,16 +72,62 @@ class PracticeCheckSerializer(StrictSerializer):
     answer = serializers.CharField(
         allow_blank=True, trim_whitespace=False, max_length=ANSWER_MAX_LENGTH * 2
     )
+    attempt_key = serializers.UUIDField(required=False)
+
+
+def _free_practice_set_ids(subjects: list[CatalogSubject]) -> set[UUID]:
+    from apps.entitlements.free_access_policy import (
+        is_free_access_v1_enabled,
+        resolve_free_sheet_ids_for_subjects,
+    )
+
+    if not is_free_access_v1_enabled() or not subjects:
+        return set()
+    free_sheets = resolve_free_sheet_ids_for_subjects(subjects)
+    enabled_subject_ids = [s.id for s in subjects if free_sheets.get(s.id)]
+    if not enabled_subject_ids:
+        return set()
+    first_by_subject: dict[UUID, UUID] = {}
+    for row in (
+        PracticeSet.objects.filter(subject_id__in=enabled_subject_ids, is_published=True)
+        .order_by("position", "title", "id")
+        .values_list("subject_id", "id")
+    ):
+        first_by_subject.setdefault(row[0], row[1])
+    return set(first_by_subject.values())
+
+
+def _require_practice_access(user: User, practice_set: PracticeSet) -> None:
+    from rest_framework.exceptions import PermissionDenied
+
+    from apps.entitlements.free_access_policy import has_question_bank_access
+
+    if has_question_bank_access(user):
+        return
+    subject = practice_set.subject
+    if practice_set.id in _free_practice_set_ids([subject]):
+        return
+    detail: Any = {
+        "message": "An active subscription is required for this practice set.",
+        "code": "subscription_required",
+        "locked": True,
+    }
+    raise PermissionDenied(detail)
 
 
 class PracticeDirectoryView(APIView):
     """Subjects of the student's cohort that have a published set, with those sets."""
 
     def get(self, request: Request) -> Response:
+        from apps.entitlements.free_access_policy import has_question_bank_access
+
         user = _user(request)
+        full_access = has_question_bank_access(user)
         subjects: dict[UUID, dict[str, Any]] = {}
         listed = list(published_sets(user))
         stats = set_stats(user=user, sets=listed)
+        unique_subjects = list({ps.subject.id: ps.subject for ps in listed}.values())
+        free_set_ids = set() if full_access else _free_practice_set_ids(unique_subjects)
         for practice_set in listed:
             subject = practice_set.subject
             entry = subjects.setdefault(
@@ -94,12 +140,17 @@ class PracticeDirectoryView(APIView):
                 },
             )
             slide_count = int(getattr(practice_set, "slide_count", 0))
+            is_free = practice_set.id in free_set_ids
+            is_locked = not full_access and not is_free
             entry["sets"].append(
                 {
                     "id": str(practice_set.id),
                     "title": practice_set.title,
                     "slideCount": slide_count,
                     "stats": stats[practice_set.id],
+                    "is_free": is_free,
+                    "is_locked": is_locked,
+                    "access_status": "full" if full_access else ("free" if is_free else "locked"),
                 }
             )
             entry["slideCount"] += slide_count
@@ -119,6 +170,7 @@ def _open_slide(
     practice_set = visible_set(user=user, set_id=set_id)
     if practice_set is None:
         raise NotFound("Practice set not found.")
+    _require_practice_access(user, practice_set)
     slide = practice_set.slides.filter(id=slide_id).first()
     if slide is None:
         raise NotFound("Slide not found.")
@@ -133,6 +185,7 @@ class PracticeSetView(APIView):
         practice_set = visible_set(user=user, set_id=set_id)
         if practice_set is None:
             raise NotFound("Practice set not found.")
+        _require_practice_access(user, practice_set)
         now = timezone.now()
         progress = progress_by_slide(user=user, practice_set=practice_set)
         return Response(
@@ -181,6 +234,7 @@ class PracticeCheckView(APIView):
             practice_set=practice_set,
             slide=slide,
             typed=serializer.validated_data["answer"],
+            attempt_key=serializer.validated_data.get("attempt_key"),
         )
         return Response(
             {

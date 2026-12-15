@@ -19,14 +19,16 @@ export default function OfflineIndicator({ userId, inline = false }) {
         if (active) setRemaining(status.claims ? Math.max(0, status.claims.exp * 1000 - Date.now()) : 0);
       }
     };
+    const onVisible = () => { if (document.visibilityState === "visible") void update(); };
     const sync = (event) => { if (event.detail?.userId === userId) setState(event.detail.state); };
     void update();
-    const timer = window.setInterval(update, 60_000);
+    const timer = window.setInterval(onVisible, 60_000);
+    document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
     window.addEventListener("lock-in:offline-sync", sync);
     const unsubscribe = subscribeConnection(() => { void update(); });
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener("online", update); window.removeEventListener("offline", update); window.removeEventListener("lock-in:offline-sync", sync); unsubscribe(); };
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("online", update); window.removeEventListener("offline", update); window.removeEventListener("lock-in:offline-sync", sync); unsubscribe(); };
   }, [userId]);
 
   // Sync outcomes are transient notices while online. A failed background sync
@@ -47,5 +49,5 @@ export default function OfflineIndicator({ userId, inline = false }) {
     ? remaining > 0 ? inline ? t("dashboard.offlineAccessRemaining", { duration: t("offline.hoursLeft", { count: Math.floor(remaining / 3_600_000) }) }) : `${t("offline.offline")} · ${t("offline.hoursLeft", { count: Math.floor(remaining / 3_600_000) })}` : t("offline.offline")
     : ["connection", "signin", "access"].includes(state) ? t(`offline.sync.${state}`) : "";
   const tone = !online ? "offline" : "warning";
-  return label ? <span className="offline-indicator" data-tone={tone} role="status">{label}</span> : null;
+  return label ? <span className="offline-indicator" data-tone={tone} data-sync-state={online ? state : undefined} role="status">{label}</span> : null;
 }

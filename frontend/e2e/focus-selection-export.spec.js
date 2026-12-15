@@ -1,7 +1,12 @@
+import { openNormalReader } from "./helpers/openNormalReader.js";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { OPS, getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
+import { withoutServiceWorker } from "./helpers/serviceWorker.js";
+
+// These routed fixtures test the reader, not the browser service worker.
+test.use({ serviceWorkers: "block" });
 
 /**
  * The Focus Workspace's object layer and export path: selecting, moving and
@@ -17,6 +22,7 @@ const STORAGE_PREFIX = "lock-in.catalog-workspace.v1.";
 const PRODUCTION_CSP = "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://www.youtube-nocookie.com; img-src 'self' blob: https://i.ytimg.com; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; style-src-elem 'self'; worker-src 'self' blob:";
 
 async function mockWorkspace(page, { language = "en" } = {}) {
+  await withoutServiceWorker(page);
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     const json = (payload, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(payload) });
@@ -31,8 +37,7 @@ async function mockWorkspace(page, { language = "en" } = {}) {
 async function openWorkspace(page, viewport = { width: 1280, height: 900 }) {
   await page.setViewportSize(viewport);
   await page.addInitScript(() => localStorage.setItem("lock-in.pwa-launch.dismissed-at", String(Date.now())));
-  await page.goto(ROUTE);
-  await page.getByRole("button", { name: /Normal Study|الدراسة العادية/ }).first().click();
+  await openNormalReader(page, ROUTE);
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => page.locator(".workspace-v2-a4-canvas.is-visible").first().evaluate((canvas) => canvas.width > 0)).toBe(true);
 }
@@ -202,7 +207,6 @@ test.describe("text objects", () => {
     await expect.poll(async () => (await saved(page)).find((item) => item.type === "text")?.x).toBeCloseTo(moved.x, 1);
 
     await page.reload();
-    await page.getByRole("button", { name: /Normal Study/ }).click();
     const restored = layer(page).locator('[data-annotation-type="text"]').first();
     await expect(restored).toBeVisible();
     const after = await textPosition(restored);
@@ -246,10 +250,12 @@ test.describe("text objects", () => {
     await page.mouse.dblclick(point.x, point.y);
     const editor = page.getByRole("dialog", { name: "Edit text annotation" });
     await expect(editor).toBeVisible();
+    await expect(toolbar(page)).toHaveCount(0);
     await editor.getByLabel("Annotation text").fill("Edited note");
     await page.getByRole("button", { name: "Save text" }).click();
     await expect(text).toContainText("Edited note");
     expect(await textPosition(text)).toEqual(before);
+    await expect(toolbar(page)).toBeVisible();
   });
 });
 
@@ -612,7 +618,6 @@ test.describe("settings", () => {
     await expect(pageNumber).toHaveAttribute("aria-checked", "false");
     await expect(page.locator(".workspace-v2-page-number")).toHaveCount(0);
     await page.reload();
-    await page.getByRole("button", { name: /Normal Study/ }).click();
     await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(".workspace-v2-page-number")).toHaveCount(0);
     await page.getByRole("button", { name: "More workspace actions" }).click();

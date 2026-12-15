@@ -231,6 +231,19 @@ def _streak_updated(event: StreakUpdated) -> None:
         value=max(event.current_days, 1),
         occurred_at=event.occurred_at,
     )
+    # The achievement engine already notifies the seven-day milestone.
+    # Each additional milestone is sent once per account, not on every activity.
+    if event.current_days in (3, 14, 30):
+        days = event.current_days
+        create_notification(
+            recipient_id=event.user_id,
+            category=Notification.Category.ACHIEVEMENT,
+            template_key=f"study.streak.{days}",
+            title=f"{days}-day study milestone",
+            body=f"You have studied for {days} consecutive days.",
+            deduplication_key=f"study-streak-milestone:{days}",
+            target_route="/progress",
+        )
 
 
 def _xp_awarded(event: XpAwarded) -> None:

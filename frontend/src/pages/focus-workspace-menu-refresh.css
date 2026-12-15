@@ -178,7 +178,8 @@ html.ix-hover .workspace-v2 .workspace-v8-settings :is(.workspace-v2-settings-to
 }
 .workspace-v2 .workspace-v8-settings > .workspace-v8-settings-head {
   min-height: 48px;
-  padding: 4px 6px 0 16px;
+  padding-block: 4px 0;
+  padding-inline: 16px 6px;
   border-bottom: 1px solid var(--fm-border);
 }
 .workspace-v2 .workspace-v8-settings > .workspace-v8-settings-head strong {
@@ -807,11 +808,27 @@ html.ix-hover[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active {
   color: var(--accent-text);
 }
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active > svg {
+  color: var(--accent-text);
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active[data-workspace-tool="pen"] > svg,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button.is-active[data-workspace-tool="highlighter"] > svg {
+  color: var(--workspace-tool-color, var(--accent-text));
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-tool-list > .workspace-v3-tool-button.is-active::after {
+  background: var(--accent);
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v3-quick-color.is-active > span {
+  box-shadow: 0 0 0 2px var(--focus-chrome-surface), 0 0 0 4px var(--accent);
+}
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-tool-indicator {
   border-color: var(--accent-border);
 }
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-control-group.is-exit .workspace-v2-icon-button {
   background: var(--surface-2);
+}
+[dir="rtl"] .workspace-v2 .workspace-v2-toolbar .workspace-v2-control-group.is-exit .workspace-v2-icon-button svg {
+  transform: scaleX(-1);
 }
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-toolbar-actions,
 :root[data-theme] .workspace-v2 .workspace-v2-toolbar .workspace-v2-history {
@@ -1155,25 +1172,195 @@ html.ix-hover[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-i
    never strand tablet or desktop users after hiding their companion. */
 .workspace-v2 .workspace-add-phone-companion { display: flex; }
 
-/* Keep workspace settings small and within the phone viewport. */
-@media (max-width: 600px) {
+/* ==========================================================================
+   Unified multi-device menu sizing (narrow phone, phone, short landscape,
+   tablet/iPad, desktop, and narrow Split View panes).
+   Preserves compact-ink <= 296x368 bounds and >= 44px touch targets.
+   ========================================================================== */
+
+/* Desktop (>= 1200px): comfortable breathing room for menus, editors & settings. */
+@media (min-width: 1200px) {
+  .workspace-v2 .workspace-v2-action-popover:not(.is-search) {
+    width: min(348px, calc(100% - 24px));
+    max-height: min(76dvh, 640px, calc(100% - var(--workspace-toolbar-height, 54px) - 28px));
+  }
+  .workspace-v2 .workspace-v2-action-popover:is(.is-text, .workspace-v6-card-editor) {
+    width: min(384px, calc(100% - 24px));
+  }
+  .workspace-v2 .workspace-v2-action-popover.is-search {
+    width: min(440px, calc(100% - 24px));
+  }
   .workspace-v2 .workspace-v8-settings {
-    box-sizing: border-box;
-    width: min(296px, calc(100vw - 24px));
-    max-width: calc(100vw - 24px);
-    max-height: min(52dvh, calc(100% - var(--workspace-toolbar-height, 54px) - 8px));
+    width: min(376px, calc(100% - 24px));
+    max-height: min(76dvh, 660px, calc(100% - var(--workspace-toolbar-height, 54px) - 28px));
+  }
+  .workspace-v2 .workspace-tabs-menu {
+    width: min(288px, calc(100% - 16px));
   }
 }
 
-/* Release: keep the phone workspace settings inside a compact 296px panel. */
+/* Tablet / iPad (601px - 1199px): balanced proportions for portrait & landscape. */
+@media (min-width: 601px) and (max-width: 1199px) {
+  .workspace-v2 .workspace-v2-action-popover:not(.is-search) {
+    width: min(340px, calc(100% - 24px));
+    max-height: min(72dvh, calc(100% - var(--workspace-toolbar-height, 54px) - 24px - var(--workspace-keyboard-inset, 0px)));
+  }
+  .workspace-v2 .workspace-v2-action-popover:is(.is-text, .workspace-v6-card-editor) {
+    width: min(368px, calc(100% - 24px));
+  }
+  .workspace-v2 .workspace-v2-action-popover.is-search {
+    width: min(400px, calc(100% - 24px));
+  }
+  .workspace-v2 .workspace-v8-settings {
+    width: min(356px, calc(100% - 24px));
+    max-height: min(72dvh, calc(100% - var(--workspace-toolbar-height, 54px) - 24px));
+  }
+  .workspace-v2 .workspace-tabs-menu {
+    width: min(280px, calc(100% - 16px));
+  }
+}
+
+/* Standard Phone (<= 600px): compact anchored popovers that preserve PDF visibility. */
 @media (max-width: 600px) {
+  .workspace-v2 .workspace-v2-action-popover:not(.is-search) {
+    box-sizing: border-box;
+    width: min(304px, calc(100% - 20px));
+    max-width: calc(100% - 16px);
+    max-height: min(62dvh, calc(100% - var(--workspace-toolbar-height, 54px) - 18px - var(--workspace-keyboard-inset, 0px)));
+    border-radius: 16px;
+  }
+  .workspace-v2 .workspace-v2-action-popover:is(.is-text, .workspace-v6-card-editor) {
+    width: min(336px, calc(100% - 16px));
+  }
+  .workspace-v2 .workspace-v2-action-popover.is-search {
+    width: min(352px, calc(100% - 16px));
+    max-height: min(58dvh, calc(100% - var(--workspace-toolbar-height, 54px) - 18px - var(--workspace-keyboard-inset, 0px)));
+  }
+  .workspace-v2 .workspace-v2-action-popover.is-search .workspace-search-field {
+    margin: 10px 10px 4px;
+    min-height: 46px;
+  }
   :root .workspace-v2 .workspace-v8-settings {
     box-sizing: border-box;
     inset-inline-start: auto;
-    inset-inline-end: max(12px, env(safe-area-inset-right));
-    width: min(296px, calc(100vw - 24px));
+    inset-inline-end: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+    width: min(296px, calc(100% - 24px));
     min-width: 0;
-    max-width: min(296px, calc(100vw - 24px));
-    max-height: min(52dvh, calc(100dvh - var(--workspace-toolbar-height, 54px) - 24px));
+    max-width: min(296px, calc(100% - 24px));
+    max-height: min(56dvh, calc(100dvh - var(--workspace-toolbar-height, 54px) - 24px - env(safe-area-inset-bottom)));
+  }
+  .workspace-v2 .workspace-tabs-menu {
+    width: min(260px, calc(100% - 16px));
+  }
+}
+
+/* Ultra-narrow Phone (<= 399px, e.g. iPhone SE / 360px Android). */
+@media (max-width: 399px) {
+  .workspace-v2 .workspace-v2-action-popover:not(.is-search) {
+    width: min(286px, calc(100% - 16px));
+    max-height: min(58dvh, calc(100% - var(--workspace-toolbar-height, 54px) - 16px - var(--workspace-keyboard-inset, 0px)));
+  }
+  .workspace-v2 .workspace-v2-action-popover:is(.is-text, .workspace-v6-card-editor) {
+    width: min(304px, calc(100% - 16px));
+  }
+  .workspace-v2 .workspace-v2-action-popover.is-search {
+    width: min(320px, calc(100% - 16px));
+    max-height: min(56dvh, calc(100% - var(--workspace-toolbar-height, 54px) - 16px - var(--workspace-keyboard-inset, 0px)));
+  }
+  :root .workspace-v2 .workspace-v8-settings {
+    inset-inline-end: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
+    width: min(284px, calc(100% - 16px));
+    max-width: min(284px, calc(100% - 16px));
+    max-height: min(54dvh, calc(100dvh - var(--workspace-toolbar-height, 54px) - 20px - env(safe-area-inset-bottom)));
+  }
+  .workspace-v2 .workspace-v2-tool-options:not(.is-compact-ink) {
+    width: min(280px, calc(100% - 16px));
+    max-width: min(280px, calc(100% - 16px));
+  }
+  .workspace-v2 .workspace-tabs-menu {
+    width: min(248px, calc(100% - 16px));
+  }
+}
+
+/* Short Landscape (<= 540px height, e.g. rotated phones): anchor cleanly under toolbar & scroll. */
+@media (max-height: 540px) {
+  .workspace-v2 .workspace-v2-action-popover,
+  :root .workspace-v2 .workspace-v8-settings {
+    top: calc(var(--workspace-toolbar-height, 50px) + 6px);
+    bottom: auto;
+    max-height: calc(100dvh - var(--workspace-toolbar-height, 50px) - 14px - env(safe-area-inset-bottom) - var(--workspace-keyboard-inset, 0px));
+  }
+  .workspace-v2 .workspace-v2-tool-options:not(.is-compact-ink) {
+    max-height: calc(100dvh - var(--workspace-toolbar-height, 50px) - 16px - env(safe-area-inset-bottom));
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .workspace-v2 .workspace-v2-tool-options:not(.is-compact-ink) .workspace-v7-panel-body {
+    max-height: calc(100dvh - var(--workspace-toolbar-height, 50px) - 68px - env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+  .workspace-v2 .workspace-v2-action-popover > header,
+  .workspace-v2 .workspace-v8-settings > .workspace-v8-settings-head {
+    min-height: 40px;
+  }
+  .workspace-v2 .workspace-v2-action-popover .workspace-v3-menu-list > button {
+    min-height: 42px;
+    padding-block: 4px;
+  }
+  .workspace-v2 .workspace-v2-action-popover .workspace-v3-menu-list > button:has(small) {
+    min-height: 46px;
+  }
+}
+
+/* Split View panes: never let any menu exceed its own pane width or height. */
+.workspace-split-layout.is-split .workspace-v2 :is(.workspace-v2-action-popover, .workspace-v8-settings, .workspace-v2-tool-options) {
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - var(--workspace-toolbar-height, 54px) - 16px);
+}
+
+@keyframes workspace-selection-ring {
+  from { outline-offset: 7px; scale: .86; }
+  to { outline-offset: 3px; scale: 1; }
+}
+
+@keyframes workspace-tool-engage {
+  from { scale: .88; translate: 0 2px; }
+  65% { scale: 1.09; translate: 0 -1px; }
+  to { scale: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-lockin-motion="reduced"]) .workspace-v2 {
+    & :is(.workspace-v3-tool-button.is-active, .workspace-v4-pen-profiles button[aria-pressed="true"]) > :is(svg, .workspace-v4-nib),
+    & .workspace-v3-quick-color[aria-pressed="true"] > span,
+    & .workspace-tab.is-active > button[role="tab"] > svg {
+      animation: workspace-tool-engage 270ms var(--fx-spring) both;
+    }
+
+    & .workspace-v2-color-swatch[aria-pressed="true"]::before {
+      animation: workspace-selection-ring 210ms var(--fx-spring) both;
+    }
+
+    & :is(.workspace-v8-settings-panel, .workspace-v2-mode-card.is-active-study, .workspace-v2-checkpoint-dock, .workspace-tabs-picker-list) {
+      animation: workspace-glass-content 210ms var(--fx-spring) both;
+    }
+
+    & :is(.workspace-v2-mode-dialog, .workspace-v2-quiz-dialog, .workspace-v2-quiz-result, .workspace-tabs-picker) {
+      animation: workspace-glass-in 290ms var(--fx-spring) both;
+    }
+
+    & .workspace-tabs-backdrop {
+      animation: workspace-v7-insert 210ms ease-out both;
+    }
+
+    & .workspace-tabs-backdrop[data-exiting] {
+      pointer-events: none;
+      animation: workspace-v7-insert 160ms ease-in reverse both;
+    }
+
+    & .workspace-tabs-backdrop[data-exiting] > .workspace-tabs-picker {
+      animation: workspace-glass-out 160ms ease-in both;
+    }
   }
 }

@@ -115,3 +115,37 @@ Backup retention, deletion, residency, legal hold, and encryption-key ownership 
 operations approval. Restrict backup read/restore roles, log every restore, test key recovery, and
 alert on failed/missing/undersized backups and stale restore verification. Backups are not considered
 launch-proven until a matching database/media set has passed the complete restore drill above.
+
+## Financial ledger recovery
+
+Use a proposed database RPO of five minutes and service RTO of two hours for the financial
+system. Measure both against a staging-sized database with the actual hosting and storage
+configuration before committing to these targets. The logical dump remains useful for portable
+recovery. Retain a physical base backup and every WAL segment through the most recent recoverable
+point for the financial RPO.
+
+- Record the PostgreSQL major version, timeline, base backup start and end LSN, and the matching
+  application image digest. Use `pg_basebackup` with WAL streaming, then verify the manifest
+  with `pg_verifybackup`. Use a dedicated backup role with only the replication and storage
+  permissions required by the selected hosting setup.
+- Archive WAL continuously to storage encrypted with a separately controlled key. Design the
+  archive command to acknowledge a segment after its checksum and durable storage are confirmed.
+  Alert on failed archiving, a gap in stored segments, or an oldest unarchived segment age above
+  the RPO. Keep one encrypted off-host copy under distinct credentials and verify key recovery.
+- Use a provisional retention window of 30 days, subject to owner and legal approval. Keep each
+  retained base backup together with the WAL segments and timeline history it needs. Drill restores
+  at least quarterly and after changes to the PostgreSQL major version, archive workflow or keys.
+- Recover into a separate network and data directory with the corresponding PostgreSQL major
+  version. Use `recovery.signal`, a read-only archive retrieval command, and the approved
+  `recovery_target_time` or named restore point. Keep provider ingestion and outgoing notifications
+  fenced throughout recovery. Record the recovered timeline and boundary before making decisions
+  about events after that boundary.
+- Run the wallet subledger and trial balance checks on the isolated restore. Compare wallet and
+  voucher liabilities, pending refunds, and provider clearing with previously retained evidence.
+  Reconcile received provider events against their idempotency keys before redelivery. Keep restored
+  balances read-only until differences are reviewed.
+
+The local synthetic exercise restored a PostgreSQL 18.3 base backup and archived WAL at a named
+target on a separate loopback listener. It recovered a 25,000-millime credit and the matching journal,
+and excluded a later request. This exercise used local test storage. The encrypted off-host copy,
+staging recovery objectives and coordinated media restore need separate verification.
