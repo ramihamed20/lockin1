@@ -8,6 +8,7 @@ import pytest
 from django.utils import timezone
 
 from apps.accounts.tests.helpers import create_user
+from apps.intelligence.flags import GOOGLE_AI_FLAG_KEYS
 from apps.intelligence.models import LearnerConceptState, LearningDecision
 from apps.knowledge.models import CanonicalConcept
 from apps.study_plans.ai_gateway import AICallResult, AIGatewayError
@@ -20,18 +21,19 @@ from apps.study_plans.tests.test_pkg5_ai import _enable_v3_with_ai
 from apps.study_plans.tests.test_v3_curriculum import setup_catalog_plan
 from apps.study_plans.v3_models import MasterySnapshot, PlanRevision, StudyPlan
 from apps.study_plans.v3_services import create_study_plan, save_availability
+from apps.system_configuration.models import ConfigurationEntry
 
 pytestmark = pytest.mark.django_db
 curriculum = fixtures.curriculum
 MESSAGE = "/api/v1/study-plan/v3/assistant/message"
 CONFIRM = "/api/v1/study-plan/v3/assistant/confirm"
-PROVIDER = "apps.study_plans.ai_gateway.call_cloudflare_json"
+PROVIDER = "apps.study_plans.ai_gateway.call_google_json"
 
 
 def _result(reply, action="explain_plan", target="", until_date=""):
     return AICallResult(
         json.dumps({"reply": reply, "action": action, "target": target, "until_date": until_date}),
-        "cloudflare_workers_ai",
+        "google_ai_paid",
         "simulation",
         250,
         90,
@@ -44,6 +46,10 @@ def student(curriculum):
     setup_catalog_plan(curriculum, pages=10)
     user = curriculum["user"]
     _enable_v3_with_ai(user)
+    for flag in ("intelligence_core", *GOOGLE_AI_FLAG_KEYS):
+        ConfigurationEntry.objects.update_or_create(
+            key=flag, defaults={"value": True, "value_type": "boolean"}
+        )
     today = plan_today(profile_for(user))
     subject = curriculum["subject"]
     plan = create_study_plan(
@@ -59,8 +65,11 @@ def student(curriculum):
 
 def test_simulation_current_plan_learning_changes_and_followups(student, curriculum, settings):
     settings.STUDY_PLAN_CONTEXT_AI_APPROVED = True
-    settings.STUDY_PLAN_AI_ACCOUNT_ID = "simulation-account"
-    settings.STUDY_PLAN_AI_API_TOKEN = "simulation-token"
+    settings.STUDY_PLAN_GOOGLE_PAID_APPROVED = True
+    settings.STUDY_PLAN_GOOGLE_API_KEY = "simulation-paid-key"
+    settings.STUDY_PLAN_GOOGLE_MODEL = "gemini-test"
+    settings.GOOGLE_AI_ENABLED = True
+    settings.GOOGLE_AI_STUDENT_APPROVED = True
     user, client, today, subject, plan = student
     period = curriculum["period"]
     period.starts_on = today + timedelta(days=3)
@@ -195,6 +204,11 @@ def test_simulation_actions_privacy_failure_and_stale_results(student, settings)
         assert not result["confirm_token"]
         provider.assert_not_called()
     settings.STUDY_PLAN_CONTEXT_AI_APPROVED = True
+    settings.STUDY_PLAN_GOOGLE_PAID_APPROVED = True
+    settings.STUDY_PLAN_GOOGLE_API_KEY = "simulation-paid-key"
+    settings.STUDY_PLAN_GOOGLE_MODEL = "gemini-test"
+    settings.GOOGLE_AI_ENABLED = True
+    settings.GOOGLE_AI_STUDENT_APPROVED = True
     outsider = create_user(
         email="simulation-outsider@example.test", cohort=user.cohort, with_trial=False
     )
@@ -251,6 +265,11 @@ def test_simulation_actions_privacy_failure_and_stale_results(student, settings)
 
 def test_simulation_confirmed_defer_reuses_receipt_and_preserves_date(student, settings):
     settings.STUDY_PLAN_CONTEXT_AI_APPROVED = True
+    settings.STUDY_PLAN_GOOGLE_PAID_APPROVED = True
+    settings.STUDY_PLAN_GOOGLE_API_KEY = "simulation-paid-key"
+    settings.STUDY_PLAN_GOOGLE_MODEL = "gemini-test"
+    settings.GOOGLE_AI_ENABLED = True
+    settings.GOOGLE_AI_STUDENT_APPROVED = True
     user, client, today, _, _ = student
     task = StudyPlanItem.objects.create(
         user=user,
