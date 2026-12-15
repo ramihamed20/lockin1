@@ -368,6 +368,12 @@ test.describe("PWA updates", () => {
     const other = await context.newPage();
     await prepare(other);
     await openControlled(other);
+    // Establish the old deployment in both windows before publishing new
+    // bytes. Otherwise an initial automatic update request can be coalesced
+    // with the deliberate new-release check by Chromium's shared registration.
+    await other.getByRole("button", { name: "Check for updates" }).click();
+    await expect(other.locator(".app-updates-status")).toHaveAttribute("data-update-status", "upToDate", { timeout: 30_000 });
+    await expect(page.locator(".app-updates-status")).not.toHaveAttribute("data-update-status", "checking", { timeout: 30_000 });
     // Opening the second Chromium tab puts the first in the background.
     // Playwright can still dispatch a click there without focusing it, but
     // Chromium may throttle its activation timers and cause a false failure.
