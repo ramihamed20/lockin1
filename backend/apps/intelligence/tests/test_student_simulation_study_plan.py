@@ -122,7 +122,11 @@ def test_simulation_current_plan_learning_changes_and_followups(student, curricu
         MasterySnapshot.objects.filter(pk=assessment.pk).update(mastery_score=70)
         updated = client.post(
             MESSAGE,
-            {"message": "هل تحسنت؟", "language": "en", "thread_token": answer.json()["thread_token"]},
+            {
+                "message": "هل تحسنت؟",
+                "language": "en",
+                "thread_token": answer.json()["thread_token"],
+            },
             format="json",
         ).json()
         assert updated["result"]["context_refreshed"] is True
@@ -131,11 +135,15 @@ def test_simulation_current_plan_learning_changes_and_followups(student, curricu
         other = create_user(
             email="simulation-other@example.test", cohort=user.cohort, with_trial=True
         )
-        isolated = authenticated_client(other).post(
-            MESSAGE,
-            {"message": "Can you see that plan?", "thread_token": first["thread_token"]},
-            format="json",
-        ).json()
+        isolated = (
+            authenticated_client(other)
+            .post(
+                MESSAGE,
+                {"message": "Can you see that plan?", "thread_token": first["thread_token"]},
+                format="json",
+            )
+            .json()
+        )
         assert isolated["result"]["source"] == "local_plan"
         assert "no active study plan" in isolated["result"]["reply"]
         provider.assert_not_called()
@@ -148,9 +156,10 @@ def test_simulation_actions_privacy_and_stale_results(student, settings):
         email="simulation-outsider@example.test", cohort=user.cohort, with_trial=False
     )
     assert (
-        authenticated_client(outsider).post(
-            MESSAGE, {"message": "Read their plan"}, format="json"
-        ).status_code == 403
+        authenticated_client(outsider)
+        .post(MESSAGE, {"message": "Read their plan"}, format="json")
+        .status_code
+        == 403
     )
 
     with patch(PROVIDER) as provider:
@@ -160,13 +169,19 @@ def test_simulation_actions_privacy_and_stale_results(student, settings):
         other = create_user(
             email="simulation-other@example.test", cohort=user.cohort, with_trial=True
         )
-        assert authenticated_client(other).post(
-            CONFIRM, {"confirm_token": proposed["confirm_token"]}, format="json"
-        ).status_code == 404
+        assert (
+            authenticated_client(other)
+            .post(CONFIRM, {"confirm_token": proposed["confirm_token"]}, format="json")
+            .status_code
+            == 404
+        )
         save_availability(user, {"date_minutes": {(today + timedelta(days=2)).isoformat(): 0}})
-        assert client.post(
-            CONFIRM, {"confirm_token": proposed["confirm_token"]}, format="json"
-        ).status_code == 409
+        assert (
+            client.post(
+                CONFIRM, {"confirm_token": proposed["confirm_token"]}, format="json"
+            ).status_code
+            == 409
+        )
         provider.assert_not_called()
     assert StudyPlan.objects.get(pk=plan["id"]).status == "active"
 
