@@ -415,7 +415,7 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
     previous, context_refreshed = _previous_reply(user, token, context.version)
     # Reuse read-only prose only for the same account, question and snapshot.
     question_key = (
-        salted_hmac(THREAD_SALT, f"{user.pk}:{message}").hexdigest() if not previous else ""
+        salted_hmac(THREAD_SALT + "-google", f"{user.pk}:{message}").hexdigest() if not previous else ""
     )
     cached_reply = ""
     if question_key:
@@ -446,6 +446,18 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
     args: dict[str, Any] = {}
     label = ""
     result = _saved_plan_summary(context, language)
+    if ai.fallback_reason in {
+        "private_google_approval_required",
+        "student_approval_required",
+        "google_paid_provider_not_configured",
+        "google_gateway_disabled",
+        "google_starmo_disabled",
+    }:
+        result["reply"] = (
+            "مساعد الخطة بالذكاء الاصطناعي غير متاح بعد. لم تُرسل بيانات خطتك إلى المزود."
+            if language == "ar"
+            else "The AI plan assistant is not available yet. Your plan was not sent to the provider."
+        )
     if ai.fallback_reason.startswith("privacy_blocked:"):
         result["reply"] = (
             "أعد صياغة سؤالك عن خطتك الدراسية دون بيانات شخصية."
