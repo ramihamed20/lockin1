@@ -9,6 +9,11 @@ from .admin_views import (
     AdminStudyPlanOverviewView,
     AdminStudyPlanRolloutsView,
 )
+from .exam_admin_views import (
+    AdminExamPeriodDetailView,
+    AdminExamPeriodsView,
+    AdminExamSubjectView,
+)
 from .v2_views import (
     StudentExamListView,
     StudentLearningSnapshotView,
@@ -60,6 +65,21 @@ app_name = "study_plans"
 
 urlpatterns = [
     # Admin 3.0 Study Plan Control Center routes
+    path(
+        "operations/admin/study-plan/exam-periods",
+        AdminExamPeriodsView.as_view(),
+        name="admin-sp3-exam-periods",
+    ),
+    path(
+        "operations/admin/study-plan/exam-periods/<uuid:period_id>",
+        AdminExamPeriodDetailView.as_view(),
+        name="admin-sp3-exam-period-detail",
+    ),
+    path(
+        "operations/admin/study-plan/exam-periods/<uuid:period_id>/subjects/<uuid:subject_id>",
+        AdminExamSubjectView.as_view(),
+        name="admin-sp3-exam-subject",
+    ),
     path(
         "operations/admin/study-plan/overview",
         AdminStudyPlanOverviewView.as_view(),
