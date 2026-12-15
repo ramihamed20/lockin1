@@ -9,7 +9,7 @@ from django.utils import timezone
 from apps.accounts.policies import policy_effective_at
 from apps.education.models import StudentCohort
 from apps.education.selectors import selectable_cohorts
-from apps.product_catalog.selectors import available_products
+from apps.product_catalog.selectors import available_products, scope_allows_cohort
 
 TRIPOLI = ZoneInfo("Africa/Tripoli")
 
@@ -29,7 +29,9 @@ def public_cohorts(language: str) -> dict[str, list[str]] | None:
 
 
 def _scope_labels(scope: Any, cohorts: list[StudentCohort], language: str) -> list[str]:
-    if not isinstance(scope, dict) or not (scope.get("program_code") or scope.get("cohort_code")):
+    if not isinstance(scope, dict) or not (
+        scope.get("program_code") or scope.get("cohort_code") or scope.get("cohort_codes")
+    ):
         return []
     return [
         (
@@ -38,8 +40,7 @@ def _scope_labels(scope: Any, cohorts: list[StudentCohort], language: str) -> li
             else f"{cohort.program.name_en} · {cohort.name_en}"
         )
         for cohort in cohorts
-        if (not scope.get("program_code") or scope["program_code"] == cohort.program.code)
-        and (not scope.get("cohort_code") or scope["cohort_code"] == cohort.code)
+        if scope_allows_cohort(scope=scope, cohort=cohort)
     ]
 
 
