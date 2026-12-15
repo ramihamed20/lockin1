@@ -33,6 +33,7 @@ const IPAD_LANDSCAPE = { width: 1024, height: 768 };
 const IPAD_PORTRAIT = { width: 768, height: 1024 };
 
 async function setKeyboard(page, viewport, inset, mode) {
+  await page.bringToFront();
   if (mode === "content") {
     await page.setViewportSize({ width: viewport.width, height: viewport.height - inset });
   } else {
@@ -46,8 +47,18 @@ async function setKeyboard(page, viewport, inset, mode) {
       visual.dispatchEvent(new Event("resize"));
     }, inset);
   }
-  // One frame for the sync layer's rAF, one for the style to land.
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  // Wait for the actual viewport state, not an unbounded double-rAF promise.
+  // Under parallel headless Chromium, a background tab can stop receiving frames.
+  await expect.poll(async () => {
+    return page.evaluate(() => {
+      const root = document.documentElement;
+      return {
+        open: root.dataset.keyboard === "open",
+        hasInset: Number.parseInt(getComputedStyle(root).getPropertyValue("--keyboard-inset"), 10) > 120
+      };
+    });
+  }, { message: `keyboard state did not settle (${mode}, inset ${inset})`, timeout: 10_000 })
+    .toEqual({ open: inset > 0, hasInset: inset > 0 });
 }
 
 function shellGeometry(page) {
