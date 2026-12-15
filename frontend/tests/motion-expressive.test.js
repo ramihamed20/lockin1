@@ -131,3 +131,34 @@ test("catalog entrances keep their vertical position and settle at identity", ()
   assert.ok(frames.every(frame => frame.transform.startsWith("translate3d(0,0px,0)")));
   assert.ok(frames.every((frame, index) => index === 0 || frame.opacity >= frames[index - 1].opacity));
 });
+
+test("production Motion 6 is enabled independently of staging-only controls", async () => {
+  const fs = await import("node:fs");
+  const config = fs.readFileSync(new URL("../vite.config.js", import.meta.url), "utf8");
+  assert.ok(config.includes("__LOCKIN_MOTION6_PRODUCTION__: JSON.stringify(/^[0-9a-f]{40}$/i.test(appVersion))"));
+  assert.ok(config.includes("__LOCKIN_MOTION6_STAGING__: JSON.stringify(/^staging-[0-9a-f]{40}$/i.test(appVersion))"));
+  const globals = ["__LOCKIN_MOTION6_PRODUCTION__", "__LOCKIN_MOTION6_STAGING__", "window"];
+  const previous = globals.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
+  try {
+    globalThis.__LOCKIN_MOTION6_PRODUCTION__ = true;
+    globalThis.__LOCKIN_MOTION6_STAGING__ = false;
+    globalThis.window = { localStorage: { getItem: () => "5.2" } };
+    const production = await import("../src/lib/motionVariant.js?production-rollout");
+    assert.equal(production.EXPRESSIVE_MOTION, true);
+    assert.equal(production.STAGING_MOTION6, false);
+    assert.equal(production.setStagingMotionVersion("5.2"), false);
+    globalThis.__LOCKIN_MOTION6_PRODUCTION__ = false;
+    globalThis.__LOCKIN_MOTION6_STAGING__ = true;
+    const stagingRollback = await import("../src/lib/motionVariant.js?staging-rollback");
+    assert.equal(stagingRollback.EXPRESSIVE_MOTION, false);
+    assert.equal(stagingRollback.STAGING_MOTION6, true);
+    globalThis.window = { localStorage: { getItem: () => null } };
+    const staging = await import("../src/lib/motionVariant.js?staging-rollout");
+    assert.equal(staging.EXPRESSIVE_MOTION, true);
+  } finally {
+    globals.forEach((key, index) => {
+      if (previous[index]) Object.defineProperty(globalThis, key, previous[index]);
+      else delete globalThis[key];
+    });
+  }
+});
