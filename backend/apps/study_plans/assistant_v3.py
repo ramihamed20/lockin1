@@ -323,13 +323,33 @@ def _proposed_action(
 
 
 def _saved_plan_summary(context: PlanChatContext, language: str) -> dict[str, Any]:
+    facts = context.facts
+    total = facts["today_tasks"]
+    completed = facts["today_completed"]
+    overdue = facts["overdue_tasks"]
+    reviews = facts["due_reviews"]
+    if language == "ar":
+        reply = (
+            "الذكاء الاصطناعي غير متاح الآن. بناءً على بيانات خطتك المحفوظة، "
+            f"أنجزت {completed} من {total} مهام اليوم، ولديك {overdue} مهام متأخرة "
+            f"و{reviews} مراجعات مستحقة."
+        )
+    else:
+        reply = (
+            "AI is unavailable right now. From your saved plan, "
+            f"you completed {completed} of {total} tasks today, with {overdue} overdue "
+            f"and {reviews} reviews due."
+        )
+    next_task = next((task for task in context.tasks.values() if task.status in OPEN), None)
+    if next_task:
+        reply += (
+            f" إحدى المهام المفتوحة في خطتك: {next_task.title}."
+            if language == "ar"
+            else f" An open task in your plan is: {next_task.title}."
+        )
     return {
         "source": "saved_plan",
-        "reply": (
-            "الذكاء الاصطناعي غير متاح الآن. هذه بيانات خطتك المحفوظة."
-            if language == "ar"
-            else "AI is unavailable right now. Here is your saved plan."
-        ),
+        "reply": reply,
         "summary": {
             "total_tasks": context.facts["today_tasks"],
             "completed_tasks": context.facts["today_completed"],
@@ -415,7 +435,9 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
     previous, context_refreshed = _previous_reply(user, token, context.version)
     # Reuse read-only prose only for the same account, question and snapshot.
     question_key = (
-        salted_hmac(THREAD_SALT + "-google", f"{user.pk}:{message}").hexdigest() if not previous else ""
+        salted_hmac(THREAD_SALT + "-google", f"{user.pk}:{message}").hexdigest()
+        if not previous
+        else ""
     )
     cached_reply = ""
     if question_key:
@@ -454,10 +476,10 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
         "google_starmo_disabled",
     }:
         result["reply"] = (
-            "مساعد الخطة بالذكاء الاصطناعي غير متاح بعد. لم تُرسل بيانات خطتك إلى المزود."
+            "إعداد Google AI لمساعد الخطة غير مكتمل. "
             if language == "ar"
-            else "The AI plan assistant is not available yet. Your plan was not sent to the provider."
-        )
+            else "Google AI setup for the plan assistant is incomplete. "
+        ) + result["reply"]
     if ai.fallback_reason.startswith("privacy_blocked:"):
         result["reply"] = (
             "أعد صياغة سؤالك عن خطتك الدراسية دون بيانات شخصية."
