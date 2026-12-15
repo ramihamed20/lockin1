@@ -121,7 +121,7 @@ export function createPrecisionEraser(){
       const sweeps=svg("g",{transform:`scale(${1/scale.x} ${1/scale.y})`});
       mask.append(sweeps);defs.append(mask);layer.append(defs);
       for(const group of groups)group.setAttribute("mask",`url(#${id})`);
-      active={layer,visible:true,maskUrl:`url(#${id})`,radius,scale,annotations,groups,marks,defs,sweeps,points:[],painted:0,tail:null,count:0,d:"",frame:0,hidden:new Set(),shapeIds:new Set(),shapes:annotations.filter(a=>a.type==="shape"&&!a.locked)};
+      active={layer,visible:true,maskUrl:`url(#${id})`,radius,scale,annotations,groups,marks,defs,sweeps,points:[],painted:0,tail:null,dot:null,count:0,d:"",frame:0,hidden:new Set(),shapeIds:new Set(),shapes:annotations.filter(a=>a.type==="shape"&&!a.locked)};
       active.dot=svg("circle",{cx:point.x*scale.x,cy:point.y*scale.y,r:radius,fill:"black"});
       sweeps.append(active.dot);
       append(point);return true;

@@ -461,3 +461,71 @@ def test_admin_graph_api_edit_alias_and_anchor_review_lifecycle():
     assert detail.status_code == 200
     assert detail.data["aliases"][0]["normalized_alias"] == "life cycle"
     assert detail.data["anchors"][0]["page_end"] == 4
+
+
+@pytest.mark.django_db
+def test_graph_relation_review_and_bulk_validation():
+    admin = _make_admin("kg_bulk_review@example.com")
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    base = "/api/v1/operations/admin/knowledge"
+    source = create_canonical_concept(
+        actor=admin, canonical_key="bulk.source", title_en="Source", title_ar="مصدر", domain="bio"
+    )
+    target = create_canonical_concept(
+        actor=admin, canonical_key="bulk.target", title_en="Target", title_ar="هدف", domain="bio"
+    )
+    created = client.post(
+        f"{base}/relations",
+        {"from_concept_id": str(source.pk), "to_concept_id": str(target.pk)},
+        format="json",
+    )
+    assert created.status_code == 201
+    relation_id = created.data["id"]
+    assert created.data["review_status"] == ConceptRelation.ReviewStatus.DRAFT
+    approved = client.post(f"{base}/relations/{relation_id}/approve")
+    assert approved.status_code == 200
+    assert approved.data["review_status"] == ConceptRelation.ReviewStatus.APPROVED
+    rejected = client.post(f"{base}/relations/{relation_id}/reject")
+    assert rejected.status_code == 200
+    assert rejected.data["review_status"] == ConceptRelation.ReviewStatus.REJECTED
+    for ids in ([], ["invalid-uuid"]):
+        invalid = client.post(
+            f"{base}/relations/bulk-approve", {"relation_ids": ids}, format="json"
+        )
+        assert invalid.status_code == 400
+    bulk = client.post(
+        f"{base}/relations/bulk-approve",
+        {"relation_ids": [relation_id, relation_id]},
+        format="json",
+    )
+    assert bulk.status_code == 200
+    assert bulk.data["approved_count"] == 1
+    relation = ConceptRelation.objects.get(pk=relation_id)
+    assert relation.review_status == ConceptRelation.ReviewStatus.APPROVED
+    assert relation.approved_by_id == admin.pk
+
+    anchor = create_content_anchor(
+        concept_id=target.pk,
+        target_type=ContentAnchor.TargetType.SHEET_PAGE,
+        target_id="bulk-sheet",
+    )
+    for ids in ([], ["invalid-uuid"]):
+        invalid = client.post(
+            f"{base}/anchors/bulk-review", {"anchor_ids": ids}, format="json"
+        )
+        assert invalid.status_code == 400
+    for review_status in (ContentAnchor.ReviewStatus.APPROVED, ContentAnchor.ReviewStatus.REJECTED):
+        reviewed = client.post(
+            f"{base}/anchors/bulk-review",
+            {"anchor_ids": [str(anchor.pk)], "review_status": review_status},
+            format="json",
+        )
+        assert reviewed.status_code == 200
+        assert reviewed.data["updated_count"] == 1
+        anchor.refresh_from_db()
+        assert anchor.review_status == review_status
+    assert client.get(f"{base}/coverage", {"subject_id": "invalid"}).status_code == 400
+    assert client.post(
+        f"{base}/anchors/suggest", {"sheet_id": "invalid"}, format="json"
+    ).status_code == 400
