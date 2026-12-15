@@ -16,7 +16,6 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.entitlements.services import entitlement_decision
 
-from .ai_gateway import AIGatewayError, call_google_json
 from .mastery_v3 import student_analytics_payload
 from .v3_models import AnalysisRun, StudentLearningProfile, StudyPlan
 from .v3_services import is_v3_enabled_for_user
@@ -239,7 +238,6 @@ def run_student_analysis_48h(user: User, *, force: bool = False) -> dict[str, An
             "output": output,
         }
 
-    allowed_ids = {str(r["catalog_subject_id"]) for r in analytics.get("subjects", [])}
     deterministic_fallback = build_deterministic_report(analytics)
 
     if not profile.ai_opt_in:
@@ -297,40 +295,11 @@ def run_student_analysis_48h(user: User, *, force: bool = False) -> dict[str, An
             },
         )
 
-    # Attempt AI call strictly outside any DB transaction lock!
-    error_code = ""
-    ai_output: dict[str, Any] | None = None
-    provider = "deterministic"
-    model_name = ""
-    p_tok = 0
-    c_tok = 0
-    latency_ms = 0
-
-    try:
-        ai_res = call_google_json(
-            user=user,
-            purpose="analysis",
-            system_prompt=ANALYSIS_SYSTEM_PROMPT,
-            user_payload={
-                "overall_readiness": analytics.get("overall_readiness"),
-                "subjects": analytics.get("subjects", [])[:12],
-            },
-            max_tokens=420,
-        )
-        provider = ai_res.provider
-        model_name = ai_res.model
-        p_tok = ai_res.prompt_tokens
-        c_tok = ai_res.completion_tokens
-        latency_ms = ai_res.latency_ms
-        ai_output = validate_analysis_output(ai_res.text, allowed_subject_ids=allowed_ids)
-    except AIGatewayError as exc:
-        error_code = exc.code
-    except (ValueError, KeyError, TypeError):
-        error_code = "schema_validation_failed"
-
-    final_output = ai_output if ai_output is not None else deterministic_fallback
-    fallback_used = ai_output is None
-    final_status = AnalysisRun.Status.FALLBACK if fallback_used else AnalysisRun.Status.SUCCEEDED
+    # Private student metrics are evaluated exclusively by Lock-in's local engine.
+    final_output = deterministic_fallback
+    fallback_used = True
+    final_status = AnalysisRun.Status.FALLBACK
+    error_code = "private_analysis_local_only"
 
     with transaction.atomic():
         User.objects.select_for_update().get(pk=user.pk)
@@ -346,13 +315,13 @@ def run_student_analysis_48h(user: User, *, force: bool = False) -> dict[str, An
             final_output = deterministic_fallback
             fallback_used = True
             error_code = "user_ai_opt_out"
-        run.provider = "deterministic" if fallback_used else provider
-        run.model_name = model_name
+        run.provider = "deterministic"
+        run.model_name = ""
         run.status = final_status
         run.fallback_used = fallback_used
-        run.prompt_tokens = p_tok
-        run.completion_tokens = c_tok
-        run.latency_ms = latency_ms
+        run.prompt_tokens = 0
+        run.completion_tokens = 0
+        run.latency_ms = 0
         run.output_json = final_output
         run.error_code = error_code[:64]
         run.completed_at = timezone.now()
