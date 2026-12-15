@@ -39,7 +39,6 @@ from .ai_privacy import (
     PrivacyComplianceBlock,
     google_free_tier_compliance_status,
     sanitize_for_free_tier,
-    sanitize_student_prompt_text,
 )
 from .ai_quota import (
     estimate_tokens,
@@ -67,70 +66,58 @@ def invoke_study_plan_ai(
     system_instruction: str,
     cached_reply: str = "",
 ) -> GatewayResult:
-    """Route private planning context exclusively to the approved Study Plan transport."""
-    from apps.study_plans.ai_gateway import AIGatewayError, call_google_json, is_ai_permitted
-    from apps.study_plans.v3_models import StudentLearningProfile
+    """Keep private plan facts and conversation local; request fixed public guidance only."""
+    from apps.study_plans.ai_gateway import (
+        is_ai_permitted,
+        record_site_ai_tokens,
+        reserve_site_ai_budget,
+    )
+    from apps.study_plans.local_assistant import TOPICS, local_plan_answer
+    from apps.study_plans.v3_services import active_planner_config
 
-    def unavailable(reason: str) -> GatewayResult:
-        return GatewayResult(False, "deterministic_fallback", "deterministic", "", {}, reason)
+    answer = local_plan_answer(message=message, facts=facts, previous_reply=previous_reply)
+    local = GatewayResult(True, "local_plan", "deterministic", "", answer)
+    if answer.get("privacy_blocked") or answer.get("local_only") or not facts.get("plans"):
+        return local
+    permitted, _ = is_ai_permitted(user=user, purpose="assistant")
+    if not permitted:
+        return local
 
-    if (
-        settings.STUDY_PLAN_CONTEXT_AI_APPROVED is not True
-        or settings.STUDY_PLAN_GOOGLE_PAID_APPROVED is not True
-    ):
-        return unavailable("private_google_approval_required")
-    if StudentLearningProfile.objects.filter(user=user, ai_opt_in=False).exists():
-        return unavailable("student_opted_out")
-    try:
-        question, _ = sanitize_student_prompt_text(message, preserve_iso_dates=True)
-        history, _ = (
-            sanitize_student_prompt_text(previous_reply, preserve_iso_dates=True)
-            if previous_reply
-            else ("", 0)
-        )
-    except PrivacyComplianceBlock as exc:
-        return unavailable("privacy_blocked:" + exc.reason)
-    if cached_reply:
-        permitted, reason = is_ai_permitted(user=user, purpose="assistant")
-        if not permitted:
-            return unavailable(reason)
-        return GatewayResult(
-            True,
-            "cache",
-            "google_ai_paid",
-            "",
-            {"reply": cached_reply, "action": "explain_plan"},
-        )
-    payload = {"question": question, "facts": facts, "previous_reply": history}
-    if len(json.dumps(payload, ensure_ascii=False)) > 16_000:
-        return unavailable("private_context_limit")
-    try:
-        response = call_google_json(
-            user=user,
-            purpose="assistant",
-            system_prompt=system_instruction,
-            user_payload=payload,
-            max_tokens=480,
-        )
-        wire = response.text.strip()
-        if wire.startswith("```json") and wire.endswith("```"):
-            wire = wire[7:-3].strip()
-        payload = json.loads(wire)
-    except AIGatewayError as exc:
-        return unavailable(exc.code)
-    except (ValueError, TypeError):
-        return unavailable("invalid_provider_json")
-    if not isinstance(payload, dict):
-        return unavailable("invalid_provider_json")
+    # Only fixed, reviewed public topics and language labels may cross this boundary.
+    # Never send the question, facts, prior reply, subject names or private plan references.
+    topic = TOPICS.get(answer["topic"], TOPICS["overview"])
+    language = "Arabic" if facts.get("language") == "ar" else "English"
+    cfg, _ = active_planner_config(user)
+    if not reserve_site_ai_budget(purpose="assistant", config=cfg):
+        return local
+    guidance = invoke_ai(
+        user_id=str(user.pk),  # internal quota/cache identity; not part of provider prompt
+        task_type="starmo_chat",
+        feature_key="study_plan_public_guidance",
+        prompt_version="study_plan_public_guidance_v1",
+        required_flag="google_ai_starmo",
+        prompt=f"Provide one general study tip on {topic}. Respond in {language}.",
+        system_instruction=(
+            "Give brief, general academic guidance in one or two sentences. "
+            "Do not assume any student data, claim access to a plan, prescribe clinical care, "
+            "or propose actions on an account. Return plain text."
+        ),
+        fallback_fn=dict,
+    )
+    record_site_ai_tokens(
+        prompt_tokens=guidance.input_tokens, completion_tokens=guidance.output_tokens
+    )
+    tip = guidance.data.get("text")
+    if guidance.source not in {"google_ai", "cache"} or not isinstance(tip, str):
+        return local
+    if not tip.strip() or len(tip) > 600:
+        return local
     return GatewayResult(
-        True,
-        response.provider,
-        response.provider,
-        response.model,
-        payload,
-        latency_ms=response.latency_ms,
-        input_tokens=response.prompt_tokens,
-        output_tokens=response.completion_tokens,
+        True, guidance.source, guidance.provider, guidance.model_id,
+        {**answer, "general_guidance": tip.strip()},
+        latency_ms=guidance.latency_ms,
+        input_tokens=guidance.input_tokens,
+        output_tokens=guidance.output_tokens,
     )
 
 
@@ -940,9 +927,6 @@ def gateway_health_snapshot() -> dict[str, Any]:
     from django.db.models import Count, Q
 
     from apps.questions.written_ai_transport import credentials_ready as cf_credentials_ready
-    from apps.study_plans.ai_gateway import ai_credentials as plan_google_credentials
-
-    plan_key, plan_model = plan_google_credentials()
     models = ensure_default_models_seeded()
     quota_snapshots = get_models_quota_snapshots(models)
     model_rows = []
@@ -985,15 +969,11 @@ def gateway_health_snapshot() -> dict[str, Any]:
     return {
         "providers": {
             "google_ai": masked_google_key_status(),
-            "google_ai_private_plan": {
-                "configured": bool(plan_key and plan_model),
-                "model_id": plan_model,
-                "context_approved": settings.STUDY_PLAN_CONTEXT_AI_APPROVED,
-                "paid_project_approved": settings.STUDY_PLAN_GOOGLE_PAID_APPROVED,
+            "study_plan": {
+                "private_context": "local_only",
+                "public_guidance": "google_ai_free_tier",
                 "student_approved": settings.GOOGLE_AI_STUDENT_APPROVED,
-                "gateway_flag": is_flag_enabled("google_ai_gateway"),
                 "assistant_flag": is_flag_enabled("google_ai_starmo"),
-                "cost_policy": "SEPARATE_PAID_PROJECT",
             },
             "cloudflare_workers_ai": {
                 "configured": cf_credentials_ready(),
