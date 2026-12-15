@@ -267,7 +267,10 @@ def _verify_credit_statement(
     return recipient, credits
 
 
-_ADAPTERS = {"bank": BankStatementAdapter(), "libyana": LibyanaStatementAdapter()}
+_ADAPTERS: dict[str, BankStatementAdapter | LibyanaStatementAdapter] = {
+    "bank": BankStatementAdapter(),
+    "libyana": LibyanaStatementAdapter(),
+}
 
 
 @sensitive_variables("body")
