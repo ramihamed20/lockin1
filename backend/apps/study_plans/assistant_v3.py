@@ -490,13 +490,12 @@ def handle_assistant_message(user: User, data: dict[str, Any]) -> dict[str, Any]
                 if isinstance(tip, str) and tip:
                     heading = "نصيحة عامة" if language == "ar" else "General study tip"
                     reply += f"\n\n{heading}: {tip}"
+                topic = ai.data.get("topic")
                 result = {
                     "source": "local_plan" if ai.source == "local_plan" else "ai",
                     "reply": reply,
                     "target_label": label,
-                    "conversation_reply": (
-                        f'topic:{ai.data["topic"]}' if ai.data.get("topic") else ai.data["reply"]
-                    ),
+                    "conversation_reply": f"topic:{topic}" if topic else ai.data["reply"],
                     "question_key": question_key,
                     "cached": ai.source == "cache",
                 }

@@ -930,6 +930,7 @@ def gateway_health_snapshot() -> dict[str, Any]:
     from django.db.models import Count, Q
 
     from apps.questions.written_ai_transport import credentials_ready as cf_credentials_ready
+
     models = ensure_default_models_seeded()
     quota_snapshots = get_models_quota_snapshots(models)
     model_rows = []
