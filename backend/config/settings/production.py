@@ -44,6 +44,27 @@ WALLET2_LIBYANA_DEMO_CARDS_ENABLED = False
 WALLET3_GATEWAY_ENABLED = WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED = False
 LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED = False
 WALLET3_BANK_REFUNDS_ENABLED = False
+# Independent carrier evidence intake; does not authorize credit or enable SMS auto-pay.
+WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED = env_bool(
+    "WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED", False
+)
+WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS: dict[str, tuple[str, str]] = {}
+if WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED:
+    if not WALLET_PRODUCTION_SCHEMA_ENABLED:
+        raise ImproperlyConfigured("Libyana settlement intake requires the wallet schema.")
+    libyana_signer = require_env("WALLET_PRODUCTION_LIBYANA_SIGNER_ID")
+    libyana_recipient = require_env("WALLET_PRODUCTION_LIBYANA_RECIPIENT_ALIAS")
+    libyana_public_key = require_env("WALLET_PRODUCTION_LIBYANA_SIGNER_PUBLIC_KEY")
+    if (
+        not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", libyana_signer)
+        or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", libyana_recipient)
+        or not re.fullmatch(r"[0-9a-f]{64}", libyana_public_key)
+    ):
+        raise ImproperlyConfigured("Libyana settlement signer configuration is invalid.")
+    WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS = {
+        libyana_signer: (libyana_recipient, libyana_public_key)
+    }
+
 WALLET3_BANK_STATEMENT_KEYS: dict[str, tuple[str, str]] = {}
 WALLET2_CODE_HMAC_KEY = ""
 if WALLET_PRODUCTION_WRITES_ENABLED:
