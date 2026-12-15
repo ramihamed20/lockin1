@@ -98,15 +98,26 @@ def active_libyana_price_for_plan(
     return price
 
 
+def scope_allows_cohort(*, scope: Any, cohort: Any) -> bool:
+    """Match a catalog sale scope without changing existing subscription grants."""
+    if not isinstance(scope, dict):
+        return True
+    restricted = bool(
+        scope.get("program_code") or scope.get("cohort_code") or scope.get("cohort_codes")
+    )
+    if cohort is None:
+        return not restricted
+    program_code = cohort.program.code
+    return bool(
+        program_code not in (scope.get("excluded_program_codes") or [])
+        and (not scope.get("program_code") or program_code == scope["program_code"])
+        and (not scope.get("cohort_code") or cohort.code == scope["cohort_code"])
+        and (not scope.get("cohort_codes") or cohort.code in scope["cohort_codes"])
+    )
+
+
 def plan_version_available_to_user(*, version: PlanVersion, user: Any) -> bool:
     """Cohort-restricted offers are verified server-side at checkout."""
-    scope = (version.terms or {}).get("scope")
-    if not isinstance(scope, dict) or not (scope.get("program_code") or scope.get("cohort_code")):
-        return True
-    cohort = getattr(user, "cohort", None)
-    if cohort is None:
-        return False
-    return bool(
-        (not scope.get("program_code") or cohort.program.code == scope["program_code"])
-        and (not scope.get("cohort_code") or cohort.code == scope["cohort_code"])
+    return scope_allows_cohort(
+        scope=(version.terms or {}).get("scope"), cohort=getattr(user, "cohort", None)
     )
