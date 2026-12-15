@@ -94,7 +94,7 @@ class PaymentIntentView(APIView):
             if price.eligibility in UPGRADE_BY_ELIGIBILITY:
                 raise ValueError("This upgrade requires manual Libyana payment.")
             if not plan_version_available_to_user(version=price.plan_version, user=user):
-                raise ValueError("This question-only plan is for Tripoli Dentistry Year 2.")
+                raise ValueError("This plan is not available for your academic profile.")
             account = get_or_create_individual_account(user=user)
             subscription, _ = create_pending_subscription(
                 account=account,
