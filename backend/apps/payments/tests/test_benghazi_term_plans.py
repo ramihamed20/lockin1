@@ -99,8 +99,6 @@ def test_new_offers_reject_missing_and_future_cohorts() -> None:
     assert version is not None
     assert not plan_version_available_to_user(version=version, user=SimpleNamespace(cohort=None))
     future = SimpleNamespace(
-        cohort=SimpleNamespace(
-            program=SimpleNamespace(code="dentistry-benghazi"), code="year-3"
-        )
+        cohort=SimpleNamespace(program=SimpleNamespace(code="dentistry-benghazi"), code="year-3")
     )
     assert not plan_version_available_to_user(version=version, user=future)
