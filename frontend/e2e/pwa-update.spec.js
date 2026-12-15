@@ -373,9 +373,11 @@ test.describe("PWA updates", () => {
     // Chromium may throttle its activation timers and cause a false failure.
     // A person must foreground the tab before clicking Update now. Keep the
     // other tab open so the multi-client lifecycle is still exercised.
+    // Publish before foregrounding: the focus/visibility-triggered check must
+    // request the new worker, rather than racing an old-deployment fetch.
+    edge.deploy();
     await page.bringToFront();
     await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe("visible");
-    edge.deploy();
 
     await discoverDeployment(page);
     // Make sure both the waiting worker and the release policy are resolved.
