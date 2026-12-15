@@ -11,6 +11,7 @@ from .ai_views import (
     AdminAIManagementOverviewView,
     AdminAIModelProbeView,
     AdminAIModelUpdateView,
+    AdminAIPDFApprovalView,
     AdminAISuggestMappingsView,
     StudentAIArtifactDeleteView,
     StudentAIExplainMistakeView,
@@ -254,6 +255,11 @@ urlpatterns = [
         "operations/admin/ai/overview",
         AdminAIManagementOverviewView.as_view(),
         name="admin-ai-overview",
+    ),
+    path(
+        "operations/admin/ai/pdf-approvals",
+        AdminAIPDFApprovalView.as_view(),
+        name="admin-ai-pdf-approvals",
     ),
     path(
         "operations/admin/ai/discover",
