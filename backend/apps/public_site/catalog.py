@@ -30,7 +30,10 @@ def public_cohorts(language: str) -> dict[str, list[str]] | None:
 
 def _scope_labels(scope: Any, cohorts: list[StudentCohort], language: str) -> list[str]:
     if not isinstance(scope, dict) or not (
-        scope.get("program_code") or scope.get("cohort_code") or scope.get("cohort_codes")
+        scope.get("program_code")
+        or scope.get("cohort_code")
+        or scope.get("cohort_codes")
+        or scope.get("excluded_program_codes")
     ):
         return []
     return [
@@ -41,6 +44,7 @@ def _scope_labels(scope: Any, cohorts: list[StudentCohort], language: str) -> li
         )
         for cohort in cohorts
         if scope_allows_cohort(scope=scope, cohort=cohort)
+        and cohort.program.code.startswith(scope.get("program_code_prefix") or "")
     ]
 
 
