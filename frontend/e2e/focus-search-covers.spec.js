@@ -226,8 +226,11 @@ test("changing the query invalidates results before debounce can run", async ({ 
   const field = await openSearch(page);
   await field.fill("end of page 2");
   await expect(page.getByRole("button", { name: /Hide every match/ })).toBeVisible();
-  await page.clock.install();
-  await page.clock.pauseAt(new Date());
+  // Freeze browser time before the new input, using a future timestamp to
+  // avoid host/browser clock skew and elapsed protocol time during install.
+  const clockStart = new Date();
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 5_000));
   await field.fill("new query");
   await expect(page.locator(".workspace-search-results")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Hide every match/ })).toHaveCount(0);
