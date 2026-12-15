@@ -24,7 +24,10 @@ def is_ai_permitted(*, user: User, purpose: str) -> tuple[bool, str]:
     if purpose != "assistant":
         return False, "private_analysis_local_only"
     enabled, rule = is_v3_enabled_for_user(user)
-    if not enabled or not entitlement_decision(user=user, entitlement_code="content.premium").allowed:
+    if (
+        not enabled
+        or not entitlement_decision(user=user, entitlement_code="content.premium").allowed
+    ):
         return False, "planner_not_eligible"
     if user.cohort_id is not None and (rule is None or not rule.assistant_enabled):
         return False, "cohort_assistant_disabled"
