@@ -1,3 +1,4 @@
+import { waitForStartupReady } from "./helpers/startupReady.js";
 import { expect, test } from "@playwright/test";
 import { mockStudentApi } from "./helpers/mock-student-api.js";
 
@@ -117,6 +118,7 @@ async function openShell(page, route) {
     try { window.localStorage.setItem("lock-in.pwa-launch.dismissed-at", String(Date.now())); } catch { /* private mode */ }
   });
   await page.goto(route);
+  await waitForStartupReady(page);
 }
 
 /**
