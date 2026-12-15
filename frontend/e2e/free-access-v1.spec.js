@@ -182,3 +182,26 @@ test("mobile RTL viewport renders cleanly with Escape dismissal and upgrade navi
   await expect(page).toHaveURL(/#\/materials\/catalog\/anatomy/);
 });
 
+
+for (const locale of ["ar", "en"]) {
+  test(`sheet card cover and body remain separate in ${locale} on tablet and phone`, async ({ page }) => {
+    await mockFreeAccessApp(page, { subscribed: true, locale });
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.goto("/#/materials/catalog/anatomy");
+    const cards = page.locator(".catalog-sheet-grid .sheet-library-card");
+    await expect(cards).toHaveCount(2);
+    for (const viewport of [{ width: 1180, height: 820 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      for (const card of await cards.all()) {
+        await expect(card).toHaveCSS("display", "flex");
+        await expect(card).toHaveCSS("flex-direction", "column");
+        await expect.poll(() => card.evaluate(node => {
+          const cover = node.querySelector(".sheet-library-cover").getBoundingClientRect();
+          const body = node.querySelector(".sheet-library-body").getBoundingClientRect();
+          const pages = node.querySelector(".sheet-library-pages").getBoundingClientRect();
+          return cover.bottom <= body.top + 1 && Math.abs(cover.width - body.width) <= 1 && pages.left >= cover.left - 1 && pages.right <= cover.right + 1 && pages.bottom <= cover.bottom + 1;
+        })).toBe(true);
+      }
+    }
+  });
+}
