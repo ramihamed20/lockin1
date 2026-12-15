@@ -1,3 +1,4 @@
+import { waitForStartupReady } from "./helpers/startupReady.js";
 import { expect, test } from "@playwright/test";
 import { mockStudentApi } from "./helpers/mock-student-api.js";
 import { studentSession } from "./fixtures/productionApi.js";
@@ -45,6 +46,7 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
     test("search and section navigation are usable at this size", async ({ page }) => {
       await server(page, config.locale);
       await page.goto("/#/settings");
+      await waitForStartupReady(page);
       const nav = page.locator(".settings-v2-nav");
       await expect(nav.getByRole("searchbox")).toBeVisible({ timeout: 15000 });
       await page.screenshot({ path: `test-results/settings-preview/${config.name}-settings.png`, fullPage: true });
@@ -62,6 +64,7 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
     test("devices show distinct silhouettes and revocation requires confirmation", async ({ page }) => {
       const state = await server(page, config.locale);
       await page.goto("/#/settings?section=devices");
+      await waitForStartupReady(page);
       for (const type of ["phone", "tablet", "computer", "unknown"]) await expect(page.locator(`.settings-device-art[data-device-type="${type}"]`)).toHaveCount(1);
       await expect(page.locator(".settings-device.is-current")).toHaveCount(1);
       const tablet = page.locator(".settings-device").filter({ has: page.locator('[data-device-type="tablet"]') });
@@ -78,6 +81,7 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
     test("payment history uses final refund status and visits the next server page", async ({ page }) => {
       const state = await server(page, config.locale);
       await page.goto("/#/settings?section=billing");
+      await waitForStartupReady(page);
       await expect(page.locator(".settings-payment-status")).toHaveText(config.locale === "ar" ? "مستردة" : "Refunded");
       await page.locator(".settings-payment summary").click();
       await expect(page.locator(".settings-payment-detail")).toContainText("payment-1");
@@ -91,6 +95,7 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
     test("notification channels are grouped and required security alerts stay enabled", async ({ page }) => {
       await server(page, config.locale);
       await page.goto("/#/settings?section=notifications");
+      await waitForStartupReady(page);
       const preferences = page.locator("#settings-notification-preferences");
       await expect(preferences.locator(".settings-notification-category")).toHaveCount(0);
       await preferences.locator(".settings-action-trigger").click();
@@ -109,12 +114,14 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
     test("privacy exports data without opening deletion and security accepts an email change request", async ({ page }) => {
       const state = await server(page, config.locale);
       await page.goto("/#/settings?section=privacy");
+      await waitForStartupReady(page);
       await expect(page.locator("#settings-deletion-form")).toHaveCount(0);
       const download = page.waitForEvent("download");
       await page.getByRole("button", { name: config.locale === "ar" ? /تنزيل نسخة من بياناتك/ : /Download a copy of your data/ }).click();
       expect((await download).suggestedFilename()).toBe("lockin-personal-data.json");
       await expect(page.locator("#settings-deletion-form")).toHaveCount(0);
       await page.goto("/#/settings?section=security");
+      await waitForStartupReady(page);
       const email = page.locator("#settings-email");
       const password = page.locator("#settings-password");
       await expect(password.locator("input")).toHaveCount(0);
@@ -146,6 +153,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1180, height: 820
     await server(page, "en");
     await page.setViewportSize(viewport);
     await page.goto("/#/settings?section=account");
+    await waitForStartupReady(page);
 
     const frame = page.locator(".settings-v2");
     const nav = frame.locator(".settings-v2-nav");
@@ -198,6 +206,7 @@ test("a desktop-mode iPad changes only its current session illustration", async 
     Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5 });
   });
   await page.goto("/#/settings?section=devices");
+  await waitForStartupReady(page);
   await expect(page.locator('.settings-device.is-current [data-device-type="tablet"]')).toHaveCount(1);
   await expect(page.locator('[data-device-type="computer"]')).toHaveCount(1);
 });
@@ -206,6 +215,7 @@ test("a desktop-mode iPad changes only its current session illustration", async 
 test("deletion links open privacy and consume confirmation only once", async ({ page }) => {
   const state = await server(page, "ar");
   await page.goto("/#/settings?section=account&token=synthetic-confirmation");
+  await waitForStartupReady(page);
   await expect(page.locator("#settings-privacy")).toBeVisible();
   await expect(page).not.toHaveURL(/token=/);
   await expect(page.locator("#settings-deletion-form")).toBeVisible();
@@ -223,6 +233,7 @@ test("payment history can retry a failed read without depending on catalogue ava
     await route.fallback();
   });
   await page.goto("/#/settings?section=billing");
+  await waitForStartupReady(page);
   const history = page.locator(".settings-payments");
   await expect(history.getByRole("button")).toBeVisible();
   await history.getByRole("button").click();
@@ -234,6 +245,7 @@ test("payment history can retry a failed read without depending on catalogue ava
 test("choosing an app icon stays local and survives reloading settings", async ({ page }) => {
   const state = await server(page, "en");
   await page.goto("/#/settings?section=app-icon");
+  await waitForStartupReady(page);
   const options = page.locator("#settings-app-icon").getByRole("radio");
   await options.last().click();
   await expect(options.last()).toHaveAttribute("aria-checked", "true");
@@ -250,6 +262,7 @@ for (const [locale, width, height] of [["ar", 390, 844], ["en", 1024, 768]]) {
     await server(page, locale);
     await page.route("**/api/v1/progression/xp", route => route.fulfill({ json: { level: 3, total_points: 500, level_progress: 40, level_target: 100 } }));
     await page.goto("/#/settings");
+    await waitForStartupReady(page);
     await page.locator(".settings-v2-nav").getByRole("button", { name: locale === "ar" ? "رفيق الدراسة" : "Study companion", exact: true }).click();
     await expect(page).toHaveURL(/section=companion/);
     await expect(page.locator("#settings-companion-heading")).toBeFocused();
@@ -262,9 +275,11 @@ for (const [locale, width, height] of [["ar", 390, 844], ["en", 1024, 768]]) {
     await expect(card.getByRole("button", { name: "Starsea", exact: true })).toHaveAttribute("aria-pressed", "true");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.goto("/#/settings?section=account");
+    await waitForStartupReady(page);
     await expect(page.locator("#settings-account")).toBeVisible();
     await expect(page.locator(".profile-companion-card")).toHaveCount(0);
     await page.goto("/#/profile");
+    await waitForStartupReady(page);
     await expect(page.locator(".profile-academy-id")).toBeVisible();
     await expect(page.locator(".profile-companion-card")).toHaveCount(0);
   });
