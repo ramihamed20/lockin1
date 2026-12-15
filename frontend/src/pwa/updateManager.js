@@ -36,6 +36,9 @@ export const UPDATE_STATUS = Object.freeze({
   UNSUPPORTED: "unsupported"
 });
 
+// Reuse identical state patches across checks and worker lifecycle events.
+const AVAILABLE_PATCH = { status: UPDATE_STATUS.AVAILABLE, error: "" };
+
 export const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 /** Automatic triggers (focus, visibility, interval) never fire closer than this. */
 export const UPDATE_CHECK_MIN_GAP_MS = 60 * 1000;
@@ -133,9 +136,8 @@ export function createUpdateManager(overrides = {}) {
   const teardown = [];
 
   function set(patch) {
-    const next = { ...snapshot, ...patch };
-    if (Object.keys(next).every((key) => next[key] === snapshot[key])) return;
-    snapshot = next;
+    if (Object.keys(patch).every((key) => patch[key] === snapshot[key])) return;
+    snapshot = { ...snapshot, ...patch };
     listeners.forEach((listener) => listener());
   }
 
@@ -175,7 +177,7 @@ export function createUpdateManager(overrides = {}) {
       return;
     }
     if (snapshot.status === UPDATE_STATUS.UPDATING || snapshot.status === UPDATE_STATUS.RELOAD_REQUIRED) return;
-    if (hasUpdate()) set({ status: UPDATE_STATUS.AVAILABLE, error: "" });
+    if (hasUpdate()) set(AVAILABLE_PATCH);
   }
 
   function watchInstallingWorker(worker) {
@@ -192,7 +194,7 @@ export function createUpdateManager(overrides = {}) {
         }
       } else if (worker.state === "redundant" && snapshot.status === UPDATE_STATUS.CHECKING && !inFlight) {
         // The download failed part-way. The running build is untouched.
-        set({ status: hasUpdate() ? UPDATE_STATUS.AVAILABLE : UPDATE_STATUS.ERROR, error: hasUpdate() ? "" : "download-failed" });
+        set(hasUpdate() ? AVAILABLE_PATCH : { status: UPDATE_STATUS.ERROR, error: "download-failed" });
       }
     });
   }
@@ -259,7 +261,7 @@ export function createUpdateManager(overrides = {}) {
     // Already downloaded: it applies offline too, because the new worker has
     // finished precaching everything it serves.
     if (hasUpdate()) {
-      set({ status: UPDATE_STATUS.AVAILABLE, error: "" });
+      set(AVAILABLE_PATCH);
       return Promise.resolve();
     }
     if (environment().isOffline()) {
@@ -294,7 +296,7 @@ export function createUpdateManager(overrides = {}) {
         // explicit activation or a reload-required notice in a second window.
         if (!checkCanPublish()) return;
         if (hasUpdate()) {
-          set({ status: UPDATE_STATUS.AVAILABLE, lastCheckedAt: environment().now(), error: "" });
+          set({ ...AVAILABLE_PATCH, lastCheckedAt: environment().now() });
         } else if (installing?.state === "redundant") {
           // A failed precache is not evidence that this build is up to date.
           throw new Error("download-failed");
@@ -311,7 +313,7 @@ export function createUpdateManager(overrides = {}) {
         // rejects or times out. The registration is authoritative: never
         // overwrite an actually available update with a stale check error.
         if (hasUpdate()) {
-          set({ status: UPDATE_STATUS.AVAILABLE, lastCheckedAt: environment().now(), error: "" });
+          set({ ...AVAILABLE_PATCH, lastCheckedAt: environment().now() });
         } else if (environment().isOffline()) {
           set({ status: UPDATE_STATUS.OFFLINE });
         } else if (manual) {
@@ -434,12 +436,9 @@ export function createUpdateManager(overrides = {}) {
   function onControllerChange() {
     const previous = hadController;
     hadController = true;
-    controllerChanged = previous || controllerChanged;
-    if (applying) return; // applyUpdate's own listener reloads this window.
-    // The first claim after a fresh install is not an update. Any later change
-    // means another window activated a new build: say so, but never reload a
-    // window that someone may be studying in.
-    if (previous) set({ status: UPDATE_STATUS.RELOAD_REQUIRED, dismissed: false, error: "" });
+    // The first claim is not an update. Reuse the external activation path:
+    // it preserves the explicit activation's own reload handler.
+    if (previous) markExternalActivation();
   }
 
   function installTriggers() {
