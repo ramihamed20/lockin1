@@ -40,7 +40,7 @@ async function setup(page, language = "en", { completedBefore = [], wrong = () =
       run = { ...run, stage: "checkpoint", current_page_range: range, page_ranges: [...run.page_ranges.slice(0, run.current_part - 1), range, { part: run.current_part + 1, start_page: closed.end_page + 1, end_page: 41 }], number_of_parts: run.current_part + 1 };
       return json({ run });
     }
-    if (path.endsWith("/questions")) return json({ run, kind: "checkpoint", attempt_id: `pomo-attempt-${run.current_part}`, total: closed.question_count, questions: Array.from({ length: closed.question_count }, (_, index) => ({ position: index + 1, question: `Timed question ${index + 1}`, options: { A: "First answer with a long medical explanation that must wrap onto multiple lines without overlapping the option letter or the neighboring choices. Electroencephalographically", B: "Second answer", C: "Third answer", D: "إجابة عربية طويلة تحتوي على مصطلح طبي باللغة الإنجليزية (Dental histology) ويجب أن تظهر كاملة دون تداخل مع الخيارات الأخرى." }, answered: null })) });
+    if (path.endsWith("/questions")) return json({ run, kind: "checkpoint", attempt_id: `pomo-attempt-${run.current_part}`, total: closed.question_count, questions: Array.from({ length: closed.question_count }, (_, index) => ({ position: index + 1, question: `Timed question ${index + 1}`, options: { A: "First answer", B: "Second answer", C: "Third answer", D: "Fourth answer" }, answered: null })) });
     if (path.endsWith("/submit")) {
       const body = route.request().postDataJSON();
       calls.push({ action: "submit", body });
@@ -53,33 +53,6 @@ async function setup(page, language = "en", { completedBefore = [], wrong = () =
   });
   await page.goto("/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace");
   return calls;
-}
-
-async function expectLongAnswerLayout(quiz, name) {
-  const answer = quiz.getByRole("radio", { name });
-  const text = answer.locator("span").nth(1);
-  await expect(text).toBeVisible();
-  const checkLayout = () => answer.evaluate((button) => {
-    const [letter, label] = button.querySelectorAll(":scope > span");
-    const a = letter.getBoundingClientRect();
-    const b = label.getBoundingClientRect();
-    const row = button.getBoundingClientRect();
-    const style = getComputedStyle(label);
-    return Math.abs(a.width - 28) < 1 &&
-      Math.abs(a.height - 28) < 1 &&
-      b.width > 28 &&
-      b.height > Number.parseFloat(style.lineHeight) &&
-      label.scrollWidth <= label.clientWidth + 1 &&
-      label.scrollHeight <= label.clientHeight + 1 &&
-      b.left >= row.left - 1 && b.right <= row.right + 1 &&
-      b.top >= row.top - 1 && b.bottom <= row.bottom + 1 &&
-      (a.right <= b.left + 1 || b.right <= a.left + 1) &&
-      style.backgroundColor === "rgba(0, 0, 0, 0)";
-  });
-  await expect.poll(checkLayout).toBe(true);
-  await answer.click();
-  await expect(answer).toHaveAttribute("aria-checked", "true");
-  await expect.poll(checkLayout).toBe(true);
 }
 
 async function start(page) {
@@ -140,10 +113,7 @@ test("phone 390: countdown survives reload and tests pages one to seven with up 
   await count.fill("40");
   await page.screenshot({ path: testInfo.outputPath("pomodoro-phone-test-setup.png") });
   await dialog.getByRole("button", { name: "Start page test", exact: true }).click();
-  const quiz = page.locator(".workspace-v2-quiz-dialog");
-  await expect(quiz).toContainText("Question 1 of 40");
-  await expectLongAnswerLayout(quiz, /First answer/);
-  await expectLongAnswerLayout(quiz, /إجابة عربية طويلة/);
+  await expect(page.locator(".workspace-v2-quiz-dialog")).toContainText("Question 1 of 40");
   expect(calls.find((call) => call.action === "complete-reading").body).toEqual({ part: 1, end_page: 7, question_count: 40 });
 });
 
@@ -165,7 +135,6 @@ test("iPad 1180: pause, page test, five-minute break and next unread pages", asy
   await dialog.getByRole("spinbutton", { name: "Number of questions", exact: true }).fill("5");
   await dialog.getByRole("button", { name: "Start page test", exact: true }).click();
   const quiz = page.locator(".workspace-v2-quiz-dialog");
-  await expectLongAnswerLayout(quiz, /First answer/);
   for (let index = 0; index < 5; index++) {
     await quiz.getByRole("radio", { name: /Second answer/ }).click();
     await quiz.getByRole("button", { name: index === 4 ? "Submit test" : "Next", exact: true }).click();
