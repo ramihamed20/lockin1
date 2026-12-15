@@ -1,3 +1,4 @@
+import { waitForStartupReady } from "./helpers/startupReady.js";
 import { expect, test } from "@playwright/test";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
@@ -68,6 +69,7 @@ test.describe("desktop pointer", () => {
   test("a mouse click leaves no focus ring, keyboard focus still shows one", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     await page.locator(".sidebar .nav-btn", { hasText: "Questions" }).waitFor();
     await page.locator(".sidebar .nav-btn", { hasText: "Questions" }).click();
     // Navigation hands focus to the main region once the route changes. Wait
@@ -91,6 +93,7 @@ test.describe("desktop pointer", () => {
   test("the press state is cleared the moment the pointer lifts", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     const button = page.locator(".notifications-menu-wrap .icon-btn");
     await button.waitFor();
     const box = await button.boundingBox();
@@ -105,6 +108,7 @@ test.describe("desktop pointer", () => {
   test("soft press uses one reversible scale channel and clears without leaving styles", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     const button = page.locator(".notifications-menu-wrap .icon-btn");
     await button.waitFor();
     const box = await button.boundingBox();
@@ -121,6 +125,7 @@ test.describe("desktop pointer", () => {
   test("notification popover remains anchored to its bell", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     const trigger = page.locator(".notifications-menu-wrap .icon-btn");
     await trigger.click();
     const panel = page.locator(".notifications-dropdown");
@@ -137,6 +142,7 @@ test.describe("desktop pointer", () => {
   test("notification bell toggles and outside presses dismiss its panel", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     const bell = page.locator(".notification-bell");
     await bell.click();
     await expect(bell).toHaveAttribute("aria-expanded", "true");
@@ -160,6 +166,7 @@ test.describe("desktop pointer", () => {
   test("question categories share one entrance and release their animation state", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     await page.locator(".sidebar .nav-btn", { hasText: "Questions" }).waitFor();
     test.skip(await page.locator("html").getAttribute("data-lockin-motion-version") !== "6.0", "Requires the staging Motion 6 build");
     await page.evaluate(() => {
@@ -181,6 +188,7 @@ test.describe("desktop pointer", () => {
   test("primary study destinations and back navigation share the Dashboard page entrance", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     await page.locator(".sidebar .nav-btn", { hasText: "Materials" }).waitFor();
     test.skip(await page.locator("html").getAttribute("data-lockin-motion-version") !== "6.0", "Requires the staging Motion 6 build");
     await page.evaluate(() => {
@@ -208,6 +216,7 @@ test.describe("desktop pointer", () => {
   test("materials hub keeps one persistent segment indicator while switching routes", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/materials");
+    await waitForStartupReady(page);
     const hub = page.locator(".hub-tabs--materials");
     await expect(hub.locator(".hub-materials-indicator")).toHaveCount(1);
     await hub.locator('a[href="#/paper-workspace"]').click();
@@ -222,6 +231,7 @@ test.describe("desktop pointer", () => {
   test("a press that turns into a drag is cancelled, not left behind", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     const button = page.locator(".notifications-menu-wrap .icon-btn");
     await button.waitFor();
     const box = await button.boundingBox();
@@ -237,6 +247,7 @@ test.describe("desktop pointer", () => {
   test("exactly one navigation item is current, and it is decided by the route", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/questions");
+    await waitForStartupReady(page);
     await expect(page.locator(".sidebar .nav-btn[aria-current='page']")).toHaveCount(1);
     await expect(page.locator(".sidebar .nav-btn[data-ix-current]")).toHaveCount(1);
 
@@ -249,6 +260,7 @@ test.describe("desktop pointer", () => {
   test("the current navigation item shows a single indicator", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/questions");
+    await waitForStartupReady(page);
     const current = page.locator(".sidebar .nav-btn[aria-current='page']");
     await expect(current).toHaveCount(1);
     // Background tint only: no ring, no border, no shadow stacked on top.
@@ -262,6 +274,7 @@ test.describe("touch", () => {
   test("a tap does not leave hover visuals behind", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     const bell = page.locator(".notifications-menu-wrap .icon-btn");
     await bell.waitFor();
 
@@ -279,6 +292,7 @@ test.describe("touch", () => {
   test("a long press releases cleanly instead of sticking", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     const bell = page.locator(".notifications-menu-wrap .icon-btn");
     await bell.waitFor();
     const box = await bell.boundingBox();
@@ -293,6 +307,7 @@ test.describe("touch", () => {
   test("navigating away and back leaves no stale interaction state", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     await page.locator(".bottom-nav a", { hasText: "Review" }).tap();
     await expect(page.locator(".bottom-nav a[aria-current='page']")).toContainText("Review");
     await page.locator(".bottom-nav a", { hasText: "Dashboard" }).tap();
@@ -304,6 +319,7 @@ test.describe("touch", () => {
   test("a tapped list row keeps no selection", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/notifications");
+    await waitForStartupReady(page);
     const filter = page.locator(".notification-filter-actions [role='tab']").first();
     await filter.waitFor();
     await filter.tap();
@@ -315,6 +331,7 @@ test.describe("touch", () => {
   test("the filter strip never shows two selections at once", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/notifications");
+    await waitForStartupReady(page);
     const tabs = page.locator(".notification-filter-actions [role='tab']");
     await tabs.first().waitFor();
     await expect(page.locator(".notification-filter-actions [aria-selected='true']")).toHaveCount(1);
@@ -327,6 +344,7 @@ test.describe("touch", () => {
   test("the bottom bar reflects the route, and one destination at a time", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     await expect(page.locator(".bottom-nav a[aria-current='page']")).toHaveCount(1);
     await page.locator(".bottom-nav a", { hasText: "Review" }).tap();
     await expect(page.locator(".bottom-nav a[aria-current='page']")).toHaveCount(1);
@@ -336,6 +354,7 @@ test.describe("touch", () => {
   test("settings back restores the compact list scroll position", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/settings");
+    await waitForStartupReady(page);
     const nav = page.locator(".settings-v2-nav");
     await expect(nav).toBeVisible();
     const row = nav.locator('button[aria-controls="settings-v2-detail"]').last();
@@ -358,6 +377,7 @@ test.describe("touch", () => {
     const durations = [];
     for (const path of ["/", "/materials", "/questions", "/review"]) {
       await page.goto("/#" + path);
+      await waitForStartupReady(page);
       const drawer = page.locator("#mobile-drawer");
       const more = page.locator(".bottom-nav button", { hasText: "More" });
       await more.waitFor();
@@ -398,6 +418,7 @@ test.describe("touch", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     const drawer = page.locator("#mobile-drawer");
     await page.locator(".bottom-nav button", { hasText: "More" }).tap();
     await expect.poll(() => drawer.evaluate(el => {
@@ -428,6 +449,7 @@ test.describe("touch", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     const drawer = page.locator("#mobile-drawer");
     await page.locator(".bottom-nav button", { hasText: "More" }).tap();
     await expect(drawer).toHaveCSS("visibility", "visible");
@@ -457,6 +479,7 @@ test.describe("touch", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     await page.locator(".bottom-nav button", { hasText: "More" }).tap();
     const drawer = page.locator("#mobile-drawer");
     await expect(drawer).toHaveClass(/open/);
@@ -495,6 +518,7 @@ test.describe("touch", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     await page.locator(".bottom-nav button", { hasText: "More" }).tap();
     const drawer = page.locator("#mobile-drawer");
     test.skip(await page.locator("html").getAttribute("data-lockin-motion-version") !== "6.0", "Requires the staging Motion 6 build");
@@ -528,6 +552,7 @@ test.describe("touch", () => {
   test("drawer destinations navigate on the first tap and Search stays in the top bar", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     await page.locator(".bottom-nav button", { hasText: "More" }).tap();
 
     const drawer = page.locator("#mobile-drawer");
@@ -551,6 +576,7 @@ test.describe("keyboard", () => {
   test("Space and Enter drive the press state and release it", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/");
+    await waitForStartupReady(page);
     const bell = page.locator(".notifications-menu-wrap .icon-btn");
     await bell.waitFor();
     await bell.focus();
@@ -564,6 +590,7 @@ test.describe("keyboard", () => {
   test("a tab strip is a single tab stop", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/notifications");
+    await waitForStartupReady(page);
     await page.locator(".notification-filter-actions [role='tab']").first().waitFor();
     // Roving tabindex: only the selected tab is reachable with Tab.
     await expect(page.locator(".notification-filter-actions [role='tab'][tabindex='0']")).toHaveCount(1);
@@ -577,6 +604,7 @@ test.describe("keyboard on a category strip", () => {
   test("arrows move both focus and the selection, and never select two", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/store");
+    await waitForStartupReady(page);
     const tabs = page.locator(".store-tabs [role='tab']");
     await tabs.first().waitFor();
 
@@ -596,6 +624,7 @@ test.describe("keyboard on a category strip", () => {
   test.skip("an unanswered question group is still reachable with Tab", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/questions/demo/microbiology/sheet-1");
+    await waitForStartupReady(page);
     const group = page.locator(".demo-answer-list[role='radiogroup']");
     await group.waitFor();
     // Nothing is chosen yet, so the first option carries the tab stop rather
@@ -611,6 +640,7 @@ test.describe("keyboard on a category strip", () => {
   test("the selected category shows one indicator, and pressing another clears the first", async ({ page }) => {
     await mockStudent(page);
     await page.goto("/#/store");
+    await waitForStartupReady(page);
     const tabs = page.locator(".store-tabs [role='tab']");
     await tabs.first().waitFor();
 
