@@ -14,6 +14,10 @@ from .env import env, env_bool, env_int, env_list, require_env, require_secret_e
 
 DEBUG = False
 ENVIRONMENT = "production"
+# Store/Lock Coin use non-monetary balances and must migrate under the release owner.
+# Keep the API explicitly disabled unless the operator enables Store 1.0.
+INSTALLED_APPS = [*INSTALLED_APPS, "apps.cosmetics.apps.CosmeticsConfig"]  # noqa: F405
+COSMETICS_API_ENABLED = env_bool("STORE_V1_ENABLED", False)
 SECRET_KEY = require_secret_env("DJANGO_SECRET_KEY")
 OFFLINE_LEASE_ED25519_PRIVATE_KEY = require_secret_env("OFFLINE_LEASE_ED25519_PRIVATE_KEY")
 if len(SECRET_KEY) < 50 or SECRET_KEY.startswith(("unsafe-", "replace-", "test-")):
