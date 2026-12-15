@@ -32,9 +32,10 @@ def test_medicine_batches_have_full_access_through_february(cohort_code: str) ->
         assert decision.allowed is True
         assert decision.reason == "free_access_window"
         assert decision.expires_at == deadline
-        assert not entitlement_decision(
+        expired = entitlement_decision(
             user=student, entitlement_code=code, at=deadline + timedelta(microseconds=1)
-        ).allowed
+        )
+        assert expired.allowed is False
 
 
 @pytest.mark.parametrize("cohort_code", ["60", "61"])
@@ -71,12 +72,10 @@ def test_other_cohorts_are_not_exempt(program_code: str, cohort_code: str) -> No
     student = SimpleNamespace(
         cohort=SimpleNamespace(code=cohort_code, program=SimpleNamespace(code=program_code))
     )
-    assert free_access.free_access_ends_at(
-        student, at=free_access.FREE_ACCESS_ENDS_AT - timedelta(days=1)
-    ) is None
+    during = free_access.FREE_ACCESS_ENDS_AT - timedelta(days=1)
+    assert free_access.free_access_ends_at(student, at=during) is None
 
 
 def test_missing_cohort_is_not_exempt() -> None:
-    assert free_access.free_access_ends_at(
-        SimpleNamespace(cohort=None), at=free_access.FREE_ACCESS_ENDS_AT
-    ) is None
+    student = SimpleNamespace(cohort=None)
+    assert free_access.free_access_ends_at(student, at=free_access.FREE_ACCESS_ENDS_AT) is None
