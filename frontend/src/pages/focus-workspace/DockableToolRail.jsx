@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GripVertical } from 'lucide-react';
 import { DEFAULT_DOCK, clampDock, readDock, snapDock } from './toolbarPosition.js';
@@ -34,7 +34,9 @@ export function DockableToolRail({ children, railRef, readerRef, userId, arabic,
     const nav = navEl.getBoundingClientRect();
     return { left: rect.left + 8, right: Math.min(rect.right, window.innerWidth) - 8, top: Math.max(rect.top, nav.bottom) + 8, bottom: Math.min(rect.bottom, window.innerHeight) - 8 };
   }, [readerRef]);
-  useEffect(() => {
+  // Position synchronously after a dock change. The next pointerdown must
+  // see the final grip geometry, not the old drag position for one frame.
+  useLayoutEffect(() => {
     const rail = railRef.current;
     const reader = readerRef.current;
     const nav = rail?.closest('.workspace-v2-toolbar');
