@@ -56,11 +56,17 @@ export function sizeInkCanvas(canvas, size) {
 export function observeInkCanvas(canvas, invalidate) {
   const stage = canvas.closest(".workspace-v2-document-stage");
   const documentElement = canvas.closest(".workspace-v2-a4-document") || canvas.parentElement;
+  const liveLayer = canvas.closest(".workspace-v2-a4-live-layer");
   const observer = typeof window.ResizeObserver === "function" ? new window.ResizeObserver(invalidate) : null;
   // A CSS scale changes screen density without changing the layout size seen
   // by ResizeObserver. Watch only the document style, never pointer-time DOM.
   const zoomObserver = new window.MutationObserver(invalidate);
   zoomObserver.observe(documentElement, { attributes: true, attributeFilter: ["style"] });
+  // Pinch and spring transforms belong to the live layer, not the document
+  // inside it. They can move the visible crop without a ResizeObserver event.
+  if (liveLayer && liveLayer !== documentElement) {
+    zoomObserver.observe(liveLayer, { attributes: true, attributeFilter: ["style"] });
+  }
   observer?.observe(canvas.parentElement);
   if (stage) observer?.observe(stage);
   stage?.addEventListener("scroll", invalidate, { passive: true });

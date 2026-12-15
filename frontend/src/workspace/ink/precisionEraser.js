@@ -3,7 +3,8 @@ import { annotationBounds } from "../catalog/catalogWorkspaceState.js";
 import { shapeIntersectsEraserPath } from "./shapeHitTesting.js";
 
 const INK = new Set(["pen","pencil","highlighter"]);
-const CHUNK = 64;
+// Match prepareEraserPolyline: 96 points, with a shared endpoint.
+const CHUNK = 96;
 let serial = 0;
 function svg(tag, attrs) {
   const node = document.createElementNS("http://www.w3.org/2000/svg",tag);
@@ -73,6 +74,11 @@ export function createPrecisionEraser(){
   function flush(){
     if(!active)return;
     const s=active;s.frame=0;
+    // A tap is a circle; a drag is a round-capped path. Painting both at
+    // the initial point compounds antialiasing and differs from saved masks.
+    if(s.points.length<2)return;
+    if(s.dot){s.dot.remove();s.dot=null;}
+    if(s.painted===0)s.painted=1;
     let changed=false;
     while(s.painted<s.points.length){
       const p=s.points[s.painted++];
@@ -116,7 +122,8 @@ export function createPrecisionEraser(){
       mask.append(sweeps);defs.append(mask);layer.append(defs);
       for(const group of groups)group.setAttribute("mask",`url(#${id})`);
       active={layer,visible:true,maskUrl:`url(#${id})`,radius,scale,annotations,groups,marks,defs,sweeps,points:[],painted:0,tail:null,count:0,d:"",frame:0,hidden:new Set(),shapeIds:new Set(),shapes:annotations.filter(a=>a.type==="shape"&&!a.locked)};
-      sweeps.append(svg("circle",{cx:point.x*scale.x,cy:point.y*scale.y,r:radius,fill:"black"}));
+      active.dot=svg("circle",{cx:point.x*scale.x,cy:point.y*scale.y,r:radius,fill:"black"});
+      sweeps.append(active.dot);
       append(point);return true;
     },
     append,

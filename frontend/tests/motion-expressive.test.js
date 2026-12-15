@@ -123,3 +123,11 @@ test("all primary and expanded menu destinations share the same route policy", a
   assert.equal(usesStudentRouteEntrance("/operations/admin/overview"), false);
   assert.equal(isAdminNavigationRoute("/operations/admin/overview"), true);
 });
+
+test("catalog entrances keep their vertical position and settle at identity", () => {
+  const frames = navigationEntranceKeyframes(true);
+  assert.equal(frames[0].transform, "translate3d(0,0px,0) scale(0.96)");
+  assert.equal(frames.at(-1).transform, "translate3d(0,0px,0) scale(1)");
+  assert.ok(frames.every(frame => frame.transform.startsWith("translate3d(0,0px,0)")));
+  assert.ok(frames.every((frame, index) => index === 0 || frame.opacity >= frames[index - 1].opacity));
+});

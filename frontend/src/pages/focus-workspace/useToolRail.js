@@ -41,29 +41,26 @@ export function useToolRail({ railRef, listRef, indicatorRef, activeTool }) {
     const button = rail?.querySelector(`[data-workspace-tool="${activeTool}"]`);
     if (!rail || !button) return;
     const reveal = (resizing = false) => {
-    const track = rail.getBoundingClientRect();
-    const target = button.getBoundingClientRect();
-    // Scroll no further than needed: on a 390px phone a fifth tool overflows
-    // by ten pixels, and any margin on top would slide Pen under Back.
-    const margin = 0;
-    const delta = target.left < track.left + margin
-      ? target.left - track.left - margin
-      : target.right > track.right - margin ? target.right - track.right + margin : 0;
-    // On a wider viewport, reclaim the leading writing tools if they and
-    // the active tool can fit together. Never override an intentional swipe
-    // except when the available width actually changes.
-    const pen = rail.querySelector(`[data-workspace-tool="pen"]`)?.getBoundingClientRect();
-    const rtl = window.getComputedStyle(rail).direction === "rtl";
-    let adjustment = delta;
-    if (resizing && pen) {
-      const span = Math.max(pen.right, target.right) - Math.min(pen.left, target.left);
-      if (span <= track.width + 10) {
-        adjustment = rtl ? Math.max(0, Math.max(pen.right, target.right) - track.right) : Math.min(0, Math.min(pen.left, target.left) - track.left);
+      const track = rail.getBoundingClientRect();
+      const target = button.getBoundingClientRect();
+      let delta = target.left < track.left
+        ? target.left - track.left
+        : target.right > track.right ? target.right - track.right : 0;
+      // Reclaim the leading writing tools when the viewport grows enough to
+      // show them together with the active tool. Do not override manual swipes.
+      const pen = rail.querySelector('[data-workspace-tool="pen"]')?.getBoundingClientRect();
+      const rtl = window.getComputedStyle(rail).direction === "rtl";
+      if (resizing && pen) {
+        const span = Math.max(pen.right, target.right) - Math.min(pen.left, target.left);
+        if (span <= track.width + 10) {
+          delta = rtl
+            ? Math.max(0, Math.max(pen.right, target.right) - track.right)
+            : Math.min(0, Math.min(pen.left, target.left) - track.left);
+        }
       }
-    }
-    if (!adjustment) return;
-    const still = resizing || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    rail.scrollBy({ left: adjustment, behavior: still ? "instant" : "smooth" });
+      if (!delta) return;
+      const still = resizing || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      rail.scrollBy({ left: delta, behavior: still ? "instant" : "smooth" });
     };
     reveal();
     let previousWidth = rail.clientWidth;

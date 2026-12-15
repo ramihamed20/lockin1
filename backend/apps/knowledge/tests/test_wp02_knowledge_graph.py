@@ -417,9 +417,10 @@ def test_admin_graph_api_edit_alias_and_anchor_review_lifecycle():
     )
     assert duplicate.status_code == 201
     assert duplicate.data["id"] == alias.data["id"]
+    alias_id = alias.data["id"]
     for approve, expected in ((False, "rejected"), (True, "approved")):
         review = client.post(
-            f'{base}/aliases/{alias.data["id"]}/review',
+            f"{base}/aliases/{alias_id}/review",
             {"approve": approve},
             format="json",
         )
@@ -440,8 +441,9 @@ def test_admin_graph_api_edit_alias_and_anchor_review_lifecycle():
     )
     assert anchor.status_code == 201
     assert anchor.data["review_status"] == ContentAnchor.ReviewStatus.DRAFT
+    anchor_id = anchor.data["id"]
     review = client.post(
-        f'{base}/anchors/{anchor.data["id"]}/review',
+        f"{base}/anchors/{anchor_id}/review",
         {"review_status": ContentAnchor.ReviewStatus.APPROVED},
         format="json",
     )
