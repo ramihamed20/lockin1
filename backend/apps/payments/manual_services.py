@@ -385,7 +385,7 @@ def submit_manual_recharge(
     if price.currency != "LYD" or price.status != Price.Status.ACTIVE:
         raise ManualPaymentError("This plan is not available for Libyana payment.")
     if not plan_version_available_to_user(version=price.plan_version, user=user):
-        raise ManualPaymentError("This question-only plan is for Tripoli Dentistry Year 2.")
+        raise ManualPaymentError("This plan is not available for your academic profile.")
     if price.first_subscription_only and not _first_subscription_offer_available(user=user):
         raise ManualPaymentError("The first-subscription offer has already been used.")
     if lockin_code.strip() and pay_in_installments:
