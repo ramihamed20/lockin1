@@ -391,9 +391,7 @@ def test_written_bank_import_and_visibility_beyond_legacy_limit(subjects, admin)
                     "response_slots": 1,
                     "prompt": f"Question {i}: the answer is ___.",
                     "reference_answer": "Oral cavity",
-                    "rubric": [
-                        {"concept": "Location", "points": "10", "phrases": ["oral cavity"]}
-                    ],
+                    "rubric": [{"concept": "Location", "points": "10", "phrases": ["oral cavity"]}],
                 }
                 for i in range(start, start + count)
             ],
