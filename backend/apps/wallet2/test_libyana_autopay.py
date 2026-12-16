@@ -10,7 +10,7 @@ from threading import Barrier
 from typing import Any
 from unittest import skipUnless
 from unittest.mock import patch
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid3, uuid4
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -371,6 +371,139 @@ class LibyanaHybridAutoPayTests(TestCase):
                 JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1
             )
             self.assertEqual(send(payload), ("auto_approved", False))
+
+    def test_explicit_production_sms_profile_credits_once_without_provider_record(self) -> None:
+        from apps.system_configuration.services import update_configuration
+        from platform_core.wallet_environment import production_libyana_sms_environment
+
+        profile = dict(
+            SETTINGS_MODULE="config.settings.production",
+            ENVIRONMENT="production",
+            DEPLOYMENT_ENVIRONMENT="production",
+            DEBUG=False,
+            PUBLIC_APP_URL="https://lockin.ly",
+            PAYMENT_PROVIDER="none",
+            WALLET_PRODUCTION_SCHEMA_ENABLED=True,
+            WALLET_PRODUCTION_READ_ENABLED=True,
+            WALLET_PRODUCTION_WRITES_ENABLED=True,
+            WALLET2_ENABLED=True,
+            WALLET2_TRANSFERS_ENABLED=True,
+            WALLET3_LEDGER_ENABLED=True,
+            WALLET2_LIBYANA_DEMO_CARDS_ENABLED=False,
+            WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED=False,
+            LIBYANA_STAGING_GATEWAY_PROBES_ENABLED=False,
+            LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED=False,
+            LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED=False,
+            WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED=True,
+            WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED=True,
+            WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY="x" * 32,
+            WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED=False,
+            WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS={},
+            WALLET_PRODUCTION_LIBYANA_SMS_AUTOPAY_ENABLED=True,
+            WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID=str(uuid4()),
+            WALLET3_BANK_STATEMENTS_ENABLED=False,
+            WALLET3_BANK_STATEMENT_KEYS={},
+            WALLET3_GATEWAY_ENABLED=False,
+            LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True,
+        )
+        with override_settings(**profile):
+            self.assertTrue(production_libyana_sms_environment())
+            self.key = ec.generate_private_key(ec.SECP256R1())
+            self.device = enroll_device(
+                label="SMS production fixture",
+                public_key=self.key.public_key().public_bytes(
+                    serialization.Encoding.X962,
+                    serialization.PublicFormat.UncompressedPoint,
+                ).hex(),
+                recipient="0920000001",
+            )
+            update_configuration(
+                key="wallet.libyana_receiving_phone",
+                value="0920000001",
+                expected_version=1,
+                actor=self.operator_a,
+                reason="Configure SMS fixture receiving SIM",
+                source="test",
+            )
+            with override_settings(WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID=str(self.device.pk)):
+                set_autopay_emergency_switch(
+                    actor=self.operator_a, enabled=True, reason="Enable SMS fixture only"
+                )
+
+                def create(amount: int, sender: str, request_key: str) -> TransferTopup:
+                    return request_topup(
+                        account_id=self.account.pk,
+                        authenticated_user_id=self.student.pk,
+                        channel="libyana",
+                        amount_millimes=amount,
+                        idempotency_key=request_key,
+                        sender_phone=sender,
+                    )
+
+                def send(payload: dict[str, Any]) -> tuple[str, bool]:
+                    stamp = int(timezone.now().timestamp())
+                    body = json.dumps(payload).encode()
+                    frame = f"lockin-gateway/v1\n{self.device.pk}\n{stamp}\n".encode("ascii")
+                    return receive_event(
+                        device_id=self.device.pk,
+                        issued_at=str(stamp),
+                        signature=self.key.sign(frame + body, ec.ECDSA(hashes.SHA256())).hex(),
+                        body=body,
+                    )
+
+                topup = create(1000, "0941234567", "live-sms-test-001")
+                self.assertTrue(topup.sms_credit_allowed)
+                self.assertTrue(topup.carrier_evidence_required)
+                payload = {
+                    "type": "transfer",
+                    "event_id": str(uuid3(NAMESPACE_URL, "sms-pdu-test-001")),
+                    "sender": "0941234567",
+                    "amount_millimes": 1000,
+                    "occurred_at": int(timezone.now().timestamp()),
+                }
+                external = {**payload, "sender": "0949876543", "event_id": str(uuid4())}
+                self.assertEqual(send(external), ("review", True))
+                self.assertFalse(WalletEntry.objects.exists())
+                self.assertEqual(send(payload), ("auto_approved", True))
+                self.assertEqual(send(payload), ("auto_approved", False))
+                topup.refresh_from_db()
+                self.assertEqual(topup.status, TransferTopup.Status.CREDITED)
+                self.assertTrue(topup.settlement_id.startswith("libyana:sms:"))
+                self.assertFalse(ProviderSettlement.objects.exists())
+                self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
+                self.assertEqual(WalletEntry.objects.count(), 1)
+                self.assertEqual(
+                    JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1
+                )
+                self.assertTrue(AuditRecord.objects.filter(
+                    action="wallet3.libyana_sms_auto_credit", target_id=str(topup.pk)
+                ).exists())
+
+                old_request = create(2000, "0941234567", "live-sms-old-002")
+                old = {
+                    **payload,
+                    "event_id": str(uuid4()),
+                    "amount_millimes": 2000,
+                    "occurred_at": int(timezone.now().timestamp()),
+                }
+                self.assertEqual(send(old), ("review", True))
+                old_request.refresh_from_db()
+                self.assertEqual(old_request.status, TransferTopup.Status.PENDING)
+
+                set_autopay_emergency_switch(
+                    actor=self.operator_a, enabled=False, reason="Disable SMS fixture now"
+                )
+                stopped = create(3000, "0941234567", "live-sms-stop-003")
+                stopped_event = {
+                    **payload,
+                    "event_id": str(uuid3(NAMESPACE_URL, "sms-pdu-test-003")),
+                    "amount_millimes": 3000,
+                    "occurred_at": int(timezone.now().timestamp()),
+                }
+                self.assertEqual(send(stopped_event), ("matched", True))
+                stopped.refresh_from_db()
+                self.assertEqual(stopped.status, TransferTopup.Status.PENDING)
+                self.assertEqual(WalletEntry.objects.count(), 1)
 
     def test_sms_alone_never_credits_even_when_auto_credit_and_switch_are_enabled(self) -> None:
         with override_settings(LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True):

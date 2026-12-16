@@ -619,6 +619,17 @@ def process_gateway_observation(
     ):
         return observation.state
 
+    # Serialize live request creation and matching on the receiving-number row.
+    # request_topup takes this lock before the account lock as well.
+    if production_libyana_sms_environment():
+        config = ConfigurationEntry.objects.select_for_update().filter(
+            key="wallet.libyana_receiving_phone"
+        ).first()
+        if config is None:
+            observation.state = GatewayObservation.State.REVIEW
+            observation.save(update_fields=("state",))
+            return observation.state
+
     # The gateway timestamp is rounded down to whole seconds. Also require that
     # the request existed when this SMS reached Lock-in, including on reprocessing.
     occurred_before = observation.observation_at + timedelta(seconds=1)
@@ -756,7 +767,9 @@ def process_gateway_observation(
             observation.save(update_fields=("state",))
             return observation.state
     if topup.sms_credit_allowed and production_libyana_sms_environment():
-        if _credit_production_sms(account=account, topup=topup, observation=observation, now=now):
+        if _credit_production_sms(
+            account=account, topup=topup, observation=observation, now=now
+        ):
             return observation.state
         observation.state = GatewayObservation.State.REVIEW
         observation.save(update_fields=("state",))

@@ -83,7 +83,10 @@ if WALLET_PRODUCTION_LIBYANA_SMS_AUTOPAY_ENABLED:
         "WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID"
     )
     try:
-        if str(UUID(WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID)) != WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID:
+        if (
+            str(UUID(WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID))
+            != WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID
+        ):
             raise ValueError("Noncanonical device UUID")
     except ValueError as exc:
         raise ImproperlyConfigured("SMS AutoPay requires a dedicated device UUID.") from exc
