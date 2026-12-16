@@ -480,6 +480,14 @@ def sitemap(request: HttpRequest) -> HttpResponse:
                 "faq",
                 "learn-ai-study",
                 "tool-translation",
+                "about",
+                "universities",
+                "dentistry",
+                "medicine",
+                "tool-active",
+                "tool-pomodoro",
+                "tool-review",
+                "tool-xp",
             }:
                 SubElement(item, "lastmod").text = "2026-12-16"
             _sitemap_alternates(
