@@ -178,7 +178,8 @@ def settle_topup_credit(
                 or topup.sms_credit_allowed
                 or topup.evidence_required
                 or not _card_revealed(topup, actor if topup.status == "pending" else None)
-                or approval_mode not in (
+                or approval_mode
+                not in (
                     TransferTopup.ApprovalMode.MANUAL,
                     TransferTopup.ApprovalMode.TELEGRAM,
                 )
