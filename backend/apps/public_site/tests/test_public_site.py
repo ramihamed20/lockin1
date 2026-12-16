@@ -682,3 +682,21 @@ def test_release_seo_dates_and_page_aware_companion(settings):
         for item in root.findall("{*}url")
     }
     assert dates["https://lockin.ly/en/updates/"] == "2026-12-17"
+
+
+def test_public_pricing_does_not_advertise_disabled_legacy_trial(settings, monkeypatch):
+    client = production(settings)
+    from apps.public_site.catalog import public_pricing
+
+    now = datetime(2026, 12, 16, tzinfo=UTC)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    plan = Plan.objects.get(code=settings.DEFAULT_TRIAL_PLAN_CODE)
+    Plan.objects.filter(pk=plan.pk).update(status=Plan.Status.ACTIVE)
+    type(plan.current_version).objects.filter(pk=plan.current_version_id).update(
+        trial_days=7, published_at=now - timedelta(days=1)
+    )
+    settings.FREE_TRIAL_CREATION_ENABLED = False
+    assert public_pricing("en")["trial_days"] == 0
+    assert b"Free trial for eligible accounts" not in client.get("/en/pricing/").content
+    settings.FREE_TRIAL_CREATION_ENABLED = True
+    assert public_pricing("en")["trial_days"] == 7
