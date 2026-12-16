@@ -330,9 +330,26 @@ def receive_event(
             cursor.execute(
                 "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [transfer_digest]
             )
+            # Serialize a provider reference across devices enrolled to the same
+            # receiving number, even when the SMS is redelivered with a new timestamp.
+            if carrier_reference:
+                reference_lock = _digest(
+                    "gateway-carrier-reference",
+                    f"{device.recipient_digest}:{carrier_reference}".encode("ascii"),
+                )
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    [reference_lock],
+                )
+        repeated_reference = bool(carrier_reference) and GatewayObservation.objects.filter(
+            device__recipient_digest=device.recipient_digest,
+            carrier_reference=carrier_reference,
+        ).exists()
         state = GatewayObservation.State.UNMATCHED
         outside_window = not timedelta(0) <= now - observation_at <= AUTO_VERIFY_WINDOW
-        if GatewayObservation.objects.filter(transfer_digest=transfer_digest).exists():
+        if repeated_reference or GatewayObservation.objects.filter(
+            transfer_digest=transfer_digest
+        ).exists():
             state = GatewayObservation.State.DUPLICATE
         elif outside_window or (live_observation and not live_funding):
             state = GatewayObservation.State.REVIEW
