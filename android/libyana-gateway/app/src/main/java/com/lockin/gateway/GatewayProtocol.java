@@ -13,6 +13,7 @@ final class GatewayProtocol {
     static final long RETENTION_SECONDS = 7 * 24 * 3600;
     static final byte[] HEARTBEAT = "{\"type\":\"heartbeat\"}".getBytes(StandardCharsets.UTF_8);
     private static final String EVENT_PATH = "/api/v1/wallet-gateway-pilot/events";
+    private static final String LIVE_ENDPOINT = "https://lockin.ly/api/v1/wallet-gateway-live/events";
     private static final Pattern ACK = Pattern.compile(
         "\\{\\s*\"state\"\\s*:\\s*\"(heartbeat|test|unmatched|review|duplicate|matched|auto_approved|manual_approved)\""
             + "\\s*,\\s*\"created\"\\s*:\\s*(true|false)\\s*\\}\\s*");
@@ -24,7 +25,8 @@ final class GatewayProtocol {
     static URI endpoint(String value) {
         URI uri = URI.create(value);
         if (!"https".equals(uri.getScheme()) || uri.getHost() == null
-            || !EVENT_PATH.equals(uri.getRawPath()) || uri.getRawUserInfo() != null
+            || (!EVENT_PATH.equals(uri.getRawPath()) && !LIVE_ENDPOINT.equals(value))
+            || uri.getRawUserInfo() != null
             || uri.getRawQuery() != null || uri.getRawFragment() != null
             || uri.getPort() == 0 || uri.getPort() > 65535) {
             throw new IllegalArgumentException("Invalid HTTPS endpoint");

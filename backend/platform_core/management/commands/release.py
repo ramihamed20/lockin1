@@ -9,9 +9,13 @@ from django.db import connection, transaction
 from platform_core.production.database import (
     DatabaseReleaseError,
     apply_runtime_grants,
+    grant_gateway_observation_runtime,
     restrict_wallet_runtime_to_reads,
 )
-from platform_core.wallet_environment import wallet_production_environment
+from platform_core.wallet_environment import (
+    production_gateway_environment,
+    wallet_production_environment,
+)
 
 # An arbitrary but fixed key, so every replica of every version contends for the
 # same lock. Advisory locks are namespaced per database, which is the scope we
@@ -70,6 +74,11 @@ class Command(BaseCommand):
             and not wallet_production_environment()
         ):
             raise CommandError("Production wallet financial profile is invalid.")
+        if (
+            getattr(settings, "WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED", False)
+            and not production_gateway_environment()
+        ):
+            raise CommandError("Production Libyana observation profile is invalid.")
         call_command("check", deploy=True, fail_level="ERROR")
         with release_lock() as acquired_immediately:
             if not acquired_immediately:
@@ -91,6 +100,10 @@ class Command(BaseCommand):
                         restrict_wallet_runtime_to_reads(
                             connection=connection, runtime_role=runtime_role
                         )
+                        if production_gateway_environment():
+                            grant_gateway_observation_runtime(
+                                connection=connection, runtime_role=runtime_role
+                            )
             except DatabaseReleaseError as error:
                 raise CommandError(str(error)) from error
         self.stdout.write(self.style.SUCCESS("Production release step completed."))

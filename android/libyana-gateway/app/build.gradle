@@ -1,7 +1,8 @@
 plugins { id 'com.android.application' }
 
 def gatewayEndpoint = providers.gradleProperty('lockinGatewayEndpoint').getOrElse('')
-if (gatewayEndpoint && !(gatewayEndpoint ==~ /https:\/\/[a-zA-Z0-9.-]+(:[0-9]{1,5})?\/api\/v1\/wallet-gateway-pilot\/events/)) {
+def liveEndpoint = gatewayEndpoint == 'https://lockin.ly/api/v1/wallet-gateway-live/events'
+if (gatewayEndpoint && !liveEndpoint && !(gatewayEndpoint ==~ /https:\/\/[a-zA-Z0-9.-]+(:[0-9]{1,5})?\/api\/v1\/wallet-gateway-pilot\/events/)) {
     throw new GradleException('lockinGatewayEndpoint must be an HTTPS pilot events URL')
 }
 
@@ -18,8 +19,15 @@ android {
     }
     buildFeatures { buildConfig true }
     buildTypes {
+        release {
+            if (liveEndpoint) {
+                applicationIdSuffix ".production"
+                versionNameSuffix "-production-observation"
+                buildConfigField 'String', 'GATEWAY_ENDPOINT', '"' + gatewayEndpoint + '"'
+            }
+        }
         debug {
-            buildConfigField 'String', 'GATEWAY_ENDPOINT', '"' + gatewayEndpoint + '"'
+            buildConfigField 'String', 'GATEWAY_ENDPOINT', '"' + (liveEndpoint ? '' : gatewayEndpoint) + '"'
         }
     }
     compileOptions {

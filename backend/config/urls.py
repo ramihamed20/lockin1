@@ -4,7 +4,10 @@ from django.urls import include, path
 from django.urls.resolvers import URLPattern, URLResolver
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
-from platform_core.wallet_environment import wallet_production_environment
+from platform_core.wallet_environment import (
+    production_gateway_environment,
+    wallet_production_environment,
+)
 
 handler404 = "apps.public_site.views.public_not_found"
 
@@ -27,3 +30,14 @@ if settings.EXPOSE_API_DOCS:
 
 if wallet_production_environment():
     urlpatterns += [path("api/v1/", include("apps.wallet2.production_urls"))]
+
+if production_gateway_environment():
+    from apps.wallet2.gateway_views import GatewayEventView
+
+    urlpatterns += [
+        path(
+            "api/v1/wallet-gateway-live/events",
+            GatewayEventView.as_view(),
+            name="wallet-gateway-live-events",
+        )
+    ]

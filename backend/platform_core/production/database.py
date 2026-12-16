@@ -104,6 +104,11 @@ def restrict_wallet_runtime_to_reads(*, connection: BaseDatabaseWrapper, runtime
         for (name,) in cursor.fetchall():
             table = connection.ops.quote_name(name)
             cursor.execute(f"REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.{table} FROM {role}")
+            if name == "wallet2_gatewaydevice":
+                cursor.execute(
+                    "REVOKE UPDATE (last_heartbeat_at, last_error_at, last_error_code, revoked_at) "
+                    f"ON public.{table} FROM {role}"
+                )
         cursor.execute(
             "SELECT p.oid::regprocedure::text FROM pg_proc p "
             "JOIN pg_namespace n ON n.oid = p.pronamespace "
@@ -160,3 +165,19 @@ def evidence_as_dict(evidence: DatabaseEvidence) -> dict[str, Any]:
         "schema_create": evidence.schema_create,
         "audit_mutation": evidence.audit_mutation,
     }
+
+
+def grant_gateway_observation_runtime(
+    *, connection: BaseDatabaseWrapper, runtime_role: str
+) -> None:
+    """Allow device observations without granting any wallet posting or balance writes."""
+    role = connection.ops.quote_name(validate_role_name(runtime_role))
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "GRANT INSERT ON public.wallet2_gatewaydevice, "
+            f"public.wallet2_gatewayobservation TO {role}"
+        )
+        cursor.execute(
+            "GRANT UPDATE (last_heartbeat_at, last_error_at, last_error_code, revoked_at) "
+            f"ON public.wallet2_gatewaydevice TO {role}"
+        )
