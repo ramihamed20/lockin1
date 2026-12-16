@@ -179,10 +179,13 @@ def settle_topup_credit(
                 or topup.evidence_required
                 or not _card_revealed(topup, actor if topup.status == "pending" else None)
                 or approval_mode not in (
-                    TransferTopup.ApprovalMode.MANUAL, TransferTopup.ApprovalMode.TELEGRAM
+                    TransferTopup.ApprovalMode.MANUAL,
+                    TransferTopup.ApprovalMode.TELEGRAM,
                 )
             ):
-                raise WalletUnavailable("Card credit requires an authorized redemption confirmation.")
+                raise WalletUnavailable(
+                    "Card credit requires an authorized redemption confirmation."
+                )
             if approval_mode == TransferTopup.ApprovalMode.TELEGRAM:
                 if topup.status != TransferTopup.Status.PENDING or topup.reviewed_by_id:
                     raise WalletUnavailable("Card is no longer awaiting direct confirmation.")
@@ -291,9 +294,7 @@ def _live_card_available(digest: str) -> None:
         )
     active = ("pending", "approved")
     if (
-        ManualRechargeCode.objects.filter(
-            digest=digest, submission__status__in=active
-        ).exists()
+        ManualRechargeCode.objects.filter(digest=digest, submission__status__in=active).exists()
         or ManualRechargeSubmission.objects.filter(
             recharge_code_digest=digest, status__in=active
         ).exists()
@@ -686,7 +687,8 @@ def approve_libyana_topup_telegram(
                 raise WalletUnavailable("Reveal and redeem the card before confirming on Telegram.")
             reference = f"libyana:card:{topup.card_digest}"
             reservation, created = FundingReference.objects.get_or_create(
-                reference=reference, defaults={"purpose": FundingReference.Purpose.TOPUP}
+                reference=reference,
+                defaults={"purpose": FundingReference.Purpose.TOPUP},
             )
             if not created:
                 raise WalletUnavailable("Card credit reference already reserved.")
@@ -698,8 +700,11 @@ def approve_libyana_topup_telegram(
                 actor=actor,
             )
             _audit(
-                actor, topup, "wallet3.libyana_card_redemption_confirmed",
-                source=source, reason="Operator attested actual card redemption.",
+                actor,
+                topup,
+                "wallet3.libyana_card_redemption_confirmed",
+                source=source,
+                reason="Operator attested actual card redemption.",
             )
             return topup, True
         if not topup.carrier_evidence_required or topup.channel != TransferTopup.Channel.LIBYANA:

@@ -232,7 +232,8 @@ def format_libyana_topup_telegram_text(topup: TransferTopup) -> str:
                 (
                     "افتح المركز المالي واعرض الكرت واشحنه فعليًا، ثم أكد النجاح هنا."
                     if production_libyana_sms_environment()
-                    else "بانتظار التحقق اليدوي في المركز المالي. رمز الكرت محفوظ مشفرًا وليس في Telegram."
+                    else "بانتظار التحقق اليدوي في المركز المالي. "
+                    "رمز الكرت محفوظ مشفرًا وليس في Telegram."
                 ),
             )
         )
@@ -279,9 +280,8 @@ def notify_libyana_topup_created(topup_id: UUID) -> None:
             topup_id=topup.pk,
             chat_id=chat_id,
             text=text,
-            allow_buttons=(
-                bool(topup.card_digest) and production_libyana_sms_environment()
-            ) or (not topup.card_digest and not wallet_production_environment()),
+            allow_buttons=(bool(topup.card_digest) and production_libyana_sms_environment())
+            or (not topup.card_digest and not wallet_production_environment()),
         )
         if message_id is not None:
             TransferTopup.objects.filter(pk=topup.pk).update(

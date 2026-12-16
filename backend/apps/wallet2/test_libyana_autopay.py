@@ -527,7 +527,10 @@ class LibyanaHybridAutoPayTests(TestCase):
 
                 from .transfers import request_libyana_card, reveal_libyana_card
 
-                with override_settings(PAYMENT_CODE_ENCRYPTION_KEY="test-card-encryption"):
+                with override_settings(
+                    SETTINGS_MODULE="config.settings.production",
+                    PAYMENT_CODE_ENCRYPTION_KEY="test-card-encryption",  # noqa: S106
+                ):
                     card = request_libyana_card(
                         account_id=self.account.pk,
                         authenticated_user_id=self.student.pk,
@@ -559,7 +562,9 @@ class LibyanaHybridAutoPayTests(TestCase):
                         reason="Duplicate confirmation",
                     )
                     self.assertFalse(changed)
-                    self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 13000)
+                    self.assertEqual(
+                        Wallet.objects.get(account=self.account).balance_millimes, 13000
+                    )
                     self.assertEqual(WalletEntry.objects.count(), 3)
                     self.assertFalse(ProviderSettlement.objects.exists())
 
