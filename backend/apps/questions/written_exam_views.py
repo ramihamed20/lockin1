@@ -3,7 +3,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -98,6 +98,14 @@ class ExamDirectoryView(APIView):
                 "subject_id", flat=True
             )
         )
+        practice = {
+            (row["subject_id"], row["source_learning_object_id"]): row["count"]
+            for row in WrittenQuestion.objects.filter(
+                is_published=True, subject__in=subjects, source_learning_object_id__in=sheet_ids
+            )
+            .values("subject_id", "source_learning_object_id")
+            .annotate(count=Count("pk"))
+        }
         rows = []
         for subject in subjects:
             counts = [exams.get((subject.pk, sheet.pk), 0) for sheet in grouped[subject.pk]]
@@ -109,6 +117,9 @@ class ExamDirectoryView(APIView):
                     "exam_sheets": sum(bool(count) for count in counts),
                     "questions": sum(counts),
                     "has_legacy": subject.pk in legacy,
+                    "practice_questions": sum(
+                        practice.get((subject.pk, sheet.pk), 0) for sheet in grouped[subject.pk]
+                    ),
                 }
             )
         return Response({"enabled": True, "results": rows})
@@ -120,6 +131,14 @@ class ExamSubjectView(WrittenExamView):
         subject = get_object_or_404(subject_scope(user), pk=subject_id)
         sheets = visible_sheets(user, [subject])[subject.pk]
         sheet_ids = [sheet.pk for sheet in sheets]
+        practice = {
+            row["source_learning_object_id"]: row["count"]
+            for row in WrittenQuestion.objects.filter(
+                subject=subject, is_published=True, source_learning_object_id__in=sheet_ids
+            )
+            .values("source_learning_object_id")
+            .annotate(count=Count("pk"))
+        }
         history = WrittenExamSession.objects.filter(user=user, exam__subject=subject).exclude(
             snapshot__has_key="preview"
         )
@@ -160,7 +179,12 @@ class ExamSubjectView(WrittenExamView):
             {
                 "title": subject.title,
                 "results": [
-                    {"id": str(key), "title": labels[key], "exams": values}
+                    {
+                        "id": str(key),
+                        "title": labels[key],
+                        "exams": values,
+                        "practice_count": practice.get(key, 0),
+                    }
                     for key, values in grouped.items()
                 ],
                 "has_legacy": WrittenQuestion.objects.filter(
