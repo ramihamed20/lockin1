@@ -67,8 +67,8 @@
     "label": "Pricing",
     "heading": "Lock-in subscriptions and pricing",
     "lead": "Check the plans offered for your study path, their duration and what they include before subscribing.",
-    "title": "Subscription plans and prices in Libya | Lock-in",
-    "description": "See published Lock-in prices in Libyan dinars and compare full-access and questions-only plans where offered.",
+    "title": "Lock-in subscription prices and free access in Libya",
+    "description": "Check published prices in Libyan dinars, full-access and questions-only plans where offered, and free-access conditions.",
     "image": "",
     "blocks": [
       {
@@ -127,8 +127,8 @@
     "label": "Dentistry",
     "heading": "Lock-in for dentistry students",
     "lead": "Read dental course sheets, revise terminology and practise questions linked to your cohort’s curriculum where available.",
-    "title": "Dentistry study platform in Libya | Lock-in",
-    "description": "Explore dentistry study tools in Libya: course-sheet reading, Active Study, past exam questions and revision for supported cohorts.",
+    "title": "Dentistry course sheets and past exam questions in Libya | Lock-in",
+    "description": "Read dental course sheets and practise past exam questions published for your cohort, with a PDF reader and mistake review.",
     "image": "",
     "blocks": [
       {
@@ -149,8 +149,8 @@
     "label": "Medicine",
     "heading": "Lock-in for medical students",
     "lead": "Break long course sheets into reading and practice sessions, and revise medical terms and concepts within your cohort’s available content.",
-    "title": "Medical study platform in Libya | Lock-in",
-    "description": "Explore medical study tools in Libya: course sheets, translation, question banks, Study Companion and revision for supported cohorts.",
+    "title": "Medical course sheets and practice questions in Libya | Lock-in",
+    "description": "Read medical course sheets, practise questions published for your cohort, and use Active Study and revision tools where available.",
     "image": "",
     "blocks": [
       {
@@ -171,8 +171,8 @@
     "label": "Universities and cohorts",
     "heading": "Universities and cohorts open for registration",
     "lead": "Check your study path before registering. Currently open registration options are listed below.",
-    "title": "Supported universities and programmes on Lock-in | Lock-in",
-    "description": "Find the universities, programmes, years and cohorts open for Lock-in registration and learn how to check content availability.",
+    "title": "Universities and cohorts open for registration | Lock-in",
+    "description": "Find open study paths for medical and dental students in Libya and check your university and cohort before subscribing.",
     "image": "",
     "blocks": [
       {
@@ -444,7 +444,7 @@
       },
       {
         "heading": "Setting up a custom session",
-        "text": "Select the sheet, edition and difficulty, then Customize Study. Set the pages and questions per checkpoint. Eligible banks support up to 15 for each setting, with lower limits where inventory is smaller."
+        "text": "Select the sheet, edition and difficulty, then Customize Study. Choose up to 10 pages and 30 questions per checkpoint, subject to the published bank. A page bank supplies up to 15 questions per page; actual choices may be lower."
       },
       {
         "heading": "Pacing effort rather than collecting questions",
@@ -496,8 +496,8 @@
     "label": "Question banks and past exams",
     "heading": "Question banks and past exams",
     "lead": "Practise past exam questions, regular questions and practical questions in published banks for your study path.",
-    "title": "Question banks and past exam practice | Lock-in",
-    "description": "Explore Lock-in question banks, past exam questions and practice types for supported subjects.",
+    "title": "Past exam questions and course-sheet question banks | Lock-in",
+    "description": "Practise past exam, sheet-based, practical and written questions in published banks for your subject and cohort, subject to account access.",
     "image": "practice",
     "blocks": [
       {
