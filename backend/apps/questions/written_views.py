@@ -35,6 +35,7 @@ from .written_grading import (
 )
 
 REVIEW_PAGE_SIZE = 25
+WRITTEN_SUBJECT_LIMIT = 500
 
 
 class CriterionSerializer(StrictSerializer):
@@ -318,7 +319,7 @@ class WrittenSubjectView(APIView):
                 raise NotFound("Written question batch is unavailable.")
             rows = [available[key] for key in expected]
         else:
-            rows = list(questions[:200])
+            rows = list(questions[:WRITTEN_SUBJECT_LIMIT])
         full_access = has_question_bank_access(user)
         if not full_access:
             accessible_rows = [
@@ -480,7 +481,7 @@ class AdminWrittenBankView(_AssessmentPermissionView):
         subject = get_object_or_404(CatalogSubject, pk=subject_id, is_active=True)
         rows = WrittenQuestion.objects.filter(subject=subject)
         return Response(
-            {"title": subject.title, "results": [admin_question(row) for row in rows[:200]]}
+            {"title": subject.title, "results": [admin_question(row) for row in rows[:WRITTEN_SUBJECT_LIMIT]]}
         )
 
     @transaction.atomic
@@ -490,8 +491,10 @@ class AdminWrittenBankView(_AssessmentPermissionView):
         )
         serializer = QuestionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if WrittenQuestion.objects.filter(subject=subject).count() >= 200:
-            raise ValidationError("This subject has reached its 200 written question limit.")
+        if WrittenQuestion.objects.filter(subject=subject).count() >= WRITTEN_SUBJECT_LIMIT:
+            raise ValidationError(
+                f"This subject has reached its {WRITTEN_SUBJECT_LIMIT} written question limit."
+            )
         user = user_for(request)
         item = WrittenQuestion.objects.create(
             subject=subject, created_by=user, **serializer.validated_data
@@ -514,8 +517,10 @@ class AdminWrittenImportView(_AssessmentPermissionView):
         existing = list(
             WrittenQuestion.objects.filter(subject=subject).values_list("kind", "prompt")
         )
-        if len(existing) + len(rows) > 200:
-            raise ValidationError("This import would exceed the subject's 200 question limit.")
+        if len(existing) + len(rows) > WRITTEN_SUBJECT_LIMIT:
+            raise ValidationError(
+                f"This import would exceed the subject's {WRITTEN_SUBJECT_LIMIT} question limit."
+            )
         keys = {(kind, normalize(prompt)) for kind, prompt in existing}
         if any((row["kind"], normalize(row["prompt"])) in keys for row in rows):
             raise ValidationError("A question already exists in this subject.")
@@ -540,8 +545,10 @@ class AdminWrittenImportValidateView(_AssessmentPermissionView):
             WrittenQuestion.objects.filter(subject_id=subject_id).values_list("kind", "prompt")
         )
         keys = {(kind, normalize(prompt)) for kind, prompt in existing}
-        if len(existing) + len(rows) > 200:
-            raise ValidationError("This import would exceed the subject's 200 question limit.")
+        if len(existing) + len(rows) > WRITTEN_SUBJECT_LIMIT:
+            raise ValidationError(
+                f"This import would exceed the subject's {WRITTEN_SUBJECT_LIMIT} question limit."
+            )
         if any((row["kind"], normalize(row["prompt"])) in keys for row in rows):
             raise ValidationError("A question already exists in this subject.")
         counts = {kind: 0 for kind in WrittenQuestion.Kind.values}
