@@ -153,9 +153,10 @@ def test_verified_event_creates_only_billing_account_without_trial_or_entitlemen
         domain_events.publish(event)
         domain_events.publish(event)
 
-    assert SubscriptionAccount.objects.filter(
+    accounts = SubscriptionAccount.objects.filter(
         primary_user=user, kind=SubscriptionAccount.Kind.INDIVIDUAL, status="active"
-    ).count() == 1
+    )
+    assert accounts.count() == 1
     assert not Subscription.objects.filter(account__primary_user=user).exists()
     assert not EntitlementGrant.objects.filter(user=user, status="active").exists()
     assert entitlement_decision(user=user, entitlement_code="focus.workspace").allowed is False
