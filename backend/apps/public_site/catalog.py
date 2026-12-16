@@ -74,6 +74,10 @@ def public_pricing(language: str) -> dict[str, Any]:
             if scope and not labels:
                 continue
             if plan.code == settings.DEFAULT_TRIAL_PLAN_CODE:
+                # The legacy catalog row can remain for existing subscriptions, but
+                # the public page must not advertise new trials when creation is disabled.
+                if not getattr(settings, "FREE_TRIAL_CREATION_ENABLED", False):
+                    continue
                 trial_days = version.trial_days
             for price in version.prices.all():
                 if price.eligibility or price.currency != "LYD" or not price.published_at:
