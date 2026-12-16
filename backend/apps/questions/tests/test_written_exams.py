@@ -19,6 +19,7 @@ from apps.questions.models import (
     WrittenExam,
     WrittenExamAIRequest,
     WrittenExamSession,
+    WrittenQuestion,
 )
 from apps.questions.written_exam_ai import InferenceError, validate_assessments
 from apps.questions.written_exam_grading import local_grade
@@ -719,3 +720,58 @@ def test_admin_ai_preview_uses_worker_and_stays_out_of_student_history(exam_data
     assert admin.get(f"{BASE}/sessions/{preview_id}").status_code == 404
     assert admin.get(f"{ADMIN}/exams/{exam.pk}/attempts").json()["results"] == []
     assert admin.get(f"{BASE}/{exam.pk}/history").json()["results"] == []
+
+
+@pytest.mark.django_db
+def test_written_practice_groups_and_filters_sheets(exam_data):
+    exam, student, staff = exam_data
+    sheet = LearningObject.objects.create(
+        owner=staff, workflow_status="published", position=20, published_at=timezone.now()
+    )
+    version = LearningObjectVersion.objects.create(
+        learning_object=sheet,
+        version_number=1,
+        academic_node=exam.sheet.published_version.academic_node,
+        title="Practice only sheet",
+        content_type="pdf",
+        created_by=staff,
+    )
+    sheet.current_version = sheet.published_version = version
+    sheet.save(update_fields=("current_version", "published_version"))
+
+    def question(source, prompt, published=True):
+        return WrittenQuestion.objects.create(
+            subject=exam.subject,
+            source_learning_object=source,
+            prompt=prompt,
+            kind="explain",
+            reference_answer="Radius",
+            rubric=[criterion("Radius", 100, "radius")],
+            is_published=published,
+            created_by=staff,
+        )
+
+    first = question(exam.sheet, "First sheet question")
+    second = question(sheet, "Second sheet question")
+    general = question(None, "General question")
+    question(sheet, "Unpublished question", published=False)
+    client = client_for(student)
+    path = f"/api/v1/written-questions/subjects/{exam.subject_id}"
+    response = client.get(path)
+    assert response.status_code == 200, response.content
+    assert {row["id"]: row["count"] for row in response.json()["sheets"]} == {
+        str(exam.sheet_id): 1,
+        str(sheet.pk): 1,
+        "general": 1,
+    }
+    for key, item in ((exam.sheet_id, first), (sheet.pk, second), ("general", general)):
+        response = client.get(f"{path}?sheet={key}")
+        assert response.status_code == 200, response.content
+        assert [row["id"] for row in response.json()["results"]] == [str(item.pk)]
+    assert client.get(f"{path}?sheet=invalid").status_code == 404
+    directory = client.get(BASE).json()["results"]
+    assert directory[0]["practice_questions"] == 2
+    sheets = client.get(f"{BASE}/subjects/{exam.subject_id}").json()["results"]
+    practice_only = next(row for row in sheets if row["id"] == str(sheet.pk))
+    assert practice_only["practice_count"] == 1
+    assert practice_only["exams"] == []

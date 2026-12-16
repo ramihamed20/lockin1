@@ -286,7 +286,7 @@ class WrittenSubjectView(APIView):
         )
         questions = (
             available_questions(user)
-            .select_related("source_learning_object")
+            .select_related("source_learning_object__published_version")
             .filter(subject=subject)
         )
         task_id = request.query_params.get("plan_task")
@@ -319,6 +319,15 @@ class WrittenSubjectView(APIView):
                 raise NotFound("Written question batch is unavailable.")
             rows = [available[key] for key in expected]
         else:
+            sheet_id = request.query_params.get("sheet")
+            if sheet_id == "general":
+                questions = questions.filter(source_learning_object__isnull=True)
+            elif sheet_id:
+                try:
+                    sheet_uuid = UUID(sheet_id)
+                except ValueError as error:
+                    raise NotFound("Written question sheet is unavailable.") from error
+                questions = questions.filter(source_learning_object_id=sheet_uuid)
             rows = list(questions[:WRITTEN_SUBJECT_LIMIT])
         full_access = has_question_bank_access(user)
         if not full_access:
@@ -335,6 +344,21 @@ class WrittenSubjectView(APIView):
                 }
                 raise PermissionDenied(locked_detail)
             rows = accessible_rows
+        sheets: dict[str, dict[str, Any]] = {}
+        if not task_id:
+            for row in rows:
+                source = row.source_learning_object
+                key = str(source.pk) if source else "general"
+                version = source.published_version if source else None
+                group = sheets.setdefault(
+                    key,
+                    {
+                        "id": key,
+                        "title": version.title if version else "",
+                        "count": 0,
+                    },
+                )
+                group["count"] += 1
         attempts = {
             row.question_id: row
             for row in WrittenAttempt.objects.filter(user=user, question__in=rows)
@@ -342,6 +366,7 @@ class WrittenSubjectView(APIView):
         return Response(
             {
                 "title": subject.title,
+                "sheets": list(sheets.values()),
                 "ai_available": configured(),
                 "results": [
                     {

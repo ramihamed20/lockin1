@@ -39,7 +39,9 @@ export function WrittenCategory({ user }) {
   const sheet = params.get("sheet");
   if (session) return <WrittenExamSessionPage key={`${user?.id}:${session}`} id={session} userId={user?.id} />;
   if (subject && exam) return <WrittenExamSubject key={`${subject}:${exam}`} subject={subject} userId={user?.id} planExam={exam} />;
-  if (subject && (planTask || params.get("legacy"))) return <WrittenSubject key={planTask || subject} subject={{ id: subject }} planTask={planTask || ""} user={user} onBack={() => setParams({})} />;
+  if (subject && (planTask || params.get("legacy"))) return <WrittenSubject key={planTask || `${subject}:${sheet || ""}`} subject={{ id: subject }} sheetId={sheet || ""} planTask={planTask || ""} user={user}
+    onSelectSheet={(id) => setParams({ subject, legacy: "1", sheet: id })}
+    onBack={() => setParams(planTask ? {} : { subject })} />;
   return <WrittenLanding key={subject || "directory"} user={user} subject={subject} sheet={sheet} label={label} />;
 }
 
@@ -48,35 +50,51 @@ function WrittenLanding({ user, subject, sheet, label }) {
   if (data.loading) return <DirectoryState title={label("Written Questions", "الأسئلة الكتابية")} backTo="/questions" backLabel={label("Questions", "الأسئلة")}><LoadingPanel /></DirectoryState>;
   if (data.error) return <DirectoryState title={label("Written Questions", "الأسئلة الكتابية")} backTo="/questions" backLabel={label("Questions", "الأسئلة")}><ErrorPanel message={data.error} onRetry={data.reload} /></DirectoryState>;
   if (data.data?.enabled) return subject ? <WrittenExamSubject subject={subject} sheetId={sheet} userId={user?.id} /> : <WrittenExamDirectory subjects={data.data.results} />;
-  return <WrittenDirectory user={user} />;
+  return <WrittenDirectory user={user} subjectId={subject} sheetId={sheet} />;
 }
 
-function WrittenDirectory({ user }) {
+function WrittenDirectory({ user, subjectId, sheetId }) {
   const label = useLabels();
-  const [subject, setSubject] = useState(null);
+  const [, setParams] = useSearchParams();
   const data = useAsyncData((signal) => request("/written-questions", { signal }), [user?.id]);
   const title = label("Written Questions", "الأسئلة الكتابية");
   const subjects = data.data?.results || [];
-  if (subject) return <WrittenSubject key={subject.id} subject={subject} user={user} onBack={() => setSubject(null)} />;
+  if (subjectId) return <WrittenSubject key={`${subjectId}:${sheetId || ""}`} subject={{ id: subjectId }} sheetId={sheetId || ""} user={user}
+    onSelectSheet={(id) => setParams({ subject: subjectId, sheet: id })}
+    onBack={() => setParams(sheetId ? { subject: subjectId } : {})} />;
   return <DirectoryState title={title} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
     {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : subjects.length ? <div className="written-grid">
-      {subjects.map((item) => <button className="written-card" type="button" key={item.id} onClick={() => setSubject(item)}><strong dir="auto">{item.title}</strong><span>{item.count} {label("questions", "سؤال")}</span></button>)}
+      {subjects.map((item) => <button className="written-card" type="button" key={item.id} onClick={() => setParams({ subject: item.id })}><strong dir="auto">{item.title}</strong><span>{item.count} {label("questions", "سؤال")}</span></button>)}
     </div> : <EmptyState title={label("No written questions", "لا توجد أسئلة كتابية")} />}
   </DirectoryState>;
 }
 
-function WrittenSubject({ subject, kind = "", planTask = "", user, onBack }) {
+function WrittenSubject({ subject, sheetId = "", planTask = "", user, onBack, onSelectSheet }) {
   const label = useLabels();
   const path = `/written-questions/subjects/${encodeURIComponent(subject.id)}`;
-  const search = planTask ? `?plan_task=${encodeURIComponent(planTask)}` : "";
+  const search = planTask ? `?plan_task=${encodeURIComponent(planTask)}` : sheetId ? `?sheet=${encodeURIComponent(sheetId)}` : "";
   const data = useAsyncData((signal) => request(path + search, { signal }), [path, search, user?.id]);
   const [index, setIndex] = useState(0);
-  const rows = (data.data?.results || []).filter((row) => !kind || row.kind === kind);
+  const [kind, setKind] = useState("");
+  const allRows = data.data?.results || [];
+  const sheets = data.data?.sheets || [];
+  const choosingSheet = !planTask && !sheetId && sheets.some((sheet) => sheet.id !== "general");
+  const selectedTitle = sheetId && sheets.find((sheet) => sheet.id === sheetId)?.title;
+  const rows = allRows.filter((row) => !kind || row.kind === kind);
   const current = rows[Math.min(index, Math.max(0, rows.length - 1))];
   const answered = rows.filter((row) => row.result).length;
-  return <DirectoryState title={data.data?.title || subject.title || label("Written Questions", "الأسئلة الكتابية")} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
-    <button type="button" className="btn btn-soft" onClick={onBack}>{label("All subjects in this section", "جميع مواد هذا القسم")}</button>
-    {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : !current ? <EmptyState title={label("No questions", "لا توجد أسئلة")} text={label("No published questions in this section.", "لا توجد أسئلة منشورة في هذا القسم.")} /> : <>
+  return <DirectoryState title={selectedTitle || (sheetId === "general" ? label("General practice", "تدريب عام") : data.data?.title) || subject.title || label("Written Questions", "الأسئلة الكتابية")} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
+    <button type="button" className="btn btn-soft" onClick={onBack}>{sheetId ? label("Back to sheets", "العودة إلى الشيتات") : label("Back to subjects", "العودة إلى المواد")}</button>
+    {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : choosingSheet ? <div className="written-grid">
+      {sheets.map((sheet) => <button className="written-card" type="button" key={sheet.id} onClick={() => onSelectSheet(sheet.id)}>
+        <strong dir="auto">{sheet.title || label("General practice", "تدريب عام")}</strong>
+        <span>{sheet.count} {label("questions", "سؤال")}</span>
+      </button>)}
+    </div> : !current ? <EmptyState title={label("No questions", "لا توجد أسئلة")} text={label("No published questions in this section.", "لا توجد أسئلة منشورة في هذا القسم.")} /> : <>
+      {!planTask && <div className="written-pagination" role="group" aria-label={label("Question type", "نوع السؤال")}>
+        {[{ id: "", en: "All", ar: "الكل" }, ...WRITTEN_KINDS].map((type) => <button type="button" key={type.id} className={kind === type.id ? "btn btn-primary" : "btn btn-soft"} aria-pressed={kind === type.id}
+          disabled={Boolean(type.id) && !allRows.some((row) => row.kind === type.id)} onClick={() => { setKind(type.id); setIndex(0); }}>{label(type.en, type.ar)}</button>)}
+      </div>}
       <div className="written-progress"><span>{answered} / {rows.length} {label("answered", "تمت الإجابة")}</span><progress aria-label={label("Study progress", "تقدم الدراسة")} value={answered} max={rows.length} /></div>
       <div className="written-pagination"><button type="button" className="btn btn-soft" disabled={!index} onClick={() => setIndex(index - 1)}>{label("Previous", "السابق")}</button><span>{Math.min(index + 1, rows.length)} / {rows.length}</span><button type="button" className="btn btn-soft" disabled={index + 1 >= rows.length} onClick={() => setIndex(index + 1)}>{label("Next", "التالي")}</button></div>
       <WrittenAnswer key={user?.id + ":" + current.id} userId={user?.id} question={current} aiAvailable={data.data.ai_available} refreshing={data.refreshing} onRefresh={data.reload} />

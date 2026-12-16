@@ -176,3 +176,34 @@ test("Admin 3.0 university to sheet to exam and rubric preview", async ({ page }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath("admin-exam.png"), fullPage: true });
 });
+
+
+test("practice-only sheet opens its own written questions and filters by type", async ({ page }) => {
+  await studentApi(page);
+  const practiceSheet = "00000000-0000-4000-8000-000000000806";
+  await page.route(`**/api/v1/written-exams/subjects/${subject}`, (route) => route.fulfill({ json: {
+    title: "التشريح", has_legacy: true, results: [
+      { id: sheet, title: "شيت العظام", exams: [], practice_count: 1 },
+      { id: practiceSheet, title: "شيت الأسنان", exams: [], practice_count: 2 },
+    ],
+  } }));
+  await page.route(`**/api/v1/written-questions/subjects/${subject}?sheet=*`, (route) => {
+    expect(new URL(route.request().url()).searchParams.get("sheet")).toBe(practiceSheet);
+    return route.fulfill({ json: {
+      title: "التشريح", ai_available: false, sheets: [{ id: practiceSheet, title: "شيت الأسنان", count: 2 }],
+      results: [
+        { id: "practice-1", prompt: "اذكر وظيفة المينا", kind: "explain", response_slots: 1, result: null },
+        { id: "practice-2", prompt: "أكمل: ___", kind: "complete", response_slots: 1, result: null },
+      ],
+    } });
+  });
+  await page.goto(`/#/questions/categories/written?subject=${subject}`);
+  await page.getByRole("link", { name: /شيت الأسنان/ }).click();
+  await page.getByRole("link", { name: /تدرب على الأسئلة الكتابية/ }).click();
+  await expect(page.getByText("اذكر وظيفة المينا", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "أكمل", exact: true }).click();
+  await expect(page.getByText("اذكر وظيفة المينا", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "الفراغ 1", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "العودة إلى الشيتات", exact: true }).click();
+  await expect(page.getByRole("link", { name: /شيت العظام/ })).toBeVisible();
+});
