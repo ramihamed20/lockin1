@@ -93,6 +93,21 @@ async function start(page) {
 test("Active Study long answers fit on phone, tablet and split-screen with mixed-direction text", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page);
+  await page.getByRole("button", { name: /^Normal Study/ }).click();
+  const more = page.locator('[data-workspace-surface="more"]');
+  await expect(more).toBeEnabled();
+  await more.click();
+  await page.locator('#workspace-more-popover [data-workspace-action="study"]').click();
+  const study = page.locator("#workspace-study-popover");
+  await expect(study).toBeVisible();
+  // Let the retained popover's exit fallback finish. Study must stay open,
+  // visible and interactive instead of inheriting More's closing state.
+  await page.clock.runFor(750);
+  await expect(study).toBeVisible();
+  await expect(study).not.toHaveAttribute("data-exiting", "true");
+  await expect(study).not.toHaveAttribute("inert", "");
+  await study.locator('[data-study-action="mode"]').click();
+  await expect(page.locator(".workspace-v2-mode-dialog")).toBeVisible();
   await start(page);
   await page.clock.fastForward(25 * 60 * 1000);
   const timerDialog = page.getByRole("dialog", { name: "25 minutes finished", exact: true });
