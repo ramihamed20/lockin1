@@ -662,8 +662,7 @@ def test_release_seo_dates_and_page_aware_companion(settings):
     client = production(settings)
     root = ElementTree.fromstring(client.get("/sitemap.xml").content)  # noqa: S314
     dates = {
-        item.findtext("{*}loc"): item.findtext("{*}lastmod")
-        for item in root.findall("{*}url")
+        item.findtext("{*}loc"): item.findtext("{*}lastmod") for item in root.findall("{*}url")
     }
     for prefix in ("", "/en"):
         assert dates[f"https://lockin.ly{prefix}/updates/"] == "2026-12-16"
@@ -673,13 +672,14 @@ def test_release_seo_dates_and_page_aware_companion(settings):
         assert response.status_code == 200
         assert b"Starmo" in response.content and b"Starsea" in response.content
     PublicPage.objects.create(
-        key="updates", language="en", published={"heading": "Editorial release notes"},
+        key="updates",
+        language="en",
+        published={"heading": "Editorial release notes"},
         published_at=datetime(2026, 12, 17, tzinfo=UTC),
     )
     root = ElementTree.fromstring(client.get("/sitemap.xml").content)  # noqa: S314
     dates = {
-        item.findtext("{*}loc"): item.findtext("{*}lastmod")
-        for item in root.findall("{*}url")
+        item.findtext("{*}loc"): item.findtext("{*}lastmod") for item in root.findall("{*}url")
     }
     assert dates["https://lockin.ly/en/updates/"] == "2026-12-17"
 
