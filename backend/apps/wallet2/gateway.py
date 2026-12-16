@@ -341,15 +341,19 @@ def receive_event(
                     "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
                     [reference_lock],
                 )
-        repeated_reference = bool(carrier_reference) and GatewayObservation.objects.filter(
-            device__recipient_digest=device.recipient_digest,
-            carrier_reference=carrier_reference,
-        ).exists()
+        repeated_reference = (
+            bool(carrier_reference)
+            and GatewayObservation.objects.filter(
+                device__recipient_digest=device.recipient_digest,
+                carrier_reference=carrier_reference,
+            ).exists()
+        )
         state = GatewayObservation.State.UNMATCHED
         outside_window = not timedelta(0) <= now - observation_at <= AUTO_VERIFY_WINDOW
-        if repeated_reference or GatewayObservation.objects.filter(
-            transfer_digest=transfer_digest
-        ).exists():
+        if (
+            repeated_reference
+            or GatewayObservation.objects.filter(transfer_digest=transfer_digest).exists()
+        ):
             state = GatewayObservation.State.DUPLICATE
         elif outside_window or (live_observation and not live_funding):
             state = GatewayObservation.State.REVIEW

@@ -548,9 +548,11 @@ def sms_credit_eligible(
     )
     if list(overlapping.values_list("pk", flat=True)[:2]) != [topup.pk]:
         return False
-    if GatewayObservation.objects.filter(
-        transfer_digest=observation.transfer_digest
-    ).exclude(pk=observation.pk).exists():
+    if (
+        GatewayObservation.objects.filter(transfer_digest=observation.transfer_digest)
+        .exclude(pk=observation.pk)
+        .exists()
+    ):
         return False
     if TransferTopup.objects.filter(matched_observation=observation).exists():
         return False
@@ -577,8 +579,11 @@ def sms_credit_eligible(
 
 
 def _credit_production_sms(
-    *, account: SubscriptionAccount, topup: TransferTopup,
-    observation: GatewayObservation, now: datetime
+    *,
+    account: SubscriptionAccount,
+    topup: TransferTopup,
+    observation: GatewayObservation,
+    now: datetime,
 ) -> bool:
     from .transfers import settle_topup_credit
 
@@ -592,7 +597,8 @@ def _credit_production_sms(
         return False
     topup.settlement = reservation
     settle_topup_credit(
-        account=account, topup=topup,
+        account=account,
+        topup=topup,
         approval_mode=TransferTopup.ApprovalMode.AUTOMATIC,
         observation=observation,
     )
@@ -600,7 +606,9 @@ def _credit_production_sms(
     observation.save(update_fields=("state",))
     AuditRecord.objects.create(
         action="wallet3.libyana_sms_auto_credit",
-        domain="wallet2", target_type="transfer_topup", target_id=str(topup.pk),
+        domain="wallet2",
+        target_type="transfer_topup",
+        target_id=str(topup.pk),
         source="wallet2.libyana_sms_autopay",
         reason="Merchant-authorized SMS-based credit; no independent provider settlement.",
         new_state={
@@ -613,7 +621,8 @@ def _credit_production_sms(
     transaction.on_commit(
         lambda: sync_libyana_topup_telegram_resolved(
             topup_id=topup.pk, outcome="auto_approve", reviewer="Libyana SMS AutoPay"
-        ), robust=True,
+        ),
+        robust=True,
     )
     return True
 
@@ -641,9 +650,11 @@ def process_gateway_observation(
     # Serialize live request creation and matching on the receiving-number row.
     # request_topup takes this lock before the account lock as well.
     if production_libyana_sms_environment():
-        config = ConfigurationEntry.objects.select_for_update().filter(
-            key="wallet.libyana_receiving_phone"
-        ).first()
+        config = (
+            ConfigurationEntry.objects.select_for_update()
+            .filter(key="wallet.libyana_receiving_phone")
+            .first()
+        )
         if config is None:
             observation.state = GatewayObservation.State.REVIEW
             observation.save(update_fields=("state",))
@@ -786,9 +797,7 @@ def process_gateway_observation(
             observation.save(update_fields=("state",))
             return observation.state
     if topup.sms_credit_allowed and production_libyana_sms_environment():
-        if _credit_production_sms(
-            account=account, topup=topup, observation=observation, now=now
-        ):
+        if _credit_production_sms(account=account, topup=topup, observation=observation, now=now):
             return observation.state
         observation.state = GatewayObservation.State.REVIEW
         observation.save(update_fields=("state",))

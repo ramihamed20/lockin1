@@ -411,10 +411,12 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.key = ec.generate_private_key(ec.SECP256R1())
             self.device = enroll_device(
                 label="SMS production fixture",
-                public_key=self.key.public_key().public_bytes(
+                public_key=self.key.public_key()
+                .public_bytes(
                     serialization.Encoding.X962,
                     serialization.PublicFormat.UncompressedPoint,
-                ).hex(),
+                )
+                .hex(),
                 recipient="0920000001",
             )
             update_configuration(
@@ -425,7 +427,9 @@ class LibyanaHybridAutoPayTests(TestCase):
                 reason="Configure SMS fixture receiving SIM",
                 source="test",
             )
-            with override_settings(WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID=str(self.device.pk)):
+            profile["WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID"] = str(self.device.pk)
+            with override_settings(**profile):
+                self.assertTrue(production_libyana_sms_environment())
                 set_autopay_emergency_switch(
                     actor=self.operator_a, enabled=True, reason="Enable SMS fixture only"
                 )
@@ -475,9 +479,11 @@ class LibyanaHybridAutoPayTests(TestCase):
                 self.assertEqual(
                     JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1
                 )
-                self.assertTrue(AuditRecord.objects.filter(
-                    action="wallet3.libyana_sms_auto_credit", target_id=str(topup.pk)
-                ).exists())
+                self.assertTrue(
+                    AuditRecord.objects.filter(
+                        action="wallet3.libyana_sms_auto_credit", target_id=str(topup.pk)
+                    ).exists()
+                )
 
                 old_request = create(2000, "0941234567", "live-sms-old-002")
                 old = {

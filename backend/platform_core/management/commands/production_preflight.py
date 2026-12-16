@@ -181,11 +181,14 @@ class Command(BaseCommand):
                     key="wallet.libyana_receiving_phone"
                 ).first()
                 phone = normalize_libyana_phone(config.value) if config else None
-                if not phone or not GatewayDevice.objects.filter(
-                    pk=settings.WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID,
-                    recipient_digest=hash_recipient_phone(phone),
-                    revoked_at=None,
-                ).exists():
+                if (
+                    not phone
+                    or not GatewayDevice.objects.filter(
+                        pk=settings.WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID,
+                        recipient_digest=hash_recipient_phone(phone),
+                        revoked_at=None,
+                    ).exists()
+                ):
                     raise CommandError("SMS AutoPay requires the enrolled receiving device.")
             with connection.cursor() as cursor:
                 for table in (
