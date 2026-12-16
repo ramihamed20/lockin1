@@ -560,9 +560,7 @@ class LibyanaHybridAutoPayTests(TestCase):
                     reason="Duplicate confirmation",
                 )
                 self.assertFalse(changed)
-                self.assertEqual(
-                    Wallet.objects.get(account=self.account).balance_millimes, 13000
-                )
+                self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 13000)
                 self.assertEqual(WalletEntry.objects.count(), 3)
                 self.assertFalse(ProviderSettlement.objects.exists())
 
