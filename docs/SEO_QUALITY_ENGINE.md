@@ -13,3 +13,7 @@ Complements the existing SEO release gate. No deployment, account access, persis
 - LanguageTool and additional crawlers are deferred until Arabic medical vocabulary and dependency security are evaluated. Published static Help Q&A is now included in locale parity and Vale exports; pending answers and evidence paths stay excluded. Static landing/feature marketing copy and admin overrides still require separate review. Vale and Lychee binary, bilingual rule and offline fixture checks passed in run 49890942611. Live academic URL checks and Lighthouse measurements remain unverified.
 
 Upstream: https://github.com/vale-cli/vale ; https://github.com/lycheeverse/lychee ; https://github.com/GoogleChrome/lighthouse-ci
+
+## Static preview performance check
+
+The separate `seo-lighthouse-preview.yml` workflow runs on relevant preview/static Help changes or manual dispatch. It serves checked-in public HTML on loopback and collects one Lighthouse lab run per language on `/help/what-is-lockin/`. Scores and raw reports are retained in the repository's Actions artifacts. No production requests are needed. The test checks tool execution and report completeness, not a score threshold. It is a static Help baseline only: it does not measure the Django routes, Home showcase, CDN, real network latency, or student application. The existing manual deployed-site workflow remains the production comparison path. A dependency audit failure is a blocker rather than a reason to bypass the audit. Actual measurements are pending successful CI execution.
