@@ -4,6 +4,7 @@ on:
     paths:
       - 'backend/apps/public_site/pages.*.json'
       - 'backend/apps/public_site/feature_registry.json'
+      - 'frontend/content/public-knowledge*.json'
       - 'scripts/seo/**'
       - '.github/workflows/seo-quality-engine.yml'
   workflow_dispatch:
@@ -38,6 +39,15 @@ jobs:
           node-version: '24.16.0'
       - name: Smoke-test pinned tools without crawling live sites
         run: bash scripts/seo/smoke-tools.sh "$RUNNER_TEMP/seo-smoke"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: seo-editorial-smoke
+          path: |
+            ${{ runner.temp }}/seo-smoke/vale-public.json
+            ${{ runner.temp }}/seo-smoke/vale-fixtures.json
+            ${{ runner.temp }}/seo-smoke/links-extracted.txt
+          retention-days: 14
   editorial-and-references:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -91,5 +101,5 @@ jobs:
         if: always()
         with:
           name: seo-lighthouse
-          path: .lighthouseci-reports/
+          path: lighthouseci-reports/
           retention-days: 14

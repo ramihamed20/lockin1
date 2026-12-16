@@ -44,7 +44,7 @@
     },
     "upload": {
       "target": "filesystem",
-      "outputDir": ".lighthouseci-reports"
+      "outputDir": "lighthouseci-reports"
     }
   }
 }
