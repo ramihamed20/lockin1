@@ -1,0 +1,50 @@
+{
+  "ci": {
+    "collect": {
+      "url": [
+        "https://lockin.ly/home/",
+        "https://lockin.ly/en/home/",
+        "https://lockin.ly/features/",
+        "https://lockin.ly/en/features/"
+      ],
+      "numberOfRuns": 3,
+      "settings": {
+        "onlyCategories": [
+          "performance",
+          "accessibility",
+          "best-practices",
+          "seo"
+        ]
+      }
+    },
+    "assert": {
+      "assertions": {
+        "categories:performance": [
+          "warn",
+          {
+            "minScore": 0.8,
+            "aggregationMethod": "median-run"
+          }
+        ],
+        "categories:accessibility": [
+          "warn",
+          {
+            "minScore": 0.9,
+            "aggregationMethod": "median-run"
+          }
+        ],
+        "categories:seo": [
+          "warn",
+          {
+            "minScore": 0.9,
+            "aggregationMethod": "median-run"
+          }
+        ]
+      }
+    },
+    "upload": {
+      "target": "filesystem",
+      "outputDir": ".lighthouseci-reports"
+    }
+  }
+}

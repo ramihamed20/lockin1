@@ -1,0 +1,15 @@
+# Lock-in SEO Quality Engine 1.0
+
+Complements the existing SEO release gate. No deployment, account access, persistent service or runtime dependency.
+
+- Offline: `node scripts/seo/audit-copy.mjs`. Checks locale key/section parity, required text, duplicate paragraphs and reference URL parity. Held entries are excluded from lint input. Does not verify translation meaning or scientific accuracy.
+- Export: `node scripts/seo/audit-copy.mjs /tmp/lockin-seo-copy`.
+- Linux x86_64: `bash scripts/seo/install-audit-tools.sh /tmp/lockin-seo-bin`. Vale 3.32.0 and Lychee 0.24.2 release archives are pinned and checked against upstream SHA-256 digests. See workflow for local commands.
+- Vale (MIT): bilingual advisory editorial rules, not Arabic grammar checking or authorship detection.
+- Lychee (MIT/Apache-2.0): allowlisted public academic reference URLs only; private addresses excluded. Review failures for rate limits or bot blocks.
+- Lighthouse CI (Apache-2.0): CLI 0.17.0, isolated npm installation with install scripts disabled and audit before execution. Transitive dependencies are resolved at install time, not yet locked; verify before promotion to required gate.
+- Manual workflow becomes dispatchable when present on default branch. Measures current deployed public pages, three runs per URL, advisory thresholds and repository artifacts only. A production baseline is not a PR measurement or field Core Web Vitals.
+- Routine PRs run the lightweight offline audit only; existing SEO gate unchanged. No paid API; GitHub runner minutes may count against quota.
+- LanguageTool and additional crawlers are deferred until Arabic medical vocabulary and dependency security are evaluated. Static help pages and admin overrides are outside the source audit. External CLI execution and actual performance measurements remain to be verified.
+
+Upstream: https://github.com/vale-cli/vale ; https://github.com/lycheeverse/lychee ; https://github.com/GoogleChrome/lighthouse-ci
