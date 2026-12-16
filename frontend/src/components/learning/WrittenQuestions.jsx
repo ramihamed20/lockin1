@@ -99,8 +99,9 @@ function WrittenSubject({ subject, sheetId = "", round = "", planTask = "", user
   useLayoutEffect(() => {
     if (!navigateRef.current || !current || data.loading) return;
     navigateRef.current = false;
-    questionRef.current?.focus({ preventScroll: true });
-    questionRef.current?.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    const anchor = questionRef.current;
+    anchor?.focus({ preventScroll: true });
+    anchor?.scrollIntoView({ block: anchor.offsetHeight > window.innerHeight * 0.8 ? "start" : "center", inline: "nearest", behavior: "instant" });
   }, [current, data.loading]);
   function navigate(next) {
     navigateRef.current = true;
@@ -127,7 +128,6 @@ function WrittenSubject({ subject, sheetId = "", round = "", planTask = "", user
       </div>}
       <div className="written-progress written-practice-summary"><div><strong>{label("Your progress", "تقدمك")}</strong><span>{answered} / {rows.length} {label("answered", "تمت الإجابة")}</span></div><progress aria-label={label("Study progress", "تقدم الدراسة")} value={answered} max={rows.length} /></div>
       <div className="written-question-anchor" ref={questionRef} tabIndex={-1} aria-label={label("Current question", "السؤال الحالي")}>
-        <div className="written-pagination written-question-nav"><button type="button" className="btn btn-soft" disabled={!index} onClick={() => navigate(index - 1)}>{label("Previous", "السابق")}</button><span>{Math.min(index + 1, rows.length)} / {rows.length}</span><button type="button" className="btn btn-primary" disabled={index + 1 >= rows.length} onClick={() => navigate(index + 1)}>{label("Next", "التالي")}</button></div>
         <WrittenAnswer key={user?.id + ":" + round + ":" + current.id} userId={user?.id} round={planTask ? "" : round} question={current} aiAvailable={data.data.ai_available} refreshing={data.refreshing} onRefresh={data.reload} />
         <div className="written-pagination written-question-nav"><button type="button" className="btn btn-soft" disabled={!index} onClick={() => navigate(index - 1)}>{label("Previous", "السابق")}</button><span>{Math.min(index + 1, rows.length)} / {rows.length}</span><button type="button" className="btn btn-primary" disabled={index + 1 >= rows.length} onClick={() => navigate(index + 1)}>{label("Next", "التالي")}</button></div>
       </div>
