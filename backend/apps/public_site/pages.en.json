@@ -26,12 +26,12 @@
     "heading": "Explore Lock-in study features",
     "lead": "Explore tools that connect reading, understanding, practice and revision in one workflow.",
     "title": "Study and review features | Lock-in",
-    "description": "Explore Active Study, Pomodoro, the PDF reader, question banks, translation, Study Companion, the Review Center and study planning.",
+    "description": "Study tools for medical and dental students in Libya: Active Study, PDF reader, practice questions, revision, Study Plan, Starmo and Starsea.",
     "image": "",
     "blocks": [
       {
         "heading": "Reading and understanding",
-        "text": "The reader brings course sheets and annotations into one workspace. Where translation or Study Companion is available, students can consult meanings or accompanying ideas without separating them from the original page. Split screen supports comparison where available, and published summaries help revisit key ideas."
+        "text": "Focus Workspace brings sheets, notes, highlighting and reader tools together. Translation and page-aware chat through Starmo and Starsea can help where available, while split screen supports comparing references."
       },
       {
         "heading": "Practice and review",
@@ -43,19 +43,23 @@
       },
       {
         "heading": "Which study tool should you choose?",
-        "text": "For unfamiliar material, start with the reader and available Companion or translation content. To check understanding of the section just read, use Active Study. For material you have already studied, select a relevant question bank. When errors recur, return to Review. Study Plan organizes these activities rather than performing them for you."
+        "text": "Start with the reader and translation or the page-aware assistant if available. Check understanding with Active Study or practise with the relevant question bank. Return to Review for repeated mistakes and organize these activities with Study Plan."
       },
       {
         "heading": "Active Study or independent questions?",
         "text": "Active Study starts with a sheet and checkpoints after reading according to the selected mode. Question banks start from the question source and subject, with independent practice where permitted. Written Questions require producing an answer instead of selecting an option; Review uses eligible questions from recorded practice."
       },
       {
-        "heading": "Translation, Companion and intelligent features",
-        "text": "Translation helps with the language of a passage, while Study Companion supplies page-linked educational ideas. AI-assisted marking and other intelligent functions have separate availability controls. Companion content or a practice button does not establish that open AI chat or a knowledge map is enabled for your account."
+        "heading": "Lock-in Intelligence, Starmo and Starsea",
+        "text": "Intelligent features support study organization and progress tracking, and offer page-aware reader chat for eligible accounts and documents. Availability depends on account permissions, service configuration and document licensing; this is not unrestricted chat."
       },
       {
         "heading": "Progress, rankings and planning",
         "text": "Progress reports recorded activity, while Rank Mode presents participant standings within the displayed scope and rules. Study Plan schedules future work using available options, whereas Review focuses on eligible previous practice. These indicators are not university marks or comprehensive measures of academic ability."
+      },
+      {
+        "heading": "Wallet and Lock-in Store",
+        "text": "Wallet brings together account balance and eligible subscription options. The Store supports appearance customization where available. Lock Coin is a non-monetary in-app reward and customization unit, not a means of transferring money outside the platform."
       }
     ]
   },
@@ -73,7 +77,7 @@
       },
       {
         "heading": "Subscription steps",
-        "text": "Open your account, verify your study path and go to Subscription to choose an available offer. Follow the payment instructions shown to you and review the amount and duration before submitting. If the payment method requires review or confirmation, do not assume access is active before the platform shows its status. Contact support if the amount differs or the request status is unclear."
+        "text": "Sign in and verify your study path. Open Wallet, then Subscriptions where available, and choose an eligible offer. Review the amount, duration and payment method before confirming. Access is active only when your account shows its status."
       },
       {
         "heading": "Source of prices",
@@ -81,7 +85,7 @@
       },
       {
         "heading": "Understanding free access and offers",
-        "text": "An access policy may provide particular content or a limited access period without a full subscription. Check what your account shows for each sheet or question source. Free access does not mean all tools or resources are unlocked. Offers vary by path and time; this guide does not announce a specific offer or expiry date."
+        "text": "Where Free Access is enabled, students can try the first published sheet in a subject, subject to access policies and administrator exceptions. Eligible cohorts may receive a full-access period. Check your account for current permissions; free access does not unlock every tool or download."
       }
     ]
   },
@@ -229,7 +233,7 @@
       },
       {
         "heading": "Is every sheet translated?",
-        "text": "No. Translation, Study Companion cards and questions depend on what has been published for each sheet."
+        "text": "No. Translation and questions depend on published content; Study Companion chat also requires AI availability and document and account eligibility."
       },
       {
         "heading": "Can I practise past exam questions?",
@@ -257,7 +261,7 @@
       },
       {
         "heading": "How does translation differ from Study Companion?",
-        "text": "Translation helps you understand the text in Arabic when published, while Study Companion presents accompanying ideas such as explanations or connections. One does not guarantee the other, and a companion card does not imply an open AI chat."
+        "text": "Translation conveys the text in Arabic when available, whereas Starmo and Starsea offer page-aware chat for eligible accounts and files. One does not guarantee availability of the other."
       },
       {
         "heading": "Why are some study tools missing?",
@@ -298,8 +302,16 @@
     "image": "",
     "blocks": [
       {
-        "heading": "Version 0.1.5",
-        "text": "This version includes improvements to the reader, study plans, Active Study and revision, subject to user availability."
+        "heading": "Version 0.1.6",
+        "text": "This release includes improvements to Focus Workspace, Active Study, Written Questions, Study Plan and Lock-in Intelligence. Availability depends on the account, sheet and configuration."
+      },
+      {
+        "heading": "Starmo and Starsea",
+        "text": "In the supported reader, the assistants offer chat grounded in the current page when account permissions, AI settings and document licensing allow it."
+      },
+      {
+        "heading": "Wallet and Store",
+        "text": "Lock-in includes wallet, subscription and appearance customization tools through Lock-in Store and Lock Coin. Options depend on account configuration; not every payment or transfer method is available to everyone."
       },
       {
         "heading": "Feature availability",
@@ -697,7 +709,7 @@
       },
       {
         "heading": "Connection to Study Companion",
-        "text": "Translation helps you read the meaning, while Study Companion adds accompanying content such as a clarification, connection or memory aid for supported pages. Use them in sequence when both are available: understand the text, review the companion idea, then test yourself. If a translation or explanation conflicts with the course source, verify the original document or course reference before relying on it."
+        "text": "Translation helps you read the meaning, whereas Study Companion offers page-aware chat on eligible pages when enabled. Verify translation and explanations against the original source before testing yourself."
       },
       {
         "heading": "Does every student get translation?",
@@ -709,7 +721,7 @@
       },
       {
         "heading": "Translation and Study Companion serve different purposes",
-        "text": "Translation helps you understand the wording in another language. Study Companion adds an educational idea linked to the page, such as a relationship, explanation or follow-up question. Either can be available without the other because their published content is separate. A missing translation does not mean the original text is missing, and the feature should not be assumed to generate an instant translation for any file."
+        "text": "Translation explains wording in another language, while page-aware chat helps clarify concepts on the page. Each tool has separate availability conditions. Missing translation does not mean the original file is missing."
       }
     ],
     "related": "companion"
@@ -730,40 +742,32 @@
     "related": "questions"
   },
   "tool-companion": {
-    "label": "Study Companion",
-    "heading": "Study Companion",
-    "lead": "Use sheet-linked cards that simplify concepts, highlight facts, connect ideas and support recall.",
-    "title": "Study Companion and concept explanations | Lock-in",
-    "description": "Explore Lock-in Study Companion: concept simplifications, facts and memory aids linked to published sheets.",
-    "image": "companion",
+    "label": "Study Companion — Starmo and Starsea",
+    "heading": "Starmo and Starsea — Study Companion",
+    "lead": "Ask for help grounded in the current sheet page in the supported reader, where AI assistance is available.",
+    "title": "Starmo and Starsea: page-aware study chat | Lock-in",
+    "description": "Learn how Lock-in Starmo and Starsea chat uses the current sheet page and what controls AI assistance availability.",
+    "image": "",
     "blocks": [
       {
-        "heading": "What is Study Companion?",
-        "text": "Study Companion presents educational content alongside supported sheets in the reader. Ideas are linked to the pages you study and may clarify a concept, identify a fact, connect information or provide a memory aid. It differs from translation because it is not limited to transferring text between languages, and from question banks because it supports understanding during reading before you move to assessment."
+        "heading": "How Study Companion works",
+        "text": "Starmo or Starsea opens a chat in the reader using available text from the current sheet page. Ask for a concept explanation or about information on that page when the document is eligible."
       },
       {
-        "heading": "Using companion ideas",
-        "text": "Open a sheet containing Study Companion, go to the page you are studying and open the companion content when it appears. Read the idea and try connecting it with the text or diagram on the page. You may be able to save certain ideas to revisit; use that option for information needing further review. Do not treat a companion card as a replacement for reading the whole section, since it focuses on a specific idea or relationship."
+        "heading": "A study example",
+        "text": "When studying a page about dental enamel, ask about the relationship between two ideas on that page. Compare the explanation with the original text and test your understanding using available questions."
       },
       {
-        "heading": "Example: using a card to revise dental enamel",
-        "text": "After reading a page about dental enamel, open Study Companion if the page has published cards. Choose a card that connects two ideas from the page. Try explaining the connection yourself, then read the explanation and answer the follow-up question if there is one."
+        "heading": "Availability requirements",
+        "text": "Chat requires suitable account permissions, enabled AI service, licensed document processing and readable text. When text or permission is missing, chat may not be available."
       },
       {
-        "heading": "Is Study Companion an AI chat?",
-        "text": "Published companion content should not be confused with an open generative chat. This guide describes cards and ideas tied to a sheet and page, not a promise of instant answers to any question or on-demand explanations. If you are unsure about a fact, consult the course source. Other intelligent tools have separate availability conditions."
+        "heading": "Checking answers",
+        "text": "AI answers do not replace the sheet or academic references. The assistant distinguishes page-supported information from supplementary knowledge; verify unclear facts."
       },
       {
-        "heading": "Why is it missing on some pages?",
-        "text": "Study Companion needs published companion content and suitable sheet and account access. The number and type of ideas can vary by page; there is no promised fixed count for every sheet."
-      },
-      {
-        "heading": "From card to understanding",
-        "text": "Read the source passage first, then select a card addressing the point you found unclear. If it explains a relationship between two structures, describe the connection in your own words before reading the explanation. Another card may offer a short fact, memory cue or follow-up question. Choose the format that addresses your need rather than merely finishing every card."
-      },
-      {
-        "heading": "Companion cards, flashcards and questions",
-        "text": "Study Companion is page-linked explanatory material; question banks assess information and report results according to the practice type. The presence of companion cards does not establish the availability of a separate flashcard system or unrestricted AI chat. If a card is unclear, check it against the sheet rather than treating every supporting explanation as a definitive scientific source."
+        "heading": "Chat versus questions",
+        "text": "Chat supports understanding of the page, while Active Study and question banks assess understanding through practice. Historical companion cards do not describe the newer chat experience."
       }
     ],
     "related": "active"
@@ -796,8 +800,8 @@
         "text": "Study Plan helps turn your subjects into tasks spread across days according to path settings and available dates. Rather than relying on a long list of sheets, you can see what you planned for today and what tasks remain. This helps allocate time to reading, practice and revision instead of attempting to finish everything immediately before an exam."
       },
       {
-        "heading": "Plan modes",
-        "text": "Study Plan supports three modes: Beginning, Normal and Custom. Setup and scheduling differ by mode according to the options displayed. Review daily tasks, dates and your available study time before choosing a mode. In the custom plan you can organise sessions through supported settings, while other plans depend on path data and configuration."
+        "heading": "Creating a plan",
+        "text": "Choose subjects, available study time, dates and rest days using the options shown. The newer planner helps distribute tasks according to remaining time and priorities; some students may see the earlier planner depending on account availability."
       },
       {
         "heading": "Example: spreading histology study over a week",
@@ -1302,7 +1306,7 @@
       },
       {
         "heading": "Distinguish AI from Study Companion",
-        "text": "In Lock-in, Study Companion is published page-linked educational material, not necessarily a generative conversation. AI-assisted marking and other capabilities have separate availability controls. When asking an external assistant about a Lock-in feature, request its official guide rather than assuming every feature is present in every account."
+        "text": "In Lock-in, Starmo and Starsea offer page-aware chat when the service is enabled and permissions, licensing and readable text are available. AI marking and other capabilities have separate controls. Check the course source and official feature guide."
       }
     ],
     "sources": [
