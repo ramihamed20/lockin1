@@ -104,6 +104,20 @@ class GatewayTests(TestCase):
         self.assertFalse(WalletEntry.objects.exists())
         self.assertNotIn(self.message["sender"], str(list(GatewayObservation.objects.values())))
 
+    def test_repeated_carrier_reference_with_new_timestamp_never_credits(self) -> None:
+        message = {**self.message, "carrier_reference": "REPLAY-001"}
+        self.assertEqual(self.submit(message).json()["state"], "unmatched")
+        retry = {
+            **message,
+            "event_id": str(uuid4()),
+            "occurred_at": self.stamp - 1,
+        }
+        self.assertEqual(self.submit(retry).json()["state"], "duplicate")
+        other = {**retry, "event_id": str(uuid4()), "carrier_reference": "REPLAY-002"}
+        # A different reference does not override the existing tuple deduplication.
+        self.assertEqual(self.submit(other).json()["state"], "duplicate")
+        self.assertFalse(WalletEntry.objects.exists())
+
     def test_invalid_signature_plaintext_stale_and_revoked_requests_are_refused(self) -> None:
         cases: tuple[dict[str, Any], ...] = (
             {"signing_payload": b'{"type":"heartbeat"}'},

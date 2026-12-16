@@ -50,7 +50,8 @@ public final class TransferReceiver extends BroadcastReceiver {
             for (byte b : digest.digest()) fingerprint.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
             long carrierTime = parts[0].getTimestampMillis();
             long receivedAt = System.currentTimeMillis();
-            if (carrierTime <= 0 || carrierTime > receivedAt + 300000L) return;
+            if (carrierTime <= 0 || carrierTime > receivedAt + 30000L
+                || carrierTime < receivedAt - GatewayProtocol.RETENTION_SECONDS * 1000L) return;
             try (TransferStore store = new TransferStore(context)) {
                 store.record(fingerprint.toString(), transfer, receivedAt);
             }
@@ -60,7 +61,8 @@ public final class TransferReceiver extends BroadcastReceiver {
                 String binding = lab.getString("binding", "");
                 if (!binding.isEmpty()) {
                     try (GatewayQueue queue = new GatewayQueue(context)) {
-                        boolean saved = queue.enqueueTransfer(binding, transfer, receivedAt / 1000L);
+                        boolean saved = queue.enqueueTransfer(
+                            binding, transfer, carrierTime / 1000L, fingerprint.toString());
                         lab.edit().putString("status", saved ? "pending" : "queue_full").apply();
                         if (saved) GatewayJobs.deliver(context.getApplicationContext());
                     }

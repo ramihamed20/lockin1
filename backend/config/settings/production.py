@@ -71,6 +71,30 @@ if WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED:
     if len(WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY.encode()) < 32:
         raise ImproperlyConfigured("Libyana gateway requires a separate production privacy key.")
 
+# Separate, explicitly opted-in SMS funding mode. Never fabricate provider records.
+WALLET_PRODUCTION_LIBYANA_SMS_AUTOPAY_ENABLED = env_bool(
+    "WALLET_PRODUCTION_LIBYANA_SMS_AUTOPAY_ENABLED", False
+)
+WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID = ""
+if WALLET_PRODUCTION_LIBYANA_SMS_AUTOPAY_ENABLED:
+    from uuid import UUID
+
+    WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID = require_env("WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID")
+    try:
+        if (
+            str(UUID(WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID))
+            != WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID
+        ):
+            raise ValueError("Noncanonical device UUID")
+    except ValueError as exc:
+        raise ImproperlyConfigured("SMS AutoPay requires a dedicated device UUID.") from exc
+    if (
+        not WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED
+        or _bank_funding_enabled
+        or env_bool("WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED", False)
+    ):
+        raise ImproperlyConfigured("SMS-only funding must be an explicit separate Libyana profile.")
+
 # Independent carrier evidence intake; does not authorize credit or enable SMS auto-pay.
 WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED = env_bool(
     "WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED", False
@@ -95,9 +119,14 @@ if WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED:
 if WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED and (
     not WALLET_PRODUCTION_WRITES_ENABLED
     or not WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED
-    or not WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS
+    or (
+        not WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS
+        and not WALLET_PRODUCTION_LIBYANA_SMS_AUTOPAY_ENABLED
+    )
 ):
-    raise ImproperlyConfigured("Libyana funding needs the signed gateway and independent evidence.")
+    raise ImproperlyConfigured(
+        "Libyana funding needs a signed gateway and an explicit evidence mode."
+    )
 if LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED and not WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED:
     raise ImproperlyConfigured("Libyana automatic credit requires verified production funding.")
 
@@ -114,7 +143,9 @@ if WALLET_PRODUCTION_WRITES_ENABLED:
     ):
         raise ImproperlyConfigured("Production wallet requires a dedicated HMAC key.")
     if not WALLET3_BANK_STATEMENTS_ENABLED and not WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED:
-        raise ImproperlyConfigured("Production wallet requires a verified funding provider.")
+        raise ImproperlyConfigured(
+            "Production wallet requires an explicitly configured funding provider."
+        )
 if WALLET3_BANK_STATEMENTS_ENABLED:
     signer = require_env("WALLET_PRODUCTION_BANK_SIGNER_ID")
     recipient = require_env("WALLET_PRODUCTION_BANK_RECIPIENT_ALIAS")

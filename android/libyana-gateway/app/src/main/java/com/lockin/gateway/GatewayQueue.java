@@ -36,9 +36,10 @@ final class GatewayQueue extends SQLiteOpenHelper {
     boolean enqueueTransfer(
         String binding,
         LibyanaParser.Transfer transfer,
-        long observedAtSeconds
+        long observedAtSeconds,
+        String fingerprint
     ) throws IOException, GeneralSecurityException {
-        UUID id = UUID.randomUUID();
+        UUID id = GatewayProtocol.smsEventId(fingerprint);
         byte[] payload = GatewayProtocol.transfer(
             id,
             transfer.senderPhone,
@@ -63,7 +64,15 @@ final class GatewayQueue extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            discardExpired(now);
+            discardExpired(System.currentTimeMillis() / 1000L);
+            try (Cursor existing = db.query("pending", new String[]{"binding"}, "id = ?",
+                new String[]{id.toString()}, null, null, null)) {
+                if (existing.moveToFirst()) {
+                    boolean sameBinding = binding.equals(existing.getString(0));
+                    db.setTransactionSuccessful();
+                    return sameBinding;
+                }
+            }
             if (count() >= LIMIT) return false;
             db.insertOrThrow("pending", null, values);
             db.setTransactionSuccessful();

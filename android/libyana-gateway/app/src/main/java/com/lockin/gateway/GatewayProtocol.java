@@ -40,6 +40,14 @@ final class GatewayProtocol {
         return uuid;
     }
 
+    static UUID smsEventId(String fingerprint) {
+        if (fingerprint == null || !fingerprint.matches("[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid SMS fingerprint");
+        }
+        return UUID.nameUUIDFromBytes(
+            ("lockin-sms/v1:" + fingerprint).getBytes(StandardCharsets.US_ASCII));
+    }
+
     static byte[] testTransfer(UUID event, long observedAt) {
         return ("{\"type\":\"test_transfer\",\"event_id\":\"" + event
             + "\",\"amount_millimes\":1000,\"occurred_at\":" + observedAt + "}")

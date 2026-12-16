@@ -3,7 +3,8 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from django.db import IntegrityError, transaction
+from django.apps import apps
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -317,6 +318,20 @@ def _store_recharge_codes(
 ) -> ManualRechargeSubmission:
     try:
         with transaction.atomic():
+            if apps.is_installed("apps.wallet2") and connection.vendor == "postgresql":
+                from platform_core.wallet_environment import production_libyana_sms_environment
+
+                if production_libyana_sms_environment():
+                    from apps.wallet2.models import TransferTopup
+
+                    for digest in sorted(digests):
+                        with connection.cursor() as cursor:
+                            cursor.execute(
+                                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                                [f"libyana-card:{digest}"],
+                            )
+                        if TransferTopup.objects.filter(card_digest=digest).exists():
+                            raise ManualPaymentError("Card already submitted to the wallet.")
             submission = ManualRechargeSubmission.objects.create(
                 payment=payment,
                 user=user,

@@ -35,6 +35,13 @@ public final class GatewayProtocolSelfTest {
         assertTrue(LibyanaParser.parse("Libyana", "اشترك في باقة الإنترنت الأسبوعية الآن") == null,
             "Promo SMS must be rejected");
 
+        // Redelivery of the same PDU must reuse the event ID and wire payload.
+        String pdu = "a".repeat(64);
+        UUID stable = GatewayProtocol.smsEventId(pdu);
+        assertTrue(stable.equals(GatewayProtocol.smsEventId(pdu)), "PDU replay ID changed");
+        assertTrue(!stable.equals(GatewayProtocol.smsEventId("b".repeat(64))),
+            "Different PDUs must not share the event ID");
+
         // 3. ECDSA P-256 signing & transfer payload framing
         KeyPairGenerator gen = KeyPairGenerator.getInstance("EC");
         gen.initialize(new ECGenParameterSpec("secp256r1"));

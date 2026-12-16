@@ -21,6 +21,7 @@ from platform_core.production.database import (
 from platform_core.wallet_environment import (
     production_gateway_environment,
     production_libyana_funding_environment,
+    production_libyana_sms_environment,
     staging_wallet_environment,
     wallet_production_environment,
 )
@@ -170,6 +171,25 @@ class Command(BaseCommand):
             if production_libyana_funding_environment():
                 resolve("/api/v1/wallet-gateway-live/events")
                 resolve("/api/v1/wallet/live/admin/gateway")
+            if production_libyana_sms_environment():
+                from apps.system_configuration.models import ConfigurationEntry
+                from apps.wallet2.gateway import hash_recipient_phone
+                from apps.wallet2.libyana_sms import normalize_libyana_phone
+                from apps.wallet2.models import GatewayDevice
+
+                config = ConfigurationEntry.objects.filter(
+                    key="wallet.libyana_receiving_phone"
+                ).first()
+                phone = normalize_libyana_phone(config.value) if config else None
+                if (
+                    not phone
+                    or not GatewayDevice.objects.filter(
+                        pk=getattr(settings, "WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID", ""),
+                        recipient_digest=hash_recipient_phone(phone),
+                        revoked_at=None,
+                    ).exists()
+                ):
+                    raise CommandError("SMS AutoPay requires the enrolled receiving device.")
             with connection.cursor() as cursor:
                 for table in (
                     "wallet2_ledgeraccount",

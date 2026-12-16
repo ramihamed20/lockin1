@@ -1,12 +1,13 @@
 """Libyana Hybrid AutoPay 1.0 matching, verification, emergency switch, and Telegram sync.
 
 Core invariants:
-- SMS observations are NEVER authoritative proof of financial settlement.
+- SMS observations are not independent carrier settlement evidence.
+- The explicit production SMS-only mode accepts this risk, with its own provenance.
 - Automatic financial credit requires ALL of:
   1. Server setting ``LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED = True`` (default False).
   2. Runtime emergency switch ``wallet.libyana_autopay_enabled = True`` (default False).
   3. Unambiguous single pending Libyana top-up within the 30-minute automatic window.
-  4. Unique, unclaimed independent ``ProviderSettlement`` verification record.
+  4. Independent ``ProviderSettlement`` or an explicitly opted-in eligible SMS credit.
 - First valid approval wins: manual and automatic approvals share one atomic,
   idempotent settlement service (``settle_topup_credit``) with identical PostgreSQL
   lock ordering (SubscriptionAccount -> TransferTopup -> Wallet).
@@ -31,6 +32,7 @@ from apps.system_configuration.models import ConfigurationEntry
 from apps.system_configuration.services import get_configuration_value, update_configuration
 from platform_core.wallet_environment import (
     production_libyana_funding_environment,
+    production_libyana_sms_environment,
     staging_wallet_environment,
     wallet_production_environment,
 )
@@ -227,7 +229,12 @@ def format_libyana_topup_telegram_text(topup: TransferTopup) -> str:
                 f"القيمة المصرح بها: {topup.amount_millimes // 1000}."
                 f"{topup.amount_millimes % 1000:03d} LYD",
                 f"Request: #{topup.pk}",
-                "بانتظار التحقق اليدوي في المركز المالي. رمز الكرت محفوظ مشفرًا وليس في Telegram.",
+                (
+                    "افتح المركز المالي واعرض الكرت واشحنه فعليًا، ثم أكد النجاح هنا."
+                    if production_libyana_sms_environment()
+                    else "بانتظار التحقق اليدوي في المركز المالي. "
+                    "رمز الكرت محفوظ مشفرًا وليس في Telegram."
+                ),
             )
         )
     whole = topup.amount_millimes // 1000
@@ -245,7 +252,11 @@ def format_libyana_topup_telegram_text(topup: TransferTopup) -> str:
             "💳 الطريقة: تحويل رصيد ليبيانا",
             f"⏱️ نافذة التحقق التلقائي تنتهي: {expires}",
             f"📄 Request: #{topup.pk}",
-            "🟡 الحالة: بانتظار التحقق التلقائي (30 دقيقة) أو الاعتماد اليدوي",
+            (
+                "🟡 الحالة: بانتظار مطابقة SMS (دون إثبات تسوية مستقل)"
+                if topup.sms_credit_allowed
+                else "🟡 الحالة: بانتظار التحقق التلقائي (30 دقيقة) أو الاعتماد اليدوي"
+            ),
         )
     )
 
@@ -269,7 +280,8 @@ def notify_libyana_topup_created(topup_id: UUID) -> None:
             topup_id=topup.pk,
             chat_id=chat_id,
             text=text,
-            allow_buttons=not bool(topup.card_digest) and not wallet_production_environment(),
+            allow_buttons=(bool(topup.card_digest) and production_libyana_sms_environment())
+            or (not topup.card_digest and not wallet_production_environment()),
         )
         if message_id is not None:
             TransferTopup.objects.filter(pk=topup.pk).update(
@@ -328,7 +340,10 @@ def sync_libyana_topup_telegram_resolved(
             if topup.carrier_evidence_required and topup.status == TransferTopup.Status.CREDITED:
                 from apps.payments.telegram import notify_wallet_financial_event
 
-                notify_wallet_financial_event(text=f"Libyana credit approved — Request: {topup.pk}")
+                source = "SMS-based" if topup.sms_credit_allowed else "Verified"
+                notify_wallet_financial_event(
+                    text=f"{source} Libyana credit approved — Request: {topup.pk}"
+                )
             return
         resolve_payment_message(
             chat_id=topup.telegram_chat_id,
@@ -492,6 +507,133 @@ def _credit_staging_sms_test(
     return True
 
 
+def sms_credit_eligible(
+    *, topup: TransferTopup, observation: GatewayObservation, now: datetime
+) -> bool:
+    """Check the exact matched request under existing transaction and row locks."""
+    if (
+        not production_libyana_sms_environment()
+        or not auto_credit_server_enabled()
+        or not _lock_enabled_switch()
+        or not topup.sms_credit_allowed
+        or not topup.carrier_evidence_required
+        or topup.status != TransferTopup.Status.PENDING
+        or topup.channel != TransferTopup.Channel.LIBYANA
+        or topup.card_digest
+        or topup.evidence_required
+        or topup.matched_observation_id is not None
+        or str(observation.device_id)
+        != getattr(settings, "WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID", "")
+        or observation.device.revoked_at is not None
+        or observation.event_id.version not in (3, 4)
+        or observation.state != GatewayObservation.State.MATCHED
+        or observation.device.recipient_digest != topup.carrier_recipient_digest
+        or not observation.sender_digest
+        or topup.sender_digest != observation.sender_digest
+        or observation.amount_millimes != topup.amount_millimes
+        or not 1000 <= observation.amount_millimes <= 50000
+        or not observation.transfer_digest
+        or topup.auto_verify_expires_at is None
+        or not topup.created_at - timedelta(seconds=1)
+        <= observation.observation_at
+        <= observation.received_at
+        <= topup.auto_verify_expires_at
+        or observation.received_at < topup.created_at
+        or not timedelta(0) <= now - observation.observation_at <= AUTO_VERIFY_WINDOW
+        or now > topup.auto_verify_expires_at
+    ):
+        return False
+
+    # Include previously credited and cancelled requests: never guess ownership
+    # when the same sender and amount were requested by another account.
+    overlapping = TransferTopup.objects.filter(
+        channel=TransferTopup.Channel.LIBYANA,
+        sender_digest=observation.sender_digest,
+        amount_millimes=observation.amount_millimes,
+        created_at__lt=observation.observation_at + timedelta(seconds=1),
+        auto_verify_expires_at__gte=observation.received_at,
+    )
+    if list(overlapping.values_list("pk", flat=True)[:2]) != [topup.pk]:
+        return False
+    if (
+        GatewayObservation.objects.filter(transfer_digest=observation.transfer_digest)
+        .exclude(pk=observation.pk)
+        .exists()
+    ):
+        return False
+    if TransferTopup.objects.filter(matched_observation=observation).exists():
+        return False
+    # The installed v1 APK uses random UUIDs and receipt time rather than the
+    # original SMS timestamp. Conservatively defer repeated same-sender/amount
+    # credits within 24 hours when either observation lacks a carrier reference.
+    # This reduces, but cannot eliminate, legacy SMS replay risk.
+    recent_credits = GatewayObservation.objects.filter(
+        device__recipient_digest=topup.carrier_recipient_digest,
+        sender_digest=observation.sender_digest,
+        amount_millimes=observation.amount_millimes,
+        received_at__gte=observation.received_at - timedelta(hours=24),
+        received_at__lte=observation.received_at,
+        matched_topup__status=TransferTopup.Status.CREDITED,
+    ).exclude(pk=observation.pk)
+    if observation.event_id.version == 4:
+        if observation.carrier_reference:
+            recent_credits = recent_credits.filter(
+                Q(carrier_reference="") | Q(carrier_reference=observation.carrier_reference)
+            )
+        if recent_credits.exists():
+            return False
+    return not Wallet.objects.filter(account_id=topup.account_id, frozen=True).exists()
+
+
+def _credit_production_sms(
+    *,
+    account: SubscriptionAccount,
+    topup: TransferTopup,
+    observation: GatewayObservation,
+    now: datetime,
+) -> bool:
+    from .transfers import settle_topup_credit
+
+    if not sms_credit_eligible(topup=topup, observation=observation, now=now):
+        return False
+    reference = f"libyana:sms:{observation.transfer_digest}"
+    reservation, created = FundingReference.objects.get_or_create(
+        reference=reference, defaults={"purpose": FundingReference.Purpose.TOPUP}
+    )
+    if not created:
+        return False
+    topup.settlement = reservation
+    settle_topup_credit(
+        account=account,
+        topup=topup,
+        approval_mode=TransferTopup.ApprovalMode.AUTOMATIC,
+        observation=observation,
+    )
+    observation.state = GatewayObservation.State.AUTO_APPROVED
+    observation.save(update_fields=("state",))
+    AuditRecord.objects.create(
+        action="wallet3.libyana_sms_auto_credit",
+        domain="wallet2",
+        target_type="transfer_topup",
+        target_id=str(topup.pk),
+        source="wallet2.libyana_sms_autopay",
+        reason="Merchant-authorized SMS-based credit; no independent provider settlement.",
+        new_state={
+            "amount_millimes": topup.amount_millimes,
+            "event_id": str(observation.event_id),
+            "settlement_reference": reference,
+            "independent_evidence": False,
+        },
+    )
+    transaction.on_commit(
+        lambda: sync_libyana_topup_telegram_resolved(
+            topup_id=topup.pk, outcome="auto_approve", reviewer="Libyana SMS AutoPay"
+        ),
+        robust=True,
+    )
+    return True
+
+
 def process_gateway_observation(
     *,
     observation: GatewayObservation,
@@ -511,6 +653,19 @@ def process_gateway_observation(
         GatewayObservation.State.MATCHED,
     ):
         return observation.state
+
+    # Serialize live request creation and matching on the receiving-number row.
+    # request_topup takes this lock before the account lock as well.
+    if production_libyana_sms_environment():
+        config = (
+            ConfigurationEntry.objects.select_for_update()
+            .filter(key="wallet.libyana_receiving_phone")
+            .first()
+        )
+        if config is None:
+            observation.state = GatewayObservation.State.REVIEW
+            observation.save(update_fields=("state",))
+            return observation.state
 
     # The gateway timestamp is rounded down to whole seconds. Also require that
     # the request existed when this SMS reached Lock-in, including on reprocessing.
@@ -648,6 +803,12 @@ def process_gateway_observation(
             observation.state = GatewayObservation.State.REVIEW
             observation.save(update_fields=("state",))
             return observation.state
+    if topup.sms_credit_allowed and production_libyana_sms_environment():
+        if _credit_production_sms(account=account, topup=topup, observation=observation, now=now):
+            return observation.state
+        observation.state = GatewayObservation.State.REVIEW
+        observation.save(update_fields=("state",))
+        return observation.state
     settlement = verify_independent_libyana_settlement(topup=topup, observation=observation)
     if settlement is not None and topup.carrier_evidence_required:
         from .settlements import require_libyana_evidence

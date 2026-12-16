@@ -1,6 +1,7 @@
 """Permit financial pilots only in tests or the explicitly isolated staging profile."""
 
 import re
+from uuid import UUID
 
 
 def staging_wallet_environment(config: object | None = None) -> bool:
@@ -108,13 +109,35 @@ def wallet_production_environment(config: object | None = None) -> bool:
     )
 
 
+def production_libyana_sms_configured(config: object) -> bool:
+    """Explicit SMS-based risk acceptance, not independent carrier evidence."""
+    if getattr(config, "WALLET_PRODUCTION_LIBYANA_SMS_AUTOPAY_ENABLED", False) is not True:
+        return False
+    device = getattr(config, "WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID", "")
+    try:
+        valid_device = str(UUID(device)) == device
+    except (ValueError, TypeError, AttributeError):
+        return False
+    return (
+        valid_device
+        and getattr(config, "WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED", False) is False
+        and not getattr(config, "WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS", {})
+    )
+
+
 def _carrier_funding_configured(config: object) -> bool:
     key = getattr(config, "WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY", "")
     return (
         getattr(config, "WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED", False) is True
         and getattr(config, "WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED", False) is True
-        and getattr(config, "WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED", False) is True
-        and bool(getattr(config, "WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS", {}))
+        and (
+            production_libyana_sms_configured(config)
+            or (
+                not getattr(config, "WALLET_PRODUCTION_LIBYANA_SMS_AUTOPAY_ENABLED", False)
+                and getattr(config, "WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED", False) is True
+                and bool(getattr(config, "WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS", {}))
+            )
+        )
         and getattr(config, "PUBLIC_APP_URL", "") == "https://lockin.ly"
         and isinstance(key, str)
         and len(key.encode()) >= 32
@@ -127,6 +150,16 @@ def production_libyana_funding_environment(config: object | None = None) -> bool
 
         config = settings
     return wallet_production_environment(config) and _carrier_funding_configured(config)
+
+
+def production_libyana_sms_environment(config: object | None = None) -> bool:
+    if config is None:
+        from django.conf import settings
+
+        config = settings
+    return production_libyana_funding_environment(config) and production_libyana_sms_configured(
+        config
+    )
 
 
 def production_gateway_environment(config: object | None = None) -> bool:
