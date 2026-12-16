@@ -267,6 +267,19 @@ export const accountsApi = {
   },
   revokeSession: (sessionId) => request(`/account/sessions/${sessionId}`, { method: "DELETE" }),
   getDeletionStatus: () => request("/account/deletion"),
+  async startGoogleDeletion(action) {
+    if (action !== "request" && action !== "cancel") {
+      throw new ApiError(400, null, "Invalid deletion action.", "invalid_request");
+    }
+    const payload = await request(`/account/deletion/google/${action}`, { method: "POST", body: {} });
+    const authorizationUrl = payload && typeof payload === "object"
+      ? /** @type {{authorization_url?: unknown}} */ (payload).authorization_url
+      : null;
+    if (typeof authorizationUrl !== "string" || !isTrustedOAuthAuthorizationUrl("google", authorizationUrl)) {
+      throw new ApiError(500, payload, "The sign-in redirect was invalid.", "invalid_oauth_redirect");
+    }
+    return authorizationUrl;
+  },
   requestDeletion: (currentPassword) =>
     request("/account/deletion", {
       method: "POST",
