@@ -48,6 +48,7 @@ from .models import (
     BankRefundEvidence,
     GatewayDevice,
     GatewayObservation,
+    PaymentOverpayment,
     PrepaidCode,
     ProviderSettlement,
     TransferTopup,
@@ -57,6 +58,7 @@ from .models import (
     WalletEntry,
     WalletRestrictionEvent,
 )
+from .overpayments import approve_overpayment, overpayment_enabled, request_overpayment
 from .refunds import complete_wallet_refund
 from .settlements import (
     bank_review_rows,
@@ -141,8 +143,12 @@ class AdminActionSerializer(serializers.Serializer[Any]):
             "request_batch",
             "approve_batch",
             "issue_batch",
+            "request_overpayment",
+            "approve_overpayment",
         )
     )
+    payment_id = serializers.UUIDField(required=False)
+    overpayment_id = serializers.UUIDField(required=False)
     topup_id = serializers.UUIDField(required=False)
     funding_id = serializers.UUIDField(required=False)
     batch_id = serializers.UUIDField(required=False)
@@ -169,6 +175,8 @@ class AdminActionSerializer(serializers.Serializer[Any]):
             "request_batch": {"reference", "amount_millimes", "quantity"},
             "approve_batch": {"batch_id"},
             "issue_batch": {"batch_id"},
+            "request_overpayment": {"payment_id", "reference", "amount_millimes", "reason"},
+            "approve_overpayment": {"overpayment_id"},
         }
         if attrs["attested"] is not True or set(attrs) != required[attrs["action"]] | {
             "action",
@@ -557,6 +565,24 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                 "bank_statements_enabled": bank_enabled,
                 "bank_refunds_enabled": bank_refunds_enabled(),
                 "voucher_batches_enabled": batches_enabled,
+                "overpayment_enabled": overpayment_enabled() and can_manage,
+                "overpayments": [
+                    {
+                        "id": str(row.pk),
+                        "payment_id": str(row.payment_id),
+                        "username": row.payment.account.primary_user.username,
+                        "original_millimes": str(row.original_millimes),
+                        "received_millimes": str(row.received_millimes),
+                        "amount_millimes": str(row.received_millimes - row.original_millimes),
+                        "reference": row.evidence_id,
+                        "reason": row.reason,
+                        "requested_by": str(row.requested_by_id),
+                        "credited": row.entry_id is not None,
+                    }
+                    for row in PaymentOverpayment.objects.select_related(
+                        "payment__account__primary_user"
+                    ).order_by("-created_at", "-id")[:50]
+                ] if can_manage and overpayment_enabled() else [],
                 "can_restrict_wallets": restriction_enabled
                 and has_operational_capability(user, Capability.WALLET_RESTRICT),
                 "can_release_wallets": restriction_enabled
@@ -704,9 +730,21 @@ class WalletAdminPilotView(WalletAdminPrivateView):
             "request_batch",
             "approve_batch",
             "issue_batch",
+            "request_overpayment",
+            "approve_overpayment",
         ):
             raise ValidationError("This funding action is not enabled for the live wallet.")
         try:
+            if d["action"] == "request_overpayment":
+                row = request_overpayment(
+                    actor_id=user.pk, payment_id=d["payment_id"],
+                    received_millimes=int(d["amount_millimes"]),
+                    reference=d["reference"], reason=d["reason"],
+                )
+                return no_store({"overpayment_id": str(row.pk)})
+            if d["action"] == "approve_overpayment":
+                entry = approve_overpayment(actor_id=user.pk, overpayment_id=d["overpayment_id"])
+                return no_store({"entry_id": str(entry.pk)})
             if d["action"] == "complete_refund":
                 entry = complete_wallet_refund(
                     claim_id=d["claim_id"], actor_id=user.pk, reason=d["reason"]

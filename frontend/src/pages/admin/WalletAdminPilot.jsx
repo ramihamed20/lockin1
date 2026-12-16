@@ -83,6 +83,10 @@ export default function WalletAdminPilot() {
   const [batchQuantity, setBatchQuantity] = useState("1");
   const [restriction, setRestriction] = useState(null);
   const [bankRefund, setBankRefund] = useState(null);
+  const [surplusPayment, setSurplusPayment] = useState("");
+  const [surplusReceived, setSurplusReceived] = useState("");
+  const [surplusReference, setSurplusReference] = useState("");
+  const [surplusReason, setSurplusReason] = useState("");
   const inFlight = useRef(false);
   const controller = useRef(null);
 
@@ -129,6 +133,13 @@ export default function WalletAdminPilot() {
         if (result.codes.length) setBatchDisclosure(result.codes);
       }
       if (confirmation.body.action === "request_batch") setBatchReceipt("");
+      if (confirmation.body.action === "request_overpayment") {
+        if (!result?.overpayment_id) throw new Error("Unconfirmed surplus request");
+        setSurplusPayment(""); setSurplusReceived(""); setSurplusReference(""); setSurplusReason("");
+      }
+      if (confirmation.body.action === "approve_overpayment" && !result?.entry_id) {
+        throw new Error("Unconfirmed surplus credit");
+      }
       setConfirmation(null); setReview(null); setReference(""); setConfirmedAmount(""); setFundingReference("");
       setNotice(issuingBatch && !result.codes.length ? batches.alreadyIssued : "Action recorded.");
       await refresh();
@@ -144,6 +155,7 @@ export default function WalletAdminPilot() {
   }
 
   const tabs = ["transfers", "vouchers", "wallets", "transactions", "refunds", "audit"];
+  if (data?.overpayment_enabled) tabs.push("overpayments");
   if (data?.accounting_enabled) tabs.push("trial");
   if (data?.gateway_enabled) tabs.push("gateway");
   if (data?.voucher_batches_enabled || data?.voucher_batches?.length) tabs.push("batches");
@@ -186,8 +198,49 @@ export default function WalletAdminPilot() {
       </div>
       <p className="wallet-admin-note">Diagnostic totals, not an audited financial statement. Lists show at most 50 records.</p>
       <nav aria-label="Financial sections" className="wallet-admin-tabs">{tabs.map(name =>
-        <button type="button" key={name} aria-pressed={tab === name} className={tab === name ? "" : "wallet-secondary"} onClick={() => setTab(name)}>{name === "batches" ? batches.title : reportTabs[name] || name}</button>)}</nav>
+        <button type="button" key={name} aria-pressed={tab === name} className={tab === name ? "" : "wallet-secondary"} onClick={() => setTab(name)}>{name === "batches" ? batches.title : name === "overpayments" ? (locale === "ar" ? "فرق الدفعات" : "Payment surplus") : reportTabs[name] || name}</button>)}</nav>
       {reportTabs[tab] && tabs.includes(tab) && <WalletFinanceReports key={tab} kind={tab} />}
+      {tab === "overpayments" && data.overpayment_enabled && <section className="wallet-panel">
+        <h2>{locale === "ar" ? "تسوية فرق الدفعات" : "Legacy payment surplus"}</h2>
+        <p>{locale === "ar" ? "أدخل المبلغ المستلم فعليًا وإيصال الدفع الأصلي. يحسب النظام الفرق فقط، ويحتاج إلى اعتماد مسؤول آخر." : "Enter the verified total originally received and its receipt reference. Only the difference is credited, after independent approval."}</p>
+        <form className="wallet-admin-form" onSubmit={event => {
+          event.preventDefault();
+          const received = amount(surplusReceived);
+          if (!received || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(surplusPayment)) return;
+          confirm(locale === "ar" ? "تسجيل فرق الدفعة" : "Register payment surplus",
+            locale === "ar" ? "أؤكد أنني تحققت من إيصال الدفع الفعلي وأن الفرق لم يُعد للطالب أو يُشحن سابقًا." : "I verified actual collection and confirmed that the surplus has not already been refunded or credited.",
+            { action: "request_overpayment", payment_id: surplusPayment, amount_millimes: received,
+              reference: surplusReference, reason: surplusReason.trim() });
+        }}>
+          <label>{locale === "ar" ? "معرّف الدفعة الأصلية" : "Original payment ID"}
+            <input required dir="ltr" maxLength={36} value={surplusPayment} onChange={e => setSurplusPayment(e.target.value.trim())} />
+          </label>
+          <label>{locale === "ar" ? "إجمالي المبلغ المستلم (د.ل)" : "Actual total received (LYD)"}
+            <input required dir="ltr" inputMode="decimal" maxLength={10} value={surplusReceived} onChange={e => setSurplusReceived(e.target.value)} />
+          </label>
+          <label>{locale === "ar" ? "مرجع إيصال ليبيانا الأصلي (libyana:...)" : "Original Libyana receipt reference (libyana:...)"}
+            <input required dir="ltr" maxLength={159} value={surplusReference} onChange={e => setSurplusReference(e.target.value)} />
+          </label>
+          <label>{locale === "ar" ? "سبب التسوية" : "Reconciliation reason"}
+            <input required minLength={8} maxLength={500} value={surplusReason} onChange={e => setSurplusReason(e.target.value)} />
+          </label>
+          <button type="submit" disabled={!ready || !amount(surplusReceived) || !surplusPayment || !surplusReference.startsWith("libyana:") || surplusReason.trim().length < 8}>
+            {locale === "ar" ? "إرسال للاعتماد" : "Request review"}
+          </button>
+        </form>
+        <ul className="wallet-list">{(data.overpayments || []).map(row => <li key={row.id}>
+          <div><strong>{row.username} · +{money(row.amount_millimes)}</strong>
+            <small>{money(row.received_millimes)} − {money(row.original_millimes)}</small>
+            <small dir="ltr">{row.payment_id} · {row.reference}</small><small>{row.reason}</small>
+          </div><div>
+            <small>{row.credited ? (locale === "ar" ? "تم الشحن" : "Credited") : (locale === "ar" ? "بانتظار الاعتماد" : "Pending approval")}</small>
+            {!row.credited && row.requested_by !== data.actor_id && <button type="button" disabled={!ready}
+              onClick={() => confirm(locale === "ar" ? "اعتماد الفرق" : "Approve surplus",
+                (locale === "ar" ? "تحققت بشكل مستقل من الدفع وعدم رد أو شحن الفرق. سيُضاف: " : "I independently verified collection and that the surplus was not returned or credited. Credit: ") + money(row.amount_millimes),
+                {action: "approve_overpayment", overpayment_id: row.id})}>{locale === "ar" ? "اعتماد وشحن" : "Approve and credit"}</button>}
+          </div>
+        </li>)}</ul>
+      </section>}
       {tab === "batches" && tabs.includes("batches") && <section className="wallet-panel">
         <h2>{batches.title}</h2>
         {!data.voucher_batches_enabled && <p role="status">{batches.paused}</p>}
