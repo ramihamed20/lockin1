@@ -376,6 +376,7 @@ class WrittenAttempt(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="written_attempts"
     )
+    practice_round = models.UUIDField(null=True, blank=True)
     answer = models.TextField()
     snapshot = models.JSONField(default=dict)
     verdicts = models.JSONField(default=list)
@@ -388,7 +389,14 @@ class WrittenAttempt(models.Model):
         ordering = ("-created_at", "id")
         constraints = [
             models.UniqueConstraint(
-                fields=("user", "question"), name="written_attempt_user_question_unique"
+                fields=("user", "question"),
+                condition=models.Q(practice_round__isnull=True),
+                name="written_attempt_user_question_unique"
+            ),
+            models.UniqueConstraint(
+                fields=("user", "question", "practice_round"),
+                condition=models.Q(practice_round__isnull=False),
+                name="written_attempt_round_unique",
             ),
             models.CheckConstraint(
                 condition=models.Q(score_tenths__lte=100), name="written_score_max"
