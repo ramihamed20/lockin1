@@ -17,7 +17,7 @@ export function FreeAccessUpgradeModal({ open, onClose, surface = "content", res
   const presence = usePresence(open, 175);
   useSheetDrag(dialogRef, { open: Boolean(open), onClose: () => onClose?.() });
   const isAr = locale === "ar";
-  const walletPath = import.meta.env.VITE_WALLET_PILOT === "true" && import.meta.env.VITE_WALLET_LIVE !== "true" ? "/wallet" : "/subscription";
+  const walletPath = import.meta.env.VITE_WALLET_PILOT === "true" ? "/wallet" : "/subscription";
 
   useEffect(() => {
     if (!open) return undefined;
