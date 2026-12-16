@@ -97,11 +97,12 @@ def learning_markdown(request: HttpRequest, slug: str, language: str = "ar") -> 
 
 
 def _published_keys(language: str, editions: dict[str, PublicPage]) -> tuple[str, ...]:
+    feature_keys = frozenset(_feature_keys())
     return tuple(
         key
         for key in pages(language)
         if (
-            key in _feature_keys()
+            key in feature_keys
             or key.startswith("learn-")
             or key
             in (
@@ -113,6 +114,7 @@ def _published_keys(language: str, editions: dict[str, PublicPage]) -> tuple[str
                 "founder",
                 "pricing",
                 "universities",
+                "updates",
             )
         )
         and _visible(key, editions)

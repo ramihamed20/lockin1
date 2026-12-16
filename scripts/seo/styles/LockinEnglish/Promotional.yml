@@ -1,0 +1,10 @@
+extends: existence
+message: "Review the promotional phrase '%s'; prefer a supported, specific claim."
+level: warning
+ignorecase: true
+tokens:
+  - 'game-changing'
+  - 'revolutionary learning experience'
+  - 'unparalleled learning'
+  - 'redefine the future of education'
+  - 'world-class learning experience'

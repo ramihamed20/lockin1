@@ -185,14 +185,15 @@
       "public_route_ar": "/study-tools/companion/",
       "public_route_en": "/en/study-tools/companion/",
       "evidence_paths": [
-        "frontend/src/workspace/assistance/StudyCompanion.jsx",
-        "frontend/src/api/studyAssistance.js"
+        "docs/STUDY_COMPANION.md",
+        "backend/apps/content/reader_ai_approval.py",
+        "backend/apps/intelligence/tests/test_reader_page_chat.py"
       ],
-      "client_gate": "sheet companion availability",
-      "server_gate": "published companion cards for the sheet",
-      "last_verified": "2026-11-28",
+      "client_gate": "eligible reader page and account",
+      "server_gate": "premium access, student AI approval, provider availability, licensed PDF and readable page text",
+      "last_verified": "2026-12-16",
       "owner": "product-engineering",
-      "disclosure": "Interactive page-linked explanation cards available on sheets with published companion decks."
+      "disclosure": "Starmo and Starsea offer page-aware reader chat when account access, AI approval and document licensing permit it."
     },
     {
       "id": "plan",

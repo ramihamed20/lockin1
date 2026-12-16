@@ -23,6 +23,10 @@ Keep this file short. Detailed workflows live in .agents/skills.
 - very large source file → lockin-large-file-surgeon
 - CI failure → lockin-ci-triage
 
+## Public content
+
+- Follow [Lock-in Editorial Standards 1.0](docs/EDITORIAL_STANDARDS.md) for public website copy, help, SEO, learning guides, and public exports. Verify claims and review both locales; do not use authorship-detector scores as a release gate.
+
 ## Finish
 
 - lockin-test-selector → choose the smallest sufficient validation

@@ -1,0 +1,69 @@
+name: SEO Lighthouse preview (no deployment)
+on:
+  pull_request:
+    paths:
+      - 'scripts/seo/lighthouse-preview.json'
+      - '.github/workflows/seo-lighthouse-preview.yml'
+      - 'frontend/content/public-knowledge*.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: seo-lighthouse-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  static-help-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.16.0'
+      - name: Install isolated Lighthouse CLI and audit dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/lhci" --ignore-scripts --no-fund --no-audit @lhci/cli@0.17.0
+          npm audit --prefix "$RUNNER_TEMP/lhci" --omit=dev --audit-level=high
+      - name: Measure real static Help HTML on loopback
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory frontend/public > "$RUNNER_TEMP/seo-preview-http.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:8765/help/what-is-lockin/ > /dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent --show-error http://127.0.0.1:8765/help/what-is-lockin/ > /dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8765/en/help/what-is-lockin/ > /dev/null
+          "$RUNNER_TEMP/lhci/node_modules/.bin/lhci" collect --config=scripts/seo/lighthouse-preview.json
+          "$RUNNER_TEMP/lhci/node_modules/.bin/lhci" upload --config=scripts/seo/lighthouse-preview.json
+      - name: Summarize Lighthouse results
+        run: |
+          node --input-type=module <<'JS'
+          import fs from "node:fs";
+          import assert from "node:assert/strict";
+          const reports = fs.readdirSync("lighthouseci-preview").filter(name => name.endsWith(".json") && name !== "manifest.json").map(name => JSON.parse(fs.readFileSync("lighthouseci-preview/" + name, "utf8"))).filter(report => report.categories && report.requestedUrl);
+          const expected = ["http://127.0.0.1:8765/help/what-is-lockin/", "http://127.0.0.1:8765/en/help/what-is-lockin/"];
+          for (const url of expected) {
+            const report = reports.find(r => r.requestedUrl === url);
+            assert(report, "Missing report for " + url);
+            assert(!report.runtimeError, "Lighthouse runtime error for " + url);
+            for (const key of ["performance", "accessibility", "best-practices", "seo"]) {
+              assert(Number.isFinite(report.categories[key]?.score), "Missing category score: " + key);
+            }
+            const scores = Object.fromEntries(Object.entries(report.categories).map(([k, v]) => [k, Math.round(v.score * 100)]));
+            console.log(JSON.stringify({url, scores}));
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "### " + url + "\n" + Object.entries(scores).map(([k,v]) => "- " + k + ": " + v + "/100").join("\n") + "\n\n");
+          }
+          JS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: seo-lighthouse-static-preview
+          path: |
+            lighthouseci-preview/
+            ${{ runner.temp }}/seo-preview-http.log
+          retention-days: 14

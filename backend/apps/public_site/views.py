@@ -470,6 +470,37 @@ def sitemap(request: HttpRequest) -> HttpResponse:
             page = overrides[language].get(key)
             if page and page.published_at:
                 SubElement(item, "lastmod").text = page.published_at.date().isoformat()
+            # Only built-in guides with a verified substantive edit get a source date.
+            elif (not page or not page.published) and key in {
+                "updates",
+                "pricing",
+                "features",
+                "tool-plan",
+                "tool-companion",
+                "faq",
+                "learn-ai-study",
+                "tool-translation",
+                "about",
+                "universities",
+                "dentistry",
+                "medicine",
+                "tool-active",
+                "tool-pomodoro",
+                "tool-review",
+                "tool-xp",
+                "study-tools",
+                "how-it-works",
+                "tool-reader",
+                "tool-split",
+                "tool-customize",
+                "tool-questions",
+                "tool-written",
+                "tool-weekly-recall",
+                "learn-medical-terminology",
+                "learn-histology",
+                "founder",
+            }:
+                SubElement(item, "lastmod").text = "2026-12-16"
             _sitemap_alternates(
                 item,
                 {

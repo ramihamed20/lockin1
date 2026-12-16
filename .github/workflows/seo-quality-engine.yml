@@ -1,0 +1,105 @@
+name: SEO Quality Engine (no deployment)
+on:
+  pull_request:
+    paths:
+      - 'backend/apps/public_site/pages.*.json'
+      - 'backend/apps/public_site/feature_registry.json'
+      - 'frontend/content/public-knowledge*.json'
+      - 'scripts/seo/**'
+      - '.github/workflows/seo-quality-engine.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: seo-quality-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.16.0'
+      - name: Validate bilingual public copy (offline)
+        run: node scripts/seo/audit-copy.mjs
+  tool-smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.16.0'
+      - name: Smoke-test pinned tools without crawling live sites
+        run: bash scripts/seo/smoke-tools.sh "$RUNNER_TEMP/seo-smoke"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: seo-editorial-smoke
+          path: |
+            ${{ runner.temp }}/seo-smoke/vale-public.json
+            ${{ runner.temp }}/seo-smoke/vale-fixtures.json
+            ${{ runner.temp }}/seo-smoke/links-extracted.txt
+          retention-days: 14
+  editorial-and-references:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.16.0'
+      - name: Export public copy and install pinned audit tools
+        run: |
+          node scripts/seo/audit-copy.mjs "$RUNNER_TEMP/seo-copy"
+          bash scripts/seo/install-audit-tools.sh "$RUNNER_TEMP/seo-bin"
+      - name: Vale advisory review
+        run: |
+          "$RUNNER_TEMP/seo-bin/vale" --config=scripts/seo/.vale.ini --output=JSON --no-exit "$RUNNER_TEMP/seo-copy/copy" > "$RUNNER_TEMP/seo-copy/vale.json"
+      - name: Check published academic reference links
+        run: |
+          "$RUNNER_TEMP/seo-bin/lychee" --exclude-all-private --no-progress --max-concurrency 2 --timeout 15 --max-retries 1 --format markdown --output "$RUNNER_TEMP/seo-copy/links.md" "$RUNNER_TEMP/seo-copy/references.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: seo-editorial-references
+          path: |
+            ${{ runner.temp }}/seo-copy/vale.json
+            ${{ runner.temp }}/seo-copy/links.md
+          retention-days: 14
+  public-performance:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.16.0'
+      - name: Install Lighthouse CI in an isolated directory
+        run: |
+          npm install --prefix "$RUNNER_TEMP/lhci" --ignore-scripts --no-fund --no-audit @lhci/cli@0.17.0
+          npm audit --prefix "$RUNNER_TEMP/lhci" --omit=dev --audit-level=high
+      - name: Measure deployed public pages (read only)
+        run: |
+          "$RUNNER_TEMP/lhci/node_modules/.bin/lhci" collect --config=scripts/seo/lighthouserc.json
+          "$RUNNER_TEMP/lhci/node_modules/.bin/lhci" assert --config=scripts/seo/lighthouserc.json
+          "$RUNNER_TEMP/lhci/node_modules/.bin/lhci" upload --config=scripts/seo/lighthouserc.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: seo-lighthouse
+          path: lighthouseci-reports/
+          retention-days: 14

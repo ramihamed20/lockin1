@@ -515,6 +515,7 @@ def test_llms_index_and_full_follow_public_visibility(settings):
         assert "Set-Cookie" not in response
         text = response.content.decode()
         for language in LANGUAGES:
+            assert "https://lockin.ly" + page_path("updates", language) in text
             for key in pages(language):
                 if key.startswith(("tool-", "learn-")):
                     canonical = "https://lockin.ly" + page_path(key, language)
@@ -543,6 +544,12 @@ def test_llms_index_and_full_follow_public_visibility(settings):
         assert "https://lockin.ly/learn/verify-ai/" not in text
         assert "https://lockin.ly/en/learn/verify-ai/" in text
         assert "PUBLISHED_INDEX_MARKER" not in text
+    assert "0.1.6" in client.get("/llms-full.txt").content.decode()
+    PublicPage.objects.create(key="updates", language="ar", visible=False)
+    for path in ("/llms.txt", "/llms-full.txt"):
+        text = client.get(path).content.decode()
+        assert "https://lockin.ly/updates/" not in text
+        assert "https://lockin.ly/en/updates/" in text
     assert "https://lockin.ly/en/pricing/" in client.get("/llms-full.txt").content.decode()
     PublicPage.objects.create(key="pricing", language="ar", visible=False)
     for path in ("/llms.txt", "/llms-full.txt"):
@@ -579,7 +586,8 @@ def test_public_feature_names_are_stable_across_representations(settings):
         assert "2.5 hour session" in body
     row.refresh_from_db()
     assert row.published["heading"] == "Study Plan 3.0"
-    assert "0.1.5" in client.get("/updates/").content.decode()
+    assert "0.1.6" in client.get("/updates/").content.decode()
+    assert "0.1.6" in client.get("/en/updates/").content.decode()
 
 
 def test_public_listing_names_and_hidden_navigation(settings):
@@ -655,3 +663,47 @@ def test_founder_profile_withdrawal_removes_social_link(settings):
         assert FOUNDER_LINKEDIN not in client.get(page_path("about", language)).content.decode()
     for path in ("/llms.txt", "/llms-full.txt"):
         assert FOUNDER_LINKEDIN not in client.get(path).content.decode()
+
+
+def test_release_seo_dates_and_page_aware_companion(settings):
+    client = production(settings)
+    root = ElementTree.fromstring(client.get("/sitemap.xml").content)  # noqa: S314
+    dates = {
+        item.findtext("{*}loc"): item.findtext("{*}lastmod") for item in root.findall("{*}url")
+    }
+    for prefix in ("", "/en"):
+        assert dates[f"https://lockin.ly{prefix}/updates/"] == "2026-12-16"
+        assert dates[f"https://lockin.ly{prefix}/study-tools/companion/"] == "2026-12-16"
+        assert dates[f"https://lockin.ly{prefix}/home/"] is None
+        response = client.get(f"{prefix}/study-tools/companion/")
+        assert response.status_code == 200
+        assert b"Starmo" in response.content and b"Starsea" in response.content
+    PublicPage.objects.create(
+        key="updates",
+        language="en",
+        published={"heading": "Editorial release notes"},
+        published_at=datetime(2026, 12, 17, tzinfo=UTC),
+    )
+    root = ElementTree.fromstring(client.get("/sitemap.xml").content)  # noqa: S314
+    dates = {
+        item.findtext("{*}loc"): item.findtext("{*}lastmod") for item in root.findall("{*}url")
+    }
+    assert dates["https://lockin.ly/en/updates/"] == "2026-12-17"
+
+
+def test_public_pricing_does_not_advertise_disabled_legacy_trial(settings, monkeypatch):
+    client = production(settings)
+    from apps.public_site.catalog import public_pricing
+
+    now = datetime(2026, 12, 16, tzinfo=UTC)
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    plan = Plan.objects.get(code=settings.DEFAULT_TRIAL_PLAN_CODE)
+    Plan.objects.filter(pk=plan.pk).update(status=Plan.Status.ACTIVE)
+    type(plan.current_version).objects.filter(pk=plan.current_version_id).update(
+        trial_days=7, published_at=now - timedelta(days=1)
+    )
+    settings.FREE_TRIAL_CREATION_ENABLED = False
+    assert public_pricing("en")["trial_days"] == 0
+    assert b"Free trial for eligible accounts" not in client.get("/en/pricing/").content
+    settings.FREE_TRIAL_CREATION_ENABLED = True
+    assert public_pricing("en")["trial_days"] == 7
