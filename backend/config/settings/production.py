@@ -109,9 +109,8 @@ if WALLET_PRODUCTION_WRITES_ENABLED:
     if env_bool("LEGACY_RECHARGE_NEW_PURCHASES_PAUSED", False):
         raise ImproperlyConfigured("Preserve the legacy checkout during wallet rollout.")
     WALLET2_CODE_HMAC_KEY = require_secret_env("WALLET2_CODE_HMAC_KEY")
-    if (
-        len(WALLET2_CODE_HMAC_KEY.encode("utf-8")) < 32
-        or WALLET2_CODE_HMAC_KEY.startswith(("test-", "replace-", "unsafe-"))
+    if len(WALLET2_CODE_HMAC_KEY.encode("utf-8")) < 32 or WALLET2_CODE_HMAC_KEY.startswith(
+        ("test-", "replace-", "unsafe-")
     ):
         raise ImproperlyConfigured("Production wallet requires a dedicated HMAC key.")
     if not WALLET3_BANK_STATEMENTS_ENABLED and not WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED:

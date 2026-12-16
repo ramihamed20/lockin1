@@ -229,33 +229,6 @@ class LibyanaHybridAutoPayTests(TestCase):
             purpose="topup",
         )
 
-    @override_settings(
-        SETTINGS_MODULE="config.settings.production",
-        ENVIRONMENT="production",
-        DEPLOYMENT_ENVIRONMENT="production",
-        DEBUG=False,
-        PUBLIC_APP_URL="https://lockin.ly",
-        PAYMENT_PROVIDER="none",
-        WALLET_PRODUCTION_SCHEMA_ENABLED=True,
-        WALLET_PRODUCTION_READ_ENABLED=True,
-        WALLET_PRODUCTION_WRITES_ENABLED=True,
-        WALLET2_ENABLED=True,
-        WALLET2_TRANSFERS_ENABLED=True,
-        WALLET3_LEDGER_ENABLED=True,
-        WALLET2_LIBYANA_DEMO_CARDS_ENABLED=False,
-        WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED=False,
-        LIBYANA_STAGING_GATEWAY_PROBES_ENABLED=False,
-        LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED=False,
-        LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED=False,
-        WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED=True,
-        WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED=True,
-        WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY="x" * 32,
-        WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED=True,
-        WALLET3_BANK_STATEMENTS_ENABLED=False,
-        WALLET3_BANK_STATEMENT_KEYS={},
-        WALLET3_GATEWAY_ENABLED=False,
-        LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True,
-    )
     def test_live_carrier_only_profile_credits_signed_receipt_after_sms(self) -> None:
         from django.core.management import call_command
 
@@ -270,9 +243,42 @@ class LibyanaHybridAutoPayTests(TestCase):
             .public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
             .hex()
         )
-        keys = {"carrier": ("ly", public)}
-        with override_settings(WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS=keys):
-            self.assertTrue(production_libyana_funding_environment())
+        profile = dict(
+            SETTINGS_MODULE="config.settings.production",
+            ENVIRONMENT="production",
+            DEPLOYMENT_ENVIRONMENT="production",
+            DEBUG=False,
+            PUBLIC_APP_URL="https://lockin.ly",
+            PAYMENT_PROVIDER="none",
+            WALLET_PRODUCTION_SCHEMA_ENABLED=True,
+            WALLET_PRODUCTION_READ_ENABLED=True,
+            WALLET_PRODUCTION_WRITES_ENABLED=True,
+            WALLET2_ENABLED=True,
+            WALLET2_TRANSFERS_ENABLED=True,
+            WALLET3_LEDGER_ENABLED=True,
+            WALLET2_LIBYANA_DEMO_CARDS_ENABLED=False,
+            WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED=False,
+            LIBYANA_STAGING_GATEWAY_PROBES_ENABLED=False,
+            LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED=False,
+            LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED=False,
+            WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED=True,
+            WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED=True,
+            WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY="x" * 32,
+            WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED=True,
+            WALLET3_BANK_STATEMENTS_ENABLED=False,
+            WALLET3_BANK_STATEMENT_KEYS={},
+            WALLET3_GATEWAY_ENABLED=False,
+            LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True,
+            WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS={"carrier": ("ly", public)},
+        )
+        with override_settings(**profile):
+            for name, expected in profile.items():
+                self.assertEqual(getattr(settings, name, None), expected, name)
+            self.assertEqual(
+                settings.DATABASES["default"]["ENGINE"], "django.db.backends.postgresql"
+            )
+            self.assertNotIn(settings.DATABASES["default"]["NAME"], (None, "", "lockin_staging"))
+            self.assertTrue(production_libyana_funding_environment(), "Live carrier profile rejected")
             self.key = ec.generate_private_key(ec.SECP256R1())
             self.device = enroll_device(
                 label="Production test receiver",
