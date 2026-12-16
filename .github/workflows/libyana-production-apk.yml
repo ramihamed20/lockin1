@@ -37,7 +37,7 @@ jobs:
       - name: Protocol checks
         working-directory: android/libyana-gateway
         run: |
-          javac --release 17 -d /tmp/lockin-protocol app/src/main/java/com/lockin/gateway/GatewayProtocol.java verify/GatewayProtocolSelfTest.java
+          javac --release 17 -d /tmp/lockin-protocol app/src/main/java/com/lockin/gateway/LibyanaParser.java app/src/main/java/com/lockin/gateway/GatewayProtocol.java verify/GatewayProtocolSelfTest.java
           java -cp /tmp/lockin-protocol com.lockin.gateway.GatewayProtocolSelfTest
       - name: Build and verify signed non-debug observation APK
         working-directory: android/libyana-gateway
