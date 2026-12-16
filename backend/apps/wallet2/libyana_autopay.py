@@ -284,6 +284,35 @@ def notify_libyana_topup_created(topup_id: UUID) -> None:
         logger.warning("Best-effort Telegram notification failed for topup %s", topup_id)
 
 
+def notify_libyana_reviewed_for_approval(topup_id: UUID) -> None:
+    """A second operator can approve a reviewed, independently verified live credit."""
+    from apps.payments.telegram import configured_chat_id, send_hybrid_topup_notification
+
+    try:
+        topup = TransferTopup.objects.filter(
+            pk=topup_id, status=TransferTopup.Status.REVIEW, carrier_evidence_required=True
+        ).first()
+        chat_id = configured_chat_id()
+        if topup is None or not chat_id:
+            return
+        text = (
+            "Libyana verified credit — awaiting independent second approval.\n"
+            f"Amount: {topup.amount_millimes // 1000}.{topup.amount_millimes % 1000:03d} LYD\n"
+            f"Request: {topup.pk}"
+        )
+        message_id = send_hybrid_topup_notification(
+            topup_id=topup.pk, chat_id=chat_id, text=text, allow_buttons=True
+        )
+        if message_id is not None:
+            TransferTopup.objects.filter(pk=topup.pk, status=TransferTopup.Status.REVIEW).update(
+                telegram_chat_id=chat_id,
+                telegram_message_id=message_id,
+                telegram_message_text=text,
+            )
+    except Exception:
+        logger.warning("Best-effort Libyana approval notification failed for %s", topup_id)
+
+
 def sync_libyana_topup_telegram_resolved(
     *,
     topup_id: UUID,
@@ -295,7 +324,15 @@ def sync_libyana_topup_telegram_resolved(
 
     try:
         topup = TransferTopup.objects.filter(pk=topup_id).first()
-        if topup is None or not topup.telegram_chat_id or topup.telegram_message_id is None:
+        if topup is None:
+            return
+        if not topup.telegram_chat_id or topup.telegram_message_id is None:
+            if topup.carrier_evidence_required and topup.status == TransferTopup.Status.CREDITED:
+                from apps.payments.telegram import notify_wallet_financial_event
+
+                notify_wallet_financial_event(
+                    text=f"Libyana credit approved — Request: {topup.pk}"
+                )
             return
         resolve_payment_message(
             chat_id=topup.telegram_chat_id,

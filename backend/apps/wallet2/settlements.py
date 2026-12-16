@@ -119,14 +119,18 @@ def bank_review_rows(topups: models.QuerySet[TransferTopup]) -> models.QuerySet[
 
 
 def carrier_review_rows(topups: models.QuerySet[TransferTopup]) -> models.QuerySet[TransferTopup]:
-    eligible = ProviderSettlement.objects.filter(
-        provider="libyana",
-        purpose="topup",
-        intent_reference=models.OuterRef("pk"),
-        amount_millimes=models.OuterRef("amount_millimes"),
-        occurred_at__gte=models.OuterRef("created_at"),
-        occurred_at__lt=models.OuterRef("created_at") + BANK_MATCH_WINDOW,
-    ).order_by("reference").values("reference")
+    eligible = (
+        ProviderSettlement.objects.filter(
+            provider="libyana",
+            purpose="topup",
+            intent_reference=models.OuterRef("pk"),
+            amount_millimes=models.OuterRef("amount_millimes"),
+            occurred_at__gte=models.OuterRef("created_at"),
+            occurred_at__lt=models.OuterRef("created_at") + BANK_MATCH_WINDOW,
+        )
+        .order_by("reference")
+        .values("reference")
+    )
     return topups.annotate(
         carrier_match=models.Subquery(eligible[:1]),
         carrier_ambiguous=models.Exists(eligible[1:2]),

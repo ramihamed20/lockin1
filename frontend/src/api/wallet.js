@@ -6,6 +6,9 @@ export const walletAdminPath = walletLiveEnabled ? "/wallet/live/admin" : "/wall
 const walletPath = walletLiveEnabled ? "/wallet/live" : "/wallet-pilot";
 
 export const walletApi = {
+  capability(signal) {
+    return request("/wallet/summary", { signal });
+  },
   async summary(signal) {
     const result = await request(walletPath, { signal });
     if (walletLiveEnabled && result?.test_only !== false) throw new Error("Live wallet unavailable");

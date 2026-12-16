@@ -788,6 +788,8 @@ jobs:
           tags: ${{ env.REPOSITORY }}-edge:${{ github.sha }}
           build-args: |
             VITE_APP_VERSION=${{ github.sha }}
+            VITE_WALLET_PILOT=true
+            VITE_WALLET_LIVE=true
             VITE_SUPPORT_EMAIL=${{ vars.LOCKIN_SUPPORT_EMAIL }}
             VITE_LEGAL_ENTITY=${{ vars.LOCKIN_LEGAL_ENTITY }}
             VITE_LEGAL_ADDRESS=${{ vars.LOCKIN_LEGAL_ADDRESS }}

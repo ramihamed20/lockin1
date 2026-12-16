@@ -16,7 +16,7 @@ export const assets = {
 // the rail and the phone's bottom bar; an entry with a `hub` is reached as a
 // tab inside that primary destination (see navHubs), and the rest live in the
 // drawer, which still lists everything so nothing becomes undiscoverable.
-const walletNavigation = import.meta.env?.VITE_WALLET_PILOT === "true"
+const walletNavigation = import.meta.env?.VITE_WALLET_PILOT === "true" && import.meta.env?.VITE_WALLET_LIVE !== "true"
   ? { path: "/wallet", label: "My wallet", labelKey: "route.wallet", icon: "coins" }
   : { path: "/subscription", label: "Plans", labelKey: "nav.subscription", icon: "sparkles" };
 

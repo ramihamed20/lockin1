@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -227,6 +228,126 @@ class LibyanaHybridAutoPayTests(TestCase):
             statement_digest="a" * 64,
             purpose="topup",
         )
+
+    @override_settings(
+        SETTINGS_MODULE="config.settings.production",
+        ENVIRONMENT="production",
+        DEPLOYMENT_ENVIRONMENT="production",
+        DEBUG=False,
+        PUBLIC_APP_URL="https://lockin.ly",
+        PAYMENT_PROVIDER="none",
+        WALLET_PRODUCTION_SCHEMA_ENABLED=True,
+        WALLET_PRODUCTION_READ_ENABLED=True,
+        WALLET_PRODUCTION_WRITES_ENABLED=True,
+        WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED=True,
+        WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED=True,
+        WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY="x" * 32,
+        WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED=True,
+        WALLET3_BANK_STATEMENTS_ENABLED=False,
+        WALLET3_BANK_STATEMENT_KEYS={},
+        WALLET3_GATEWAY_ENABLED=False,
+        LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True,
+    )
+    def test_live_carrier_only_profile_credits_signed_receipt_after_sms(self) -> None:
+        from django.core.management import call_command
+
+        from apps.system_configuration.services import update_configuration
+        from platform_core.wallet_environment import production_libyana_funding_environment
+
+        from .settlements import import_statement
+
+        carrier = Ed25519PrivateKey.generate()
+        public = carrier.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        ).hex()
+        with override_settings(
+            WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS={"carrier": ("ly", public)}
+        ):
+            self.assertTrue(production_libyana_funding_environment())
+            self.key = ec.generate_private_key(ec.SECP256R1())
+            self.device = enroll_device(
+                label="Production test receiver",
+                public_key=self.key.public_key()
+                .public_bytes(
+                    serialization.Encoding.X962,
+                    serialization.PublicFormat.UncompressedPoint,
+                )
+                .hex(),
+                recipient="0920000001",
+            )
+            update_configuration(
+                key="wallet.libyana_receiving_phone",
+                value="0920000001",
+                expected_version=1,
+                actor=self.operator_a,
+                reason="Configure production test SIM",
+                source="test",
+            )
+            set_autopay_emergency_switch(
+                actor=self.operator_a, enabled=True, reason="Verify production carrier fixture"
+            )
+            topup = request_topup(
+                account_id=self.account.pk,
+                authenticated_user_id=self.student.pk,
+                channel="libyana",
+                amount_millimes=15000,
+                idempotency_key="live-carrier-test-001",
+                sender_phone="0941234567",
+            )
+            self.assertTrue(topup.carrier_evidence_required)
+
+            def send(payload: dict[str, Any]) -> tuple[str, bool]:
+                stamp = int(timezone.now().timestamp())
+                body = json.dumps(payload).encode()
+                frame = f"lockin-gateway/v1\n{self.device.pk}\n{stamp}\n".encode("ascii")
+                return receive_event(
+                    device_id=self.device.pk,
+                    issued_at=str(stamp),
+                    signature=self.key.sign(frame + body, ec.ECDSA(hashes.SHA256())).hex(),
+                    body=body,
+                )
+
+            payload = {
+                "type": "transfer",
+                "event_id": str(uuid4()),
+                "sender": "0941234567",
+                "amount_millimes": 15000,
+                "occurred_at": int(timezone.now().timestamp()),
+            }
+            self.assertEqual(send(payload), ("matched", True))
+            self.assertFalse(WalletEntry.objects.exists())
+            external = {**payload, "event_id": str(uuid4()), "sender": "0949876543"}
+            self.assertEqual(send(external), ("review", True))
+            self.assertFalse(WalletEntry.objects.exists())
+
+            statement = json.dumps({
+                "recipient": "ly",
+                "credits": [{
+                    "reference": "verified-carrier-001",
+                    "intent_reference": str(topup.pk),
+                    "amount_millimes": 15000,
+                    "occurred_at": int(topup.created_at.timestamp()) + 1,
+                    "currency": "LYD",
+                    "direction": "credit",
+                }],
+            }).encode()
+            signature = carrier.sign(
+                b"lockin-settlement/libyana/v1\ncarrier\n" + statement
+            ).hex().encode("ascii")
+            self.assertEqual(
+                import_statement(
+                    provider="libyana", body=statement, key_id="carrier", signature=signature
+                ),
+                (1, 0),
+            )
+            call_command("reconcile_libyana_settlements")
+            call_command("reconcile_libyana_settlements")
+            topup.refresh_from_db()
+            self.assertEqual(topup.status, TransferTopup.Status.CREDITED)
+            self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 15000)
+            self.assertEqual(WalletEntry.objects.count(), 1)
+            self.assertEqual(JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1)
+            self.assertEqual(send(payload), ("auto_approved", False))
 
     def test_sms_alone_never_credits_even_when_auto_credit_and_switch_are_enabled(self) -> None:
         with override_settings(LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True):

@@ -18,7 +18,7 @@ from apps.accounts.models import User
 from apps.administration.permissions import has_operational_capability
 from apps.audit.models import AuditRecord
 from apps.subscriptions.models import SubscriptionAccount
-from apps.system_configuration.services import get_configuration_value
+from apps.system_configuration.models import ConfigurationEntry
 from platform_core.wallet_environment import (
     production_libyana_funding_environment,
     wallet_financial_environment,
@@ -31,6 +31,7 @@ from .ledger import assert_wallet_reconciled
 from .libyana_autopay import (
     AUTO_VERIFY_WINDOW,
     CLOCK_SKEW_TOLERANCE,
+    notify_libyana_reviewed_for_approval,
     notify_libyana_topup_created,
     sync_libyana_topup_telegram_resolved,
 )
@@ -367,7 +368,12 @@ def request_topup(
             sender_digest = hash_sender_phone(normalized_phone)
     recipient_digest = ""
     if carrier:
-        phone = normalize_libyana_phone(get_configuration_value("wallet.libyana_receiving_phone"))
+        config_entry = (
+            ConfigurationEntry.objects.select_for_update()
+            .filter(key="wallet.libyana_receiving_phone")
+            .first()
+        )
+        phone = normalize_libyana_phone(config_entry.value) if config_entry else None
         if not phone or not sender_digest or hash_sender_phone(phone) == sender_digest:
             raise WalletUnavailable("Valid distinct sender and receiving number required.")
         recipient_digest = hash_recipient_phone(phone)
@@ -485,6 +491,10 @@ def review_transfer(
     _audit(
         actor, topup, action, previous_reference=old_reference if replacing_manual_review else None
     )
+    if topup.carrier_evidence_required:
+        transaction.on_commit(
+            lambda: notify_libyana_reviewed_for_approval(topup.pk), robust=True
+        )
     return topup
 
 
@@ -544,9 +554,20 @@ def approve_libyana_topup_telegram(
     reason: str,
     source: str = "payments.telegram",
 ) -> tuple[TransferTopup, bool]:
-    """Approve a pending Libyana top-up in the isolated pilot."""
+    """Approve an independently reviewed live request or an isolated pilot request."""
     if wallet_production_environment():
-        raise WalletUnavailable("Telegram cannot authorize live-wallet funding.")
+        if not production_libyana_funding_environment():
+            raise WalletUnavailable("Libyana funding is disabled.")
+        topup = TransferTopup.objects.get(pk=topup_id)
+        if not topup.carrier_evidence_required or topup.channel != TransferTopup.Channel.LIBYANA:
+            raise WalletUnavailable("Telegram approval requires an independently reviewed carrier credit.")
+        if topup.status == TransferTopup.Status.CREDITED:
+            if topup.approved_by_id != actor_id:
+                raise WalletUnavailable("Transfer already approved.")
+            return topup, False
+        approve_transfer(actor_id=actor_id, topup_id=topup_id)
+        topup.refresh_from_db()
+        return topup, True
     _enabled()
     actor = _operator(actor_id)
     account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)
