@@ -1509,7 +1509,7 @@
       },
       {
         "heading": "Practise with new images and prompts",
-        "text": "Alternate visual identification with written prompts. Use histology sheets and Active Study where available, or ask the page-aware assistant about a diagram if the file is eligible. Revisit the feature you misidentified."
+        "text": "Alternate visual identification with written prompts. Use histology sheets and Active Study where available, or ask the page-aware assistant about a concept in the readable page text if chat is available. Revisit the feature you misidentified."
       }
     ],
     "related_keys": [
