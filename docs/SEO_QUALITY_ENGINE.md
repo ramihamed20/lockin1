@@ -9,7 +9,7 @@ Complements the existing SEO release gate. No deployment, account access, persis
 - Lychee (MIT/Apache-2.0): allowlisted public academic reference URLs only; private addresses excluded. Review failures for rate limits or bot blocks.
 - Lighthouse CI (Apache-2.0): CLI 0.17.0, isolated npm installation with install scripts disabled and audit before execution. Transitive dependencies are resolved at install time, not yet locked; verify before promotion to required gate.
 - Manual workflow becomes dispatchable when present on default branch. Measures current deployed public pages, three runs per URL, advisory thresholds and repository artifacts only. A production baseline is not a PR measurement or field Core Web Vitals.
-- Routine PRs run the lightweight offline audit only; existing SEO gate unchanged. No paid API; GitHub runner minutes may count against quota.
+- Relevant PRs run the lightweight offline audit and a bounded Vale/Lychee smoke test (pinned binary download, bilingual warning fixtures, reference extraction and local file checks). External HTTP checks and Lighthouse measurements remain manual; existing SEO gate unchanged. No paid API; GitHub runner minutes may count against quota.
 - LanguageTool and additional crawlers are deferred until Arabic medical vocabulary and dependency security are evaluated. Static help pages and admin overrides are outside the source audit. External CLI execution and actual performance measurements remain to be verified.
 
 Upstream: https://github.com/vale-cli/vale ; https://github.com/lycheeverse/lychee ; https://github.com/GoogleChrome/lighthouse-ci

@@ -25,6 +25,19 @@ jobs:
           node-version: '24.16.0'
       - name: Validate bilingual public copy (offline)
         run: node scripts/seo/audit-copy.mjs
+  tool-smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.16.0'
+      - name: Smoke-test pinned tools without crawling live sites
+        run: bash scripts/seo/smoke-tools.sh "$RUNNER_TEMP/seo-smoke"
   editorial-and-references:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
