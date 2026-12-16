@@ -432,9 +432,12 @@ def review_transfer(
     account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)
     account = _lock_account(account_id)
     topup = TransferTopup.objects.select_for_update().get(pk=topup_id, account=account)
-    if wallet_production_environment() and topup.channel == TransferTopup.Channel.LIBYANA:
-        if not production_libyana_funding_environment() or not topup.carrier_evidence_required:
-            raise WalletUnavailable("Carrier settlement is not enabled for this live request.")
+    if (
+        wallet_production_environment()
+        and topup.channel == TransferTopup.Channel.LIBYANA
+        and (not production_libyana_funding_environment() or not topup.carrier_evidence_required)
+    ):
+        raise WalletUnavailable("Carrier settlement is not enabled for this live request.")
     if actor.pk == account.primary_user_id:
         raise WalletUnavailable("Cannot review your own deposit.")
     if (
@@ -508,9 +511,12 @@ def approve_transfer(*, actor_id: UUID, topup_id: UUID) -> WalletEntry:
     account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)
     account = _lock_account(account_id)
     topup = TransferTopup.objects.select_for_update().get(pk=topup_id, account=account)
-    if wallet_production_environment() and topup.channel == TransferTopup.Channel.LIBYANA:
-        if not production_libyana_funding_environment() or not topup.carrier_evidence_required:
-            raise WalletUnavailable("Carrier settlement is not enabled for this live request.")
+    if (
+        wallet_production_environment()
+        and topup.channel == TransferTopup.Channel.LIBYANA
+        and (not production_libyana_funding_environment() or not topup.carrier_evidence_required)
+    ):
+        raise WalletUnavailable("Carrier settlement is not enabled for this live request.")
     if actor.pk in (account.primary_user_id, topup.reviewed_by_id):
         raise WalletUnavailable("Independent financial approver required.")
     if topup.status == TransferTopup.Status.CREDITED:

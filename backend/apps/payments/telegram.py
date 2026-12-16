@@ -414,10 +414,18 @@ def send_hybrid_topup_notification(
     if attach_buttons:
         with contextlib.suppress(TelegramCallbackError, ValueError):
             payload["reply_markup"] = (
-                {"inline_keyboard": [[{
-                    "text": "Approve verified credit",
-                    "callback_data": build_topup_callback_data(action="approve", topup_id=topup_id),
-                }]]}
+                {
+                    "inline_keyboard": [
+                        [
+                            {
+                                "text": "Approve verified credit",
+                                "callback_data": build_topup_callback_data(
+                                    action="approve", topup_id=topup_id
+                                ),
+                            }
+                        ]
+                    ]
+                }
                 if approval_only
                 else topup_action_keyboard(topup_id)
             )

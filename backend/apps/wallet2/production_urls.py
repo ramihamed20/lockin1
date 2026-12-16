@@ -11,7 +11,9 @@ urlpatterns = [
     path("wallet/live", WalletPilotView.as_view(), name="wallet-live"),
     path("wallet/live/operation", WalletOperationView.as_view(), name="wallet-live-operation"),
     path("wallet/live/admin", WalletAdminPilotView.as_view(), name="wallet-live-admin"),
-    path("wallet/live/admin/gateway", WalletGatewayReviewView.as_view(), name="wallet-live-gateway"),
+    path(
+        "wallet/live/admin/gateway", WalletGatewayReviewView.as_view(), name="wallet-live-gateway"
+    ),
     path(
         "wallet/live/admin/trial-balance",
         WalletAccountingView.as_view(),

@@ -135,12 +135,12 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="transfertopup",
             name="carrier_evidence_required",
-            field=models.BooleanField(default=False),
+            field=models.BooleanField(default=False, db_default=False),
         ),
         migrations.AddField(
             model_name="transfertopup",
             name="carrier_recipient_digest",
-            field=models.CharField(max_length=64, blank=True, default=""),
+            field=models.CharField(max_length=64, blank=True, default="", db_default=""),
         ),
         migrations.RunPython(install, remove),
     ]

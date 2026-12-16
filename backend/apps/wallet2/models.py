@@ -320,8 +320,8 @@ class TransferTopup(models.Model):
     card_ciphertext = models.TextField(blank=True, default="", editable=False)
     auto_verify_expires_at = models.DateTimeField(null=True, blank=True)
     evidence_required = models.BooleanField(default=False)
-    carrier_evidence_required = models.BooleanField(default=False)
-    carrier_recipient_digest = models.CharField(max_length=64, blank=True, default="")
+    carrier_evidence_required = models.BooleanField(default=False, db_default=False)
+    carrier_recipient_digest = models.CharField(max_length=64, blank=True, default="", db_default="")
     settlement = models.OneToOneField(
         FundingReference,
         on_delete=models.PROTECT,

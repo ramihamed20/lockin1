@@ -62,7 +62,9 @@ if WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED:
         or not WALLET_PRODUCTION_READ_ENABLED
         or (WALLET_PRODUCTION_WRITES_ENABLED and not WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED)
     ):
-        raise ImproperlyConfigured("Libyana gateway requires the wallet schema and an explicit funding profile.")
+        raise ImproperlyConfigured(
+            "Libyana gateway requires the wallet schema and an explicit funding profile."
+        )
     WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY = require_secret_env(
         "WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY"
     )
@@ -95,7 +97,9 @@ if WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED and (
     or not WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED
     or not WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS
 ):
-    raise ImproperlyConfigured("Libyana funding requires the signed gateway and independent evidence.")
+    raise ImproperlyConfigured(
+        "Libyana funding requires the signed gateway and independent evidence."
+    )
 if LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED and not WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED:
     raise ImproperlyConfigured("Libyana automatic credit requires verified production funding.")
 
