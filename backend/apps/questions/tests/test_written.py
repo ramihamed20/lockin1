@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 
@@ -415,3 +416,31 @@ def test_written_bank_import_and_visibility_beyond_legacy_limit(subjects, admin)
     response = student.get(f"/api/v1/written-questions/subjects/{own.id}")
     assert response.status_code == 200, response.content
     assert len(response.json()["results"]) == 500
+
+
+@pytest.mark.django_db
+def test_practice_round_repeats_without_overwriting_or_double_submitting(subjects, admin):
+    own, _ = subjects
+    question = create_bank_question(admin, own)
+    publish(admin, question)
+    user = create_user(email="written-repeat@example.com", cohort=own.cohort, with_trial=True)
+    student = client_for(user)
+    path = f"/api/v1/written-questions/subjects/{own.id}"
+    url = f"/api/v1/written-questions/{question['id']}/answer"
+    first = student.post(url, {"answer": "oral cavity"}, format="json")
+    assert first.status_code == 201, first.content
+    round_id = str(uuid4())
+    round_path = f"{path}?practice_round={round_id}"
+    assert student.get(round_path).json()["results"][0]["result"] is None
+    payload = {"answer": "The oral cavity protects tissue.", "practice_round": round_id}
+    second = student.post(url, payload, format="json")
+    assert second.status_code == 201, second.content
+    assert second.json()["id"] != first.json()["id"]
+    assert second.json()["score"] == 10
+    assert student.post(url, payload, format="json").json() == second.json()
+    assert student.get(round_path).json()["results"][0]["result"] == second.json()
+    assert student.get(path).json()["results"][0]["result"] == second.json()
+    assert WrittenAttempt.objects.filter(user=user, question_id=question["id"]).count() == 2
+    assert WrittenAttempt.objects.get(pk=first.json()["id"]).answer == "oral cavity"
+    assert student.get(f"{path}?practice_round={uuid4()}").json()["results"][0]["result"] is None
+    assert student.get(f"{path}?practice_round=invalid").status_code == 404
