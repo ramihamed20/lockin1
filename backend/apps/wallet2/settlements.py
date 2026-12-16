@@ -355,9 +355,10 @@ def import_statement(
                     created_at__gt=row.occurred_at - BANK_MATCH_WINDOW,
                 ).exists()
                 if production_libyana_funding_environment():
-                    matching_intent = matching_intent and TransferTopup.objects.filter(
+                    carrier_intent = TransferTopup.objects.filter(
                         pk=row.intent_reference, carrier_evidence_required=True
-                    ).exists()
+                    )
+                    matching_intent = matching_intent and carrier_intent.exists()
                 known_reference = ProviderSettlement.objects.filter(
                     reference=row.reference, provider="libyana"
                 ).exists()

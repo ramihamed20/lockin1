@@ -331,12 +331,10 @@ def receive_event(
                 "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [transfer_digest]
             )
         state = GatewayObservation.State.UNMATCHED
+        outside_window = not timedelta(0) <= now - observation_at <= AUTO_VERIFY_WINDOW
         if GatewayObservation.objects.filter(transfer_digest=transfer_digest).exists():
             state = GatewayObservation.State.DUPLICATE
-        elif (
-            (live_observation and not live_funding)
-            or not timedelta(0) <= now - observation_at <= AUTO_VERIFY_WINDOW
-        ):
+        elif outside_window or (live_observation and not live_funding):
             state = GatewayObservation.State.REVIEW
     observation = GatewayObservation.objects.create(
         device=device,

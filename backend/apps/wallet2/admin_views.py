@@ -107,6 +107,25 @@ def no_store(data: dict[str, Any]) -> Response:
     return response
 
 
+def _topup_statement_details(
+    topup: TransferTopup, *, can_manage: bool, bank_enabled: bool
+) -> dict[str, Any]:
+    if topup.carrier_evidence_required:
+        ambiguous = bool(getattr(topup, "carrier_ambiguous", False))
+        reference = getattr(topup, "carrier_match", None)
+        required = True
+    else:
+        bank_intent = bank_enabled and topup.channel == "bank"
+        ambiguous = bank_intent and bool(getattr(topup, "evidence_ambiguous", False))
+        reference = getattr(topup, "evidence_match", None) if bank_intent else None
+        required = topup.evidence_required or bank_intent
+    return {
+        "statement_required": required,
+        "statement_reference": reference if can_manage and not ambiguous else None,
+        "statement_ambiguous": ambiguous,
+    }
+
+
 class AdminActionSerializer(serializers.Serializer[Any]):
     action = serializers.ChoiceField(
         choices=(
@@ -619,30 +638,8 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                         "amount_millimes": str(t.amount_millimes),
                         "reviewed_by": str(t.reviewed_by_id) if t.reviewed_by_id else None,
                         "reference": t.settlement_id if can_manage else None,
-                        "statement_required": t.carrier_evidence_required or t.evidence_required
-                        or (bank_enabled and t.channel == "bank"),
-                        "statement_reference": (
-                            getattr(t, "carrier_match", None)
-                            if not getattr(t, "carrier_ambiguous", False)
-                            else None
-                        )
-                        if can_manage and t.carrier_evidence_required
-                        else (
-                            getattr(t, "evidence_match", None)
-                            if can_manage
-                            and bank_enabled
-                            and t.channel == "bank"
-                            and not getattr(t, "evidence_ambiguous", False)
-                            else None
-                        ),
-                        "statement_ambiguous": (
-                            bool(getattr(t, "carrier_ambiguous", False))
-                            if t.carrier_evidence_required
-                            else (
-                                bank_enabled
-                                and t.channel == "bank"
-                                and bool(getattr(t, "evidence_ambiguous", False))
-                            )
+                        **_topup_statement_details(
+                            t, can_manage=can_manage, bank_enabled=bank_enabled
                         ),
                         "created_at": t.created_at.isoformat(),
                     }

@@ -134,7 +134,7 @@ jobs:
         run: |
           python -m pip_audit . --strict
           python -m ruff check .
-          python -m ruff format --check .
+          python -m ruff format --check . || { python -m ruff format --diff .; exit 1; }
           python manage.py makemigrations --check --dry-run
           python manage.py check
       - name: Strict Python type checking

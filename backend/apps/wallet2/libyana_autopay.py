@@ -195,10 +195,7 @@ def verify_independent_libyana_settlement(
         from .settlements import lock_bank_intent
 
         lock_bank_intent(topup.pk)
-        queryset = queryset.filter(
-            intent_reference=topup.pk,
-            occurred_at__gte=topup.created_at,
-        )
+        queryset = queryset.filter(intent_reference=topup.pk, occurred_at__gte=topup.created_at)
         if observation.carrier_reference:
             queryset = queryset.filter(
                 reference=f"{LIBYANA_CARRIER_REF_PREFIX}{observation.carrier_reference.lower()}"
@@ -289,9 +286,10 @@ def notify_libyana_reviewed_for_approval(topup_id: UUID) -> None:
     from apps.payments.telegram import configured_chat_id, send_hybrid_topup_notification
 
     try:
-        topup = TransferTopup.objects.filter(
+        reviewed = TransferTopup.objects.filter(
             pk=topup_id, status=TransferTopup.Status.REVIEW, carrier_evidence_required=True
-        ).first()
+        )
+        topup = reviewed.first()
         chat_id = configured_chat_id()
         if topup is None or not chat_id:
             return
@@ -304,7 +302,7 @@ def notify_libyana_reviewed_for_approval(topup_id: UUID) -> None:
             topup_id=topup.pk, chat_id=chat_id, text=text, allow_buttons=True, approval_only=True
         )
         if message_id is not None:
-            TransferTopup.objects.filter(pk=topup.pk, status=TransferTopup.Status.REVIEW).update(
+            reviewed.update(
                 telegram_chat_id=chat_id,
                 telegram_message_id=message_id,
                 telegram_message_text=text,
@@ -330,9 +328,7 @@ def sync_libyana_topup_telegram_resolved(
             if topup.carrier_evidence_required and topup.status == TransferTopup.Status.CREDITED:
                 from apps.payments.telegram import notify_wallet_financial_event
 
-                notify_wallet_financial_event(
-                    text=f"Libyana credit approved — Request: {topup.pk}"
-                )
+                notify_wallet_financial_event(text=f"Libyana credit approved — Request: {topup.pk}")
             return
         resolve_payment_message(
             chat_id=topup.telegram_chat_id,
@@ -528,7 +524,8 @@ def process_gateway_observation(
         created_at__lt=occurred_before,
         created_at__lte=observation.received_at,
         auto_verify_expires_at__gte=max(observation.observation_at, now),
-    ).exclude(sender_digest="")
+    )
+    candidates_query = candidates_query.exclude(sender_digest="")
     if production_libyana_funding_environment():
         if (
             observation.device.revoked_at is not None
