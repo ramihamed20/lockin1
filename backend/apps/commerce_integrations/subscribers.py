@@ -14,6 +14,7 @@ from apps.subscriptions.events import SubscriptionStatusChanged
 from apps.subscriptions.models import Subscription, SubscriptionTransition
 from apps.subscriptions.services import (
     advance_billing_period,
+    get_or_create_individual_account,
     transition_subscription,
 )
 from platform_core.events import domain_events
@@ -22,9 +23,16 @@ _registered = False
 
 
 def _email_verified(event: UserEmailVerified) -> None:
-    # Lock-in Free Access 1.0: new accounts no longer receive a time-limited
-    # Free Trial. They immediately study the first sheet of each subject for free.
-    return None
+    # Free Access 1.0 does not start a trial. The commerce account is still
+    # needed to discover offers, fund a wallet and purchase a subscription.
+    user = User.objects.filter(
+        pk=event.user_id,
+        is_active=True,
+        status=User.Status.ACTIVE,
+        email_verified_at__isnull=False,
+    ).first()
+    if user is not None:
+        get_or_create_individual_account(user=user)
 
 
 def _subscription_changed(event: SubscriptionStatusChanged) -> None:

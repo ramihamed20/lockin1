@@ -138,7 +138,7 @@ def _settled_payment(
     return Payment.objects.get(id=payment_id), intent
 
 
-def test_verified_event_does_not_create_a_trial_or_grant_entitlements(
+def test_verified_event_creates_only_billing_account_without_trial_or_entitlements(
     django_capture_on_commit_callbacks: Any,
 ) -> None:
     user = create_user()
@@ -153,6 +153,10 @@ def test_verified_event_does_not_create_a_trial_or_grant_entitlements(
         domain_events.publish(event)
         domain_events.publish(event)
 
+    accounts = SubscriptionAccount.objects.filter(
+        primary_user=user, kind=SubscriptionAccount.Kind.INDIVIDUAL, status="active"
+    )
+    assert accounts.count() == 1
     assert not Subscription.objects.filter(account__primary_user=user).exists()
     assert not EntitlementGrant.objects.filter(user=user, status="active").exists()
     assert entitlement_decision(user=user, entitlement_code="focus.workspace").allowed is False
