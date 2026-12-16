@@ -579,7 +579,8 @@ def test_public_feature_names_are_stable_across_representations(settings):
         assert "2.5 hour session" in body
     row.refresh_from_db()
     assert row.published["heading"] == "Study Plan 3.0"
-    assert "0.1.5" in client.get("/updates/").content.decode()
+    assert "0.1.6" in client.get("/updates/").content.decode()
+    assert "0.1.6" in client.get("/en/updates/").content.decode()
 
 
 def test_public_listing_names_and_hidden_navigation(settings):
@@ -655,3 +656,29 @@ def test_founder_profile_withdrawal_removes_social_link(settings):
         assert FOUNDER_LINKEDIN not in client.get(page_path("about", language)).content.decode()
     for path in ("/llms.txt", "/llms-full.txt"):
         assert FOUNDER_LINKEDIN not in client.get(path).content.decode()
+
+
+def test_release_seo_dates_and_page_aware_companion(settings):
+    client = production(settings)
+    root = ElementTree.fromstring(client.get("/sitemap.xml").content)  # noqa: S314
+    dates = {
+        item.findtext("{*}loc"): item.findtext("{*}lastmod")
+        for item in root.findall("{*}url")
+    }
+    for prefix in ("", "/en"):
+        assert dates[f"https://lockin.ly{prefix}/updates/"] == "2026-12-16"
+        assert dates[f"https://lockin.ly{prefix}/study-tools/companion/"] == "2026-12-16"
+        assert dates[f"https://lockin.ly{prefix}/home/"] is None
+        response = client.get(f"{prefix}/study-tools/companion/")
+        assert response.status_code == 200
+        assert b"Starmo" in response.content and b"Starsea" in response.content
+    PublicPage.objects.create(
+        key="updates", language="en", published={"heading": "Editorial release notes"},
+        published_at=datetime(2026, 12, 17, tzinfo=UTC),
+    )
+    root = ElementTree.fromstring(client.get("/sitemap.xml").content)  # noqa: S314
+    dates = {
+        item.findtext("{*}loc"): item.findtext("{*}lastmod")
+        for item in root.findall("{*}url")
+    }
+    assert dates["https://lockin.ly/en/updates/"] == "2026-12-17"
