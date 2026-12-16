@@ -8,16 +8,16 @@
     "image": "workspace",
     "blocks": [
       {
-        "heading": "A platform connecting the steps of studying",
-        "text": "Studying begins with reading but does not end at the last page. In Lock-in, move between reading, annotations, assessment and review according to the tools available for the subject. If you need to understand a term, consult translation or a companion idea when provided. If you want to check your understanding, use Active Study or independent practice. Planning and progress indicators help organise the next step."
+        "heading": "Studying in Lock-in",
+        "text": "Read your sheet, annotate its pages and test your understanding with Active Study or a question bank. Use translation or Starmo and Starsea chat when available for your file and account. Study Plan and the Review Center help you follow up."
       },
       {
-        "heading": "Start in the way that suits you",
-        "text": "Begin with a new sheet, a question you want to answer or daily review. You do not need to use every tool in every session. Try reading a section, answering related questions and returning to mistakes later. Explore the feature guides to learn how each tool works, or open the interactive showcase to see the interface and illustrated examples."
+        "heading": "Where to start",
+        "text": "Open a subject you want to study, or choose a question bank to revise familiar material. Feature guides explain the tools, and the showcase includes interface examples."
       },
       {
-        "heading": "Who can access it now?",
-        "text": "Lock-in's educational identity is not limited to one discipline or institution. Current registration and content depend on open study paths, including medicine and dentistry in Libya. Check the current registration list and available plans before subscribing."
+        "heading": "Who can register today?",
+        "text": "Current registration paths include medicine and dentistry in Libya. Lock-in is independent and not limited to one university or discipline. Check available cohorts and content before subscribing."
       }
     ]
   },
@@ -107,7 +107,7 @@
       },
       {
         "heading": "3. Understand before testing",
-        "text": "Use translation or Study Companion on supported pages, then try explaining the idea in your own words. Return to the original text when confused."
+        "text": "Use translation or Starmo and Starsea chat on eligible pages. Explain the idea in your own words and return to the sheet if anything is unclear."
       },
       {
         "heading": "4. Test what you read",
@@ -199,7 +199,7 @@
     "blocks": [
       {
         "heading": "Reading and understanding tools",
-        "text": "Start with the reader when studying published sheets. Use writing and highlighting to keep notes beside the text, and compare files with split screen when available. Translation and Study Companion support understanding on eligible pages, while published summaries let you revisit a shorter scope of material."
+        "text": "Use the pen, highlighter and text tools in the PDF reader. Add a pane to compare sheets, and use translation or Starmo and Starsea chat where available. Summaries depend on published content."
       },
       {
         "heading": "Practice and focus tools",
@@ -237,7 +237,7 @@
       },
       {
         "heading": "Can I practise past exam questions?",
-        "text": "Yes, for subjects and sheets with published past exam questions, subject to subscription access."
+        "text": "Yes, if a bank is published for your subject and cohort and your account is eligible. Access varies between free content and subscriptions."
       },
       {
         "heading": "How do plans differ?",
@@ -285,7 +285,7 @@
       },
       {
         "heading": "Does free access mean a full subscription is free?",
-        "text": "No. Specific content or an offer may be available for a limited period according to the study path and applicable policy. Access to one sheet or question bank does not automatically unlock the rest or grant download rights. Check the resource and offer in your account."
+        "text": "When Free Access is enabled, students can try the first published sheet in a subject, subject to policy and exceptions. Eligible cohorts may receive a full-access period. Other sheets, downloads and tools depend on account permissions."
       },
       {
         "heading": "Does every student see the same Study Plan?",
@@ -424,7 +424,7 @@
     "blocks": [
       {
         "heading": "How is it different from standard study?",
-        "text": "Customize Study changes the way practice is structured within Active Study. Rather than relying on a fixed division, choose the size of the section you read before each checkpoint and the number of questions you want to answer. This helps you adjust your pace for dense terminology or a short section that needs extra practice. The tool does not change the sheet or create questions that are absent from the published bank."
+        "text": "Customize Study lets you choose the reading section size and question count per checkpoint instead of following fixed divisions. Options depend on the published question bank."
       },
       {
         "heading": "Choosing pages and questions",
@@ -444,7 +444,7 @@
       },
       {
         "heading": "Setting up a custom session",
-        "text": "After selecting Active Study for a supported sheet, edition and difficulty, choose Customize Study. Select pages per checkpoint and requested questions per assessment from the displayed options. Eligible page banks support ranges up to 15 for each setting, subject to published inventory. Review the configuration before starting. Change settings within an existing session only when the app offers that option."
+        "text": "Select the sheet, edition and difficulty, then Customize Study. Set the pages and questions per checkpoint. Eligible banks support up to 15 for each setting, with lower limits where inventory is smaller."
       },
       {
         "heading": "Pacing effort rather than collecting questions",
@@ -502,7 +502,7 @@
     "blocks": [
       {
         "heading": "Types of question banks",
-        "text": "The Questions section organises published practice by subject, sheet and source. Depending on your study path, you may find past exam questions, practice questions or other sources. Past questions help you recognise formats used in previous examinations, while practice questions let you test concepts from the material. Do not assume every question comes from a real examination; check the source displayed before beginning."
+        "text": "Questions lists published banks by subject, sheet and source. These may include past exam, practice or practical questions. Check the source label to distinguish past exam questions from practice material."
       },
       {
         "heading": "Choosing practice",
@@ -521,8 +521,8 @@
         "text": "No. Availability depends on source, subject, sheet, published content and access rights. Lock-in does not guarantee a fixed count for each subject or that past questions will recur in a future exam."
       },
       {
-        "heading": "Written questions are not multiple choice",
-        "text": "Written practice is available from Questions when a bank is published for your study path. Rather than selecting an option, you type an answer: Complete for one or two blanks, Enumerate for distinct points, and Explain or Mention for a free response. The category depends on content and permissions. The newer sheet-based written exams and AI-assisted marking have separate availability controls; a written bank does not imply AI marking is enabled in your account."
+        "heading": "Written Questions",
+        "text": "Type your answer in Written Questions: Complete for blanks, Enumerate for distinct points, and Explain or Mention for a free response. Published questions require appropriate access; sheet exams and AI marking have separate availability controls."
       },
       {
         "heading": "Choose a question source for your goal",
@@ -618,8 +618,8 @@
     "image": "reader",
     "blocks": [
       {
-        "heading": "A reading space connected to your subject",
-        "text": "The Lock-in reader displays PDF course materials available to your account inside the study workspace. From Materials, choose a subject, sheet and available edition, such as the university or Lock-in version when published. Instead of separating the document from notes and practice, continue reading inside the platform and move to supported tools for the sheet. Resources and editions depend on what has been published for your path."
+        "heading": "Opening a sheet in the PDF reader",
+        "text": "In Materials, select a subject, sheet and published edition available to your account. You may see a University or Lock-in edition. Open the sheet to read and annotate it, then use supported study tools."
       },
       {
         "heading": "Writing and highlighting tools",
@@ -631,11 +631,11 @@
       },
       {
         "heading": "Saving and file access",
-        "text": "Pay attention to the save and sync status, especially with a weak connection or when switching devices. Do not assume changes have reached another device before synchronization completes. Export or offline-saving options may exist for eligible resources, but depend on access rights, edition and account settings. Use the status messages shown in the interface to understand the actual state."
+        "text": "Check save and sync status before closing the reader or switching devices, especially with a weak connection. Export and offline saving depend on document, edition and account permissions."
       },
       {
         "heading": "Can I add files or open more than one sheet?",
-        "text": "The code includes personal-sheet and split-screen flows. Use the options actually shown in your account; uploading your own files and opening multiple panes depend on access and device compatibility."
+        "text": "Personal files and split-screen options appear according to account permissions and device compatibility."
       },
       {
         "heading": "Reading Mode",
@@ -657,12 +657,12 @@
     "image": "split",
     "blocks": [
       {
-        "heading": "Why use split screen?",
-        "text": "When comparing a definition in one sheet with another, repeated switching between files can make you lose your place. Split screen brings multiple reading panes into the reader when available, allowing you to refer to a second source without closing the first. It is especially useful for topics that depend on a diagram and explanation or material spread across several sources."
+        "heading": "When to use split screen",
+        "text": "When comparing a diagram in one sheet with an explanation in another, open both sources in reader panes if supported. Refer to either source without closing the other."
       },
       {
         "heading": "Opening panes",
-        "text": "Open the first sheet in the reader and look for the split-screen option. When it appears, choose another sheet from the resources you can access and adjust pane arrangement to suit the available space. Select the pane you intend to work on before annotating or navigating so the target of your action is clear. Do not assume every device supports the same pane count or every file type."
+        "text": "Open the first sheet and select split screen when offered. Add a sheet available to your account and adjust the layout. Select the intended pane before annotating or navigating; layouts vary by device."
       },
       {
         "heading": "Example: comparing two histology sheets",
@@ -1347,7 +1347,7 @@
       },
       {
         "heading": "Related Lock-in tools",
-        "text": "Published sheet translations help compare English and Arabic text; Study Companion can provide page-linked ideas on supported material. Keep the original term as a reference. Translation does not replace the lecture source or a reliable medical dictionary."
+        "text": "Compare English text with the published Arabic translation, and ask Starmo or Starsea about a term if page-aware chat is available. Verify its meaning against the lecture or a reliable medical dictionary."
       }
     ],
     "sources": [
@@ -1377,7 +1377,7 @@
     "blocks": [
       {
         "heading": "Where to find written practice",
-        "text": "In Questions, the Written Questions tile appears when the system offers written content or enables sheet exams for your account. In legacy practice, select a subject and an available question; in the newer route, a sheet-exam directory appears when enabled. A missing tile may reflect unpublished content or access conditions. Not every subject's questions are written."
+        "text": "Open Questions and select Written Questions if offered. Choose a subject and question for practice, or a published sheet exam when the exam route is enabled. The category depends on content and account access."
       },
       {
         "heading": "Three response formats",
@@ -1393,7 +1393,7 @@
       },
       {
         "heading": "AI-assisted marking",
-        "text": "An option to consent to AI review of unclear concepts may appear when account and service configuration permit. Written practice does not establish that AI review is available. Automated marking is not an official academic judgement and may need review. Do not enter personal or patient information in practice answers."
+        "text": "An option to consent to AI review of concepts may appear depending on account and service settings. Automated feedback may need review and is not an official university mark. Do not enter personal or patient data in practice answers."
       },
       {
         "heading": "Written sheet exams",
@@ -1509,7 +1509,7 @@
       },
       {
         "heading": "Practise with new images and prompts",
-        "text": "Alternate visual identification with written prompts. In Lock-in, histology sheets and Study Companion or Active Study may be available on published material. Use errors to identify the slide or feature that needs review."
+        "text": "Alternate visual identification with written prompts. Use histology sheets and Active Study where available, or ask the page-aware assistant about a diagram if the file is eligible. Revisit the feature you misidentified."
       }
     ],
     "related_keys": [
@@ -1886,7 +1886,7 @@
       },
       {
         "heading": "How to begin",
-        "text": "Open the Review Center and use the start or resume action when memory testing is offered. If it is not ready, continue with the review bank. The passage of a week alone does not create an empty session."
+        "text": "Open the Review Center and start or resume memory testing when offered. If no session is ready, continue reviewing due questions."
       },
       {
         "heading": "What happens after an error?",
@@ -1916,20 +1916,20 @@
     "image": "",
     "blocks": [
       {
-        "heading": "From the student experience to Lock-in",
-        "text": "The idea for Lock-in grew out of Rami's experience as a university student. Course sheets, explanations and questions were scattered across different sources, and students could struggle with inconsistent content and information quality. The problem was not simply finding study materials; it was the absence of an environment that connected the different stages of studying."
+        "heading": "The idea behind the project",
+        "text": "Lock-in grew out of Rami's university study experience, where course sheets, explanations and questions were spread across different sources. He wanted to bring those tools into one place for studying."
       },
       {
         "heading": "The beginning of the project",
-        "text": "Rami began developing Lock-in in March 2026 and officially launched the platform on September 14, 2026. The project set out to bring study content, reading tools, practice, revision and planning into a connected experience rather than requiring students to move between separate services."
+        "text": "Development began in March 2026. Lock-in officially launched on September 14, 2026."
       },
       {
         "heading": "His role in Lock-in",
-        "text": "Rami is the founder and currently the sole developer of Lock-in. He develops and manages the website, oversees the student experience, builds the technical tools and organizes content and services. His experience as a dentistry student informs his understanding of students' daily needs. His role as a developer does not imply medical advice or academic accreditation."
+        "text": "Rami is Lock-in's founder and currently its sole developer. He develops and manages the website, designs its tools and organises content and services. He is a dentistry student; his developer role does not confer medical or academic accreditation."
       },
       {
-        "heading": "A vision beyond course sheets",
-        "text": "His vision is to build a comprehensive learning platform for students across disciplines. He aims to bring individual and collaborative learning together and extend Lock-in beyond course sheets and revision tools to include explanations and connected learning experiences. This is a development vision; current availability is described in the platform's official guides."
+        "heading": "Development plans",
+        "text": "Rami aims to expand Lock-in to students in other disciplines and add tools for explanations and collaborative learning. These are future goals; the platform guides describe current availability."
       },
       {
         "heading": "Official website",

@@ -488,6 +488,17 @@ def sitemap(request: HttpRequest) -> HttpResponse:
                 "tool-pomodoro",
                 "tool-review",
                 "tool-xp",
+                "study-tools",
+                "how-it-works",
+                "tool-reader",
+                "tool-split",
+                "tool-customize",
+                "tool-questions",
+                "tool-written",
+                "tool-weekly-recall",
+                "learn-medical-terminology",
+                "learn-histology",
+                "founder",
             }:
                 SubElement(item, "lastmod").text = "2026-12-16"
             _sitemap_alternates(
