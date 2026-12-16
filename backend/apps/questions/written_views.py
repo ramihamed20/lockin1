@@ -470,7 +470,11 @@ class WrittenAnswerView(APIView):
                     user=user,
                     subject=question.subject,
                     learning_object=question.source_learning_object,
-                    dedupe_key=f"written-ai:{user.id}:{question.id}:{practice_round or 'initial'}",
+                    dedupe_key=(
+                        f"written-ai:{user.id}:{question.id}:{practice_round}"
+                        if practice_round
+                        else f"written-ai:{user.id}:{question.id}"
+                    ),
                     metadata={"question_id": str(question.id)},
                 )
                 use_ai = budget_ok and reserve_ai(user)
