@@ -7,6 +7,8 @@ on:
   # runs on push, which the publish job needs.
   push:
     branches: [main]
+  # Recovery path when a main push does not enqueue a run. All gates still run.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -738,7 +740,7 @@ jobs:
     # after every gate has passed, writes it; pull requests never do. The
     # `buildcache` tags are build metadata, not runnable images: never deploy
     # them.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [backend, backend-release, backend-wallet, backend-coverage, backend-migrations, frontend, browser-build, browser, containers, container-runtime, edge-runtime, image-layers]
     runs-on: ubuntu-latest
     timeout-minutes: 45
