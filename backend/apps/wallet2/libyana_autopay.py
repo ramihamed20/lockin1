@@ -518,7 +518,7 @@ def sms_credit_eligible(
         or topup.matched_observation_id is not None
         or str(observation.device_id) != settings.WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID
         or observation.device.revoked_at is not None
-        or observation.event_id.version != 3
+        or observation.event_id.version not in (3, 4)
         or observation.state != GatewayObservation.State.MATCHED
         or observation.device.recipient_digest != topup.carrier_recipient_digest
         or not observation.sender_digest
@@ -554,6 +554,25 @@ def sms_credit_eligible(
         return False
     if TransferTopup.objects.filter(matched_observation=observation).exists():
         return False
+    # The installed v1 APK uses random UUIDs and receipt time rather than the
+    # original SMS timestamp. Conservatively defer repeated same-sender/amount
+    # credits within 24 hours when either observation lacks a carrier reference.
+    # This reduces, but cannot eliminate, legacy SMS replay risk.
+    recent_credits = GatewayObservation.objects.filter(
+        device__recipient_digest=topup.carrier_recipient_digest,
+        sender_digest=observation.sender_digest,
+        amount_millimes=observation.amount_millimes,
+        received_at__gte=observation.received_at - timedelta(hours=24),
+        received_at__lte=observation.received_at,
+        matched_topup__status=TransferTopup.Status.CREDITED,
+    ).exclude(pk=observation.pk)
+    if observation.event_id.version == 4:
+        if observation.carrier_reference:
+            recent_credits = recent_credits.filter(
+                Q(carrier_reference="") | Q(carrier_reference=observation.carrier_reference)
+            )
+        if recent_credits.exists():
+            return False
     return not Wallet.objects.filter(account_id=topup.account_id, frozen=True).exists()
 
 

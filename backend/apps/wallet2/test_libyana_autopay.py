@@ -486,9 +486,23 @@ class LibyanaHybridAutoPayTests(TestCase):
                     "amount_millimes": 2000,
                     "occurred_at": int(timezone.now().timestamp()),
                 }
-                self.assertEqual(send(old), ("review", True))
+                self.assertEqual(send(old), ("auto_approved", True))
+                self.assertEqual(send(old), ("auto_approved", False))
                 old_request.refresh_from_db()
-                self.assertEqual(old_request.status, TransferTopup.Status.PENDING)
+                self.assertEqual(old_request.status, TransferTopup.Status.CREDITED)
+                self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 3000)
+                # Even with a new random UUID and receipt timestamp, a repeated
+                # unreferenced sender/amount cannot credit a second request.
+                retry_request = create(2000, "0941234567", "live-sms-retry-004")
+                redelivery = {
+                    **old,
+                    "event_id": str(uuid4()),
+                    "occurred_at": old["occurred_at"] + 1,
+                }
+                self.assertIn(send(redelivery)[0], ("review", "duplicate"))
+                retry_request.refresh_from_db()
+                self.assertEqual(retry_request.status, TransferTopup.Status.PENDING)
+                self.assertEqual(WalletEntry.objects.count(), 2)
 
                 set_autopay_emergency_switch(
                     actor=self.operator_a, enabled=False, reason="Disable SMS fixture now"
@@ -503,7 +517,7 @@ class LibyanaHybridAutoPayTests(TestCase):
                 self.assertEqual(send(stopped_event), ("matched", True))
                 stopped.refresh_from_db()
                 self.assertEqual(stopped.status, TransferTopup.Status.PENDING)
-                self.assertEqual(WalletEntry.objects.count(), 1)
+                self.assertEqual(WalletEntry.objects.count(), 2)
 
     def test_sms_alone_never_credits_even_when_auto_credit_and_switch_are_enabled(self) -> None:
         with override_settings(LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True):

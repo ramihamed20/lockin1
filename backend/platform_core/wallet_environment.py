@@ -157,7 +157,10 @@ def production_libyana_sms_environment(config: object | None = None) -> bool:
         from django.conf import settings
 
         config = settings
-    return production_libyana_funding_environment(config) and production_libyana_sms_configured(config)
+    return (
+        production_libyana_funding_environment(config)
+        and production_libyana_sms_configured(config)
+    )
 
 
 def production_gateway_environment(config: object | None = None) -> bool:

@@ -5,11 +5,13 @@ verified provider statement. SMS sender identification can be spoofed and a comp
 phone can sign false observations. Merchant accepts this residual risk. No ProviderSettlement
 is created. Credits carry a libyana:sms: reference and the immutable SMS intent flag.
 
-Prerequisites: verify PR tests, install replay-protected non-debug APK signed by the owner,
-enroll its new device key, disable/revoke previous device, configure the receiving SIM,
-reconcile ledger and historical payments, back up Production. Never use test events.
-The updated APK uses the carrier SMS timestamp and a stable PDU-derived version-3 UUID.
-Older APK events remain observation-only; they cannot credit.
+Prerequisites: verify PR tests, use the existing enrolled non-debug Production APK,
+configure the receiving SIM, reconcile ledger and historical payments, back up Production.
+Never use test events. A rebuilt APK with stable PDU-derived UUIDs is recommended but
+not required. Existing version-4 UUID events can credit; a same-sender/same-amount
+repeat within 24 hours is held when a reference is missing or repeated. This may
+defer legitimate repeat transfers. Older replays or spoofed SMS remain possible;
+this is not a guarantee against duplicate or fraudulent credits.
 
 Use existing secrets unchanged. Production environment profile:
 ```env
@@ -21,7 +23,7 @@ WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED=true
 WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED=false
 WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED=true
 WALLET_PRODUCTION_LIBYANA_SMS_AUTOPAY_ENABLED=true
-WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID=<new enrolled UUID>
+WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID=<existing enrolled UUID>
 WALLET_PRODUCTION_LIBYANA_AUTO_CREDIT_ENABLED=true
 ```
 

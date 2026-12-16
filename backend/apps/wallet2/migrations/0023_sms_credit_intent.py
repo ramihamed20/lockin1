@@ -44,7 +44,22 @@ BEGIN
                 JOIN public.wallet2_gatewaydevice d ON d.id = o.device_id
                 WHERE o.id = NEW.matched_observation_id
                   AND NEW.settlement_id = 'libyana:sms:' || o.transfer_digest
-                  AND substr(o.event_id::text, 15, 1) = '3'
+                  AND substr(o.event_id::text, 15, 1) IN ('3', '4')
+                  AND (
+                      substr(o.event_id::text, 15, 1) <> '4' OR NOT EXISTS (
+                          SELECT 1 FROM public.wallet2_gatewayobservation prior
+                          JOIN public.wallet2_gatewaydevice pd ON pd.id = prior.device_id
+                          JOIN public.wallet2_transfertopup pt ON pt.matched_observation_id = prior.id
+                          WHERE prior.id <> o.id AND pt.status = 'credited'
+                            AND pd.recipient_digest = NEW.carrier_recipient_digest
+                            AND prior.sender_digest = NEW.sender_digest
+                            AND prior.amount_millimes = NEW.amount_millimes
+                            AND prior.received_at >= o.received_at - interval '24 hours'
+                            AND prior.received_at <= o.received_at
+                            AND (o.carrier_reference = '' OR prior.carrier_reference = ''
+                                 OR prior.carrier_reference = o.carrier_reference)
+                      )
+                  )
                   AND o.observation_at <= o.received_at
                   AND NOT EXISTS (
                       SELECT 1 FROM public.wallet2_gatewayobservation other

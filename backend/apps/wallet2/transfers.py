@@ -32,9 +32,9 @@ from .ledger import assert_wallet_reconciled
 from .libyana_autopay import (
     AUTO_VERIFY_WINDOW,
     CLOCK_SKEW_TOLERANCE,
-    sms_credit_eligible,
     notify_libyana_reviewed_for_approval,
     notify_libyana_topup_created,
+    sms_credit_eligible,
     sync_libyana_topup_telegram_resolved,
 )
 from .libyana_sms import normalize_libyana_phone
@@ -189,10 +189,14 @@ def settle_topup_credit(
             if topup.sms_credit_allowed and approval_mode == TransferTopup.ApprovalMode.AUTOMATIC:
                 if (
                     observation is None
-                    or not sms_credit_eligible(topup=topup, observation=observation, now=timezone.now())
+                    or not sms_credit_eligible(
+                        topup=topup, observation=observation, now=timezone.now()
+                    )
                     or topup.settlement_id != f"libyana:sms:{observation.transfer_digest}"
                 ):
-                    raise WalletUnavailable("SMS credit requires a unique eligible signed observation.")
+                    raise WalletUnavailable(
+                        "SMS credit requires a unique eligible signed observation."
+                    )
             else:
                 require_libyana_evidence(topup, topup.settlement_id)
         else:
