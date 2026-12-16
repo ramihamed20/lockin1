@@ -34,6 +34,7 @@ APPLE_PRIVATE_RELAY_DOMAINS = frozenset({"privaterelay.appleid.com", "private.ic
 _STATE_SALT = "lockin.accounts.oauth-state"
 _MAX_PROVIDER_RESPONSE_BYTES = 65_536
 OAUTH_BROWSER_COOKIE_PATH = "/"
+DELETION_OAUTH_PURPOSE = "account_deletion"
 
 
 class OAuthConfigurationError(RuntimeError):
@@ -155,6 +156,7 @@ def begin_oauth_flow(
     remember_me: bool,
     policy_accepted: bool,
     browser_binding: str,
+    purpose: str = "",
 ) -> str:
     config = provider_config(provider)
     state_secret = secrets.token_urlsafe(32)
@@ -173,7 +175,12 @@ def begin_oauth_flow(
         expires_at=timezone.now() + timedelta(seconds=lifetime),
     )
     state = signing.dumps(
-        {"flow_id": str(flow.id), "state_secret": state_secret, "nonce": nonce},
+        {
+            "flow_id": str(flow.id),
+            "state_secret": state_secret,
+            "nonce": nonce,
+            "purpose": purpose,
+        },
         salt=_STATE_SALT,
         compress=True,
     )
@@ -204,14 +211,26 @@ def begin_oauth_flow(
     return f"{APPLE_AUTHORIZATION_ENDPOINT}?{query}"
 
 
+def is_deletion_oauth_state(state: str) -> bool:
+    try:
+        payload = signing.loads(state, salt=_STATE_SALT)
+    except signing.BadSignature:
+        return False
+    return isinstance(payload, dict) and payload.get("purpose") == DELETION_OAUTH_PURPOSE
+
+
 @transaction.atomic
-def consume_oauth_flow(*, provider: str, state: str, browser_binding: str) -> tuple[OAuthFlow, str]:
+def consume_oauth_flow(
+    *, provider: str, state: str, browser_binding: str, purpose: str = ""
+) -> tuple[OAuthFlow, str]:
     try:
         payload = signing.loads(
             state,
             salt=_STATE_SALT,
             max_age=int(getattr(settings, "OAUTH_FLOW_TTL_SECONDS", 600)),
         )
+        if payload.get("purpose", "") != purpose:
+            raise OAuthFlowError("The sign-in request is invalid or expired.")
         flow_id = payload["flow_id"]
         state_secret = payload["state_secret"]
         nonce = payload["nonce"]
