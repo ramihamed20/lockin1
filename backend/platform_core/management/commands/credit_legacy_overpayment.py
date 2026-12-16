@@ -125,6 +125,4 @@ class Command(BaseCommand):
             cursor.execute("SELECT public.wallet3_post_overpayment(%s)", [audit.pk])
         assert_wallet_reconciled(wallet)
         notify_wallet(user.pk, "topup_credited", entry.pk)
-        self.stdout.write(
-            self.style.SUCCESS(f"CREDITED: {entry.pk} | Balance: {after} millimes")
-        )
+        self.stdout.write(self.style.SUCCESS(f"CREDITED: {entry.pk} | Balance: {after} millimes"))
