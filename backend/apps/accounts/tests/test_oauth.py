@@ -11,6 +11,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import (
+    AccountDeletionRequest,
     AccountSecurityEvent,
     AccountSession,
     OAuthFlow,
@@ -1127,3 +1128,75 @@ def test_an_existing_google_account_keeps_its_name_and_signs_in_unchanged(settin
     existing.refresh_from_db()
     assert (existing.username, existing.full_name) == ("ra33", "Rami ha")
     assert client.get("/api/v1/auth/session").json()["user"]["full_name"] == "Rami ha"
+
+
+def test_google_only_account_can_request_and_cancel_deletion_without_password(
+    settings: Any,
+) -> None:
+    configure_google(settings)
+    client, csrf = csrf_client()
+    profile = ProviderProfile(
+        provider="google",
+        subject="deletion-linked-subject",
+        email="google-deletion@gmail.com",
+        email_verified=True,
+        full_name="",
+        is_private_relay=False,
+    )
+    login_state = start_flow(client=client, csrf=csrf, provider="google")
+    with patch("apps.accounts.oauth.exchange_oauth_code", return_value=profile):
+        response = client.get(
+            "/api/v1/auth/oauth/google/callback",
+            {"state": login_state, "code": "login-code"},
+        )
+    assert response.status_code == 302
+    user = User.objects.get(email=profile.email)
+    assert not user.has_usable_password()
+    csrf = client.get("/api/v1/auth/csrf").json()["csrf_token"]
+    assert client.get("/api/v1/account/deletion").json()["google_reauth_available"] is True
+
+    def begin(action: str) -> str:
+        started = client.post(
+            f"/api/v1/account/deletion/google/{action}",
+            {},
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        assert started.status_code == 200
+        return parse_qs(urlparse(started.json()["authorization_url"]).query)["state"][0]
+
+    def callback(state: str) -> Any:
+        return client.get(
+            "/api/v1/auth/oauth/google/callback", {"state": state, "code": "deletion-code"}
+        )
+
+    wrong = ProviderProfile(
+        provider="google",
+        subject="different-google-subject",
+        email=profile.email,
+        email_verified=True,
+        full_name="",
+        is_private_relay=False,
+    )
+    wrong_state = begin("request")
+    with patch("apps.accounts.views.exchange_oauth_code", return_value=wrong):
+        assert "google_deletion=error" in callback(wrong_state)["Location"]
+    assert not AccountDeletionRequest.objects.filter(user=user).exists()
+
+    request_state = begin("request")
+    with (
+        patch("apps.accounts.views.exchange_oauth_code", return_value=profile),
+        patch("apps.accounts.views.send_account_email") as send_email,
+    ):
+        assert "google_deletion=success" in callback(request_state)["Location"]
+        assert "google_deletion=error" in callback(request_state)["Location"]
+        send_email.assert_called_once()
+    deletion = AccountDeletionRequest.objects.get(user=user)
+    assert deletion.status == AccountDeletionRequest.Status.PENDING_CONFIRMATION
+    assert client.get("/api/v1/auth/session").json()["user"]["id"] == str(user.pk)
+
+    cancel_state = begin("cancel")
+    with patch("apps.accounts.views.exchange_oauth_code", return_value=profile):
+        assert "google_deletion=success" in callback(cancel_state)["Location"]
+    deletion.refresh_from_db()
+    assert deletion.status == AccountDeletionRequest.Status.CANCELLED
