@@ -25,6 +25,10 @@ MESSAGES = {
         ("Wallet deposit credited", "Your reviewed deposit is available in your wallet."),
         ("تمت تعبئة المحفظة", "أُضيفت التعبئة المعتمدة إلى محفظتك."),
     ),
+    "overpayment_credited": (
+        ("Payment difference credited", "Your reviewed payment surplus is available in your wallet."),
+        ("تمت إضافة فرق الدفعة", "أُضيف المبلغ المتبقي من دفعتك إلى محفظتك."),
+    ),
     "voucher_redeemed": (
         ("Wallet code redeemed", "Your code was applied to your wallet."),
         ("تم استخدام كود المحفظة", "أُضيفت قيمة الكود إلى محفظتك."),
