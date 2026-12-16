@@ -1,7 +1,8 @@
-import { Check, Clock3, FileCheck2, Send } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, Clock3, FileCheck2, RotateCcw, Send } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { request } from "../../api/client.js";
+import { generateIdempotencyKey } from "../../api/pagination.js";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { readWrittenDraft, writeWrittenDraft, writtenDraftKey } from "../../lib/writtenAnswerDraft.js";
 import { useI18n } from "../I18nProvider.jsx";
@@ -37,29 +38,30 @@ export function WrittenCategory({ user }) {
   const session = params.get("session");
   const exam = params.get("exam");
   const sheet = params.get("sheet");
+  const round = params.get("practice_round") || "";
   if (session) return <WrittenExamSessionPage key={`${user?.id}:${session}`} id={session} userId={user?.id} />;
   if (subject && exam) return <WrittenExamSubject key={`${subject}:${exam}`} subject={subject} userId={user?.id} planExam={exam} />;
-  if (subject && (planTask || params.get("legacy"))) return <WrittenSubject key={planTask || `${subject}:${sheet || ""}`} subject={{ id: subject }} sheetId={sheet || ""} planTask={planTask || ""} user={user}
+  if (subject && (planTask || params.get("legacy"))) return <WrittenSubject key={planTask || `${subject}:${sheet || ""}:${round}`} subject={{ id: subject }} sheetId={sheet || ""} round={round} planTask={planTask || ""} user={user}
     onSelectSheet={(id) => setParams({ subject, legacy: "1", sheet: id })}
     onBack={() => setParams(planTask ? {} : { subject })} />;
-  return <WrittenLanding key={subject || "directory"} user={user} subject={subject} sheet={sheet} label={label} />;
+  return <WrittenLanding key={subject || "directory"} user={user} subject={subject} sheet={sheet} round={round} label={label} />;
 }
 
-function WrittenLanding({ user, subject, sheet, label }) {
+function WrittenLanding({ user, subject, sheet, round, label }) {
   const data = useAsyncData((signal) => request("/written-exams", { signal }), [user?.id]);
   if (data.loading) return <DirectoryState title={label("Written Questions", "الأسئلة الكتابية")} backTo="/questions" backLabel={label("Questions", "الأسئلة")}><LoadingPanel /></DirectoryState>;
   if (data.error) return <DirectoryState title={label("Written Questions", "الأسئلة الكتابية")} backTo="/questions" backLabel={label("Questions", "الأسئلة")}><ErrorPanel message={data.error} onRetry={data.reload} /></DirectoryState>;
   if (data.data?.enabled) return subject ? <WrittenExamSubject subject={subject} sheetId={sheet} userId={user?.id} /> : <WrittenExamDirectory subjects={data.data.results} />;
-  return <WrittenDirectory user={user} subjectId={subject} sheetId={sheet} />;
+  return <WrittenDirectory user={user} subjectId={subject} sheetId={sheet} round={round} />;
 }
 
-function WrittenDirectory({ user, subjectId, sheetId }) {
+function WrittenDirectory({ user, subjectId, sheetId, round }) {
   const label = useLabels();
   const [, setParams] = useSearchParams();
   const data = useAsyncData((signal) => request("/written-questions", { signal }), [user?.id]);
   const title = label("Written Questions", "الأسئلة الكتابية");
   const subjects = data.data?.results || [];
-  if (subjectId) return <WrittenSubject key={`${subjectId}:${sheetId || ""}`} subject={{ id: subjectId }} sheetId={sheetId || ""} user={user}
+  if (subjectId) return <WrittenSubject key={`${subjectId}:${sheetId || ""}:${round}`} subject={{ id: subjectId }} sheetId={sheetId || ""} round={round} user={user}
     onSelectSheet={(id) => setParams({ subject: subjectId, sheet: id })}
     onBack={() => setParams(sheetId ? { subject: subjectId } : {})} />;
   return <DirectoryState title={title} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
@@ -69,13 +71,23 @@ function WrittenDirectory({ user, subjectId, sheetId }) {
   </DirectoryState>;
 }
 
-function WrittenSubject({ subject, sheetId = "", planTask = "", user, onBack, onSelectSheet }) {
+function WrittenSubject({ subject, sheetId = "", round = "", planTask = "", user, onBack, onSelectSheet }) {
   const label = useLabels();
   const path = `/written-questions/subjects/${encodeURIComponent(subject.id)}`;
-  const search = planTask ? `?plan_task=${encodeURIComponent(planTask)}` : sheetId ? `?sheet=${encodeURIComponent(sheetId)}` : "";
+  const [, setParams] = useSearchParams();
+  const query = new URLSearchParams();
+  if (planTask) query.set("plan_task", planTask);
+  else {
+    if (sheetId) query.set("sheet", sheetId);
+    if (round) query.set("practice_round", round);
+  }
+  const search = query.size ? `?${query}` : "";
   const data = useAsyncData((signal) => request(path + search, { signal }), [path, search, user?.id]);
   const [index, setIndex] = useState(0);
   const [kind, setKind] = useState("");
+  const questionRef = useRef(null);
+  const navigateRef = useRef(false);
+  const [confirmRepeat, setConfirmRepeat] = useState(false);
   const allRows = data.data?.results || [];
   const sheets = data.data?.sheets || [];
   const choosingSheet = !planTask && !sheetId && sheets.some((sheet) => sheet.id !== "general");
@@ -83,6 +95,24 @@ function WrittenSubject({ subject, sheetId = "", planTask = "", user, onBack, on
   const rows = allRows.filter((row) => !kind || row.kind === kind);
   const current = rows[Math.min(index, Math.max(0, rows.length - 1))];
   const answered = rows.filter((row) => row.result).length;
+  const totalAnswered = allRows.filter((row) => row.result).length;
+  useLayoutEffect(() => {
+    if (!navigateRef.current || !current || data.loading) return;
+    navigateRef.current = false;
+    questionRef.current?.focus({ preventScroll: true });
+    questionRef.current?.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+  }, [current, data.loading]);
+  function navigate(next) {
+    navigateRef.current = true;
+    setIndex(next);
+  }
+  function repeat() {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set("practice_round", generateIdempotencyKey());
+      return next;
+    });
+  }
   return <DirectoryState title={selectedTitle || (sheetId === "general" ? label("General practice", "تدريب عام") : data.data?.title) || subject.title || label("Written Questions", "الأسئلة الكتابية")} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
     <button type="button" className="btn btn-soft" onClick={onBack}>{sheetId ? label("Back to sheets", "العودة إلى الشيتات") : label("Back to subjects", "العودة إلى المواد")}</button>
     {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : choosingSheet ? <div className="written-grid">
@@ -91,21 +121,30 @@ function WrittenSubject({ subject, sheetId = "", planTask = "", user, onBack, on
         <span>{sheet.count} {label("questions", "سؤال")}</span>
       </button>)}
     </div> : !current ? <EmptyState title={label("No questions", "لا توجد أسئلة")} text={label("No published questions in this section.", "لا توجد أسئلة منشورة في هذا القسم.")} /> : <>
-      {!planTask && <div className="written-pagination" role="group" aria-label={label("Question type", "نوع السؤال")}>
+      {!planTask && <div className="written-type-filters" role="group" aria-label={label("Question type", "نوع السؤال")}>
         {[{ id: "", en: "All", ar: "الكل" }, ...WRITTEN_KINDS].map((type) => <button type="button" key={type.id} className={kind === type.id ? "btn btn-primary" : "btn btn-soft"} aria-pressed={kind === type.id}
-          disabled={Boolean(type.id) && !allRows.some((row) => row.kind === type.id)} onClick={() => { setKind(type.id); setIndex(0); }}>{label(type.en, type.ar)}</button>)}
+          disabled={Boolean(type.id) && !allRows.some((row) => row.kind === type.id)} onClick={() => { if (kind !== type.id) { navigateRef.current = true; setKind(type.id); setIndex(0); } }}>{label(type.en, type.ar)}</button>)}
       </div>}
-      <div className="written-progress"><span>{answered} / {rows.length} {label("answered", "تمت الإجابة")}</span><progress aria-label={label("Study progress", "تقدم الدراسة")} value={answered} max={rows.length} /></div>
-      <div className="written-pagination"><button type="button" className="btn btn-soft" disabled={!index} onClick={() => setIndex(index - 1)}>{label("Previous", "السابق")}</button><span>{Math.min(index + 1, rows.length)} / {rows.length}</span><button type="button" className="btn btn-soft" disabled={index + 1 >= rows.length} onClick={() => setIndex(index + 1)}>{label("Next", "التالي")}</button></div>
-      <WrittenAnswer key={user?.id + ":" + current.id} userId={user?.id} question={current} aiAvailable={data.data.ai_available} refreshing={data.refreshing} onRefresh={data.reload} />
+      <div className="written-progress written-practice-summary"><div><strong>{label("Your progress", "تقدمك")}</strong><span>{answered} / {rows.length} {label("answered", "تمت الإجابة")}</span></div><progress aria-label={label("Study progress", "تقدم الدراسة")} value={answered} max={rows.length} /></div>
+      <div className="written-question-anchor" ref={questionRef} tabIndex={-1} aria-label={label("Current question", "السؤال الحالي")}>
+        <div className="written-pagination written-question-nav"><button type="button" className="btn btn-soft" disabled={!index} onClick={() => navigate(index - 1)}>{label("Previous", "السابق")}</button><span>{Math.min(index + 1, rows.length)} / {rows.length}</span><button type="button" className="btn btn-primary" disabled={index + 1 >= rows.length} onClick={() => navigate(index + 1)}>{label("Next", "التالي")}</button></div>
+        <WrittenAnswer key={user?.id + ":" + round + ":" + current.id} userId={user?.id} round={planTask ? "" : round} question={current} aiAvailable={data.data.ai_available} refreshing={data.refreshing} onRefresh={data.reload} />
+        <div className="written-pagination written-question-nav"><button type="button" className="btn btn-soft" disabled={!index} onClick={() => navigate(index - 1)}>{label("Previous", "السابق")}</button><span>{Math.min(index + 1, rows.length)} / {rows.length}</span><button type="button" className="btn btn-primary" disabled={index + 1 >= rows.length} onClick={() => navigate(index + 1)}>{label("Next", "التالي")}</button></div>
+      </div>
+      {!planTask && totalAnswered > 0 && <section className="written-card written-repeat">
+        <strong>{totalAnswered === allRows.length ? label("Practice completed", "اكتمل التدريب") : label("Practice again", "إعادة التدريب")}</strong>
+        <p>{label("Start with blank answers. Previous grades remain saved.", "ابدأ بإجابات فارغة مع الاحتفاظ بدرجاتك السابقة.")}</p>
+        {confirmRepeat ? <div className="written-pagination"><button type="button" className="btn btn-soft" onClick={() => setConfirmRepeat(false)}>{label("Cancel", "إلغاء")}</button><button type="button" className="btn btn-primary" onClick={repeat}>{label("Confirm new attempt", "تأكيد المحاولة الجديدة")}</button></div> : <button type="button" className="btn btn-soft" onClick={() => setConfirmRepeat(true)}><RotateCcw size={16} aria-hidden="true" /> {label("Start a new attempt", "بدء محاولة جديدة")}</button>}
+      </section>}
     </>}
   </DirectoryState>;
 }
 
-function WrittenAnswer({ userId, question, aiAvailable, refreshing, onRefresh }) {
+function WrittenAnswer({ userId, round, question, aiAvailable, refreshing, onRefresh }) {
   const label = useLabels();
   const free = question.kind === "explain";
-  const draftKey = writtenDraftKey(userId, question);
+  const baseDraftKey = writtenDraftKey(userId, question);
+  const draftKey = round ? `${baseDraftKey}:${round}` : baseDraftKey;
   const [responses, setResponses] = useState(() => readWrittenDraft(draftKey, question.response_slots, free ? 2400 : 600));
   const [draftSaved, setDraftSaved] = useState(() => responses.some((value) => value.length));
   const [allowAi, setAllowAi] = useState(false);
@@ -119,7 +158,7 @@ function WrittenAnswer({ userId, question, aiAvailable, refreshing, onRefresh })
     if (submitted) writeWrittenDraft(draftKey, []);
   }, [draftKey, submitted]);
   useEffect(() => {
-    if (saved) resultRef.current?.focus();
+    if (saved) resultRef.current?.focus({ preventScroll: true });
   }, [saved]);
   const length = responses.reduce((sum, value) => sum + value.length, 0);
   const valid = length <= 2400 && responses.some((value) => value.trim());
@@ -138,7 +177,7 @@ function WrittenAnswer({ userId, question, aiAvailable, refreshing, onRefresh })
     setError("");
     try {
       const body = free ? { answer: responses[0], allow_ai: allowAi } : { responses, allow_ai: allowAi };
-      const value = await request("/written-questions/" + question.id + "/answer", { method: "POST", body });
+      const value = await request("/written-questions/" + question.id + "/answer", { method: "POST", body: round ? { ...body, practice_round: round } : body });
       writeWrittenDraft(draftKey, []);
       setSaved(value);
       onRefresh();
