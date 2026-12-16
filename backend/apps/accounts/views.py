@@ -3,7 +3,7 @@ import smtplib
 from collections.abc import Mapping
 from datetime import timedelta
 from typing import cast
-from urllib.parse import urlencode, urlsplit, urlunsplit
+from urllib.parse import urlencode
 from uuid import UUID
 
 from django.conf import settings
@@ -1038,9 +1038,9 @@ def _google_deletion_available(user: User) -> bool:
 
 
 def _deletion_oauth_redirect(outcome: str) -> HttpResponseRedirect:
-    base = urlsplit(str(settings.PUBLIC_APP_URL))
+    base = str(settings.PUBLIC_APP_URL).rstrip("/")
     query = urlencode({"section": "privacy", "google_deletion": outcome})
-    return HttpResponseRedirect(urlunsplit((base.scheme, base.netloc, "/settings", query, "")))
+    return HttpResponseRedirect(f"{base}/#/settings?{query}")
 
 
 class AccountDeletionGoogleStartView(APIView):
