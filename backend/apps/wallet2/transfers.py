@@ -741,9 +741,10 @@ def approve_libyana_topup_telegram(
     if topup.status == TransferTopup.Status.CANCELLED:
         raise WalletUnavailable("This deposit request was already cancelled.")
     if topup.status == TransferTopup.Status.REVIEW and topup.settlement_id:
-        reservation = topup.settlement
-        if reservation is None:
+        existing_reservation = topup.settlement
+        if existing_reservation is None:
             raise WalletUnavailable("Settlement reservation missing.")
+        reservation = existing_reservation
     else:
         reference = f"libyana:telegram:{topup.pk}"
         reservation, _ = FundingReference.objects.get_or_create(
