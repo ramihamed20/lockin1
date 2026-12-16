@@ -7,7 +7,7 @@ from apps.audit.models import AuditRecord
 from apps.content.tests.test_practice_sets import admin as admin  # noqa: F401
 from apps.content.tests.test_practice_sets import client_for
 from apps.content.tests.test_practice_sets import subjects as subjects  # noqa: F401
-from apps.questions.models import WrittenAIBudget, WrittenAttempt
+from apps.questions.models import WrittenAIBudget, WrittenAttempt, WrittenQuestion
 from apps.questions.written_grading import (
     ProviderUnavailable,
     grade_responses,
@@ -375,3 +375,45 @@ def test_written_bulk_import_validates_and_never_publishes(subjects, admin):
     payload["questions"].append(payload["questions"][0])
     assert admin.post(base + "/validate", payload, format="json").status_code == 400
     assert len(admin.get(base).json()["results"]) == 1
+
+
+@pytest.mark.django_db
+def test_written_bank_import_and_visibility_beyond_legacy_limit(subjects, admin):
+    own, _ = subjects
+    base = f"/api/v1/operations/admin/written/subjects/{own.id}"
+
+    def payload(start, count):
+        return {
+            "schema_version": "lockin.written.v1",
+            "questions": [
+                {
+                    "kind": "complete",
+                    "response_slots": 1,
+                    "prompt": f"Question {i}: the answer is ___.",
+                    "reference_answer": "Oral cavity",
+                    "rubric": [
+                        {"concept": "Location", "points": "10", "phrases": ["oral cavity"]}
+                    ],
+                }
+                for i in range(start, start + count)
+            ],
+        }
+
+    for start in range(0, 500, 50):
+        batch = payload(start, 50)
+        assert admin.post(base + "/validate", batch, format="json").status_code == 200
+        response = admin.post(base + "/import", batch, format="json")
+        assert response.status_code == 201, response.content
+    assert len(admin.get(base).json()["results"]) == 500
+    assert WrittenQuestion.objects.filter(subject=own, is_published=True).count() == 0
+    assert admin.post(base + "/validate", payload(500, 1), format="json").status_code == 400
+    assert admin.post(base + "/import", payload(500, 1), format="json").status_code == 400
+    assert admin.post(base, payload(500, 1)["questions"][0], format="json").status_code == 400
+
+    WrittenQuestion.objects.filter(subject=own).update(is_published=True)
+    student = client_for(
+        create_user(email="written-capacity@example.com", cohort=own.cohort, with_trial=True)
+    )
+    response = student.get(f"/api/v1/written-questions/subjects/{own.id}")
+    assert response.status_code == 200, response.content
+    assert len(response.json()["results"]) == 500
