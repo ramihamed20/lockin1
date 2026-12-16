@@ -70,7 +70,7 @@ export const SETTINGS_SECTIONS = Object.freeze([
 ]);
 export const PAGE_BACKGROUND_CHOICES = Object.freeze([["blank", "focus.background.blank"], ["lined", "focus.background.ruled"], ["grid", "focus.background.grid"], ["dot", "focus.background.dotted"]]);
 export const DRAWING_TOOLS = new Set(["pen", "pencil", "highlighter", "eraser", "shapes", "select"]);
-export const POPOVER_SURFACES = new Set(["add", "page-background", "card", "text", "more", "export", "settings", "search"]);
+export const POPOVER_SURFACES = new Set(["add", "page-background", "card", "text", "more", "study", "export", "settings", "search"]);
 export const CONFIGURABLE_TOOLS = new Set(["pen", "pencil", "highlighter", "eraser", "select", "shapes"]);
 /** @type {Array<[string, string, import("lucide-react").LucideIcon, string]>} */
 export const PEN_PROFILE_OPTIONS = [
