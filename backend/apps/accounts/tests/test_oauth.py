@@ -1188,7 +1188,9 @@ def test_google_only_account_can_request_and_cancel_deletion_without_password(
         patch("apps.accounts.views.exchange_oauth_code", return_value=profile),
         patch("apps.accounts.views.send_account_email") as send_email,
     ):
-        assert "google_deletion=success" in callback(request_state)["Location"]
+        assert callback(request_state)["Location"] == (
+            "http://testserver/#/settings?section=privacy&google_deletion=success"
+        )
         assert "google_deletion=error" in callback(request_state)["Location"]
         send_email.assert_called_once()
     deletion = AccountDeletionRequest.objects.get(user=user)
