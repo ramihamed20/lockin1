@@ -55,8 +55,8 @@ export function WrittenExamSubject({ subject, sheetId = "", userId, planExam = "
     && (!planExam || sheet.exams.some(exam => exam.id === planExam)));
   const choosingSheet = !sheetId && !planExam;
   const title = (sheetId && visible[0]?.title) || data.data?.title || label("Written exams by sheet", "الامتحانات الكتابية حسب الشيت");
-  async function open(exam) {
-    if (exam.session) {
+  async function open(exam, repeat = false) {
+    if (exam.session && !repeat) {
       setParams({ subject, session: exam.session });
       return;
     }
@@ -64,7 +64,7 @@ export function WrittenExamSubject({ subject, sheetId = "", userId, planExam = "
     setError("");
     try {
       const next = await request(`/written-exams/${exam.id}/start`, {
-        method: "POST", body: { key: generateIdempotencyKey() }, allowOfflineQueue: false,
+        method: "POST", body: { key: generateIdempotencyKey(), ...(repeat ? { previous: exam.session } : {}) }, allowOfflineQueue: false,
       });
       setParams({ subject, session: next.id });
     } catch (problem) { setError(problem.message); }
@@ -88,7 +88,8 @@ export function WrittenExamSubject({ subject, sheetId = "", userId, planExam = "
         {!planExam && sheet.practice_count > 0 && <Link className="btn btn-primary" to={writtenLink({ subject, sheet: sheet.id, legacy: "1" })}>{label("Practice written questions", "تدرب على الأسئلة الكتابية")} · {sheet.practice_count}</Link>}
         {sheet.exams.filter((exam) => !planExam || exam.id === planExam).map((exam) =>
           <div className="written-exam-sheet-row" key={exam.id}><div><strong dir="auto">{exam.title}</strong><span className="written-exam-muted">{exam.question_count} {label("questions", "سؤال")} · {label("Out of", "من")} {exam.total} {exam.status && `· ${label(...stages[exam.status])}`}</span></div>
-            <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={() => open(exam)}>{exam.status === "in_progress" ? label("Resume exam", "استكمال الامتحان") : exam.session ? label("View attempt", "عرض المحاولة") : label("Start exam", "بدء الامتحان")} <ArrowUpRight size={16} aria-hidden="true" /></button>
+            <div className="written-exam-actions"><button type="button" className={`btn ${exam.session && exam.status !== "in_progress" ? "btn-soft" : "btn-primary"}`} disabled={Boolean(busy)} onClick={() => open(exam)}>{exam.status === "in_progress" ? label("Resume exam", "استكمال الامتحان") : exam.session ? label("View attempt", "عرض المحاولة") : label("Start exam", "بدء الامتحان")} <ArrowUpRight size={16} aria-hidden="true" /></button>
+            {exam.available && exam.session && exam.status !== "in_progress" && <button type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={() => open(exam, true)}>{label("Start a new attempt", "بدء محاولة جديدة")}</button>}</div>
           </div>)}
       </section>)}</div>}
       {!visible.length && <EmptyState title={label("No eligible sheets or exams", "لا توجد شيتات أو امتحانات متاحة")} />}
