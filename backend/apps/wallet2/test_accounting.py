@@ -213,6 +213,28 @@ class AccountingTests(AccountingFixture, TestCase):
     def setUpTestData(cls) -> None:
         cls.create_records()
 
+    @override_settings(
+        WALLET2_STUDENT_API_ENABLED=True,
+        WALLET2_LIBYANA_DEMO_CARDS_ENABLED=False,
+    )
+    def test_checkout_offers_visible_without_wallet(self) -> None:
+        self.assertFalse(Wallet.objects.filter(account=self.account).exists())
+        client = APIClient()
+        client.force_authenticate(self.student)
+        response = client.get("/api/v1/wallet-pilot")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["can_purchase"])
+        self.assertEqual(payload["balance_millimes"], "0")
+        self.assertTrue(
+            any(quote["price_id"] == str(self.price.pk) for quote in payload["checkout_quotes"])
+        )
+        self.assertFalse(Wallet.objects.filter(account=self.account).exists())
+        with override_settings(WALLET2_CHECKOUT_ENABLED=False):
+            disabled = client.get("/api/v1/wallet-pilot").json()
+        self.assertFalse(disabled["can_purchase"])
+        self.assertEqual(disabled["checkout_quotes"], [])
+
     @override_settings(WALLET2_RENEWALS_ENABLED=True)
     def test_renewal_refund_removes_only_new_period_at_settlement(self) -> None:
         self.fund_from_bank()
