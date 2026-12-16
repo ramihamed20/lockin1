@@ -515,6 +515,7 @@ def test_llms_index_and_full_follow_public_visibility(settings):
         assert "Set-Cookie" not in response
         text = response.content.decode()
         for language in LANGUAGES:
+            assert "https://lockin.ly" + page_path("updates", language) in text
             for key in pages(language):
                 if key.startswith(("tool-", "learn-")):
                     canonical = "https://lockin.ly" + page_path(key, language)
@@ -543,6 +544,12 @@ def test_llms_index_and_full_follow_public_visibility(settings):
         assert "https://lockin.ly/learn/verify-ai/" not in text
         assert "https://lockin.ly/en/learn/verify-ai/" in text
         assert "PUBLISHED_INDEX_MARKER" not in text
+    assert "0.1.6" in client.get("/llms-full.txt").content.decode()
+    PublicPage.objects.create(key="updates", language="ar", visible=False)
+    for path in ("/llms.txt", "/llms-full.txt"):
+        text = client.get(path).content.decode()
+        assert "https://lockin.ly/updates/" not in text
+        assert "https://lockin.ly/en/updates/" in text
     assert "https://lockin.ly/en/pricing/" in client.get("/llms-full.txt").content.decode()
     PublicPage.objects.create(key="pricing", language="ar", visible=False)
     for path in ("/llms.txt", "/llms-full.txt"):
