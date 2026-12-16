@@ -644,7 +644,7 @@ function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleO
         {googleOutcome === "error" && <p className="form-notice" role="alert">{locale === "ar" ? "تعذر التحقق. اختر حساب Google المرتبط بحسابك وحاول مجددًا." : "Verification failed. Select the Google account linked to your account and try again."}</p>}
         {googleOutcome === "cancelled" && <p role="status">{locale === "ar" ? "تم إلغاء التحقق عبر Google." : "Google verification cancelled."}</p>}
         {googleOutcome === "success" && state.status === "pending_confirmation" && <p className="save-hint" role="status">{t("settings.deletionCheckEmail")}</p>}
-        {googleOutcome === "success" && state.status === "cancelled" && <p className="save-hint" role="status">{t("settings.deletionCancelled")}</p>}
+        {googleOutcome === "success" && !state.loading && ["cancelled", "not_requested"].includes(state.status) && <p className="save-hint" role="status">{t("settings.deletionCancelled")}</p>}
         {googleAvailable && !state.loading && !["processing", "completed"].includes(state.status) && <button className={`btn ${isOpen ? "btn-outline" : "btn-danger"} compact`} type="button" disabled={busy} onClick={() => void submitGoogle(isOpen ? "cancel" : "request")}>{locale === "ar" ? (isOpen ? "إلغاء طلب الحذف عبر Google" : "طلب الحذف عبر Google") : (isOpen ? "Cancel deletion with Google" : "Request deletion with Google")}</button>}
         <div className="settings-v2-form-actions">
           <span />
