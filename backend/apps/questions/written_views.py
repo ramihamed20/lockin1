@@ -481,7 +481,10 @@ class AdminWrittenBankView(_AssessmentPermissionView):
         subject = get_object_or_404(CatalogSubject, pk=subject_id, is_active=True)
         rows = WrittenQuestion.objects.filter(subject=subject)
         return Response(
-            {"title": subject.title, "results": [admin_question(row) for row in rows[:WRITTEN_SUBJECT_LIMIT]]}
+            {
+                "title": subject.title,
+                "results": [admin_question(row) for row in rows[:WRITTEN_SUBJECT_LIMIT]],
+            }
         )
 
     @transaction.atomic
