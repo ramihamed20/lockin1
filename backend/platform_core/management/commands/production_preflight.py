@@ -215,6 +215,20 @@ class Command(BaseCommand):
                     )
                     if not cursor.fetchone()[0]:
                         raise CommandError("Runtime lacks the required financial posting grant.")
+            if getattr(settings, "WALLET3_OVERPAYMENT_CREDITS_ENABLED", False):
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT has_table_privilege(current_user, "
+                        "'public.wallet2_paymentoverpayment', 'UPDATE, DELETE, TRUNCATE')"
+                    )
+                    if cursor.fetchone()[0]:
+                        raise CommandError("Runtime can modify payment surplus history.")
+                    cursor.execute(
+                        "SELECT has_function_privilege(current_user, "
+                        "'public.wallet3_post_overpayment(uuid,uuid)', 'EXECUTE')"
+                    )
+                    if not cursor.fetchone()[0]:
+                        raise CommandError("Runtime lacks payment surplus posting grant.")
             try:
                 reconciled = accounting_snapshot().reconciled
             except LedgerMismatch as error:
