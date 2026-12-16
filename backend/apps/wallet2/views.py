@@ -294,7 +294,7 @@ class WalletPilotView(WalletPrivateView):
         can_purchase = bool(
             account
             and getattr(settings, "WALLET2_CHECKOUT_ENABLED", False)
-            and (not wallet.frozen if wallet else demo_cards)
+            and not (wallet and wallet.frozen)
         )
         peers_enabled = peer_transfers_enabled()
         receiving_phone = normalize_libyana_phone(
