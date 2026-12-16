@@ -43,7 +43,12 @@ from .quotes import checkout_quotes
 from .refunds import consent_to_wallet_refund, withdraw_wallet_refund_consent
 from .services import redeem_prepaid_code
 from .settlements import bank_statements_enabled
-from .transfers import cancel_topup, request_libyana_card, request_topup
+from .transfers import (
+    cancel_topup,
+    live_manual_cards_enabled,
+    request_libyana_card,
+    request_topup,
+)
 
 
 def _user(request: Request) -> User:
@@ -370,7 +375,7 @@ class WalletPilotView(WalletPrivateView):
                 "frozen": bool(wallet and wallet.frozen),
                 "libyana_demo_cards_enabled": demo_cards,
                 "can_request_libyana_card": bool(
-                    demo_cards
+                    (demo_cards or live_manual_cards_enabled())
                     and account
                     and not (wallet and wallet.frozen)
                     and getattr(settings, "WALLET2_TRANSFERS_ENABLED", False)
@@ -429,7 +434,7 @@ class WalletPilotView(WalletPrivateView):
             raise ValidationError({"detail": "Invalid wallet request."})
         data = serializer.validated_data
         if wallet_production_environment() and (
-            data["action"] == "request_card"
+            (data["action"] == "request_card" and not live_manual_cards_enabled())
             or (
                 data["action"] == "request"
                 and data["channel"] != "bank"

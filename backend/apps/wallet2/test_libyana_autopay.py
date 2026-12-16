@@ -525,6 +525,44 @@ class LibyanaHybridAutoPayTests(TestCase):
                 self.assertEqual(stopped.status, TransferTopup.Status.PENDING)
                 self.assertEqual(WalletEntry.objects.count(), 2)
 
+                from .transfers import request_libyana_card, reveal_libyana_card
+
+                with override_settings(PAYMENT_CODE_ENCRYPTION_KEY="test-card-encryption"):
+                    card = request_libyana_card(
+                        account_id=self.account.pk,
+                        authenticated_user_id=self.student.pk,
+                        code="1234567890123",
+                        amount_millimes=10000,
+                        idempotency_key="live-card-0001",
+                    )
+                    with self.assertRaises(ValueError):
+                        approve_libyana_topup_telegram(
+                            actor_id=self.operator_a.pk,
+                            topup_id=card.pk,
+                            reason="Attempt before redemption",
+                        )
+                    self.assertEqual(
+                        reveal_libyana_card(actor_id=self.operator_a.pk, topup_id=card.pk),
+                        "1234567890123",
+                    )
+                    result, changed = approve_libyana_topup_telegram(
+                        actor_id=self.operator_a.pk,
+                        topup_id=card.pk,
+                        reason="Test operator confirms physical redemption",
+                    )
+                    self.assertTrue(changed)
+                    self.assertEqual(result.status, "credited")
+                    self.assertEqual(result.card_ciphertext, "")
+                    _, changed = approve_libyana_topup_telegram(
+                        actor_id=self.operator_a.pk,
+                        topup_id=card.pk,
+                        reason="Duplicate confirmation",
+                    )
+                    self.assertFalse(changed)
+                    self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 13000)
+                    self.assertEqual(WalletEntry.objects.count(), 3)
+                    self.assertFalse(ProviderSettlement.objects.exists())
+
     def test_sms_alone_never_credits_even_when_auto_credit_and_switch_are_enabled(self) -> None:
         with override_settings(LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED=True):
             set_autopay_emergency_switch(

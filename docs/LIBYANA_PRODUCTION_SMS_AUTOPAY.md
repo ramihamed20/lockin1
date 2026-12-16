@@ -33,4 +33,11 @@ unrequested transfer, and replay. Confirm exactly one wallet entry and sealed jo
 Disable the emergency switch immediately if unexpected credit appears. No fake provider evidence
 or legacy staging credits. Independently verified mode is unchanged. Ambiguous or expired
 SMS requests remain pending for investigation; legacy recharge checkout remains available.
-This does not add real card redemption or an SMS-only manual financial approval path.
+Manual Libyana card top-ups are also available in this profile. The card is encrypted
+and its digest is reserved across wallet and legacy checkout. Telegram sends the
+request and confirmation buttons, not the raw code. An authorized operator reveals
+the card in the finance panel, redeems it on the SIM, checks the actual face value,
+then confirms on Telegram. This is manual operator attestation, not independent
+provider evidence or automatic carrier redemption. Repeated confirmation is
+idempotent. Do not approve unsuccessful or incorrect-value cards. SMS transfers
+without an eligible match are not manually credited by this card workflow.
