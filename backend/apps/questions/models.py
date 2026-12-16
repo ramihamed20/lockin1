@@ -391,7 +391,7 @@ class WrittenAttempt(models.Model):
             models.UniqueConstraint(
                 fields=("user", "question"),
                 condition=models.Q(practice_round__isnull=True),
-                name="written_attempt_user_question_unique"
+                name="written_attempt_user_question_unique",
             ),
             models.UniqueConstraint(
                 fields=("user", "question", "practice_round"),
