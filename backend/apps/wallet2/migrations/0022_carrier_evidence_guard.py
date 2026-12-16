@@ -118,9 +118,11 @@ def install(apps, schema_editor):
 
 def remove(apps, schema_editor):
     topups = apps.get_model("wallet2", "TransferTopup")
-    if topups.objects.using(schema_editor.connection.alias).filter(
-        carrier_evidence_required=True
-    ).exists():
+    if (
+        topups.objects.using(schema_editor.connection.alias)
+        .filter(carrier_evidence_required=True)
+        .exists()
+    ):
         raise RuntimeError("Carrier evidence intents must be retained.")
     if schema_editor.connection.vendor == "postgresql":
         schema_editor.execute(REMOVE)

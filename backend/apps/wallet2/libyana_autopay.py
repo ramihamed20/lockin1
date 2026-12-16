@@ -301,7 +301,7 @@ def notify_libyana_reviewed_for_approval(topup_id: UUID) -> None:
             f"Request: {topup.pk}"
         )
         message_id = send_hybrid_topup_notification(
-            topup_id=topup.pk, chat_id=chat_id, text=text, allow_buttons=True
+            topup_id=topup.pk, chat_id=chat_id, text=text, allow_buttons=True, approval_only=True
         )
         if message_id is not None:
             TransferTopup.objects.filter(pk=topup.pk, status=TransferTopup.Status.REVIEW).update(
@@ -636,14 +636,16 @@ def process_gateway_observation(
 
     if topup.carrier_evidence_required:
         # Same sender/amount with a distinct observed transfer is ambiguous.
-        competing = GatewayObservation.objects.filter(
-            device__recipient_digest=topup.carrier_recipient_digest,
-            sender_digest=topup.sender_digest,
-            amount_millimes=topup.amount_millimes,
-            observation_at__gte=topup.created_at - CLOCK_SKEW_TOLERANCE,
-            observation_at__lte=topup.auto_verify_expires_at,
-        ).exclude(pk=observation.pk).exclude(
-            state__in=(GatewayObservation.State.TEST, GatewayObservation.State.DUPLICATE)
+        competing = (
+            GatewayObservation.objects.filter(
+                device__recipient_digest=topup.carrier_recipient_digest,
+                sender_digest=topup.sender_digest,
+                amount_millimes=topup.amount_millimes,
+                observation_at__gte=topup.created_at - CLOCK_SKEW_TOLERANCE,
+                observation_at__lte=topup.auto_verify_expires_at,
+            )
+            .exclude(pk=observation.pk)
+            .exclude(state__in=(GatewayObservation.State.TEST, GatewayObservation.State.DUPLICATE))
         )
         if competing.exists():
             observation.state = GatewayObservation.State.REVIEW

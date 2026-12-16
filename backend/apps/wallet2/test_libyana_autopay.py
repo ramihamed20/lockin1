@@ -257,12 +257,12 @@ class LibyanaHybridAutoPayTests(TestCase):
         from .settlements import import_statement
 
         carrier = Ed25519PrivateKey.generate()
-        public = carrier.public_key().public_bytes(
-            serialization.Encoding.Raw, serialization.PublicFormat.Raw
-        ).hex()
-        with override_settings(
-            WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS={"carrier": ("ly", public)}
-        ):
+        public = (
+            carrier.public_key()
+            .public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+            .hex()
+        )
+        with override_settings(WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS={"carrier": ("ly", public)}):
             self.assertTrue(production_libyana_funding_environment())
             self.key = ec.generate_private_key(ec.SECP256R1())
             self.device = enroll_device(
@@ -320,20 +320,26 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertEqual(send(external), ("review", True))
             self.assertFalse(WalletEntry.objects.exists())
 
-            statement = json.dumps({
-                "recipient": "ly",
-                "credits": [{
-                    "reference": "verified-carrier-001",
-                    "intent_reference": str(topup.pk),
-                    "amount_millimes": 15000,
-                    "occurred_at": int(topup.created_at.timestamp()) + 1,
-                    "currency": "LYD",
-                    "direction": "credit",
-                }],
-            }).encode()
-            signature = carrier.sign(
-                b"lockin-settlement/libyana/v1\ncarrier\n" + statement
-            ).hex().encode("ascii")
+            statement = json.dumps(
+                {
+                    "recipient": "ly",
+                    "credits": [
+                        {
+                            "reference": "verified-carrier-001",
+                            "intent_reference": str(topup.pk),
+                            "amount_millimes": 15000,
+                            "occurred_at": int(topup.created_at.timestamp()) + 1,
+                            "currency": "LYD",
+                            "direction": "credit",
+                        }
+                    ],
+                }
+            ).encode()
+            signature = (
+                carrier.sign(b"lockin-settlement/libyana/v1\ncarrier\n" + statement)
+                .hex()
+                .encode("ascii")
+            )
             self.assertEqual(
                 import_statement(
                     provider="libyana", body=statement, key_id="carrier", signature=signature
@@ -346,7 +352,9 @@ class LibyanaHybridAutoPayTests(TestCase):
             self.assertEqual(topup.status, TransferTopup.Status.CREDITED)
             self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 15000)
             self.assertEqual(WalletEntry.objects.count(), 1)
-            self.assertEqual(JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1)
+            self.assertEqual(
+                JournalEntry.objects.filter(kind=JournalEntry.Kind.TRANSFER).count(), 1
+            )
             self.assertEqual(send(payload), ("auto_approved", False))
 
     def test_sms_alone_never_credits_even_when_auto_credit_and_switch_are_enabled(self) -> None:

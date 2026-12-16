@@ -20,6 +20,7 @@ from platform_core.production.database import (
 )
 from platform_core.wallet_environment import (
     production_gateway_environment,
+    production_libyana_funding_environment,
     staging_wallet_environment,
     wallet_production_environment,
 )
@@ -166,6 +167,9 @@ class Command(BaseCommand):
                 "/api/v1/wallet/live/admin/trial-balance",
             ):
                 resolve(route)
+            if production_libyana_funding_environment():
+                resolve("/api/v1/wallet-gateway-live/events")
+                resolve("/api/v1/wallet/live/admin/gateway")
             with connection.cursor() as cursor:
                 for table in (
                     "wallet2_ledgeraccount",

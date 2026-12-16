@@ -159,7 +159,9 @@ def settle_topup_credit(
     """
     if wallet_production_environment():
         if not topup.settlement_id or not accounting_enabled():
-            raise WalletUnavailable("Production credit requires independent evidence and accounting.")
+            raise WalletUnavailable(
+                "Production credit requires independent evidence and accounting."
+            )
         if approval_mode == TransferTopup.ApprovalMode.MANUAL:
             if (
                 actor is None
@@ -178,7 +180,9 @@ def settle_topup_credit(
             or observation.amount_millimes != topup.amount_millimes
             or not getattr(settings, "LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED", False)
         ):
-            raise WalletUnavailable("Production automatic credit requires a matched carrier receipt.")
+            raise WalletUnavailable(
+                "Production automatic credit requires a matched carrier receipt."
+            )
         if topup.channel == TransferTopup.Channel.LIBYANA:
             require_libyana_evidence(topup, topup.settlement_id)
         else:
@@ -492,9 +496,7 @@ def review_transfer(
         actor, topup, action, previous_reference=old_reference if replacing_manual_review else None
     )
     if topup.carrier_evidence_required:
-        transaction.on_commit(
-            lambda: notify_libyana_reviewed_for_approval(topup.pk), robust=True
-        )
+        transaction.on_commit(lambda: notify_libyana_reviewed_for_approval(topup.pk), robust=True)
     return topup
 
 
@@ -558,9 +560,15 @@ def approve_libyana_topup_telegram(
     if wallet_production_environment():
         if not production_libyana_funding_environment():
             raise WalletUnavailable("Libyana funding is disabled.")
-        topup = TransferTopup.objects.get(pk=topup_id)
+        _enabled()
+        _operator(actor_id)
+        account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)
+        account = _lock_account(account_id)
+        topup = TransferTopup.objects.select_for_update().get(pk=topup_id, account=account)
         if not topup.carrier_evidence_required or topup.channel != TransferTopup.Channel.LIBYANA:
-            raise WalletUnavailable("Telegram approval requires an independently reviewed carrier credit.")
+            raise WalletUnavailable(
+                "Telegram approval requires an independently reviewed carrier credit."
+            )
         if topup.status == TransferTopup.Status.CREDITED:
             if topup.approved_by_id != actor_id:
                 raise WalletUnavailable("Transfer already approved.")

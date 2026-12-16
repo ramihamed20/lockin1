@@ -389,7 +389,12 @@ def notify_manual_payment(message: ManualPaymentTelegramMessage) -> bool:
 
 
 def send_hybrid_topup_notification(
-    *, topup_id: UUID | str, chat_id: str, text: str, allow_buttons: bool = True
+    *,
+    topup_id: UUID | str,
+    chat_id: str,
+    text: str,
+    allow_buttons: bool = True,
+    approval_only: bool = False,
 ) -> int | None:
     """Send a Libyana hybrid top-up notification.
 
@@ -408,7 +413,14 @@ def send_hybrid_topup_notification(
     payload: dict[str, Any] = {"chat_id": chat_id, "text": rendered[:4096]}
     if attach_buttons:
         with contextlib.suppress(TelegramCallbackError, ValueError):
-            payload["reply_markup"] = topup_action_keyboard(topup_id)
+            payload["reply_markup"] = (
+                {"inline_keyboard": [[{
+                    "text": "Approve verified credit",
+                    "callback_data": build_topup_callback_data(action="approve", topup_id=topup_id),
+                }]]}
+                if approval_only
+                else topup_action_keyboard(topup_id)
+            )
     result = _call_json("sendMessage", payload)
     if not isinstance(result, dict):
         return None

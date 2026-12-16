@@ -293,7 +293,7 @@ export default function WalletPilot() {
         <Skeleton className="wallet-skeleton-label" /><SkeletonText lines={2} />
       </div>
     </>}
-    {summary.error && <section className="wallet-panel" role="alert"><p>{data && shouldPoll ? t.statusRetry : t.loadError}</p><button className="btn btn-soft" onClick={summary.reload}>{t.retry}</button></section>}
+    {summary.error && <section className="wallet-panel" role="alert"><p>{data && shouldPoll ? t.statusRetry : t.loadError}</p><button className="btn btn-soft" onClick={summary.reload}>{t.retry}</button>{walletLiveEnabled && <Link className="btn btn-soft" to="/subscription">{t.subscriptions}</Link>}</section>}
     {data && <>
       <section className="wallet-hero" aria-label={t.balance}>
         <div className="wallet-hero-top">
