@@ -1327,10 +1327,11 @@ html.ix-hover .workspace-v2 .workspace-v2-page-navigator button:hover:not(:disab
 .workspace-v2-quiz-progress span { border-radius: inherit; background: var(--accent); }
 .workspace-v2-quiz-dialog > main { padding: 22px 24px 24px; }
 .workspace-v2-question-number { color: var(--muted); font-size: .8125rem; font-weight: 500; }
-.workspace-v2-quiz-dialog h2 { margin: 6px 0 20px; font-size: clamp(1.1875rem, 2.4vw, 1.4375rem); font-weight: 600; letter-spacing: -.012em; line-height: 1.38; }
-.workspace-v2-answer-list { gap: 8px; }
+.workspace-v2-quiz-dialog h2 { margin: 6px 0 20px; font-size: clamp(1.1875rem, 2.4vw, 1.4375rem); font-weight: 600; letter-spacing: -.012em; line-height: 1.38; overflow-wrap: anywhere; }
+.workspace-v2-answer-list { min-width: 0; gap: 8px; }
 .workspace-v2-answer-list button {
   min-height: 54px;
+  min-width: 0;
   grid-template-columns: 28px minmax(0, 1fr) 20px;
   padding: 10px 14px;
   border: 0;
@@ -1340,10 +1341,21 @@ html.ix-hover .workspace-v2 .workspace-v2-page-navigator button:hover:not(:disab
   box-shadow: inset 0 0 0 1px transparent;
   transition: background-color 180ms var(--motion-enter-ease, ease), box-shadow 180ms var(--motion-enter-ease, ease), opacity 180ms ease;
 }
-.workspace-v2-answer-list button > span { width: 28px; height: 28px; border-radius: 50%; color: var(--muted); background: var(--surface-3); font-size: .75rem; font-weight: 600; }
+/* Only the option letter is a fixed-size badge. The answer must wrap in its own grid track. */
+.workspace-v2-answer-list button > span:first-child { width: 28px; height: 28px; border-radius: 50%; color: var(--muted); background: var(--surface-3); font-size: .75rem; font-weight: 600; }
+.workspace-v2-answer-list button > span:nth-child(2) {
+  display: block;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: start;
+  line-height: 1.4;
+  unicode-bidi: isolate;
+}
 html.ix-hover .workspace-v2-answer-list button:hover:not(.is-selected):not([aria-disabled="true"]) { border: 0; background: var(--surface-3); }
 .workspace-v2-answer-list button.is-selected { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.workspace-v2-answer-list button.is-selected > span { color: var(--on-accent); background: var(--accent); }
+.workspace-v2-answer-list button.is-selected > span:first-child { color: var(--on-accent); background: var(--accent); }
 .workspace-v2-answer-list button.is-selected > svg { color: var(--accent-text); }
 .workspace-v2-answer-list button[aria-disabled="true"] { opacity: .5; }
 .workspace-v2-quiz-dialog > footer { padding: 12px 16px 16px; border-color: var(--separator); }
