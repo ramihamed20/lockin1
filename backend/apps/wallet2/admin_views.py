@@ -58,7 +58,12 @@ from .models import (
     WalletRestrictionEvent,
 )
 from .refunds import complete_wallet_refund
-from .settlements import bank_review_rows, bank_statements_enabled, unclaimed_bank_credits
+from .settlements import (
+    bank_review_rows,
+    bank_statements_enabled,
+    carrier_review_rows,
+    unclaimed_bank_credits,
+)
 from .transfers import (
     approve_transfer,
     reject_libyana_topup_telegram,
@@ -100,6 +105,25 @@ def no_store(data: dict[str, Any]) -> Response:
     response = Response(data)
     response["Cache-Control"] = "no-store, private"
     return response
+
+
+def _topup_statement_details(
+    topup: TransferTopup, *, can_manage: bool, bank_enabled: bool
+) -> dict[str, Any]:
+    if topup.carrier_evidence_required:
+        ambiguous = bool(getattr(topup, "carrier_ambiguous", False))
+        reference = getattr(topup, "carrier_match", None)
+        required = True
+    else:
+        bank_intent = bank_enabled and topup.channel == "bank"
+        ambiguous = bank_intent and bool(getattr(topup, "evidence_ambiguous", False))
+        reference = getattr(topup, "evidence_match", None) if bank_intent else None
+        required = topup.evidence_required or bank_intent
+    return {
+        "statement_required": required,
+        "statement_reference": reference if can_manage and not ambiguous else None,
+        "statement_ambiguous": ambiguous,
+    }
 
 
 class AdminActionSerializer(serializers.Serializer[Any]):
@@ -440,6 +464,8 @@ class WalletAdminPilotView(WalletAdminPrivateView):
         topups = pending.select_related("account").order_by("created_at", "id")
         if bank_enabled:
             topups = bank_review_rows(topups)
+        if wallet_production_environment():
+            topups = carrier_review_rows(topups)
         credits = (
             unclaimed_bank_credits().order_by("-received_at", "reference")[:50]
             if bank_enabled and can_manage
@@ -612,17 +638,9 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                         "amount_millimes": str(t.amount_millimes),
                         "reviewed_by": str(t.reviewed_by_id) if t.reviewed_by_id else None,
                         "reference": t.settlement_id if can_manage else None,
-                        "statement_required": t.evidence_required
-                        or (bank_enabled and t.channel == "bank"),
-                        "statement_reference": getattr(t, "evidence_match", None)
-                        if can_manage
-                        and bank_enabled
-                        and t.channel == "bank"
-                        and not getattr(t, "evidence_ambiguous", False)
-                        else None,
-                        "statement_ambiguous": bank_enabled
-                        and t.channel == "bank"
-                        and bool(getattr(t, "evidence_ambiguous", False)),
+                        **_topup_statement_details(
+                            t, can_manage=can_manage, bank_enabled=bank_enabled
+                        ),
                         "created_at": t.created_at.isoformat(),
                     }
                     for t in topups[:50]

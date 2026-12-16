@@ -17,7 +17,10 @@ from django.db.models.functions import TruncSecond
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
-from platform_core.wallet_environment import wallet_production_environment
+from platform_core.wallet_environment import (
+    production_libyana_funding_environment,
+    wallet_production_environment,
+)
 
 from .models import ProviderSettlement, TransferTopup
 from .services import WalletUnavailable
@@ -59,6 +62,35 @@ def libyana_statements_enabled() -> bool:
     )
 
 
+def require_libyana_evidence(topup: TransferTopup, reference: str) -> None:
+    """Use the importer's intent lock and require one exact signed carrier credit."""
+    if (
+        not production_libyana_funding_environment()
+        or not libyana_statements_enabled()
+        or not topup.carrier_evidence_required
+        or topup.channel != TransferTopup.Channel.LIBYANA
+        or not reference.startswith(LIBYANA_REFERENCE_PREFIX)
+    ):
+        raise WalletUnavailable("Verified Libyana settlement is unavailable.")
+    lock_bank_intent(topup.pk)
+    matches = list(
+        ProviderSettlement.objects.filter(
+            provider="libyana",
+            purpose="topup",
+            intent_reference=topup.pk,
+            amount_millimes=topup.amount_millimes,
+            occurred_at__gte=topup.created_at,
+            occurred_at__lt=topup.created_at + BANK_MATCH_WINDOW,
+        )[:2]
+    )
+    keys = getattr(settings, "WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS", {})
+    if len(matches) != 1 or matches[0].reference != reference:
+        raise WalletUnavailable("A unique independent Libyana credit is required.")
+    item = matches[0]
+    if item.signing_key_id not in keys or keys[item.signing_key_id][0] != item.recipient:
+        raise WalletUnavailable("Libyana settlement signer or recipient mismatch.")
+
+
 def needs_bank_evidence(topup: TransferTopup) -> bool:
     return topup.evidence_required or (topup.channel == "bank" and bank_statements_enabled())
 
@@ -83,6 +115,25 @@ def bank_review_rows(topups: models.QuerySet[TransferTopup]) -> models.QuerySet[
     return topups.annotate(
         evidence_match=models.Subquery(eligible[:1]),
         evidence_ambiguous=models.Exists(eligible[1:2]),
+    )
+
+
+def carrier_review_rows(topups: models.QuerySet[TransferTopup]) -> models.QuerySet[TransferTopup]:
+    eligible = (
+        ProviderSettlement.objects.filter(
+            provider="libyana",
+            purpose="topup",
+            intent_reference=models.OuterRef("pk"),
+            amount_millimes=models.OuterRef("amount_millimes"),
+            occurred_at__gte=models.OuterRef("created_at"),
+            occurred_at__lt=models.OuterRef("created_at") + BANK_MATCH_WINDOW,
+        )
+        .order_by("reference")
+        .values("reference")
+    )
+    return topups.annotate(
+        carrier_match=models.Subquery(eligible[:1]),
+        carrier_ambiguous=models.Exists(eligible[1:2]),
     )
 
 
@@ -303,6 +354,11 @@ def import_statement(
                     created_at__lte=row.occurred_at,
                     created_at__gt=row.occurred_at - BANK_MATCH_WINDOW,
                 ).exists()
+                if production_libyana_funding_environment():
+                    carrier_intent = TransferTopup.objects.filter(
+                        pk=row.intent_reference, carrier_evidence_required=True
+                    )
+                    matching_intent = matching_intent and carrier_intent.exists()
                 known_reference = ProviderSettlement.objects.filter(
                     reference=row.reference, provider="libyana"
                 ).exists()

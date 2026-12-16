@@ -29,7 +29,11 @@ from apps.audit.models import AuditRecord
 from apps.subscriptions.models import SubscriptionAccount
 from apps.system_configuration.models import ConfigurationEntry
 from apps.system_configuration.services import get_configuration_value, update_configuration
-from platform_core.wallet_environment import staging_wallet_environment
+from platform_core.wallet_environment import (
+    production_libyana_funding_environment,
+    staging_wallet_environment,
+    wallet_production_environment,
+)
 
 from .models import (
     FundingReference,
@@ -187,7 +191,16 @@ def verify_independent_libyana_settlement(
         occurred_at__lte=window_end,
     ).exclude(reference__in=claimed_refs)
 
-    if observation.carrier_reference:
+    if topup.carrier_evidence_required:
+        from .settlements import lock_bank_intent
+
+        lock_bank_intent(topup.pk)
+        queryset = queryset.filter(intent_reference=topup.pk, occurred_at__gte=topup.created_at)
+        if observation.carrier_reference:
+            queryset = queryset.filter(
+                reference=f"{LIBYANA_CARRIER_REF_PREFIX}{observation.carrier_reference.lower()}"
+            )
+    elif observation.carrier_reference:
         expected_ref = f"{LIBYANA_CARRIER_REF_PREFIX}{observation.carrier_reference}"
         queryset = queryset.filter(
             Q(intent_reference__isnull=True) | Q(intent_reference=topup.pk),
@@ -256,7 +269,7 @@ def notify_libyana_topup_created(topup_id: UUID) -> None:
             topup_id=topup.pk,
             chat_id=chat_id,
             text=text,
-            allow_buttons=not bool(topup.card_digest),
+            allow_buttons=not bool(topup.card_digest) and not wallet_production_environment(),
         )
         if message_id is not None:
             TransferTopup.objects.filter(pk=topup.pk).update(
@@ -266,6 +279,36 @@ def notify_libyana_topup_created(topup_id: UUID) -> None:
             )
     except Exception:
         logger.warning("Best-effort Telegram notification failed for topup %s", topup_id)
+
+
+def notify_libyana_reviewed_for_approval(topup_id: UUID) -> None:
+    """A second operator can approve a reviewed, independently verified live credit."""
+    from apps.payments.telegram import configured_chat_id, send_hybrid_topup_notification
+
+    try:
+        reviewed = TransferTopup.objects.filter(
+            pk=topup_id, status=TransferTopup.Status.REVIEW, carrier_evidence_required=True
+        )
+        topup = reviewed.first()
+        chat_id = configured_chat_id()
+        if topup is None or not chat_id:
+            return
+        text = (
+            "Libyana verified credit — awaiting independent second approval.\n"
+            f"Amount: {topup.amount_millimes // 1000}.{topup.amount_millimes % 1000:03d} LYD\n"
+            f"Request: {topup.pk}"
+        )
+        message_id = send_hybrid_topup_notification(
+            topup_id=topup.pk, chat_id=chat_id, text=text, allow_buttons=True, approval_only=True
+        )
+        if message_id is not None:
+            reviewed.update(
+                telegram_chat_id=chat_id,
+                telegram_message_id=message_id,
+                telegram_message_text=text,
+            )
+    except Exception:
+        logger.warning("Best-effort Libyana approval notification failed for %s", topup_id)
 
 
 def sync_libyana_topup_telegram_resolved(
@@ -279,7 +322,13 @@ def sync_libyana_topup_telegram_resolved(
 
     try:
         topup = TransferTopup.objects.filter(pk=topup_id).first()
-        if topup is None or not topup.telegram_chat_id or topup.telegram_message_id is None:
+        if topup is None:
+            return
+        if not topup.telegram_chat_id or topup.telegram_message_id is None:
+            if topup.carrier_evidence_required and topup.status == TransferTopup.Status.CREDITED:
+                from apps.payments.telegram import notify_wallet_financial_event
+
+                notify_wallet_financial_event(text=f"Libyana credit approved — Request: {topup.pk}")
             return
         resolve_payment_message(
             chat_id=topup.telegram_chat_id,
@@ -466,22 +515,36 @@ def process_gateway_observation(
     # The gateway timestamp is rounded down to whole seconds. Also require that
     # the request existed when this SMS reached Lock-in, including on reprocessing.
     occurred_before = observation.observation_at + timedelta(seconds=1)
-    candidates = list(
-        TransferTopup.objects.filter(
-            channel=TransferTopup.Channel.LIBYANA,
-            status__in=(TransferTopup.Status.PENDING, TransferTopup.Status.REVIEW),
-            sender_digest=observation.sender_digest,
-            amount_millimes=observation.amount_millimes,
-            matched_observation__isnull=True,
-            created_at__lt=occurred_before,
-            created_at__lte=observation.received_at,
-            auto_verify_expires_at__gte=max(observation.observation_at, now),
-        )
-        .exclude(sender_digest="")
-        .order_by("created_at", "id")[:2]
+    candidates_query = TransferTopup.objects.filter(
+        channel=TransferTopup.Channel.LIBYANA,
+        status__in=(TransferTopup.Status.PENDING, TransferTopup.Status.REVIEW),
+        sender_digest=observation.sender_digest,
+        amount_millimes=observation.amount_millimes,
+        matched_observation__isnull=True,
+        created_at__lt=occurred_before,
+        created_at__lte=observation.received_at,
+        auto_verify_expires_at__gte=max(observation.observation_at, now),
     )
+    candidates_query = candidates_query.exclude(sender_digest="")
+    if production_libyana_funding_environment():
+        if (
+            observation.device.revoked_at is not None
+            or not timedelta(0) <= now - observation.observation_at <= AUTO_VERIFY_WINDOW
+        ):
+            observation.state = GatewayObservation.State.REVIEW
+            observation.save(update_fields=("state",))
+            return observation.state
+        candidates_query = candidates_query.filter(
+            carrier_evidence_required=True,
+            carrier_recipient_digest=observation.device.recipient_digest,
+        )
+    candidates = list(candidates_query.order_by("created_at", "id")[:2])
 
     if len(candidates) == 0:
+        if production_libyana_funding_environment():
+            observation.state = GatewayObservation.State.REVIEW
+            observation.save(update_fields=("state",))
+            return observation.state
         # Check whether a matching Libyana top-up was already manually approved.
         already_credited = (
             TransferTopup.objects.filter(
@@ -568,7 +631,31 @@ def process_gateway_observation(
     if Wallet.objects.filter(account=account, frozen=True).exists():
         return observation.state
 
+    if topup.carrier_evidence_required:
+        # Same sender/amount with a distinct observed transfer is ambiguous.
+        competing = (
+            GatewayObservation.objects.filter(
+                device__recipient_digest=topup.carrier_recipient_digest,
+                sender_digest=topup.sender_digest,
+                amount_millimes=topup.amount_millimes,
+                observation_at__gte=topup.created_at - CLOCK_SKEW_TOLERANCE,
+                observation_at__lte=topup.auto_verify_expires_at,
+            )
+            .exclude(pk=observation.pk)
+            .exclude(state__in=(GatewayObservation.State.TEST, GatewayObservation.State.DUPLICATE))
+        )
+        if competing.exists():
+            observation.state = GatewayObservation.State.REVIEW
+            observation.save(update_fields=("state",))
+            return observation.state
     settlement = verify_independent_libyana_settlement(topup=topup, observation=observation)
+    if settlement is not None and topup.carrier_evidence_required:
+        from .settlements import require_libyana_evidence
+
+        try:
+            require_libyana_evidence(topup, settlement.reference)
+        except WalletUnavailable:
+            settlement = None
     if settlement is None:
         AuditRecord.objects.create(
             action="wallet3.libyana_auto_credit_awaiting_verification",

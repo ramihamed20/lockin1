@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { request } from "../../api/client.js";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { walletAmount } from "../../pages/walletMoney.js";
@@ -16,6 +17,7 @@ export default function ProductionWalletSummary({ locale }) {
           ? walletAmount(wallet.balance_millimes, ar)
           : ar ? "لم تُفتح محفظة مالية لهذا الحساب بعد." : "No financial wallet has been opened for this account."}</p>
         <p>{wallet.read_only ? (ar ? "عرض فقط. استخدم طرق الدفع الحالية للاشتراك." : "Read only. Continue using the existing subscription payment methods.") : (ar ? "رصيدك المالي في Lock-in." : "Your Lock-in wallet balance.")}</p>
+        {wallet.transactions_enabled && import.meta.env.VITE_WALLET_LIVE === "true" && <Link className="btn btn-soft" to="/wallet">{ar ? "فتح المحفظة" : "Open wallet"}</Link>}
         {wallet.frozen && <p>{ar ? "المحفظة مجمّدة" : "Wallet frozen"}</p>}
         {wallet.entries.length > 0 && <details>
           <summary>{ar ? "سجل المعاملات" : "Transaction history"}</summary>
