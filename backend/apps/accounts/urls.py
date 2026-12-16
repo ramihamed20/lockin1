@@ -4,6 +4,7 @@ from .friend_views import FriendRequestView, FriendResponseView, FriendSearchVie
 from .policy_views import PersonalDataExportView, PolicyAcceptanceView, PolicyMetadataView
 from .views import (
     AccountDeletionConfirmView,
+    AccountDeletionGoogleStartView,
     AccountDeletionView,
     AdminUserListView,
     AdminUserRolesView,
@@ -69,6 +70,11 @@ urlpatterns = [
     path("account/email", EmailChangeRequestView.as_view(), name="email-change"),
     path("account/email/confirm", EmailChangeConfirmView.as_view(), name="email-change-confirm"),
     path("account/deletion", AccountDeletionView.as_view(), name="account-deletion"),
+    path(
+        "account/deletion/google/<str:action>",
+        AccountDeletionGoogleStartView.as_view(),
+        name="account-deletion-google-start",
+    ),
     path(
         "account/deletion/confirm",
         AccountDeletionConfirmView.as_view(),
