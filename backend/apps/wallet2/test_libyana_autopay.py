@@ -278,7 +278,7 @@ class LibyanaHybridAutoPayTests(TestCase):
                 settings.DATABASES["default"]["ENGINE"], "django.db.backends.postgresql"
             )
             self.assertNotIn(settings.DATABASES["default"]["NAME"], (None, "", "lockin_staging"))
-            self.assertTrue(production_libyana_funding_environment(), "Live carrier profile rejected")
+            self.assertTrue(production_libyana_funding_environment(), "Invalid live profile")
             self.key = ec.generate_private_key(ec.SECP256R1())
             self.device = enroll_device(
                 label="Production test receiver",
