@@ -522,7 +522,8 @@ def sms_credit_eligible(
         or topup.card_digest
         or topup.evidence_required
         or topup.matched_observation_id is not None
-        or str(observation.device_id) != settings.WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID
+        or str(observation.device_id)
+        != getattr(settings, "WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID", "")
         or observation.device.revoked_at is not None
         or observation.event_id.version not in (3, 4)
         or observation.state != GatewayObservation.State.MATCHED

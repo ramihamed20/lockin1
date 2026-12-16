@@ -184,7 +184,7 @@ class Command(BaseCommand):
                 if (
                     not phone
                     or not GatewayDevice.objects.filter(
-                        pk=settings.WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID,
+                        pk=getattr(settings, "WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID", ""),
                         recipient_digest=hash_recipient_phone(phone),
                         revoked_at=None,
                     ).exists()

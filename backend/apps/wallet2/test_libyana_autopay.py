@@ -472,7 +472,7 @@ class LibyanaHybridAutoPayTests(TestCase):
                 self.assertEqual(send(payload), ("auto_approved", False))
                 topup.refresh_from_db()
                 self.assertEqual(topup.status, TransferTopup.Status.CREDITED)
-                self.assertTrue(topup.settlement_id.startswith("libyana:sms:"))
+                self.assertTrue(str(topup.settlement_id).startswith("libyana:sms:"))
                 self.assertFalse(ProviderSettlement.objects.exists())
                 self.assertEqual(Wallet.objects.get(account=self.account).balance_millimes, 1000)
                 self.assertEqual(WalletEntry.objects.count(), 1)
@@ -503,7 +503,7 @@ class LibyanaHybridAutoPayTests(TestCase):
                 redelivery = {
                     **old,
                     "event_id": str(uuid4()),
-                    "occurred_at": old["occurred_at"] + 1,
+                    "occurred_at": int(str(old["occurred_at"])) + 1,
                 }
                 self.assertIn(send(redelivery)[0], ("review", "duplicate"))
                 retry_request.refresh_from_db()

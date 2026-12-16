@@ -192,6 +192,8 @@ def settle_topup_credit(
                     raise WalletUnavailable("Card is no longer awaiting direct confirmation.")
             elif not topup.reviewed_by_id or topup.reviewed_by_id == actor.pk:
                 raise WalletUnavailable("Reviewed card needs a distinct approver.")
+            if topup.card_digest is None:
+                raise WalletUnavailable("Card digest missing.")
             _live_card_available(topup.card_digest)
         elif approval_mode == TransferTopup.ApprovalMode.MANUAL:
             if (
@@ -472,7 +474,9 @@ def request_topup(
         recipient_digest = hash_recipient_phone(phone)
         devices = GatewayDevice.objects.filter(recipient_digest=recipient_digest, revoked_at=None)
         if sms_mode:
-            devices = devices.filter(pk=settings.WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID)
+            devices = devices.filter(
+                pk=getattr(settings, "WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID", "")
+            )
         if not devices.exists():
             raise WalletUnavailable("No enrolled receiving device.")
     account = _lock_account(account_id)
@@ -738,6 +742,8 @@ def approve_libyana_topup_telegram(
         raise WalletUnavailable("This deposit request was already cancelled.")
     if topup.status == TransferTopup.Status.REVIEW and topup.settlement_id:
         reservation = topup.settlement
+        if reservation is None:
+            raise WalletUnavailable("Settlement reservation missing.")
     else:
         reference = f"libyana:telegram:{topup.pk}"
         reservation, _ = FundingReference.objects.get_or_create(
