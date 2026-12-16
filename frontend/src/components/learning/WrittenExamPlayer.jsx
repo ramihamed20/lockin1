@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { request } from "../../api/client.js";
 import { ExamAnswerFields, useWrittenLabels, writtenKinds } from "./WrittenExamFields.jsx";
 
@@ -25,6 +25,8 @@ export function WrittenExamPlayer({ session, userId, onUpdate, onDiscard }) {
   const [stored, setStored] = useState(true);
   const [dialog, setDialog] = useState("");
   const dialogRef = useRef(null);
+  const questionRef = useRef(null);
+  const navigateRef = useRef(false);
   const [allowAi, setAllowAi] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -39,7 +41,16 @@ export function WrittenExamPlayer({ session, userId, onUpdate, onDiscard }) {
   const conflict = draft && draft.revision !== server.revision;
   const discarding = dialog === "discard";
 
+  useLayoutEffect(() => {
+    if (!navigateRef.current) return;
+    navigateRef.current = false;
+    const anchor = questionRef.current;
+    anchor?.focus({ preventScroll: true });
+    anchor?.scrollIntoView({ block: anchor.offsetHeight > window.innerHeight * 0.8 ? "start" : "center", inline: "nearest", behavior: "instant" });
+  }, [position]);
+
   function edit(nextPosition, nextResponses) {
+    if (nextPosition !== position) navigateRef.current = true;
     const next = { revision: current.current?.revision ?? server.revision, position: nextPosition,
       responses: { ...current.current?.responses, ...nextResponses } };
     current.current = next;
@@ -141,7 +152,7 @@ export function WrittenExamPlayer({ session, userId, onUpdate, onDiscard }) {
   }
 
   return <div className="written-exam-run">
-    <header className="written-exam-surface written-form">
+    <header className="written-exam-surface written-form written-exam-overview">
       <div className="written-exam-toolbar"><strong>{label(`${answered} of ${session.question_count} answered`, `تمت الإجابة عن ${answered} من ${session.question_count}`)}</strong><span role="status" className="written-exam-muted">{!stored ? label("Browser storage unavailable", "تخزين المتصفح غير متاح") : saving ? label("Saving…", "جارٍ الحفظ…") : draft ? label("Saved in this tab", "محفوظ في علامة التبويب") : label("Saved to your account", "محفوظ في حسابك")}</span></div>
       <progress aria-label={label("Exam progress", "تقدم الامتحان")} max={session.question_count} value={answered} />
       <nav className="written-exam-jump" aria-label={label("Exam questions", "أسئلة الامتحان")}>{session.questions.map((_, index) => {
@@ -151,12 +162,12 @@ export function WrittenExamPlayer({ session, userId, onUpdate, onDiscard }) {
     </header>
     {conflict && <div className="written-exam-surface written-form" role="alert"><p>{label("This exam changed in another tab or device. Choose which edits to keep.", "تغيّر الامتحان من علامة تبويب أو جهاز آخر. اختر التعديلات التي تريد الاحتفاظ بها.")}</p><div className="written-exam-toolbar"><button className="btn btn-soft" type="button" onClick={() => resolveConflict(false)}>{label("Use saved answers", "استخدم الإجابات المحفوظة في الحساب")}</button><button className="btn btn-primary" type="button" onClick={() => resolveConflict(true)}>{label("Keep my edits", "احتفظ بتعديلاتي")}</button></div></div>}
     {error && !dialog && <p role="alert">{error} {draft && !conflict && <button className="btn btn-soft" type="button" onClick={() => setRetry((value) => value + 1)}>{label("Try saving again", "أعد محاولة الحفظ")}</button>}</p>}
-    <section className="written-exam-surface written-form">
+    <section className="written-exam-surface written-form written-exam-question written-question-anchor" ref={questionRef} tabIndex={-1} aria-label={label("Current question", "السؤال الحالي")}>
       <p className="written-type">{label(...writtenKinds[question.kind])} · <bdi dir="ltr">{position + 1} / {session.question_count}</bdi></p>
       <ExamAnswerFields question={question} responses={values} disabled={Boolean(conflict) || submitting} onChange={(index, value) => edit(position, { [position]: values.map((old, slot) => slot === index ? value : old) })} />
-      <div className="written-exam-toolbar">
+      <div className="written-exam-toolbar written-exam-navigation">
         <button type="button" className="btn btn-soft" disabled={position === 0 || submitting} onClick={() => edit(position - 1, {})}>{label("Previous", "السابق")}</button>
-        {position + 1 < session.question_count && <button type="button" className="btn btn-soft" disabled={submitting} onClick={() => edit(position + 1, {})}>{values.some((value) => value.trim()) ? label("Next", "التالي") : label("Skip", "تخطَّ")}</button>}
+        {position + 1 < session.question_count && <button type="button" className="btn btn-primary" disabled={submitting} onClick={() => edit(position + 1, {})}>{values.some((value) => value.trim()) ? label("Next", "التالي") : label("Skip", "تخطَّ")}</button>}
         {onDiscard && <button type="button" className="btn btn-soft" disabled={submitting} onClick={() => openDialog("discard")}>{label("Start over", "البدء من جديد")}</button>}
         <button type="button" className="btn btn-primary" disabled={Boolean(conflict) || submitting} onClick={() => openDialog("submit")}>{label("Finish exam", "إنهاء الامتحان")}</button>
       </div>

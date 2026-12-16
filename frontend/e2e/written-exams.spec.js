@@ -207,3 +207,30 @@ test("practice-only sheet opens its own written questions and filters by type", 
   await page.getByRole("button", { name: "العودة إلى الشيتات", exact: true }).click();
   await expect(page.getByRole("link", { name: /شيت العظام/ })).toBeVisible();
 });
+
+
+test("written practice centers navigation and starts a fresh round", async ({ page }) => {
+  await studentApi(page);
+  let round = "";
+  await page.route(`**/api/v1/written-questions/subjects/${subject}?*`, (route) => {
+    round = new URL(route.request().url()).searchParams.get("practice_round") || "";
+    return route.fulfill({ json: {
+      title: "التشريح", ai_available: false, sheets: [{ id: sheet, title: "شيت العظام", count: 2 }],
+      results: [
+        { id: "practice-a", prompt: "اذكر وظيفة المينا", kind: "explain", response_slots: 1,
+          result: round ? null : { final: true, answer: "حماية السن", score: 10, criteria: [], corrections: [], reference_answer: "حماية السن" } },
+        { id: "practice-b", prompt: "اشرح وظيفة العاج", kind: "explain", response_slots: 1, result: null },
+      ],
+    } });
+  });
+  await page.goto(`/#/questions/categories/written?subject=${subject}&sheet=${sheet}&legacy=1`);
+  await expect(page.getByText("اذكر وظيفة المينا", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "التالي", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "اشرح وظيفة العاج" })).toBeInViewport();
+  await page.getByRole("button", { name: "بدء محاولة جديدة", exact: true }).click();
+  await page.getByRole("button", { name: "تأكيد المحاولة الجديدة", exact: true }).click();
+  await expect(page).toHaveURL(/practice_round=[0-9a-f-]+/);
+  await expect(page.getByRole("heading", { name: "اذكر وظيفة المينا" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "إجابتك" })).toHaveValue("");
+  expect(round).toMatch(/^[0-9a-f-]{36}$/);
+});

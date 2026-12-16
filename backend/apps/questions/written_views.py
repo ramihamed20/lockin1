@@ -108,6 +108,7 @@ class PublicationSerializer(StrictSerializer):
 
 
 class AnswerSerializer(StrictSerializer):
+    practice_round = serializers.UUIDField(required=False)
     answer = serializers.CharField(max_length=2400, required=False)
     responses = serializers.ListField(
         child=serializers.CharField(max_length=600, allow_blank=True),
@@ -359,10 +360,17 @@ class WrittenSubjectView(APIView):
                     },
                 )
                 group["count"] += 1
-        attempts = {
-            row.question_id: row
-            for row in WrittenAttempt.objects.filter(user=user, question__in=rows)
-        }
+        attempt_rows = WrittenAttempt.objects.filter(user=user, question__in=rows)
+        round_id = request.query_params.get("practice_round")
+        if round_id and not task_id:
+            try:
+                practice_round = UUID(round_id)
+            except ValueError as error:
+                raise NotFound("Written practice round is unavailable.") from error
+            attempt_rows = attempt_rows.filter(practice_round=practice_round)
+        attempts: dict[UUID, WrittenAttempt] = {}
+        for attempt in attempt_rows.order_by("-created_at", "id"):
+            attempts.setdefault(attempt.question_id, attempt)
         return Response(
             {
                 "title": subject.title,
@@ -418,7 +426,13 @@ class WrittenAnswerView(APIView):
                     "locked": True,
                 }
                 raise PermissionDenied(denied_detail)
-            existing = WrittenAttempt.objects.filter(user=user, question=question).first()
+            practice_round = data.get("practice_round")
+            prior = WrittenAttempt.objects.filter(user=user, question=question)
+            existing = (
+                prior.filter(practice_round=practice_round).first()
+                if practice_round
+                else prior.first()
+            )
             if existing:
                 return Response(result_payload(existing))
             if question.kind == WrittenQuestion.Kind.EXPLAIN:
@@ -456,7 +470,11 @@ class WrittenAnswerView(APIView):
                     user=user,
                     subject=question.subject,
                     learning_object=question.source_learning_object,
-                    dedupe_key=f"written-ai:{user.id}:{question.id}",
+                    dedupe_key=(
+                        f"written-ai:{user.id}:{question.id}:{practice_round}"
+                        if practice_round
+                        else f"written-ai:{user.id}:{question.id}"
+                    ),
                     metadata={"question_id": str(question.id)},
                 )
                 use_ai = budget_ok and reserve_ai(user)
@@ -465,6 +483,7 @@ class WrittenAnswerView(APIView):
             attempt = WrittenAttempt.objects.create(
                 question=question,
                 user=user,
+                practice_round=practice_round,
                 answer=answer,
                 snapshot=snapshot,
                 verdicts=verdicts,
