@@ -175,14 +175,11 @@ def settle_topup_credit(
             or observation.sender_digest != topup.sender_digest
             or observation.device.recipient_digest != topup.carrier_recipient_digest
             or observation.amount_millimes != topup.amount_millimes
+            or not getattr(settings, "LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED", False)
         ):
             raise WalletUnavailable("Production automatic credit requires a matched carrier receipt.")
         if topup.channel == TransferTopup.Channel.LIBYANA:
             require_libyana_evidence(topup, topup.settlement_id)
-            if observation is not None:
-                # The processor already reserved this exact verified receipt.
-                if not topup.settlement_id.startswith("libyana:carrier:"):
-                    raise WalletUnavailable("Carrier settlement mismatch.")
         else:
             require_bank_evidence(topup, topup.settlement_id)
     if topup.status == TransferTopup.Status.CREDITED and topup.entry_id is not None:
@@ -374,7 +371,9 @@ def request_topup(
         if not phone or not sender_digest or hash_sender_phone(phone) == sender_digest:
             raise WalletUnavailable("Valid distinct sender and receiving number required.")
         recipient_digest = hash_recipient_phone(phone)
-        if not GatewayDevice.objects.filter(recipient_digest=recipient_digest, revoked_at=None).exists():
+        if not GatewayDevice.objects.filter(
+            recipient_digest=recipient_digest, revoked_at=None
+        ).exists():
             raise WalletUnavailable("No enrolled receiving device.")
     account = _lock_account(account_id)
     if account.primary_user_id != authenticated_user_id:
@@ -386,6 +385,8 @@ def request_topup(
             or topup.channel != channel
             or topup.amount_millimes != amount_millimes
             or topup.sender_digest != sender_digest
+            or topup.carrier_recipient_digest != recipient_digest
+            or topup.carrier_evidence_required != carrier
         ):
             raise ValueError("Request key conflict.")
         return topup

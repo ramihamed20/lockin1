@@ -89,6 +89,15 @@ JOBS = (
         lease_seconds=60,
     ),
     JobSpec(
+        "libyana_verified_settlement",
+        "reconcile_libyana_settlements",
+        "LIBYANA_SETTLEMENT_INTERVAL_SECONDS",
+        30,
+        _no_options,
+        min_interval_seconds=15,
+        lease_seconds=120,
+    ),
+    JobSpec(
         "lock_in_expiry",
         "settle_lock_in_sessions",
         "LOCKIN_EXPIRY_INTERVAL_SECONDS",
@@ -229,6 +238,10 @@ class Command(BaseCommand):
                 if only_codes and job.code not in only_codes:
                     continue
                 if job.code == "written_exams" and not settings.WRITTEN_EXAMS_ENABLED:
+                    continue
+                if job.code == "libyana_verified_settlement" and not getattr(
+                    settings, "WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED", False
+                ):
                     continue
                 interval = int(
                     getattr(settings, job.interval_setting, job.default_interval_seconds)

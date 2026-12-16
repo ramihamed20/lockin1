@@ -58,7 +58,12 @@ from .models import (
     WalletRestrictionEvent,
 )
 from .refunds import complete_wallet_refund
-from .settlements import bank_review_rows, bank_statements_enabled, unclaimed_bank_credits
+from .settlements import (
+    bank_review_rows,
+    bank_statements_enabled,
+    carrier_review_rows,
+    unclaimed_bank_credits,
+)
 from .transfers import (
     approve_transfer,
     reject_libyana_topup_telegram,
@@ -440,6 +445,8 @@ class WalletAdminPilotView(WalletAdminPrivateView):
         topups = pending.select_related("account").order_by("created_at", "id")
         if bank_enabled:
             topups = bank_review_rows(topups)
+        if wallet_production_environment():
+            topups = carrier_review_rows(topups)
         credits = (
             unclaimed_bank_credits().order_by("-received_at", "reference")[:50]
             if bank_enabled and can_manage
@@ -612,17 +619,31 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                         "amount_millimes": str(t.amount_millimes),
                         "reviewed_by": str(t.reviewed_by_id) if t.reviewed_by_id else None,
                         "reference": t.settlement_id if can_manage else None,
-                        "statement_required": t.evidence_required
+                        "statement_required": t.carrier_evidence_required or t.evidence_required
                         or (bank_enabled and t.channel == "bank"),
-                        "statement_reference": getattr(t, "evidence_match", None)
-                        if can_manage
-                        and bank_enabled
-                        and t.channel == "bank"
-                        and not getattr(t, "evidence_ambiguous", False)
-                        else None,
-                        "statement_ambiguous": bank_enabled
-                        and t.channel == "bank"
-                        and bool(getattr(t, "evidence_ambiguous", False)),
+                        "statement_reference": (
+                            getattr(t, "carrier_match", None)
+                            if not getattr(t, "carrier_ambiguous", False)
+                            else None
+                        )
+                        if can_manage and t.carrier_evidence_required
+                        else (
+                            getattr(t, "evidence_match", None)
+                            if can_manage
+                            and bank_enabled
+                            and t.channel == "bank"
+                            and not getattr(t, "evidence_ambiguous", False)
+                            else None
+                        ),
+                        "statement_ambiguous": (
+                            bool(getattr(t, "carrier_ambiguous", False))
+                            if t.carrier_evidence_required
+                            else (
+                                bank_enabled
+                                and t.channel == "bank"
+                                and bool(getattr(t, "evidence_ambiguous", False))
+                            )
+                        ),
                         "created_at": t.created_at.isoformat(),
                     }
                     for t in topups[:50]

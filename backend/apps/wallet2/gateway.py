@@ -86,6 +86,7 @@ def hash_sender_phone(normalized_phone: str) -> str:
     return _digest("sender", normalized_phone.encode("ascii"))
 
 
+@sensitive_variables("normalized_phone")
 def hash_recipient_phone(normalized_phone: str) -> str:
     if not _PHONE.fullmatch(normalized_phone):
         raise GatewayRejected("Invalid Libyana recipient number.")

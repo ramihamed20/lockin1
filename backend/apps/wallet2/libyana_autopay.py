@@ -483,16 +483,23 @@ def process_gateway_observation(
     # the request existed when this SMS reached Lock-in, including on reprocessing.
     occurred_before = observation.observation_at + timedelta(seconds=1)
     candidates_query = TransferTopup.objects.filter(
-            channel=TransferTopup.Channel.LIBYANA,
-            status__in=(TransferTopup.Status.PENDING, TransferTopup.Status.REVIEW),
-            sender_digest=observation.sender_digest,
-            amount_millimes=observation.amount_millimes,
-            matched_observation__isnull=True,
-            created_at__lt=occurred_before,
-            created_at__lte=observation.received_at,
-            auto_verify_expires_at__gte=max(observation.observation_at, now),
-        ).exclude(sender_digest="")
+        channel=TransferTopup.Channel.LIBYANA,
+        status__in=(TransferTopup.Status.PENDING, TransferTopup.Status.REVIEW),
+        sender_digest=observation.sender_digest,
+        amount_millimes=observation.amount_millimes,
+        matched_observation__isnull=True,
+        created_at__lt=occurred_before,
+        created_at__lte=observation.received_at,
+        auto_verify_expires_at__gte=max(observation.observation_at, now),
+    ).exclude(sender_digest="")
     if production_libyana_funding_environment():
+        if (
+            observation.device.revoked_at is not None
+            or not timedelta(0) <= now - observation.observation_at <= AUTO_VERIFY_WINDOW
+        ):
+            observation.state = GatewayObservation.State.REVIEW
+            observation.save(update_fields=("state",))
+            return observation.state
         candidates_query = candidates_query.filter(
             carrier_evidence_required=True,
             carrier_recipient_digest=observation.device.recipient_digest,
@@ -500,6 +507,10 @@ def process_gateway_observation(
     candidates = list(candidates_query.order_by("created_at", "id")[:2])
 
     if len(candidates) == 0:
+        if production_libyana_funding_environment():
+            observation.state = GatewayObservation.State.REVIEW
+            observation.save(update_fields=("state",))
+            return observation.state
         # Check whether a matching Libyana top-up was already manually approved.
         already_credited = (
             TransferTopup.objects.filter(
@@ -586,6 +597,21 @@ def process_gateway_observation(
     if Wallet.objects.filter(account=account, frozen=True).exists():
         return observation.state
 
+    if topup.carrier_evidence_required:
+        # Same sender/amount with a distinct observed transfer is ambiguous.
+        competing = GatewayObservation.objects.filter(
+            device__recipient_digest=topup.carrier_recipient_digest,
+            sender_digest=topup.sender_digest,
+            amount_millimes=topup.amount_millimes,
+            observation_at__gte=topup.created_at - CLOCK_SKEW_TOLERANCE,
+            observation_at__lte=topup.auto_verify_expires_at,
+        ).exclude(pk=observation.pk).exclude(
+            state__in=(GatewayObservation.State.TEST, GatewayObservation.State.DUPLICATE)
+        )
+        if competing.exists():
+            observation.state = GatewayObservation.State.REVIEW
+            observation.save(update_fields=("state",))
+            return observation.state
     settlement = verify_independent_libyana_settlement(topup=topup, observation=observation)
     if settlement is not None and topup.carrier_evidence_required:
         from .settlements import require_libyana_evidence

@@ -100,6 +100,8 @@ def wallet_production_environment(config: object | None = None) -> bool:
                 "WALLET2_LIBYANA_DEMO_CARDS_ENABLED",
                 "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED",
                 "WALLET3_GATEWAY_ENABLED",
+                "LIBYANA_STAGING_GATEWAY_PROBES_ENABLED",
+                "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED",
                 "LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED",
             )
         )
@@ -175,7 +177,6 @@ def production_gateway_environment(config: object | None = None) -> bool:
                 "LIBYANA_STAGING_GATEWAY_PROBES_ENABLED",
                 "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED",
                 "LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED",
-                "LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED",
             )
         )
     )

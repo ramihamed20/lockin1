@@ -118,6 +118,21 @@ def bank_review_rows(topups: models.QuerySet[TransferTopup]) -> models.QuerySet[
     )
 
 
+def carrier_review_rows(topups: models.QuerySet[TransferTopup]) -> models.QuerySet[TransferTopup]:
+    eligible = ProviderSettlement.objects.filter(
+        provider="libyana",
+        purpose="topup",
+        intent_reference=models.OuterRef("pk"),
+        amount_millimes=models.OuterRef("amount_millimes"),
+        occurred_at__gte=models.OuterRef("created_at"),
+        occurred_at__lt=models.OuterRef("created_at") + BANK_MATCH_WINDOW,
+    ).order_by("reference").values("reference")
+    return topups.annotate(
+        carrier_match=models.Subquery(eligible[:1]),
+        carrier_ambiguous=models.Exists(eligible[1:2]),
+    )
+
+
 def unclaimed_bank_credits() -> models.QuerySet[ProviderSettlement]:
     claimed = TransferTopup.objects.filter(
         settlement_id=models.OuterRef("reference"),
@@ -335,6 +350,10 @@ def import_statement(
                     created_at__lte=row.occurred_at,
                     created_at__gt=row.occurred_at - BANK_MATCH_WINDOW,
                 ).exists()
+                if production_libyana_funding_environment():
+                    matching_intent = matching_intent and TransferTopup.objects.filter(
+                        pk=row.intent_reference, carrier_evidence_required=True
+                    ).exists()
                 known_reference = ProviderSettlement.objects.filter(
                     reference=row.reference, provider="libyana"
                 ).exists()
