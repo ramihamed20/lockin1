@@ -3,6 +3,7 @@ import smtplib
 from collections.abc import Mapping
 from datetime import timedelta
 from typing import cast
+from urllib.parse import urlencode, urlsplit, urlunsplit
 from uuid import UUID
 
 from django.conf import settings
@@ -37,6 +38,7 @@ from platform_core.network import client_ip
 from .email_delivery import account_email_delivery_state, enqueue_account_email, failure_code
 from .models import AccountDeletionRequest, AccountSession, OneTimeToken, SocialIdentity, User
 from .oauth import (
+    DELETION_OAUTH_PURPOSE,
     OAUTH_BROWSER_COOKIE_PATH,
     OAuthAccountLinkError,
     OAuthConfigurationError,
@@ -47,6 +49,8 @@ from .oauth import (
     begin_oauth_flow,
     complete_oauth_callback,
     consume_oauth_flow,
+    exchange_oauth_code,
+    is_deletion_oauth_state,
     new_oauth_browser_binding,
     oauth_browser_cookie_name,
     oauth_frontend_redirect,
@@ -652,6 +656,10 @@ def _oauth_callback_redirect(
         return HttpResponseRedirect(
             oauth_frontend_redirect(provider=provider, outcome="error", error="flow_invalid")
         )
+    if is_deletion_oauth_state(state):
+        return _deletion_oauth_callback(
+            request=request, provider=provider, state=state, source=source
+        )
     if provider_error:
         try:
             consume_oauth_flow(
@@ -983,11 +991,165 @@ def _deletion_request_payload(
     }
 
 
+def _request_deletion_with_email(*, user: User) -> AccountDeletionRequest:
+    try:
+        deletion_request, token = request_account_deletion(user=user)
+    except AccountStateError as error:
+        raise RequestRejected(str(error), code="deletion_request_rejected") from error
+    # Sent after commit for the same reasons as an email change. A request
+    # whose confirmation could not be mailed is withdrawn, so it is never
+    # left waiting for a link that will not arrive.
+    link = build_account_link(path="/settings", raw_token=token.raw_token)
+    try:
+        send_account_email(
+            recipient=user.email,
+            subject="Confirm your Lock-in account deletion request",
+            body=(
+                "Confirm your account deletion request using this single-use link:\n\n"
+                f"{link}\n\n"
+                "The request will not be processed until you confirm it."
+            ),
+        )
+    except (smtplib.SMTPException, OSError) as error:
+        now = timezone.now()
+        AccountDeletionRequest.objects.filter(
+            id=deletion_request.id,
+            status=AccountDeletionRequest.Status.PENDING_CONFIRMATION,
+        ).update(status=AccountDeletionRequest.Status.CANCELLED, cancelled_at=now)
+        OneTimeToken.objects.filter(
+            id=deletion_request.confirmation_token_id, used_at__isnull=True
+        ).update(used_at=now)
+        _report_synchronous_email_failure("account_deletion", error)
+        raise EmailDeliveryUnavailable() from error
+    return deletion_request
+
+
+_DELETION_OAUTH_SESSION = "account_deletion_oauth"
+
+
+def _google_deletion_available(user: User) -> bool:
+    return (
+        user.is_active
+        and user.status == User.Status.ACTIVE
+        and user.is_email_verified
+        and oauth_provider_status().get("google", False)
+        and SocialIdentity.objects.filter(user=user, provider="google").exists()
+    )
+
+
+def _deletion_oauth_redirect(outcome: str) -> HttpResponseRedirect:
+    base = urlsplit(str(settings.PUBLIC_APP_URL))
+    query = urlencode({"section": "privacy", "google_deletion": outcome})
+    return HttpResponseRedirect(urlunsplit((base.scheme, base.netloc, "/settings", query, "")))
+
+
+class AccountDeletionGoogleStartView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request, action: str) -> Response:
+        user = _user(request)
+        if action not in ("request", "cancel") or not _google_deletion_available(user):
+            raise RequestRejected("Google verification is not available for this account.")
+        _enforce_sensitive_request_limit(
+            request=request, scope="account_deletion_google", identifier=str(user.id)
+        )
+        browser_binding = new_oauth_browser_binding()
+        try:
+            authorization_url = begin_oauth_flow(
+                provider="google",
+                intent="login",
+                preferred_language=user.preferred_language,
+                remember_me=False,
+                policy_accepted=False,
+                browser_binding=browser_binding,
+                purpose=DELETION_OAUTH_PURPOSE,
+            )
+        except OAuthConfigurationError as error:
+            raise OAuthUnavailable() from error
+        request.session[_DELETION_OAUTH_SESSION] = {
+            "user_id": str(user.pk),
+            "browser_binding": browser_binding,
+            "action": action,
+        }
+        response = Response({"authorization_url": authorization_url})
+        production_cookie = not settings.DEBUG
+        response.set_cookie(
+            oauth_browser_cookie_name(),
+            browser_binding,
+            max_age=int(settings.OAUTH_FLOW_TTL_SECONDS),
+            httponly=True,
+            secure=production_cookie,
+            samesite="None" if production_cookie else "Lax",
+            path=OAUTH_BROWSER_COOKIE_PATH,
+        )
+        return response
+
+
+def _deletion_oauth_callback(
+    *, request: HttpRequest, provider: str, state: str, source: Mapping[str, object]
+) -> HttpResponseRedirect:
+    binding = request.COOKIES.get(oauth_browser_cookie_name(), "")
+    pending = request.session.get(_DELETION_OAUTH_SESSION)
+    user = request.user
+    try:
+        if (
+            provider != "google"
+            or not isinstance(user, User)
+            or not isinstance(pending, dict)
+            or pending.get("user_id") != str(user.pk)
+            or not binding
+            or pending.get("browser_binding") != binding
+            or not _google_deletion_available(user)
+        ):
+            raise OAuthFlowError("Invalid deletion verification.")
+        _, nonce = consume_oauth_flow(
+            provider=provider,
+            state=state,
+            browser_binding=binding,
+            purpose=DELETION_OAUTH_PURPOSE,
+        )
+        request.session.pop(_DELETION_OAUTH_SESSION, None)
+        if source.get("error"):
+            return _deletion_oauth_redirect("cancelled")
+        code = source.get("code")
+        if not isinstance(code, str) or not code:
+            raise OAuthFlowError("Invalid deletion verification.")
+        profile = exchange_oauth_code(provider=provider, code=code, nonce=nonce)
+        if (
+            profile.provider != "google"
+            or not profile.email_verified
+            or not SocialIdentity.objects.filter(
+                user=user, provider="google", subject=profile.subject
+            ).exists()
+        ):
+            raise OAuthAccountLinkError("Use the Google account already linked to Lock-in.")
+        if pending.get("action") == "request":
+            _request_deletion_with_email(user=user)
+        elif pending.get("action") == "cancel":
+            cancel_account_deletion(user=user)
+        else:
+            raise OAuthFlowError("Invalid deletion action.")
+    except (
+        OAuthFlowError,
+        OAuthAccountLinkError,
+        OAuthConfigurationError,
+        OAuthProviderError,
+        AccountStateError,
+        RequestRejected,
+        EmailDeliveryUnavailable,
+    ):
+        return _deletion_oauth_redirect("error")
+    return _deletion_oauth_redirect("success")
+
+
 class AccountDeletionView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request) -> Response:
-        return Response(_deletion_request_payload(account_deletion_status(user=_user(request))))
+        user = _user(request)
+        payload = _deletion_request_payload(account_deletion_status(user=user))
+        payload["google_reauth_available"] = _google_deletion_available(user)
+        return Response(payload)
 
     def post(self, request: Request) -> Response:
         user = _user(request)
@@ -996,35 +1158,7 @@ class AccountDeletionView(APIView):
         )
         serializer = AccountDeletionPasswordSerializer(data=request.data, context={"user": user})
         serializer.is_valid(raise_exception=True)
-        try:
-            deletion_request, token = request_account_deletion(user=user)
-        except AccountStateError as error:
-            raise RequestRejected(str(error), code="deletion_request_rejected") from error
-        # Sent after commit for the same reasons as an email change. A request
-        # whose confirmation could not be mailed is withdrawn, so it is never
-        # left waiting for a link that will not arrive.
-        link = build_account_link(path="/settings", raw_token=token.raw_token)
-        try:
-            send_account_email(
-                recipient=user.email,
-                subject="Confirm your Lock-in account deletion request",
-                body=(
-                    "Confirm your account deletion request using this single-use link:\n\n"
-                    f"{link}\n\n"
-                    "The request will not be processed until you confirm it."
-                ),
-            )
-        except (smtplib.SMTPException, OSError) as error:
-            now = timezone.now()
-            AccountDeletionRequest.objects.filter(
-                id=deletion_request.id,
-                status=AccountDeletionRequest.Status.PENDING_CONFIRMATION,
-            ).update(status=AccountDeletionRequest.Status.CANCELLED, cancelled_at=now)
-            OneTimeToken.objects.filter(
-                id=deletion_request.confirmation_token_id, used_at__isnull=True
-            ).update(used_at=now)
-            _report_synchronous_email_failure("account_deletion", error)
-            raise EmailDeliveryUnavailable() from error
+        deletion_request = _request_deletion_with_email(user=user)
         return Response(_deletion_request_payload(deletion_request), status=status.HTTP_201_CREATED)
 
     def delete(self, request: Request) -> Response:
