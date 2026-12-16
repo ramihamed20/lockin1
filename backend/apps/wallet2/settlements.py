@@ -17,7 +17,10 @@ from django.db.models.functions import TruncSecond
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
-from platform_core.wallet_environment import wallet_production_environment
+from platform_core.wallet_environment import (
+    production_libyana_funding_environment,
+    wallet_production_environment,
+)
 
 from .models import ProviderSettlement, TransferTopup
 from .services import WalletUnavailable
@@ -57,6 +60,35 @@ def libyana_statements_enabled() -> bool:
         and bool(getattr(settings, "WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS", {}))
         and connection.vendor == "postgresql"
     )
+
+
+def require_libyana_evidence(topup: TransferTopup, reference: str) -> None:
+    """Use the importer's intent lock and require one exact signed carrier credit."""
+    if (
+        not production_libyana_funding_environment()
+        or not libyana_statements_enabled()
+        or not topup.carrier_evidence_required
+        or topup.channel != TransferTopup.Channel.LIBYANA
+        or not reference.startswith(LIBYANA_REFERENCE_PREFIX)
+    ):
+        raise WalletUnavailable("Verified Libyana settlement is unavailable.")
+    lock_bank_intent(topup.pk)
+    matches = list(
+        ProviderSettlement.objects.filter(
+            provider="libyana",
+            purpose="topup",
+            intent_reference=topup.pk,
+            amount_millimes=topup.amount_millimes,
+            occurred_at__gte=topup.created_at,
+            occurred_at__lt=topup.created_at + BANK_MATCH_WINDOW,
+        )[:2]
+    )
+    keys = getattr(settings, "WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS", {})
+    if len(matches) != 1 or matches[0].reference != reference:
+        raise WalletUnavailable("A unique independent Libyana credit is required.")
+    item = matches[0]
+    if item.signing_key_id not in keys or keys[item.signing_key_id][0] != item.recipient:
+        raise WalletUnavailable("Libyana settlement signer or recipient mismatch.")
 
 
 def needs_bank_evidence(topup: TransferTopup) -> bool:

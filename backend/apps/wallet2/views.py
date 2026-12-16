@@ -26,13 +26,14 @@ from apps.system_configuration.models import ConfigurationEntry
 from apps.system_configuration.services import get_configuration_value
 from platform_core.network import client_ip
 from platform_core.wallet_environment import (
+    production_libyana_funding_environment,
     wallet_financial_environment,
     wallet_production_environment,
 )
 
 from .bank_refunds import bank_refunds_enabled
 from .checkout import _KEY, _result, purchase_subscription, to_millimes
-from .gateway import gateway_enabled, heartbeat_timeout
+from .gateway import gateway_enabled, hash_recipient_phone, heartbeat_timeout
 from .installment_checkout import pay_next_installment
 from .libyana_autopay import staging_test_auto_credit_configured
 from .libyana_sms import normalize_libyana_phone
@@ -302,6 +303,7 @@ class WalletPilotView(WalletPrivateView):
             and gateway_enabled()
             and (
                 getattr(settings, "ENVIRONMENT", "") == "testing"
+                or production_libyana_funding_environment()
                 or getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False) is True
             )
         )
@@ -314,6 +316,8 @@ class WalletPilotView(WalletPrivateView):
                 revoked_at=None,
                 last_heartbeat_at__gte=timezone.now() - freshness,
             )
+            if production_libyana_funding_environment() and receiving_phone:
+                gateways = gateways.filter(recipient_digest=hash_recipient_phone(receiving_phone))
             if staging_test_auto_credit_configured():
                 gateways = gateways.filter(
                     pk=str(getattr(settings, "LIBYANA_STAGING_SMS_TEST_DEVICE_ID", ""))
@@ -426,7 +430,11 @@ class WalletPilotView(WalletPrivateView):
         data = serializer.validated_data
         if wallet_production_environment() and (
             data["action"] == "request_card"
-            or (data["action"] == "request" and data["channel"] != "bank")
+            or (
+                data["action"] == "request"
+                and data["channel"] != "bank"
+                and not production_libyana_funding_environment()
+            )
             or (data["action"] == "redeem" and not data["code"].startswith("LK-"))
             or data.get("card_codes")
             or "wallet_contribution_millimes" in data
@@ -479,6 +487,7 @@ class WalletPilotView(WalletPrivateView):
                         or not gateway_enabled()
                         or (
                             getattr(settings, "ENVIRONMENT", "") != "testing"
+                            and not production_libyana_funding_environment()
                             and not getattr(
                                 settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False
                             )

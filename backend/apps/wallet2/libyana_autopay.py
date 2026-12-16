@@ -29,7 +29,11 @@ from apps.audit.models import AuditRecord
 from apps.subscriptions.models import SubscriptionAccount
 from apps.system_configuration.models import ConfigurationEntry
 from apps.system_configuration.services import get_configuration_value, update_configuration
-from platform_core.wallet_environment import staging_wallet_environment
+from platform_core.wallet_environment import (
+    production_libyana_funding_environment,
+    staging_wallet_environment,
+    wallet_production_environment,
+)
 
 from .models import (
     FundingReference,
@@ -187,7 +191,19 @@ def verify_independent_libyana_settlement(
         occurred_at__lte=window_end,
     ).exclude(reference__in=claimed_refs)
 
-    if observation.carrier_reference:
+    if topup.carrier_evidence_required:
+        from .settlements import lock_bank_intent
+
+        lock_bank_intent(topup.pk)
+        queryset = queryset.filter(
+            intent_reference=topup.pk,
+            occurred_at__gte=topup.created_at,
+        )
+        if observation.carrier_reference:
+            queryset = queryset.filter(
+                reference=f"{LIBYANA_CARRIER_REF_PREFIX}{observation.carrier_reference.lower()}"
+            )
+    elif observation.carrier_reference:
         expected_ref = f"{LIBYANA_CARRIER_REF_PREFIX}{observation.carrier_reference}"
         queryset = queryset.filter(
             Q(intent_reference__isnull=True) | Q(intent_reference=topup.pk),
@@ -256,7 +272,7 @@ def notify_libyana_topup_created(topup_id: UUID) -> None:
             topup_id=topup.pk,
             chat_id=chat_id,
             text=text,
-            allow_buttons=not bool(topup.card_digest),
+            allow_buttons=not bool(topup.card_digest) and not wallet_production_environment(),
         )
         if message_id is not None:
             TransferTopup.objects.filter(pk=topup.pk).update(
@@ -466,8 +482,7 @@ def process_gateway_observation(
     # The gateway timestamp is rounded down to whole seconds. Also require that
     # the request existed when this SMS reached Lock-in, including on reprocessing.
     occurred_before = observation.observation_at + timedelta(seconds=1)
-    candidates = list(
-        TransferTopup.objects.filter(
+    candidates_query = TransferTopup.objects.filter(
             channel=TransferTopup.Channel.LIBYANA,
             status__in=(TransferTopup.Status.PENDING, TransferTopup.Status.REVIEW),
             sender_digest=observation.sender_digest,
@@ -476,10 +491,13 @@ def process_gateway_observation(
             created_at__lt=occurred_before,
             created_at__lte=observation.received_at,
             auto_verify_expires_at__gte=max(observation.observation_at, now),
+        ).exclude(sender_digest="")
+    if production_libyana_funding_environment():
+        candidates_query = candidates_query.filter(
+            carrier_evidence_required=True,
+            carrier_recipient_digest=observation.device.recipient_digest,
         )
-        .exclude(sender_digest="")
-        .order_by("created_at", "id")[:2]
-    )
+    candidates = list(candidates_query.order_by("created_at", "id")[:2])
 
     if len(candidates) == 0:
         # Check whether a matching Libyana top-up was already manually approved.
@@ -569,6 +587,13 @@ def process_gateway_observation(
         return observation.state
 
     settlement = verify_independent_libyana_settlement(topup=topup, observation=observation)
+    if settlement is not None and topup.carrier_evidence_required:
+        from .settlements import require_libyana_evidence
+
+        try:
+            require_libyana_evidence(topup, settlement.reference)
+        except WalletUnavailable:
+            settlement = None
     if settlement is None:
         AuditRecord.objects.create(
             action="wallet3.libyana_auto_credit_awaiting_verification",

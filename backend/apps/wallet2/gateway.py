@@ -18,6 +18,7 @@ from django.views.decorators.debug import sensitive_variables
 from apps.audit.models import AuditRecord
 from platform_core.wallet_environment import (
     production_gateway_environment,
+    production_libyana_funding_environment,
     staging_wallet_environment,
 )
 
@@ -83,6 +84,12 @@ def hash_sender_phone(normalized_phone: str) -> str:
     if not _PHONE.fullmatch(normalized_phone):
         raise GatewayRejected("Invalid Libyana sender number.")
     return _digest("sender", normalized_phone.encode("ascii"))
+
+
+def hash_recipient_phone(normalized_phone: str) -> str:
+    if not _PHONE.fullmatch(normalized_phone):
+        raise GatewayRejected("Invalid Libyana recipient number.")
+    return _digest("recipient", normalized_phone.encode("ascii"))
 
 
 def record_gateway_error(*, device_id: UUID, code: str) -> None:
@@ -246,6 +253,7 @@ def receive_event(
         and staging_wallet_environment()
     )
     live_observation = production_gateway_environment()
+    live_funding = production_libyana_funding_environment()
     if synthetic:
         if live_observation:
             raise GatewayRejected("Synthetic events are forbidden in production.")
@@ -324,7 +332,10 @@ def receive_event(
         state = GatewayObservation.State.UNMATCHED
         if GatewayObservation.objects.filter(transfer_digest=transfer_digest).exists():
             state = GatewayObservation.State.DUPLICATE
-        elif live_observation or not timedelta(0) <= now - observation_at <= AUTO_VERIFY_WINDOW:
+        elif (
+            (live_observation and not live_funding)
+            or not timedelta(0) <= now - observation_at <= AUTO_VERIFY_WINDOW
+        ):
             state = GatewayObservation.State.REVIEW
     observation = GatewayObservation.objects.create(
         device=device,
@@ -341,7 +352,7 @@ def receive_event(
         transaction.on_commit(
             lambda: notify_production_observation(observation.event_id, amount), robust=True
         )
-    if not live_observation and not synthetic and state == GatewayObservation.State.UNMATCHED:
+    if not synthetic and state == GatewayObservation.State.UNMATCHED:
         state = process_gateway_observation(observation=observation, now=now)
     return state, True
 

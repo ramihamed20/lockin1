@@ -36,13 +36,20 @@ WALLET2_CHECKOUT_ENABLED = WALLET2_REFUNDS_ENABLED = WALLET2_ENABLED
 WALLET2_RENEWALS_ENABLED = WALLET2_UPGRADES_ENABLED = WALLET2_ENABLED
 WALLET2_INSTALLMENTS_ENABLED = WALLET2_TRIAL_CONVERSION_ENABLED = WALLET2_ENABLED
 WALLET3_LEDGER_ENABLED = WALLET3_RESTRICTIONS_ENABLED = WALLET2_ENABLED
-WALLET3_BANK_STATEMENTS_ENABLED = WALLET3_VOUCHER_BATCHES_ENABLED = WALLET2_ENABLED
+WALLET3_BANK_STATEMENTS_ENABLED = WALLET3_VOUCHER_BATCHES_ENABLED = (
+    WALLET2_ENABLED and env_bool("WALLET_PRODUCTION_BANK_FUNDING_ENABLED", True)
+)
 WALLET2_PEER_TRANSFERS_ENABLED = WALLET2_ENABLED and env_bool(
     "WALLET_PRODUCTION_PEER_TRANSFERS_ENABLED", False
 )
 WALLET2_LIBYANA_DEMO_CARDS_ENABLED = False
 WALLET3_GATEWAY_ENABLED = WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED = False
-LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED = False
+WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED = env_bool(
+    "WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED", False
+)
+LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED = env_bool(
+    "WALLET_PRODUCTION_LIBYANA_AUTO_CREDIT_ENABLED", False
+)
 WALLET3_BANK_REFUNDS_ENABLED = False
 # Production device transport only: no wallet funding or test events.
 WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED = env_bool(
@@ -53,9 +60,9 @@ if WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED:
     if (
         not WALLET_PRODUCTION_SCHEMA_ENABLED
         or not WALLET_PRODUCTION_READ_ENABLED
-        or WALLET_PRODUCTION_WRITES_ENABLED
+        or (WALLET_PRODUCTION_WRITES_ENABLED and not WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED)
     ):
-        raise ImproperlyConfigured("Libyana gateway connection requires the read-only wallet.")
+        raise ImproperlyConfigured("Libyana gateway requires the wallet schema and an explicit funding profile.")
     WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY = require_secret_env(
         "WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY"
     )
@@ -83,6 +90,15 @@ if WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED:
         libyana_signer: (libyana_recipient, libyana_public_key)
     }
 
+if WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED and (
+    not WALLET_PRODUCTION_WRITES_ENABLED
+    or not WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED
+    or not WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS
+):
+    raise ImproperlyConfigured("Libyana funding requires the signed gateway and independent evidence.")
+if LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED and not WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED:
+    raise ImproperlyConfigured("Libyana automatic credit requires verified production funding.")
+
 WALLET3_BANK_STATEMENT_KEYS: dict[str, tuple[str, str]] = {}
 WALLET2_CODE_HMAC_KEY = ""
 if WALLET_PRODUCTION_WRITES_ENABLED:
@@ -91,6 +107,14 @@ if WALLET_PRODUCTION_WRITES_ENABLED:
     if env_bool("LEGACY_RECHARGE_NEW_PURCHASES_PAUSED", False):
         raise ImproperlyConfigured("Preserve the legacy checkout during wallet rollout.")
     WALLET2_CODE_HMAC_KEY = require_secret_env("WALLET2_CODE_HMAC_KEY")
+    if (
+        len(WALLET2_CODE_HMAC_KEY.encode("utf-8")) < 32
+        or WALLET2_CODE_HMAC_KEY.startswith(("test-", "replace-", "unsafe-"))
+    ):
+        raise ImproperlyConfigured("Production wallet requires a dedicated HMAC key.")
+    if not WALLET3_BANK_STATEMENTS_ENABLED and not WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED:
+        raise ImproperlyConfigured("Production wallet requires a verified funding provider.")
+if WALLET3_BANK_STATEMENTS_ENABLED:
     signer = require_env("WALLET_PRODUCTION_BANK_SIGNER_ID")
     recipient = require_env("WALLET_PRODUCTION_BANK_RECIPIENT_ALIAS")
     public_key = require_env("WALLET_PRODUCTION_BANK_SIGNER_PUBLIC_KEY")

@@ -81,10 +81,19 @@ def wallet_production_environment(config: object | None = None) -> bool:
                 "WALLET_PRODUCTION_WRITES_ENABLED",
                 "WALLET2_ENABLED",
                 "WALLET3_LEDGER_ENABLED",
-                "WALLET3_BANK_STATEMENTS_ENABLED",
             )
         )
-        and bool(getattr(config, "WALLET3_BANK_STATEMENT_KEYS", {}))
+        and (
+            (
+                getattr(config, "WALLET3_BANK_STATEMENTS_ENABLED", False) is True
+                and bool(getattr(config, "WALLET3_BANK_STATEMENT_KEYS", {}))
+            )
+            or _carrier_funding_configured(config)
+        )
+        and (
+            not getattr(config, "LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED", False)
+            or _carrier_funding_configured(config)
+        )
         and not any(
             getattr(config, flag, False)
             for flag in (
@@ -92,14 +101,34 @@ def wallet_production_environment(config: object | None = None) -> bool:
                 "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED",
                 "WALLET3_GATEWAY_ENABLED",
                 "LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED",
-                "LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED",
             )
         )
     )
 
 
+def _carrier_funding_configured(config: object) -> bool:
+    key = getattr(config, "WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY", "")
+    return (
+        getattr(config, "WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED", False) is True
+        and getattr(config, "WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED", False) is True
+        and getattr(config, "WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED", False) is True
+        and bool(getattr(config, "WALLET_PRODUCTION_LIBYANA_STATEMENT_KEYS", {}))
+        and getattr(config, "PUBLIC_APP_URL", "") == "https://lockin.ly"
+        and isinstance(key, str)
+        and len(key.encode()) >= 32
+    )
+
+
+def production_libyana_funding_environment(config: object | None = None) -> bool:
+    if config is None:
+        from django.conf import settings
+
+        config = settings
+    return wallet_production_environment(config) and _carrier_funding_configured(config)
+
+
 def production_gateway_environment(config: object | None = None) -> bool:
-    """Observation-only production transport; does not enable financial writes."""
+    """Signed production transport; observation-only unless verified funding is enabled."""
     if config is None:
         from django.conf import settings
 
@@ -125,12 +154,22 @@ def production_gateway_environment(config: object | None = None) -> bool:
         )
         and isinstance(key, str)
         and len(key.encode()) >= 32
+        and (
+            production_libyana_funding_environment(config)
+            or not any(
+                getattr(config, flag, False)
+                for flag in (
+                    "WALLET_PRODUCTION_WRITES_ENABLED",
+                    "WALLET2_ENABLED",
+                    "WALLET3_LEDGER_ENABLED",
+                    "LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED",
+                    "WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED",
+                )
+            )
+        )
         and not any(
             getattr(config, flag, False)
             for flag in (
-                "WALLET_PRODUCTION_WRITES_ENABLED",
-                "WALLET2_ENABLED",
-                "WALLET3_LEDGER_ENABLED",
                 "WALLET3_GATEWAY_ENABLED",
                 "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED",
                 "LIBYANA_STAGING_GATEWAY_PROBES_ENABLED",
