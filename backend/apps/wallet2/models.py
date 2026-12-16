@@ -87,6 +87,7 @@ class WalletEntry(models.Model):
     class Source(models.TextChoices):
         CODE = "prepaid_code", "Prepaid code"
         TRANSFER = "transfer", "Verified transfer"
+        OVERPAYMENT = "overpayment", "Payment overpayment"
         PEER = "peer_transfer", "Wallet transfer"
         PURCHASE = "purchase", "Purchase"
         REVERSAL = "reversal", "Reversal"
@@ -112,7 +113,7 @@ class WalletEntry(models.Model):
                 condition=Q(balance_after_millimes__gte=0), name="wallet2_entry_nonnegative"
             ),
             models.CheckConstraint(
-                condition=Q(source__in=("prepaid_code", "transfer"), direction="credit")
+                condition=Q(source__in=("prepaid_code", "transfer", "overpayment"), direction="credit")
                 | Q(source="purchase", direction="debit")
                 | Q(source__in=("reversal", "peer_transfer"), direction__in=("credit", "debit")),
                 name="wallet2_entry_valid_kind",
@@ -264,6 +265,7 @@ class FundingReference(models.Model):
         VOUCHER = "voucher", "Voucher"
         TOPUP = "topup", "Top-up"
         BATCH = "batch", "Voucher batch"
+        EXCESS = "excess", "Payment overpayment"
 
     reference = models.CharField(max_length=160, primary_key=True)
     purpose = models.CharField(max_length=7, choices=Purpose.choices)
@@ -272,7 +274,7 @@ class FundingReference(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=Q(purpose__in=("voucher", "topup", "batch")),
+                condition=Q(purpose__in=("voucher", "topup", "batch", "excess")),
                 name="wallet2_ref_purpose_valid",
             ),
             models.CheckConstraint(condition=~Q(reference=""), name="wallet2_ref_not_empty"),
@@ -623,6 +625,7 @@ class JournalEntry(models.Model):
         VOUCHER_ISSUE = "voucher_issue", "Voucher issuance"
         VOUCHER_REDEEM = "voucher_redeem", "Voucher redemption"
         TRANSFER = "transfer", "Reviewed transfer"
+        OVERPAYMENT = "overpayment", "Payment overpayment"
         PEER = "peer_transfer", "Wallet transfer"
         PURCHASE = "purchase", "Subscription payment"
         REFUND = "refund", "Subscription refund"
@@ -660,7 +663,7 @@ class JournalEntry(models.Model):
                 condition=(
                     Q(kind="voucher_issue", wallet_entry__isnull=True, reverses__isnull=True)
                     | Q(
-                        kind__in=("voucher_redeem", "transfer", "purchase", "peer_transfer"),
+                        kind__in=("voucher_redeem", "transfer", "purchase", "peer_transfer", "overpayment"),
                         wallet_entry__isnull=False,
                         reverses__isnull=True,
                     )
@@ -769,3 +772,44 @@ class GatewayObservation(models.Model):
 
     def __str__(self) -> str:
         return f"GatewayObservation ({self.pk})"
+
+
+class PaymentOverpayment(models.Model):
+    """One independently reviewed surplus from a real legacy Libyana payment."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    payment = models.OneToOneField(
+        "payments.Payment", on_delete=models.PROTECT, related_name="wallet_overpayment"
+    )
+    evidence = models.OneToOneField(FundingReference, on_delete=models.PROTECT)
+    original_millimes = models.PositiveBigIntegerField()
+    received_millimes = models.PositiveBigIntegerField()
+    reason = models.CharField(max_length=500)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True
+    )
+    entry = models.OneToOneField(WalletEntry, on_delete=models.PROTECT, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    approved_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(original_millimes__gt=0, received_millimes__gt=models.F("original_millimes")),
+                name="wallet_overpay_positive",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(approved_by__isnull=True, approved_at__isnull=True, entry__isnull=True)
+                    | Q(approved_by__isnull=False, approved_at__isnull=False, entry__isnull=False)
+                ),
+                name="wallet_overpay_review_state",
+            ),
+            models.CheckConstraint(
+                condition=~Q(requested_by=models.F("approved_by")),
+                name="wallet_overpay_independent",
+            ),
+        ]
