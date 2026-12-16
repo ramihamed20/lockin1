@@ -470,14 +470,18 @@ def sitemap(request: HttpRequest) -> HttpResponse:
             page = overrides[language].get(key)
             if page and page.published_at:
                 SubElement(item, "lastmod").text = page.published_at.date().isoformat()
-            elif not page or not page.published:
-                # These built-in bilingual guides were substantively edited on this date.
-                # Other pages have no verified modification date; omit rather than invent one.
-                if key in {
-                    "updates", "pricing", "features", "tool-plan", "tool-companion",
-                    "faq", "learn-ai-study", "tool-translation",
-                }:
-                    SubElement(item, "lastmod").text = "2026-12-16"
+            # Only built-in guides with a verified substantive edit get a source date.
+            elif (not page or not page.published) and key in {
+                "updates",
+                "pricing",
+                "features",
+                "tool-plan",
+                "tool-companion",
+                "faq",
+                "learn-ai-study",
+                "tool-translation",
+            }:
+                SubElement(item, "lastmod").text = "2026-12-16"
             _sitemap_alternates(
                 item,
                 {
