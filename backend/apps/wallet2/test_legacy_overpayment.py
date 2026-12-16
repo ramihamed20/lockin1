@@ -11,6 +11,7 @@ from .test_accounting import ACCOUNTING_SETTINGS, POSTGRES_WALLET, AccountingFix
 
 if POSTGRES_WALLET:
     from apps.payments.models import ManualRechargeSubmission, Payment
+
     from .models import Wallet, WalletEntry
 
 
@@ -18,34 +19,55 @@ if POSTGRES_WALLET:
 @override_settings(**ACCOUNTING_SETTINGS)
 class LegacyOverpaymentTests(AccountingFixture, TestCase):
     @classmethod
-    def setUpTestData(cls):
+    def setUpTestData(cls) -> None:
         cls.create_records()
         cls.operator.is_superuser = True
-        cls.operator.save(update_fields=["is_superuser"])
+        cls.operator.username = "legacy-overpayment-operator"
+        cls.operator.save(update_fields=["is_superuser", "username"])
+        cls.student.username = "legacy-overpayment-student"
+        cls.student.save(update_fields=["username"])
 
-    def test_dry_run_then_credit_exact_difference_once(self):
+    def test_dry_run_then_credit_exact_difference_once(self) -> None:
         self.fund_from_bank()
         purchase = self.buy()
         now = timezone.now()
         payment = Payment.objects.create(
-            account=self.account, subscription_id=purchase.subscription_id,
-            price=self.price, amount_minor=35000, currency="LYD", currency_exponent=3,
-            method=Payment.Method.LIBYANA, status=Payment.Status.SUCCEEDED,
-            idempotency_key="legacy-overpayment-test", price_snapshot={},
-            initiated_at=now, succeeded_at=now,
+            account=self.account,
+            subscription_id=purchase.subscription_id,
+            price=self.price,
+            amount_minor=35000,
+            currency="LYD",
+            currency_exponent=3,
+            method=Payment.Method.LIBYANA,
+            status=Payment.Status.SUCCEEDED,
+            idempotency_key="legacy-overpayment-test",
+            price_snapshot={},
+            initiated_at=now,
+            succeeded_at=now,
         )
         ManualRechargeSubmission.objects.create(
-            payment=payment, user=self.student, status="approved",
-            reviewed_at=now, reviewed_by=self.operator,
-            recharge_code_digest="a" * 64, recharge_code_last4="1234",
+            payment=payment,
+            user=self.student,
+            status="approved",
+            reviewed_at=now,
+            reviewed_by=self.operator,
+            recharge_code_digest="a" * 64,
+            recharge_code_last4="1234",
             recharge_code_ciphertext="synthetic",
             subscription_period_started_at=now,
             subscription_period_ends_at=now + timedelta(days=30),
         )
         args = [
-            "--payment", str(payment.pk), "--username", self.student.username,
-            "--actor", self.operator.username, "--received-millimes", "40000",
-            "--evidence", "Synthetic confirmed collection",
+            "--payment",
+            str(payment.pk),
+            "--username",
+            "legacy-overpayment-student",
+            "--actor",
+            "legacy-overpayment-operator",
+            "--received-millimes",
+            "40000",
+            "--evidence",
+            "Synthetic confirmed collection",
         ]
         before = Wallet.objects.get(account=self.account).balance_millimes
         call_command("credit_legacy_overpayment", *args, stdout=StringIO())
