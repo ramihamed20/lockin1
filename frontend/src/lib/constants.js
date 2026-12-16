@@ -17,10 +17,9 @@ export const assets = {
 // tab inside that primary destination (see navHubs), and the rest live in the
 // drawer, which still lists everything so nothing becomes undiscoverable.
 export function commerceNavigationItems(walletEnabled) {
-  return [
-    { path: "/subscription", label: "Plans", labelKey: "nav.subscription", icon: "sparkles" },
-    ...(walletEnabled ? [{ path: "/wallet", label: "My wallet", labelKey: "route.wallet", icon: "coins" }] : [])
-  ];
+  return walletEnabled
+    ? [{ path: "/wallet", label: "My wallet", labelKey: "route.wallet", icon: "coins" }]
+    : [{ path: "/subscription", label: "Plans", labelKey: "nav.subscription", icon: "sparkles" }];
 }
 
 const commerceNavigation = commerceNavigationItems(import.meta.env?.VITE_WALLET_PILOT === "true");
@@ -35,8 +34,8 @@ export const navItems = [
   { path: "/review", label: "Review", labelKey: "nav.review", icon: "target", group: "Review", groupKey: "group.review", primary: true },
   { path: "/bookmarks", label: "Bookmarks", labelKey: "nav.bookmarks", icon: "bookmark", group: "Review", groupKey: "group.review", hub: "/review" },
   { path: "/store", label: "Store", labelKey: "nav.store", icon: "shopping-bag", group: "Personal", groupKey: "group.personal" },
-  // Directly under Store: students looked for plans there and could not find
-  // them, because the page was only reachable from the account menu and banners.
+  // Wallet is the financial entry point; its subscriptions button opens checkout.
+  // Builds without wallet support keep Plans directly accessible.
   ...commerceNavigation.map(item => ({ ...item, group: "Personal", groupKey: "group.personal" })),
   { path: "/progress", label: "Progress", labelKey: "nav.progress", icon: "activity", group: "Personal", groupKey: "group.personal", primary: true },
   { path: "/analysis", label: "Analysis", labelKey: "nav.analysis", icon: "analytics", group: "Personal", groupKey: "group.personal", hub: "/progress" },

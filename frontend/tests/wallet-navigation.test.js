@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { commerceNavigationItems, navItems, railExtraItems, bottomNavPaths } from "../src/lib/constants.js";
 
-test("wallet-enabled navigation keeps Plans and My wallet as separate destinations", () => {
+test("wallet-enabled navigation uses My wallet as the only finance destination", () => {
   const items = commerceNavigationItems(true);
-  assert.deepEqual(items.map(item => item.path), ["/subscription", "/wallet"]);
-  assert.equal(items[1].labelKey, "route.wallet");
-  assert.notEqual(items[0].icon, items[1].icon);
+  assert.deepEqual(items.map(item => item.path), ["/wallet"]);
+  assert.equal(items[0].labelKey, "route.wallet");
 });
 
 test("wallet-disabled navigation retains Plans without a broken wallet link", () => {

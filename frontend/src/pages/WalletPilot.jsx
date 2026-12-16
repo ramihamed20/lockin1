@@ -277,7 +277,7 @@ export default function WalletPilot() {
   return <section className="page wallet-pilot wallet-student" dir={direction} aria-labelledby="wallet-heading">
     <header className="wallet-pilot-header">
       <h1 id="wallet-heading">{t.title}</h1>
-      <Link className="btn btn-soft" to="/subscription" state={checkoutState}>{t.subscriptions}<ChevronRight className="wallet-chevron" size={16} aria-hidden="true" /></Link>
+      <Link className="btn btn-primary" to="/subscription" state={checkoutState} aria-disabled={busy || uncertain} onClick={event => { if (busy || uncertain) event.preventDefault(); }}>{t.subscriptions}<ChevronRight className="wallet-chevron" size={16} aria-hidden="true" /></Link>
     </header>
     {summary.loading && <>
       <span className="visually-hidden" role="status">{t.loading}</span>
