@@ -321,6 +321,7 @@ class TransferTopup(models.Model):
     auto_verify_expires_at = models.DateTimeField(null=True, blank=True)
     evidence_required = models.BooleanField(default=False)
     carrier_evidence_required = models.BooleanField(default=False, db_default=False)
+    sms_credit_allowed = models.BooleanField(default=False, db_default=False)
     carrier_recipient_digest = models.CharField(
         max_length=64, blank=True, default="", db_default=""
     )

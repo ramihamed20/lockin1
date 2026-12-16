@@ -21,6 +21,7 @@ from apps.subscriptions.models import SubscriptionAccount
 from apps.system_configuration.models import ConfigurationEntry
 from platform_core.wallet_environment import (
     production_libyana_funding_environment,
+    production_libyana_sms_environment,
     wallet_financial_environment,
     wallet_production_environment,
 )
@@ -31,6 +32,7 @@ from .ledger import assert_wallet_reconciled
 from .libyana_autopay import (
     AUTO_VERIFY_WINDOW,
     CLOCK_SKEW_TOLERANCE,
+    sms_credit_eligible,
     notify_libyana_reviewed_for_approval,
     notify_libyana_topup_created,
     sync_libyana_topup_telegram_resolved,
@@ -184,7 +186,15 @@ def settle_topup_credit(
                 "Production automatic credit requires a matched carrier receipt."
             )
         if topup.channel == TransferTopup.Channel.LIBYANA:
-            require_libyana_evidence(topup, topup.settlement_id)
+            if topup.sms_credit_allowed and approval_mode == TransferTopup.ApprovalMode.AUTOMATIC:
+                if (
+                    observation is None
+                    or not sms_credit_eligible(topup=topup, observation=observation, now=timezone.now())
+                    or topup.settlement_id != f"libyana:sms:{observation.transfer_digest}"
+                ):
+                    raise WalletUnavailable("SMS credit requires a unique eligible signed observation.")
+            else:
+                require_libyana_evidence(topup, topup.settlement_id)
         else:
             require_bank_evidence(topup, topup.settlement_id)
     if topup.status == TransferTopup.Status.CREDITED and topup.entry_id is not None:
@@ -349,6 +359,7 @@ def request_topup(
     _enabled()
     live = wallet_production_environment()
     carrier = live and channel == TransferTopup.Channel.LIBYANA
+    sms_mode = carrier and production_libyana_sms_environment()
     if live and (
         (carrier and not production_libyana_funding_environment())
         or (channel == TransferTopup.Channel.BANK and not bank_statements_enabled())
@@ -381,9 +392,10 @@ def request_topup(
         if not phone or not sender_digest or hash_sender_phone(phone) == sender_digest:
             raise WalletUnavailable("Valid distinct sender and receiving number required.")
         recipient_digest = hash_recipient_phone(phone)
-        if not GatewayDevice.objects.filter(
-            recipient_digest=recipient_digest, revoked_at=None
-        ).exists():
+        devices = GatewayDevice.objects.filter(recipient_digest=recipient_digest, revoked_at=None)
+        if sms_mode:
+            devices = devices.filter(pk=settings.WALLET_PRODUCTION_LIBYANA_SMS_DEVICE_ID)
+        if not devices.exists():
             raise WalletUnavailable("No enrolled receiving device.")
     account = _lock_account(account_id)
     if account.primary_user_id != authenticated_user_id:
@@ -397,6 +409,7 @@ def request_topup(
             or topup.sender_digest != sender_digest
             or topup.carrier_recipient_digest != recipient_digest
             or topup.carrier_evidence_required != carrier
+            or topup.sms_credit_allowed != sms_mode
         ):
             raise ValueError("Request key conflict.")
         return topup
@@ -413,6 +426,7 @@ def request_topup(
         auto_verify_expires_at=auto_expires,
         evidence_required=channel == "bank" and bank_statements_enabled(),
         carrier_evidence_required=carrier,
+        sms_credit_allowed=sms_mode,
         carrier_recipient_digest=recipient_digest,
     )
     notify_wallet(authenticated_user_id, "topup_requested", topup.pk)
