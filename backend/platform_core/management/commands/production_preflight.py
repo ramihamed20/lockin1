@@ -19,6 +19,7 @@ from platform_core.production.database import (
     evidence_as_dict,
 )
 from platform_core.wallet_environment import (
+    production_gateway_environment,
     staging_wallet_environment,
     wallet_production_environment,
 )
@@ -113,14 +114,37 @@ class Command(BaseCommand):
                 tables = [row[0] for row in cursor.fetchall()]
                 if not tables:
                     raise CommandError("Production wallet tables are missing.")
+                gateway = production_gateway_environment()
                 for table in tables:
-                    cursor.execute(
-                        "SELECT has_table_privilege("
-                        "current_user, %s, 'INSERT, UPDATE, DELETE, TRUNCATE')",
-                        [table],
+                    observation_table = gateway and table in (
+                        "wallet2_gatewaydevice",
+                        "wallet2_gatewayobservation",
                     )
-                    if cursor.fetchone()[0]:
-                        raise CommandError("Production wallet runtime must be read-only.")
+                    cursor.execute(
+                        "SELECT has_table_privilege(current_user, %s, 'INSERT'), "
+                        "has_table_privilege(current_user, %s, 'UPDATE, DELETE, TRUNCATE')",
+                        [table, table],
+                    )
+                    can_insert, can_mutate = cursor.fetchone()
+                    if can_mutate or can_insert != observation_table:
+                        raise CommandError("Production wallet runtime has unexpected write grants.")
+                cursor.execute(
+                    "SELECT attname, has_column_privilege(current_user, "
+                    "'public.wallet2_gatewaydevice', attname, 'UPDATE') "
+                    "FROM pg_attribute "
+                    "WHERE attrelid = 'public.wallet2_gatewaydevice'::regclass "
+                    "AND attnum > 0 AND NOT attisdropped"
+                )
+                granted_columns = {name for name, allowed in cursor.fetchall() if allowed}
+                expected_columns = (
+                    {"last_heartbeat_at", "last_error_at", "last_error_code", "revoked_at"}
+                    if gateway
+                    else set()
+                )
+                if granted_columns != expected_columns:
+                    raise CommandError("Production gateway has unexpected device update grants.")
+                if gateway:
+                    resolve("/api/v1/wallet-gateway-live/events")
                 cursor.execute(
                     "SELECT EXISTS (SELECT 1 FROM pg_proc p "
                     "JOIN pg_namespace n ON n.oid = p.pronamespace "

@@ -73,7 +73,9 @@ public final class MainActivity extends Activity {
             return insets;
         });
         add(root, label("Lock-in Gateway", 28, 0xff10233e, true), 6);
-        add(root, label("ليبيانا • بوابة الدفع الهجين (Staging)", 16, 0xff52657a, false), 14);
+        add(root, label(BuildConfig.GATEWAY_ENDPOINT.equals("https://lockin.ly/api/v1/wallet-gateway-live/events")
+            ? "ليبيانا • Production (استقبال فقط)" : "ليبيانا • بوابة الدفع الهجين (Staging)",
+            16, 0xff52657a, false), 14);
         add(root, label("يعمل التطبيق بخفة في الخلفية ولا يقرأ أو يحفظ أو يرسل أي رسائل شخصية غير رسائل تحويل رصيد ليبيانا الواردة.", 14, 0xff263b54, false), 14);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);

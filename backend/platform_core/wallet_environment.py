@@ -98,5 +98,49 @@ def wallet_production_environment(config: object | None = None) -> bool:
     )
 
 
+def production_gateway_environment(config: object | None = None) -> bool:
+    """Observation-only production transport; does not enable financial writes."""
+    if config is None:
+        from django.conf import settings
+
+        config = settings
+    database = getattr(config, "DATABASES", {}).get("default", {})
+    key = getattr(config, "WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY", "")
+    return (
+        getattr(config, "SETTINGS_MODULE", "") == "config.settings.production"
+        and getattr(config, "DEPLOYMENT_ENVIRONMENT", "production") == "production"
+        and getattr(config, "ENVIRONMENT", "") == "production"
+        and getattr(config, "DEBUG", True) is False
+        and getattr(config, "PUBLIC_APP_URL", "") == "https://lockin.ly"
+        and database.get("ENGINE") == "django.db.backends.postgresql"
+        and database.get("NAME") not in (None, "", "lockin_staging")
+        and getattr(config, "PAYMENT_PROVIDER", "") == "none"
+        and all(
+            getattr(config, flag, False) is True
+            for flag in (
+                "WALLET_PRODUCTION_SCHEMA_ENABLED",
+                "WALLET_PRODUCTION_READ_ENABLED",
+                "WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED",
+            )
+        )
+        and isinstance(key, str)
+        and len(key.encode()) >= 32
+        and not any(
+            getattr(config, flag, False)
+            for flag in (
+                "WALLET_PRODUCTION_WRITES_ENABLED",
+                "WALLET2_ENABLED",
+                "WALLET3_LEDGER_ENABLED",
+                "WALLET3_GATEWAY_ENABLED",
+                "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED",
+                "LIBYANA_STAGING_GATEWAY_PROBES_ENABLED",
+                "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED",
+                "LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED",
+                "LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED",
+            )
+        )
+    )
+
+
 def wallet_financial_environment(config: object | None = None) -> bool:
     return wallet_pilot_environment(config) or wallet_production_environment(config)

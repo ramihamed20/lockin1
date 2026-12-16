@@ -16,7 +16,10 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from apps.audit.models import AuditRecord
-from platform_core.wallet_environment import staging_wallet_environment
+from platform_core.wallet_environment import (
+    production_gateway_environment,
+    staging_wallet_environment,
+)
 
 from .libyana_autopay import AUTO_VERIFY_WINDOW, process_gateway_observation
 from .libyana_sms import normalize_libyana_phone
@@ -45,7 +48,7 @@ def heartbeat_timeout() -> timedelta:
 def gateway_enabled() -> bool:
     key = _privacy_key()
     return (
-        getattr(settings, "WALLET2_ENABLED", False) is True
+        (getattr(settings, "WALLET2_ENABLED", False) is True or production_gateway_environment())
         and connection.vendor == "postgresql"
         and isinstance(key, str)
         and len(key.encode()) >= 32
@@ -53,6 +56,8 @@ def gateway_enabled() -> bool:
 
 
 def _privacy_key() -> str:
+    if production_gateway_environment():
+        return getattr(settings, "WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY", "")
     if getattr(settings, "ENVIRONMENT", "") == "testing":
         if getattr(settings, "WALLET3_GATEWAY_ENABLED", False) is True:
             return getattr(settings, "WALLET3_GATEWAY_PRIVACY_KEY", "")
@@ -116,9 +121,9 @@ def enroll_device(*, label: str, public_key: str, recipient: str = "") -> Gatewa
     _public_key(public_key)
     if not 1 <= len(label.strip()) <= 80:
         raise GatewayRejected("Invalid gateway enrollment.")
-    if getattr(settings, "ENVIRONMENT", "") == "testing":
+    if production_gateway_environment() or getattr(settings, "ENVIRONMENT", "") == "testing":
         if not _PHONE.fullmatch(recipient):
-            raise GatewayRejected("Invalid test recipient.")
+            raise GatewayRejected("Invalid recipient.")
         recipient_digest = _digest("recipient", recipient.encode("ascii"))
     else:
         if recipient:
@@ -240,13 +245,16 @@ def receive_event(
         getattr(settings, "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED", False) is True
         and staging_wallet_environment()
     )
+    live_observation = production_gateway_environment()
     if synthetic:
+        if live_observation:
+            raise GatewayRejected("Synthetic events are forbidden in production.")
         if (
             isolated_test
             and getattr(settings, "WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED", False) is not True
         ):
             raise GatewayRejected("Synthetic device observations are disabled.")
-    elif kind == "transfer" and (isolated_test or staging_transfers):
+    elif kind == "transfer" and (isolated_test or staging_transfers or live_observation):
         required_fields.add("sender")
         optional_fields.add("carrier_reference")
     else:
@@ -316,7 +324,7 @@ def receive_event(
         state = GatewayObservation.State.UNMATCHED
         if GatewayObservation.objects.filter(transfer_digest=transfer_digest).exists():
             state = GatewayObservation.State.DUPLICATE
-        elif not timedelta(0) <= now - observation_at <= AUTO_VERIFY_WINDOW:
+        elif live_observation or not timedelta(0) <= now - observation_at <= AUTO_VERIFY_WINDOW:
             state = GatewayObservation.State.REVIEW
     observation = GatewayObservation.objects.create(
         device=device,
@@ -329,6 +337,24 @@ def receive_event(
         amount_millimes=amount,
         state=state,
     )
-    if not synthetic and state == GatewayObservation.State.UNMATCHED:
+    if live_observation and state == GatewayObservation.State.REVIEW:
+        transaction.on_commit(
+            lambda: notify_production_observation(observation.event_id, amount), robust=True
+        )
+    if not live_observation and not synthetic and state == GatewayObservation.State.UNMATCHED:
         state = process_gateway_observation(observation=observation, now=now)
     return state, True
+
+
+def notify_production_observation(event_id: UUID, amount: int) -> None:
+    """Notify operators of an observation without implying settlement or approval."""
+    from apps.payments.telegram import notify_wallet_financial_event
+
+    notify_wallet_financial_event(
+        text=(
+            "Libyana SMS received — observation only; no wallet credit.\n"
+            f"Amount: {amount // 1000}.{amount % 1000:03d} LYD\n"
+            f"Event: {event_id}"
+        ),
+        pending=True,
+    )

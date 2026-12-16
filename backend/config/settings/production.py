@@ -44,6 +44,24 @@ WALLET2_LIBYANA_DEMO_CARDS_ENABLED = False
 WALLET3_GATEWAY_ENABLED = WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED = False
 LIBYANA_AUTOPAY_AUTO_CREDIT_ENABLED = False
 WALLET3_BANK_REFUNDS_ENABLED = False
+# Production device transport only: no wallet funding or test events.
+WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED = env_bool(
+    "WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED", False
+)
+WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY = ""
+if WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED:
+    if (
+        not WALLET_PRODUCTION_SCHEMA_ENABLED
+        or not WALLET_PRODUCTION_READ_ENABLED
+        or WALLET_PRODUCTION_WRITES_ENABLED
+    ):
+        raise ImproperlyConfigured("Libyana gateway connection requires the read-only wallet.")
+    WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY = require_secret_env(
+        "WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY"
+    )
+    if len(WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY.encode()) < 32:
+        raise ImproperlyConfigured("Libyana gateway requires a separate production privacy key.")
+
 # Independent carrier evidence intake; does not authorize credit or enable SMS auto-pay.
 WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED = env_bool(
     "WALLET_PRODUCTION_LIBYANA_EVIDENCE_ENABLED", False

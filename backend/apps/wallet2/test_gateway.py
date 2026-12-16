@@ -24,7 +24,13 @@ if apps.is_installed("apps.wallet2"):
     from apps.administration.models import OperationalCapability, OperationalCapabilityAssignment
     from apps.audit.models import AuditRecord
 
-    from .gateway import enroll_device, heartbeat_timeout, receive_event
+    from .gateway import (
+        GatewayRejected,
+        enroll_device,
+        gateway_enabled,
+        heartbeat_timeout,
+        receive_event,
+    )
     from .models import GatewayDevice, GatewayObservation, WalletEntry
 
 
@@ -121,6 +127,56 @@ class GatewayTests(TestCase):
         self.device.refresh_from_db()
         self.assertEqual(self.device.last_heartbeat_at, previous)
         self.assertFalse(GatewayObservation.objects.exists())
+
+    @override_settings(
+        SETTINGS_MODULE="config.settings.production",
+        DEPLOYMENT_ENVIRONMENT="production",
+        ENVIRONMENT="production",
+        DEBUG=False,
+        PUBLIC_APP_URL="https://lockin.ly",
+        PAYMENT_PROVIDER="none",
+        WALLET_PRODUCTION_SCHEMA_ENABLED=True,
+        WALLET_PRODUCTION_READ_ENABLED=True,
+        WALLET_PRODUCTION_WRITES_ENABLED=False,
+        WALLET2_ENABLED=False,
+        WALLET3_LEDGER_ENABLED=False,
+        WALLET3_GATEWAY_ENABLED=False,
+        WALLET3_GATEWAY_SYNTHETIC_EVENTS_ENABLED=False,
+        WALLET_PRODUCTION_LIBYANA_GATEWAY_ENABLED=True,
+        WALLET_PRODUCTION_LIBYANA_GATEWAY_PRIVACY_KEY="x" * 32,
+    )
+    def test_production_device_observes_without_funding(self) -> None:
+        self.assertTrue(gateway_enabled())
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        self.device = enroll_device(
+            label="Production observation fixture",
+            public_key=self.key.public_key()
+            .public_bytes(
+                serialization.Encoding.X962,
+                serialization.PublicFormat.UncompressedPoint,
+            )
+            .hex(),
+            recipient="0920000000",
+        )
+
+        def receive(payload: dict[str, Any]) -> tuple[str, bool]:
+            body = json.dumps(payload).encode()
+            frame = f"lockin-gateway/v1\n{self.device.pk}\n{self.stamp}\n".encode("ascii")
+            return receive_event(
+                device_id=self.device.pk,
+                issued_at=str(self.stamp),
+                signature=self.key.sign(frame + body, ec.ECDSA(hashes.SHA256())).hex(),
+                body=body,
+            )
+
+        self.assertEqual(receive({"type": "heartbeat"}), ("heartbeat", True))
+        self.assertEqual(receive(self.message), ("review", True))
+        self.assertEqual(receive(self.message), ("review", False))
+        self.assertEqual(receive({**self.message, "event_id": str(uuid4())}), ("duplicate", True))
+        with self.assertRaises(GatewayRejected):
+            receive({"type": "test_transfer"})
+        self.assertFalse(WalletEntry.objects.exists())
+        self.assertEqual(GatewayObservation.objects.count(), 2)
 
     def test_android_probe_is_off_by_default(self) -> None:
         payload = {key: value for key, value in self.message.items() if key != "sender"}
