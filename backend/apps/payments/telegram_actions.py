@@ -162,9 +162,7 @@ def handle_callback_query(*, callback_query: dict[str, Any]) -> CallbackOutcome:
         except TelegramCallbackError as error:
             raise TelegramAuthorizationError(str(error), code="callback_signature") from error
         if action == "reveal":
-            return _reveal_topup_card(
-                topup_id=topup_id, operator=operator, callback_id=callback_id
-            )
+            return _reveal_topup_card(topup_id=topup_id, operator=operator, callback_id=callback_id)
         outcome = _review_hybrid_topup(
             topup_id=topup_id,
             action=action,
