@@ -205,12 +205,19 @@ def test_dismiss_task_dismisses_overdue_open_items(curriculum):
     assert item.status == StudyPlanItem.Status.DISMISSED
 
 
-def test_replace_task_rejects_suppressed_or_over_capacity_candidates(curriculum):
+@pytest.mark.parametrize("day_budget,replacement_minutes", [(0, 15), (60, 360)])
+def test_replace_task_rejects_suppressed_or_over_capacity_candidates(
+    curriculum, day_budget, replacement_minutes
+):
     user = curriculum["user"]
     subject = curriculum["subject"]
     _enable_v3(user)
     today = plan_today(profile_for(user))
     plan = _make_plan(user, subject, title="Replace Guard Plan")
+    # Explicit date capacity keeps the test independent of the CI weekday.
+    profile = profile_for(user)
+    profile.date_minutes = {**profile.date_minutes, str(today): day_budget}
+    profile.save()
 
     orig_pool = TaskPoolItem.objects.create(
         user=user,
@@ -266,11 +273,15 @@ def test_replace_task_rejects_suppressed_or_over_capacity_candidates(curriculum)
     # Unsuppress, but make it exceed day capacity -> rejected by available_minutes guard.
     link.suppressed_for_plan = False
     link.save(update_fields=["suppressed_for_plan"])
-    orphan_pool.estimated_minutes = 360
-    orphan_pool.remaining_minutes = 360
+    orphan_pool.estimated_minutes = replacement_minutes
+    orphan_pool.remaining_minutes = replacement_minutes
     orphan_pool.save(update_fields=["estimated_minutes", "remaining_minutes"])
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="exceeds available study minutes"):
         replace_task(user, item.pk, replacement_pool_item_id=orphan_pool.pk)
+    item.refresh_from_db()
+    orphan_pool.refresh_from_db()
+    assert item.status == StudyPlanItem.Status.PLANNED
+    assert orphan_pool.state == TaskPoolItem.State.POOL_READY
 
 
 def test_admin_exam_and_content_signals_mark_affected_plans_due(curriculum):
