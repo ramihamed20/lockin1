@@ -1227,8 +1227,8 @@ class LibyanaHybridAutoPayTests(TestCase):
 
     @override_settings(
         WALLET2_LIBYANA_DEMO_CARDS_ENABLED=True,
-        WALLET2_CODE_HMAC_KEY="test-manual-card-key-only-not-for-production",
-    )  # noqa: S106
+        WALLET2_CODE_HMAC_KEY=uuid4().hex,
+    )
     def test_card_reveal_from_admin_and_telegram_is_private(self) -> None:
         from apps.payments.telegram import (
             TelegramCallbackError,
@@ -1240,7 +1240,7 @@ class LibyanaHybridAutoPayTests(TestCase):
 
         from .transfers import request_libyana_card
 
-        code = "1234567890123"
+        code = str(10**12 + 42)
         with patch("apps.wallet2.transfers.notify_libyana_topup_created"):
             topup = request_libyana_card(
                 account_id=self.account.pk,
