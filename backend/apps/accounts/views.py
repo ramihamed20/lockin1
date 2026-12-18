@@ -213,12 +213,17 @@ def _enforce_sensitive_request_limit(*, request: Request, scope: str, identifier
         identifier="*",
         remote_address=remote_address,
     )
-    window = int(settings.ACCOUNT_SENSITIVE_WINDOW_SECONDS)
+    if scope == "oauth_start":
+        window = int(settings.ACCOUNT_OAUTH_START_WINDOW_SECONDS)
+        request_limit = int(settings.ACCOUNT_OAUTH_START_PROVIDER_LIMIT)
+        source_limit = int(settings.ACCOUNT_OAUTH_START_SOURCE_LIMIT)
+    else:
+        window = int(settings.ACCOUNT_SENSITIVE_WINDOW_SECONDS)
+        request_limit = int(settings.ACCOUNT_SENSITIVE_REQUEST_LIMIT)
+        source_limit = int(settings.ACCOUNT_SENSITIVE_SOURCE_REQUEST_LIMIT)
     budgets = [
-        AttemptBudget(scope, key_hash, window, int(settings.ACCOUNT_SENSITIVE_REQUEST_LIMIT)),
-        AttemptBudget(
-            source_scope, source_hash, window, int(settings.ACCOUNT_SENSITIVE_SOURCE_REQUEST_LIMIT)
-        ),
+        AttemptBudget(scope, key_hash, window, request_limit),
+        AttemptBudget(source_scope, source_hash, window, source_limit),
     ]
     # A provider name is shared by every user; only account/token identifiers
     # receive a source-independent budget.
