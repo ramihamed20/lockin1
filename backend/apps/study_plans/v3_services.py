@@ -1344,25 +1344,25 @@ def replace_task(
     new_duration = max(5, min(MAX_TASK_DURATION_MINUTES, candidate.remaining_minutes))
     profile = profile_for(user)
     day_budget = available_minutes(profile, item.scheduled_date)
-    if day_budget > 0:
-        occupied_other = (
-            StudyPlanItem.objects.filter(
-                user=user,
-                scheduled_date=item.scheduled_date,
-                status__in=_OPEN_ITEM_STATUSES,
-            )
-            .exclude(pk=item.pk)
-            .aggregate(total=Sum("duration_minutes"))["total"]
-            or 0
+    # Zero capacity is a rest/unavailable day, not an unlimited budget.
+    occupied_other = (
+        StudyPlanItem.objects.filter(
+            user=user,
+            scheduled_date=item.scheduled_date,
+            status__in=_OPEN_ITEM_STATUSES,
         )
-        if occupied_other + new_duration > day_budget:
-            raise ValidationError(
-                {
-                    "replacement_pool_item_id": (
-                        "Replacement task exceeds available study minutes for this day."
-                    )
-                }
-            )
+        .exclude(pk=item.pk)
+        .aggregate(total=Sum("duration_minutes"))["total"]
+        or 0
+    )
+    if occupied_other + new_duration > day_budget:
+        raise ValidationError(
+            {
+                "replacement_pool_item_id": (
+                    "Replacement task exceeds available study minutes for this day."
+                )
+            }
+        )
 
     now = timezone.now()
     old_pool = item.pool_item
