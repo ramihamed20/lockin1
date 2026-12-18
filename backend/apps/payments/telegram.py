@@ -258,7 +258,7 @@ def payment_action_keyboard(payment_id: UUID | str) -> dict[str, object]:
 
 def topup_action_keyboard(
     topup_id: UUID | str, *, card: bool = False
-) -> dict[str, object]:
+) -> dict[str, list[list[dict[str, str]]]]:
     reveal_row = [
         {
             "text": "عرض رقم الكرت",
@@ -277,7 +277,7 @@ def topup_action_keyboard(
                     "text": "رفض الكرت غير المستخدم" if card else "❌ Reject",
                     "callback_data": build_topup_callback_data(action="reject", topup_id=topup_id),
                 },
-            ]
+            ],
         ]
     }
 
