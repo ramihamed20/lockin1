@@ -509,3 +509,6 @@ Reviewed the exact source delta against 67a17b3d: zoom lock commits pending lega
 
 ### Reader wheel settlement — 2026-12-15
 Reviewed the source-only diff from ac9df59e: wheel interpolation now advances by at least one CSS pixel and snaps the final pixel, preventing a quantized scroll position from leaving the animation running indefinitely. Public feature descriptions and access, persistence, export and Active Study contracts are unchanged. Runtime browser verification remains required.
+
+### Google OAuth start reliability — 19 December 2026
+Reviewed the AuthPage source delta against the previously registered digest and compared the published Arabic and English entries `account`, `need-account`, and `account-security`. The changes only suppress duplicated or stale OAuth-start requests, preserve provider consent and return the controls to an actionable state after an error or restored navigation. Account access, password and recovery advice, public availability and verification dates remain unchanged. Isolated executable checks passed for duplicate suppression, error recovery and successful handoff, and the updated frontend regression assertions cover both form and Google submission guards. Only the AuthPage source digest is refreshed. Full CI and runtime browser verification remain required; no live deployment is claimed.
