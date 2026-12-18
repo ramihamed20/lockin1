@@ -109,6 +109,8 @@ TOPUP_CALLBACK_VERSION = "t1"
 STAGING_TOPUP_CALLBACK_VERSION = "st1"
 CALLBACK_ACTIONS = {"a": "approve", "r": "reject"}
 _ACTION_CODES = {value: key for key, value in CALLBACK_ACTIONS.items()}
+_TOPUP_ACTIONS = {**CALLBACK_ACTIONS, "v": "reveal"}
+_TOPUP_ACTION_CODES = {value: key for key, value in _TOPUP_ACTIONS.items()}
 _SIGNATURE_LENGTH = 10
 
 
@@ -170,7 +172,7 @@ def build_callback_data(*, action: str, payment_id: UUID | str) -> str:
 
 
 def build_topup_callback_data(*, action: str, topup_id: UUID | str) -> str:
-    code = _ACTION_CODES.get(action)
+    code = _TOPUP_ACTION_CODES.get(action)
     if code is None:
         raise TelegramCallbackError("Unsupported Telegram top-up action.")
     identifier = UUID(str(topup_id)).hex
@@ -224,7 +226,7 @@ def parse_topup_callback_data(raw: str) -> tuple[str, UUID]:
                 "Telegram top-up callback belongs to a different environment."
             )
         raise TelegramCallbackError("Telegram callback data is malformed.")
-    action = CALLBACK_ACTIONS.get(code)
+    action = _TOPUP_ACTIONS.get(code)
     if action is None:
         raise TelegramCallbackError("Telegram callback data is malformed.")
     try:
@@ -254,16 +256,25 @@ def payment_action_keyboard(payment_id: UUID | str) -> dict[str, object]:
     }
 
 
-def topup_action_keyboard(topup_id: UUID | str) -> dict[str, object]:
+def topup_action_keyboard(
+    topup_id: UUID | str, *, card: bool = False
+) -> dict[str, object]:
+    reveal_row = [
+        {
+            "text": "عرض رقم الكرت",
+            "callback_data": build_topup_callback_data(action="reveal", topup_id=topup_id),
+        }
+    ]
     return {
         "inline_keyboard": [
+            *([reveal_row] if card else []),
             [
                 {
-                    "text": "☑ Approve",
+                    "text": "تأكيد شحن الكرت وقيمته" if card else "☑ Approve",
                     "callback_data": build_topup_callback_data(action="approve", topup_id=topup_id),
                 },
                 {
-                    "text": "❌ Reject",
+                    "text": "رفض الكرت غير المستخدم" if card else "❌ Reject",
                     "callback_data": build_topup_callback_data(action="reject", topup_id=topup_id),
                 },
             ]
@@ -395,6 +406,7 @@ def send_hybrid_topup_notification(
     text: str,
     allow_buttons: bool = True,
     approval_only: bool = False,
+    card: bool = False,
 ) -> int | None:
     """Send a Libyana hybrid top-up notification.
 
@@ -427,7 +439,7 @@ def send_hybrid_topup_notification(
                     ]
                 }
                 if approval_only
-                else topup_action_keyboard(topup_id)
+                else topup_action_keyboard(topup_id, card=card)
             )
     result = _call_json("sendMessage", payload)
     if not isinstance(result, dict):
