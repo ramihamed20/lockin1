@@ -29,3 +29,10 @@ Review date: 2026-12-14. Candidate reviewed: `ba29bae2afc1ddd120f4ba282a18213d28
 ## Other release gates
 
 The full frontend unit suite passed 1,076/1,076 on the reviewed candidate; initial JS 322.3 KiB remains above the 320 KiB budget. Ruff reported 454 violations before backend regression execution. The image-layer probe also failed due to an obsolete Django version expectation and missing public-site route generation inputs in its isolated context; the companion patch derives the expected version from the exact dependency pin and adds the two explicit JSON inputs. This patch needs a new CI run. Browser regressions and integrated release checks remain required. No production readiness or merge approval is implied by this report.
+
+
+## 2026-12-19 — OAuth start fix (PR #172)
+
+Run 50401653254 reported one `generic-api-key` finding at `frontend/content/public-knowledge.json:1905` in commit `c36bdade83331a55a0b234be18e21f026068dcf5`. The line is the SHA-256 evidence digest for `frontend/src/components/auth/AuthPage.jsx`; independently hashing the exact source revision produces the recorded value. It is not a credential.
+
+The workflow verifies this particular evidence entry against the actual source blob of the scanned commit, including squash merges. It requires the exact rule, manifest, single-line canonical JSON entry, and recomputed digest; any mismatch or unreadable revision remains an unreviewed finding. No rule or file is globally ignored, and the existing historical baseline is unchanged. Local synthetic Git checks accepted the valid hash and rejected a wrong hash, incorrect line range, unrelated rule or file, and invalid commit. CI verification remains required.
