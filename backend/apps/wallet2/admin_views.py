@@ -700,13 +700,18 @@ class WalletAdminPilotView(WalletAdminPrivateView):
         d = serializer.validated_data
         live_card_actions = ("reveal_card", "review_card", "reject_card")
         live_card_allowed = d["action"] in live_card_actions and live_manual_cards_enabled()
-        if wallet_production_environment() and not live_card_allowed and d["action"] not in (
-            "complete_refund",
-            "review_transfer",
-            "approve_transfer",
-            "request_batch",
-            "approve_batch",
-            "issue_batch",
+        if (
+            wallet_production_environment()
+            and not live_card_allowed
+            and d["action"]
+            not in (
+                "complete_refund",
+                "review_transfer",
+                "approve_transfer",
+                "request_batch",
+                "approve_batch",
+                "issue_batch",
+            )
         ):
             raise ValidationError("This funding action is not enabled for the live wallet.")
         try:
