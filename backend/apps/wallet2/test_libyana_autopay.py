@@ -1278,7 +1278,7 @@ class LibyanaHybridAutoPayTests(TestCase):
 
         client = APIClient()
         client.force_authenticate(self.operator_a)
-        payload = {"action": "reveal_card", "topup_id": str(topup.pk)}
+        payload = {"action": "reveal_card", "topup_id": str(topup.pk), "attested": True}
         with patch("apps.wallet2.admin_views.wallet_production_environment", return_value=True):
             with patch("apps.wallet2.admin_views.live_manual_cards_enabled", return_value=False):
                 refused = client.post("/api/v1/wallet-admin-pilot", payload, format="json")
