@@ -122,6 +122,44 @@ def test_oauth_start_requires_csrf_and_reports_configuration(settings: Any) -> N
     assert status_response.json() == {"providers": {"google": True, "apple": False}}
 
 
+@pytest.mark.parametrize(("provider_limit", "source_limit"), [(6, 9), (9, 6)])
+def test_oauth_start_has_independent_source_and_provider_limits(
+    settings: Any, provider_limit: int, source_limit: int
+) -> None:
+    configure_google(settings)
+    settings.ACCOUNT_SENSITIVE_REQUEST_LIMIT = 1
+    settings.ACCOUNT_SENSITIVE_SOURCE_REQUEST_LIMIT = 1
+    settings.ACCOUNT_OAUTH_START_PROVIDER_LIMIT = provider_limit
+    settings.ACCOUNT_OAUTH_START_SOURCE_LIMIT = source_limit
+    settings.TRUSTED_PROXY_CIDRS = ["172.28.0.0/24"]
+    client, csrf = csrf_client()
+    payload = {
+        "intent": "login",
+        "preferred_language": "ar",
+        "remember_me": True,
+        "accept_policies": True,
+    }
+
+    def start(ip: str) -> int:
+        response = client.post(
+            "/api/v1/auth/oauth/google/start",
+            payload,
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf,
+            REMOTE_ADDR="172.28.0.5",
+            HTTP_X_FORWARDED_FOR=ip,
+        )
+        return response.status_code
+
+    # Six legitimate starts pass despite the unrelated sensitive limit of one.
+    for _ in range(6):
+        assert start("192.0.2.1") == 200
+    assert start("192.0.2.1") == 429
+    # A separate client behind the same trusted edge does not share that budget.
+    assert start("192.0.2.2") == 200
+    assert OAuthFlow.objects.count() == 7
+
+
 def test_google_callback_creates_user_in_existing_session_system(
     settings: Any, django_capture_on_commit_callbacks: Any
 ) -> None:

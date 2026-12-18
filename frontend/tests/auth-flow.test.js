@@ -146,7 +146,16 @@ test("a provider sign-in with no account here is offered registration, not a clo
   assert.match(source, /code === "signup_required".*setMode\("signup"\)/s);
   // A hand-off that never left the document must not leave the button disabled.
   assert.match(source, /function changeMode[\s\S]*?setSocialLoading\(""\);/);
-  assert.match(source, /event\.persisted\) setSocialLoading\(""\)/);
+  assert.match(source, /event\.persisted\) \{\s*socialRequest\.current = null;\s*setSocialLoading\(""\)/);
+});
+
+test("Google sign-in prevents multiple in-flight start requests", () => {
+  const source = readFileSync(new URL("../src/components/auth/AuthPage.jsx", import.meta.url), "utf8");
+  const handler = source.split("async function beginSocial")[1].split("async function resendVerification")[0];
+  assert.match(handler, /if \(socialRequest\.current \|\| submitting\.current \|\| loading\) return;/);
+  assert.ok(handler.indexOf("socialRequest.current = request;") < handler.indexOf("authApi.startOAuth"));
+  assert.match(handler, /if \(socialRequest\.current !== request\) return;\s*window\.location\.assign/);
+  assert.match(handler, /catch \(nextError\) \{[\s\S]*?socialRequest\.current = null;/);
 });
 
 // The provider's name is not the reader's Lock-in identity, so the username

@@ -179,7 +179,7 @@ test("the form owns its validation, focus, and one-submit-at-a-time guard", asyn
   assert.match(page, /const allInvalid = validateAuthForm\(/);
   assert.match(page, /if \(target\) focusAuthField\(target\);/);
   // A ref, not state: two clicks in one frame both read state as "idle".
-  assert.match(page, /if \(submitting\.current \|\| loading \|\| socialLoading\) return;/);
+  assert.match(page, /if \(submitting\.current \|\| loading \|\| socialRequest\.current \|\| socialLoading\) return;/);
   assert.match(page, /submitting\.current = true;/);
   // Editing a field drops that field's message and keeps the others.
   assert.match(page, /clearFieldError\(\.\.\.\(FORM_FIELD_ERRORS\[field\] \|\| \[\]\)\)/);

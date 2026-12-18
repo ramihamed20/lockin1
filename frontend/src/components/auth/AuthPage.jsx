@@ -274,6 +274,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   // `loading === false` and both submitted. A ref is written before the first
   // one returns, which is what a second click actually needs to read.
   const submitting = useRef(false);
+  const socialRequest = useRef(null);
   const requiresName = !completionUser || completionUser.requiredProfileFields.includes("full_name");
   const requiresCohort = !completionUser || completionUser.requiredProfileFields.includes("cohort");
   const requiresUsername = Boolean(completionUser?.usernameRequired);
@@ -354,7 +355,10 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   // button disabled and reading as unavailable.
   useEffect(() => {
     function restoreFromCache(event) {
-      if (event.persisted) setSocialLoading("");
+      if (event.persisted) {
+        socialRequest.current = null;
+        setSocialLoading("");
+      }
     }
     window.addEventListener("pageshow", restoreFromCache);
     return () => window.removeEventListener("pageshow", restoreFromCache);
@@ -486,11 +490,15 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     pendingFocus.current = "none";
     // A provider hand-off that never left this document (a cancelled or
     // restored navigation) must not leave every control disabled.
+    socialRequest.current = null;
     setSocialLoading("");
     window.scrollTo({ top: 0 });
   }
 
   async function beginSocial(provider) {
+    if (socialRequest.current || submitting.current || loading) return;
+    const request = Symbol("oauth-start");
+    socialRequest.current = request;
     setError(null);
     setMessage("");
     // The notice under the provider button states that continuing accepts the
@@ -505,8 +513,11 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
         remember: form.remember,
         acceptPolicies: true
       });
+      if (socialRequest.current !== request) return;
       window.location.assign(authorizationUrl);
     } catch (nextError) {
+      if (socialRequest.current !== request) return;
+      socialRequest.current = null;
       setError(nextError);
       setSocialLoading("");
     }
@@ -569,7 +580,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     // A second submit while the first is still in flight would create a second
     // account or a second session. The button is disabled for the same reason;
     // this covers the Enter key and an assistive click that races it.
-    if (submitting.current || loading || socialLoading) return;
+    if (submitting.current || loading || socialRequest.current || socialLoading) return;
     submitting.current = true;
     onDismissNotice?.();
     setError(null);
