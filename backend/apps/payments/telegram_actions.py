@@ -20,6 +20,7 @@ from uuid import UUID
 
 from django.apps import apps
 from django.conf import settings
+from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts.models import User
 from apps.administration.catalog import Capability
@@ -160,6 +161,8 @@ def handle_callback_query(*, callback_query: dict[str, Any]) -> CallbackOutcome:
             raise TelegramAuthorizationError(str(error), code="wrong_environment") from error
         except TelegramCallbackError as error:
             raise TelegramAuthorizationError(str(error), code="callback_signature") from error
+        if action == "reveal":
+            return _reveal_topup_card(topup_id=topup_id, operator=operator, callback_id=callback_id)
         outcome = _review_hybrid_topup(
             topup_id=topup_id,
             action=action,
@@ -239,6 +242,36 @@ def _review(
         )
     verb = "approved" if action == "approve" else "rejected"
     return CallbackOutcome(handled=True, message=f"Payment {verb}.", changed=True)
+
+
+@sensitive_variables("code")
+def _reveal_topup_card(
+    *, topup_id: UUID, operator: TelegramPaymentOperator, callback_id: str
+) -> CallbackOutcome:
+    """Show the secret only to the authorized presser, never in a chat message."""
+    if not callback_id:
+        return CallbackOutcome(handled=True, message="Card unavailable.")
+    if apps.is_installed("apps.wallet2"):
+        from apps.wallet2.models import TransferTopup
+        from apps.wallet2.services import WalletUnavailable
+        from apps.wallet2.transfers import live_manual_cards_enabled, reveal_libyana_card
+
+        if live_manual_cards_enabled():
+            try:
+                code = reveal_libyana_card(
+                    actor_id=operator.user.pk, topup_id=topup_id, source=TELEGRAM_REVIEW_SOURCE
+                )
+            except (TransferTopup.DoesNotExist, WalletUnavailable, ValueError):
+                pass
+            else:
+                delivered = answer_callback_query(
+                    callback_query_id=callback_id, text=f"رقم الكرت: {code}", alert=True
+                )
+                return CallbackOutcome(
+                    handled=True, message="Card displayed." if delivered else "Card unavailable."
+                )
+    answer_callback_query(callback_query_id=callback_id, text="Card unavailable.", alert=True)
+    return CallbackOutcome(handled=True, message="Card unavailable.")
 
 
 def _review_hybrid_topup(

@@ -66,6 +66,7 @@ from .settlements import (
 )
 from .transfers import (
     approve_transfer,
+    live_manual_cards_enabled,
     reject_libyana_topup_telegram,
     reveal_libyana_card,
     review_transfer,
@@ -697,13 +698,20 @@ class WalletAdminPilotView(WalletAdminPrivateView):
         if not serializer.is_valid():
             raise ValidationError({"detail": "Invalid financial action."})
         d = serializer.validated_data
-        if wallet_production_environment() and d["action"] not in (
-            "complete_refund",
-            "review_transfer",
-            "approve_transfer",
-            "request_batch",
-            "approve_batch",
-            "issue_batch",
+        live_card_actions = ("reveal_card", "review_card", "reject_card")
+        live_card_allowed = d["action"] in live_card_actions and live_manual_cards_enabled()
+        if (
+            wallet_production_environment()
+            and not live_card_allowed
+            and d["action"]
+            not in (
+                "complete_refund",
+                "review_transfer",
+                "approve_transfer",
+                "request_batch",
+                "approve_batch",
+                "issue_batch",
+            )
         ):
             raise ValidationError("This funding action is not enabled for the live wallet.")
         try:

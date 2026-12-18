@@ -1225,6 +1225,70 @@ class LibyanaHybridAutoPayTests(TestCase):
         self.assertEqual(topup.card_ciphertext, "")
         self.assertEqual(WalletEntry.objects.filter(wallet__account=self.account).count(), 1)
 
+    @override_settings(
+        WALLET2_LIBYANA_DEMO_CARDS_ENABLED=True,
+        WALLET2_CODE_HMAC_KEY=uuid4().hex,
+    )
+    def test_card_reveal_from_admin_and_telegram_is_private(self) -> None:
+        from apps.payments.telegram import (
+            TelegramCallbackError,
+            parse_callback_data,
+            parse_topup_callback_data,
+            topup_action_keyboard,
+        )
+        from apps.payments.telegram_actions import TelegramAuthorizationError
+
+        from .transfers import request_libyana_card
+
+        code = str(10**12 + 42)
+        with patch("apps.wallet2.transfers.notify_libyana_topup_created"):
+            topup = request_libyana_card(
+                account_id=self.account.pk,
+                authenticated_user_id=self.student.pk,
+                code=code,
+                amount_millimes=10000,
+                idempotency_key="card-reveal-test-01",
+            )
+        keyboard = topup_action_keyboard(topup.pk, card=True)
+        data = keyboard["inline_keyboard"][0][0]["callback_data"]
+        self.assertEqual(parse_topup_callback_data(data), ("reveal", topup.pk))
+        with self.assertRaises(TelegramCallbackError):
+            parse_callback_data(data)
+        self.assertNotIn(code, json.dumps(keyboard))
+        callback = {
+            "id": "card-reveal",
+            "from": {"id": "777001"},
+            "data": data,
+            "message": {"message_id": 888, "chat": {"id": "-100999888"}},
+        }
+        with patch("apps.payments.telegram_actions.answer_callback_query") as answer:
+            with self.assertRaises(TelegramAuthorizationError):
+                handle_callback_query(callback_query={**callback, "from": {"id": "777002"}})
+            answer.assert_not_called()
+            with patch("apps.wallet2.transfers.live_manual_cards_enabled", return_value=True):
+                outcome = handle_callback_query(callback_query=callback)
+            self.assertFalse(outcome.changed)
+            self.assertNotIn(code, outcome.message)
+            answer.assert_called_once_with(
+                callback_query_id="card-reveal", text=f"رقم الكرت: {code}", alert=True
+            )
+        topup.refresh_from_db()
+        self.assertEqual(topup.status, "pending")
+        self.assertFalse(WalletEntry.objects.filter(wallet__account=self.account).exists())
+
+        client = APIClient()
+        client.force_authenticate(self.operator_a)
+        payload = {"action": "reveal_card", "topup_id": str(topup.pk), "attested": True}
+        with patch("apps.wallet2.admin_views.wallet_production_environment", return_value=True):
+            with patch("apps.wallet2.admin_views.live_manual_cards_enabled", return_value=False):
+                refused = client.post("/api/v1/wallet-admin-pilot", payload, format="json")
+            self.assertEqual(refused.status_code, 400)
+            with patch("apps.wallet2.admin_views.live_manual_cards_enabled", return_value=True):
+                response = client.post("/api/v1/wallet-admin-pilot", payload, format="json")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["code"], code)
+            self.assertIn("no-store", response["Cache-Control"])
+
     def test_matched_transfer_sends_notification_without_approval(self) -> None:
         from .libyana_autopay import notify_matched_libyana_transfer
 

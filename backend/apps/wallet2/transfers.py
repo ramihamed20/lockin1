@@ -390,7 +390,9 @@ def request_libyana_card(
 
 @sensitive_variables("raw")
 @transaction.atomic
-def reveal_libyana_card(*, actor_id: UUID, topup_id: UUID) -> str:
+def reveal_libyana_card(
+    *, actor_id: UUID, topup_id: UUID, source: str = "wallet2.admin_panel"
+) -> str:
     _enabled()
     actor = _operator(actor_id)
     account_id = TransferTopup.objects.values_list("account_id", flat=True).get(pk=topup_id)
@@ -421,7 +423,7 @@ def reveal_libyana_card(*, actor_id: UUID, topup_id: UUID) -> str:
         action="wallet3.manual_card_revealed",
         target_type="transfer_topup",
         target_id=str(topup.pk),
-        source="wallet2.admin_panel",
+        source=source,
     )
     return result
 

@@ -230,7 +230,7 @@ def format_libyana_topup_telegram_text(topup: TransferTopup) -> str:
                 f"{topup.amount_millimes % 1000:03d} LYD",
                 f"Request: #{topup.pk}",
                 (
-                    "افتح المركز المالي واعرض الكرت واشحنه فعليًا، ثم أكد النجاح هنا."
+                    "اضغط عرض رقم الكرت، واشحنه فعليًا وتحقق من قيمته، ثم أكد النجاح هنا."
                     if production_libyana_sms_environment()
                     else "بانتظار التحقق اليدوي في المركز المالي. "
                     "رمز الكرت محفوظ مشفرًا وليس في Telegram."
@@ -282,6 +282,7 @@ def notify_libyana_topup_created(topup_id: UUID) -> None:
             text=text,
             allow_buttons=(bool(topup.card_digest) and production_libyana_sms_environment())
             or (not topup.card_digest and not wallet_production_environment()),
+            card=bool(topup.card_digest),
         )
         if message_id is not None:
             TransferTopup.objects.filter(pk=topup.pk).update(
