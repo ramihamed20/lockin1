@@ -85,13 +85,15 @@ function claimCelebration(id) {
 export default function WalletPilot() {
   const { locale, direction } = useI18n();
   const ar = locale === "ar";
-  const t = walletLiveEnabled ? {
+  const t = { ...(walletLiveEnabled ? {
     ...langs[ar ? "ar" : "en"],
     preview: ar ? "رصيد المحفظة" : "Wallet balance",
     transferStart: ar ? "إنشاء طلب شحن" : "Create top-up request",
     transferTest: ar ? "حوّل فقط إلى الرقم الظاهر بعد إنشاء الطلب." : "Transfer only to the displayed number after creating a request.",
     libyanaHint: ar ? "أدخل 13 رقمًا من كرت ليبيانا وقيمته. الطلب يخضع للتحقق اليدوي." : "Enter the 13-digit card and its face value. Requests require manual review.",
-  } : langs[ar ? "ar" : "en"];
+  } : langs[ar ? "ar" : "en"]),
+    nightPending: ar ? "قُبل الكرت مؤقتًا للدراسة، بانتظار التحقق من الشحن." : "Card temporarily accepted for study access, pending redemption.",
+  };
   const [searchParams] = useSearchParams();
   const { state: checkoutState } = useLocation();
   const navigate = useNavigate();
@@ -241,12 +243,12 @@ export default function WalletPilot() {
     setBusy(true);
     setMessage("");
     try {
-      await walletApi.action(cardAttempt.current.body, cardAttempt.current.key);
+      const result = await walletApi.action(cardAttempt.current.body, cardAttempt.current.key);
       cardAttempt.current = null;
       setCode("");
       setCardValue("");
       setPanel("");
-      setMessage("cardPending");
+      setMessage(result?.night_accepted ? "nightPending" : "cardPending");
       summary.reload();
     } catch (error) {
       if ([400, 403, 404, 409].includes(error?.status)) cardAttempt.current = null;
@@ -301,6 +303,10 @@ export default function WalletPilot() {
           <button className="wallet-icon-button" type="button" aria-label={t.refresh} aria-busy={summary.refreshing} disabled={summary.refreshing || busy} onClick={summary.reload}><RefreshCw className="wallet-refresh-icon" size={18} aria-hidden="true" /></button>
         </div>
         <strong className="wallet-amount" dir="ltr">{walletAmount(data.balance_millimes, ar)}</strong>
+        {BigInt(data.night_available_millimes || 0) > 0n && <p>
+          {ar ? "رصيد مؤقت للاشتراك فقط: " : "Temporary subscription credit only: "}
+          <bdi>{walletAmount(data.night_available_millimes, ar)}</bdi>
+        </p>}
         <div className="wallet-hero-actions">
           <button ref={topupButton} className="btn btn-primary" type="button" aria-expanded={panel === "topup"} disabled={!data.can_redeem || busy || uncertain} onClick={() => openPanel("topup")}>
             <Plus className="wallet-action-turn wallet-topup-turn" size={18} aria-hidden="true" />{t.topup}

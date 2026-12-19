@@ -154,6 +154,24 @@ export default function WalletFinanceReports({ kind }) {
     }
   }
 
+  async function toggleNight() {
+    if (switchBusy || !window.confirm(locale === "ar"
+      ? "تغيير الوضع الليلي؟ القبول مؤقت ولا يثبت استلام الأموال."
+      : "Change night mode? Temporary acceptance does not confirm receipt of funds.")) return;
+    setSwitchBusy(true);
+    setSwitchNotice("");
+    try {
+      await request(walletAdminPath + "/gateway", {
+        method: "POST", body: {
+          action: "toggle_night", enabled: !result.night_mode.enabled,
+          reason: "Night mode operator switch", attested: true,
+        }, retryable: false, allowOfflineQueue: false,
+      });
+      refresh();
+    } catch { setSwitchNotice(copy.switchFailed); }
+    finally { setSwitchBusy(false); }
+  }
+
   async function cardAction(item, action) {
     if (cardBusy) return;
     if (action !== "reveal_card" && !window.confirm(copy.cardConfirm)) return;
@@ -253,6 +271,15 @@ export default function WalletFinanceReports({ kind }) {
         </form>}
       </section>}
 
+      {result.night_mode?.available && <section className="wallet-panel">
+        <h3>{locale === "ar" ? "الوضع الليلي" : "Night mode"}</h3>
+        <p>{locale === "ar" ? "قبول مؤقت للكروت فقط، لمدة تصل إلى 12 ساعة. الرصيد الحقيقي يضاف بعد الشحن." : "Temporary card acceptance for up to 12 hours. Real credit only after redemption."}</p>
+        <strong>{result.night_mode.enabled ? copy.runtimeOn : copy.runtimeOff}</strong>
+        {result.night_mode.can_toggle && <button type="button" disabled={switchBusy} onClick={toggleNight}>
+          {result.night_mode.enabled ? (locale === "ar" ? "إيقاف" : "Disable") : (locale === "ar" ? "تفعيل" : "Enable")}
+        </button>}
+        {switchNotice && <p role="status">{switchNotice}</p>}
+      </section>}
       <h3>{copy.stats}</h3>
       {Object.keys(result.last_seven_days).length ? <ul className="wallet-list">
         {Object.entries(result.last_seven_days).map(([status, count]) => <li key={status}>
@@ -277,12 +304,13 @@ export default function WalletFinanceReports({ kind }) {
       {cardNotice && <p role="alert">{cardNotice}</p>}
       {!result.pending_payments?.length ? <p>{copy.empty}</p> : <ul className="wallet-list">
         {result.pending_payments.map(item => <li key={item.id}>
-          <div><strong>{item.name}</strong><small><bdi>{item.id}</bdi></small>
+          <div><strong>{item.name}</strong>{item.username && <small><bdi>{item.username}</bdi></small>}<small><bdi>{item.id}</bdi></small>
             <small>{item.is_card ? copy.cardTitle : item.within_auto_window ? copy.autoWindowActive : copy.autoWindowExpired}</small>
+            {item.night_card && <small>{locale === "ar" ? "قبول ليلي مؤقت" : "Night card · provisional"}</small>}
             {item.is_card && result.can_manage && item.owner_id !== result.actor_id && <div>
               {item.status === "pending" && <>
                 <button type="button" disabled={cardBusy} onClick={() => cardShown?.id === item.id ? setCardShown(null) : cardAction(item, "reveal_card")}>{cardShown?.id === item.id ? copy.cardHide : copy.revealCard}</button>
-                {cardShown?.id === item.id && <><code dir="ltr">{cardShown.code}</code><button type="button" disabled={cardBusy} onClick={() => cardAction(item, "review_card")}>{copy.confirmCard}</button></>}
+                {cardShown?.id === item.id && <><code dir="ltr">{cardShown.code}</code><button type="button" disabled={cardBusy} onClick={() => cardAction(item, item.night_direct_confirm ? "confirm_night_card" : "review_card")}>{copy.confirmCard}</button></>}
                 <button type="button" disabled={cardBusy} onClick={() => cardAction(item, "reject_card")}>{copy.rejectCard}</button>
               </>}
               {item.status === "review" && item.reviewed_by !== result.actor_id && <button type="button" disabled={cardBusy} onClick={() => cardAction(item, "approve_transfer")}>{copy.approveCard}</button>}

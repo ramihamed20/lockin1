@@ -86,6 +86,9 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
   const otherPlans = catalogOffers.filter(({ plan }) => !quotedPlans.has(plan.id));
   const total = BigInt(quote?.amount_millimes ?? 0);
   const balance = BigInt(summary?.balance_millimes ?? 0);
+  const nightBalance = BigInt(summary?.night_available_millimes ?? 0);
+  const canNight = quote && nightBalance >= total && total > 0n &&
+    ["new", "trial_conversion", "installments", "trial_installments"].includes(quote.mode);
   const walletShare = method === "wallet" ? total : method === "split" ? walletMillimes(contribution) : 0n;
   const codesShare = walletShare < total ? total - walletShare : 0n;
   const usingCodes = method !== "wallet";
@@ -147,6 +150,32 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
         setUncertain(true);
         setError(t("تعذّر تأكيد النتيجة. أعد المحاولة بنفس البيانات للتحقق.", "The result could not be confirmed. Retry with the same details to check the payment."));
       }
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function useNightCredit() {
+    if (!canNight || running.current || !window.confirm(t(
+      "تفعيل وصول مؤقت للدراسة؟ سيتم الدفع تلقائيًا إذا نجحت تعبئة الكروت، وإلغاء الوصول إذا رُفضت.",
+      "Activate temporary study access? Payment completes if the cards are redeemed; rejection removes temporary access."
+    ))) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await walletApi.action({
+        ...quoteAction(quote), action: "night_purchase", night_mode: quote.mode,
+      }, generateIdempotencyKey());
+      if (!["pending", "paid"].includes(result.status)) throw new Error("Night access unavailable");
+      setSelection("");
+      goTo(0);
+      setRefresh(value => value + 1);
+      onPaid();
+    } catch {
+      setError(t("تعذر تأكيد الوصول المؤقت. حدّث الصفحة للتحقق.", "Temporary access could not be confirmed. Refresh to check."));
+      setRefresh(value => value + 1);
     } finally {
       running.current = false;
       setBusy(false);
@@ -225,6 +254,11 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
         {subscription?.current_period_ends_at && <time dateTime={subscription.current_period_ends_at}>{date(subscription.current_period_ends_at)}</time>}
       </div>}
 
+      {summary?.night_purchase && <section className="checkout-step-panel" role="status">
+        <h2>{t("وصول مؤقت بانتظار شحن الكروت", "Temporary access pending card redemption")}</h2>
+        <p>{summary.night_purchase.title} · {t("حتى", "Until")} {new Date(summary.night_purchase.expires_at).toLocaleString(locale)}</p>
+        <Link className="btn btn-primary" to="/dashboard">{t("العودة للدراسة", "Back to studying")}</Link>
+      </section>}
       {loadError ? <div className="checkout-step-panel" role="alert"><p>{t("تعذّر تحميل العروض.", "Unable to load subscription offers.")}</p><button className="btn btn-soft" onClick={() => setRefresh(value => value + 1)}>{t("أعد المحاولة", "Retry")}</button></div>
         : !summary ? <p className="checkout-step-panel" role="status">{t("جارٍ تحميل الاشتراكات…", "Loading subscriptions…")}</p>
         : receipt ? <div className="checkout-grid checkout-animate">
@@ -336,6 +370,9 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
                 {walletShare > balance && <p className="form-alert error" role="status">{t("رصيد المحفظة أقل من المبلغ المختار.", "Your wallet balance is below the selected amount.")}</p>}
               </div>
               {!!error && <p className="form-alert error" role="alert">{error}</p>}
+              {canNight && <button className="btn btn-soft" type="button" disabled={busy} onClick={useNightCredit}>
+                {t("تفعيل الاشتراك مؤقتًا بالكروت المعلقة", "Activate with pending cards")}
+              </button>}
               <div className="checkout-actions">
                 <button className="btn btn-soft" type="button" onClick={() => goTo(0)}><Back size={17} aria-hidden="true" />{t("رجوع", "Back")}</button>
                 <button className="btn btn-primary" type="submit" disabled={!ready}>{t("مراجعة الفاتورة", "Review invoice")}<Forward size={17} aria-hidden="true" /></button>
