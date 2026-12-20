@@ -353,6 +353,12 @@ def purchase_subscription(
             or subscription.revision != expected_revision
         ):
             raise WalletUnavailable("Trial quote or subscription state changed.")
+    elif (
+        len(live) == 1
+        and live[0].status == Subscription.Status.PENDING
+        and live[0].provisional_payment_id is None
+    ):
+        subscription = live[0]
     elif live or conversion_trial(account=account, live=live, lock=True):
         raise WalletUnavailable("Use an explicit renewal quote or existing checkout.")
     price = active_libyana_price_for_plan(
@@ -487,7 +493,14 @@ def purchase_subscription(
         subscription.trial_plan_version_id = subscription.plan_version_id
         subscription.plan_version = price.plan_version
         subscription.save(update_fields=["trial_plan_version", "plan_version", "updated_at"])
-    elif upgrade or (renewing and subscription.plan_version_id != price.plan_version_id):
+    elif (
+        upgrade
+        or (renewing and subscription.plan_version_id != price.plan_version_id)
+        or (
+            subscription.status == Subscription.Status.PENDING
+            and subscription.plan_version_id != price.plan_version_id
+        )
+    ):
         subscription.plan_version = price.plan_version
         subscription.save(update_fields=["plan_version", "updated_at"])
     payment, created = create_payment(

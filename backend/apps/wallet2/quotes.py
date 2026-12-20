@@ -58,16 +58,22 @@ def _is_effectively_expired(sub: Subscription, now: Any) -> bool:
 def checkout_quotes_with_reason(
     user: User, account: SubscriptionAccount | None
 ) -> tuple[list[dict[str, Any]], str | None]:
-    if not account:
+    if account is None:
+        if SubscriptionAccount.objects.filter(
+            primary_user=user,
+            kind=SubscriptionAccount.Kind.INDIVIDUAL,
+        ).exists():
+            return [], "account_unavailable"
+    elif account.status != SubscriptionAccount.Status.ACTIVE:
         return [], "account_unavailable"
     if free_access_ends_at(user) is not None:
         return [], "free_access_active"
-    if (
-        ManualRechargeSubmission.objects.filter(user=user, status="pending").exists()
-        or Payment.objects.filter(account=account, status__in=("pending", "initiated")).exists()
+    if ManualRechargeSubmission.objects.filter(user=user, status="pending").exists() or (
+        account is not None
+        and Payment.objects.filter(account=account, status__in=("pending", "initiated")).exists()
     ):
         return [], "pending_payment"
-    if (
+    if account is not None and (
         Refund.objects.filter(
             payment__account=account, status__in=("requested", "pending")
         ).exists()
@@ -78,12 +84,20 @@ def checkout_quotes_with_reason(
     ):
         return [], "pending_refund"
     now = timezone.now()
-    live = list(
-        account.subscriptions.filter(
-            status__in=("pending", "trialing", "active", "grace", "suspended")
+    live = (
+        list(
+            account.subscriptions.filter(
+                status__in=("pending", "trialing", "active", "grace", "suspended")
+            )
         )
+        if account is not None
+        else []
     )
-    agreements = list(InstallmentAgreement.objects.filter(account=account, status="active")[:2])
+    agreements = (
+        list(InstallmentAgreement.objects.filter(account=account, status="active")[:2])
+        if account is not None
+        else []
+    )
     sub: Subscription | None
     if agreements:
         if (
@@ -134,12 +148,16 @@ def checkout_quotes_with_reason(
         ], None
     if len(live) > 1:
         return [], "subscription_conflict"
-    trial = conversion_trial(account=account, live=live)
+    trial = conversion_trial(account=account, live=live) if account is not None else None
     if trial is not None:
         sub = trial
     elif live:
         candidate = live[0]
-        sub = None if _is_effectively_expired(candidate, now) else candidate
+        orphaned_pending = (
+            candidate.status == Subscription.Status.PENDING
+            and candidate.provisional_payment_id is None
+        )
+        sub = None if (orphaned_pending or _is_effectively_expired(candidate, now)) else candidate
     else:
         sub = None
     if sub and not trial:
@@ -168,6 +186,8 @@ def checkout_quotes_with_reason(
         )
         .exclude(failure_code=PARTIAL_COLLECTION_FAILURE_CODE)
         .exists()
+        if account is not None
+        else False
     )
     for plan in Plan.objects.filter(
         status=Plan.Status.ACTIVE,

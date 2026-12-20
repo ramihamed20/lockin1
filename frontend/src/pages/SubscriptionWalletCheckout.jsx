@@ -167,6 +167,7 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
       "This subscription is suspended. Contact support before paying.": t("الاشتراك موقوف", "Subscription suspended"),
       "Early renewal is available during the final seven days only.": t("يتاح التجديد آخر 7 أيام", "Available in final 7 days"),
       "This term has already ended.": t("انتهت هذه الفترة", "Term ended"),
+      "Your program is free for now, so no payment is needed.": t("مشمول بالوصول المجاني", "Included in free access"),
     }[price?.purchase_blocked_reason];
     if (blocked) return blocked;
     if (summary?.checkout_unavailable_reason === "pending_payment") return t("بانتظار مراجعة الدفعة", "Awaiting payment review");

@@ -22,6 +22,7 @@ from apps.invoices.models import Invoice
 from apps.payments.models import Payment
 from apps.refunds.models import RefundClaim
 from apps.subscriptions.models import SubscriptionAccount
+from apps.subscriptions.services import get_or_create_individual_account
 from apps.system_configuration.models import ConfigurationEntry
 from apps.system_configuration.services import get_configuration_value
 from platform_core.network import client_ip
@@ -301,8 +302,15 @@ class WalletPilotView(WalletPrivateView):
         )
         bank_enabled = bank_statements_enabled()
         demo_cards = getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False) is True
+        has_inactive_account = (
+            account is None
+            and SubscriptionAccount.objects.filter(
+                primary_user=user,
+                kind=SubscriptionAccount.Kind.INDIVIDUAL,
+            ).exists()
+        )
         can_purchase = bool(
-            account
+            not has_inactive_account
             and getattr(settings, "WALLET2_CHECKOUT_ENABLED", False)
             and not (wallet and wallet.frozen)
         )
@@ -450,7 +458,14 @@ class WalletPilotView(WalletPrivateView):
         _budget(request, user)
         account = _account(user)
         if account is None:
-            raise NotFound()
+            if SubscriptionAccount.objects.filter(
+                primary_user=user,
+                kind=SubscriptionAccount.Kind.INDIVIDUAL,
+            ).exists():
+                raise NotFound()
+            account = get_or_create_individual_account(user=user)
+            if account.status != SubscriptionAccount.Status.ACTIVE:
+                raise NotFound()
         serializer = ActionSerializer(data=request.data)
         if not serializer.is_valid():
             raise ValidationError({"detail": "Invalid wallet request."})

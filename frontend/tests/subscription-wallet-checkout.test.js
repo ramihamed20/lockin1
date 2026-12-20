@@ -57,6 +57,7 @@ test("wallet checkout maps purchase_blocked_reason on non-quoted catalog cards",
   assert.match(walletCheckoutSource, /Finish paying your current installments before changing plan\./);
   assert.match(walletCheckoutSource, /Early renewal is available during the final seven days only\./);
   assert.match(walletCheckoutSource, /This term has already ended\./);
+  assert.match(walletCheckoutSource, /Your program is free for now, so no payment is needed\./);
 });
 
 test("Subscription.jsx includes Benghazi and Tripoli plan copy for Arabic and English", () => {
