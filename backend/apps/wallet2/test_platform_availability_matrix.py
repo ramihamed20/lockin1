@@ -347,9 +347,12 @@ class PlatformWideSubscriptionAvailabilityMatrixTests(APITestCase):
             user, account, wallet = self.make_user("orphaned-pending@example.test")
             if account is None or wallet is None:
                 self.fail("Expected account and wallet")
+            version = Plan.objects.get(code="dentistry_pre_midterm").current_version
+            if version is None:
+                self.fail("Expected a published pre-midterm plan version")
             pending_sub = Subscription.objects.create(
                 account=account,
-                plan_version=Plan.objects.get(code="dentistry_pre_midterm").current_version,
+                plan_version=version,
                 status=Subscription.Status.PENDING,
                 status_reason="awaiting_payment",
             )
