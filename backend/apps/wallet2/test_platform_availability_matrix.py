@@ -202,9 +202,7 @@ class PlatformWideSubscriptionAvailabilityMatrixTests(APITestCase):
                     )
         return buyable
 
-    def wallet_buyable_map(
-        self, user: User
-    ) -> tuple[dict[str, tuple[int, bool]], str | None]:
+    def wallet_buyable_map(self, user: User) -> tuple[dict[str, tuple[int, bool]], str | None]:
         self.client.force_authenticate(user=user)
         res = self.client.get(self.wallet_path)
         self.assertEqual(res.status_code, 200)
@@ -319,9 +317,7 @@ class PlatformWideSubscriptionAvailabilityMatrixTests(APITestCase):
                                     any(c.startswith("dentistry_") for c in wallet_map)
                                 )
                             else:
-                                self.assertFalse(
-                                    any(c.startswith("benghazi_") for c in wallet_map)
-                                )
+                                self.assertFalse(any(c.startswith("benghazi_") for c in wallet_map))
                             # Manual checkout accepts one eligible plan cleanly.
                             sample_code = sorted(expected_codes)[0]
                             price = active_libyana_price_for_plan(
@@ -373,7 +369,7 @@ class PlatformWideSubscriptionAvailabilityMatrixTests(APITestCase):
                     plan_id=Plan.objects.get(code="dentistry_post_midterm").pk,
                     quoted_price_id=Price.objects.get(pk=post_q["price_id"]).pk,
                     quoted_millimes=int(post_q["amount_millimes"]),
-                    idempotency_key="orphaned-pending-buy-001",
+                    idempotency_key=uuid4().hex,
                 )
                 self.assertEqual(result.subscription_id, pending_sub.pk)
             pending_sub.refresh_from_db()

@@ -489,7 +489,7 @@ class SubscriptionAvailabilityAndCheckoutTests(APITestCase):
                 plan_id=Plan.objects.get(code="benghazi_dentistry_final").pk,
                 quoted_price_id=Price.objects.get(pk=final_quote["price_id"]).pk,
                 quoted_millimes=60_000,
-                idempotency_key="benghazi-final-transition-001",
+                idempotency_key=uuid4().hex,
                 renewal_subscription_id=sub.pk,
                 expected_revision=sub.revision,
             )

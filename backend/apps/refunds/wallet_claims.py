@@ -217,15 +217,19 @@ def wallet_refund_access(
                 Subscription.Status.CANCELLED,
             ):
                 raise ValueError("Wallet purchase needs a verified access restoration.")
-            if other.exclude(installment_agreement_id=agreement.pk).filter(
-                created_at__gte=payment.created_at,
-                status__in=(
-                    Payment.Status.INITIATED,
-                    Payment.Status.PENDING,
-                    Payment.Status.SUCCEEDED,
-                    Payment.Status.PARTIALLY_REFUNDED,
-                ),
-            ).exists():
+            if (
+                other.exclude(installment_agreement_id=agreement.pk)
+                .filter(
+                    created_at__gte=payment.created_at,
+                    status__in=(
+                        Payment.Status.INITIATED,
+                        Payment.Status.PENDING,
+                        Payment.Status.SUCCEEDED,
+                        Payment.Status.PARTIALLY_REFUNDED,
+                    ),
+                )
+                .exists()
+            ):
                 raise ValueError("A later purchase needs separate access reconciliation.")
             return _restored_period(
                 payment=payment,
