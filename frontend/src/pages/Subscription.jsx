@@ -199,7 +199,9 @@ const PLAN_COPY = {
   dentistry_full_year: { en: ["Full year", "Access until 21 May 2027"], ar: ["العام الكامل", "اشتراك حتى 21 مايو 2027"] },
   tripoli_y2_questions_pre: { en: ["Questions only — pre-midterm", "Tripoli Dentistry Year 2: questions and review until 25 January 2027"], ar: ["الأسئلة فقط — قبل النصفي", "طب أسنان طرابلس سنة ثانية: الأسئلة والمراجعة حتى 25 يناير 2027"] },
   tripoli_y2_questions_post: { en: ["Questions only — post-midterm", "Tripoli Dentistry Year 2: questions and review until 21 May 2027"], ar: ["الأسئلة فقط — بعد النصفي", "طب أسنان طرابلس سنة ثانية: الأسئلة والمراجعة حتى 21 مايو 2027"] },
-  tripoli_y2_questions_year: { en: ["Questions only — full year", "Tripoli Dentistry Year 2: questions and review until 21 May 2027"], ar: ["الأسئلة فقط — العام الكامل", "طب أسنان طرابلس سنة ثانية: الأسئلة والمراجعة حتى 21 مايو 2027"] }
+  tripoli_y2_questions_year: { en: ["Questions only — full year", "Tripoli Dentistry Year 2: questions and review until 21 May 2027"], ar: ["الأسئلة فقط — العام الكامل", "طب أسنان طرابلس سنة ثانية: الأسئلة والمراجعة حتى 21 مايو 2027"] },
+  benghazi_dentistry_midterm: { en: ["Midterm", "Benghazi Dentistry access until 30 April 2027"], ar: ["النصفي", "اشتراك بنغازي حتى 30 أبريل 2027"] },
+  benghazi_dentistry_final: { en: ["Final", "Benghazi Dentistry access until 6 August 2027"], ar: ["النهائي", "اشتراك بنغازي حتى 6 أغسطس 2027"] }
 };
 
 function priceBadge(price, t) {

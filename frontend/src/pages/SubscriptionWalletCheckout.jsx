@@ -101,9 +101,77 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
   const invoice = receipt || { title: quote?.title, walletShare, codesShare: usingCodes ? codesShare : 0n, total };
   const labels = [t("الاشتراك", "Plan"), t("طريقة الدفع", "Payment"), t("مراجعة الفاتورة", "Review")];
   const currentName = planCopy[subscription?.plan_code]?.[locale]?.[0] || subscription?.plan_title;
-  const modeLabel = {
-    renewal: t("تجديد", "Renewal"), upgrade: t("ترقية", "Upgrade"),
-    next_installment: t("القسط التالي", "Next installment"),
+  const quoteTag = item => {
+    if (item.schedule_millimes) return t("أقساط", "Installments");
+    if (item.mode === "renewal") {
+      return subscription?.plan_code && item.plan_code !== subscription.plan_code
+        ? t("فترة تالية", "Next term")
+        : t("تجديد", "Renewal");
+    }
+    return {
+      upgrade: t("ترقية", "Upgrade"),
+      next_installment: t("القسط التالي", "Next installment"),
+    }[item.mode] || "";
+  };
+  const unavailableMessage = {
+    already_covered: t(
+      "اشتراكك الحالي يغطي جميع الخطط المتاحة لهذه الفترة بالفعل.",
+      "Your current subscription already covers all available plans for this term."
+    ),
+    pending_payment: t(
+      "لديك دفعة قيد المراجعة حاليًا. ستظهر العروض فور الانتهاء من مراجعتها.",
+      "You already have a payment pending review. Offers will become available once it is resolved."
+    ),
+    pending_refund: t(
+      "لديك طلب استرداد مفتوح قيد المراجعة. لا يمكن إتمام شراء جديد قبل إغلاق الطلب.",
+      "You have an open refund request under review. New purchases are paused until it is resolved."
+    ),
+    active_installments: t(
+      "أكمل سداد أقساط اشتراكك الحالي أولًا قبل شراء خطة أخرى.",
+      "Finish paying your current installments before purchasing another plan."
+    ),
+    subscription_suspended: t(
+      "اشتراكك الحالي موقوف مؤقتًا. يرجى التواصل مع الدعم قبل إتمام دفع جديد.",
+      "Your current subscription is suspended. Contact support before making a new payment."
+    ),
+    free_access_active: t(
+      "حسابك يتمتع حاليًا بالوصول المجاني المفعّل لبرنامجك الدراسي، ولا حاجة للاشتراك الآن.",
+      "Your program currently includes free access, so no paid subscription is needed right now."
+    ),
+    wallet_frozen: t(
+      "محفظتك مجمّدة حاليًا. يرجى التواصل مع الدعم للمساعدة.",
+      "Your wallet is currently frozen. Contact support for assistance."
+    ),
+    early_renewal_window: t(
+      "يتاح التجديد المبكر لخطتك الحالية خلال الأيام السبعة الأخيرة قبل الانتهاء فقط.",
+      "Early renewal for your current plan is available during the final seven days only."
+    ),
+    cancellation_scheduled: t(
+      "تم جدولة إلغاء اشتراكك الحالي بنهاية فترته. يمكنك الاشتراك مجددًا بعد انتهائها.",
+      "Your current subscription is scheduled to end at period close. You can subscribe again once it ends."
+    ),
+    checkout_disabled: t(
+      "الدفع من المحفظة غير متاح مؤقتًا حاليًا.",
+      "Wallet checkout is temporarily unavailable."
+    ),
+  }[summary?.checkout_unavailable_reason] || t(
+    "لا توجد عروض متاحة لحسابك حاليًا.",
+    "There are no available offers for your account."
+  );
+  const otherPlanStatus = (plan, price) => {
+    if (plan.code === subscription?.plan_code) return t("اشتراكك الحالي", "Your current plan");
+    const blocked = {
+      "Your current subscription already covers this term.": t("مغطّى باشتراكك الحالي", "Covered by your current plan"),
+      "Finish paying your current installments before changing plan.": t("أكمل الأقساط الحالية أولًا", "Finish current installments first"),
+      "Pay the installment that is due before buying another plan.": t("ادفع القسط المستحق أولًا", "Pay due installment first"),
+      "This subscription is suspended. Contact support before paying.": t("الاشتراك موقوف", "Subscription suspended"),
+      "Early renewal is available during the final seven days only.": t("يتاح التجديد آخر 7 أيام", "Available in final 7 days"),
+      "This term has already ended.": t("انتهت هذه الفترة", "Term ended"),
+    }[price?.purchase_blocked_reason];
+    if (blocked) return blocked;
+    if (summary?.checkout_unavailable_reason === "pending_payment") return t("بانتظار مراجعة الدفعة", "Awaiting payment review");
+    if (summary?.checkout_unavailable_reason === "pending_refund") return t("بانتظار مراجعة الاسترداد", "Awaiting refund review");
+    return t("غير متاح للشراء الآن", "Purchase currently unavailable");
   };
 
   function selectPlan(item) {
@@ -256,16 +324,17 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
           {step === 0 && <section className="checkout-animate">
             <div className="checkout-heading-row"><h2 tabIndex={-1} ref={heading}>{t("متاح للدفع الآن", "Available to pay now")}</h2>
               <span>{t("رصيد المحفظة", "Wallet balance")} <bdi>{money(balance)}</bdi></span></div>
-            {!quotes.length ? <p className="checkout-step-panel">{t("لا توجد عروض متاحة لحسابك حاليًا.", "There are no available offers for your account.")}</p>
+            {!quotes.length ? <p className="checkout-step-panel" role="status">{unavailableMessage}</p>
               : <div className="checkout-plans">{quotes.map(item => {
                 const plan = planCopy[item.plan_code]?.[locale];
                 const installment = item.schedule_millimes;
+                const tag = quoteTag(item);
                 const title = plan?.[0] || item.title;
                 const description = plan?.[1] || item.description || (item.term_ends_at ? t("الوصول حتى ", "Access until ") + date(item.term_ends_at) : "");
                 return <article className="checkout-plan" key={quoteKey(item)}>
                   <div className="checkout-plan-top">
                     <span className="checkout-plan-icon"><BookOpen size={20} aria-hidden="true" /></span>
-                    {(installment || modeLabel[item.mode]) && <span className="checkout-plan-tag">{installment ? t("أقساط", "Installments") : modeLabel[item.mode]}</span>}
+                    {tag && <span className="checkout-plan-tag">{tag}</span>}
                   </div>
                   <div><h3>{title}</h3>{description && <p>{description}</p>}</div>
                   <div className="checkout-plan-bottom">
@@ -281,15 +350,15 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
               <div className="checkout-heading-row"><h2 id="checkout-catalog-heading">{t("باقي الاشتراكات", "Other plans")}</h2></div>
               <div className="checkout-plans">{otherPlans.map(({ plan, version, price }) => {
                 const [title, description] = planCopy[plan.code]?.[locale] || [version.title, version.description];
-                const priceLabel = new Intl.NumberFormat(locale, {
+                const priceLabel = new Intl.NumberFormat(locale === "ar" ? "ar-LY-u-nu-latn" : "en-LY", {
                   style: "currency", currency: price.currency,
+                  minimumFractionDigits: 0,
                   maximumFractionDigits: price.currency_exponent,
                 }).format(Number(price.amount_minor) / 10 ** price.currency_exponent);
                 return <article className="checkout-plan checkout-plan-preview" key={plan.id}>
                   <div className="checkout-plan-top">
                     <span className="checkout-plan-icon"><BookOpen size={20} aria-hidden="true" /></span>
-                    <span className="checkout-plan-status">{plan.code === subscription?.plan_code
-                      ? t("اشتراكك الحالي", "Your current plan") : t("غير متاح للشراء الآن", "Purchase currently unavailable")}</span>
+                    <span className="checkout-plan-status">{otherPlanStatus(plan, price)}</span>
                   </div>
                   <div><h3>{title}</h3>{description && <p>{description}</p>}</div>
                   <div className="checkout-plan-bottom"><strong><bdi>{priceLabel}</bdi></strong></div>

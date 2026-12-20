@@ -39,7 +39,7 @@ from .libyana_autopay import staging_test_auto_credit_configured
 from .libyana_sms import normalize_libyana_phone
 from .models import GatewayDevice, PeerTransfer, TransferTopup, Wallet, WalletEntry
 from .peer_transfers import peer_transfers_enabled, send_credit
-from .quotes import checkout_quotes
+from .quotes import checkout_quotes_with_reason
 from .refunds import consent_to_wallet_refund, withdraw_wallet_refund_consent
 from .services import redeem_prepaid_code
 from .settlements import bank_statements_enabled
@@ -107,6 +107,7 @@ class ActionSerializer(serializers.Serializer[Any]):
             "send_credit",
             "purchase",
             "renewal",
+            "renewal_installments",
             "upgrade",
             "installments",
             "next_installment",
@@ -169,6 +170,14 @@ class ActionSerializer(serializers.Serializer[Any]):
                 "subscription_id",
                 "expected_revision",
             },
+            "renewal_installments": {
+                "plan_id",
+                "price_id",
+                "amount_millimes",
+                "subscription_id",
+                "expected_revision",
+                "schedule_millimes",
+            },
             "upgrade": {
                 "plan_id",
                 "price_id",
@@ -203,6 +212,7 @@ class ActionSerializer(serializers.Serializer[Any]):
         if set(attrs) & funding and attrs["action"] in {
             "purchase",
             "renewal",
+            "renewal_installments",
             "upgrade",
             "installments",
             "trial_conversion",
@@ -361,6 +371,17 @@ class WalletPilotView(WalletPrivateView):
                         and not bank_selected,
                     }
                 )
+        if can_purchase:
+            quotes, unavailable_reason = checkout_quotes_with_reason(user, account)
+        else:
+            quotes = []
+            unavailable_reason = (
+                "wallet_frozen"
+                if (wallet and wallet.frozen)
+                else "checkout_disabled"
+                if not getattr(settings, "WALLET2_CHECKOUT_ENABLED", False)
+                else "account_unavailable"
+            )
         return Response(
             {
                 "test_only": not wallet_production_environment(),
@@ -370,7 +391,8 @@ class WalletPilotView(WalletPrivateView):
                 if account and peers_enabled
                 else None,
                 "can_send_credit": bool(wallet and not wallet.frozen and peers_enabled),
-                "checkout_quotes": checkout_quotes(user, account) if can_purchase else [],
+                "checkout_quotes": quotes,
+                "checkout_unavailable_reason": unavailable_reason,
                 "balance_millimes": str(wallet.balance_millimes if wallet else 0),
                 "frozen": bool(wallet and wallet.frozen),
                 "libyana_demo_cards_enabled": demo_cards,
@@ -582,7 +604,8 @@ class WalletPilotView(WalletPrivateView):
                     if "expected_revision" in data
                     else None,
                     upgrade=data["action"] == "upgrade",
-                    pay_in_installments=data["action"] in ("installments", "trial_installments"),
+                    pay_in_installments=data["action"]
+                    in ("installments", "trial_installments", "renewal_installments"),
                     expected_schedule_millimes=data.get("schedule_millimes"),
                     card_codes=tuple(data.get("card_codes", ())),
                     wallet_contribution=int(data["wallet_contribution_millimes"])
