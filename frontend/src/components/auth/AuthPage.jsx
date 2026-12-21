@@ -275,6 +275,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   // one returns, which is what a second click actually needs to read.
   const submitting = useRef(false);
   const socialRequest = useRef(null);
+  const socialTimeout = useRef(null);
   const requiresName = !completionUser || completionUser.requiredProfileFields.includes("full_name");
   const requiresCohort = !completionUser || completionUser.requiredProfileFields.includes("cohort");
   const requiresUsername = Boolean(completionUser?.usernameRequired);
@@ -350,18 +351,32 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     return () => { active = false; };
   }, []);
 
-  // Returning from a provider through the back/forward cache restores this
-  // component with its pre-redirect state, which would leave the provider
-  // button disabled and reading as unavailable.
+  // Returning from a provider (via bfcache, Back button, or switching back
+  // into a PWA after an external browser hand-off) must never leave the
+  // provider button stuck in a spinner with every control disabled.
   useEffect(() => {
-    function restoreFromCache(event) {
-      if (event.persisted) {
-        socialRequest.current = null;
-        setSocialLoading("");
+    function resetSocialHandOff() {
+      if (socialTimeout.current) {
+        window.clearTimeout(socialTimeout.current);
+        socialTimeout.current = null;
       }
+      if (!socialRequest.current) return;
+      socialRequest.current = null;
+      setSocialLoading("");
     }
-    window.addEventListener("pageshow", restoreFromCache);
-    return () => window.removeEventListener("pageshow", restoreFromCache);
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") resetSocialHandOff();
+    }
+    window.addEventListener("pageshow", resetSocialHandOff);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      if (socialTimeout.current) {
+        window.clearTimeout(socialTimeout.current);
+        socialTimeout.current = null;
+      }
+      window.removeEventListener("pageshow", resetSocialHandOff);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -490,6 +505,10 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     pendingFocus.current = "none";
     // A provider hand-off that never left this document (a cancelled or
     // restored navigation) must not leave every control disabled.
+    if (socialTimeout.current) {
+      window.clearTimeout(socialTimeout.current);
+      socialTimeout.current = null;
+    }
     socialRequest.current = null;
     setSocialLoading("");
     window.scrollTo({ top: 0 });
@@ -515,16 +534,25 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
       });
       if (socialRequest.current !== request) return;
       window.location.assign(authorizationUrl);
+      // If the browser or PWA blocks or cancels navigation without firing
+      // pageshow/visibilitychange, release the spinner so the student can retry.
+      socialTimeout.current = window.setTimeout(() => {
+        socialTimeout.current = null;
+        if (socialRequest.current !== request) return;
+        socialRequest.current = null;
+        setSocialLoading("");
+        setError(new Error(t("auth.oauthStuck")));
+      }, 12_000);
     } catch (nextError) {
       if (socialRequest.current !== request) return;
       socialRequest.current = null;
-      setError(nextError);
+      setError(normalizeAuthError(nextError, { t, mode }));
       setSocialLoading("");
     }
   }
 
   async function resendVerification() {
-    if (submitting.current || loading) return;
+    if (submitting.current || loading) return false;
     submitting.current = true;
     setLoading(true);
     setError(null);
@@ -532,8 +560,10 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
       const result = await authApi.resendVerification(form.email.trim());
       setDeliveryState(result?.email_delivery || "");
       setMessage(t("auth.verificationSent"));
+      return true;
     } catch (nextError) {
       setError(normalizeAuthError(nextError, { t, mode }));
+      return false;
     } finally {
       submitting.current = false;
       setLoading(false);
@@ -547,8 +577,8 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
       reportFieldErrors({ message: t("auth.errorRequired"), fields: { email: [t("auth.errorRequired")] }, code: "client_validation" });
       return;
     }
-    await resendVerification();
-    setVerificationPending(true);
+    const sent = await resendVerification();
+    if (sent) setVerificationPending(true);
   }
 
   /**

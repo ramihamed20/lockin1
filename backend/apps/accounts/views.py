@@ -2,7 +2,7 @@ import logging
 import smtplib
 from collections.abc import Mapping
 from datetime import timedelta
-from typing import cast
+from typing import Literal, cast
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -583,6 +583,39 @@ class OAuthProviderStatusView(APIView):
         return Response({"providers": oauth_provider_status()})
 
 
+auth_logger = logging.getLogger("lockin.auth")
+
+
+def _oauth_cookie_samesite(provider: str, *, production_cookie: bool) -> Literal["Lax", "None"]:
+    # Google returns via a top-level GET redirect (response_type=code), where
+    # SameSite=Lax is sent reliably on Safari ITP, iOS/iPadOS PWAs, and Firefox
+    # ETP (which can drop or partition SameSite=None cookies). Apple uses
+    # cross-site form_post, which requires SameSite=None in production.
+    if provider == SocialIdentity.Provider.APPLE and production_cookie:
+        return "None"
+    return "Lax"
+
+
+def _mark_no_store(response: Response | HttpResponseRedirect) -> None:
+    response["Cache-Control"] = "no-store, private"
+    response["Pragma"] = "no-cache"
+
+
+def _oauth_redirect_response(
+    url: str, *, provider: str, clear_binding_cookie: bool = True
+) -> HttpResponseRedirect:
+    response = HttpResponseRedirect(url)
+    _mark_no_store(response)
+    if clear_binding_cookie:
+        production_cookie = not settings.DEBUG
+        response.delete_cookie(
+            oauth_browser_cookie_name(),
+            path=OAUTH_BROWSER_COOKIE_PATH,
+            samesite=_oauth_cookie_samesite(provider, production_cookie=production_cookie),
+        )
+    return response
+
+
 class OAuthStartView(APIView):
     permission_classes = [AllowAny]
 
@@ -613,6 +646,7 @@ class OAuthStartView(APIView):
         except OAuthConfigurationError as error:
             raise OAuthUnavailable() from error
         response = Response({"authorization_url": authorization_url})
+        _mark_no_store(response)
         production_cookie = not settings.DEBUG
         response.set_cookie(
             oauth_browser_cookie_name(),
@@ -620,7 +654,7 @@ class OAuthStartView(APIView):
             max_age=int(settings.OAUTH_FLOW_TTL_SECONDS),
             httponly=True,
             secure=production_cookie,
-            samesite="None" if production_cookie else "Lax",
+            samesite=_oauth_cookie_samesite(provider, production_cookie=production_cookie),
             path=OAUTH_BROWSER_COOKIE_PATH,
         )
         return response
@@ -641,15 +675,25 @@ def _oauth_callback_redirect(
                 AttemptBudget(
                     callback_scope,
                     callback_fingerprint,
-                    int(settings.ACCOUNT_SENSITIVE_WINDOW_SECONDS),
-                    int(settings.ACCOUNT_SENSITIVE_SOURCE_REQUEST_LIMIT),
+                    int(settings.ACCOUNT_OAUTH_START_WINDOW_SECONDS),
+                    int(settings.ACCOUNT_OAUTH_START_SOURCE_LIMIT),
                 )
             ]
         )
         is None
     ):
-        return HttpResponseRedirect(
-            oauth_frontend_redirect(provider=provider, outcome="error", error="rate_limited")
+        auth_logger.warning(
+            "OAuth callback rate limited",
+            extra={
+                "event": "oauth.callback.failed",
+                "provider": provider,
+                "error_code": "rate_limited",
+            },
+        )
+        return _oauth_redirect_response(
+            oauth_frontend_redirect(provider=provider, outcome="error", error="rate_limited"),
+            provider=provider,
+            clear_binding_cookie=False,
         )
 
     source = cast(Mapping[str, object], payload) if isinstance(payload, Mapping) else {}
@@ -657,9 +701,20 @@ def _oauth_callback_redirect(
     state = state_value if isinstance(state_value, str) else ""
     provider_error_value = source.get("error", "")
     provider_error = provider_error_value if isinstance(provider_error_value, str) else ""
+    has_browser_cookie = bool(request.COOKIES.get(oauth_browser_cookie_name(), ""))
     if not state:
-        return HttpResponseRedirect(
-            oauth_frontend_redirect(provider=provider, outcome="error", error="flow_invalid")
+        auth_logger.warning(
+            "OAuth callback missing state",
+            extra={
+                "event": "oauth.callback.failed",
+                "provider": provider,
+                "error_code": "flow_invalid",
+                "has_browser_cookie": has_browser_cookie,
+            },
+        )
+        return _oauth_redirect_response(
+            oauth_frontend_redirect(provider=provider, outcome="error", error="flow_invalid"),
+            provider=provider,
         )
     if is_deletion_oauth_state(state):
         return _deletion_oauth_callback(
@@ -673,22 +728,43 @@ def _oauth_callback_redirect(
                 browser_binding=request.COOKIES.get(oauth_browser_cookie_name(), ""),
             )
         except OAuthFlowError:
-            return HttpResponseRedirect(
-                oauth_frontend_redirect(provider=provider, outcome="error", error="flow_invalid")
+            auth_logger.warning(
+                "OAuth callback flow invalid on provider error",
+                extra={
+                    "event": "oauth.callback.failed",
+                    "provider": provider,
+                    "error_code": "flow_invalid",
+                    "has_browser_cookie": has_browser_cookie,
+                },
+            )
+            return _oauth_redirect_response(
+                oauth_frontend_redirect(provider=provider, outcome="error", error="flow_invalid"),
+                provider=provider,
             )
         outcome = "cancelled" if provider_error == "access_denied" else "error"
-        return HttpResponseRedirect(
+        return _oauth_redirect_response(
             oauth_frontend_redirect(
                 provider=provider,
                 outcome=outcome,
                 error="" if outcome == "cancelled" else "provider_error",
-            )
+            ),
+            provider=provider,
         )
     code_value = source.get("code", "")
     code = code_value if isinstance(code_value, str) else ""
     if not code:
-        return HttpResponseRedirect(
-            oauth_frontend_redirect(provider=provider, outcome="error", error="provider_error")
+        auth_logger.warning(
+            "OAuth callback missing authorization code",
+            extra={
+                "event": "oauth.callback.failed",
+                "provider": provider,
+                "error_code": "provider_error",
+                "has_browser_cookie": has_browser_cookie,
+            },
+        )
+        return _oauth_redirect_response(
+            oauth_frontend_redirect(provider=provider, outcome="error", error="provider_error"),
+            provider=provider,
         )
     apple_user_value = source.get("user", "")
     apple_user_payload = apple_user_value if isinstance(apple_user_value, str) else ""
@@ -700,22 +776,42 @@ def _oauth_callback_redirect(
             code=code,
             apple_user_payload=apple_user_payload,
         )
-    except OAuthFlowError:
+    except OAuthFlowError as error:
         error_code = "flow_invalid"
-    except OAuthConfigurationError:
+        reason_type = type(error).__name__
+    except OAuthConfigurationError as error:
         error_code = "configuration"
-    except OAuthAccountLinkError:
+        reason_type = type(error).__name__
+    except OAuthAccountLinkError as error:
         error_code = "account_link_required"
-    except OAuthSignupRequired:
+        reason_type = type(error).__name__
+    except OAuthSignupRequired as error:
         error_code = "signup_required"
-    except OAuthRegistrationUnavailable:
+        reason_type = type(error).__name__
+    except OAuthRegistrationUnavailable as error:
         error_code = "registration_unavailable"
-    except OAuthProviderError:
+        reason_type = type(error).__name__
+    except OAuthProviderError as error:
         error_code = "provider_error"
+        reason_type = type(error).__name__
     else:
-        return HttpResponseRedirect(oauth_frontend_redirect(provider=provider, outcome="success"))
-    return HttpResponseRedirect(
-        oauth_frontend_redirect(provider=provider, outcome="error", error=error_code)
+        return _oauth_redirect_response(
+            oauth_frontend_redirect(provider=provider, outcome="success"),
+            provider=provider,
+        )
+    auth_logger.warning(
+        "OAuth callback failed",
+        extra={
+            "event": "oauth.callback.failed",
+            "provider": provider,
+            "error_code": error_code,
+            "reason_type": reason_type,
+            "has_browser_cookie": has_browser_cookie,
+        },
+    )
+    return _oauth_redirect_response(
+        oauth_frontend_redirect(provider=provider, outcome="error", error=error_code),
+        provider=provider,
     )
 
 
@@ -1045,7 +1141,10 @@ def _google_deletion_available(user: User) -> bool:
 def _deletion_oauth_redirect(outcome: str) -> HttpResponseRedirect:
     base = str(settings.PUBLIC_APP_URL).rstrip("/")
     query = urlencode({"section": "privacy", "google_deletion": outcome})
-    return HttpResponseRedirect(f"{base}/#/settings?{query}")
+    return _oauth_redirect_response(
+        f"{base}/#/settings?{query}",
+        provider=SocialIdentity.Provider.GOOGLE,
+    )
 
 
 class AccountDeletionGoogleStartView(APIView):
@@ -1077,6 +1176,7 @@ class AccountDeletionGoogleStartView(APIView):
             "action": action,
         }
         response = Response({"authorization_url": authorization_url})
+        _mark_no_store(response)
         production_cookie = not settings.DEBUG
         response.set_cookie(
             oauth_browser_cookie_name(),
@@ -1084,7 +1184,9 @@ class AccountDeletionGoogleStartView(APIView):
             max_age=int(settings.OAUTH_FLOW_TTL_SECONDS),
             httponly=True,
             secure=production_cookie,
-            samesite="None" if production_cookie else "Lax",
+            samesite=_oauth_cookie_samesite(
+                SocialIdentity.Provider.GOOGLE, production_cookie=production_cookie
+            ),
             path=OAUTH_BROWSER_COOKIE_PATH,
         )
         return response

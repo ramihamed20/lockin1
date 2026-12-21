@@ -57,8 +57,9 @@ JOBS = (
         "account_email_delivery",
         "dispatch_account_emails",
         "ACCOUNT_EMAIL_DELIVERY_INTERVAL_SECONDS",
-        60,
+        10,
         _no_options,
+        min_interval_seconds=5,
         lease_seconds=120,
     ),
     JobSpec(

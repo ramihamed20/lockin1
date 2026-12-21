@@ -136,6 +136,7 @@ const ERROR_CODE_KEYS = {
   email_link_used: "auth.emailLinkUsed",
   // The service itself.
   email_delivery_unavailable: "auth.errorEmailDelivery",
+  oauth_not_configured: "auth.oauthConfiguration",
   service_unavailable: "auth.errorServiceUnavailable"
 };
 
