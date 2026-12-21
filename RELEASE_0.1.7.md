@@ -1,8 +1,9 @@
 # Lock-in 0.1.7 — Improvements & Minor Features
 
-**Branch:** `release/0.1.7`  
+**Branch:** `0.1.7`  
 **Base:** `main`  
-**Status:** In development
+**Status:** In development  
+**Previous branch:** `release/0.1.7` (merged into `main`; changes inherited)
 
 ## Release objective
 
@@ -46,5 +47,8 @@ Record approved changes here as development progresses.
 | Change | Category | Status |
 | --- | --- | --- |
 | Release scope and development plan | Documentation | Completed |
+| Platform-wide subscription availability, academic-term transitions, and checkout parity (#174) | Bug fixes | Inherited from main |
+| Authentication, Google OAuth, email delivery, and session reliability (#175) | Bug fixes | Inherited from main |
+| Previous release promotion (#176) | Release | Merged into main |
 
 > This document defines the release direction. Specific features and fixes will be added as they are approved.
