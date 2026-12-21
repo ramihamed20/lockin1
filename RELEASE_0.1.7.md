@@ -74,6 +74,42 @@ Source: owner-provided audit of main at `1352894`. The new branch inherits later
 - Preserve existing production data, entitlement behavior, accounting and performance; no new service or resource-heavy feature without approval.
 - Owner approval is required before production release. Live smoke checks after an approved deployment are mandatory.
 
+## Open-source candidates — evaluation only (21 December 2026)
+
+Based on the supplied repository shortlist. The current frontend directly declares React 18.3.1, PDF.js, Motion, Tailwind and Workbox; the backend declares Django 5.2.20 and pypdf. None of the new candidates below appears as a direct dependency in either manifest. Check transitive dependencies, maintained release status, license/SPDX, security advisories, peer dependencies, browser support and measured cost before adopting; the shortlist's license/size claims are not independently verified.
+
+### First pilot — Focus Workspace ink (high value)
+
+- [ ] Baseline existing ink rendering, pointer capture, Apple Pencil pressure, palm rejection, eraser, zoom/rotation, scroll, undo/redo, saved annotations, offline reload and export. Prototype [perfect-freehand](https://github.com/steveruizok/perfect-freehand) as a rendering-only adapter, not a replacement of annotation storage or the reader. Compare stroke quality, latency, memory and bundle size on real iPad/iPhone and desktop. Retain the original renderer and existing annotation schema unless a migration is approved.
+- [ ] Evaluate [@cantoo/pdf-lib](https://www.npmjs.com/package/@cantoo/pdf-lib) only if current authorized PDF export has a measured gap. Reuse pypdf/PDF.js or existing export infrastructure where sufficient. Client-side export cannot bypass download permissions, content-protection rules or watermark requirements.
+
+### Second pilot — mobile UI and performance
+
+- [ ] Review [Sonner](https://github.com/emilkowalski/sonner) against existing notification/toast patterns; prefer one accessible feedback system. Payment feedback must reflect authoritative server results, not optimistic success.
+- [ ] Assess [Vaul](https://github.com/emilkowalski/vaul) only for specific problematic drawers after verifying maintenance and existing Motion-based behavior. Test scroll locks, nested drawers, focus restoration, RTL, reduced motion and iOS/PWA; do not replace all drawers.
+- [ ] Benchmark [TanStack Virtual](https://github.com/TanStack/virtual) on one genuinely long question/material list; preserve keyboard navigation, accessibility, scroll restoration, answer state and pagination.
+- [ ] Compare [Fuse.js](https://github.com/krisk/Fuse) and [FlexSearch](https://github.com/nextapps-de/flexsearch) with current search using representative Arabic/English course titles, medical terms and typo queries. Pick at most one based on observed quality, latency, index memory and bundle impact. Never send restricted catalog data to unentitled clients for indexing.
+
+### Conditional candidates — after measured need
+
+| Candidate | Decision / acceptance criteria |
+| --- | --- |
+| [cmdk](https://github.com/pacocoursey/cmdk) | Defer command palette until search/navigation improvements are validated. |
+| [number-flow](https://github.com/barvian/number-flow) | Optional polish; existing Motion may suffice. Never obscure exact wallet amounts; respect reduced motion. |
+| [idb](https://github.com/jakearchibald/idb) / [Dexie](https://github.com/dexie/Dexie.js) | Evaluate only after mapping existing IndexedDB/Workbox and offline data lifecycle; use at most one wrapper. Preserve migrations, account isolation, logout cleanup, authorized content, and conflict-safe synchronization. |
+| [uPlot](https://github.com/leeoniya/uPlot) / [Recharts](https://github.com/recharts/recharts) | Defer pending a concrete reporting requirement; existing chart code may suffice. Select at most one, lazy-load if needed, and preserve accurate financial/report data. |
+| [py-fsrs](https://github.com/open-spaced-repetition/py-fsrs) / [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) | Research/pilot with existing review history, no production scheduling switch. Evaluate per-student retention/workload and scheduling consistency; prefer one authoritative backend implementation, no client/server drift. Separate rollout and approval. |
+| [Django Silk](https://github.com/jazzband/django-silk) / [Django Debug Toolbar](https://github.com/django-commons/django-debug-toolbar) | Development/isolated staging only, after checking built-in instrumentation; no exposed profiling UI or capture of production secrets. |
+| [django-axes](https://github.com/django-commons/django-axes) | Defer until current OAuth/account rate limits are audited; avoid duplicating protections or locking out students behind shared campus NAT. |
+| [django-health-check](https://github.com/codingjoe/django-health-check) | Compare with existing health/ready, container checks and staging validators; prefer closing measured gaps without introducing redundant endpoints. |
+
+### Dependency gates
+
+- Existing release Package 1 authorization/reliability remains first overall priority; first optional feature pilot is ink. No dependency installation or repository imports are authorized by adding this shortlist.
+- Keep the modular monolith and current deployment model; no new Redis/Celery/WebSocket service for these pilots.
+- Benchmark the current implementation first; prefer native/existing code when it already solves the problem. Pin approved additions via the existing lockfile workflow, review licenses and vulnerability scans, report before/after bundle and runtime costs, and remove unsuccessful experiments.
+- Submit isolated PRs targeting `0.1.7`; do not merge or deploy without normal owner-approved staging gates.
+
 ## Release checklist
 
 - [ ] Confirm and prioritize planned improvements.
