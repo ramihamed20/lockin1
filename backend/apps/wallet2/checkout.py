@@ -18,6 +18,7 @@ from apps.payments.events import PaymentSucceeded
 from apps.payments.installments import installments_available
 from apps.payments.manual_services import price_eligibilities, purchase_block_reason
 from apps.payments.models import (
+    PARTIAL_COLLECTION_FAILURE_CODE,
     InstallmentAgreement,
     ManualRechargeSubmission,
     Payment,
@@ -37,6 +38,7 @@ from apps.subscriptions.services import (
     create_pending_subscription,
     lock_individual_account,
     paid_period_window,
+    refresh_subscription,
     transition_subscription,
 )
 from platform_core.events import publish_after_commit
@@ -136,7 +138,7 @@ def purchase_subscription(
         raise WalletUnavailable("Invalid split funding.")
     renewing = renewal_subscription_id is not None
     converting = trial_subscription_id is not None
-    if (upgrade and not renewing) or (renewing and (pay_in_installments or converting)):
+    if (upgrade and (not renewing or pay_in_installments)) or (renewing and converting):
         raise WalletUnavailable("Unsupported checkout mode.")
     if converting and not trial_conversion_enabled():
         raise WalletUnavailable("Wallet trial conversion is disabled.")
@@ -179,6 +181,8 @@ def purchase_subscription(
     context: dict[str, Any] = {
         "mode": "upgrade"
         if upgrade
+        else "renewal_installments"
+        if (renewing and pay_in_installments)
         else "renewal"
         if renewing
         else "installments"
@@ -269,11 +273,59 @@ def purchase_subscription(
         ).exists()
     ):
         raise WalletUnavailable("An open refund claim requires review.")
+    now = timezone.now()
+    if not renewing and not converting and live:
+        refreshed_live: list[Subscription] = []
+        for item in live:
+            stale = (
+                (
+                    item.status == Subscription.Status.ACTIVE
+                    and not item.current_period_ends_at
+                    and not item.grace_ends_at
+                )
+                or (
+                    item.status == Subscription.Status.ACTIVE
+                    and item.current_period_ends_at is not None
+                    and item.current_period_ends_at <= now
+                    and (
+                        item.cancel_at_period_end
+                        or not item.grace_ends_at
+                        or item.grace_ends_at < now
+                    )
+                )
+                or (
+                    item.status == Subscription.Status.GRACE
+                    and (not item.grace_ends_at or item.grace_ends_at < now)
+                )
+                or (
+                    item.status == Subscription.Status.TRIALING
+                    and item.trial_ends_at is not None
+                    and item.trial_ends_at <= now
+                    and not trial_conversion_enabled()
+                )
+            )
+            if stale:
+                item = refresh_subscription(subscription=item, now=now)
+            if item.status in (
+                Subscription.Status.PENDING,
+                Subscription.Status.TRIALING,
+                Subscription.Status.ACTIVE,
+                Subscription.Status.GRACE,
+                Subscription.Status.SUSPENDED,
+            ):
+                refreshed_live.append(item)
+        live = refreshed_live
     subscription = None
     if renewing:
         if len(live) != 1 or live[0].pk != renewal_subscription_id:
             raise WalletUnavailable("Renewal subscription changed.")
         subscription = live[0]
+        active_within_grace = bool(
+            subscription.status == Subscription.Status.ACTIVE
+            and not subscription.cancel_at_period_end
+            and subscription.grace_ends_at
+            and subscription.grace_ends_at >= now
+        )
         if (
             subscription.revision != expected_revision
             or subscription.status not in (Subscription.Status.ACTIVE, Subscription.Status.GRACE)
@@ -284,11 +336,12 @@ def purchase_subscription(
             or not subscription.current_period_ends_at
             or (
                 subscription.status == Subscription.Status.ACTIVE
-                and subscription.current_period_ends_at <= timezone.now()
+                and subscription.current_period_ends_at <= now
+                and not active_within_grace
             )
             or (
                 subscription.status == Subscription.Status.GRACE
-                and (not subscription.grace_ends_at or subscription.grace_ends_at < timezone.now())
+                and (not subscription.grace_ends_at or subscription.grace_ends_at < now)
             )
         ):
             raise WalletUnavailable("Renewal quote or subscription state changed.")
@@ -300,6 +353,12 @@ def purchase_subscription(
             or subscription.revision != expected_revision
         ):
             raise WalletUnavailable("Trial quote or subscription state changed.")
+    elif (
+        len(live) == 1
+        and live[0].status == Subscription.Status.PENDING
+        and live[0].provisional_payment_id is None
+    ):
+        subscription = live[0]
     elif live or conversion_trial(account=account, live=live, lock=True):
         raise WalletUnavailable("Use an explicit renewal quote or existing checkout.")
     price = active_libyana_price_for_plan(
@@ -309,7 +368,9 @@ def purchase_subscription(
         questions_upgrade_for_price(subscription=subscription, price=price) if upgrade else None
     )
     allowed_eligibilities = (
-        UPGRADE_BY_ELIGIBILITY if upgrade else ("", Price.Eligibility.LOYALTY_2026)
+        UPGRADE_BY_ELIGIBILITY
+        if upgrade
+        else ("", Price.Eligibility.LOYALTY_2026, Price.Eligibility.FOUR_MONTH_UPGRADE)
     )
     if upgrade and not upgrade_rule:
         raise WalletUnavailable("Verified same-term upgrade required.")
@@ -330,16 +391,18 @@ def purchase_subscription(
                 Payment.Status.PARTIALLY_REFUNDED,
                 Payment.Status.REFUNDED,
             ),
-        ).exists()
+        )
+        .exclude(failure_code=PARTIAL_COLLECTION_FAILURE_CODE)
+        .exists()
     ):
         raise WalletUnavailable("Introductory offer unavailable.")
+    term_end = fixed_period_end(price.plan_version)
     if (
         renewing
         and not upgrade
         and (
             subscription is None
-            or subscription.plan_version_id != price.plan_version_id
-            or fixed_period_end(price.plan_version) is not None
+            or (term_end is None and subscription.plan_version_id != price.plan_version_id)
         )
     ):
         raise WalletUnavailable(
@@ -347,7 +410,7 @@ def purchase_subscription(
         )
     schedule = price.installment_amounts_minor or [] if pay_in_installments else []
     if pay_in_installments and (
-        not installments_available(price=price, now=timezone.now())
+        not installments_available(price=price, now=now)
         or any(type(n) is not int or n <= 0 for n in schedule)
         or sum(schedule) != price.amount_minor
     ):
@@ -360,7 +423,7 @@ def purchase_subscription(
     amount = to_millimes(charge_minor, price.currency_exponent, price.currency)
     if amount != quoted_millimes:
         raise WalletUnavailable("Price changed. Review the new quote.")
-    blocked = purchase_block_reason(subscription=subscription, price=price, now=timezone.now())
+    blocked = purchase_block_reason(subscription=subscription, price=price, now=now)
     if blocked:
         raise WalletUnavailable(blocked)
     wallet = Wallet.objects.select_for_update().filter(account=account).first()
@@ -389,6 +452,8 @@ def purchase_subscription(
         if not created:
             raise WalletUnavailable("Subscription checkout conflict.")
     previous_version = str(subscription.plan_version_id)
+    previous_questions_only = bool((subscription.plan_version.terms or {}).get("questions_only"))
+    target_questions_only = bool((price.plan_version.terms or {}).get("questions_only"))
     previous_access = None
     if renewing or converting:
         if (
@@ -401,11 +466,41 @@ def purchase_subscription(
             "started_at": subscription.current_period_started_at.isoformat(),
             "ends_at": subscription.current_period_ends_at.isoformat(),
         }
+    now = timezone.now()
+    if upgrade:
+        if upgrade_rule is None or subscription.current_period_started_at is None:
+            raise WalletUnavailable("Subscription upgrade unavailable.")
+        start, end = subscription.current_period_started_at, upgrade_rule.period_ends_at
+    else:
+        start, end = paid_period_window(subscription=subscription, price=price, effective_at=now)
+    same_term_full_switch = bool(
+        renewing
+        and not upgrade
+        and previous_questions_only
+        and not target_questions_only
+        and subscription.current_period_ends_at is not None
+        and end == subscription.current_period_ends_at
+    )
+    if end <= now or (
+        renewing
+        and not upgrade
+        and not same_term_full_switch
+        and subscription.current_period_ends_at is not None
+        and end <= subscription.current_period_ends_at
+    ):
+        raise WalletUnavailable("New paid period must extend access.")
     if converting:
         subscription.trial_plan_version_id = subscription.plan_version_id
         subscription.plan_version = price.plan_version
         subscription.save(update_fields=["trial_plan_version", "plan_version", "updated_at"])
-    elif upgrade:
+    elif (
+        upgrade
+        or (renewing and subscription.plan_version_id != price.plan_version_id)
+        or (
+            subscription.status == Subscription.Status.PENDING
+            and subscription.plan_version_id != price.plan_version_id
+        )
+    ):
         subscription.plan_version = price.plan_version
         subscription.save(update_fields=["plan_version", "updated_at"])
     payment, created = create_payment(
@@ -417,20 +512,6 @@ def purchase_subscription(
     )
     if not created:
         raise WalletUnavailable("Payment checkout conflict.")
-    now = timezone.now()
-    if upgrade:
-        if upgrade_rule is None or subscription.current_period_started_at is None:
-            raise WalletUnavailable("Subscription upgrade unavailable.")
-        start, end = subscription.current_period_started_at, upgrade_rule.period_ends_at
-    else:
-        start, end = paid_period_window(subscription=subscription, price=price, effective_at=now)
-    if end <= now or (
-        renewing
-        and not upgrade
-        and subscription.current_period_ends_at is not None
-        and end <= subscription.current_period_ends_at
-    ):
-        raise WalletUnavailable("New paid period must extend access.")
     validate_payment_transition(from_status=payment.status, to_status=Payment.Status.SUCCEEDED)
     WalletEntry.objects.create(
         wallet=wallet,

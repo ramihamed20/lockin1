@@ -91,7 +91,10 @@ def _restored_period(
         or paid_start >= paid_end
         or (
             mode == "renewal"
-            and (end != paid_start or previous_id != payment.price.plan_version_id)
+            and (
+                (not isinstance(original, dict) and previous_id != payment.price.plan_version_id)
+                or (end != paid_start and not (start <= paid_start < paid_end == end))
+            )
         )
         or (
             mode == "upgrade"
@@ -186,21 +189,56 @@ def wallet_refund_access(
         agreement = payment.installment_agreement
         if (
             agreement is None
-            or mode not in ("installments", "trial_installments")
+            or mode not in ("installments", "trial_installments", "renewal_installments")
             or payment.installment_number != 1
             or agreement.account_id != payment.account_id
             or agreement.subscription_id != subscription.pk
             or subscription.plan_version_id != payment.price.plan_version_id
             or subscription.provisional_payment_id is not None
-            or other.exclude(installment_agreement_id=agreement.pk).exists()
-            or other.exclude(method=Payment.Method.WALLET).exists()
+            or (
+                mode != "renewal_installments"
+                and other.exclude(installment_agreement_id=agreement.pk).exists()
+            )
+            or other.filter(installment_agreement_id=agreement.pk)
+            .exclude(method=Payment.Method.WALLET)
+            .exists()
             or other.filter(status__in=(Payment.Status.INITIATED, Payment.Status.PENDING)).exists()
         ):
             raise ValueError(
                 "Installment refund requires separate funding or access reconciliation."
             )
-        if not conversion:
+        if mode == "installments":
             return None
+        if mode == "renewal_installments":
+            if subscription.status not in (
+                Subscription.Status.ACTIVE,
+                Subscription.Status.GRACE,
+                Subscription.Status.EXPIRED,
+                Subscription.Status.CANCELLED,
+            ):
+                raise ValueError("Wallet purchase needs a verified access restoration.")
+            if (
+                other.exclude(installment_agreement_id=agreement.pk)
+                .filter(
+                    created_at__gte=payment.created_at,
+                    status__in=(
+                        Payment.Status.INITIATED,
+                        Payment.Status.PENDING,
+                        Payment.Status.SUCCEEDED,
+                        Payment.Status.PARTIALLY_REFUNDED,
+                    ),
+                )
+                .exists()
+            ):
+                raise ValueError("A later purchase needs separate access reconciliation.")
+            return _restored_period(
+                payment=payment,
+                subscription=subscription,
+                earlier_payments=other.exclude(installment_agreement_id=agreement.pk).filter(
+                    created_at__lt=payment.created_at,
+                ),
+                mode="renewal",
+            )
     if conversion:
         if subscription.status not in (
             Subscription.Status.ACTIVE,

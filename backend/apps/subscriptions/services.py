@@ -69,7 +69,15 @@ def paid_period_window(
     fixed_end = fixed_period_end(price.plan_version)
     if fixed_end is not None:
         # A term plan ends on its calendar date whenever it is bought.
+        if fixed_end <= effective_at:
+            raise ValueError("This term has already ended.")
         if fixed_end <= anchor:
+            current_questions_only = bool(
+                (subscription.plan_version.terms or {}).get("questions_only")
+            )
+            target_questions_only = bool((price.plan_version.terms or {}).get("questions_only"))
+            if current_questions_only and not target_questions_only:
+                return effective_at, fixed_end
             raise ValueError("This term has already ended.")
         return anchor, fixed_end
     return anchor, advance_billing_period(
