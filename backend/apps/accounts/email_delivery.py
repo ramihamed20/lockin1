@@ -224,9 +224,7 @@ def dispatch_due_account_emails(*, limit: int = 50) -> int:
                 delivery.attempts += 1
                 attempt = delivery.attempts
                 delivery.next_attempt_at = claimed_at + timedelta(seconds=CLAIM_SECONDS)
-                delivery.save(
-                    update_fields=("status", "attempts", "next_attempt_at", "updated_at")
-                )
+                delivery.save(update_fields=("status", "attempts", "next_attempt_at", "updated_at"))
             try:
                 body = _cipher().decrypt(delivery.encrypted_body.encode("ascii")).decode("utf-8")
                 send_mail(

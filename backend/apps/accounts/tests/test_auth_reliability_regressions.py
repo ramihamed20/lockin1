@@ -34,7 +34,7 @@ APPLE_SETTINGS = {
     "APPLE_OAUTH_SERVICES_ID": "ly.lockin.web",
     "APPLE_OAUTH_TEAM_ID": "TEAM123456",
     "APPLE_OAUTH_KEY_ID": "KEY1234567",
-    "APPLE_OAUTH_PRIVATE_KEY": "-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----",
+    "APPLE_OAUTH_PRIVATE_KEY": "unused",  # Start-only test; no signing occurs.
     "APPLE_OAUTH_REDIRECT_URI": "https://lock-in.ly/api/v1/auth/oauth/apple/callback",
     "PUBLIC_APP_URL": "https://lock-in.ly",
 }
