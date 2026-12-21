@@ -146,7 +146,9 @@ test("a provider sign-in with no account here is offered registration, not a clo
   assert.match(source, /code === "signup_required".*setMode\("signup"\)/s);
   // A hand-off that never left the document must not leave the button disabled.
   assert.match(source, /function changeMode[\s\S]*?setSocialLoading\(""\);/);
-  assert.match(source, /event\.persisted\) \{\s*socialRequest\.current = null;\s*setSocialLoading\(""\)/);
+  assert.match(source, /function resetSocialHandOff\(\)[\s\S]*?socialRequest\.current = null;\s*setSocialLoading\(""\)/);
+  assert.match(source, /addEventListener\("pageshow", resetSocialHandOff\)/);
+  assert.match(source, /addEventListener\("visibilitychange", onVisibilityChange\)/);
 });
 
 test("Google sign-in prevents multiple in-flight start requests", () => {

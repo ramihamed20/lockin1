@@ -295,7 +295,7 @@ def test_copied_callback_state_is_rejected_in_a_different_browser(settings: Any)
 
 def test_oauth_callback_is_source_rate_limited(settings: Any) -> None:
     configure_google(settings)
-    settings.ACCOUNT_SENSITIVE_SOURCE_REQUEST_LIMIT = 1
+    settings.ACCOUNT_OAUTH_START_SOURCE_LIMIT = 1
     client = APIClient()
 
     first = client.get("/api/v1/auth/oauth/google/callback")

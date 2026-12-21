@@ -408,7 +408,7 @@ async function fetchCsrfToken() {
 }
 
 export async function ensureCsrfToken() {
-  const availableToken = cachedCsrfToken || readCsrfCookie();
+  const availableToken = readCsrfCookie() || cachedCsrfToken;
   if (availableToken) return availableToken;
   if (pendingCsrfToken) return pendingCsrfToken;
 
@@ -422,6 +422,15 @@ export async function ensureCsrfToken() {
     });
   pendingCsrfToken = request;
   return request;
+}
+
+function isCsrfFailure(status, payload) {
+  if (status !== 403) return false;
+  const error = getErrorEnvelope(payload);
+  const code = typeof error?.code === "string" ? error.code : "";
+  if (code === "csrf_failed") return true;
+  const text = `${error?.message || ""} ${detailMessage(payload) || ""}`;
+  return /csrf/i.test(text);
 }
 
 async function parseResponse(response, responseType, signal) {
@@ -493,6 +502,7 @@ export async function request(path, options = {}) {
   }) : () => {};
   const retryable = options.retryable === true || ["GET", "HEAD", "OPTIONS"].includes(method);
   let requestSent = false;
+  let csrfRetried = false;
   try {
     if (isUnsafe(method)) headers.set("X-CSRFToken", await withinSignal(ensureCsrfToken(), signal));
     let response;
@@ -511,6 +521,18 @@ export async function request(path, options = {}) {
           signal
         );
         reportConnectionSuccess();
+        if (isUnsafe(method) && !csrfRetried && response.status === 403) {
+          const probe = response.clone();
+          const probePayload = await withinSignal(readErrorPayload(probe), signal).catch(() => null);
+          if (isCsrfFailure(response.status, probePayload)) {
+            csrfRetried = true;
+            clearCsrfToken();
+            const freshToken = await withinSignal(fetchCsrfToken(), signal);
+            cachedCsrfToken = freshToken;
+            headers.set("X-CSRFToken", freshToken);
+            continue;
+          }
+        }
         break;
       } catch (error) {
         if (error instanceof ApiError || isAbortError(error) || signal?.aborted) throw error;

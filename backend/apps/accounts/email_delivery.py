@@ -1,5 +1,6 @@
 """Durable, bounded account-email worker. SMTP is intentionally outside HTTP."""
 
+import contextlib
 import hashlib
 import logging
 import re
@@ -8,7 +9,7 @@ from datetime import timedelta
 
 from cryptography.fernet import Fernet
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import get_connection, send_mail
 from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -179,56 +180,101 @@ def _delay(attempt: int) -> timedelta:
 def dispatch_due_account_emails(*, limit: int = 50) -> int:
     delivered = 0
     now = timezone.now()
-    for delivery_id in (
+    candidate_ids = list(
         AccountEmailDelivery.objects.filter(
             status__in=(AccountEmailDelivery.Status.PENDING, AccountEmailDelivery.Status.SENDING),
             next_attempt_at__lte=now,
         )
         .order_by("next_attempt_at")
         .values_list("id", flat=True)[:limit]
-    ):
-        with transaction.atomic():
-            delivery = (
-                AccountEmailDelivery.objects.select_for_update(skip_locked=True)
-                .select_related("token")
-                .filter(id=delivery_id)
-                .first()
-            )
-            if delivery is None or delivery.status in {
-                AccountEmailDelivery.Status.SENT,
-                AccountEmailDelivery.Status.FAILED,
-            }:
+    )
+    if not candidate_ids:
+        return 0
+    connection = get_connection(fail_silently=False)
+    try:
+        for delivery_id in candidate_ids:
+            with transaction.atomic():
+                delivery = (
+                    AccountEmailDelivery.objects.select_for_update(skip_locked=True)
+                    .select_related("token")
+                    .filter(id=delivery_id)
+                    .first()
+                )
+                if delivery is None or delivery.status in {
+                    AccountEmailDelivery.Status.SENT,
+                    AccountEmailDelivery.Status.FAILED,
+                }:
+                    continue
+                claimed_at = timezone.now()
+                # Candidate ids were read before this lock. Another worker may
+                # have claimed this row since then; SENDING alone is not a lease.
+                if delivery.next_attempt_at > claimed_at:
+                    continue
+                # A queue that fell behind must not deliver a code the reader can no
+                # longer use: a resend already replaced it, or it has expired. Two
+                # codes arriving together, the first one dead, is worse than one.
+                if not delivery.token.is_usable:
+                    delivery.status = AccountEmailDelivery.Status.FAILED
+                    delivery.failed_at = claimed_at
+                    delivery.last_error = STALE_LINK_OUTCOME
+                    delivery.save(update_fields=("status", "failed_at", "last_error", "updated_at"))
+                    _record("skipped_stale", delivery)
+                    continue
+                delivery.status = AccountEmailDelivery.Status.SENDING
+                delivery.attempts += 1
+                attempt = delivery.attempts
+                delivery.next_attempt_at = claimed_at + timedelta(seconds=CLAIM_SECONDS)
+                delivery.save(update_fields=("status", "attempts", "next_attempt_at", "updated_at"))
+            try:
+                body = _cipher().decrypt(delivery.encrypted_body.encode("ascii")).decode("utf-8")
+                send_mail(
+                    delivery.subject,
+                    body,
+                    settings.DEFAULT_FROM_EMAIL,
+                    [delivery.recipient],
+                    fail_silently=False,
+                    connection=connection,
+                )
+            except Exception as error:  # SMTP outages must be durable and observable.
+                with contextlib.suppress(Exception):
+                    connection.close()
+                connection = get_connection(fail_silently=False)
+                with transaction.atomic():
+                    delivery = (
+                        AccountEmailDelivery.objects.select_for_update()
+                        .select_related("token")
+                        .get(id=delivery_id)
+                    )
+                    if (
+                        delivery.attempts != attempt
+                        or delivery.status != AccountEmailDelivery.Status.SENDING
+                    ):
+                        continue
+                    terminal = delivery.attempts >= MAX_ATTEMPTS or is_permanent_failure(error)
+                    delivery.status = (
+                        AccountEmailDelivery.Status.FAILED
+                        if terminal
+                        else AccountEmailDelivery.Status.PENDING
+                    )
+                    failed_at = timezone.now()
+                    delivery.next_attempt_at = failed_at + _delay(delivery.attempts)
+                    delivery.failed_at = failed_at if terminal else None
+                    delivery.last_error = failure_code(error)
+                    delivery.save(
+                        update_fields=(
+                            "status",
+                            "next_attempt_at",
+                            "failed_at",
+                            "last_error",
+                            "updated_at",
+                        )
+                    )
+                _record(
+                    "failed" if terminal else "retry_scheduled",
+                    delivery,
+                    error_code=delivery.last_error,
+                )
                 continue
-            claimed_at = timezone.now()
-            # Candidate ids were read before this lock. Another worker may
-            # have claimed this row since then; SENDING alone is not a lease.
-            if delivery.next_attempt_at > claimed_at:
-                continue
-            # A queue that fell behind must not deliver a code the reader can no
-            # longer use: a resend already replaced it, or it has expired. Two
-            # codes arriving together, the first one dead, is worse than one.
-            if not delivery.token.is_usable:
-                delivery.status = AccountEmailDelivery.Status.FAILED
-                delivery.failed_at = claimed_at
-                delivery.last_error = STALE_LINK_OUTCOME
-                delivery.save(update_fields=("status", "failed_at", "last_error", "updated_at"))
-                _record("skipped_stale", delivery)
-                continue
-            delivery.status = AccountEmailDelivery.Status.SENDING
-            delivery.attempts += 1
-            attempt = delivery.attempts
-            delivery.next_attempt_at = claimed_at + timedelta(seconds=CLAIM_SECONDS)
-            delivery.save(update_fields=("status", "attempts", "next_attempt_at", "updated_at"))
-        try:
-            body = _cipher().decrypt(delivery.encrypted_body.encode("ascii")).decode("utf-8")
-            send_mail(
-                delivery.subject,
-                body,
-                settings.DEFAULT_FROM_EMAIL,
-                [delivery.recipient],
-                fail_silently=False,
-            )
-        except Exception as error:  # SMTP outages must be durable and observable.
             with transaction.atomic():
                 delivery = (
                     AccountEmailDelivery.objects.select_for_update()
@@ -240,48 +286,15 @@ def dispatch_due_account_emails(*, limit: int = 50) -> int:
                     or delivery.status != AccountEmailDelivery.Status.SENDING
                 ):
                     continue
-                terminal = delivery.attempts >= MAX_ATTEMPTS or is_permanent_failure(error)
-                delivery.status = (
-                    AccountEmailDelivery.Status.FAILED
-                    if terminal
-                    else AccountEmailDelivery.Status.PENDING
-                )
-                failed_at = timezone.now()
-                delivery.next_attempt_at = failed_at + _delay(delivery.attempts)
-                delivery.failed_at = failed_at if terminal else None
-                delivery.last_error = failure_code(error)
-                delivery.save(
-                    update_fields=(
-                        "status",
-                        "next_attempt_at",
-                        "failed_at",
-                        "last_error",
-                        "updated_at",
-                    )
-                )
-            _record(
-                "failed" if terminal else "retry_scheduled",
-                delivery,
-                error_code=delivery.last_error,
-            )
-            continue
-        with transaction.atomic():
-            delivery = (
-                AccountEmailDelivery.objects.select_for_update()
-                .select_related("token")
-                .get(id=delivery_id)
-            )
-            if (
-                delivery.attempts != attempt
-                or delivery.status != AccountEmailDelivery.Status.SENDING
-            ):
-                continue
-            delivery.status = AccountEmailDelivery.Status.SENT
-            delivery.sent_at = timezone.now()
-            delivery.last_error = ""
-            delivery.save(update_fields=("status", "sent_at", "last_error", "updated_at"))
-        # "Accepted by the SMTP server", not "in the inbox": the provider may
-        # still bounce, defer or filter the message after this point.
-        _record("provider_accepted", delivery)
-        delivered += 1
+                delivery.status = AccountEmailDelivery.Status.SENT
+                delivery.sent_at = timezone.now()
+                delivery.last_error = ""
+                delivery.save(update_fields=("status", "sent_at", "last_error", "updated_at"))
+            # "Accepted by the SMTP server", not "in the inbox": the provider may
+            # still bounce, defer or filter the message after this point.
+            _record("provider_accepted", delivery)
+            delivered += 1
+    finally:
+        with contextlib.suppress(Exception):
+            connection.close()
     return delivered
