@@ -31,12 +31,14 @@ def _prices_for_reader(*, products: list[Product], results: Any, user: Any) -> A
 
     # Imported here: payments reads catalog models, so a module-level import in
     # this direction would close the loop.
+    from apps.entitlements.free_access import free_access_ends_at
     from apps.payments.installments import installments_available
     from apps.payments.manual_services import price_eligibilities, purchase_block_reason
     from apps.payments.questions_upgrades import questions_upgrade_for_price
     from apps.subscriptions.selectors import current_subscription_for_user
 
     now = timezone.now()
+    free_access_active = free_access_ends_at(user, at=now) is not None
     eligibilities = price_eligibilities(user=user)
     subscription = current_subscription_for_user(user=user)
     prices_by_plan: dict[str, list[Price]] = {}
@@ -68,6 +70,11 @@ def _prices_for_reader(*, products: list[Product], results: Any, user: Any) -> A
                 version_data["prices"] = []
                 continue
             upgrade = questions_upgrade_for_price(subscription=subscription, price=chosen, now=now)
+            blocked_reason = (
+                "Your program is free for now, so no payment is needed."
+                if free_access_active
+                else purchase_block_reason(subscription=subscription, price=chosen, now=now)
+            )
             version_data["prices"] = [
                 {
                     **price_data,
@@ -81,9 +88,7 @@ def _prices_for_reader(*, products: list[Product], results: Any, user: Any) -> A
                         if upgrade
                         else {}
                     ),
-                    "purchase_blocked_reason": purchase_block_reason(
-                        subscription=subscription, price=chosen, now=now
-                    ),
+                    "purchase_blocked_reason": blocked_reason,
                     "installments_available": installments_available(price=chosen, now=now),
                 }
                 for price_data in version_data["prices"]
@@ -99,12 +104,16 @@ class ProductCatalogView(APIView):
         has_used_first_offer = False
         results = ProductSerializer(products, many=True).data
         if request.user.is_authenticated:
-            from apps.payments.models import Payment
+            from apps.payments.models import PARTIAL_COLLECTION_FAILURE_CODE, Payment
 
-            has_used_first_offer = Payment.objects.filter(
-                account__primary_user=request.user,
-                status=Payment.Status.SUCCEEDED,
-            ).exists()
+            has_used_first_offer = (
+                Payment.objects.filter(
+                    account__primary_user=request.user,
+                    status=Payment.Status.SUCCEEDED,
+                )
+                .exclude(failure_code=PARTIAL_COLLECTION_FAILURE_CODE)
+                .exists()
+            )
             results = _prices_for_reader(products=products, results=results, user=request.user)
         else:
             results = _general_prices(results)

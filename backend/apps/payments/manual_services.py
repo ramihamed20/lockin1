@@ -248,6 +248,20 @@ def price_eligibilities(*, user: User) -> frozenset[str]:
     return frozenset(eligibilities | upgrades)
 
 
+def _subscription_is_live(subscription: Subscription, now: datetime) -> bool:
+    if subscription.status == Subscription.Status.ACTIVE:
+        if subscription.current_period_ends_at and subscription.current_period_ends_at > now:
+            return True
+        return bool(
+            not subscription.cancel_at_period_end
+            and subscription.grace_ends_at
+            and subscription.grace_ends_at >= now
+        )
+    if subscription.status == Subscription.Status.GRACE:
+        return bool(subscription.grace_ends_at and subscription.grace_ends_at >= now)
+    return False
+
+
 def purchase_block_reason(
     *, subscription: Subscription | None, price: Price, now: datetime
 ) -> str | None:
@@ -271,14 +285,18 @@ def purchase_block_reason(
     if subscription.status == Subscription.Status.SUSPENDED:
         return "This subscription is suspended. Contact support before paying."
     fixed_end = fixed_period_end(price.plan_version)
-    live = subscription.status in (Subscription.Status.ACTIVE, Subscription.Status.GRACE)
+    live = _subscription_is_live(subscription, now)
     if fixed_end is not None:
         if fixed_end <= now:
             return "This term has already ended."
         if live and active_agreement(subscription=subscription) is not None:
             return "Finish paying your current installments before changing plan."
+        current_questions_only = bool((subscription.plan_version.terms or {}).get("questions_only"))
+        target_questions_only = bool((price.plan_version.terms or {}).get("questions_only"))
+        covers_target_scope = not (current_questions_only and not target_questions_only)
         if (
             live
+            and covers_target_scope
             and subscription.current_period_ends_at
             and subscription.current_period_ends_at >= fixed_end
         ):

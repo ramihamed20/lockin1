@@ -36,3 +36,12 @@ The full frontend unit suite passed 1,076/1,076 on the reviewed candidate; initi
 Run 50401653254 reported one `generic-api-key` finding at `frontend/content/public-knowledge.json:1905` in commit `c36bdade83331a55a0b234be18e21f026068dcf5`. The line is the SHA-256 evidence digest for `frontend/src/components/auth/AuthPage.jsx`; independently hashing the exact source revision produces the recorded value. It is not a credential.
 
 The workflow verifies this particular evidence entry against the actual source blob of the scanned commit, including squash merges. It requires the exact rule, manifest, single-line canonical JSON entry, and recomputed digest; any mismatch or unreadable revision remains an unreviewed finding. No rule or file is globally ignored, and the existing historical baseline is unchanged. Local synthetic Git checks accepted the valid hash and rejected a wrong hash, incorrect line range, unrelated rule or file, and invalid commit. CI verification remains required.
+
+## 2026-12-21 — Subscription availability (PR #174)
+
+Run 50692536171 reported two generic-api-key matches. Review of the exact scanned revisions confirms that both are synthetic idempotency-key arguments passed to purchase_subscription in database regression tests, not authentication credentials or external API keys:
+
+- backend/apps/wallet2/test_subscription_availability.py:492, commit ae26a436ab0270b9071c2ad3ab3f4b72181c3279.
+- backend/apps/wallet2/test_platform_availability_matrix.py:376, commit f309cf79d4dd6c30d100bee1baef8fa64d85fcc9.
+
+The current tests generate their request identifiers with uuid4().hex. Only the exact historical rule/path/line/commit tuples are reviewed; all other findings, including findings in new commits, still fail the scan. No credential, path-wide ignore, rule-wide ignore, or scan bypass has been introduced.

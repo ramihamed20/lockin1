@@ -328,6 +328,29 @@ def _token_payload(*, provider: str, code: str) -> dict[str, Any]:
     return payload
 
 
+_JWK_CLIENTS: dict[tuple[str, int, object], jwt.PyJWKClient] = {}
+
+
+def _jwk_client(jwks_url: str) -> jwt.PyJWKClient:
+    timeout = int(getattr(settings, "OAUTH_HTTP_TIMEOUT_SECONDS", 10))
+    client_cls = jwt.PyJWKClient
+    key = (jwks_url, timeout, client_cls)
+    client = _JWK_CLIENTS.get(key)
+    if client is None:
+        client = client_cls(
+            jwks_url,
+            cache_jwk_set=True,
+            lifespan=3600,
+            cache_keys=True,
+            timeout=timeout,
+        )
+        # Keep the cache bounded if tests monkeypatch jwt.PyJWKClient repeatedly.
+        if len(_JWK_CLIENTS) > 16:
+            _JWK_CLIENTS.clear()
+        _JWK_CLIENTS[key] = client
+    return client
+
+
 def _verified_claims(*, provider: str, id_token: str, nonce: str) -> dict[str, Any]:
     config = provider_config(provider)
     jwks_url = (
@@ -339,10 +362,7 @@ def _verified_claims(*, provider: str, id_token: str, nonce: str) -> dict[str, A
         else "https://appleid.apple.com"
     )
     try:
-        signing_key = jwt.PyJWKClient(
-            jwks_url,
-            timeout=int(getattr(settings, "OAUTH_HTTP_TIMEOUT_SECONDS", 10)),
-        ).get_signing_key_from_jwt(id_token)
+        signing_key = _jwk_client(jwks_url).get_signing_key_from_jwt(id_token)
         claims = jwt.decode(
             id_token,
             signing_key.key,
