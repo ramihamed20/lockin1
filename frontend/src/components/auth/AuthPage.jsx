@@ -897,7 +897,8 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (submitting.current || loading || socialRequest.current || socialLoading || passkeyLoading) return;
+    if (submitting.current || loading || socialRequest.current || socialLoading) return;
+    if (passkeyLoading) return;
     submitting.current = true;
     onDismissNotice?.();
     setError(null);
@@ -922,7 +923,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
       if (mode === "forgot") {
         const result = await authApi.requestPasswordReset(form.email.trim());
         setDeliveryState(result?.email_delivery || "");
-        setMessage("");
+        setMessage(t("auth.resetSent"));
         setResetCodePending(true);
       } else if (mode === "signup") {
         const created = await authApi.register({ fullName: form.name.trim(), email: form.email.trim(), password: form.password, passwordConfirm: form.confirm, preferredLanguage: locale, cohortId: form.cohortId, acceptPolicies: form.acceptPolicies });

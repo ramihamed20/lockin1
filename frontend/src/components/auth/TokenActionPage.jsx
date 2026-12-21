@@ -6,7 +6,7 @@ import { authApi } from "../../lib/api.js";
 import { assetPath } from "../../lib/utils.js";
 import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../account/AccountFormErrors.jsx";
 import { useI18n } from "../I18nProvider.jsx";
-import { normalizeAuthError, MIN_PASSWORD_LENGTH } from "../../lib/authValidation.js";
+import { normalizeAuthError } from "../../lib/authValidation.js";
 
 // Email verification left this page when it became a code typed in the app.
 // What remains are the two flows that are still links.
@@ -59,15 +59,9 @@ export function TokenActionPage({ type, onAccountChanged }) {
       setError(new Error(t("token.missingToken")));
       return;
     }
-    if (isReset) {
-      if (!password || password.length < MIN_PASSWORD_LENGTH) {
-        setError({ message: t("auth.errorPasswordShort"), fields: { new_password: [t("auth.errorPasswordShort")] } });
-        return;
-      }
-      if (password !== passwordConfirm) {
-        setError({ message: t("auth.passwordMismatch"), fields: { new_password_confirm: [t("auth.passwordMismatch")] } });
-        return;
-      }
+    if (isReset && password !== passwordConfirm) {
+      setError({ message: t("auth.passwordMismatch"), fields: { new_password_confirm: [t("auth.passwordMismatch")] } });
+      return;
     }
     setLoading(true);
     try {
