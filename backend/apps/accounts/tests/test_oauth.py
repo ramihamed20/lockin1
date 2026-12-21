@@ -119,7 +119,10 @@ def test_oauth_start_requires_csrf_and_reports_configuration(settings: Any) -> N
     status_response = APIClient().get("/api/v1/auth/oauth/providers")
 
     assert rejected.status_code == 403
-    assert status_response.json() == {"providers": {"google": True, "apple": False}}
+    payload = status_response.json()
+    assert payload["providers"] == {"google": True, "apple": False}
+    assert payload["passkeys"] is True
+    assert payload["google_client_id"] == settings.GOOGLE_OAUTH_CLIENT_ID
 
 
 @pytest.mark.parametrize(("provider_limit", "source_limit"), [(6, 9), (9, 6)])
@@ -677,7 +680,10 @@ def test_google_is_the_only_available_provider_for_both_screens(settings: Any) -
     response = APIClient().get("/api/v1/auth/oauth/providers")
 
     assert response.status_code == 200
-    assert response.json() == {"providers": {"google": True, "apple": False}}
+    payload = response.json()
+    assert payload["providers"] == {"google": True, "apple": False}
+    assert payload["passkeys"] is True
+    assert payload["google_client_id"] == settings.GOOGLE_OAUTH_CLIENT_ID
 
 
 def test_google_start_accepts_both_intents_and_records_them(settings: Any) -> None:

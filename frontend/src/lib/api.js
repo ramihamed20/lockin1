@@ -1,6 +1,7 @@
 import {
   ApiError,
   apiClient,
+  ensureCsrfToken,
   isApiError,
   onUnauthorized,
   request
@@ -20,12 +21,13 @@ function takeEarly(name, load) {
 
 /**
  * A device with no session will show the sign-in screen, which needs the study
- * paths and the sign-in providers. Ask for both alongside the session check
- * (main.jsx) instead of after the screen has mounted.
+ * paths, sign-in providers, and an HttpOnly CSRF bootstrap token in production.
+ * Ask for all three alongside the session check (main.jsx) instead of after mount.
  */
 export function prefetchSignInData() {
   earlySignInData.cohorts = accountsApi.listCohorts();
   earlySignInData.providers = accountsApi.oauthProviders();
+  ensureCsrfToken().catch(() => undefined);
   // The screen reads the outcome; an unread rejection is not an error here.
   Object.values(earlySignInData).forEach((early) => early.catch(() => undefined));
 }
@@ -53,6 +55,7 @@ export const authApi = {
   listCohorts: () => takeEarly("cohorts", () => accountsApi.listCohorts()),
   oauthProviders: () => takeEarly("providers", () => accountsApi.oauthProviders()),
   startOAuth: (provider, payload) => accountsApi.startOAuth(provider, payload),
+  googleOneTap: (payload) => accountsApi.googleOneTap(payload),
   updateProfile: (payload) => accountsApi.updateProfile(payload),
   completeWelcome: (preferences) => accountsApi.completeWelcome(preferences),
 
@@ -61,7 +64,15 @@ export const authApi = {
   verifyEmailCode: (payload) => accountsApi.verifyEmailCode(payload),
   confirmPasswordReset: (token, password, passwordConfirm) =>
     accountsApi.confirmPasswordReset(token, password, passwordConfirm),
+  confirmPasswordResetCode: (payload) => accountsApi.confirmPasswordResetCode(payload),
   confirmEmailChange: (token) => accountsApi.confirmEmailChange(token),
+
+  listPasskeys: () => accountsApi.listPasskeys(),
+  deletePasskey: (id) => accountsApi.deletePasskey(id),
+  passkeyRegisterOptions: () => accountsApi.passkeyRegisterOptions(),
+  passkeyRegisterVerify: (payload) => accountsApi.passkeyRegisterVerify(payload),
+  passkeyLoginOptions: (payload) => accountsApi.passkeyLoginOptions(payload),
+  passkeyLoginVerify: (payload) => accountsApi.passkeyLoginVerify(payload),
 
   logout: () => accountsApi.logout(),
   logoutAll: () => accountsApi.logoutAll()

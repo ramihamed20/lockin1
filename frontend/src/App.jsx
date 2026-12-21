@@ -19,6 +19,7 @@ import { loadNavigationRoute } from "./lib/navigationRoute.js";
 import { lazyWithRecovery } from "./lib/lazyWithRecovery.js";
 import { browserReportsOffline, getConnectionSnapshot, isDefinitelyOffline, reportBrowserOffline, reportConnectionFailure, retryConnectionNow, subscribeConnection } from "./lib/connectionState.js";
 import { useI18n } from "./components/I18nProvider.jsx";
+import { authModeFromPath, consumePostAuthRoute } from "./lib/webauthn.js";
 import { NavigationDataProvider } from "./hooks/navigationData.js";
 import { CURRENT_USER_KEY } from "./offline/sessionScope.js";
 import {
@@ -414,8 +415,17 @@ function App() {
         "",
         `${window.location.pathname}${window.location.hash}`
       );
+      const saved = consumePostAuthRoute();
+      if (saved) navigate(saved, { replace: true });
     }
-  }, [booting, user]);
+  }, [booting, navigate, user]);
+
+  useEffect(() => {
+    if (!booting && user && !user.onboardingRequired && !user.welcomeRequired && authModeFromPath(location.pathname)) {
+      const saved = consumePostAuthRoute();
+      navigate(saved || "/", { replace: true });
+    }
+  }, [booting, location.pathname, navigate, user]);
 
   useEffect(() => onUnauthorized(() => {
     // Losing a session mid-visit is not the same event as arriving without one.
@@ -797,7 +807,7 @@ function App() {
     return (
       <FullScreenState
         message={bootFailureMessage(bootError, { online, retrying: bootRetrying })}
-        actionLabel={bootRetrying ? "" : "Try again"}
+        actionLabel={bootRetrying ? "" : t("common.tryAgain")}
         onAction={bootRetrying ? null : retryBootstrap}
         startup={bootRetrying}
       />
@@ -1002,7 +1012,7 @@ function App() {
       )}
       {!inLockInMode && !inFocusWorkspace && sessionNotice && (
         <Suspense fallback={null}>
-          <ReminderToast title="Session" icon="alert-triangle" message={sessionNotice} onDismiss={() => setSessionNotice("")} />
+          <ReminderToast title={t("auth.sessionLabel")} icon="alert-triangle" message={sessionNotice} onDismiss={() => setSessionNotice("")} />
         </Suspense>
       )}
       {user && (

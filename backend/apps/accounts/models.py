@@ -136,6 +136,7 @@ class OneTimeToken(models.Model):
     class Kind(models.TextChoices):
         EMAIL_VERIFICATION = "email_verification", "Email verification"
         PASSWORD_RESET = "password_reset", "Password reset"
+        PASSWORD_RESET_CODE = "password_reset_code", "Password reset code"
         EMAIL_CHANGE = "email_change", "Email change"
         ACCOUNT_DELETION = "account_deletion", "Account deletion"
 
@@ -248,6 +249,9 @@ class AccountSecurityEvent(models.Model):
         DELETION_REQUESTED = "deletion_requested", "Deletion requested"
         DELETION_CONFIRMED = "deletion_confirmed", "Deletion confirmed"
         DELETION_CANCELLED = "deletion_cancelled", "Deletion cancelled"
+        PASSKEY_REGISTERED = "passkey_registered", "Passkey registered"
+        PASSKEY_REMOVED = "passkey_removed", "Passkey removed"
+        PASSKEY_LOGIN_SUCCEEDED = "passkey_login_succeeded", "Passkey login succeeded"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="security_events")
@@ -449,3 +453,65 @@ class PrivacySuppressionRecord(models.Model):
 
     def __str__(self) -> str:
         return f"{self.subject_user_id}:{self.action}:e{self.min_memory_epoch}"
+
+
+class UserPasskey(models.Model):
+    """FIDO2 / WebAuthn public-key credential bound to a Lock-in account."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="passkeys")
+    webauthn_user_handle = models.CharField(max_length=128)
+    credential_id = models.CharField(max_length=512, unique=True)
+    public_key = models.TextField()
+    sign_count = models.PositiveIntegerField(default=0)
+    transports = models.JSONField(default=list, blank=True)
+    backup_eligible = models.BooleanField(default=False)
+    backup_state = models.BooleanField(default=False)
+    device_label = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-last_used_at", "-created_at")
+        indexes = [models.Index(fields=("user", "created_at"), name="accounts_passkey_user_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.device_label or 'Passkey'} for {self.user_id}"
+
+
+class WebAuthnChallenge(models.Model):
+    """Single-use, time-bounded WebAuthn ceremony challenge stored in PostgreSQL."""
+
+    class Purpose(models.TextChoices):
+        REGISTER = "register", "Register"
+        AUTHENTICATE = "authenticate", "Authenticate"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="webauthn_challenges",
+    )
+    purpose = models.CharField(max_length=16, choices=Purpose.choices)
+    challenge = models.CharField(max_length=128, unique=True)
+    remember_me = models.BooleanField(default=True)
+    expires_at = models.DateTimeField(db_index=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=("purpose", "expires_at", "used_at"),
+                name="accounts_webauthn_chal_idx",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.purpose} challenge {self.id}"
+
+    @property
+    def is_usable(self) -> bool:
+        return self.used_at is None and self.expires_at > timezone.now()

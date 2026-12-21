@@ -22,6 +22,7 @@ import { normalizeAuthError } from "../lib/authValidation.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import PaymentHistory from "../components/settings/PaymentHistory.jsx";
 import { SETTINGS_SECTIONS, resolveSettingsSection, searchSettingsSections } from "../lib/settingsNavigation.js";
+import { PasskeyManager } from "../components/account/PasskeyManager.jsx";
 import { SessionList } from "../components/account/SessionList.jsx";
 import { SubscriptionStatus } from "../components/subscription/SubscriptionStatus.jsx";
 import { UserAvatar } from "../components/shared/UserAvatar.jsx";
@@ -269,6 +270,7 @@ export default function Settings({
           </section>}
 
           {activeSection === "devices" && <section className="settings-v2-section" id="settings-devices" aria-labelledby="settings-devices-heading">
+            <PasskeyManager />
             <SessionList key={user?.id} onCurrentSessionRevoked={onSignedOut} />
           </section>}
 

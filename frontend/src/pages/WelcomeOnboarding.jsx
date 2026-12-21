@@ -84,13 +84,10 @@ export default function WelcomeOnboarding({ user, onUserUpdate, onThemeSettingsC
     return <ErrorPanel message={subscriptionSession.error || t("welcome.error")} onRetry={subscriptionSession.refresh} />;
   }
 
-  const isAr = locale === "ar";
-  const freeHeadline = isAr ? "ابدأ مجاناً، بدون مدة محدودة." : "Start free, with no time limit.";
-  const freeBody = isAr
-    ? "يمكنك دراسة الشيت الأول من كل مادة وتجربة الأسئلة والبطاقات التعليمية وأدوات الدراسة مجاناً."
-    : "Study the first sheet of every subject and try questions, flashcards, and study tools for free.";
-  const freeStartLabel = isAr ? "ابدأ الدراسة" : "Start studying";
-  const freeBadgeLabel = isAr ? "وصول مجاني دائم" : "Permanent Free Access";
+  const freeHeadline = t("welcome.freeHeadline");
+  const freeBody = t("welcome.freeBody");
+  const freeStartLabel = t("welcome.freeStart");
+  const freeBadgeLabel = t("welcome.freeBadge");
   const legacyTrialEnd = subscriptionSession.subscription?.status === "trialing"
     ? subscriptionSession.subscription?.trial_ends_at
     : null;
@@ -184,14 +181,14 @@ export default function WelcomeOnboarding({ user, onUserUpdate, onThemeSettingsC
             <dl className="welcome-trial-facts">
               <div>
                 <dt>{t("welcome.access")}</dt>
-                <dd>{isAr ? "الشيت الأول من كل مادة مجاناً" : "First sheet of every subject free"}</dd>
+                <dd>{t("welcome.freeAccessSummary")}</dd>
               </div>
               {legacyTrialEnd ? (
                 <div><dt>{t("welcome.expires")}</dt><dd>{formatDateTime(legacyTrialEnd)}</dd></div>
               ) : (
                 <div>
-                  <dt>{isAr ? "المدة" : "Duration"}</dt>
-                  <dd>{isAr ? "بدون مدة محدودة" : "No time limit"}</dd>
+                  <dt>{t("welcome.duration")}</dt>
+                  <dd>{t("welcome.noTimeLimit")}</dd>
                 </div>
               )}
             </dl>

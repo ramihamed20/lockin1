@@ -137,6 +137,13 @@ const ERROR_CODE_KEYS = {
   // The service itself.
   email_delivery_unavailable: "auth.errorEmailDelivery",
   oauth_not_configured: "auth.oauthConfiguration",
+  google_managed_email_required: "auth.oauthGoogleManagedEmail",
+  passkey_invalid: "auth.passkeyFailed",
+  passkey_not_found: "auth.passkeyNotFound",
+  passkey_verification_failed: "auth.passkeyFailed",
+  challenge_expired: "auth.passkeyExpired",
+  challenge_invalid: "auth.passkeyExpired",
+  passkey_last_method: "auth.passkeyLastMethod",
   service_unavailable: "auth.errorServiceUnavailable"
 };
 

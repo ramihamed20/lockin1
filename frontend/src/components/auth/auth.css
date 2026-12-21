@@ -79,6 +79,54 @@
     max(24px, env(safe-area-inset-bottom))
     max(var(--auth-gutter), env(safe-area-inset-left));
 }
+:root:is([data-theme="day"], [data-theme="light"]) .auth-v2 {
+  --auth-base: #f4f5f7;
+  --auth-surface: #ffffff;
+  --auth-raised: #f0f2f6;
+  --auth-control: #ffffff;
+  --auth-control-hover: #f7f8fa;
+  --auth-border: #d8dee9;
+  --auth-border-strong: #b6c0d2;
+  --auth-ink: #111827;
+  --auth-muted: #4b5563;
+  --auth-quiet: #6b7280;
+  --auth-gold: #e5ae2d;
+  --auth-gold-hover: #d89f1c;
+  --auth-gold-ink: #1b1506;
+  --auth-link: #9a6d09;
+  --auth-danger: #dc2626;
+  --auth-danger-ink: #b91c1c;
+  --auth-focus-ring: 0 0 0 4px rgba(229, 174, 45, .24);
+  color-scheme: light;
+}
+:root:is([data-theme="day"], [data-theme="light"]) .auth-v2 .auth-v2-card {
+  box-shadow: 0 12px 32px rgba(17, 24, 39, .06);
+}
+:root:is([data-theme="day"], [data-theme="light"]) .auth-v2 .auth-v2-policy {
+  color: var(--auth-muted);
+}
+:root:is([data-theme="day"], [data-theme="light"]) .auth-v2 input[aria-invalid="true"]:not([type="checkbox"]) {
+  background: #fef2f2;
+}
+:root:is([data-theme="day"], [data-theme="light"]) .auth-v2 .form-alert.error {
+  border-color: #fecaca;
+  color: #991b1b;
+  background: #fef2f2;
+}
+:root:is([data-theme="day"], [data-theme="light"]) .auth-v2 .form-alert.success {
+  border-color: #bbf7d0;
+  color: #166534;
+  background: #f0fdf4;
+}
+:root:is([data-theme="day"], [data-theme="light"]) .auth-v2 .form-alert.warning {
+  border-color: #fde68a;
+  color: #92400e;
+  background: #fffbeb;
+}
+:root:is([data-theme="day"], [data-theme="light"]) .auth-v2 .auth-v2-sent-icon {
+  color: #166534;
+  background: #dcfce7;
+}
 .auth-v2, .auth-v2 * { box-sizing: border-box; }
 .auth-v2-topbar {
   direction: ltr;
@@ -331,6 +379,11 @@
 .auth-v2-switch button { display: inline-flex; align-items: center; gap: 3px; }
 .auth-v2-switch a { min-height: 44px; display: inline-flex; align-items: center; gap: 3px; padding: 4px; color: var(--auth-link); font-weight: 650; text-decoration: none; }
 .auth-v2-switch a:hover:where(html.ix-hover *) { color: var(--auth-gold); text-decoration: underline; text-underline-offset: 3px; }
+.auth-v2-reset-code-form { width: 100%; margin-top: 8px; text-align: start; }
+.auth-v2-reset-code-form .auth-v2-code-input { justify-self: center; }
+.auth-v2-explore { display: flex; justify-content: center; margin-top: 6px; }
+.auth-v2-explore a { min-height: 44px; display: inline-flex; align-items: center; padding: 4px 10px; color: var(--auth-muted); font-size: 13px; font-weight: 600; text-decoration: none; border-radius: 999px; transition: color var(--auth-duration) var(--auth-ease); }
+.auth-v2-explore a:hover:where(html.ix-hover *) { color: var(--auth-ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* --- Motion ---------------------------------------------------------------- */
 /* A step slides a short way in from the side the reader is moving towards and

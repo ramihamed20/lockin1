@@ -53,6 +53,10 @@ class OAuthAccountLinkError(ValueError):
     pass
 
 
+class OAuthGoogleManagedEmailRequired(OAuthAccountLinkError):
+    pass
+
+
 class OAuthRegistrationUnavailable(ValueError):
     pass
 
@@ -480,7 +484,7 @@ def resolve_social_user(*, profile: ProviderProfile, flow: OAuthFlow) -> User:
         if domain != "gmail.com" and not (
             profile.hosted_domain and profile.hosted_domain == domain
         ):
-            raise OAuthAccountLinkError(
+            raise OAuthGoogleManagedEmailRequired(
                 "Sign in with your password or use a Google-managed email account."
             )
     matched_user = User.objects.select_for_update().filter(email=profile.email).first()
@@ -595,6 +599,76 @@ def complete_oauth_callback(
     return user
 
 
+def verify_google_onetap_credential(
+    *,
+    request: HttpRequest,
+    credential: str,
+    preferred_language: str,
+    remember_me: bool,
+    policy_accepted: bool,
+) -> User:
+    """Verify a Google Identity Services / FedCM ID token and open a Django session."""
+    config = provider_config(SocialIdentity.Provider.GOOGLE)
+    try:
+        signing_key = _jwk_client(GOOGLE_JWKS_ENDPOINT).get_signing_key_from_jwt(credential)
+        claims = jwt.decode(
+            credential,
+            signing_key.key,
+            algorithms=["RS256"],
+            audience=config.client_id,
+            issuer=["https://accounts.google.com", "accounts.google.com"],
+            leeway=30,
+            options={"require": ["exp", "iat", "iss", "aud", "sub"]},
+        )
+    except (jwt.PyJWTError, ValueError, TypeError) as error:
+        raise OAuthProviderError(
+            "The identity provider returned an invalid identity token."
+        ) from error
+
+    subject = str(claims.get("sub", "")).strip()
+    email = str(claims.get("email", "")).strip()
+    email_verified = _truthy_claim(claims.get("email_verified"))
+    full_name = str(claims.get("name", "")).strip()[:150]
+    if not subject:
+        raise OAuthProviderError("The identity provider returned an invalid identity token.")
+    if email:
+        try:
+            validate_email(email)
+        except ValidationError as error:
+            raise OAuthProviderError("The identity provider returned an invalid email.") from error
+        email = normalize_email(email)
+
+    profile = ProviderProfile(
+        provider=SocialIdentity.Provider.GOOGLE,
+        subject=subject,
+        email=email,
+        email_verified=email_verified,
+        full_name=full_name,
+        is_private_relay=False,
+        hosted_domain=str(claims.get("hd", "")).strip().lower(),
+    )
+    synthetic_flow = OAuthFlow(
+        provider=SocialIdentity.Provider.GOOGLE,
+        intent=OAuthFlow.Intent.LOGIN,
+        preferred_language=preferred_language,
+        remember_me=remember_me,
+        policy_accepted=policy_accepted,
+        policy_version=settings.ACCOUNT_POLICY_VERSION if policy_accepted else "",
+    )
+    user = resolve_social_user(profile=profile, flow=synthetic_flow)
+    try:
+        establish_account_session(
+            request=request,
+            user=user,
+            remember_me=remember_me,
+            event_type=AccountSecurityEvent.EventType.SOCIAL_LOGIN_SUCCEEDED,
+            metadata={"provider": SocialIdentity.Provider.GOOGLE, "method": "one_tap"},
+        )
+    except AccountStateError as error:
+        raise OAuthAccountLinkError("This account cannot sign in.") from error
+    return user
+
+
 def oauth_frontend_redirect(*, provider: str, outcome: str, error: str = "") -> str:
     allowed_outcomes = {"success", "cancelled", "error"}
     allowed_errors = {
@@ -602,6 +676,7 @@ def oauth_frontend_redirect(*, provider: str, outcome: str, error: str = "") -> 
         "account_link_required",
         "configuration",
         "flow_invalid",
+        "google_managed_email_required",
         "provider_error",
         "rate_limited",
         "registration_unavailable",

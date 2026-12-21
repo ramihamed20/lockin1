@@ -36,13 +36,26 @@ from apps.system_configuration.services import get_configuration_value
 from platform_core.network import client_ip
 
 from .email_delivery import account_email_delivery_state, enqueue_account_email, failure_code
-from .models import AccountDeletionRequest, AccountSession, OneTimeToken, SocialIdentity, User
+from .email_templates import (
+    existing_account_notice_email,
+    password_reset_code_email,
+    verification_code_email,
+)
+from .models import (
+    AccountDeletionRequest,
+    AccountSession,
+    OneTimeToken,
+    SocialIdentity,
+    User,
+    UserPasskey,
+)
 from .oauth import (
     DELETION_OAUTH_PURPOSE,
     OAUTH_BROWSER_COOKIE_PATH,
     OAuthAccountLinkError,
     OAuthConfigurationError,
     OAuthFlowError,
+    OAuthGoogleManagedEmailRequired,
     OAuthProviderError,
     OAuthRegistrationUnavailable,
     OAuthSignupRequired,
@@ -55,6 +68,15 @@ from .oauth import (
     oauth_browser_cookie_name,
     oauth_frontend_redirect,
     oauth_provider_status,
+    verify_google_onetap_credential,
+)
+from .passkeys import (
+    PasskeyError,
+    begin_passkey_authentication,
+    begin_passkey_registration,
+    finish_passkey_authentication,
+    finish_passkey_registration,
+    remove_passkey,
 )
 from .permissions import IsAdministrator
 from .rate_limits import AttemptBudget, reserve_attempts
@@ -65,8 +87,12 @@ from .serializers import (
     AccountSessionSerializer,
     EmailChangeRequestSerializer,
     EmailSerializer,
+    GoogleOneTapSerializer,
     LoginSerializer,
     OAuthStartSerializer,
+    PasskeyLoginOptionsSerializer,
+    PasskeyLoginVerifySerializer,
+    PasskeyRegisterVerifySerializer,
     PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     ProfileAvatarUploadSerializer,
@@ -74,6 +100,7 @@ from .serializers import (
     RegistrationSerializer,
     RoleUpdateSerializer,
     TokenSerializer,
+    UserPasskeySerializer,
     UserSerializer,
     VerificationCodeSerializer,
     WelcomePreferencesSerializer,
@@ -91,6 +118,7 @@ from .services import (
     confirm_account_deletion,
     confirm_email_change,
     confirm_password_reset,
+    confirm_password_reset_code,
     establish_account_session,
     invalidate_sessions,
     login_fingerprint,
@@ -99,6 +127,7 @@ from .services import (
     request_account_deletion,
     request_email_change,
     request_password_reset,
+    request_password_reset_code,
     resend_verification,
     send_account_email,
     touch_account_session,
@@ -244,21 +273,17 @@ def _enforce_sensitive_request_limit(*, request: Request, scope: str, identifier
 
 
 def _send_verification_code_email(*, user: User, code: str) -> None:
-    """Mail the six-digit code. Delivery is the existing durable queue, unchanged."""
-
+    """Mail the localized six-digit code via the durable multipart queue."""
+    rendered = verification_code_email(code=code, language=user.preferred_language)
     enqueue_account_email(
         user=user,
         token=OneTimeToken.objects.get(
             token_digest=_token_digest(code, scope=str(user.id)),
             kind=OneTimeToken.Kind.EMAIL_VERIFICATION,
         ),
-        subject="Your Lock-in verification code",
-        body=(
-            f"Your Lock-in verification code is {code}\n\n"
-            "Enter it in the app to finish creating your account. "
-            "It expires in 10 minutes and can be used once.\n\n"
-            "If you did not ask for this code, you can ignore this email."
-        ),
+        subject=rendered.subject,
+        body=rendered.text_body,
+        html_body=rendered.html_body,
     )
 
 
@@ -302,30 +327,33 @@ def _notify_existing_registration(*, email: str) -> None:
         if result is not None:
             existing, reset = result
             link = build_account_link(path="/reset-password", raw_token=reset.raw_token)
+            rendered = existing_account_notice_email(
+                link=link, language=existing.preferred_language
+            )
             enqueue_account_email(
                 user=existing,
                 token=OneTimeToken.objects.get(token_digest=_token_digest(reset.raw_token)),
-                subject="You already have a Lock-in account",
-                body=(
-                    "Someone, probably you, tried to create a Lock-in account with this email, "
-                    "but it already has one.\n\n"
-                    "Sign in with your password, or choose a new one with this single-use link:\n\n"
-                    f"{link}\n\n"
-                    "If this was not you, you can ignore this email."
-                ),
+                subject=rendered.subject,
+                body=rendered.text_body,
+                html_body=rendered.html_body,
             )
     except DatabaseError:
         # The reply is the same either way; the mailbox simply hears nothing.
         logger.exception("Could not notify an existing account about a sign-up")
 
 
-def _send_password_reset_email(*, user: User, raw_token: str) -> None:
+def _send_password_reset_email(*, user: User, code: str, raw_token: str) -> None:
     link = build_account_link(path="/reset-password", raw_token=raw_token)
+    rendered = password_reset_code_email(code=code, link=link, language=user.preferred_language)
     enqueue_account_email(
         user=user,
-        token=OneTimeToken.objects.get(token_digest=_token_digest(raw_token)),
-        subject="Reset your Lock-in password",
-        body=f"Reset your Lock-in password using this single-use link:\n\n{link}",
+        token=OneTimeToken.objects.get(
+            token_digest=_token_digest(code, scope=str(user.id)),
+            kind=OneTimeToken.Kind.PASSWORD_RESET_CODE,
+        ),
+        subject=rendered.subject,
+        body=rendered.text_body,
+        html_body=rendered.html_body,
     )
 
 
@@ -407,16 +435,15 @@ class VerifyEmailView(APIView):
         # evidence a sign-in asks for -- and it was single-use, unexpired and
         # checked on the server before reaching this line. So the reader
         # continues into the product rather than being sent to a login form for
-        # an account they just proved is theirs. The session is the one every
-        # other entry point creates, with a rotated key and a recorded event.
-        # An account that may not sign in is verified without one.
+        # an account they just proved is theirs. Use persistent sliding session
+        # parity (remember_me=True) matching login and OAuth defaults.
         if user.status != User.Status.ACTIVE or not user.is_active:
             return Response({"status": "verified", "user": None})
         try:
             establish_account_session(
                 request=_http_request(request),
                 user=user,
-                remember_me=False,
+                remember_me=True,
                 metadata={"method": "email_verification"},
             )
         except AccountStateError:
@@ -471,11 +498,19 @@ class PasswordResetRequestView(APIView):
             scope="password_reset_request",
             identifier=str(serializer.validated_data["email"]),
         )
-        result = request_password_reset(email=str(serializer.validated_data["email"]))
+        result = request_password_reset_code(email=str(serializer.validated_data["email"]))
         if result is not None:
-            user, token = result
-            _send_password_reset_email(user=user, raw_token=token.raw_token)
-        return Response({"status": "accepted", "email_delivery": account_email_delivery_state()})
+            user, code_token, link_token = result
+            _send_password_reset_email(
+                user=user, code=code_token.raw_token, raw_token=link_token.raw_token
+            )
+        return Response(
+            {
+                "status": "accepted",
+                "mode": "code",
+                "email_delivery": account_email_delivery_state(),
+            }
+        )
 
 
 class PasswordResetConfirmView(APIView):
@@ -484,19 +519,48 @@ class PasswordResetConfirmView(APIView):
     def post(self, request: Request) -> Response:
         serializer = PasswordResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        raw_token = str(data.get("token") or "").strip()
+        if raw_token:
+            _enforce_sensitive_request_limit(
+                request=request,
+                scope="password_reset_confirm",
+                identifier=raw_token,
+            )
+            try:
+                confirm_password_reset(
+                    raw_token=raw_token,
+                    new_password=str(data["new_password"]),
+                )
+            except AccountTokenError as error:
+                raise _token_error(RESET_LINK_ERRORS, error) from error
+            return Response({"status": "password_reset"})
+
+        email = str(data["email"])
+        code = str(data["code"])
         _enforce_sensitive_request_limit(
             request=request,
             scope="password_reset_confirm",
-            identifier=str(serializer.validated_data["token"]),
+            identifier=email,
         )
         try:
-            confirm_password_reset(
-                raw_token=str(serializer.validated_data["token"]),
-                new_password=str(serializer.validated_data["new_password"]),
+            user = confirm_password_reset_code(
+                email=email,
+                code=code,
+                new_password=str(data["new_password"]),
             )
         except AccountTokenError as error:
-            raise _token_error(RESET_LINK_ERRORS, error) from error
-        return Response({"status": "password_reset"})
+            raise _token_error(VERIFICATION_CODE_ERRORS, error) from error
+        try:
+            establish_account_session(
+                request=_http_request(request),
+                user=user,
+                remember_me=True,
+                metadata={"method": "password_reset_code"},
+            )
+        except AccountStateError:
+            return Response({"status": "password_reset", "user": None})
+        return Response({"status": "password_reset", "user": UserSerializer(user).data})
 
 
 class LoginView(APIView):
@@ -580,7 +644,165 @@ class OAuthProviderStatusView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request: Request) -> Response:
-        return Response({"providers": oauth_provider_status()})
+        providers = oauth_provider_status()
+        # Apple Sign-In stays disabled until an Apple Developer account is configured.
+        google_client_id = (
+            str(getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "") or "").strip()
+            if providers.get("google")
+            else ""
+        )
+        return Response(
+            {
+                "providers": providers,
+                "google_client_id": google_client_id,
+                "passkeys": True,
+            }
+        )
+
+
+class GoogleOneTapView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        serializer = GoogleOneTapSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        _enforce_sensitive_request_limit(
+            request=request,
+            scope="oauth_start",
+            identifier="google_onetap",
+        )
+        data = serializer.validated_data
+        try:
+            user = verify_google_onetap_credential(
+                request=_http_request(request),
+                credential=str(data["credential"]),
+                preferred_language=str(data["preferred_language"]),
+                remember_me=bool(data["remember_me"]),
+                policy_accepted=bool(data["accept_policies"]),
+            )
+        except OAuthConfigurationError as error:
+            raise OAuthUnavailable() from error
+        except OAuthRegistrationUnavailable as error:
+            raise RegistrationUnavailable() from error
+        except OAuthSignupRequired as error:
+            raise RequestRejected(str(error), code="signup_required") from error
+        except OAuthGoogleManagedEmailRequired as error:
+            raise RequestRejected(str(error), code="google_managed_email_required") from error
+        except OAuthAccountLinkError as error:
+            raise RequestRejected(str(error), code="account_link_required") from error
+        except OAuthProviderError as error:
+            raise RequestRejected(str(error), code="provider_error") from error
+        response = Response({"user": UserSerializer(user).data})
+        _mark_no_store(response)
+        return response
+
+
+class PasskeyListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        user = _user(request)
+        passkeys = UserPasskey.objects.filter(user=user)
+        return Response({"passkeys": UserPasskeySerializer(passkeys, many=True).data})
+
+
+class PasskeyDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request: Request, passkey_id: UUID) -> Response:
+        user = _user(request)
+        try:
+            remove_passkey(user=user, passkey_id=str(passkey_id))
+        except PasskeyError as error:
+            if error.code == "passkey_not_found":
+                raise NotFound(str(error)) from error
+            raise RequestRejected(str(error), code=error.code) from error
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PasskeyRegisterOptionsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        user = _user(request)
+        _enforce_sensitive_request_limit(
+            request=request, scope="passkey_register", identifier=str(user.id)
+        )
+        payload = begin_passkey_registration(user=user, request=_http_request(request))
+        response = Response(payload)
+        _mark_no_store(response)
+        return response
+
+
+class PasskeyRegisterVerifyView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        user = _user(request)
+        serializer = PasskeyRegisterVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            passkey = finish_passkey_registration(
+                user=user,
+                request=_http_request(request),
+                challenge_id=str(data["challenge_id"]),
+                credential=dict(data["credential"]),
+                device_label=str(data.get("device_label") or ""),
+            )
+        except PasskeyError as error:
+            raise RequestRejected(str(error), code=error.code) from error
+        return Response(
+            {"passkey": UserPasskeySerializer(passkey).data},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PasskeyLoginOptionsView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        serializer = PasskeyLoginOptionsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        _enforce_sensitive_request_limit(
+            request=request,
+            scope="oauth_start",
+            identifier="passkey_options",
+        )
+        payload = begin_passkey_authentication(
+            request=_http_request(request),
+            email=str(data.get("email") or ""),
+            remember_me=bool(data.get("remember_me", True)),
+        )
+        response = Response(payload)
+        _mark_no_store(response)
+        return response
+
+
+class PasskeyLoginVerifyView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        serializer = PasskeyLoginVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        _enforce_sensitive_request_limit(
+            request=request,
+            scope="passkey_login",
+            identifier=str(data["challenge_id"]),
+        )
+        try:
+            user = finish_passkey_authentication(
+                request=_http_request(request),
+                challenge_id=str(data["challenge_id"]),
+                credential=dict(data["credential"]),
+            )
+        except PasskeyError as error:
+            raise AuthenticationFailed(str(error), code=error.code) from error
+        response = Response({"user": UserSerializer(user).data})
+        _mark_no_store(response)
+        return response
 
 
 auth_logger = logging.getLogger("lockin.auth")
@@ -781,6 +1003,9 @@ def _oauth_callback_redirect(
         reason_type = type(error).__name__
     except OAuthConfigurationError as error:
         error_code = "configuration"
+        reason_type = type(error).__name__
+    except OAuthGoogleManagedEmailRequired as error:
+        error_code = "google_managed_email_required"
         reason_type = type(error).__name__
     except OAuthAccountLinkError as error:
         error_code = "account_link_required"
