@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { authApi } from "../../lib/api.js";
+import { passkeysApi } from "../../api/passkeys.js";
 import { createPasskeyCredential, isPasskeySupported } from "../../lib/webauthn.js";
 import { useI18n } from "../I18nProvider.jsx";
 
@@ -16,7 +16,7 @@ export function PasskeyManager() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const items = await authApi.listPasskeys();
+      const items = await passkeysApi.listPasskeys();
       setPasskeys(items);
     } catch {
       setPasskeys([]);
@@ -36,9 +36,9 @@ export function PasskeyManager() {
     setError("");
     setNotice("");
     try {
-      const challenge = await authApi.passkeyRegisterOptions();
+      const challenge = await passkeysApi.passkeyRegisterOptions();
       const credential = await createPasskeyCredential(challenge.options);
-      await authApi.passkeyRegisterVerify({
+      await passkeysApi.passkeyRegisterVerify({
         challengeId: challenge.challenge_id,
         credential
       });
@@ -59,7 +59,7 @@ export function PasskeyManager() {
     setError("");
     setNotice("");
     try {
-      await authApi.deletePasskey(id);
+      await passkeysApi.deletePasskey(id);
       setNotice(isAr ? "تم حذف مفتاح المرور." : "Passkey removed.");
       await load();
     } catch (err) {

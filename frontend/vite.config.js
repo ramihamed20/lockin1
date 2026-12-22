@@ -339,10 +339,13 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/StudyCompanion-*",
           "assets/study-companion-*",
           "assets/Settings-*",
-          // The Store requires an online session for its catalogue and purchases.
-          // Cache it on demand rather than downloading it on every PWA install.
+          // The Store and online authentication flows require a live backend session.
+          // Cache them on demand rather than downloading them on every PWA install.
           "assets/Store-*",
           "assets/storeThemeEngine-*",
+          "assets/AuthPage-*",
+          "assets/passkeys-*",
+          "assets/webauthn-*",
           // Operator-only control surface; the runtime caches code on demand.
           "assets/adminControl-*",
           "assets/PublicSiteEditor-*",

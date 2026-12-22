@@ -55,7 +55,6 @@ export const authApi = {
   listCohorts: () => takeEarly("cohorts", () => accountsApi.listCohorts()),
   oauthProviders: () => takeEarly("providers", () => accountsApi.oauthProviders()),
   startOAuth: (provider, payload) => accountsApi.startOAuth(provider, payload),
-  googleOneTap: (payload) => accountsApi.googleOneTap(payload),
   updateProfile: (payload) => accountsApi.updateProfile(payload),
   completeWelcome: (preferences) => accountsApi.completeWelcome(preferences),
 
@@ -64,15 +63,8 @@ export const authApi = {
   verifyEmailCode: (payload) => accountsApi.verifyEmailCode(payload),
   confirmPasswordReset: (token, password, passwordConfirm) =>
     accountsApi.confirmPasswordReset(token, password, passwordConfirm),
-  confirmPasswordResetCode: (payload) => accountsApi.confirmPasswordResetCode(payload),
   confirmEmailChange: (token) => accountsApi.confirmEmailChange(token),
 
-  listPasskeys: () => accountsApi.listPasskeys(),
-  deletePasskey: (id) => accountsApi.deletePasskey(id),
-  passkeyRegisterOptions: () => accountsApi.passkeyRegisterOptions(),
-  passkeyRegisterVerify: (payload) => accountsApi.passkeyRegisterVerify(payload),
-  passkeyLoginOptions: (payload) => accountsApi.passkeyLoginOptions(payload),
-  passkeyLoginVerify: (payload) => accountsApi.passkeyLoginVerify(payload),
 
   logout: () => accountsApi.logout(),
   logoutAll: () => accountsApi.logoutAll()

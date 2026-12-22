@@ -19,7 +19,7 @@ import { loadNavigationRoute } from "./lib/navigationRoute.js";
 import { lazyWithRecovery } from "./lib/lazyWithRecovery.js";
 import { browserReportsOffline, getConnectionSnapshot, isDefinitelyOffline, reportBrowserOffline, reportConnectionFailure, retryConnectionNow, subscribeConnection } from "./lib/connectionState.js";
 import { useI18n } from "./components/I18nProvider.jsx";
-import { authModeFromPath, consumePostAuthRoute } from "./lib/webauthn.js";
+import { authModeFromPath, consumePostAuthRoute } from "./lib/authRoutes.js";
 import { NavigationDataProvider } from "./hooks/navigationData.js";
 import { CURRENT_USER_KEY } from "./offline/sessionScope.js";
 import {

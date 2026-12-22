@@ -1,4 +1,5 @@
 import "../../styles/route-auth.css";
+import { passkeysApi } from "../../api/passkeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
@@ -269,7 +270,7 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
     }
     setSubmitting(true);
     try {
-      const result = await authApi.confirmPasswordResetCode({
+      const result = await passkeysApi.confirmPasswordResetCode({
         email,
         code: digits,
         password: newPassword,
@@ -665,7 +666,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     void (async () => {
       if (!(await isConditionalMediationAvailable()) || disposed) return;
       try {
-        const challenge = await authApi.passkeyLoginOptions({ remember: form.remember });
+        const challenge = await passkeysApi.passkeyLoginOptions({ remember: form.remember });
         if (disposed) return;
         const credential = await getPasskeyCredential(challenge.options, {
           mediation: "conditional",
@@ -673,7 +674,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
         });
         if (disposed) return;
         setPasskeyLoading(true);
-        const result = await authApi.passkeyLoginVerify({
+        const result = await passkeysApi.passkeyLoginVerify({
           challengeId: challenge.challenge_id,
           credential
         });
@@ -712,7 +713,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
             setSocialLoading("google");
             setError(null);
             try {
-              const result = await authApi.googleOneTap({
+              const result = await passkeysApi.googleOneTap({
                 credential: response.credential,
                 preferredLanguage: locale,
                 remember: form.remember,
@@ -783,12 +784,12 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     setError(null);
     setMessage("");
     try {
-      const challenge = await authApi.passkeyLoginOptions({
+      const challenge = await passkeysApi.passkeyLoginOptions({
         email: form.email.trim(),
         remember: form.remember
       });
       const credential = await getPasskeyCredential(challenge.options, { mediation: "optional" });
-      const result = await authApi.passkeyLoginVerify({
+      const result = await passkeysApi.passkeyLoginVerify({
         challengeId: challenge.challenge_id,
         credential
       });

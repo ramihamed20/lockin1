@@ -424,14 +424,14 @@ def test_passkey_full_registration_authentication_and_removal_lifecycle() -> Non
     assert login_done.status_code == 200
     assert login_done.json()["user"]["email"] == user.email
 
-    # Unknown credential & WebAuthnException return 400
+    # Unknown credential & WebAuthnException are authentication failures (403)
     login_opts2 = anon.post("/api/v1/auth/passkeys/login/options", {}, format="json")
     unknown = anon.post(
         "/api/v1/auth/passkeys/login/verify",
         {"challenge_id": login_opts2.json()["challenge_id"], "credential": {"id": "unknown-id"}},
         format="json",
     )
-    assert unknown.status_code == 400
+    assert unknown.status_code == 403  # AuthenticationFailed, same contract as bad password
 
     login_opts3 = anon.post("/api/v1/auth/passkeys/login/options", {}, format="json")
     with patch(
@@ -443,9 +443,9 @@ def test_passkey_full_registration_authentication_and_removal_lifecycle() -> Non
             {"challenge_id": login_opts3.json()["challenge_id"], "credential": {"id": cred_id_b64}},
             format="json",
         )
-    assert bad_auth.status_code == 400
+    assert bad_auth.status_code == 403
 
-    # Expired challenge returns 400
+    # Expired challenge is an authentication failure (403)
     expired_row = WebAuthnChallenge.objects.create(
         user=None,
         purpose=WebAuthnChallenge.Purpose.AUTHENTICATE,
@@ -457,7 +457,7 @@ def test_passkey_full_registration_authentication_and_removal_lifecycle() -> Non
         {"challenge_id": str(expired_row.id), "credential": {"id": cred_id_b64}},
         format="json",
     )
-    assert expired_resp.status_code == 400
+    assert expired_resp.status_code == 403
 
     # Last sign-in method guard blocks deletion when user has no usable password
     user.set_unusable_password()
@@ -469,7 +469,7 @@ def test_passkey_full_registration_authentication_and_removal_lifecycle() -> Non
     user.set_password("StrongPassword!2026")
     user.save(update_fields=("password",))
     ok_del = authed.delete(f"/api/v1/account/passkeys/{passkey_id}")
-    assert ok_del.status_code == 200
+    assert ok_del.status_code == 204
     missing_del = authed.delete(f"/api/v1/account/passkeys/{passkey_id}")
     assert missing_del.status_code in {400, 404}
 
