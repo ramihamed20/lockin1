@@ -208,7 +208,7 @@ test("PDFs open when Promise.withResolvers is absent in the window and worker", 
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.addInitScript(() => { delete Promise.withResolvers; });
   // Inject the same missing API into the worker's independent runtime.
-  await page.context().route("**/assets/pdf.worker.compat-*.mjs", async (route) => {
+  await page.context().route("**/assets/pdf.worker.min-*.mjs", async (route) => {
     const response = await route.fetch();
     await route.fulfill({
       response,
