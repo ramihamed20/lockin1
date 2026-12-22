@@ -28,6 +28,7 @@ import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
 import { useExpressiveDrawer } from "../../lib/expressiveDrawer.js";
 import { useGlide } from "../../lib/motionGlide.js";
 import { useNavigationIntent } from "../../hooks/useNavigationIntent.js";
+import { useCatalogMaterials } from "../../hooks/useCatalogMaterials.js";
 import { adminEntryPath, canOpenStudioArea, STUDIO_AREAS, STUDIO_GROUPS, STUDIO_PRIMARY_AREAS, isStudioRoute, studioAreaFromPath } from "../../lib/studioAreas.js";
 
 // --- Brand ---
@@ -324,13 +325,44 @@ function FreezeRow() {
   return <div className="streak-freeze"><span className="streak-freeze-icon"><Icon name="snowflake" size={16} /></span><div><strong>{t("streak.freeze")}</strong><small>{t("streak.freezeHint")}</small></div><em>{t("common.soon")}</em></div>;
 }
 
+function SidebarActiveSubjects({ user }) {
+  const { locale } = useI18n();
+  const location = useLocation();
+  const { materials } = useCatalogMaterials(user, { summary: true });
+  const visible = (materials || []).slice(0, 4);
+  if (!visible.length) return null;
+  const tones = ["#4f7cff", "#2ab78a", "#e5a336", "#a855f7"];
+  return (
+    <div className="sidebar-subjects" aria-label={locale === "ar" ? "موادي النشطة" : "Active subjects"}>
+      <span className="sidebar-subjects-title">{locale === "ar" ? "موادي النشطة" : "Active subjects"}</span>
+      {visible.map((material, index) => {
+        const path = `/materials/${encodeURIComponent(material.slug)}`;
+        const active = location.pathname.startsWith(path);
+        const label = (locale === "ar" ? material.title_ar || material.title : material.title) || material.slug;
+        return (
+          <Link
+            key={material.slug || material.id || index}
+            to={path}
+            className={`sidebar-subject-link${active ? " active" : ""}`}
+            aria-current={active ? "page" : undefined}
+            {...navigationWarmHandlers(path)}
+          >
+            <span className="sidebar-subject-dot" style={{ background: material.color || tones[index % tones.length] }} aria-hidden="true" />
+            <span dir="auto">{label}</span>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
 // --- Sidebar ---
 
-export function Sidebar({ user, operationsSession, studio = false, inert = false, onExpand, expanded = false }) {
-  const { t } = useI18n();
+export function Sidebar({ user, operationsSession, studio = false, inert = false, onExpand, expanded = false, collapsed = false, onToggleCollapse }) {
+  const { t, locale } = useI18n();
   const densityRef = useSidebarDensity();
-  // Every normal route uses the icon rail; Creator Studio keeps its labelled
-  // sidebar. Below the tablet boundary the sidebar is not shown at all.
+  // Every normal route uses the adaptive workspace sidebar/rail; Creator Studio
+  // keeps its labelled sidebar. Below the tablet boundary the sidebar is hidden.
   const rail = !studio;
   const [tip, setTip] = useState(null);
   // Names for an icon-only rail: shown beside the hovered (mouse/pen) or
@@ -358,9 +390,21 @@ export function Sidebar({ user, operationsSession, studio = false, inert = false
       <div className="sidebar-brand-row">
         <Brand />
         {studio && <span className="studio-badge">Studio</span>}
+        {rail && onToggleCollapse && (
+          <button
+            className="icon-btn sidebar-collapse-btn"
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? (locale === "ar" ? "توسيع الشريط الجانبي" : "Expand sidebar") : (locale === "ar" ? "طي الشريط الجانبي" : "Collapse sidebar")}
+            aria-pressed={collapsed}
+          >
+            <Icon name={collapsed ? "chevron-right" : "chevron-left"} size={17} />
+          </button>
+        )}
         {rail && <button className="icon-btn rail-expand" type="button" onClick={onExpand} aria-label={t("shell.expandNavigation")} aria-expanded={expanded} aria-controls="mobile-drawer"><Icon name="menu" size={20} /><span aria-hidden="true">{t("common.more")}</span></button>}
       </div>
       {studio ? <StudioNavList operationsSession={operationsSession} /> : <NavList user={user} operationsSession={operationsSession} rail={rail} />}
+      {rail && <SidebarActiveSubjects user={user} />}
       {rail && <StreakCard user={user} compact />}
       {rail && tip && createPortal(<span className="rail-tooltip" aria-hidden="true" style={tip.style}>{tip.text}</span>, document.body)}
     </aside>
@@ -501,13 +545,15 @@ function useLargeTitle(topbarRef, pathname) {
 }
 
 export function Topbar({ user, operationsSession = null, theme, onThemeChange, onLogout, onMenu, menuOpen, menuButtonRef, onDropdownOpenChange: _onDropdownOpenChange, storeCartCount = 0, lockBalance = 0, storeCommerceEnabled = false }) {
-  const { t, locale } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const [profileMenuState, setProfileMenuState] = useState("closed");
   const [isPhone, setIsPhone] = useState(() => window.matchMedia(COMPACT_SHELL_QUERY).matches);
   const [profileMenuPosition, setProfileMenuPosition] = useState({ left: 12, top: 12 });
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [themePickerOpen, setThemePickerOpen] = useState(false);
   const topbarRef = useRef(null);
+  const themePickerRef = useRef(null);
   const profileMenuRef = useRef(null);
   const profileButtonRef = useRef(null);
   const profilePanelRef = useRef(null);
@@ -568,6 +614,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
   useEffect(() => {
     closeProfileMenu({ restoreFocus: false });
     setNotificationsOpen(false);
+    setThemePickerOpen(false);
     // Location is deliberately the only dependency: navigating must close an
     // account surface without sending focus back to an avatar on a new page.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opening the menu must not trigger route cleanup
@@ -577,7 +624,24 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
     if (!globalSearchOpen) return;
     closeProfileMenu({ restoreFocus: false });
     setNotificationsOpen(false);
+    setThemePickerOpen(false);
   }, [closeProfileMenu, globalSearchOpen]);
+
+  useEffect(() => {
+    if (!themePickerOpen) return undefined;
+    const onDown = (event) => {
+      if (!themePickerRef.current?.contains(event.target)) setThemePickerOpen(false);
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") setThemePickerOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [themePickerOpen]);
 
   useEffect(() => {
     const query = window.matchMedia(COMPACT_SHELL_QUERY);
@@ -851,11 +915,17 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
         {adminEntryPath(operationsSession) && <Link to={adminEntryPath(operationsSession)} role={isPhone ? undefined : "menuitem"} onClick={() => closeProfileMenu({ restoreFocus: false })}><span className="account-menu-icon"><Icon name="settings" size={18} /></span><span><b>{locale === "ar" ? "لوحة الإدارة 3.0" : "Admin 3.0"}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></Link>}
         <Link to="/profile" role={isPhone ? undefined : "menuitem"} onClick={() => closeProfileMenu({ restoreFocus: false })}><span className="account-menu-icon"><Icon name="user" size={18} /></span><span><b>{t("common.profile")}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></Link>
         <Link to="/settings" role={isPhone ? undefined : "menuitem"} onClick={() => closeProfileMenu({ restoreFocus: false })}><span className="account-menu-icon"><Icon name="settings" size={18} /></span><span><b>{t("common.settings")}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></Link>
+        <Link to={storeCommerceEnabled ? "/wallet" : "/subscription"} role={isPhone ? undefined : "menuitem"} onClick={() => closeProfileMenu({ restoreFocus: false })}><span className="account-menu-icon"><Icon name={storeCommerceEnabled ? "coins" : "sparkles"} size={18} /></span><span><b>{t(storeCommerceEnabled ? "route.wallet" : "nav.subscription")}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></Link>
+        <button type="button" role={isPhone ? undefined : "menuitem"} onClick={() => { setLocale(locale === "ar" ? "en" : "ar"); closeProfileMenu({ restoreFocus: false }); }}><span className="account-menu-icon"><Icon name="globe" size={18} /></span><span><b>{locale === "ar" ? "English" : "العربية"}</b></span><Icon className="account-menu-chevron" name="chevron-right" size={17} /></button>
       </nav>
       <div className="account-menu-separator" aria-hidden="true" />
       <button className="account-menu-signout" type="button" role={isPhone ? undefined : "menuitem"} onClick={logoutFromMenu}><span className="account-menu-icon"><Icon name="logout" size={18} /></span><span><b>{t("common.logout")}</b></span></button>
     </section>
   </> : null;
+
+  const themeLabels = locale === "ar"
+    ? { night: "الليل", day: "النهار", dawn: "الفجر", sunset: "الغروب" }
+    : { night: "Night", day: "Day", dawn: "Dawn", sunset: "Sunset" };
 
   return (
     <>
@@ -878,9 +948,45 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
         </div>
       )}
       <GlobalSearch onOpenChange={setGlobalSearchOpen} operationsSession={operationsSession} />
-      <button className="icon-btn" onClick={() => onThemeChange(theme === "night" ? "day" : "night")} aria-label={t("shell.toggleTheme")}>
-        <Icon name={theme === "night" ? "sun" : "moon"} />
-      </button>
+      <div className="theme-picker-wrap" ref={themePickerRef}>
+        <button
+          className="icon-btn"
+          type="button"
+          onClick={() => {
+            setNotificationsOpen(false);
+            closeProfileMenu({ restoreFocus: false });
+            setThemePickerOpen((prev) => !prev);
+          }}
+          aria-label={t("shell.toggleTheme")}
+          aria-expanded={themePickerOpen}
+          aria-haspopup="menu"
+        >
+          <Icon name={theme === "night" ? "moon" : "sun"} />
+        </button>
+        {themePickerOpen && (
+          <div className="theme-picker-popover" role="menu" aria-label={t("common.appearance")}>
+            <p className="theme-picker-title">{t("common.appearance")}</p>
+            <div className="theme-picker-grid">
+              {themeOptions.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={theme === option.id}
+                  className={`theme-picker-opt${theme === option.id ? " active" : ""}`}
+                  onClick={() => {
+                    onThemeChange(option.id);
+                    setThemePickerOpen(false);
+                  }}
+                >
+                  <span className={`theme-picker-swatch theme-picker-swatch--${option.id}`} aria-hidden="true" />
+                  <span>{themeLabels[option.id] || option.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
       {isStoreRoute && storeCommerceEnabled && <>
         <div className="store-balance" aria-label={`${formatNumber(lockBalance, {}, locale)} LOCK`}>
           <Icon name="coins" size={18} />
@@ -912,6 +1018,16 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dropdownActive, setDropdownActive] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return window.localStorage.getItem("lockin.sidebarCollapsed") === "1"; } catch { return false; }
+  });
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try { window.localStorage.setItem("lockin.sidebarCollapsed", next ? "1" : "0"); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
   const drawerRef = useRef(null);
   const drawerScrollRef = useScrollOverflow();
   const drawerBackdropRef = useRef(null);
@@ -1130,8 +1246,8 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   const studio = isStudioRoute(location.pathname);
 
   return (
-    <div {...navigationIntent} className={`app-shell ${keyboardOpen ? "keyboard-open" : ""} ${studio ? "" : "app-shell--rail"}`.trim()}>
-        <Sidebar user={user} operationsSession={operationsSession} studio={studio} inert={drawerOpen} onExpand={openDrawer} expanded={drawerOpen} />
+    <div {...navigationIntent} className={`app-shell ${keyboardOpen ? "keyboard-open" : ""} ${studio ? "" : "app-shell--rail"} ${!studio && sidebarCollapsed ? "app-shell--collapsed" : ""}`.trim()}>
+        <Sidebar user={user} operationsSession={operationsSession} studio={studio} inert={drawerOpen} onExpand={openDrawer} expanded={drawerOpen} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebarCollapsed} />
         <div className="content-frame" inert={drawerOpen ? "" : undefined} aria-hidden={drawerOpen || undefined}>
           <Topbar
             user={user}

@@ -265,3 +265,44 @@ test("long materials directory animates visible cards and opens the drawer befor
     await expect(page.locator(".mobile-drawer")).toBeHidden();
   }
 });
+
+test("Smart Study Workspace desktop shell supports collapsible sidebar, active subjects, and 4-theme picker", async ({ page }) => {
+  await mockStudent(page, 4);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/");
+
+  // Active Subjects appear in expanded desktop sidebar and link directly to subjects.
+  await expect(page.locator(".sidebar-subjects .sidebar-subject-link")).toHaveCount(4);
+  await expect(page.locator(".smart-tools-strip a")).toHaveCount(4);
+
+  // Desktop sidebar collapses and persists state across reloads.
+  const collapseBtn = page.locator(".sidebar-collapse-btn");
+  await expect(collapseBtn).toBeVisible();
+  await collapseBtn.click();
+  await expect(page.locator(".app-shell--rail")).toHaveClass(/app-shell--collapsed/);
+  await collapseBtn.click();
+  await expect(page.locator(".app-shell--rail")).not.toHaveClass(/app-shell--collapsed/);
+
+  // 4-theme quick picker switches themes directly from Topbar.
+  await page.locator(".theme-picker-wrap > button").click();
+  const menu = page.locator(".theme-picker-popover");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitemradio")).toHaveCount(4);
+  await menu.getByRole("menuitemradio").nth(2).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "sunset");
+});
+
+test("Smart Study Workspace mobile account sheet supports 1-tap language switch", async ({ page }) => {
+  await mockStudent(page, 2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/");
+
+  await page.getByRole("button", { name: "Open profile menu" }).click();
+  const menu = page.locator("#profile-menu");
+  await expect(menu).toBeVisible();
+  const langBtn = menu.getByRole("button", { name: /العربية|English/ });
+  await expect(langBtn).toBeVisible();
+  await langBtn.click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+});
+

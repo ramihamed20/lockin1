@@ -5,9 +5,9 @@ import test from "node:test";
 const { bottomNavPaths, hubForPath, hubMemberPaths, navHubs, navItems } = await import("../src/lib/constants.js");
 const { translate } = await import("../src/lib/i18n.js");
 
-test("the rail carries five primary destinations and the bottom bar four of them", () => {
+test("the rail carries six primary destinations (including Study Plan) and the bottom bar four of them", () => {
   const primary = navItems.filter((item) => item.primary).map((item) => item.path);
-  assert.deepEqual(primary, ["/", "/materials", "/questions", "/review", "/progress"]);
+  assert.deepEqual(primary, ["/", "/materials", "/questions", "/study-plan", "/review", "/progress"]);
   assert.ok(bottomNavPaths.every((path) => primary.includes(path)));
   assert.equal(bottomNavPaths.length, 4);
 });

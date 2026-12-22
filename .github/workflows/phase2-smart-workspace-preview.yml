@@ -1,0 +1,61 @@
+name: Phase 2 Smart Study Workspace Preview
+
+on:
+  pull_request:
+    branches: ["0.1.7"]
+    paths:
+      - "frontend/src/components/layout/**"
+      - "frontend/src/components/notifications/**"
+      - "frontend/src/pages/Dashboard.jsx"
+      - "frontend/src/pages/dashboard.css"
+      - "frontend/src/styles/rail.css"
+      - "frontend/src/styles/route-shell.css"
+      - "frontend/src/styles/tokens.css"
+      - "frontend/src/lib/constants.js"
+      - "frontend/scripts/capture-phase2-smart-workspace.mjs"
+      - ".github/workflows/phase2-smart-workspace-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture-preview:
+    name: Capture Screenshots & Navigation Video
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium & FFmpeg
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps chromium ffmpeg
+
+      - name: Build production frontend
+        working-directory: frontend
+        run: pnpm run build
+
+      - name: Capture Phase 2 screenshots, navigation video & HTML gallery
+        working-directory: frontend
+        run: node scripts/capture-phase2-smart-workspace.mjs output/phase2-smart-workspace-preview
+
+      - name: Upload Phase 2 preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase2-smart-workspace-preview
+          path: frontend/output/phase2-smart-workspace-preview
+          retention-days: 30
+          if-no-files-found: error

@@ -247,4 +247,169 @@
 @media (prefers-reduced-motion: reduce) {
   .dashboard * { animation: none; scroll-behavior: auto; }
 }
+
+/* --- Phase 2: Lock-in Smart Study Workspace Dashboard --- */
+.dashboard--smart { max-width: 1180px; gap: 15px; }
+.continue-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.continue-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.continue-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.smart-tools-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.smart-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+.smart-tool-chip:hover {
+  border-color: var(--accent-border);
+  background: var(--surface-2);
+}
+.smart-tool-badge {
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dashboard-smart-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.dashboard-smart-col {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+@media (min-width: 960px) {
+  .dashboard-smart-grid {
+    grid-template-columns: minmax(0, 1.32fr) minmax(300px, 1fr);
+  }
+}
+.smart-card-link {
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.smart-card-link:hover { text-decoration: underline; }
+.smart-plan-list { display: grid; }
+.smart-plan-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 52px;
+  padding: 10px 0;
+  border-block-end: 1px solid var(--separator);
+  color: var(--text);
+  text-decoration: none;
+}
+.smart-plan-row:last-child { border-block-end: 0; padding-block-end: 0; }
+.smart-plan-row:first-child { padding-block-start: 0; }
+.smart-plan-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+.smart-plan-check.is-done {
+  border-color: var(--success);
+  background: var(--success);
+  color: #fff;
+}
+.smart-plan-copy { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.smart-plan-copy strong { font-size: var(--text-md); font-weight: 600; overflow-wrap: anywhere; }
+.smart-plan-row.is-done .smart-plan-copy strong { opacity: 0.6; text-decoration: line-through; }
+.smart-plan-copy small { color: var(--muted); font-size: var(--text-xs); }
+.smart-subjects-list { display: grid; gap: 10px; }
+.smart-subject-row {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color var(--motion-fast);
+}
+.smart-subject-row:hover { border-color: var(--border-strong); }
+.smart-subject-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.smart-subject-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.smart-subject-name strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.smart-subject-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+.smart-subject-top small { color: var(--muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.smart-subject-meter {
+  height: 5px;
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.smart-subject-meter > span { display: block; height: 100%; border-radius: inherit; }
+
+/* Improve phone StudyStates legibility: 2x2 grid instead of 4 cramped columns */
+@container dash-states (min-width: 320px) and (max-width: 479px) {
+  .dashboard--smart .dash-states-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard--smart .dash-states-item:not(.dash-states-item--wide) .dash-state { padding: 12px 14px; }
+}
 }

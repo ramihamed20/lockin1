@@ -26,12 +26,12 @@ const commerceNavigation = commerceNavigationItems(import.meta.env?.VITE_WALLET_
 
 export const navItems = [
   { path: "/", label: "Dashboard", labelKey: "nav.dashboard", icon: "home", group: "Study", groupKey: "group.study", primary: true },
-  { path: "/study-plan", label: "Study Plan", labelKey: "nav.studyPlan", icon: "calendar", group: "Study", groupKey: "group.study" },
   { path: "/materials", label: "Materials", labelKey: "nav.materials", icon: "book-open", group: "Study", groupKey: "group.study", primary: true },
+  { path: "/questions", label: "Questions", labelKey: "nav.questions", icon: "help", group: "Study", groupKey: "group.study", primary: true },
+  { path: "/study-plan", label: "Study Plan", labelKey: "nav.studyPlan", icon: "calendar", group: "Study", groupKey: "group.study", primary: true },
+  { path: "/review", label: "Review", labelKey: "nav.review", icon: "target", group: "Review", groupKey: "group.review", primary: true },
   { path: "/paper-workspace", label: "Paper Workspace", labelKey: "nav.paperWorkspace", icon: "file", group: "Study", groupKey: "group.study", hub: "/materials" },
   { path: "/lock-in", label: "Lock-in Mode", labelKey: "nav.lockInMode", icon: "clock", group: "Study", groupKey: "group.study" },
-  { path: "/questions", label: "Questions", labelKey: "nav.questions", icon: "help", group: "Study", groupKey: "group.study", primary: true },
-  { path: "/review", label: "Review", labelKey: "nav.review", icon: "target", group: "Review", groupKey: "group.review", primary: true },
   { path: "/bookmarks", label: "Bookmarks", labelKey: "nav.bookmarks", icon: "bookmark", group: "Review", groupKey: "group.review", hub: "/review" },
   { path: "/store", label: "Store", labelKey: "nav.store", icon: "shopping-bag", group: "Personal", groupKey: "group.personal" },
   // Wallet is the financial entry point; its subscriptions button opens checkout.
@@ -43,14 +43,13 @@ export const navItems = [
   { path: "/ranked", label: "Ranked", labelKey: "nav.ranked", icon: "trophy", group: "Social", groupKey: "group.social" }
 ];
 
-// The rail has room for more than the five primary destinations. These follow
-// them under a divider; each is its own page rather than a hub section, so no
-// two rail entries are ever current together. Everything else stays in "More".
+// Secondary workspace shortcuts under a divider in the desktop/tablet sidebar.
+// Notifications (Topbar bell) and Settings (Account menu) are no longer duplicated here.
 export const railExtraItems = [
+  { path: "/paper-workspace", label: "Paper Workspace", labelKey: "nav.paperWorkspace", icon: "file", group: "More", groupKey: "common.more" },
+  { path: "/bookmarks", label: "Bookmarks", labelKey: "nav.bookmarks", icon: "bookmark", group: "More", groupKey: "common.more" },
   { path: "/store", label: "Store", labelKey: "nav.store", icon: "shopping-bag", group: "More", groupKey: "common.more" },
-  ...commerceNavigation.map(item => ({ ...item, group: "More", groupKey: "common.more" })),
-  { path: "/notifications", label: "Notifications", labelKey: "nav.notifications", icon: "bell", group: "More", groupKey: "common.more" },
-  { path: "/settings", label: "Settings", labelKey: "nav.settings", icon: "settings", group: "More", groupKey: "common.more" }
+  ...commerceNavigation.map(item => ({ ...item, group: "More", groupKey: "common.more" }))
 ];
 
 // The phone's bottom bar keeps four destinations and "More"; Progress opens

@@ -70,6 +70,10 @@
     transform-origin: var(--notifications-origin-x, 10%) top;
   }
 
+  [dir="rtl"] .notification-view-all svg {
+    transform: scaleX(-1);
+  }
+
   .notification-panel-heading {
     grid-row: 1;
     display: flex;

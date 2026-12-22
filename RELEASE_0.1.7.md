@@ -31,6 +31,14 @@ Version 0.1.7 is an incremental release focused on improving the existing Lock-i
 - Validate frontend, backend, and affected workflows in staging.
 - Do not merge into `main` or deploy to production without owner approval.
 
+## Phase 2 — Lock-in Smart Study Workspace (Dashboard & Navigation)
+
+- **Collapsible Desktop Sidebar (`244px` ⇄ `88px`) & Direct Active Subjects:** Desktop (`≥ 1200px`) opens with a clean labelled sidebar (persisted collapse preference) including a 1-click **Active Subjects** list powered by the shared `useCatalogMaterials` summary cache (zero extra API calls). iPad (`640px–1199px`) uses the compact rail, and iPhone (`< 640px`) uses the 4+1 bottom bar.
+- **Deduplicated Navigation & Zero Duplicate Hamburgers:** Removed duplicate Topbar hamburger triggers on iPad and portrait phones (keeping landscape phone compatibility), promoted **Study Plan** (`/study-plan`) to primary navigation, and removed redundant Notifications/Settings entries from the rail.
+- **Topbar 4-Theme Quick Picker & Compact Mobile Account Sheet:** Replaced the 2-state night/day toggle with an accessible 4-theme popover (`Night`, `Day`, `Dawn`, `Sunset`), converted the mobile full-height account sidepanel into a compact Bottom Sheet, and added 1-tap `AR ↔ EN` language switching plus Subscription/Wallet access inside the Account menu.
+- **Smart Study Workspace Dashboard:** Priority next-action & resume hero (with secondary Daily Review CTA when due), compact 1-line contextual `Starmo` recommendation (`ContextualIntelligenceStrip` `limit={1}`), 1-click study tools strip (`Materials`, `Questions`, `Study Plan`, `Paper Workspace`), live offline-capable **Today's Study Plan** (`studyPlanV3Api.getToday`), **Due Review Queue**, **Real Subject Progress** bars, and `MyGroupCard` — all using existing Lock-in APIs with zero invented data and zero new recommendation engines.
+- **Typography & RTL Polish:** Added self-hosted `LockinArabic` Sans Serif to `tokens.css` (0 bytes bundle increase) and mirrored the Notifications popover "View all" chevron in Arabic RTL.
+
 ## Proposed implementation backlog (21 December 2026)
 
 Source: owner-provided audit of main at `1352894`. The new branch inherits later fixes through main; revalidate every finding against this branch before editing. Counts, line numbers, severity and PR mergeability from the audit are hypotheses until confirmed. Do not treat a missing permission declaration alone as proof of an exploitable vulnerability.
