@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lock-in — Visual Refresh Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./refresh.css" />
+</head>
+<body>
+  <div id="app"></div>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="./refresh-data.js"></script>
+  <script>
+    const D = window.LOCKIN_REFRESH;
+    const st = {
+      ...D.getUrlState(),
+      collapsed: false,
+      drawerOpen: false,
+      activeSubjectId: null,
+      doneBlocks: new Set(["p1"])
+    };
+
+    const t = (k, ...a) => {
+      const v = D.COPY[st.lang][k];
+      return typeof v === "function" ? v(...a) : v;
+    };
+    const L = (obj, ar = "ar", en = "en") => (st.lang === "ar" ? obj[ar] : obj[en]);
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("is-show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("is-show"), 2000);
+    }
+
+    function navTo(page, subjectId = null) {
+      st.page = page;
+      st.activeSubjectId = subjectId;
+      st.drawerOpen = false;
+      window.scrollTo({ top: 0, behavior: "instant" });
+      render();
+    }
+
+    function pageTitle() {
+      const map = {
+        home: t("navHome"),
+        materials: t("navMaterials"),
+        "study-plan": t("navPlan"),
+        questions: t("navQuestions"),
+        review: t("navReview"),
+        progress: t("navProgress")
+      };
+      return map[st.page] || t("navHome");
+    }
+
+    function renderHome() {
+      const isActive = st.mode === "active";
+      const sub0 = D.SUBJECTS[0];
+      const sheet0 = sub0.sheets[0];
+      const leftPlan = D.PLAN_BLOCKS.filter(b => !st.doneBlocks.has(b.id)).length;
+      const recent3 = D.SUBJECTS.slice(0, 3);
+
+      return `
+        <div class="home-stack">
+          <header class="page-head" style="margin-bottom:0">
+            <h1>${isActive ? t("greetingActive") : t("greetingNew")}</h1>
+            <p>${t("studentRole")}</p>
+          </header>
+
+          ${isActive ? `
+            <section class="resume-card" data-tone="${sub0.tone}" aria-label="${t("resumeLabel")}">
+              <div class="resume-main">
+                <div class="sheet-cover">
+                  ${D.ICONS[sub0.icon]}
+                  <span class="num">${sheet0.num}</span>
+                </div>
+                <div class="resume-copy">
+                  <div class="resume-eyebrow">${t("resumeLabel")} · ${L(sub0)}</div>
+                  <h2>${L(sheet0)}</h2>
+                  <div class="resume-progress">
+                    <div class="bar-track"><div class="bar-fill" style="width:${sheet0.pct}%"></div></div>
+                    <small class="num">${t("pageOf", sheet0.page, sheet0.pages)} · ${sheet0.pct}%</small>
+                  </div>
+                </div>
+              </div>
+              <button class="btn-primary" onclick="showToast('${L(sheet0)}')">
+                ${D.ICONS.play}
+                <span>${t("resumeBtn")}</span>
+              </button>
+            </section>
+          ` : `
+            <section class="welcome-card">
+              <div class="welcome-copy">
+                <h2>${t("newHeroTitle")}</h2>
+                <p>${t("newHeroBody")}</p>
+                <div class="welcome-actions">
+                  <button class="btn-primary" onclick="navTo('materials')">${t("newHeroBtn")}</button>
+                  <button class="btn-soft" onclick="navTo('study-plan')">${t("newHeroBtn2")}</button>
+                </div>
+              </div>
+              <img class="welcome-mascot" src="./assets/mascot-study-320.webp" alt="Lock-in Companion" />
+            </section>
+          `}
+
+          <section aria-label="${t("todaySummary")}">
+            <div class="summary-pair">
+              <button class="summary-link" data-nav="study-plan" onclick="navTo('study-plan')">
+                <span class="sl-left">
+                  <span class="sl-icon">${D.ICONS.calendar}</span>
+                  <span class="sl-copy">
+                    <strong>${t("planCardTitle")}</strong>
+                    <small class="num">${isActive ? t("planCardActive", leftPlan) : t("planCardNew")}</small>
+                  </span>
+                </span>
+                <span class="sl-arrow flip-rtl">${D.ICONS.chevron}</span>
+              </button>
+
+              <button class="summary-link" data-nav="review" onclick="navTo('review')">
+                <span class="sl-left">
+                  <span class="sl-icon ${isActive ? "is-warn" : ""}">${D.ICONS.target}</span>
+                  <span class="sl-copy">
+                    <strong>${t("reviewCardTitle")}</strong>
+                    <small class="num">${isActive ? t("reviewCardActive") : t("reviewCardNew")}</small>
+                  </span>
+                </span>
+                <span class="sl-arrow flip-rtl">${D.ICONS.chevron}</span>
+              </button>
+            </div>
+          </section>
+
+          <section aria-label="${t("recentSubjectsTitle")}">
+            <div class="sec-row">
+              <h3>${t("recentSubjectsTitle")}</h3>
+              <button class="text-link" data-nav="materials" onclick="navTo('materials')">
+                <span>${t("viewAllMaterials")}</span>
+                <span class="flip-rtl" style="display:inline-flex">${D.ICONS.chevron}</span>
+              </button>
+            </div>
+            <div class="recent-subjects">
+              ${recent3.map(sub => {
+                const done = isActive ? sub.done : 0;
+                const pct = Math.round((done / sub.total) * 100);
+                return `
+                  <button class="subj-chip-card" data-tone="${sub.tone}" onclick="navTo('materials','${sub.id}')">
+                    <div class="sc-top">
+                      <span class="sc-icon">${D.ICONS[sub.icon]}</span>
+                      <span class="sc-pct num">${pct}%</span>
+                    </div>
+                    <div>
+                      <strong>${L(sub)}</strong>
+                      <small>${isActive ? L(sub, "lastSheetAr", "lastSheetEn") : t("sheetsCount", 0, sub.total)}</small>
+                    </div>
+                    <div class="sc-bar"><span style="width:${pct}%"></span></div>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          </section>
+
+          ${isActive ? `
+            <section aria-label="${t("recentActivityTitle")}">
+              <div class="sec-row">
+                <h3>${t("recentActivityTitle")}</h3>
+              </div>
+              <div class="activity-list">
+                ${D.RECENT_ACTIVITY.map(act => `
+                  <button class="act-row" data-tone="${act.tone}" onclick="navTo('${act.route}')">
+                    <span class="act-left">
+                      <span class="act-dot">${D.ICONS[act.icon]}</span>
+                      <span class="act-copy">
+                        <strong>${L(act)}</strong>
+                        <small>${L(act, "subAr", "subEn")}</small>
+                      </span>
+                    </span>
+                    <span class="act-time">${L(act, "timeAr", "timeEn")}</span>
+                  </button>
+                `).join("")}
+              </div>
+            </section>
+          ` : ""}
+
+          <section class="companion-line" aria-label="Study Companion">
+            <div class="cl-left">
+              <img src="${isActive ? "./assets/starmo.png" : "./assets/starsea.png"}" alt="" />
+              <p>${isActive ? t("starmoQuietActive") : t("starmoQuietNew")}</p>
+            </div>
+            <button class="btn-soft" style="height:34px;font-size:12.5px" onclick="navTo('${isActive ? "review" : "materials"}')">
+              ${isActive ? t("starmoAction") : t("starseaAction")}
+            </button>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderMaterials() {
+      const isActive = st.mode === "active";
+      if (st.activeSubjectId) {
+        const sub = D.SUBJECTS.find(s => s.id === st.activeSubjectId) || D.SUBJECTS[0];
+        return `
+          <div class="page-head">
+            <button class="text-link" style="margin-bottom:10px" onclick="navTo('materials')">
+              <span class="flip-rtl" style="display:inline-flex;transform:rotate(180deg)">${D.ICONS.chevron}</span>
+              <span>${t("backToMaterials")}</span>
+            </button>
+            <h1>${L(sub)}</h1>
+            <p class="num">${sub.code} · ${t("sheetsCount", isActive ? sub.done : 0, sub.total)}</p>
+          </div>
+          <div class="sheet-list" data-tone="${sub.tone}">
+            ${sub.sheets.map(sh => `
+              <button class="sheet-item" onclick="showToast('${L(sh)}')">
+                <span style="display:flex;align-items:center;gap:12px;min-width:0">
+                  <span class="sc-icon" style="width:36px;height:36px;font-size:12px;font-weight:700">${sh.num}</span>
+                  <span style="text-align:start;min-width:0">
+                    <strong style="display:block;font-size:14.5px">${L(sh)}</strong>
+                    <small class="num" style="color:var(--muted);font-size:12px">${t("pageOf", isActive ? sh.page : 0, sh.pages)}</small>
+                  </span>
+                </span>
+                <span class="num" style="font-size:12.5px;font-weight:650;color:var(--accent)">${isActive ? sh.pct : 0}%</span>
+              </button>
+            `).join("")}
+          </div>
+        `;
+      }
+
+      return `
+        <header class="page-head">
+          <h1>${t("navMaterials")}</h1>
+          <p>${t("allSubjectsSub")}</p>
+        </header>
+        <div class="hub-tabs">
+          ${t("materialsHubTabs").map((lbl, i) => `<button class="hub-tab ${i === 0 ? "is-active" : ""}" onclick="showToast('${lbl}')">${lbl}</button>`).join("")}
+        </div>
+        <div class="materials-grid">
+          ${D.SUBJECTS.map(sub => {
+            const done = isActive ? sub.done : 0;
+            const pct = Math.round((done / sub.total) * 100);
+            return `
+              <button class="mat-card" data-tone="${sub.tone}" onclick="navTo('materials','${sub.id}')">
+                <div class="mat-head">
+                  <div class="mat-ident">
+                    <span class="mat-icon">${D.ICONS[sub.icon]}</span>
+                    <div>
+                      <h3>${L(sub)}</h3>
+                      <small class="num">${sub.code} · ${t("sheetsCount", done, sub.total)}</small>
+                    </div>
+                  </div>
+                  <span class="sc-pct num">${pct}%</span>
+                </div>
+                <div class="sc-bar"><span style="width:${pct}%"></span></div>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    function renderStudyPlan() {
+      const isActive = st.mode === "active";
+      return `
+        <header class="page-head">
+          <h1>${t("navPlan")} · Study Plan 3.0</h1>
+          <p>${t("planPageSub")}</p>
+        </header>
+        <div class="plan-card-list">
+          ${D.PLAN_BLOCKS.map(b => {
+            const done = isActive && st.doneBlocks.has(b.id);
+            return `
+              <button class="plan-row ${done ? "is-done" : ""}" onclick="toggleBlock('${b.id}')">
+                <span style="display:flex;align-items:center;gap:12px">
+                  <span class="plan-check">${done ? D.ICONS.check : ""}</span>
+                  <span>
+                    <strong style="display:block;font-size:14.5px;${done ? "text-decoration:line-through" : ""}">${L(b, "titleAr", "titleEn")}</strong>
+                    <small style="color:var(--muted);font-size:12.5px">${L(b, "subAr", "subEn")}</small>
+                  </span>
+                </span>
+                <span class="num" style="font-size:12.5px;color:var(--muted);font-weight:600">${L(b, "durAr", "durEn")}</span>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    function renderQuestions() {
+      return `
+        <header class="page-head">
+          <h1>${t("navQuestions")}</h1>
+          <p>${t("questionsPageSub")}</p>
+        </header>
+        <div class="materials-grid">
+          ${D.SUBJECTS.slice(0, 4).map(sub => `
+            <div class="mat-card" data-tone="${sub.tone}">
+              <div class="mat-head">
+                <div class="mat-ident">
+                  <span class="mat-icon">${D.ICONS[sub.icon]}</span>
+                  <div>
+                    <h3>${L(sub)}</h3>
+                    <small class="num">${sub.qCount} ${st.lang === "ar" ? "سؤال" : "questions"}</small>
+                  </div>
+                </div>
+              </div>
+              <button class="btn-soft" style="align-self:flex-start;height:36px" onclick="showToast('${L(sub)}')">${t("startQuiz")}</button>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    function renderReview() {
+      return `
+        <header class="page-head" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
+          <div>
+            <h1>${t("navReview")}</h1>
+            <p>${t("reviewPageSub")}</p>
+          </div>
+          <button class="btn-primary" onclick="showToast('${t("startDailyReview")}')">${t("startDailyReview")}</button>
+        </header>
+        <div class="hub-tabs">
+          ${t("reviewHubTabs").map((lbl, i) => `<button class="hub-tab ${i === 0 ? "is-active" : ""}" onclick="showToast('${lbl}')">${lbl}</button>`).join("")}
+        </div>
+        <div class="activity-list">
+          ${D.REVIEW_ITEMS.map(it => `
+            <button class="act-row" data-tone="${it.tone}" onclick="showToast('${L(it)}')">
+              <span class="act-left">
+                <span class="act-dot">${D.ICONS.target}</span>
+                <span class="act-copy">
+                  <strong>${L(it)}</strong>
+                  <small>${L(it, "subAr", "subEn")}</small>
+                </span>
+              </span>
+              <span class="sb-badge">${L(it, "tagAr", "tagEn")}</span>
+            </button>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    function renderProgress() {
+      const isActive = st.mode === "active";
+      return `
+        <header class="page-head">
+          <h1>${t("navProgress")}</h1>
+          <p>${t("progressPageSub")}</p>
+        </header>
+        <div class="hub-tabs">
+          ${t("progressHubTabs").map((lbl, i) => `<button class="hub-tab ${i === 0 ? "is-active" : ""}" onclick="showToast('${lbl}')">${lbl}</button>`).join("")}
+        </div>
+        <div class="stats-grid">
+          <div class="stat-tile"><strong class="num">${isActive ? "12" : "1"}</strong><span>${t("level")} · ${isActive ? "1,420 XP" : "0 XP"}</span></div>
+          <div class="stat-tile"><strong class="num">${isActive ? "9" : "0"}</strong><span>${t("streak")}</span></div>
+          <div class="stat-tile"><strong class="num">${isActive ? "42/66" : "0/66"}</strong><span>${t("completed")}</span></div>
+          <div class="stat-tile"><strong class="num">${isActive ? "84%" : "—"}</strong><span>${t("accuracy")}</span></div>
+        </div>
+      `;
+    }
+
+    function renderPageContent() {
+      if (st.page === "materials") return renderMaterials();
+      if (st.page === "study-plan") return renderStudyPlan();
+      if (st.page === "questions") return renderQuestions();
+      if (st.page === "review") return renderReview();
+      if (st.page === "progress") return renderProgress();
+      return renderHome();
+    }
+
+    function render() {
+      document.documentElement.lang = st.lang;
+      document.documentElement.dir = st.lang === "ar" ? "rtl" : "ltr";
+      document.documentElement.dataset.theme = st.theme;
+
+      const isActive = st.mode === "active";
+      const studyNav = [
+        { id: "home", icon: "home", label: t("navHome") },
+        { id: "materials", icon: "book", label: t("navMaterials") },
+        { id: "study-plan", icon: "calendar", label: t("navPlan") },
+        { id: "questions", icon: "help", label: t("navQuestions") },
+        { id: "review", icon: "target", label: t("navReview"), badge: isActive ? "5" : "" }
+      ];
+      const personalNav = [
+        { id: "progress", icon: "activity", label: t("navProgress") },
+        { id: "lockin", icon: "clock", label: t("navLockin"), toast: true },
+        { id: "store", icon: "bag", label: t("navStore"), toast: true },
+        { id: "wallet", icon: "wallet", label: t("navWallet"), toast: true },
+        { id: "community", icon: "users", label: t("navCommunity"), toast: true }
+      ];
+
+      const renderNavBtn = (item) => `
+        <button class="sb-item ${st.page === item.id ? "is-active" : ""}" data-nav="${item.id}" title="${item.label}"
+          onclick="${item.toast ? `showToast('${item.label}')` : `navTo('${item.id}')`}">
+          <span class="sb-item-left">${D.ICONS[item.icon]}<span class="sb-label">${item.label}</span></span>
+          ${item.badge ? `<span class="sb-badge num">${item.badge}</span>` : ""}
+        </button>`;
+
+      document.getElementById("app").innerHTML = `
+        <div class="shell ${st.collapsed ? "is-collapsed" : ""}">
+          <aside class="sidebar" aria-label="Sidebar Navigation">
+            <div class="sb-head">
+              <a href="#" class="sb-brand" onclick="navTo('home');return false">
+                <img src="./assets/lockin-logo.svg" alt="Lock-in" />
+                <span>${t("brand")}</span>
+              </a>
+              <button class="icon-btn sb-collapse-btn" data-action="collapse" title="${t("collapseSidebar")}" onclick="toggleCollapse()">
+                ${D.ICONS.panel}
+              </button>
+            </div>
+
+            <div class="sb-group-title">${t("groupStudy")}</div>
+            <nav class="sb-nav">${studyNav.map(renderNavBtn).join("")}</nav>
+
+            <div class="sb-divider"></div>
+            <div class="sb-group-title">${t("groupPersonal")}</div>
+            <nav class="sb-nav">${personalNav.map(renderNavBtn).join("")}</nav>
+
+            <div class="sb-spacer"></div>
+            <div class="sb-divider"></div>
+            <button class="sb-profile" onclick="navTo('progress')">
+              <span class="sb-av">${st.lang === "ar" ? (isActive ? "رح" : "سم") : (isActive ? "RH" : "SM")}</span>
+              <span class="sb-prof-copy">
+                <strong>${st.lang === "ar" ? (isActive ? "رامي حامد" : "سارة المنصوري") : (isActive ? "Rami Hamed" : "Sara Al-Mansouri")}</strong>
+                <small class="num">${isActive ? `${t("level")} 12 · 9d` : t("newMode")}</small>
+              </span>
+            </button>
+          </aside>
+
+          <div class="main-wrap">
+            <header class="topbar">
+              <div class="tb-left">
+                <span class="tb-mobile-brand"><img src="./assets/lockin-logo.svg" alt="" /> ${t("brand")}</span>
+                <span class="tb-title">${pageTitle()}</span>
+              </div>
+              <div class="tb-right">
+                <div class="theme-dots" aria-label="Themes">
+                  ${["night","day","dawn","sunset"].map(th => `<button class="theme-dot ${st.theme === th ? "is-active" : ""}" data-t="${th}" title="${th}" onclick="setTheme('${th}')"></button>`).join("")}
+                </div>
+                <button class="lang-chip" data-action="lang" onclick="toggleLang()">${st.lang === "ar" ? "EN" : "عربي"}</button>
+                <button class="icon-btn" title="${t("navSettings")}" onclick="showToast('${t("navSettings")}')">${D.ICONS.bell}</button>
+              </div>
+            </header>
+
+            <main class="page">${renderPageContent()}</main>
+          </div>
+        </div>
+
+        <nav class="bottom-nav" aria-label="Mobile Navigation">
+          <button class="bn-btn ${st.page === "home" ? "is-active" : ""}" data-mnav="home" onclick="navTo('home')">${D.ICONS.home}<span>${t("navHome")}</span></button>
+          <button class="bn-btn ${st.page === "materials" ? "is-active" : ""}" data-mnav="materials" onclick="navTo('materials')">${D.ICONS.book}<span>${t("navMaterials")}</span></button>
+          <button class="bn-btn ${st.page === "questions" ? "is-active" : ""}" data-mnav="questions" onclick="navTo('questions')">${D.ICONS.help}<span>${t("navQuestions")}</span></button>
+          <button class="bn-btn ${st.page === "review" ? "is-active" : ""}" data-mnav="review" onclick="navTo('review')">${D.ICONS.target}<span>${t("navReview")}</span></button>
+          <button class="bn-btn" data-mnav="more" onclick="toggleDrawer(true)">${D.ICONS.menu}<span>${t("navMore")}</span></button>
+        </nav>
+
+        <div class="drawer-backdrop ${st.drawerOpen ? "is-open" : ""}" onclick="if(event.target===this)toggleDrawer(false)">
+          <div class="drawer-panel">
+            <div class="sb-head">
+              <span class="sb-brand"><img src="./assets/lockin-logo.svg" alt="" /> ${t("brand")}</span>
+              <button class="icon-btn" onclick="toggleDrawer(false)">${D.ICONS.close}</button>
+            </div>
+            ${studyNav.map(renderNavBtn).join("")}
+            <div class="sb-divider"></div>
+            ${personalNav.map(renderNavBtn).join("")}
+          </div>
+        </div>
+
+        <div class="proto-bar ${st.capture ? "is-hidden" : ""}">
+          <button class="proto-btn ${st.mode === "active" ? "is-active" : ""}" onclick="setMode('active')">${t("activeMode")}</button>
+          <button class="proto-btn ${st.mode === "new" ? "is-active" : ""}" onclick="setMode('new')">${t("newMode")}</button>
+        </div>
+      `;
+    }
+
+    window.navTo = navTo;
+    window.setTheme = (th) => { st.theme = th; render(); };
+    window.toggleLang = () => { st.lang = st.lang === "ar" ? "en" : "ar"; render(); };
+    window.setMode = (m) => { st.mode = m; render(); };
+    window.toggleCollapse = () => { st.collapsed = !st.collapsed; render(); };
+    window.toggleDrawer = (open) => { st.drawerOpen = open; render(); };
+    window.toggleBlock = (id) => { if (st.doneBlocks.has(id)) st.doneBlocks.delete(id); else st.doneBlocks.add(id); render(); };
+
+    render();
+  </script>
+</body>
+</html>

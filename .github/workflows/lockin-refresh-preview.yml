@@ -1,0 +1,43 @@
+name: Lock-in Visual Refresh Preview
+
+on:
+  push:
+    branches:
+      - "design/learning-hub-concepts-0-1-7"
+    paths:
+      - "design-prototypes/lockin-refresh/**"
+      - ".github/workflows/lockin-refresh-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture-refresh-preview:
+    name: Capture Lock-in Refresh PNGs & Navigation Videos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Capture 16 PNGs & 2 Navigation Videos (.webm)
+        run: node design-prototypes/lockin-refresh/capture.mjs design-prototypes/lockin-refresh/output
+
+      - name: Upload Lock-in Visual Refresh Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lockin-visual-refresh-preview
+          path: design-prototypes/lockin-refresh/output
+          retention-days: 30
+          if-no-files-found: error
