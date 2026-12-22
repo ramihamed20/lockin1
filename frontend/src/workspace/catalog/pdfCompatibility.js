@@ -2,7 +2,7 @@
 // Keep this function self-contained: the Vite worker asset embeds the same
 // implementation in its separate execution realm before PDF.js starts.
 export function installPdfPromiseCompatibility() {
-  if (typeof Promise.withResolvers === "function") return;
+  if (typeof Reflect.get(Promise, "withResolvers") === "function") return;
 
   Object.defineProperty(Promise, "withResolvers", {
     configurable: true,
