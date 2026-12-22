@@ -36,11 +36,11 @@ jobs:
         run: pnpm run build
       - name: Capture 80 auth & onboarding screenshots and interactive HTML preview
         working-directory: frontend
-        run: node scripts/capture-auth-preview.mjs "${{ runner.temp }}/auth-redesign-preview"
+        run: node scripts/capture-auth-preview.mjs output/auth-redesign-preview
       - name: Upload auth redesign preview artifact
         uses: actions/upload-artifact@v4
         with:
           name: auth-redesign-preview
-          path: ${{ runner.temp }}/auth-redesign-preview/
+          path: frontend/output/auth-redesign-preview/
           if-no-files-found: error
           retention-days: 14
