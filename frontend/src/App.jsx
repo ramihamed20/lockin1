@@ -19,7 +19,6 @@ import { loadNavigationRoute } from "./lib/navigationRoute.js";
 import { lazyWithRecovery } from "./lib/lazyWithRecovery.js";
 import { browserReportsOffline, getConnectionSnapshot, isDefinitelyOffline, reportBrowserOffline, reportConnectionFailure, retryConnectionNow, subscribeConnection } from "./lib/connectionState.js";
 import { useI18n } from "./components/I18nProvider.jsx";
-import { authModeFromPath, consumePostAuthRoute } from "./lib/authRoutes.js";
 import { NavigationDataProvider } from "./hooks/navigationData.js";
 import { CURRENT_USER_KEY } from "./offline/sessionScope.js";
 import {
@@ -409,22 +408,22 @@ function App() {
   }, [setLocale, user?.preferredLanguage]);
 
   useEffect(() => {
-    if (!booting && user && new URLSearchParams(window.location.search).has("oauth")) {
-      window.history.replaceState(
-        window.history.state,
-        "",
-        `${window.location.pathname}${window.location.hash}`
-      );
-      const saved = consumePostAuthRoute();
-      if (saved) navigate(saved, { replace: true });
+    if (booting || !user) return;
+    const isOAuth = new URLSearchParams(window.location.search).has("oauth");
+    const isAuthPath = !user.onboardingRequired && !user.welcomeRequired && /^\/(login|signup|register|forgot-password)$/i.test(location.pathname);
+    if (!isOAuth && !isAuthPath) return;
+    if (isOAuth) {
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.hash}`);
     }
-  }, [booting, navigate, user]);
-
-  useEffect(() => {
-    if (!booting && user && !user.onboardingRequired && !user.welcomeRequired && authModeFromPath(location.pathname)) {
-      const saved = consumePostAuthRoute();
-      navigate(saved || "/", { replace: true });
-    }
+    let saved = "";
+    try {
+      const raw = window.sessionStorage.getItem("lockin.postAuthRoute") || "";
+      window.sessionStorage.removeItem("lockin.postAuthRoute");
+      if (raw.startsWith("/") && !raw.startsWith("//") && raw !== "/" && !/^\/(login|signup|register|forgot-password|reset-password|confirm-email|terms|privacy|refunds|support)(?:\/|\?|$)/i.test(raw)) {
+        saved = raw;
+      }
+    } catch { /* ignore storage errors */ }
+    if (saved || isAuthPath) navigate(saved || "/", { replace: true });
   }, [booting, location.pathname, navigate, user]);
 
   useEffect(() => onUnauthorized(() => {

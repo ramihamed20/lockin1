@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { passkeysApi } from "../../api/passkeys.js";
-import { createPasskeyCredential, isPasskeySupported } from "../../lib/webauthn.js";
+import { createPasskeyCredential, isPasskeySupported, passkeysApi } from "../../lib/webauthn.js";
 import { useI18n } from "../I18nProvider.jsx";
 
 export function PasskeyManager() {
