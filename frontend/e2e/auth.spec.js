@@ -374,7 +374,7 @@ test("forgot-password flow keeps its generic recovery response", async ({ page }
   await page.getByRole("button", { name: "Forgot password?" }).click();
   await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
   await page.getByLabel("Email").fill("student@example.test");
-  await page.getByRole("button", { name: "Send reset link" }).click();
+  await page.getByRole("button", { name: "Send reset code" }).click();
   // Generic either way -- nothing says whether the address has an account --
   // and it points at the spam folder, where most "missing" mail actually is.
   await expect(page.getByText(/If this email is eligible, you’ll receive a message with the next steps.*check your spam folder too/)).toBeVisible();
@@ -1690,7 +1690,7 @@ test("forgot password survives a dropped connection, keeping the address", async
   await page.goto("/#/");
   await page.getByRole("button", { name: "Forgot password?" }).click();
   await page.getByLabel("Email").fill("student@example.test");
-  const send = page.getByRole("button", { name: "Send reset link" });
+  const send = page.getByRole("button", { name: "Send reset code" });
   await send.click();
   await expect(page.locator(".auth-v2 .form-alert.error")).toHaveText("Unable to connect. Check your internet connection and try again.");
   await expect(page.getByLabel("Email")).toHaveValue("student@example.test");
@@ -1718,7 +1718,7 @@ test("a slow mail queue is mentioned after a reset request, without saying anyth
   await page.goto("/#/");
   await page.getByRole("button", { name: "Forgot password?" }).click();
   await page.getByLabel("Email").fill("anyone@example.test");
-  await page.getByRole("button", { name: "Send reset link" }).click();
+  await page.getByRole("button", { name: "Send reset code" }).click();
   await expect(page.getByText(/If this email is eligible/)).toBeVisible();
   await expect(page.locator(".auth-v2-delivery-note")).toBeVisible();
 });

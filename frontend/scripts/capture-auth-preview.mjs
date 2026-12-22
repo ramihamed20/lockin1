@@ -103,8 +103,8 @@ try {
       document.documentElement.setAttribute("data-theme", t === "day" ? "day" : "night");
     }, theme);
     if (switchLang) {
-      const sel = page.locator(".auth-v2-language select");
-      if (await sel.count()) await sel.selectOption(locale);
+      const sel = page.locator(".auth-v2-language select, .public-info-language select");
+      if (await sel.count()) await sel.first().selectOption(locale);
     }
     await page.waitForTimeout(200);
     await page.evaluate((t) => {
@@ -198,7 +198,7 @@ try {
         {
           const { ctx, page } = await makePage({ ...device, locale, theme });
           await page.goto(`${baseUrl}/#/terms`, { waitUntil: "networkidle" });
-          await settle(page, { locale, theme, switchLang: false });
+          await settle(page, { locale, theme, switchLang: true });
           await page.screenshot({ path: path.join(shotsDir, `terms_${device.key}_${locale}_${theme}.png`), fullPage: true });
           captured.push(`terms_${device.key}_${locale}_${theme}.png`);
           await ctx.close();

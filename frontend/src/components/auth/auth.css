@@ -1,3 +1,20 @@
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/6010e7fd0dce5d52.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/04c730b4292731cc.woff2") format("woff2");
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
 @layer app {
 /* Height authority on the sign-in route.
    svh matches the visible viewport with mobile browser chrome shown, preventing
@@ -11,6 +28,8 @@
 }
 
 .auth-v2 {
+  --auth-font: "LockinArabic", var(--font-body);
+  font-family: var(--auth-font);
   /* Dark theme (obsidian + elevated charcoal + Lock-in gold) */
   --auth-base: #090b10;
   --auth-surface: #11141c;
@@ -170,7 +189,7 @@
   outline: 0;
   background: transparent;
   color: var(--auth-ink);
-  font: 550 13.5px/1 var(--font-body);
+  font: 550 13.5px/1 var(--auth-font);
   cursor: pointer;
 }
 
@@ -246,7 +265,7 @@
   border-radius: var(--auth-control-radius);
   background: var(--auth-control);
   color: var(--auth-ink);
-  font: 550 14.5px/1.2 var(--font-body);
+  font: 550 14.5px/1.2 var(--auth-font);
   cursor: pointer;
   transition: border-color var(--auth-duration) var(--auth-ease), background-color var(--auth-duration) var(--auth-ease), transform 120ms var(--auth-ease);
 }
@@ -327,7 +346,7 @@
   caret-color: var(--auth-gold);
   background: var(--auth-control);
   /* 16px keeps iOS from auto-zooming on focus */
-  font: 450 16px/1.3 var(--font-body);
+  font: 450 16px/1.3 var(--auth-font);
   transition: border-color var(--auth-duration) var(--auth-ease), box-shadow var(--auth-duration) var(--auth-ease), background-color var(--auth-duration) var(--auth-ease);
 }
 .auth-v2 input::placeholder { color: var(--auth-quiet); opacity: 1; }
@@ -382,7 +401,7 @@
   border: 0;
   color: var(--auth-link);
   background: transparent;
-  font: 600 13.5px/1.2 var(--font-body);
+  font: 600 13.5px/1.2 var(--auth-font);
   cursor: pointer;
 }
 .auth-v2-options > button:hover:where(html.ix-hover *),
@@ -428,7 +447,7 @@
   justify-content: center;
   gap: 8px;
   border-radius: var(--auth-control-radius);
-  font: 600 15px/1 var(--font-body);
+  font: 600 15px/1 var(--auth-font);
   cursor: pointer;
   transition: background-color var(--auth-duration) var(--auth-ease), border-color var(--auth-duration) var(--auth-ease), transform 120ms var(--auth-ease);
 }
@@ -531,7 +550,7 @@
   border: 0;
   color: var(--auth-link);
   background: transparent;
-  font: 600 13px/1.4 var(--font-body);
+  font: 600 13px/1.4 var(--auth-font);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -545,7 +564,8 @@
   padding: 4px 0 2px;
   text-align: center;
 }
-.auth-v2-code h2 { margin: 0; color: var(--auth-ink); font-size: 18px; font-weight: 650; }
+.auth-v2-code h1, .auth-v2-code h2 { margin: 0; color: var(--auth-ink); font-size: clamp(22px, 2.4vw, 26px); font-weight: 650; line-height: 1.25; letter-spacing: -0.02em; }
+.auth-v2[dir="rtl"] .auth-v2-code h1, .auth-v2[dir="rtl"] .auth-v2-code h2 { letter-spacing: 0; line-height: 1.38; }
 .auth-v2-code > p { margin: 0; max-width: 34ch; color: var(--auth-muted); font-size: 14px; line-height: 1.5; }
 .auth-v2-code-form { display: grid; justify-items: center; gap: 10px; width: 100%; margin-top: 6px; }
 .auth-v2-code-form .auth-v2-field { width: 100%; justify-items: center; }
@@ -616,7 +636,7 @@
   border: 0;
   color: var(--auth-link);
   background: transparent;
-  font: 600 12.5px/1.2 var(--font-body);
+  font: 600 12.5px/1.2 var(--auth-font);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -781,7 +801,7 @@
     background-size: 12px 8px;
     appearance: none;
     -webkit-appearance: none;
-    font: 450 16px/1.3 var(--font-body);
+    font: 450 16px/1.3 var(--auth-font);
     text-overflow: ellipsis;
     cursor: pointer;
     transition: border-color var(--auth-duration) var(--auth-ease), box-shadow var(--auth-duration) var(--auth-ease), background-color var(--auth-duration) var(--auth-ease);

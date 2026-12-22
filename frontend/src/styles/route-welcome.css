@@ -1,6 +1,24 @@
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/6010e7fd0dce5d52.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/04c730b4292731cc.woff2") format("woff2");
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
 /* Auto-extracted route-scoped styles for route-welcome. Preserves original @layer and cascade order. */
 @layer app {
 .welcome-onboarding {
+  font-family: "LockinArabic", var(--font-body);
   min-height: var(--app-viewport-height);
   display: grid;
   padding: max(24px, var(--safe-top)) max(20px, var(--safe-right)) max(24px, var(--safe-bottom)) max(20px, var(--safe-left));
@@ -281,6 +299,9 @@
   grid-template-columns: minmax(220px, 0.7fr) minmax(0, 1.3fr);
   align-items: end;
   gap: var(--space-4);
+}
+.welcome-preference-row--single {
+  grid-template-columns: minmax(0, 280px);
 }
 
 .welcome-language-options {

@@ -1,7 +1,25 @@
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/6010e7fd0dce5d52.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/04c730b4292731cc.woff2") format("woff2");
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
 /* Auto-extracted route-scoped styles for route-auth. Preserves original @layer and cascade order. */
 @layer app {
 
 .public-info-page {
+  font-family: "LockinArabic", var(--font-body);
   display: grid;
   min-block-size: var(--app-viewport-height);
   padding: max(28px, var(--safe-top)) max(20px, var(--safe-right)) max(32px, var(--safe-bottom)) max(20px, var(--safe-left));
@@ -20,8 +38,42 @@
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 40px -12px rgba(15, 23, 42, 0.08);
 }
 
-.public-info-brand {
+.public-info-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 24px;
+}
+
+.public-info-brand {
+  margin-bottom: 0;
+}
+
+.public-info-language {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.public-info-language select {
+  min-height: 34px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: 550 13.5px/1 "LockinArabic", var(--font-body);
+  cursor: pointer;
+}
+
+.public-info-lang-note {
+  margin-top: 10px !important;
+  font-size: 13px !important;
+  color: var(--muted);
 }
 
 .public-info-header {

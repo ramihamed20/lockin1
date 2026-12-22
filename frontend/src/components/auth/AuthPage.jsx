@@ -184,8 +184,7 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
   const working = checking || loading;
   return (
     <div className="auth-v2-code">
-      <span className="auth-v2-sent-icon" aria-hidden="true"><Icon name="check" size={22} /></span>
-      <h2>{t("auth.codeTitle")}</h2>
+      <h1 id="auth-v2-title" tabIndex={-1}>{t("auth.codeTitle")}</h1>
       <p>{t("auth.codeSubtitle")}</p>
       <p className="auth-v2-sent-address" dir="ltr">{email}</p>
       <p className="auth-v2-sent-note">{t("auth.codeExistingHint")}</p>
@@ -293,10 +292,10 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
   const working = submitting || loading;
   return (
     <div className="auth-v2-code">
-      <span className="auth-v2-sent-icon" aria-hidden="true"><Icon name="check" size={22} /></span>
-      <h2>{t("auth.resetCodeTitle")}</h2>
+      <h1 id="auth-v2-title" tabIndex={-1}>{t("auth.resetCodeTitle")}</h1>
       <p>{t("auth.resetCodeSubtitle")}</p>
       <p className="auth-v2-sent-address" dir="ltr">{email}</p>
+      {message && <p className="auth-v2-sent-note" role="status">{message}</p>}
       {deliveryDelayed && <p className="form-alert warning auth-v2-delivery-note" role="status">{t("auth.emailDelayed")}</p>}
 
       <form className="auth-v2-form auth-v2-reset-code-form" onSubmit={submitReset} noValidate>
@@ -357,7 +356,7 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
           enterKeyHint="go"
         />
 
-        <AccountFormAlert error={error} message={message} />
+        <AccountFormAlert error={error} message="" />
         <button className="auth-v2-primary" type="submit" disabled={busy || working} aria-busy={working || undefined}>
           {working && <span className="auth-v2-spinner auth-v2-spinner-light" aria-hidden="true" />}
           <span>{working ? t("auth.working") : t("auth.resetCodeAction")}</span>
@@ -1069,10 +1068,12 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               </div>
             )}
 
-            <div className="auth-v2-heading" key={signupForm ? `signup-${signupStep}` : mode} data-motion={signupForm && stepMotion ? stepMotion : undefined}>
-              <h1 id="auth-v2-title" ref={headingRef} tabIndex={-1} aria-describedby={signupForm ? "auth-step-status" : undefined}>{heading[0]}</h1>
-              <p>{heading[1]}</p>
-            </div>
+            {!signedUp && !resettingWithCode && (
+              <div className="auth-v2-heading" key={signupForm ? `signup-${signupStep}` : mode} data-motion={signupForm && stepMotion ? stepMotion : undefined}>
+                <h1 id="auth-v2-title" ref={headingRef} tabIndex={-1} aria-describedby={signupForm ? "auth-step-status" : undefined}>{heading[0]}</h1>
+                <p>{heading[1]}</p>
+              </div>
+            )}
 
             {notice && (
               <p className="form-alert error auth-v2-session-notice" role="status" dir="auto">{notice}</p>

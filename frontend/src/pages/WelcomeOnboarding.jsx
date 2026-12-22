@@ -169,7 +169,7 @@ export default function WelcomeOnboarding({ user, onUserUpdate, onThemeSettingsC
             </button>
           </fieldset>
 
-          <div className="welcome-preference-row">
+          <div className={`welcome-preference-row${legacyTrialEnd ? "" : " welcome-preference-row--single"}`}>
             <fieldset className="welcome-choice-group welcome-language-group" role="radiogroup" aria-label={t("welcome.language")}>
               <legend>{t("welcome.language")}</legend>
               <div className="welcome-language-options">
@@ -178,20 +178,11 @@ export default function WelcomeOnboarding({ user, onUserUpdate, onThemeSettingsC
               </div>
             </fieldset>
 
-            <dl className="welcome-trial-facts">
-              <div>
-                <dt>{t("welcome.access")}</dt>
-                <dd>{t("welcome.freeAccessSummary")}</dd>
-              </div>
-              {legacyTrialEnd ? (
+            {legacyTrialEnd && (
+              <dl className="welcome-trial-facts">
                 <div><dt>{t("welcome.expires")}</dt><dd>{formatDateTime(legacyTrialEnd)}</dd></div>
-              ) : (
-                <div>
-                  <dt>{t("welcome.duration")}</dt>
-                  <dd>{t("welcome.noTimeLimit")}</dd>
-                </div>
-              )}
-            </dl>
+              </dl>
+            )}
           </div>
 
           {error && <p className="form-alert error" role="alert">{error}</p>}
