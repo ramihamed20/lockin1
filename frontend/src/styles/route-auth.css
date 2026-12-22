@@ -29,6 +29,10 @@
     var(--bg);
 }
 
+.public-info-page :is(h1, h2, h3, p, button, input, select) {
+  font-family: inherit;
+}
+
 .public-info-card {
   width: min(100%, 720px);
   padding: clamp(24px, 4.5vw, 44px);

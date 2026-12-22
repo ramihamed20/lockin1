@@ -2,6 +2,38 @@
 
 All notable rebuild changes are documented here.
 
+## 0.1.7 - Authentication & Pre-Login Upgrade (PR #177)
+
+### Added
+
+- **3-step password recovery with server-verified single-use grant**: separated recovery into email
+  request (`POST /api/v1/auth/password-reset`), standalone 6-digit OTP verification
+  (`POST /api/v1/auth/password-reset/verify-code`) with `autocomplete="one-time-code"`, paste, and
+  Arabic-Indic numeral normalization, and a password-only confirmation step authorized via a
+  short-lived `HttpOnly` single-use recovery grant cookie (`GET`/`DELETE /api/v1/auth/password-reset/grant`),
+  surviving page reloads without relying on React state or `localStorage`.
+- **Passkeys / WebAuthn & Google One Tap / FedCM**: free modern sign-in methods with full password
+  and OTP fallback; **Apple Sign-In remains disabled**.
+- **Unified pre-login & auth redesign**: minimal, responsive 440px centered card layout on desktop/iPad
+  and borderless mobile shell, unified 48px/12px controls, improved dark-mode contrast, lightweight
+  CSS checkmark micro-animations with `prefers-reduced-motion` support, and self-hosted `LockinArabic`
+  modern Sans Serif typography across headings, body text, buttons, and form fields (0 bytes entry
+  bundle increase).
+- **Direct auth routes & safe redirects**: `/login`, `/signup`, `/register`, `/forgot-password`,
+  `/reset-password`, `/terms`, `/privacy`, plus safe post-login redirect validation.
+- **Campus Wi-Fi / shared-NAT rate limiting & email delivery hardening**: tuned throttling without
+  weakening anti-brute-force, anti-enumeration, replay, or account-takeover protections, plus
+  localized OTP emails and accurate delivery messaging.
+
+### Fixed
+
+- Fixed direct `/reset-password` route styling in production/PWA builds by importing `./auth.css`
+  directly in `TokenActionPage.jsx`.
+- Removed premature success indicators before server verification, duplicate OTP headings, and the
+  redundant Free Access badge/table on `WelcomeOnboarding` while preserving actual student free-access
+  entitlements.
+- Unified language switching on public legal pages (`/terms`, `/privacy`) without altering legal copy.
+
 ## 2026-07-19 - Phase 11
 
 ### Added

@@ -89,7 +89,9 @@ try {
       if (url.includes("/entitlements/me")) return route.fulfill({ contentType: "application/json", body: JSON.stringify({ results: [] }) });
       if (url.includes("/my-group")) return route.fulfill({ contentType: "application/json", body: JSON.stringify({ available: false }) });
       if (url.includes("/auth/register")) return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ status: "verification_required", email_delivery: "sent" }) });
-      if (url.includes("/auth/password-reset/request")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "sent", email_delivery: "sent" }) });
+      if (url.includes("/auth/password-reset/verify-code")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "verified", email: "student@lockin.ly", expires_in: 600 }) });
+      if (url.includes("/auth/password-reset/grant")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ active: false }) });
+      if (url.includes("/auth/password-reset")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "sent", email_delivery: "sent" }) });
       if (url.includes("/policies")) return route.fulfill({ contentType: "application/json", body: JSON.stringify({ version: "2026.10", effective_at: "2026-10-16T00:00:00Z" }) });
       return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
     });
@@ -185,6 +187,12 @@ try {
           await page.waitForTimeout(200);
           await page.screenshot({ path: path.join(shotsDir, `reset_otp_${device.key}_${locale}_${theme}.png`), fullPage: true });
           captured.push(`reset_otp_${device.key}_${locale}_${theme}.png`);
+
+          await page.fill("#auth-reset-code", "123456");
+          await page.waitForSelector("#auth-reset-password", { timeout: 5000 });
+          await page.waitForTimeout(200);
+          await page.screenshot({ path: path.join(shotsDir, `reset_new_password_${device.key}_${locale}_${theme}.png`), fullPage: true });
+          captured.push(`reset_new_password_${device.key}_${locale}_${theme}.png`);
           await ctx.close();
         }
         {
@@ -262,8 +270,9 @@ try {
       <button data-screen="signup">إنشاء حساب (خطوة 1)</button>
       <button data-screen="studypath">المسار الدراسي (خطوة 2)</button>
       <button data-screen="verify_otp">التحقق برمز OTP</button>
-      <button data-screen="forgot">نسيت كلمة المرور</button>
-      <button data-screen="reset_otp">تعيين كلمة المرور بـ OTP</button>
+      <button data-screen="forgot">نسيت كلمة المرور (خطوة 1)</button>
+      <button data-screen="reset_otp">رمز الاستعادة OTP (خطوة 2)</button>
+      <button data-screen="reset_new_password">كلمة المرور الجديدة (خطوة 3)</button>
       <button data-screen="reset_link">رابط تعيين كلمة المرور</button>
       <button data-screen="terms">الشروط والخصوصية</button>
       <button data-screen="onboarding">شاشة الترحيب Onboarding</button>
@@ -277,8 +286,9 @@ try {
       { id:"signup", label:"إنشاء حساب (الخطوة 1)", devices:["desktop","ipad","iphone"] },
       { id:"studypath", label:"اختيار المسار الدراسي (الخطوة 2)", devices:["desktop","iphone"] },
       { id:"verify_otp", label:"التحقق من البريد برمز OTP", devices:["desktop","iphone"] },
-      { id:"forgot", label:"استعادة كلمة المرور", devices:["desktop","iphone"] },
-      { id:"reset_otp", label:"تعيين كلمة المرور داخل التطبيق بـ OTP", devices:["desktop","iphone"] },
+      { id:"forgot", label:"استعادة كلمة المرور (الخطوة 1: البريد)", devices:["desktop","iphone"] },
+      { id:"reset_otp", label:"استعادة كلمة المرور (الخطوة 2: رمز OTP)", devices:["desktop","iphone"] },
+      { id:"reset_new_password", label:"استعادة كلمة المرور (الخطوة 3: كلمة المرور الجديدة)", devices:["desktop","iphone"] },
       { id:"reset_link", label:"رابط تعيين كلمة المرور", devices:["desktop","iphone"] },
       { id:"terms", label:"صفحة الشروط والسياسات", devices:["desktop","iphone"] },
       { id:"onboarding", label:"شاشة الترحيب والإعداد الأولي", devices:["desktop","iphone"] }

@@ -557,3 +557,135 @@ def test_password_reset_otp_burns_after_five_wrong_attempts() -> None:
             format="json",
         )
         assert burned.status_code == 400
+
+
+def test_password_reset_three_step_grant_lifecycle_and_replay_protection() -> None:
+    user = create_user(email="three-step@example.com")
+    client = APIClient()
+    with override_settings(ACCOUNT_SENSITIVE_REQUEST_LIMIT=30):
+        # 1. Request reset code
+        req = client.post("/api/v1/auth/password-reset", {"email": user.email}, format="json")
+        assert req.status_code == 200
+        assert dispatch_due_account_emails() == 1
+        code = mail.outbox[-1].subject.split()[0]
+
+        # Wrong code fails and does not set grant cookie
+        wrong = "000000" if code != "000000" else "111111"
+        bad_verify = client.post(
+            "/api/v1/auth/password-reset/verify-code",
+            {"email": user.email, "code": wrong},
+            format="json",
+        )
+        assert bad_verify.status_code == 400
+        assert "lockin_pw_reset_grant" not in bad_verify.cookies
+
+        # 2. Verify code with Arabic-Indic digits issues HttpOnly single-use grant cookie
+        arabic_code = code.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+        ok_verify = client.post(
+            "/api/v1/auth/password-reset/verify-code",
+            {"email": user.email, "code": arabic_code},
+            format="json",
+        )
+        assert ok_verify.status_code == 200
+        assert ok_verify.json()["status"] == "verified"
+        cookie = ok_verify.cookies["lockin_pw_reset_grant"]
+        assert cookie["httponly"]
+        assert cookie["path"] == "/api/v1/auth/password-reset"
+        saved_grant = cookie.value
+
+        # Reusing the same 6-digit OTP code fails (single-use)
+        reuse_otp = client.post(
+            "/api/v1/auth/password-reset/verify-code",
+            {"email": user.email, "code": code},
+            format="json",
+        )
+        assert reuse_otp.status_code == 400
+
+        # Grant survives page refresh via GET /grant
+        grant_check = client.get("/api/v1/auth/password-reset/grant")
+        assert grant_check.status_code == 200
+        assert grant_check.json() == {"active": True, "email": user.email}
+
+        # 3. Confirm password reset using ONLY the HttpOnly grant cookie + new password
+        confirm = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            {
+                "new_password": "UpdatedPassword!2026",
+                "new_password_confirm": "UpdatedPassword!2026",
+            },
+            format="json",
+        )
+        assert confirm.status_code == 200
+        assert confirm.json()["status"] == "password_reset"
+        assert confirm.json()["user"]["email"] == user.email
+        user.refresh_from_db()
+        assert user.check_password("UpdatedPassword!2026")
+
+        # Grant is now inactive and cannot be replayed even if cookie is re-sent
+        after_check = client.get("/api/v1/auth/password-reset/grant")
+        assert after_check.status_code == 200
+        assert after_check.json()["active"] is False
+
+        client.cookies["lockin_pw_reset_grant"] = saved_grant
+        replay = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            {
+                "new_password": "AnotherPassword!2026",
+                "new_password_confirm": "AnotherPassword!2026",
+            },
+            format="json",
+        )
+        assert replay.status_code == 400
+
+
+def test_password_reset_grant_invalidation_on_resend_delete_and_expiry() -> None:
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    user = create_user(email="grant-edge@example.com")
+    client = APIClient()
+    with override_settings(ACCOUNT_SENSITIVE_REQUEST_LIMIT=30):
+        client.post("/api/v1/auth/password-reset", {"email": user.email}, format="json")
+        dispatch_due_account_emails()
+        code1 = mail.outbox[-1].subject.split()[0]
+
+        v1 = client.post(
+            "/api/v1/auth/password-reset/verify-code",
+            {"email": user.email, "code": code1},
+            format="json",
+        )
+        assert v1.status_code == 200
+        grant1 = v1.cookies["lockin_pw_reset_grant"].value
+
+        # Resending invalidates prior grant
+        client.post("/api/v1/auth/password-reset", {"email": user.email}, format="json")
+        dispatch_due_account_emails()
+        code2 = mail.outbox[-1].subject.split()[0]
+        client.cookies["lockin_pw_reset_grant"] = grant1
+        assert client.get("/api/v1/auth/password-reset/grant").json()["active"] is False
+
+        # Verify code2 then cancel via DELETE /grant
+        v2 = client.post(
+            "/api/v1/auth/password-reset/verify-code",
+            {"email": user.email, "code": code2},
+            format="json",
+        )
+        assert v2.status_code == 200
+        del_resp = client.delete("/api/v1/auth/password-reset/grant")
+        assert del_resp.status_code == 204
+        assert client.get("/api/v1/auth/password-reset/grant").json()["active"] is False
+
+        # Expired code is rejected cleanly
+        client.post("/api/v1/auth/password-reset", {"email": user.email}, format="json")
+        dispatch_due_account_emails()
+        code3 = mail.outbox[-1].subject.split()[0]
+        OneTimeToken.objects.filter(user=user, kind=OneTimeToken.Kind.PASSWORD_RESET_CODE).update(
+            expires_at=timezone.now() - timedelta(seconds=10)
+        )
+        exp = client.post(
+            "/api/v1/auth/password-reset/verify-code",
+            {"email": user.email, "code": code3},
+            format="json",
+        )
+        assert exp.status_code == 400

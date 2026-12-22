@@ -215,6 +215,27 @@ export const passkeysApi = {
     return { user };
   },
 
+  verifyPasswordResetCode: ({ email, code }) =>
+    request("/auth/password-reset/verify-code", {
+      method: "POST",
+      body: { email, code }
+    }),
+  getPasswordResetGrant: () => request("/auth/password-reset/grant"),
+  clearPasswordResetGrant: () =>
+    request("/auth/password-reset/grant", { method: "DELETE" }).catch(() => undefined),
+  async confirmPasswordResetGrant({ password, passwordConfirm }) {
+    const payload = await request("/auth/password-reset/confirm", {
+      method: "POST",
+      body: { new_password: password, new_password_confirm: passwordConfirm }
+    });
+    const source = payload && typeof payload === "object" ? payload : null;
+    const user = toAppUser(source && "user" in source ? source.user : null);
+    if (user) {
+      clearCsrfToken();
+      setSessionMarker(true);
+    }
+    return { status: source?.status || "password_reset", user };
+  },
   async confirmPasswordResetCode({ email, code, password, passwordConfirm }) {
     const payload = await request("/auth/password-reset/confirm", {
       method: "POST",

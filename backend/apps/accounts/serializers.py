@@ -123,8 +123,22 @@ class VerificationCodeSerializer(StrictSerializer):
         return digits
 
 
+class PasswordResetVerifyCodeSerializer(StrictSerializer):
+    email = serializers.EmailField(max_length=254)
+    code = serializers.CharField(max_length=16, trim_whitespace=True)
+
+    def validate_email(self, value: str) -> str:
+        return normalize_email(value)
+
+    def validate_code(self, value: str) -> str:
+        digits = normalize_otp_digits(value)
+        if len(digits) != 6 or not digits.isascii() or not digits.isdigit():
+            raise serializers.ValidationError("Enter a valid 6-digit verification code.")
+        return digits
+
+
 class PasswordResetConfirmSerializer(StrictSerializer):
-    """Supports both legacy single-use link tokens and in-app 6-digit OTP codes."""
+    """Supports legacy single-use link tokens, direct 6-digit OTP codes, and HttpOnly OTP grants."""
 
     token = serializers.CharField(max_length=256, trim_whitespace=True, required=False, default="")
     email = serializers.EmailField(max_length=254, required=False, default="")
@@ -141,7 +155,8 @@ class PasswordResetConfirmSerializer(StrictSerializer):
         token = str(attrs.get("token") or "").strip()
         email = str(attrs.get("email") or "").strip()
         raw_code = str(attrs.get("code") or "").strip()
-        if not token:
+        has_grant_cookie = bool(self.context.get("has_grant_cookie"))
+        if not token and not (has_grant_cookie and not raw_code):
             digits = normalize_otp_digits(raw_code)
             if not email or len(digits) != 6 or not digits.isascii() or not digits.isdigit():
                 raise serializers.ValidationError(
@@ -150,7 +165,7 @@ class PasswordResetConfirmSerializer(StrictSerializer):
             attrs["code"] = digits
         if attrs["new_password"] != attrs["new_password_confirm"]:
             raise serializers.ValidationError({"new_password_confirm": ["Passwords do not match."]})
-        candidate_user = User(email=email) if email else None
+        candidate_user = self.context.get("grant_user") or (User(email=email) if email else None)
         attrs["new_password"] = _validate_new_password(
             str(attrs["new_password"]), user=candidate_user, field="new_password"
         )

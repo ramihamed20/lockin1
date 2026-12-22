@@ -29,6 +29,10 @@
   transition: background-color var(--motion-theme), color var(--motion-theme);
 }
 
+.welcome-onboarding :is(h1, h2, h3, p, button, input, select, legend) {
+  font-family: inherit;
+}
+
 .welcome-onboarding-shell {
   width: min(100%, 680px);
   display: grid;
@@ -369,6 +373,9 @@
 
 .welcome-actions .btn {
   min-width: 13rem;
+  min-height: 48px;
+  border-radius: 12px;
+  font-family: "LockinArabic", var(--font-body);
 }
 
 .welcome-subscribe-link {

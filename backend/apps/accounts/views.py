@@ -95,6 +95,7 @@ from .serializers import (
     PasskeyRegisterVerifySerializer,
     PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
+    PasswordResetVerifyCodeSerializer,
     ProfileAvatarUploadSerializer,
     ProfileUpdateSerializer,
     RegistrationSerializer,
@@ -119,7 +120,9 @@ from .services import (
     confirm_email_change,
     confirm_password_reset,
     confirm_password_reset_code,
+    confirm_password_reset_grant,
     establish_account_session,
+    inspect_password_reset_grant,
     invalidate_sessions,
     login_fingerprint,
     logout_current_session,
@@ -129,10 +132,12 @@ from .services import (
     request_password_reset,
     request_password_reset_code,
     resend_verification,
+    revoke_password_reset_grant,
     send_account_email,
     touch_account_session,
     verification_code_failure_reason,
     verify_email_code,
+    verify_password_reset_code,
 )
 
 
@@ -487,6 +492,31 @@ class ResendVerificationView(APIView):
         )
 
 
+RESET_GRANT_COOKIE_NAME = "lockin_pw_reset_grant"  # noqa: S105
+RESET_GRANT_COOKIE_PATH = "/api/v1/auth/password-reset"  # noqa: S105
+
+
+def _set_reset_grant_cookie(response: Response, raw_token: str) -> None:
+    max_age = int(getattr(settings, "ACCOUNT_PASSWORD_RESET_GRANT_TTL_SECONDS", 600))
+    response.set_cookie(
+        RESET_GRANT_COOKIE_NAME,
+        raw_token,
+        max_age=max_age,
+        httponly=True,
+        secure=bool(getattr(settings, "SESSION_COOKIE_SECURE", not settings.DEBUG)),
+        samesite="Lax",
+        path=RESET_GRANT_COOKIE_PATH,
+    )
+
+
+def _clear_reset_grant_cookie(response: Response) -> None:
+    response.delete_cookie(
+        RESET_GRANT_COOKIE_NAME,
+        path=RESET_GRANT_COOKIE_PATH,
+        samesite="Lax",
+    )
+
+
 class PasswordResetRequestView(APIView):
     permission_classes = [AllowAny]
 
@@ -504,20 +534,78 @@ class PasswordResetRequestView(APIView):
             _send_password_reset_email(
                 user=user, code=code_token.raw_token, raw_token=link_token.raw_token
             )
-        return Response(
+        response = Response(
             {
                 "status": "accepted",
                 "mode": "code",
                 "email_delivery": account_email_delivery_state(),
             }
         )
+        _clear_reset_grant_cookie(response)
+        _mark_no_store(response)
+        return response
+
+
+class PasswordResetVerifyCodeView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        serializer = PasswordResetVerifyCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = str(serializer.validated_data["email"])
+        code = str(serializer.validated_data["code"])
+        _enforce_sensitive_request_limit(
+            request=request,
+            scope="password_reset_verify",
+            identifier=email,
+        )
+        try:
+            user, grant = verify_password_reset_code(email=email, code=code)
+        except AccountTokenError as error:
+            raise _token_error(VERIFICATION_CODE_ERRORS, error) from error
+        ttl = int(getattr(settings, "ACCOUNT_PASSWORD_RESET_GRANT_TTL_SECONDS", 600))
+        response = Response({"status": "verified", "email": user.email, "expires_in": ttl})
+        _set_reset_grant_cookie(response, grant.raw_token)
+        _mark_no_store(response)
+        return response
+
+
+class PasswordResetGrantView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request) -> Response:
+        raw_grant = str(request.COOKIES.get(RESET_GRANT_COOKIE_NAME) or "")
+        user = inspect_password_reset_grant(raw_token=raw_grant)
+        if user is None:
+            response = Response({"active": False})
+            if raw_grant:
+                _clear_reset_grant_cookie(response)
+            _mark_no_store(response)
+            return response
+        response = Response({"active": True, "email": user.email})
+        _mark_no_store(response)
+        return response
+
+    def delete(self, request: Request) -> Response:
+        raw_grant = str(request.COOKIES.get(RESET_GRANT_COOKIE_NAME) or "")
+        if raw_grant:
+            revoke_password_reset_grant(raw_token=raw_grant)
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        _clear_reset_grant_cookie(response)
+        _mark_no_store(response)
+        return response
 
 
 class PasswordResetConfirmView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request: Request) -> Response:
-        serializer = PasswordResetConfirmSerializer(data=request.data)
+        raw_grant = str(request.COOKIES.get(RESET_GRANT_COOKIE_NAME) or "").strip()
+        grant_user = inspect_password_reset_grant(raw_token=raw_grant) if raw_grant else None
+        serializer = PasswordResetConfirmSerializer(
+            data=request.data,
+            context={"has_grant_cookie": bool(raw_grant), "grant_user": grant_user},
+        )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         raw_token = str(data.get("token") or "").strip()
@@ -536,8 +624,40 @@ class PasswordResetConfirmView(APIView):
                 raise _token_error(RESET_LINK_ERRORS, error) from error
             return Response({"status": "password_reset"})
 
+        raw_code = str(data.get("code") or "").strip()
+        if raw_grant and not raw_code:
+            _enforce_sensitive_request_limit(
+                request=request,
+                scope="password_reset_confirm",
+                identifier=grant_user.email if grant_user else raw_grant[:24],
+            )
+            try:
+                user = confirm_password_reset_grant(
+                    raw_token=raw_grant,
+                    new_password=str(data["new_password"]),
+                )
+            except AccountTokenError as error:
+                raise _token_error(RESET_LINK_ERRORS, error) from error
+            try:
+                establish_account_session(
+                    request=_http_request(request),
+                    user=user,
+                    remember_me=True,
+                    metadata={"method": "password_reset_grant"},
+                )
+                payload: dict[str, object] = {
+                    "status": "password_reset",
+                    "user": UserSerializer(user).data,
+                }
+            except AccountStateError:
+                payload = {"status": "password_reset", "user": None}
+            response = Response(payload)
+            _clear_reset_grant_cookie(response)
+            _mark_no_store(response)
+            return response
+
         email = str(data["email"])
-        code = str(data["code"])
+        code = raw_code
         _enforce_sensitive_request_limit(
             request=request,
             scope="password_reset_confirm",

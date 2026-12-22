@@ -87,7 +87,6 @@ export default function WelcomeOnboarding({ user, onUserUpdate, onThemeSettingsC
   const freeHeadline = t("welcome.freeHeadline");
   const freeBody = t("welcome.freeBody");
   const freeStartLabel = t("welcome.freeStart");
-  const freeBadgeLabel = t("welcome.freeBadge");
   const legacyTrialEnd = subscriptionSession.subscription?.status === "trialing"
     ? subscriptionSession.subscription?.trial_ends_at
     : null;
@@ -124,7 +123,6 @@ export default function WelcomeOnboarding({ user, onUserUpdate, onThemeSettingsC
             <img src={assetPath("/icons/lockin-logo.svg")} width="40" height="40" alt="" />
             <strong>Lock-in</strong>
           </span>
-          <span className="welcome-trial-badge">{freeBadgeLabel}</span>
         </header>
 
         <section className="welcome-onboarding-content" aria-labelledby="welcome-title">

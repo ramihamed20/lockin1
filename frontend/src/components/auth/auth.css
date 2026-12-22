@@ -37,14 +37,14 @@
   --auth-raised: #191e2a;
   --auth-control: #151923;
   --auth-control-hover: #1b202d;
-  --auth-border: rgba(255, 255, 255, 0.09);
-  --auth-border-strong: rgba(255, 255, 255, 0.17);
-  --auth-card-border: rgba(255, 255, 255, 0.08);
-  --auth-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 48px -16px rgba(0, 0, 0, 0.55);
-  --auth-ambient: radial-gradient(640px 320px at 50% 0%, rgba(241, 192, 79, 0.055), transparent 70%);
-  --auth-ink: #f2f4f8;
-  --auth-muted: #9aa3b4;
-  --auth-quiet: #6f788a;
+  --auth-border: rgba(255, 255, 255, 0.13);
+  --auth-border-strong: rgba(255, 255, 255, 0.24);
+  --auth-card-border: rgba(255, 255, 255, 0.11);
+  --auth-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 24px 48px -16px rgba(0, 0, 0, 0.6);
+  --auth-ambient: radial-gradient(640px 320px at 50% 0%, rgba(241, 192, 79, 0.06), transparent 70%);
+  --auth-ink: #f4f6fa;
+  --auth-muted: #aeb7c7;
+  --auth-quiet: #8b95a8;
   --auth-gold: #f0be3f;
   --auth-gold-hover: #f5ca5c;
   --auth-gold-ink: #141108;
@@ -78,6 +78,10 @@
     max(var(--auth-gutter), env(safe-area-inset-right))
     max(24px, env(safe-area-inset-bottom))
     max(var(--auth-gutter), env(safe-area-inset-left));
+}
+
+.auth-v2 :is(h1, h2, h3, p, label, button, input, select, textarea) {
+  font-family: inherit;
 }
 
 :root:is([data-theme="day"], [data-theme="light"]) .auth-v2 {
@@ -721,6 +725,45 @@
 }
 @keyframes auth-v2-message-in {
   from { opacity: 0; transform: translateY(-2px); }
+}
+
+/* --- Verified Checkmark Micro-Animation (500–800ms, reduced-motion safe) --- */
+.auth-v2-verified-stage {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 28px 0 20px;
+  text-align: center;
+  animation: auth-v2-message-in 180ms var(--auth-ease) both;
+}
+.auth-v2-check-svg {
+  display: block;
+  overflow: visible;
+}
+.auth-v2-check-ring {
+  stroke: #22c55e;
+  stroke-width: 2.5;
+  stroke-dasharray: 152;
+  stroke-dashoffset: 152;
+  animation: auth-v2-check-draw 320ms var(--auth-ease) forwards;
+}
+.auth-v2-check-path {
+  stroke: #22c55e;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 42;
+  stroke-dashoffset: 42;
+  animation: auth-v2-check-draw 260ms var(--auth-ease) 180ms forwards;
+}
+.auth-v2-verified-label {
+  margin: 0;
+  color: var(--auth-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+@keyframes auth-v2-check-draw {
+  to { stroke-dashoffset: 0; }
 }
 
 /* --- Responsive Breakpoints ------------------------------------------------ */

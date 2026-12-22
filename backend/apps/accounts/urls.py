@@ -28,7 +28,9 @@ from .views import (
     PasskeyRegisterVerifyView,
     PasswordChangeView,
     PasswordResetConfirmView,
+    PasswordResetGrantView,
     PasswordResetRequestView,
+    PasswordResetVerifyCodeView,
     ProfileAvatarView,
     ProfileView,
     RegisterView,
@@ -70,6 +72,16 @@ urlpatterns = [
     path("auth/verify-email", VerifyEmailView.as_view(), name="verify-email"),
     path("auth/resend-verification", ResendVerificationView.as_view(), name="resend-verification"),
     path("auth/password-reset", PasswordResetRequestView.as_view(), name="password-reset"),
+    path(
+        "auth/password-reset/verify-code",
+        PasswordResetVerifyCodeView.as_view(),
+        name="password-reset-verify-code",
+    ),
+    path(
+        "auth/password-reset/grant",
+        PasswordResetGrantView.as_view(),
+        name="password-reset-grant",
+    ),
     path(
         "auth/password-reset/confirm",
         PasswordResetConfirmView.as_view(),

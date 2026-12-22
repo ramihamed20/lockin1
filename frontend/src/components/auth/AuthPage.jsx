@@ -237,59 +237,84 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
   );
 }
 
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+}
+
+function SuccessCheckStage({ label }) {
+  return (
+    <div className="auth-v2-verified-stage" role="status" aria-live="polite">
+      <svg className="auth-v2-check-svg" viewBox="0 0 52 52" width="52" height="52" aria-hidden="true">
+        <circle className="auth-v2-check-ring" cx="26" cy="26" r="24" fill="none" />
+        <path className="auth-v2-check-path" fill="none" d="M15 27.2l7.2 7.2L37.5 19" />
+      </svg>
+      <p className="auth-v2-verified-label">{label}</p>
+    </div>
+  );
+}
+
 /**
- * In-app 6-digit OTP password recovery so mobile/PWA students never leave the app.
+ * Step 2 of Password Recovery: standalone 6-digit OTP verification.
+ * Verifies on the server, receives an HttpOnly single-use reset grant cookie,
+ * plays a brief checkmark confirmation (650ms), then advances to Step 3.
  */
-function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryDelayed, t, onResetComplete, onFailed, onResend, onUseAnotherEmail }) {
+function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryDelayed, t, onCodeVerified, onFailed, onResend, onUseAnotherEmail }) {
   const [code, setCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [verified, setVerified] = useState(false);
   const [wait, restartWait] = useResendCooldown(RESEND_COOLDOWN_SECONDS);
+  const attempted = useRef("");
   const codeField = useRef(null);
+  const advanceTimer = useRef(null);
 
-  useEffect(() => { codeField.current?.focus(); }, []);
+  useEffect(() => {
+    codeField.current?.focus();
+    return () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); };
+  }, []);
 
-  async function submitReset(event) {
-    event.preventDefault();
-    if (submitting) return;
-    const digits = normalizeOtpDigits(code, VERIFICATION_CODE_LENGTH);
-    const fields = {};
-    if (digits.length !== VERIFICATION_CODE_LENGTH) fields.code = [t("auth.codeIncorrect")];
-    if (!newPassword) fields.new_password = [t("auth.errorRequired")];
-    else if (newPassword.length < MIN_PASSWORD_LENGTH) fields.new_password = [t("auth.errorPasswordShort")];
-    if (!confirmPassword) fields.new_password_confirm = [t("auth.errorRequired")];
-    else if (confirmPassword !== newPassword) fields.new_password_confirm = [t("auth.passwordMismatch")];
-    if (Object.keys(fields).length) {
-      onFailed({ message: Object.values(fields).flat()[0], fields, code: "client_validation" });
-      return;
-    }
-    setSubmitting(true);
+  const verifyCode = useCallback(async (value) => {
+    if (checking || verified || attempted.current === value) return;
+    attempted.current = value;
+    setChecking(true);
     try {
-      const result = await passkeysApi.confirmPasswordResetCode({
-        email,
-        code: digits,
-        password: newPassword,
-        passwordConfirm: confirmPassword
-      });
-      onResetComplete(result.user);
+      await passkeysApi.verifyPasswordResetCode({ email, code: value });
+      setVerified(true);
+      const delay = prefersReducedMotion() ? 0 : 650;
+      if (delay === 0) {
+        onCodeVerified();
+      } else {
+        advanceTimer.current = setTimeout(() => { onCodeVerified(); }, delay);
+      }
     } catch (nextError) {
-      onFailed(normalizeAuthError(nextError, { t, mode: "reset" }));
+      onFailed(normalizeAuthError(nextError, { t, mode: "verify" }));
+      setCode("");
+      attempted.current = "";
+      codeField.current?.focus();
     } finally {
-      setSubmitting(false);
+      setChecking(false);
     }
+  }, [checking, email, onCodeVerified, onFailed, t, verified]);
+
+  function handleCodeChange(value) {
+    const digits = normalizeOtpDigits(value, VERIFICATION_CODE_LENGTH);
+    setCode(digits);
+    if (digits.length < VERIFICATION_CODE_LENGTH) attempted.current = "";
+    if (digits.length === VERIFICATION_CODE_LENGTH) verifyCode(digits);
   }
 
   async function resend() {
     setCode("");
+    attempted.current = "";
     restartWait(RESEND_COOLDOWN_SECONDS);
     await onResend();
     codeField.current?.focus();
   }
 
-  const working = submitting || loading;
+  if (verified) {
+    return <SuccessCheckStage label={t("auth.codeVerified")} />;
+  }
+
+  const working = checking || loading;
   return (
     <div className="auth-v2-code">
       <h1 id="auth-v2-title" tabIndex={-1}>{t("auth.resetCodeTitle")}</h1>
@@ -298,8 +323,11 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
       {message && <p className="auth-v2-sent-note" role="status">{message}</p>}
       {deliveryDelayed && <p className="form-alert warning auth-v2-delivery-note" role="status">{t("auth.emailDelayed")}</p>}
 
-      <form className="auth-v2-form auth-v2-reset-code-form" onSubmit={submitReset} noValidate>
-        <input type="email" name="username" value={email} autoComplete="username" readOnly hidden aria-hidden="true" tabIndex={-1} />
+      <form
+        className="auth-v2-code-form"
+        onSubmit={(event) => { event.preventDefault(); if (code.length === VERIFICATION_CODE_LENGTH) verifyCode(code); }}
+        noValidate
+      >
         <label className="auth-v2-field">
           <span className="auth-v2-code-label">{t("auth.codeLabel")}</span>
           <input
@@ -310,20 +338,100 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
             type="text"
             dir="ltr"
             value={code}
-            onChange={(event) => setCode(normalizeOtpDigits(event.target.value, VERIFICATION_CODE_LENGTH))}
+            onChange={(event) => handleCodeChange(event.target.value)}
             inputMode="numeric"
             autoComplete="one-time-code"
             autoCorrect="off"
             autoCapitalize="none"
             spellCheck="false"
-            enterKeyHint="next"
+            enterKeyHint="go"
             placeholder="------"
             aria-label={t("auth.codeLabel")}
-            {...fieldErrorAttributes(error, "code", "auth-reset-code-error")}
+            aria-describedby="auth-reset-code-hint"
+            {...fieldErrorAttributes(error, "code", "auth-reset-code-error", "auth-reset-code-hint")}
           />
-          <AccountFieldErrors error={error} field="code" id="auth-reset-code-error" />
         </label>
+        <p id="auth-reset-code-hint" className="auth-v2-field-hint">{t("auth.codeHint")}</p>
+        <AccountFieldErrors error={error} field="code" id="auth-reset-code-error" />
+        <AccountFormAlert error={error?.fields?.code ? null : error} message="" />
+        {working && <p className="auth-v2-code-status" role="status">{t("auth.codeChecking")}</p>}
+      </form>
 
+      <div className="auth-v2-sent-actions">
+        <button className="auth-v2-text-action" type="button" disabled={busy || checking || wait > 0} onClick={resend}>
+          {wait > 0 ? t("auth.codeResendIn", { seconds: wait }) : t("auth.resetCodeResend")}
+        </button>
+        <button className="auth-v2-text-action" type="button" disabled={busy || checking} onClick={onUseAnotherEmail}>
+          {t("auth.codeChangeEmail")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Step 3 of Password Recovery: New password + confirmation ONLY, authorized by
+ * the server-side HttpOnly single-use reset grant cookie.
+ */
+function PasswordResetNewPasswordStep({ email, error, busy, t, onResetComplete, onFailed, onGrantExpired, onUseAnotherEmail }) {
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [succeeded, setSucceeded] = useState(false);
+  const advanceTimer = useRef(null);
+
+  useEffect(() => () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); }, []);
+
+  async function submitNewPassword(event) {
+    event.preventDefault();
+    if (submitting || succeeded) return;
+    const fields = {};
+    if (!newPassword) fields.new_password = [t("auth.errorRequired")];
+    else if (newPassword.length < MIN_PASSWORD_LENGTH) fields.new_password = [t("auth.errorPasswordShort")];
+    if (!confirmPassword) fields.new_password_confirm = [t("auth.errorRequired")];
+    else if (confirmPassword !== newPassword) fields.new_password_confirm = [t("auth.passwordMismatch")];
+    if (Object.keys(fields).length) {
+      onFailed({ message: Object.values(fields).flat()[0], fields, code: "client_validation" });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const result = await passkeysApi.confirmPasswordResetGrant({
+        password: newPassword,
+        passwordConfirm: confirmPassword
+      });
+      setSucceeded(true);
+      const delay = prefersReducedMotion() ? 0 : 650;
+      if (delay === 0) {
+        onResetComplete(result.user);
+      } else {
+        advanceTimer.current = setTimeout(() => { onResetComplete(result.user); }, delay);
+      }
+    } catch (nextError) {
+      const normalized = normalizeAuthError(nextError, { t, mode: "reset" });
+      if (["reset_link_expired", "reset_link_used", "invalid_reset_token", "invalid_or_expired_token"].includes(normalized?.code)) {
+        onGrantExpired(normalized);
+      } else {
+        onFailed(normalized);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (succeeded) {
+    return <SuccessCheckStage label={t("token.resetSuccess")} />;
+  }
+
+  return (
+    <div className="auth-v2-code">
+      <h1 id="auth-v2-title" tabIndex={-1}>{t("token.choosePassword")}</h1>
+      {email && <p className="auth-v2-sent-address" dir="ltr">{email}</p>}
+
+      <form className="auth-v2-form auth-v2-reset-code-form" onSubmit={submitNewPassword} noValidate>
+        {email && <input type="email" name="username" value={email} autoComplete="username" readOnly hidden aria-hidden="true" tabIndex={-1} />}
         <PasswordField
           id="auth-reset-password"
           name="new-password"
@@ -357,17 +465,14 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
         />
 
         <AccountFormAlert error={error} message="" />
-        <button className="auth-v2-primary" type="submit" disabled={busy || working} aria-busy={working || undefined}>
-          {working && <span className="auth-v2-spinner auth-v2-spinner-light" aria-hidden="true" />}
-          <span>{working ? t("auth.working") : t("auth.resetCodeAction")}</span>
+        <button className="auth-v2-primary" type="submit" disabled={busy || submitting} aria-busy={submitting || undefined}>
+          {submitting && <span className="auth-v2-spinner auth-v2-spinner-light" aria-hidden="true" />}
+          <span>{submitting ? t("auth.working") : t("auth.resetCodeAction")}</span>
         </button>
       </form>
 
       <div className="auth-v2-sent-actions">
-        <button className="auth-v2-text-action" type="button" disabled={busy || working || wait > 0} onClick={resend}>
-          {wait > 0 ? t("auth.codeResendIn", { seconds: wait }) : t("auth.resetCodeResend")}
-        </button>
-        <button className="auth-v2-text-action" type="button" disabled={busy || working} onClick={onUseAnotherEmail}>
+        <button className="auth-v2-text-action" type="button" disabled={busy || submitting} onClick={onUseAnotherEmail}>
           {t("auth.codeChangeEmail")}
         </button>
       </div>
@@ -414,7 +519,19 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const [error, setError] = useState(null);
   const [message, setMessage] = useState("");
   const [verificationPending, setVerificationPending] = useState(false);
-  const [resetCodePending, setResetCodePending] = useState(false);
+  const [resetStage, setResetStage] = useState("email");
+  useEffect(() => {
+    if (completionUser || mode !== "forgot" || resetStage !== "email") return undefined;
+    let active = true;
+    passkeysApi.getPasswordResetGrant().then((payload) => {
+      if (!active || !payload?.active) return;
+      if (typeof payload.email === "string" && payload.email) {
+        setForm((current) => ({ ...current, email: payload.email }));
+      }
+      setResetStage("password");
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [completionUser, mode, resetStage]);
   const [loading, setLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState("");
   const [passkeyLoading, setPasskeyLoading] = useState(false);
@@ -441,7 +558,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
       setError(null);
       setMessage("");
       setVerificationPending(false);
-      setResetCodePending(false);
+      setResetStage("email");
     }
   }, [completionUser, location.pathname, mode]);
 
@@ -760,7 +877,10 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     setError(null);
     setMessage("");
     setVerificationPending(false);
-    setResetCodePending(false);
+    if (mode === "forgot" && nextMode !== "forgot" && resetStage === "password") {
+      passkeysApi.clearPasswordResetGrant();
+    }
+    setResetStage("email");
     setShowPassword(false);
     setShowConfirm(false);
     if (historyStep === 2) navigate(historyTarget, { replace: true, state: historyStateWithout() });
@@ -923,7 +1043,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
         const result = await authApi.requestPasswordReset(form.email.trim());
         setDeliveryState(result?.email_delivery || "");
         setMessage(t("auth.resetSent"));
-        setResetCodePending(true);
+        setResetStage("code");
       } else if (mode === "signup") {
         const created = await authApi.register({ fullName: form.name.trim(), email: form.email.trim(), password: form.password, passwordConfirm: form.confirm, preferredLanguage: locale, cohortId: form.cohortId, acceptPolicies: form.acceptPolicies });
         setDeliveryState(created?.email_delivery || "");
@@ -951,7 +1071,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
   const busy = loading || Boolean(socialLoading) || passkeyLoading;
   const signedUp = verificationPending && (mode === "signup" || mode === "login");
-  const resettingWithCode = resetCodePending && mode === "forgot";
+  const resettingWithCode = mode === "forgot" && resetStage !== "email";
   const socialVisible = (mode === "login" || (mode === "signup" && signupStep === 1)) && !signedUp;
   const googleUnavailable = providers.google === false;
   const signupForm = mode === "signup" && !signedUp;
@@ -1125,7 +1245,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               />
             )}
 
-            {resettingWithCode && (
+            {mode === "forgot" && resetStage === "code" && (
               <PasswordResetCodeStep
                 email={form.email.trim()}
                 error={error}
@@ -1134,7 +1254,30 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                 loading={loading}
                 deliveryDelayed={deliveryState === "delayed"}
                 t={t}
+                onCodeVerified={() => {
+                  setError(null);
+                  setMessage("");
+                  setResetStage("password");
+                }}
+                onFailed={(nextError) => setError(nextError)}
+                onResend={resendPasswordReset}
+                onUseAnotherEmail={() => {
+                  passkeysApi.clearPasswordResetGrant();
+                  setResetStage("email");
+                  setError(null);
+                  setMessage("");
+                }}
+              />
+            )}
+
+            {mode === "forgot" && resetStage === "password" && (
+              <PasswordResetNewPasswordStep
+                email={form.email.trim()}
+                error={error}
+                busy={busy}
+                t={t}
                 onResetComplete={(user) => {
+                  setResetStage("email");
                   if (user) {
                     onAuthed(user, { newSession: true });
                   } else {
@@ -1143,9 +1286,15 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                   }
                 }}
                 onFailed={(nextError) => setError(nextError)}
-                onResend={resendPasswordReset}
+                onGrantExpired={(nextError) => {
+                  passkeysApi.clearPasswordResetGrant();
+                  setResetStage("email");
+                  setError(nextError);
+                  setMessage("");
+                }}
                 onUseAnotherEmail={() => {
-                  setResetCodePending(false);
+                  passkeysApi.clearPasswordResetGrant();
+                  setResetStage("email");
                   setError(null);
                   setMessage("");
                 }}

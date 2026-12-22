@@ -38,6 +38,10 @@ test("AuthPage supports Passkeys, Google One Tap/FedCM, OTP reset, password-mana
   assert.match(authPage, /autoComplete=\{mode === "login" \? "username webauthn"/);
   assert.match(authPage, /name="one-time-code"/);
   assert.match(authPage, /PasswordResetCodeStep/);
+  assert.match(authPage, /PasswordResetNewPasswordStep/);
+  assert.match(authPage, /SuccessCheckStage/);
+  assert.match(authPage, /verifyPasswordResetCode/);
+  assert.match(authPage, /getPasswordResetGrant/);
   assert.match(authPage, /use_fedcm_for_prompt:\s*true/);
   assert.match(authPage, /beginPasskeyLogin/);
   assert.match(authPage, /auth\.exploreLockin/);
