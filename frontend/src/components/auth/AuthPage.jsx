@@ -1246,13 +1246,16 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               {mode === "complete" && onSignOut && <button type="button" onClick={onSignOut}>{t("auth.signOut")}</button>}
             </div>
 
-            {mode === "login" && !signedUp && (
-              <div className="auth-v2-explore">
-                <a href={locale === "en" ? "/en/home/" : "/home/"}>{t("auth.exploreLockin")}</a>
-              </div>
-            )}
           </div>
         </section>
+        <footer className="auth-v2-footer" aria-label={t("auth.aboutLockin")}>
+          <span className="auth-v2-explore">
+            <a href={locale === "en" ? "/en/home/" : "/home/"}>{t("auth.exploreLockin")}</a>
+          </span>
+          <a href="/terms" {...POLICY_LINK_PROPS}>{t("auth.terms")}</a>
+          <a href="/privacy" {...POLICY_LINK_PROPS}>{t("auth.privacy")}</a>
+          <a href="/support" {...POLICY_LINK_PROPS}>{locale === "ar" ? "الدعم" : "Support"}</a>
+        </footer>
       </div>
     </main>
   );

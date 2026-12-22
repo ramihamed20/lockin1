@@ -150,6 +150,11 @@ export function TokenActionPage({ type, onAccountChanged }) {
             {!message && <div className="auth-v2-switch"><Link to="/"><Icon name="chevron-left" size={17} />{t("token.backSignIn")}</Link></div>}
           </div>
         </section>
+        <footer className="auth-v2-footer" aria-label={t("auth.aboutLockin")}>
+          <Link to="/terms">{t("auth.terms")}</Link>
+          <Link to="/privacy">{t("auth.privacy")}</Link>
+          <Link to="/support">{locale === "ar" ? "الدعم" : "Support"}</Link>
+        </footer>
       </div>
     </main>
   );
