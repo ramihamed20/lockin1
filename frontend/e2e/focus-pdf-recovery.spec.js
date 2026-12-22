@@ -202,3 +202,21 @@ test("a PDF that never arrives still offers a way forward", async ({ page }) => 
   await expect(page.getByText("This PDF is taking longer than usual.")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Retry PDF" })).toBeVisible();
 });
+
+test("PDFs open when Promise.withResolvers is absent in the window and worker", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.addInitScript(() => { delete Promise.withResolvers; });
+  // Inject the same missing API into the worker's independent runtime.
+  await page.context().route("**/assets/pdf.worker.compat-*.mjs", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      body: "delete Promise.withResolvers;\n" + await response.text()
+    });
+  });
+  await openNormalReader(page, ROUTE);
+  const front = page.locator('[data-pdf-page="1"] .workspace-v2-a4-canvas.is-visible');
+  await expect.poll(() => front.evaluate((canvas) => canvas.width), { timeout: 25_000 }).toBeGreaterThan(0);
+  await expect(page.locator(".workspace-v2-a4-status[role='alert']")).toHaveCount(0);
+});
