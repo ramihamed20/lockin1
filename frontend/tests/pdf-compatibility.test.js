@@ -58,7 +58,7 @@ test("production emits one cacheable worker asset and preserves its module expor
   assert.equal(code, "export default import.meta.ROLLUP_FILE_URL_workerRef;");
   assert.equal(assets.length, 1);
   assert.equal(assets[0].type, "asset");
-  assert.equal(assets[0].name, "pdf.worker.compat.mjs");
+  assert.equal(assets[0].name, "pdf.worker.min.mjs");
   assert.ok(assets[0].source.endsWith(source));
 });
 
