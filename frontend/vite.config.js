@@ -346,6 +346,8 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/storeThemeEngine-*",
           // Operator-only control surface; the runtime caches code on demand.
           "assets/adminControl-*",
+          "assets/summaryPdf-*",
+          "assets/PageCoveragePanel-*",
           "assets/PublicSiteEditor-*",
           "assets/Profile-*",
           "assets/Progress-*",

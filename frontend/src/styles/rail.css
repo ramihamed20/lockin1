@@ -402,8 +402,9 @@
     & .sidebar-brand-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-inline: 4px; }
     & .brand { display: flex; align-items: center; gap: 10px; }
     & .brand > strong { display: block; font-size: 0.975rem; font-weight: 700; letter-spacing: -0.02em; }
-    & .rail-expand { display: none; }
-    & .nav-list { margin-block-start: 14px; gap: 2px; padding: 0; }
+    & .rail-expand { flex-direction: row; justify-content: flex-start; gap: 10px; min-height: 36px; padding: 0 11px; margin-block-start: 8px; border-radius: 10px; }
+    & .rail-expand > span { display: block; font-size: 0.8125rem; font-weight: 550; }
+    & .nav-list { margin-block-start: 10px; gap: 2px; padding: 0; }
     & .nav-btn { flex-direction: row; justify-content: flex-start; gap: 10px; min-height: 40px; padding: 0 11px; border-radius: 10px; }
     & .nav-btn > span { display: block; font-size: 0.875rem; font-weight: 550; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     & .nav-entry .nav-section-label { display: block; height: auto; margin: 10px 10px 4px; padding: 0; background: transparent; color: var(--soft); font-size: 0.7rem; font-weight: 650; }

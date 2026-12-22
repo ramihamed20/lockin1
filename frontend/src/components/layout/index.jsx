@@ -330,7 +330,7 @@ function SidebarActiveSubjects({ user }) {
   const location = useLocation();
   const { materials } = useCatalogMaterials(user, { summary: true });
   const visible = (materials || []).slice(0, 4);
-  if (!visible.length) return null;
+  if (!visible.length || location.pathname.startsWith("/materials")) return null;
   const tones = ["#4f7cff", "#2ab78a", "#e5a336", "#a855f7"];
   return (
     <div className="sidebar-subjects" aria-label={locale === "ar" ? "موادي النشطة" : "Active subjects"}>
