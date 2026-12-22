@@ -37,7 +37,7 @@ export function pdfWorkerCompatibilityPlugin({
       }
       const reference = this.emitFile({
         type: "asset",
-        name: "pdf.worker.compat.mjs",
+        name: "pdf.worker.min.mjs",
         source: compatiblePdfWorkerSource(readWorker())
       });
       return `export default import.meta.ROLLUP_FILE_URL_${reference};`;
